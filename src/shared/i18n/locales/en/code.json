@@ -1194,7 +1194,8 @@
       "tool": "used {count, plural, one {# tool} other {# tools}}",
       "plan": "updated the plan",
       "compact": "compacted context",
-      "retry": "{count, plural, one {retried once} other {retried # times}}"
+      "retry": "{count, plural, one {retried once} other {retried # times}}",
+      "error": "{count, plural, one {hit an error} other {hit # errors}}"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1239,7 +1240,8 @@
       "filesWord": "files",
       "ran": "Ran",
       "created": "Created",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "somethingWentWrong": "Something went wrong"
     }
   },
   "presentation": {

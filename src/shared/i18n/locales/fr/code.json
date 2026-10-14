@@ -1194,7 +1194,8 @@
       "tool": "a utilisé {count, plural, one {# outil} other {# outils}}",
       "plan": "a mis à jour le plan",
       "compact": "a compacté le contexte",
-      "retry": "{count, plural, one {a réessayé une fois} other {a réessayé # fois}}"
+      "retry": "{count, plural, one {a réessayé une fois} other {a réessayé # fois}}",
+      "error": "{count, plural, one {a rencontré une erreur} other {a rencontré # erreurs}}"
     },
     "askedForApproval": "A demandé une approbation",
     "thoughtItThrough": "A mûrement réfléchi",
@@ -1239,7 +1240,8 @@
       "filesWord": "les fichiers",
       "ran": "A exécuté",
       "created": "A créé",
-      "deleted": "A supprimé"
+      "deleted": "A supprimé",
+      "somethingWentWrong": "Une erreur s’est produite"
     }
   },
   "presentation": {

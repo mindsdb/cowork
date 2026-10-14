@@ -1194,7 +1194,8 @@
       "tool": "{count, plural, other {도구 #개 사용}}",
       "plan": "계획 업데이트",
       "compact": "컨텍스트 압축",
-      "retry": "{count, plural, other {#회 재시도}}"
+      "retry": "{count, plural, other {#회 재시도}}",
+      "error": "{count, plural, other {오류 #개 발생}}"
     },
     "askedForApproval": "승인 요청함",
     "thoughtItThrough": "충분히 생각함",
@@ -1239,7 +1240,8 @@
       "filesWord": "파일",
       "ran": "실행",
       "created": "생성",
-      "deleted": "삭제"
+      "deleted": "삭제",
+      "somethingWentWrong": "문제가 발생했습니다"
     }
   },
   "presentation": {

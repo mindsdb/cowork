@@ -1194,7 +1194,8 @@
       "tool": "usou {count, plural, one {# ferramenta} other {# ferramentas}}",
       "plan": "atualizou o plano",
       "compact": "compactou o contexto",
-      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}"
+      "retry": "{count, plural, one {tentou de novo uma vez} other {tentou de novo # vezes}}",
+      "error": "{count, plural, one {encontrou um erro} other {encontrou # erros}}"
     },
     "askedForApproval": "Pediu aprovação",
     "thoughtItThrough": "Pensou no assunto",
@@ -1239,7 +1240,8 @@
       "filesWord": "arquivos",
       "ran": "Executou",
       "created": "Criou",
-      "deleted": "Excluiu"
+      "deleted": "Excluiu",
+      "somethingWentWrong": "Algo deu errado"
     }
   },
   "presentation": {

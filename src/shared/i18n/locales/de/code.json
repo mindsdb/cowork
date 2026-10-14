@@ -1194,7 +1194,8 @@
       "tool": "{count, plural, one {# Tool verwendet} other {# Tools verwendet}}",
       "plan": "den Plan aktualisiert",
       "compact": "den Kontext komprimiert",
-      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}"
+      "retry": "{count, plural, one {einmal wiederholt} other {# Mal wiederholt}}",
+      "error": "{count, plural, one {auf einen Fehler gestoßen} other {auf # Fehler gestoßen}}"
     },
     "askedForApproval": "Um Genehmigung gebeten",
     "thoughtItThrough": "Nachgedacht",
@@ -1239,7 +1240,8 @@
       "filesWord": "Dateien",
       "ran": "Startete",
       "created": "Erstellte",
-      "deleted": "Löschte"
+      "deleted": "Löschte",
+      "somethingWentWrong": "Etwas ist schiefgelaufen"
     }
   },
   "presentation": {

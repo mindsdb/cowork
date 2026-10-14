@@ -1194,7 +1194,8 @@
       "tool": "{count, plural, other {#個のツールを使用}}",
       "plan": "プランを更新",
       "compact": "コンテキストを圧縮",
-      "retry": "{count, plural, other {#回再試行}}"
+      "retry": "{count, plural, other {#回再試行}}",
+      "error": "{count, plural, other {エラーが#件発生}}"
     },
     "askedForApproval": "承認をリクエスト",
     "thoughtItThrough": "検討しました",
@@ -1239,7 +1240,8 @@
       "filesWord": "ファイル",
       "ran": "実行",
       "created": "作成",
-      "deleted": "削除"
+      "deleted": "削除",
+      "somethingWentWrong": "問題が発生しました"
     }
   },
   "presentation": {

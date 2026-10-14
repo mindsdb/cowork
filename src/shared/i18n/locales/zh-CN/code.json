@@ -1194,7 +1194,8 @@
       "tool": "{count, plural, other {使用了 # 个工具}}",
       "plan": "更新了计划",
       "compact": "压缩了上下文",
-      "retry": "{count, plural, other {重试了 # 次}}"
+      "retry": "{count, plural, other {重试了 # 次}}",
+      "error": "{count, plural, other {遇到 # 个错误}}"
     },
     "askedForApproval": "请求了批准",
     "thoughtItThrough": "已思考",
@@ -1239,7 +1240,8 @@
       "filesWord": "文件",
       "ran": "运行了",
       "created": "创建了",
-      "deleted": "删除了"
+      "deleted": "删除了",
+      "somethingWentWrong": "出了点问题"
     }
   },
   "presentation": {
