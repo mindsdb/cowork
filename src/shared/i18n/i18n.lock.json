@@ -39745,6 +39745,108 @@
       "text": "1039722a8898"
     }
   },
+  "chat:cardShell.answered": {
+    "de": {
+      "from": "665590354e71",
+      "text": "4ccd078a0890"
+    },
+    "es": {
+      "from": "665590354e71",
+      "text": "0c7dacf448a1"
+    },
+    "fr": {
+      "from": "665590354e71",
+      "text": "7880ea7d4287"
+    },
+    "it": {
+      "from": "665590354e71",
+      "text": "401b30a1290a"
+    },
+    "ja": {
+      "from": "665590354e71",
+      "text": "6cdd24573032"
+    },
+    "ko": {
+      "from": "665590354e71",
+      "text": "518392eeb760"
+    },
+    "pt-BR": {
+      "from": "665590354e71",
+      "text": "0c7dacf448a1"
+    },
+    "zh-CN": {
+      "from": "665590354e71",
+      "text": "474c9878e5db"
+    }
+  },
+  "chat:cardShell.declined": {
+    "de": {
+      "from": "dce083a2c47f",
+      "text": "a9148e8654e8"
+    },
+    "es": {
+      "from": "dce083a2c47f",
+      "text": "ed91db3266d0"
+    },
+    "fr": {
+      "from": "dce083a2c47f",
+      "text": "44a10bad0bb2"
+    },
+    "it": {
+      "from": "dce083a2c47f",
+      "text": "3d72b59f79a6"
+    },
+    "ja": {
+      "from": "dce083a2c47f",
+      "text": "8a139b15d19f"
+    },
+    "ko": {
+      "from": "dce083a2c47f",
+      "text": "d1beb561ca6e"
+    },
+    "pt-BR": {
+      "from": "dce083a2c47f",
+      "text": "e42aa234925a"
+    },
+    "zh-CN": {
+      "from": "dce083a2c47f",
+      "text": "f098218a3032"
+    }
+  },
+  "chat:cardShell.noLongerActive": {
+    "de": {
+      "from": "b3839e7c0b51",
+      "text": "5e0dbd77574c"
+    },
+    "es": {
+      "from": "b3839e7c0b51",
+      "text": "a87198a7ec38"
+    },
+    "fr": {
+      "from": "b3839e7c0b51",
+      "text": "ca2e03c743a5"
+    },
+    "it": {
+      "from": "b3839e7c0b51",
+      "text": "d0ab79274f93"
+    },
+    "ja": {
+      "from": "b3839e7c0b51",
+      "text": "0930220c33d3"
+    },
+    "ko": {
+      "from": "b3839e7c0b51",
+      "text": "4af5ab7ac3e7"
+    },
+    "pt-BR": {
+      "from": "b3839e7c0b51",
+      "text": "1579bd970a1a"
+    },
+    "zh-CN": {
+      "from": "b3839e7c0b51",
+      "text": "2fe5a8d0eee9"
+    }
+  },
   "chat:cardShell.notice": {
     "de": {
       "from": "65659145569b",
@@ -43961,6 +44063,40 @@
       "text": "94b53f2b15de"
     }
   },
+  "chat:chatView.errors.genericTitle": {
+    "de": {
+      "from": "ab827e3fe17d",
+      "text": "6c52e3f2ffd7"
+    },
+    "es": {
+      "from": "ab827e3fe17d",
+      "text": "957d926a2545"
+    },
+    "fr": {
+      "from": "ab827e3fe17d",
+      "text": "8d10b6d54534"
+    },
+    "it": {
+      "from": "ab827e3fe17d",
+      "text": "80db56d9667c"
+    },
+    "ja": {
+      "from": "ab827e3fe17d",
+      "text": "f36193889944"
+    },
+    "ko": {
+      "from": "ab827e3fe17d",
+      "text": "6c3de443416e"
+    },
+    "pt-BR": {
+      "from": "ab827e3fe17d",
+      "text": "8851485f672f"
+    },
+    "zh-CN": {
+      "from": "ab827e3fe17d",
+      "text": "9bf87bb01e44"
+    }
+  },
   "chat:chatView.errors.imageFormatBody": {
     "de": {
       "from": "f3b5a1bbc2ef",
@@ -45421,6 +45557,40 @@
     "zh-CN": {
       "from": "ccca18175753",
       "text": "6bf6d3f3d626"
+    }
+  },
+  "chat:chatView.kinds.error": {
+    "de": {
+      "from": "54a0e8c17ebb",
+      "text": "f6cc01cb7edb"
+    },
+    "es": {
+      "from": "54a0e8c17ebb",
+      "text": "54a0e8c17ebb"
+    },
+    "fr": {
+      "from": "54a0e8c17ebb",
+      "text": "46148e250e72"
+    },
+    "it": {
+      "from": "54a0e8c17ebb",
+      "text": "53c64e44c771"
+    },
+    "ja": {
+      "from": "54a0e8c17ebb",
+      "text": "8f2ead9ae16c"
+    },
+    "ko": {
+      "from": "54a0e8c17ebb",
+      "text": "b49f20d86148"
+    },
+    "pt-BR": {
+      "from": "54a0e8c17ebb",
+      "text": "6dba8ec2689f"
+    },
+    "zh-CN": {
+      "from": "54a0e8c17ebb",
+      "text": "0bc1fb72ae1b"
     }
   },
   "chat:chatView.kinds.model": {
@@ -139537,36 +139707,70 @@
   },
   "library:skillCard.download": {
     "de": {
-      "from": "5a6134e6f5db",
-      "text": "319ac8bb72cd"
+      "from": "d6eafe823591",
+      "text": "b3025b16bfa6"
     },
     "es": {
-      "from": "5a6134e6f5db",
-      "text": "6394d5db3247"
+      "from": "d6eafe823591",
+      "text": "ed3d9c907370"
     },
     "fr": {
-      "from": "5a6134e6f5db",
-      "text": "88bae5012dac"
+      "from": "d6eafe823591",
+      "text": "cdaaab442d26"
     },
     "it": {
-      "from": "5a6134e6f5db",
-      "text": "6ac79e7bc234"
+      "from": "d6eafe823591",
+      "text": "723d32f77a1d"
     },
     "ja": {
-      "from": "5a6134e6f5db",
-      "text": "ef2bcab31d81"
+      "from": "d6eafe823591",
+      "text": "b85d7a94ae57"
     },
     "ko": {
-      "from": "5a6134e6f5db",
-      "text": "4f7473139a53"
+      "from": "d6eafe823591",
+      "text": "0a4ca9bc91ee"
     },
     "pt-BR": {
-      "from": "5a6134e6f5db",
-      "text": "b129e2e67bbd"
+      "from": "d6eafe823591",
+      "text": "b45ae836a031"
     },
     "zh-CN": {
-      "from": "5a6134e6f5db",
-      "text": "d3851e6dced6"
+      "from": "d6eafe823591",
+      "text": "4673a2306165"
+    }
+  },
+  "library:skillCard.downloadFile": {
+    "de": {
+      "from": "0d79fab080c1",
+      "text": "1851399bd14a"
+    },
+    "es": {
+      "from": "0d79fab080c1",
+      "text": "5f41d10b8e61"
+    },
+    "fr": {
+      "from": "0d79fab080c1",
+      "text": "f1567b7baf4f"
+    },
+    "it": {
+      "from": "0d79fab080c1",
+      "text": "21e14582647d"
+    },
+    "ja": {
+      "from": "0d79fab080c1",
+      "text": "cddafe374be3"
+    },
+    "ko": {
+      "from": "0d79fab080c1",
+      "text": "7c4b5482fc2a"
+    },
+    "pt-BR": {
+      "from": "0d79fab080c1",
+      "text": "48f3bc6bbbe7"
+    },
+    "zh-CN": {
+      "from": "0d79fab080c1",
+      "text": "95c2b3377f1c"
     }
   },
   "library:skillCard.downloaded": {
@@ -139605,36 +139809,36 @@
   },
   "library:skillCard.draft": {
     "de": {
-      "from": "cc35d3c08562",
-      "text": "dcb6dcbad239"
+      "from": "2061ef4a2d06",
+      "text": "b8fcb844a109"
     },
     "es": {
-      "from": "cc35d3c08562",
-      "text": "a70ad379d51a"
+      "from": "2061ef4a2d06",
+      "text": "d2618b305882"
     },
     "fr": {
-      "from": "cc35d3c08562",
-      "text": "1d6262aa923b"
+      "from": "2061ef4a2d06",
+      "text": "2696dad30fa9"
     },
     "it": {
-      "from": "cc35d3c08562",
-      "text": "a4941bff6d93"
+      "from": "2061ef4a2d06",
+      "text": "22d7e5ddf127"
     },
     "ja": {
-      "from": "cc35d3c08562",
-      "text": "700b20191e43"
+      "from": "2061ef4a2d06",
+      "text": "7446c776174d"
     },
     "ko": {
-      "from": "cc35d3c08562",
-      "text": "bdf7531ba9a4"
+      "from": "2061ef4a2d06",
+      "text": "766480964695"
     },
     "pt-BR": {
-      "from": "cc35d3c08562",
-      "text": "10c6ef127a0d"
+      "from": "2061ef4a2d06",
+      "text": "8838a94e66f8"
     },
     "zh-CN": {
-      "from": "cc35d3c08562",
-      "text": "3c71ca2033ba"
+      "from": "2061ef4a2d06",
+      "text": "2d2b543ab064"
     }
   },
   "library:skillCard.noContent": {
@@ -139703,6 +139907,40 @@
     "zh-CN": {
       "from": "5d7b0f799070",
       "text": "5215f9d1339a"
+    }
+  },
+  "library:skillCard.preview": {
+    "de": {
+      "from": "b88addffead0",
+      "text": "642cf08f5820"
+    },
+    "es": {
+      "from": "b88addffead0",
+      "text": "45a954199dd0"
+    },
+    "fr": {
+      "from": "b88addffead0",
+      "text": "f0c31c41180a"
+    },
+    "it": {
+      "from": "b88addffead0",
+      "text": "7cdc573d4748"
+    },
+    "ja": {
+      "from": "b88addffead0",
+      "text": "e2adb300fb60"
+    },
+    "ko": {
+      "from": "b88addffead0",
+      "text": "8d616946bc62"
+    },
+    "pt-BR": {
+      "from": "b88addffead0",
+      "text": "f1e61b8bc12d"
+    },
+    "zh-CN": {
+      "from": "b88addffead0",
+      "text": "68329f0eb730"
     }
   },
   "library:skillCard.readOnly": {
@@ -139809,36 +140047,36 @@
   },
   "library:skillCard.saved": {
     "de": {
-      "from": "b5c120b316c2",
-      "text": "5e2338e21142"
+      "from": "5a3e0b0fd485",
+      "text": "7bd2b1d0b258"
     },
     "es": {
-      "from": "b5c120b316c2",
-      "text": "163fd7c10236"
+      "from": "5a3e0b0fd485",
+      "text": "67156519d36d"
     },
     "fr": {
-      "from": "b5c120b316c2",
-      "text": "50ed177a3ffb"
+      "from": "5a3e0b0fd485",
+      "text": "9fbc1bb4ced2"
     },
     "it": {
-      "from": "b5c120b316c2",
-      "text": "1589b4411f67"
+      "from": "5a3e0b0fd485",
+      "text": "ce1bffae2ca3"
     },
     "ja": {
-      "from": "b5c120b316c2",
-      "text": "725ff212bc1f"
+      "from": "5a3e0b0fd485",
+      "text": "15fb39885624"
     },
     "ko": {
-      "from": "b5c120b316c2",
-      "text": "f700b8ce7c80"
+      "from": "5a3e0b0fd485",
+      "text": "a584dd64f621"
     },
     "pt-BR": {
-      "from": "b5c120b316c2",
-      "text": "c5997e85ae51"
+      "from": "5a3e0b0fd485",
+      "text": "5e9a1e939e88"
     },
     "zh-CN": {
-      "from": "b5c120b316c2",
-      "text": "1bd91a7d0c53"
+      "from": "5a3e0b0fd485",
+      "text": "0aadb38737f6"
     }
   },
   "library:skillCard.savedShared": {

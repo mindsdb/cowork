@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "Notice",
-    "question": "Question"
+    "question": "Question",
+    "answered": "Answered",
+    "declined": "Declined",
+    "noLongerActive": "No longer active"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "Attachment",
       "conversation": "Conversation",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Task stopped",
@@ -259,7 +263,8 @@
       "stalledTitle": "The response stalled",
       "stalledBody": "{product} stopped hearing from the agent. The answer may still be running. Wait for it to finish before sending again.",
       "serverBusyTitle": "The server is busy",
-      "coworkUnavailableTitle": "The server isn't answering"
+      "coworkUnavailableTitle": "The server isn't answering",
+      "genericTitle": "Something went wrong"
     },
     "addon": {
       "sending": "Sending…",

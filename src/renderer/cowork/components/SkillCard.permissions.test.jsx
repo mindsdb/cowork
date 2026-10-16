@@ -405,7 +405,7 @@ it('explains mobile skill downloads without claiming that the file was saved', (
   state.isMobileShell = true;
   try {
     render(<SkillCard skill={draft} projectName="billing" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Download skill' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }));
     expect(screen.getByText(/Downloads are not available in the mobile app/)).toBeInTheDocument();
     expect(screen.queryByText('Downloaded')).not.toBeInTheDocument();
   } finally {

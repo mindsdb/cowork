@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "알림",
-    "question": "질문"
+    "question": "질문",
+    "answered": "답변됨",
+    "declined": "거부됨",
+    "noLongerActive": "더 이상 유효하지 않음"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "첨부 파일",
       "conversation": "대화",
       "agent": "에이전트",
-      "server": "서버"
+      "server": "서버",
+      "error": "오류"
     },
     "cards": {
       "taskStopped": "작업이 중지됨",
@@ -259,7 +263,8 @@
       "stalledTitle": "응답이 멈췄습니다",
       "stalledBody": "{product}에서 에이전트의 응답을 더 이상 받지 못하고 있습니다. 답변이 아직 진행 중일 수 있으니 완료될 때까지 기다린 후 다시 보내세요.",
       "serverBusyTitle": "서버가 사용 중입니다",
-      "coworkUnavailableTitle": "서버가 응답하지 않습니다"
+      "coworkUnavailableTitle": "서버가 응답하지 않습니다",
+      "genericTitle": "문제가 발생했습니다"
     },
     "addon": {
       "sending": "보내는 중…",

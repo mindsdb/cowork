@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "お知らせ",
-    "question": "質問"
+    "question": "質問",
+    "answered": "回答済み",
+    "declined": "拒否しました",
+    "noLongerActive": "終了しています"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "添付ファイル",
       "conversation": "会話",
       "agent": "エージェント",
-      "server": "サーバー"
+      "server": "サーバー",
+      "error": "エラー"
     },
     "cards": {
       "taskStopped": "タスクを停止しました",
@@ -259,7 +263,8 @@
       "stalledTitle": "応答が止まっています",
       "stalledBody": "{product}がエージェントからの応答を受信できなくなりました。回答はまだ処理中の可能性があります。完了を待ってから再送信してください。",
       "serverBusyTitle": "サーバーが混み合っています",
-      "coworkUnavailableTitle": "サーバーが応答していません"
+      "coworkUnavailableTitle": "サーバーが応答していません",
+      "genericTitle": "問題が発生しました"
     },
     "addon": {
       "sending": "送信中…",

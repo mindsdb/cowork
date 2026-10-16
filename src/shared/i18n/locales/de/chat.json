@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "Hinweis",
-    "question": "Frage"
+    "question": "Frage",
+    "answered": "Beantwortet",
+    "declined": "Abgelehnt",
+    "noLongerActive": "Nicht mehr aktiv"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "Anhang",
       "conversation": "Unterhaltung",
       "agent": "Agent",
-      "server": "Server"
+      "server": "Server",
+      "error": "Fehler"
     },
     "cards": {
       "taskStopped": "Aufgabe gestoppt",
@@ -259,7 +263,8 @@
       "stalledTitle": "Die Antwort stockt",
       "stalledBody": "{product} erhält keine Rückmeldung mehr vom Agenten. Die Antwort wird möglicherweise noch erstellt. Warten Sie, bis sie fertig ist, bevor Sie erneut senden.",
       "serverBusyTitle": "Der Server ist ausgelastet",
-      "coworkUnavailableTitle": "Der Server antwortet nicht"
+      "coworkUnavailableTitle": "Der Server antwortet nicht",
+      "genericTitle": "Etwas ist schiefgelaufen"
     },
     "addon": {
       "sending": "Wird gesendet…",

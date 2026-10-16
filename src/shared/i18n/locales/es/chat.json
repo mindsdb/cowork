@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "Aviso",
-    "question": "Pregunta"
+    "question": "Pregunta",
+    "answered": "Respondida",
+    "declined": "Rechazada",
+    "noLongerActive": "Ya no está activa"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "Adjunto",
       "conversation": "Conversación",
       "agent": "Agente",
-      "server": "Servidor"
+      "server": "Servidor",
+      "error": "Error"
     },
     "cards": {
       "taskStopped": "Tarea detenida",
@@ -259,7 +263,8 @@
       "stalledTitle": "La respuesta se detuvo",
       "stalledBody": "{product} dejó de recibir noticias del agente. Es posible que la respuesta siga en curso. Espera a que termine antes de volver a enviar.",
       "serverBusyTitle": "El servidor está ocupado",
-      "coworkUnavailableTitle": "El servidor no responde"
+      "coworkUnavailableTitle": "El servidor no responde",
+      "genericTitle": "Algo salió mal"
     },
     "addon": {
       "sending": "Enviando…",

@@ -1,7 +1,10 @@
 {
   "cardShell": {
     "notice": "Avis",
-    "question": "Question"
+    "question": "Question",
+    "answered": "Répondu",
+    "declined": "Refusé",
+    "noLongerActive": "N’est plus actif"
   },
   "chatView": {
     "connectIntro": {
@@ -97,7 +100,8 @@
       "attachment": "Pièce jointe",
       "conversation": "Conversation",
       "agent": "Agent",
-      "server": "Serveur"
+      "server": "Serveur",
+      "error": "Erreur"
     },
     "cards": {
       "taskStopped": "Tâche arrêtée",
@@ -259,7 +263,8 @@
       "stalledTitle": "La réponse est bloquée",
       "stalledBody": "{product} ne reçoit plus de nouvelles de l’agent. La réponse est peut-être toujours en cours. Attendez qu’elle se termine avant de renvoyer votre message.",
       "serverBusyTitle": "Le serveur est occupé",
-      "coworkUnavailableTitle": "Le serveur ne répond pas"
+      "coworkUnavailableTitle": "Le serveur ne répond pas",
+      "genericTitle": "Une erreur s’est produite"
     },
     "addon": {
       "sending": "Envoi…",
