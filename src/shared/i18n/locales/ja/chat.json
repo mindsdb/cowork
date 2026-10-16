@@ -4,12 +4,13 @@
     "question": "質問",
     "answered": "回答済み",
     "declined": "拒否しました",
-    "noLongerActive": "終了しています"
+    "noLongerActive": "終了しています",
+    "connection": "接続"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "クリックしてフォームを再度開く",
-      "fillOutForm": "サイドパネルのフォームに入力してください",
+      "fillOutForm": "接続するにはフォームに入力してください",
       "cancel": "キャンセル",
       "disconnect": "接続を解除"
     },
@@ -558,11 +559,9 @@
       "askRetry": "エージェントに再試行を依頼",
       "dismiss": "閉じる",
       "preparing": "フォームを準備中…",
-      "specDidNotParse": "フォームの仕様を解析できませんでした。",
-      "useSidePanel": "サイドパネルからエージェントに再試行を依頼してください。",
-      "openInSidePanel": "サイドパネルで開く",
-      "form": "フォーム",
-      "fillItOut": " — サイドパネルで入力してください →"
+      "askToResend": "フォームをもう一度送信するようエージェントに依頼してください。",
+      "open": "フォームを開く",
+      "enterDetails": "フォームに接続情報を入力してください。"
     },
     "chart": {
       "invalidSpec": "グラフの仕様が無効です",

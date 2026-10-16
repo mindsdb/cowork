@@ -185,15 +185,17 @@ function formatMetaTime(value) {
 // assistant bubble, so we surface the delete here instead.
 // Connect-intro bubble — synthesized assistant turn shown after the
 // user picks a connector. Reads as a small card with the connector
-// logo + label and a "Fill out the form on the side panel →" prompt.
-// Hovering it highlights the form panel on the right rail so the
-// affordance is obvious.
+// logo + label. The form opens as a modal over it. Closing the form
+// (X, Escape or a click outside) in a task that keeps the transcript
+// leaves the card able to open it again; a connect chat started from the
+// connector picker is discarded instead, and the app returns to where the
+// user was (see the app's connect-form dismiss handler).
 //
 // In modify mode, the bubble grows two affordances inline next to
 // the card: a borderless "← Cancel" and a danger-tinted
 // "Disconnect". Both stay in the chat row so the user can bail or
 // destroy without scrolling around to find a menu.
-function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, onCancel, onDisconnect, onClickCard }) {
+function ConnectIntroBubble({ title, connector, modify = false, onCancel, onDisconnect, onClickCard }) {
   const { t } = useTranslation('chat');
   const iconName = connector?.logo || 'database';
   const Icon = (Ico[iconName] || Ico.database);
@@ -210,8 +212,6 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
           tabIndex={clickable ? 0 : undefined}
           onClick={clickable ? onClickCard : undefined}
           onKeyDown={clickable ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickCard(); } } : undefined}
-          onMouseEnter={() => onHoverChange?.(true)}
-          onMouseLeave={() => onHoverChange?.(false)}
           className={`inline-flex items-center gap-3 py-3 px-3.5 rounded-xl max-w-[78%] outline-none bg-surface border border-solid border-line hover:border-accent hover:bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface))] hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--accent)_18%,transparent)] transition-[border-color,background,box-shadow] duration-hover ease-[ease] ${clickable ? 'cursor-pointer' : 'cursor-default'}`}
         >
           <span
@@ -225,7 +225,7 @@ function ConnectIntroBubble({ title, connector, onHoverChange, modify = false, o
             <span className="font-body text-sm text-ink-3">
               {clickable
                 ? <>{t('chatView.connectIntro.clickToReopen')} <span aria-hidden className="text-accent">→</span></>
-                : <>{t('chatView.connectIntro.fillOutForm')} <span aria-hidden className="text-accent">→</span></>}
+                : t('chatView.connectIntro.fillOutForm')}
             </span>
           </div>
         </div>
@@ -4196,11 +4196,11 @@ export default function ChatView({
               }
               if (m._kind === 'connect_intro') {
                 // The card is clickable: clicking it re-opens the
-                // form panel when it's been closed. We stash the
-                // original spec on the message at creation time
-                // (App.jsx) so re-publishing is a one-liner. If the
-                // form is currently active there's nothing to do —
-                // the panel is already on the right rail.
+                // form when it's been closed. We stash the original
+                // spec on the message at creation time (App.jsx) so
+                // re-publishing is a one-liner. If the form is
+                // currently active there's nothing to do — the modal
+                // is already showing.
                 const cachedSpec = m._form_spec || null;
                 // Card click re-publishes the cached spec if the user
                 // dismissed/submitted the form — the modal re-mounts.
@@ -5308,9 +5308,14 @@ export default function ChatView({
         onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
       />
 
-      {/* Data-vault connection form — a centered modal so it's
-          front-and-center when a connector is picked. The panel draws its
-          own header (breadcrumb + X) and actions. */}
+      {/* Data-vault connection form, in the app's Modal: Escape, a click
+          outside and the form's own X all close it, and focus goes back to
+          where it was. In a task that keeps the transcript, closing leaves
+          the connect-intro bubble and the pointer card, each able to open
+          it again. A connect chat started from the connector picker that
+          hasn't connected yet is discarded on close, and the app returns to
+          where the user was. The panel draws its own header (breadcrumb + X)
+          and actions. */}
       <Modal
         open={formActive}
         onClose={() => (onDismissConnectForm

@@ -4,12 +4,13 @@
     "question": "问题",
     "answered": "已回答",
     "declined": "已拒绝",
-    "noLongerActive": "已失效"
+    "noLongerActive": "已失效",
+    "connection": "连接"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "点击重新打开表单",
-      "fillOutForm": "请在侧边面板中填写表单",
+      "fillOutForm": "请填写表单以完成连接",
       "cancel": "取消",
       "disconnect": "断开连接"
     },
@@ -558,11 +559,9 @@
       "askRetry": "让智能体重试",
       "dismiss": "关闭",
       "preparing": "正在准备表单…",
-      "specDidNotParse": "表单规范无法解析。",
-      "useSidePanel": "请在侧边面板中让智能体重试。",
-      "openInSidePanel": "在侧边面板中打开",
-      "form": "表单",
-      "fillItOut": " — 请在侧边面板中填写 →"
+      "askToResend": "请让智能体重新发送表单。",
+      "open": "打开表单",
+      "enterDetails": "请在表单中输入连接信息。"
     },
     "chart": {
       "invalidSpec": "图表规范无效",

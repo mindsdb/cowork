@@ -4,12 +4,13 @@
     "question": "Frage",
     "answered": "Beantwortet",
     "declined": "Abgelehnt",
-    "noLongerActive": "Nicht mehr aktiv"
+    "noLongerActive": "Nicht mehr aktiv",
+    "connection": "Verbindung"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Klicken, um das Formular erneut zu öffnen",
-      "fillOutForm": "Füllen Sie das Formular im Seitenbereich aus",
+      "fillOutForm": "Füllen Sie das Formular aus, um die Verbindung herzustellen",
       "cancel": "Abbrechen",
       "disconnect": "Trennen"
     },
@@ -558,11 +559,9 @@
       "askRetry": "Agenten um neuen Versuch bitten",
       "dismiss": "Schließen",
       "preparing": "Formular wird vorbereitet…",
-      "specDidNotParse": "Formularspezifikation konnte nicht verarbeitet werden.",
-      "useSidePanel": "Bitten Sie den Agenten im Seitenbereich um einen neuen Versuch.",
-      "openInSidePanel": "Im Seitenbereich öffnen",
-      "form": "Formular",
-      "fillItOut": " – im Seitenbereich ausfüllen →"
+      "askToResend": "Bitten Sie den Agenten, das Formular erneut zu senden.",
+      "open": "Formular öffnen",
+      "enterDetails": "Geben Sie die Verbindungsdaten im Formular ein."
     },
     "chart": {
       "invalidSpec": "Ungültige Diagrammspezifikation",

@@ -1,6 +1,7 @@
 // ChatCardShell — the one frame for cards the agent drops into the transcript
 // with something for the user to do: failure, billing and usage notices
-// (ChatView's ActionCard) and ask_user questions (AskUserCard).
+// (ChatView's ActionCard), ask_user questions (AskUserCard), and the pointer
+// to a connection form (MarkdownCode's data-vault-form card).
 //
 //   <ChatCardShell kind="Billing" title="Task stopped" actions={{ primary, secondary }}>
 //     Your balance ran out before this task finished.
@@ -19,18 +20,19 @@
 // finished answer. A pending card looks like a card with no state.
 
 import { isValidElement, type HTMLAttributes, type ReactNode } from 'react';
-import { Ban, Check, CircleAlert, Clock, MessageCircleQuestion } from 'lucide-react';
+import { Ban, Check, CircleAlert, Clock, MessageCircleQuestion, Plug } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import ActionBar, { type ActionBarProps, type ActionSpec } from './ui/ActionBar';
 import { cn } from '../lib/cn';
 import { useTranslation } from '../../lib/i18n';
 
-type Tone = 'notice' | 'question';
+type Tone = 'notice' | 'question' | 'connection';
 
 // `labelKey` is a chat-namespace key, translated at render.
 const TONES: Record<Tone, { icon: typeof CircleAlert; labelKey: string }> = {
   notice: { icon: CircleAlert, labelKey: 'cardShell.notice' },
   question: { icon: MessageCircleQuestion, labelKey: 'cardShell.question' },
+  connection: { icon: Plug, labelKey: 'cardShell.connection' },
 };
 
 export type CardState = 'pending' | 'answered' | 'denied' | 'failed' | 'expired';
@@ -90,7 +92,9 @@ export default function ChatCardShell({
   tone = 'notice', kind, title, actions, footer, state, receipt, className, children, ...rest
 }: ChatCardShellProps) {
   const { t } = useTranslation('chat');
-  const { icon, labelKey } = TONES[tone];
+  const { labelKey } = TONES[tone];
+  // A failed card's kind row carries the alert glyph, whatever the tone.
+  const icon = state === 'failed' ? CircleAlert : TONES[tone].icon;
   const label = t(labelKey);
   const end = isSettledCardState(state) ? SETTLED_STATES[state] : null;
   return (
@@ -111,8 +115,7 @@ export default function ChatCardShell({
       {(end || (state === 'failed' && receipt)) && (
         // A worded receipt is one short caption line, so the icon centres on
         // it. A caller's node (AskUserCard's answer, in body text) can wrap,
-        // so the icon sits on its first line instead. A failed card's kind row
-        // already carries the alert glyph.
+        // so the icon sits on its first line instead.
         <div className={cn('chat-card-shell__receipt flex gap-1.5 font-body text-xs text-ink-4', isValidElement(receipt) ? 'items-start' : 'items-center')}>
           {end && <Icon of={end.icon} size={14} className={cn('shrink-0', isValidElement(receipt) && 'mt-1')} aria-hidden />}
           <div className="min-w-0">{receipt ?? (end && t(end.labelKey))}</div>

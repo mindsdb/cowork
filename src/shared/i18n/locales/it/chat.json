@@ -4,12 +4,13 @@
     "question": "Domanda",
     "answered": "Risposta inviata",
     "declined": "Rifiutata",
-    "noLongerActive": "Non più attiva"
+    "noLongerActive": "Non più attiva",
+    "connection": "Connessione"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Fai clic per riaprire il modulo",
-      "fillOutForm": "Compila il modulo nel pannello laterale",
+      "fillOutForm": "Compila il modulo per connetterti",
       "cancel": "Annulla",
       "disconnect": "Disconnetti"
     },
@@ -558,11 +559,9 @@
       "askRetry": "Chiedi all’agente di riprovare",
       "dismiss": "Ignora",
       "preparing": "Preparazione del modulo…",
-      "specDidNotParse": "Impossibile interpretare la specifica del modulo.",
-      "useSidePanel": "Usa il pannello laterale per chiedere all’agente di riprovare.",
-      "openInSidePanel": "Apri nel pannello laterale",
-      "form": "Modulo",
-      "fillItOut": " — compilalo nel pannello laterale →"
+      "askToResend": "Chiedi all’agente di inviare di nuovo il modulo.",
+      "open": "Apri modulo",
+      "enterDetails": "Inserisci i dati di connessione nel modulo."
     },
     "chart": {
       "invalidSpec": "Specifica del grafico non valida",

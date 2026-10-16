@@ -4,12 +4,13 @@
     "question": "Pregunta",
     "answered": "Respondida",
     "declined": "Rechazada",
-    "noLongerActive": "Ya no está activa"
+    "noLongerActive": "Ya no está activa",
+    "connection": "Conexión"
   },
   "chatView": {
     "connectIntro": {
       "clickToReopen": "Haz clic para volver a abrir el formulario",
-      "fillOutForm": "Completa el formulario en el panel lateral",
+      "fillOutForm": "Completa el formulario para conectar",
       "cancel": "Cancelar",
       "disconnect": "Desconectar"
     },
@@ -558,11 +559,9 @@
       "askRetry": "Pedir al agente que lo reintente",
       "dismiss": "Descartar",
       "preparing": "Preparando formulario…",
-      "specDidNotParse": "No se pudo leer la especificación del formulario.",
-      "useSidePanel": "Usa el panel lateral para pedir al agente que lo reintente.",
-      "openInSidePanel": "Abrir en el panel lateral",
-      "form": "Formulario",
-      "fillItOut": " — complétalo en el panel lateral →"
+      "askToResend": "Pide al agente que envíe el formulario de nuevo.",
+      "open": "Abrir formulario",
+      "enterDetails": "Ingresa los datos de conexión en el formulario."
     },
     "chart": {
       "invalidSpec": "Especificación de gráfico no válida",
