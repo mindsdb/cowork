@@ -26,6 +26,7 @@ import { Tooltip } from '../ui';
 import { ThinkingStep } from './ThinkingStep';
 import { WorkingIndicator } from './WorkingIndicator';
 import { truncateLabel } from '../../lib/responseStreamAdapter';
+import { isActivatableStep, isObjectStep } from '../../lib/stepTargets';
 import { useFold } from '../../hooks/useFold';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
@@ -133,8 +134,10 @@ export function ThinkingBlock({
 
   const toggleExpanded = useCallback(() => setIsExpanded((p) => !p), []);
 
-  // Nothing to show: not active and no recorded steps.
-  if (!isActive && !hasSteps) return null;
+  // Nothing to show: not active and no recorded work. A finished block of
+  // object rows only (a skill-draft turn) is left out too: the card under
+  // the answer already shows the object, and the fold would hold nothing else.
+  if (!isActive && !steps.some((s) => !isObjectStep(s))) return null;
 
   return (
     <div className="w-full">
@@ -204,7 +207,7 @@ export function ThinkingBlock({
               step={step}
               isFirst={index === 0}
               isLast={!currentThought?.text && index === steps.length - 1}
-              onActivate={onActivateStep}
+              onActivate={isActivatableStep(step) ? onActivateStep : undefined}
             />
           ))}
           {/* Live train-of-thought — the model's inner dialogue, NOT a

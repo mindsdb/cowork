@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "Cette cellule a été arrêtée : elle a expiré ou ne répondait plus. La cellule suivante doit être plus petite, ou le travail doit être réparti sur plusieurs cellules.",
     "cellTimedOut": "expirée",
     "cellErrorTitle": "Cette cellule s’est terminée par une erreur.",
-    "artifactBadge": "artefact"
+    "artifactBadge": "artefact",
+    "skillBadge": "compétence"
   },
   "phaseProgress": {
     "thinking": {

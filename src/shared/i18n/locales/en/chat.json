@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "This cell was stopped — it timed out or went silent. The next cell should be smaller, or split the work across cells.",
     "cellTimedOut": "timed out",
     "cellErrorTitle": "This cell ended with an error.",
-    "artifactBadge": "artifact"
+    "artifactBadge": "artifact",
+    "skillBadge": "skill"
   },
   "phaseProgress": {
     "thinking": {

@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "此单元格已停止：超时或无响应。下一个单元格应更小，或将工作拆分到多个单元格中。",
     "cellTimedOut": "已超时",
     "cellErrorTitle": "此单元格以错误结束。",
-    "artifactBadge": "产物"
+    "artifactBadge": "产物",
+    "skillBadge": "技能"
   },
   "phaseProgress": {
     "thinking": {

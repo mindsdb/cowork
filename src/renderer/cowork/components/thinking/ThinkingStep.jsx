@@ -1,9 +1,9 @@
 // One row inside the expanded ThinkingBlock. Vertical-line "rail" on
 // the left, icon, label, optional duration on the right.
 //
-// Adapted from mdb-ai's ThinkingStep.jsx — without jotai. We don't need
-// the side-panel scratchpad navigation here either; click handling is
-// delegated via onActivate, which the parent can wire up when ready.
+// Adapted from mdb-ai's ThinkingStep.jsx — without jotai. Click handling is
+// delegated via onActivate; the block passes it only to rows that open
+// something (see isActivatableStep in ThinkingBlock).
 
 import { useEffect, useState } from 'react';
 import clsx from 'clsx';
@@ -30,6 +30,11 @@ function TextDots() {
   // the dots to the label keeps the row height constant across states.
   return <span className="inline-block w-5 text-ink-4 text-sm leading-normal">{DOT_FRAMES[idx]}</span>;
 }
+
+// Rows that mark a moment rather than timed work, which always read "0s", and
+// a tool's step line: fullstack generation runs steps in parallel, so "time
+// until the next line" is not how long the step took (ENG-2981).
+const UNTIMED_BADGES = new Set(['ToolProgress', 'Artifact', 'Skill', 'Connector', 'Compaction']);
 
 function formatStepDuration(startedAt, completedAt) {
   if (!startedAt || !completedAt) return null;
@@ -177,19 +182,16 @@ export function ThinkingStep({
               title={t('thinking.cellErrorTitle')}
             />
           )}
-          {step.badge === 'Artifact' && (
+          {(step.badge === 'Artifact' || step.badge === 'Skill') && (
             <span className="rounded-md border border-line bg-surface-2 px-1.5 py-px text-2xs uppercase tracking-wider text-ink-4">
-              {t('thinking.artifactBadge')}
+              {step.badge === 'Skill' ? t('thinking.skillBadge') : t('thinking.artifactBadge')}
             </span>
           )}
           {/* The duration is always the last, fixed-width slot, empty when
               there is nothing to show, so every row's time sits on the same
-              right edge whatever badges come before it (ENG-4196).
-              No duration on a tool's step line: fullstack generation runs
-              steps in parallel, so "time until the next line" is not how
-              long the step took (ENG-2981). */}
+              right edge whatever badges come before it (ENG-4196). */}
           <span data-testid="step-duration" className="w-10 text-right text-xs text-ink-4">
-            {!isInProgress && duration && step.badge !== 'ToolProgress' ? duration : null}
+            {!isInProgress && duration && !UNTIMED_BADGES.has(step.badge) ? duration : null}
           </span>
         </div>
       </div>

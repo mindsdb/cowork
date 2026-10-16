@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "Diese Zelle wurde gestoppt – die Zeit ist abgelaufen oder sie hat nicht mehr reagiert. Die nächste Zelle sollte kleiner sein, oder die Arbeit sollte auf mehrere Zellen verteilt werden.",
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
-    "artifactBadge": "Artefakt"
+    "artifactBadge": "Artefakt",
+    "skillBadge": "Skill"
   },
   "phaseProgress": {
     "thinking": {

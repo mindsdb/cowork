@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "このセルは、タイムアウトしたか応答がなくなったため停止されました。次のセルを小さくするか、作業を複数のセルに分けてください。",
     "cellTimedOut": "タイムアウト",
     "cellErrorTitle": "このセルはエラーで終了しました。",
-    "artifactBadge": "アーティファクト"
+    "artifactBadge": "アーティファクト",
+    "skillBadge": "スキル"
   },
   "phaseProgress": {
     "thinking": {

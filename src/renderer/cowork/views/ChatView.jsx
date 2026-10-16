@@ -52,7 +52,7 @@ import DocColumn from '../components/doc/DocColumn';
 import { isDocArtifact } from '../components/doc/docArtifact';
 import { docGridColumns } from '../components/doc/docLayout';
 import { useDocBesideChat } from '../components/doc/useDocBesideChat';
-import SkillCard from '../components/SkillCard';
+import SkillCard, { SkillModal } from '../components/SkillCard';
 import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
 import HandOverCard from '../components/HandOverCard';
@@ -70,7 +70,7 @@ import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
+import { browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
 import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
 import ProjectBrowsers from '../components/browser/ProjectBrowsers';
@@ -78,9 +78,9 @@ import { browserInsteadRequest } from '../lib/connectorWebsites';
 import TopShortcuts from '../components/TopShortcuts';
 import VoiceOrb from '../components/VoiceOrb';
 import { isAutoApprovedCard, isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
-import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
-import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
-import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
+import { groupBrowserSteps } from '../lib/browserSteps';
+import { answeredBrowserStep } from '../lib/browserStepPrompt';
+import { finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
 import { openNeeds } from '../lib/voice/callNeeds';
 import { BrowserHandOverContext } from '../lib/browserHandOverContext';
 import { dropHandBack } from '../lib/browserHandBack';
@@ -97,8 +97,9 @@ import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
+import { artifactDeletedNow, revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardById, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
 import { artifactIdentity } from '../lib/artifactIdentity';
+import { opensBrowserPane } from '../lib/stepTargets';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
@@ -1019,6 +1020,164 @@ function useListedArtifactCard(artifact) {
   return byId || bySlug;
 }
 
+/*
+ * Where opening an artifact goes. Match the Working folder card's behavior:
+ * HTML and text artifacts (.md/.txt/.csv) and images open the in-app viewer —
+ * HTML via sandboxed iframe, text via inline markdown / table / preformatted
+ * render, images from the serve URL. Anything else falls through to the OS
+ * handler via the Electron bridge, or on web to a download. In org mode the
+ * same question is answered from the authenticated draft URL instead, which
+ * rules images and fullstack apps out. The document types (.xlsx, .docx,
+ * .pptx, .pdf) join both answers wherever the shared document gate allows them.
+ *
+ * Shared by ArtifactCard and the turn's step row for the same artifact, so
+ * clicking either one does the same thing.
+ */
+function artifactOpenState(artifact, { orgMode, deleted }) {
+  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const disabledReason = artifact.actionDisabledReason || '';
+  const canAct = !!path && !disabledReason && !deleted;
+  const canPreviewDoc = canPreviewDocument(artifact, host);
+  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
+  // no Share, and no shared page to open (a stray published URL included).
+  const widget = isWidgetArtifact(artifact);
+  const published = !!artifact.publishedUrl && !widget;
+  const hasBridge = host.isElectron || !host.isWeb;
+  const canDownload = canDownloadArtifact(artifact);
+  const openTarget = artifactOpenTarget({
+    orgMode,
+    published,
+    canPreviewInline: canPreviewLocally(artifact) || canPreviewDoc,
+    canPreviewDraft: canPreviewOrgDraft(artifact) || canPreviewDoc,
+    // A full-stack app: the viewer frames it at its published address.
+    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
+    hasBridge,
+    hasDraft: canDownloadOrgDraft(artifact),
+    canDownload,
+  });
+  /*
+   * Org-mode destinations, a download and a document preview are addressed by
+   * the server card, through the draft, serve or shared URL, so a path this
+   * client could not canonicalize does not disable them. The local preview and
+   * the desktop OS handoff still need the local path.
+   *
+   * `deleted` stays in both branches. It is the one term of `canAct` that says
+   * nothing about addressing: a deleted artifact has a perfectly good draft URL
+   * and still cannot be opened, so dropping it here would leave a tombstoned
+   * card looking live and hand the whole guard to openArtifactCard alone.
+   */
+  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
+  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
+  /*
+   * What the card says when it has nowhere to go. Neither org mode nor web has
+   * a local file to blame, and blaming one is actively wrong there: the card
+   * prints its own server path two lines down. Desktop keeps the path reason it
+   * can act on.
+   */
+  const noDestinationReason = !openTarget
+    ? (orgMode
+      ? tc('chatView.artifactCard.noPreviewNoLink')
+      : tc('chatView.artifactCard.noDownloadableFile'))
+    : (disabledReason || tc('chatView.artifactCard.noFilePath'));
+  return {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  };
+}
+
+// An action that failed may have failed because the artifact is gone. Ask the
+// server rather than guess from the error: a 404 detail, an Electron bridge
+// `{ ok: false }` and a transient network blip are indistinguishable here, and
+// only the artifacts list can settle it. Best-effort — a failed revalidation
+// just leaves the card as it was.
+const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
+
+/*
+ * The shared URL stays reachable beside the preview: it is the address a
+ * collaborator gets, and the chat turn is where the artifact was just made.
+ *
+ * Awaited so a rejected bridge call is caught rather than left unhandled.
+ * No raw window.open fallback: host.openExternal is what restricts the
+ * agent-writable URL to http(s)/mailto.
+ */
+async function openPublishedArtifact(artifact) {
+  try { await host.openExternal(artifact.publishedUrl); } catch {}
+}
+
+/*
+ * Save the artifact's file. Returns the status line to show, `done` once the
+ * save went through.
+ *
+ * `canAct` is a desktop notion: a canonical local path. A download is
+ * addressed by the draft or serve URL and only names the saved file after
+ * the path, so gating on it would refuse the one action that works. `deleted`
+ * still applies.
+ */
+async function downloadArtifactCard(artifact, { orgMode, deleted, done }) {
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  const { path } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
+    return { kind: 'error', text: downloadUnavailableMessage(tc('chatView.artifactCard.noDownloadableFile')) };
+  }
+  return done;
+}
+
+/** Hand the artifact's local file to the OS default app. Returns the status line to show. */
+async function openArtifactInDefaultApp(artifact, { orgMode, deleted }) {
+  const { path, disabledReason, canAct } = artifactOpenState(artifact, { orgMode, deleted });
+  if (!canAct) return { kind: 'error', text: disabledReason || tc('chatView.artifactCard.noPathAvailable') };
+  try {
+    const result = await host.openPath(path);
+    if (result && result.ok === false) throw new Error(result.reason || tc('chatView.artifactCard.couldNotOpen'));
+    return { kind: 'ok', text: tc('chatView.artifactCard.opened') };
+  }
+  catch (e) {
+    diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
+    revalidateAfterFailure();
+    return { kind: 'error', text: e?.message || tc('chatView.artifactCard.couldNotOpen') };
+  }
+}
+
+/** Open the artifact: the card's body and title click, and its step row.
+ *  `onOpen` shows the in-app viewer. `view` is where the user is in a live
+ *  inline page (its tab or slide, scroll, hash), for the viewer to open on the
+ *  same place. Returns the status line to show, or null. */
+async function openArtifactCard(artifact, { orgMode, deleted, onOpen, view = null }) {
+  const { openTarget, noDestinationReason } = artifactOpenState(artifact, { orgMode, deleted });
+  /*
+   * The branches that need no local file return before the `canAct` check, so
+   * they would survive a deletion. Their buttons are not rendered in that
+   * state, but relying on two conditions in different parts of the file
+   * agreeing is not worth the risk.
+   */
+  if (deleted) return { kind: 'error', text: tc('chatView.artifactCard.deletedStatus') };
+  if (openTarget === 'preview' && onOpen) {
+    /*
+     * The viewer reads the draft URL in org mode and the local bytes on
+     * desktop, so it opens on either without a canonical path of its own.
+     */
+    if (view) onOpen(artifact, { view });
+    else onOpen(artifact);
+    return null;
+  }
+  if (openTarget === 'published') {
+    await openPublishedArtifact(artifact);
+    return null;
+  }
+  if (openTarget === 'download') {
+    /*
+     * Nothing here can render the file and nothing shared it: the draft or
+     * serve URL still streams it, so the click saves it instead of
+     * dead-ending, and says why once the save went through.
+     */
+    return downloadArtifactCard(artifact, {
+      orgMode, deleted, done: { kind: 'note', text: noPreviewDownloadedNote() },
+    });
+  }
+  if (openTarget === null) return { kind: 'error', text: noDestinationReason };
+  return openArtifactInDefaultApp(artifact, { orgMode, deleted });
+}
+
 export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
@@ -1048,156 +1207,36 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
     return () => clearTimeout(timer);
   }, [status]);
 
-  const path = artifact.canonicalPath || artifact.file_path || artifact.path;
+  const {
+    path, disabledReason, canAct, canPreviewDoc, widget, published, hasBridge,
+    canDownload, openTarget, needsLocalPath, canActivate, noDestinationReason,
+  } = artifactOpenState(artifact, { orgMode, deleted });
   const displayPath = artifact.displayPath || path;
-  const disabledReason = artifact.actionDisabledReason || '';
-  const canAct = !!path && !disabledReason && !deleted;
   const platform = host.getPlatform();
   const revealLabel = platform === 'darwin' ? t('chatView.artifactCard.showInFinder') : t('chatView.artifactCard.showInFolder');
 
   const showStatus = (kind, text) => setStatus({ kind, text });
 
-  // An action that failed may have failed because the artifact is gone. Ask the
-  // server rather than guess from the error: a 404 detail, an Electron bridge
-  // `{ ok: false }` and a transient network blip are indistinguishable here, and
-  // only the artifacts list can settle it. Best-effort — a failed revalidation
-  // just leaves the card as it was.
-  const revalidateAfterFailure = () => { revalidateArtifacts().catch(() => {}); };
-
-  /*
-   * Match the Working folder card's behavior: HTML and text artifacts
-   * (.md/.txt/.csv) and images open the in-app viewer — HTML via sandboxed
-   * iframe, text via inline markdown / table / preformatted render, images
-   * from the serve URL. Anything else falls through to the OS handler via the
-   * Electron bridge, or on web to a download. In org mode the same question is
-   * answered from the authenticated draft URL instead, which rules images and
-   * fullstack apps out. The document types (.xlsx, .docx, .pptx, .pdf) join
-   * both answers wherever the shared document gate allows them.
-   */
   const isImage = isImageArtifact(artifact);
-  const canPreviewDoc = canPreviewDocument(artifact, host);
-  const canPreviewInline = canPreviewLocally(artifact) || canPreviewDoc;
-  const canPreviewDraft = canPreviewOrgDraft(artifact) || canPreviewDoc;
   // Thumbnail bytes for the icon slot — same CSP workaround AttachmentThumbnail
   // uses (loopback <img src> is blocked; fetch + blob: URL is not). '' when not
   // an image, or before the artifact card carries a serveUrl (org mode, or the
   // live-turn card streamed in ahead of ChatView.jsx's serveUrl passthrough).
   const { src: thumbSrc } = useBlobImageSrc({ url: isImage ? (artifactServeUrl(artifact) || null) : null });
-  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
-  // no Share, and no shared page to open (a stray published URL included).
-  const widget = isWidgetArtifact(artifact);
-  const published = !!artifact.publishedUrl && !widget;
-  const hasBridge = host.isElectron || !host.isWeb;
-  const canDownload = canDownloadArtifact(artifact);
-  const openTarget = artifactOpenTarget({
-    orgMode,
-    published,
-    canPreviewInline,
-    canPreviewDraft,
-    // A full-stack app: the viewer frames it at its published address.
-    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
-    hasBridge,
-    hasDraft: canDownloadOrgDraft(artifact),
-    canDownload,
-  });
-  /*
-   * Org-mode destinations, a download and a document preview are addressed by
-   * the server card, through the draft, serve or shared URL, so a path this
-   * client could not canonicalize does not disable them. The local preview and
-   * the desktop OS handoff still need the local path.
-   *
-   * `deleted` stays in both branches. It is the one term of `canAct` that says
-   * nothing about addressing: a deleted artifact has a perfectly good draft URL
-   * and still cannot be opened, so dropping it here would leave a tombstoned
-   * card looking live and hand the whole guard to handleOpen alone.
-   */
-  const needsLocalPath = !orgMode && openTarget !== 'download' && !canPreviewDoc;
-  const canActivate = !!openTarget && (needsLocalPath ? canAct : !deleted);
   const activateLabel = openTarget === 'published'
     ? t('chatView.artifactCard.openShared')
     : openTarget === 'download'
       ? t('chatView.artifactCard.download')
       : openTarget === 'os' ? t('chatView.artifactCard.open') : t('chatView.artifactCard.openPreview');
-  /*
-   * What the card says when it has nowhere to go. Neither org mode nor web has
-   * a local file to blame, and blaming one is actively wrong there: the card
-   * prints its own server path two lines down. Desktop keeps the path reason it
-   * can act on.
-   */
-  const noDestinationReason = !openTarget
-    ? (orgMode
-      ? t('chatView.artifactCard.noPreviewNoLink')
-      : t('chatView.artifactCard.noDownloadableFile'))
-    : (disabledReason || t('chatView.artifactCard.noFilePath'));
-  /*
-   * The shared URL stays reachable beside the preview: it is the address a
-   * collaborator gets, and the chat turn is where the artifact was just made.
-   *
-   * Awaited so a rejected bridge call is caught rather than left unhandled.
-   * No raw window.open fallback: host.openExternal is what restricts the
-   * agent-writable URL to http(s)/mailto.
-   */
-  const handleOpenPublished = async () => {
-    try { await host.openExternal(artifact.publishedUrl); } catch {}
+  const handleOpenPublished = () => openPublishedArtifact(artifact);
+  // Shows the action's status line, when it has one.
+  const report = async (action) => {
+    const next = await action;
+    if (next) showStatus(next.kind, next.text);
   };
-  // `view` is where the user is in a live inline page (its tab or slide,
-  // scroll, hash), for the viewer to open on the same place.
-  const openArtifact = async (view) => {
-    /*
-     * The branches that need no local file return before the `canAct` check, so
-     * they would survive a deletion. Their buttons are not rendered in that
-     * state, but relying on two conditions in different parts of the file
-     * agreeing is not worth the risk.
-     */
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (openTarget === 'preview' && onOpen) {
-      /*
-       * The viewer reads the draft URL in org mode and the local bytes on
-       * desktop, so it opens on either without a canonical path of its own.
-       */
-      if (view) onOpen(artifact, { view });
-      else onOpen(artifact);
-      return;
-    }
-    if (openTarget === 'published') {
-      await handleOpenPublished();
-      return;
-    }
-    if (openTarget === 'download') {
-      /*
-       * Nothing here can render the file and nothing shared it: the draft or
-       * serve URL still streams it, so the click saves it instead of
-       * dead-ending, and says why once the save went through.
-       */
-      await downloadFile('note', noPreviewDownloadedNote());
-      return;
-    }
-    if (openTarget === null) {
-      showStatus('error', noDestinationReason);
-      return;
-    }
-    await openInDefaultApp();
-  };
+  const openArtifact = (view) => report(openArtifactCard(artifact, { orgMode, deleted, onOpen, view }));
   const handleOpen = () => openArtifact(null);
-  const openInDefaultApp = async () => {
-    if (!canAct) {
-      showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
-      return;
-    }
-    try {
-      const result = await host.openPath(path);
-      if (result && result.ok === false) throw new Error(result.reason || t('chatView.artifactCard.couldNotOpen'));
-      showStatus('ok', t('chatView.artifactCard.opened'));
-    }
-    catch (e) {
-      diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
-      showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
-      revalidateAfterFailure();
-    }
-  };
+  const openInDefaultApp = () => report(openArtifactInDefaultApp(artifact, { orgMode, deleted }));
   const handleReveal = async () => {
     if (!canAct) {
       showStatus('error', disabledReason || t('chatView.artifactCard.noPathAvailable'));
@@ -1224,24 +1263,9 @@ export function ArtifactCard({ artifact: streamArtifact, onOpen, onShare = null,
       revalidateAfterFailure();
     }
   };
-  /*
-   * `canAct` is a desktop notion: a canonical local path. A download is
-   * addressed by the draft or serve URL and only names the saved file after
-   * the path, so gating on it would refuse the one action that works. `deleted`
-   * still applies.
-   */
-  const downloadFile = async (doneKind, doneText) => {
-    if (deleted) {
-      showStatus('error', t('chatView.artifactCard.deletedStatus'));
-      return;
-    }
-    if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
-      showStatus('error', downloadUnavailableMessage(t('chatView.artifactCard.noDownloadableFile')));
-      return;
-    }
-    showStatus(doneKind, doneText);
-  };
-  const handleDownload = () => downloadFile('ok', t('chatView.artifactCard.downloading'));
+  const handleDownload = () => report(downloadArtifactCard(artifact, {
+    orgMode, deleted, done: { kind: 'ok', text: t('chatView.artifactCard.downloading') },
+  }));
   /*
    * One primary action button instead of an Open/Show-in-Finder pair: what it
    * does follows what the artifact actually supports — Preview for anything the
@@ -2961,6 +2985,9 @@ export default function ChatView({
     setPreviewViewRequest(null);
     setPreviewArt(artifact);
   };
+  // The skill draft open in its preview (a step row click). null = closed.
+  const [previewSkill, setPreviewSkill] = useState(null);
+  const orgMode = useOrgMode();
   // Task settings menu (kebab in header).
   const settingsBtnRef = useRef(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -3469,17 +3496,35 @@ export default function ChatView({
     if (warmsBrowser) warmBrowser(task.id);
   }, [warmsBrowser, task.id]);
   /* A click on a step, in the transcript or the rail's progress card. A
-     Browser step shows its session in the pane; any other step opens its
-     cells in the scratchpad viewer, under its message's key `prefix`. */
-  const activateStep = (prefix) => (step) => {
-    // A Browser step, a browser call, a turn's browser row or a browser step
-    // the person answered shows its browser.
-    if (step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE || step?.badge === BROWSER_APPROVAL_BADGE || step?.badge === BROWSER_HANDOVER_BADGE) {
+     Browser step shows its session in the pane; an artifact or skill row opens
+     the object it made, as its card does; any other step opens its cells in
+     the scratchpad viewer, under its message's key `prefix`. `live` marks the
+     streaming turn, whose artifacts the loaded index may not hold yet (see
+     StepArtifacts). */
+  const activateStep = (prefix, { live = false } = {}) => (step) => {
+    if (opensBrowserPane(step)) {
       const sessionId = step.data?.sessionId || latestBrowserId;
       if (viewable(sessionId)) {
         setShownBrowserId(sessionId);
         setBrowserMinimized(false);
       }
+      return;
+    }
+    if (step?.badge === 'Artifact') {
+      const card = artifactStepToCard(step, artifactProjectPath);
+      const deleted = artifactDeletedNow(card, { live });
+      if (isDocArtifact(card)) {
+        if (!deleted) handleArtifactOpen(card);
+        return;
+      }
+      // A row has no status line, so it does nothing where the card's own
+      // click does nothing; the card beside it says why.
+      if (!artifactOpenState(card, { orgMode, deleted }).canActivate) return;
+      openArtifactCard(card, { orgMode, deleted, onOpen: handleArtifactOpen });
+      return;
+    }
+    if (step?.badge === 'Skill') {
+      setPreviewSkill(step.data || {});
       return;
     }
     if (prefix) setOpenScratchpadStepId(prefixId(prefix, step.id));
@@ -4918,7 +4963,7 @@ export default function ChatView({
                   conversationId={task.id}
                   conversationLive={isStreaming || !!inFlightSet?.has(task.id)}
                   onAnswered={onQuestionAnswered}
-                  onActivateStep={activateStep(streamingKey)}
+                  onActivateStep={activateStep(streamingKey, { live: true })}
                   idPrefix={streamingKey}
                   agentLabel={agentLabel}
                   onMoveAddonToQueue={onMoveAddonToQueue}
@@ -5171,7 +5216,7 @@ export default function ChatView({
           steps={railSteps}
           streamStatus={streamingMsg?.streamStatus}
           conversationId={task.id || ''}
-          onActivateStep={activateStep(railMsgKey)}
+          onActivateStep={activateStep(railMsgKey, { live: !!streamingMsg && railMsgKey === streamingKey })}
         />
         <WorkingFolderBox
           project={project}
@@ -5224,6 +5269,10 @@ export default function ChatView({
         note={figureFileNote(figureFileSource)}
         onClose={() => setFigureFileSource(null)}
       />
+
+      {/* A skill draft's preview, opened from its step row. The card opens
+          its own copy of the same modal. */}
+      <SkillModal skill={previewSkill || {}} open={!!previewSkill} onClose={() => setPreviewSkill(null)} />
 
       {/* A generated image opened from its inline card (ENG-4024). Read only:
           the picture is the agent's output, and edits belong in a new turn.

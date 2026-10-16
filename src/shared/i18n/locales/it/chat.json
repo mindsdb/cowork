@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "Questa cella è stata interrotta perché è scaduto il tempo o ha smesso di rispondere. La cella successiva dovrebbe essere più piccola, oppure suddividi il lavoro in più celle.",
     "cellTimedOut": "tempo scaduto",
     "cellErrorTitle": "Questa cella è terminata con un errore.",
-    "artifactBadge": "artefatto"
+    "artifactBadge": "artefatto",
+    "skillBadge": "competenza"
   },
   "phaseProgress": {
     "thinking": {

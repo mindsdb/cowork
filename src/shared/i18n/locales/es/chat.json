@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "Esta celda se detuvo: se agotó el tiempo o dejó de responder. La próxima celda debería ser más pequeña, o divide el trabajo en varias celdas.",
     "cellTimedOut": "sin tiempo",
     "cellErrorTitle": "Esta celda terminó con un error.",
-    "artifactBadge": "artefacto"
+    "artifactBadge": "artefacto",
+    "skillBadge": "habilidad"
   },
   "phaseProgress": {
     "thinking": {

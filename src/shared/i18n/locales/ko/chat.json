@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "이 셀은 시간이 초과되었거나 응답이 없어 중지되었습니다. 다음 셀은 더 작게 만들거나 작업을 여러 셀로 나누어야 합니다.",
     "cellTimedOut": "시간 초과",
     "cellErrorTitle": "이 셀은 오류로 종료되었습니다.",
-    "artifactBadge": "아티팩트"
+    "artifactBadge": "아티팩트",
+    "skillBadge": "스킬"
   },
   "phaseProgress": {
     "thinking": {

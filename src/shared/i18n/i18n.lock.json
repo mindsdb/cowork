@@ -61165,6 +61165,40 @@
       "text": "715d6973e362"
     }
   },
+  "chat:thinking.skillBadge": {
+    "de": {
+      "from": "9c53c074d7ac",
+      "text": "6df1bb18a59a"
+    },
+    "es": {
+      "from": "9c53c074d7ac",
+      "text": "610c01cacbeb"
+    },
+    "fr": {
+      "from": "9c53c074d7ac",
+      "text": "9fbd2568c419"
+    },
+    "it": {
+      "from": "9c53c074d7ac",
+      "text": "c92582b66b01"
+    },
+    "ja": {
+      "from": "9c53c074d7ac",
+      "text": "fd094cd677b4"
+    },
+    "ko": {
+      "from": "9c53c074d7ac",
+      "text": "2a84c94ce347"
+    },
+    "pt-BR": {
+      "from": "9c53c074d7ac",
+      "text": "fa64ef1032bf"
+    },
+    "zh-CN": {
+      "from": "9c53c074d7ac",
+      "text": "99aea2f9131a"
+    }
+  },
   "chat:thinking.thinking": {
     "de": {
       "from": "a02f1cea3c1d",
@@ -155003,6 +155037,278 @@
     "zh-CN": {
       "from": "e06171a1c467",
       "text": "faa3e87e26be"
+    }
+  },
+  "projects:messages.responseStream.contextCompacted": {
+    "de": {
+      "from": "d5e88410e784",
+      "text": "dc88577108ee"
+    },
+    "es": {
+      "from": "d5e88410e784",
+      "text": "6295967f16fc"
+    },
+    "fr": {
+      "from": "d5e88410e784",
+      "text": "f38684ef1acf"
+    },
+    "it": {
+      "from": "d5e88410e784",
+      "text": "5f1bb487012e"
+    },
+    "ja": {
+      "from": "d5e88410e784",
+      "text": "699b3cffbfdc"
+    },
+    "ko": {
+      "from": "d5e88410e784",
+      "text": "6d39d44eacdb"
+    },
+    "pt-BR": {
+      "from": "d5e88410e784",
+      "text": "a180a24aa779"
+    },
+    "zh-CN": {
+      "from": "d5e88410e784",
+      "text": "911490663613"
+    }
+  },
+  "projects:messages.responseStream.memory.loadingASkill": {
+    "de": {
+      "from": "78f840db49e7",
+      "text": "0c08330f3c3d"
+    },
+    "es": {
+      "from": "78f840db49e7",
+      "text": "f7e704446990"
+    },
+    "fr": {
+      "from": "78f840db49e7",
+      "text": "2fcde5ee952e"
+    },
+    "it": {
+      "from": "78f840db49e7",
+      "text": "992d7e6428ea"
+    },
+    "ja": {
+      "from": "78f840db49e7",
+      "text": "a7130e1672f4"
+    },
+    "ko": {
+      "from": "78f840db49e7",
+      "text": "f635d21f2189"
+    },
+    "pt-BR": {
+      "from": "78f840db49e7",
+      "text": "ec82224a26c1"
+    },
+    "zh-CN": {
+      "from": "78f840db49e7",
+      "text": "11ff0491f783"
+    }
+  },
+  "projects:messages.responseStream.memory.loadingSkill": {
+    "de": {
+      "from": "b267c50a7c95",
+      "text": "9ba931ce3683"
+    },
+    "es": {
+      "from": "b267c50a7c95",
+      "text": "ab0eed542021"
+    },
+    "fr": {
+      "from": "b267c50a7c95",
+      "text": "97e44e66dd29"
+    },
+    "it": {
+      "from": "b267c50a7c95",
+      "text": "02adfa421408"
+    },
+    "ja": {
+      "from": "b267c50a7c95",
+      "text": "ef65509b99e4"
+    },
+    "ko": {
+      "from": "b267c50a7c95",
+      "text": "d7e747af4397"
+    },
+    "pt-BR": {
+      "from": "b267c50a7c95",
+      "text": "bc031c715609"
+    },
+    "zh-CN": {
+      "from": "b267c50a7c95",
+      "text": "4929bcc01491"
+    }
+  },
+  "projects:messages.responseStream.memory.saving": {
+    "de": {
+      "from": "35b8d44f78c6",
+      "text": "e853313f1216"
+    },
+    "es": {
+      "from": "35b8d44f78c6",
+      "text": "8de73b3521f4"
+    },
+    "fr": {
+      "from": "35b8d44f78c6",
+      "text": "98b6ac6b7f99"
+    },
+    "it": {
+      "from": "35b8d44f78c6",
+      "text": "79652b397883"
+    },
+    "ja": {
+      "from": "35b8d44f78c6",
+      "text": "7ce345889a70"
+    },
+    "ko": {
+      "from": "35b8d44f78c6",
+      "text": "2db89962024b"
+    },
+    "pt-BR": {
+      "from": "35b8d44f78c6",
+      "text": "0fe7080674ec"
+    },
+    "zh-CN": {
+      "from": "35b8d44f78c6",
+      "text": "342aa3d4c1ab"
+    }
+  },
+  "projects:messages.responseStream.memory.savingNotes": {
+    "de": {
+      "from": "9dbd90acc9e9",
+      "text": "450f8a621071"
+    },
+    "es": {
+      "from": "9dbd90acc9e9",
+      "text": "387b16c4b6c9"
+    },
+    "fr": {
+      "from": "9dbd90acc9e9",
+      "text": "4322fe62e547"
+    },
+    "it": {
+      "from": "9dbd90acc9e9",
+      "text": "df3f6fed5401"
+    },
+    "ja": {
+      "from": "9dbd90acc9e9",
+      "text": "d7dd1bb131b6"
+    },
+    "ko": {
+      "from": "9dbd90acc9e9",
+      "text": "fed96e521e5a"
+    },
+    "pt-BR": {
+      "from": "9dbd90acc9e9",
+      "text": "36466ac7f6d2"
+    },
+    "zh-CN": {
+      "from": "9dbd90acc9e9",
+      "text": "9321464749f5"
+    }
+  },
+  "projects:messages.responseStream.memory.savingText": {
+    "de": {
+      "from": "e9c0d987be54",
+      "text": "e5ed31416d0f"
+    },
+    "es": {
+      "from": "e9c0d987be54",
+      "text": "e7f4e0662096"
+    },
+    "fr": {
+      "from": "e9c0d987be54",
+      "text": "078634ca2c44"
+    },
+    "it": {
+      "from": "e9c0d987be54",
+      "text": "1622844c35e7"
+    },
+    "ja": {
+      "from": "e9c0d987be54",
+      "text": "f0082228e7c9"
+    },
+    "ko": {
+      "from": "e9c0d987be54",
+      "text": "0fd410373c86"
+    },
+    "pt-BR": {
+      "from": "e9c0d987be54",
+      "text": "d9fa2a586020"
+    },
+    "zh-CN": {
+      "from": "e9c0d987be54",
+      "text": "0ee6191f1e64"
+    }
+  },
+  "projects:messages.responseStream.memory.searching": {
+    "de": {
+      "from": "028ca7ef69c6",
+      "text": "b7b01f700018"
+    },
+    "es": {
+      "from": "028ca7ef69c6",
+      "text": "b911e18512f6"
+    },
+    "fr": {
+      "from": "028ca7ef69c6",
+      "text": "c3ee27f218f6"
+    },
+    "it": {
+      "from": "028ca7ef69c6",
+      "text": "7d4cc3ffeab6"
+    },
+    "ja": {
+      "from": "028ca7ef69c6",
+      "text": "12c08dcc5fbe"
+    },
+    "ko": {
+      "from": "028ca7ef69c6",
+      "text": "bfee7f937563"
+    },
+    "pt-BR": {
+      "from": "028ca7ef69c6",
+      "text": "3a62b98ebc98"
+    },
+    "zh-CN": {
+      "from": "028ca7ef69c6",
+      "text": "1d9fad4f1a04"
+    }
+  },
+  "projects:messages.responseStream.memory.searchingFor": {
+    "de": {
+      "from": "c53c3c96512b",
+      "text": "77f456944ed1"
+    },
+    "es": {
+      "from": "c53c3c96512b",
+      "text": "09edc2b9bb38"
+    },
+    "fr": {
+      "from": "c53c3c96512b",
+      "text": "6a4e6eac4adc"
+    },
+    "it": {
+      "from": "c53c3c96512b",
+      "text": "4c6847c42772"
+    },
+    "ja": {
+      "from": "c53c3c96512b",
+      "text": "60af8e13400e"
+    },
+    "ko": {
+      "from": "c53c3c96512b",
+      "text": "b4ff8e2cb0a7"
+    },
+    "pt-BR": {
+      "from": "c53c3c96512b",
+      "text": "2c7f0fb8df31"
+    },
+    "zh-CN": {
+      "from": "c53c3c96512b",
+      "text": "7852481fd958"
     }
   },
   "projects:messages.responseStream.questionForYou": {

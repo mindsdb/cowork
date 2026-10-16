@@ -461,7 +461,8 @@
     "cellTimedOutTitle": "Esta célula foi interrompida: excedeu o tempo ou parou de responder. A próxima célula deve ser menor, ou divida o trabalho em várias células.",
     "cellTimedOut": "tempo esgotado",
     "cellErrorTitle": "Esta célula terminou com um erro.",
-    "artifactBadge": "artefato"
+    "artifactBadge": "artefato",
+    "skillBadge": "habilidade"
   },
   "phaseProgress": {
     "thinking": {
