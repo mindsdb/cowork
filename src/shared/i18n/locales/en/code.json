@@ -1195,7 +1195,8 @@
       "plan": "updated the plan",
       "compact": "compacted context",
       "retry": "{count, plural, one {retried once} other {retried # times}}",
-      "error": "{count, plural, one {hit an error} other {hit # errors}}"
+      "error": "{count, plural, one {hit an error} other {hit # errors}}",
+      "web": "{count, plural, one {searched the web} other {searched the web # times}}"
     },
     "askedForApproval": "Asked for approval",
     "thoughtItThrough": "Thought it through",
@@ -1216,7 +1217,9 @@
       "listing": "Listing files",
       "running": "Running {command}",
       "reconnecting": "Reconnecting…",
-      "thinking": "Thinking…"
+      "thinking": "Thinking…",
+      "searchingWebFor": "Searching the web for {query}",
+      "searchingWeb": "Searching the web"
     },
     "step": {
       "edited": "Edited",
@@ -1241,7 +1244,13 @@
       "ran": "Ran",
       "created": "Created",
       "deleted": "Deleted",
-      "somethingWentWrong": "Something went wrong"
+      "somethingWentWrong": "Something went wrong",
+      "searchedWebFor": "Searched the web for",
+      "searchedWeb": "Searched the web",
+      "searchedPageFor": "Searched {page} for",
+      "searchedThePageFor": "Searched the page for",
+      "opened": "Opened",
+      "aPage": "a page"
     }
   },
   "presentation": {
@@ -1287,7 +1296,6 @@
     "defaultEffort": "Default effort"
   },
   "timeline": {
-    "failed": "Failed",
     "exitCode": "Exit code {code}",
     "failedCount": "{count, plural, one {# failed} other {# failed}}",
     "workedFor": "Worked for {duration}",

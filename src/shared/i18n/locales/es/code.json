@@ -1195,7 +1195,8 @@
       "plan": "actualizó el plan",
       "compact": "compactó el contexto",
       "retry": "{count, plural, one {reintentó una vez} other {reintentó # veces}}",
-      "error": "{count, plural, one {encontró un error} other {encontró # errores}}"
+      "error": "{count, plural, one {encontró un error} other {encontró # errores}}",
+      "web": "{count, plural, one {buscó en la web} other {buscó en la web # veces}}"
     },
     "askedForApproval": "Pidió aprobación",
     "thoughtItThrough": "Lo pensó a fondo",
@@ -1216,7 +1217,9 @@
       "listing": "Listando archivos",
       "running": "Ejecutando {command}",
       "reconnecting": "Reconectando…",
-      "thinking": "Pensando…"
+      "thinking": "Pensando…",
+      "searchingWebFor": "Buscando {query} en la web",
+      "searchingWeb": "Buscando en la web"
     },
     "step": {
       "edited": "Editó",
@@ -1241,7 +1244,13 @@
       "ran": "Ejecutó",
       "created": "Creó",
       "deleted": "Eliminó",
-      "somethingWentWrong": "Algo salió mal"
+      "somethingWentWrong": "Algo salió mal",
+      "searchedWebFor": "Buscó en la web",
+      "searchedWeb": "Buscó en la web",
+      "searchedPageFor": "Buscó en {page}",
+      "searchedThePageFor": "Buscó en la página",
+      "opened": "Abrió",
+      "aPage": "una página"
     }
   },
   "presentation": {
@@ -1287,7 +1296,6 @@
     "defaultEffort": "Esfuerzo predeterminado"
   },
   "timeline": {
-    "failed": "Falló",
     "exitCode": "Código de salida {code}",
     "failedCount": "{count, plural, one {# falló} other {# fallaron}}",
     "workedFor": "Trabajó durante {duration}",

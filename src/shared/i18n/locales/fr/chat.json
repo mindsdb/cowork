@@ -465,10 +465,12 @@
     "timedOutTitle": "{count, plural, one {# cellule a expiré : l’agent a réessayé avec des étapes plus petites. Développez pour voir laquelle.} other {# cellules ont expiré : l’agent a réessayé avec des étapes plus petites. Développez pour voir lesquelles.}}",
     "timedOutBadge": "{count} expirée(s)",
     "cellTimedOutTitle": "Cette cellule a été arrêtée : elle a expiré ou ne répondait plus. La cellule suivante doit être plus petite, ou le travail doit être réparti sur plusieurs cellules.",
-    "cellTimedOut": "expirée",
+    "cellTimedOut": "Expirée",
     "cellErrorTitle": "Cette cellule s’est terminée par une erreur.",
     "artifactBadge": "artefact",
-    "skillBadge": "compétence"
+    "skillBadge": "compétence",
+    "stepFailed": "Échec",
+    "stepRecovered": "Terminé par une erreur"
   },
   "phaseProgress": {
     "thinking": {

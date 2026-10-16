@@ -465,10 +465,12 @@
     "timedOutTitle": "{count, plural, one {# cell timed out — the agent retried with smaller steps. Expand to see which.} other {# cells timed out — the agent retried with smaller steps. Expand to see which.}}",
     "timedOutBadge": "{count} timed out",
     "cellTimedOutTitle": "This cell was stopped — it timed out or went silent. The next cell should be smaller, or split the work across cells.",
-    "cellTimedOut": "timed out",
+    "cellTimedOut": "Timed out",
     "cellErrorTitle": "This cell ended with an error.",
     "artifactBadge": "artifact",
-    "skillBadge": "skill"
+    "skillBadge": "skill",
+    "stepFailed": "Failed",
+    "stepRecovered": "Ended with an error"
   },
   "phaseProgress": {
     "thinking": {

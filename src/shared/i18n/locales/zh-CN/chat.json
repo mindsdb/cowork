@@ -468,7 +468,9 @@
     "cellTimedOut": "已超时",
     "cellErrorTitle": "此单元格以错误结束。",
     "artifactBadge": "产物",
-    "skillBadge": "技能"
+    "skillBadge": "技能",
+    "stepFailed": "失败",
+    "stepRecovered": "以错误结束"
   },
   "phaseProgress": {
     "thinking": {

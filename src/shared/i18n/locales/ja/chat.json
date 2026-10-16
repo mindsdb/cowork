@@ -468,7 +468,9 @@
     "cellTimedOut": "タイムアウト",
     "cellErrorTitle": "このセルはエラーで終了しました。",
     "artifactBadge": "アーティファクト",
-    "skillBadge": "スキル"
+    "skillBadge": "スキル",
+    "stepFailed": "失敗",
+    "stepRecovered": "エラーで終了"
   },
   "phaseProgress": {
     "thinking": {

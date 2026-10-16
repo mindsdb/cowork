@@ -465,10 +465,12 @@
     "timedOutTitle": "{count, plural, one {# célula excedeu o tempo; o agente tentou de novo com etapas menores. Expanda para ver qual.} other {# células excederam o tempo; o agente tentou de novo com etapas menores. Expanda para ver quais.}}",
     "timedOutBadge": "{count} com tempo esgotado",
     "cellTimedOutTitle": "Esta célula foi interrompida: excedeu o tempo ou parou de responder. A próxima célula deve ser menor, ou divida o trabalho em várias células.",
-    "cellTimedOut": "tempo esgotado",
+    "cellTimedOut": "Tempo esgotado",
     "cellErrorTitle": "Esta célula terminou com um erro.",
     "artifactBadge": "artefato",
-    "skillBadge": "habilidade"
+    "skillBadge": "habilidade",
+    "stepFailed": "Falhou",
+    "stepRecovered": "Terminou com um erro"
   },
   "phaseProgress": {
     "thinking": {

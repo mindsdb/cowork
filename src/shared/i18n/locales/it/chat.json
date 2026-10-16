@@ -465,10 +465,12 @@
     "timedOutTitle": "{count, plural, one {Tempo scaduto per # cella: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quale.} other {Tempo scaduto per # celle: l’agente ha riprovato con passaggi più piccoli. Espandi per vedere quali.}}",
     "timedOutBadge": "{count} con tempo scaduto",
     "cellTimedOutTitle": "Questa cella è stata interrotta perché è scaduto il tempo o ha smesso di rispondere. La cella successiva dovrebbe essere più piccola, oppure suddividi il lavoro in più celle.",
-    "cellTimedOut": "tempo scaduto",
+    "cellTimedOut": "Tempo scaduto",
     "cellErrorTitle": "Questa cella è terminata con un errore.",
     "artifactBadge": "artefatto",
-    "skillBadge": "competenza"
+    "skillBadge": "competenza",
+    "stepFailed": "Non riuscito",
+    "stepRecovered": "Terminato con un errore"
   },
   "phaseProgress": {
     "thinking": {

@@ -465,10 +465,12 @@
     "timedOutTitle": "{count, plural, one {Se agotó el tiempo de # celda; el agente reintentó con pasos más pequeños. Expande para ver cuál.} other {Se agotó el tiempo de # celdas; el agente reintentó con pasos más pequeños. Expande para ver cuáles.}}",
     "timedOutBadge": "{count} sin tiempo",
     "cellTimedOutTitle": "Esta celda se detuvo: se agotó el tiempo o dejó de responder. La próxima celda debería ser más pequeña, o divide el trabajo en varias celdas.",
-    "cellTimedOut": "sin tiempo",
+    "cellTimedOut": "Sin tiempo",
     "cellErrorTitle": "Esta celda terminó con un error.",
     "artifactBadge": "artefacto",
-    "skillBadge": "habilidad"
+    "skillBadge": "habilidad",
+    "stepFailed": "Falló",
+    "stepRecovered": "Terminó con un error"
   },
   "phaseProgress": {
     "thinking": {

@@ -468,7 +468,9 @@
     "cellTimedOut": "Zeitüberschreitung",
     "cellErrorTitle": "Diese Zelle wurde mit einem Fehler beendet.",
     "artifactBadge": "Artefakt",
-    "skillBadge": "Skill"
+    "skillBadge": "Skill",
+    "stepFailed": "Fehlgeschlagen",
+    "stepRecovered": "Mit einem Fehler beendet"
   },
   "phaseProgress": {
     "thinking": {

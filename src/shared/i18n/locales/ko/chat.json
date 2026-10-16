@@ -468,7 +468,9 @@
     "cellTimedOut": "시간 초과",
     "cellErrorTitle": "이 셀은 오류로 종료되었습니다.",
     "artifactBadge": "아티팩트",
-    "skillBadge": "스킬"
+    "skillBadge": "스킬",
+    "stepFailed": "실패",
+    "stepRecovered": "오류로 종료됨"
   },
   "phaseProgress": {
     "thinking": {
