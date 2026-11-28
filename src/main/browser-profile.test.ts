@@ -17,9 +17,19 @@ import {
   isQuarantinedAccountRoot,
   isMindsHubHost,
   refusedDestination,
+  requestsInFlight,
   navigationAllowed,
   reachesProtectedPort,
 } from './browser-profile';
+
+/* The address of the page each tab shows, by the tab's id, as Electron
+   answers it to the step's request count. */
+const pages = vi.hoisted(() => new Map<number, string>());
+vi.mock('electron', () => ({
+  webContents: {
+    fromId: (id: number) => (pages.has(id) ? { isDestroyed: () => false, getURL: () => pages.get(id) } : undefined),
+  },
+}));
 
 /* What each name a test uses answers. A name may answer several addresses,
    and the check must read every one. */
@@ -39,6 +49,7 @@ function fakeSession() {
   const events: Record<string, (...args: never[]) => unknown> = {};
   let requestFilter: { urls: string[] } | null = null;
   let requestListener: ((details: { url: string }, cb: (r: { cancel?: boolean }) => void) => void) | null = null;
+  const progress: Record<'sent' | 'completed' | 'failed', ((details: RequestDetails) => void) | null> = { sent: null, completed: null, failed: null };
   let userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) anton/2.0.7 Chrome/142.0.7444.59 Electron/39.8.10 Safari/537.36';
   const ses = {
     setPermissionRequestHandler: (h: never) => { handlers.request = h; },
@@ -51,6 +62,9 @@ function fakeSession() {
         requestFilter = filter;
         requestListener = listener;
       },
+      onSendHeaders: (_filter: unknown, listener: (details: RequestDetails) => void) => { progress.sent = listener; },
+      onCompleted: (_filter: unknown, listener: (details: RequestDetails) => void) => { progress.completed = listener; },
+      onErrorOccurred: (_filter: unknown, listener: (details: RequestDetails) => void) => { progress.failed = listener; },
     },
     getUserAgent: () => userAgent,
     setUserAgent: (ua: string) => { userAgent = ua; },
@@ -70,7 +84,19 @@ function fakeSession() {
       requestListener!({ url }, (r) => resolve(r.cancel === true));
     }),
     userAgent: () => userAgent,
+    progress,
   };
+}
+
+/* What Electron tells the request listeners about one request, as far as
+   the step's request count reads it. */
+interface RequestDetails {
+  id: number;
+  url: string;
+  webContentsId?: number;
+  resourceType: string;
+  frame?: { parent: unknown } | null;
+  initiatorOrigin?: string;
 }
 
 describe('the profile folder', () => {
@@ -129,6 +155,101 @@ describe('view preferences', () => {
       spellcheck: false,
     });
     expect(browserViewPreferences(ses)).not.toHaveProperty('preload');
+  });
+});
+
+describe("a step's requests", () => {
+  it("counts a tab's main-frame page, script and fetch requests from its step's start, by id alone", () => {
+    const fake = fakeSession();
+    configureBrowserSession(fake.ses, { protectedPorts: () => [26866] });
+    const requests = requestsInFlight(fake.ses);
+    let clock = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    try {
+      const top = { parent: null };
+      const child = { parent: top };
+      const send = (details: Omit<RequestDetails, 'url'>) => fake.progress.sent!({ url: `https://a.test/${details.id}`, ...details });
+      // Before the step: not the step's.
+      send({ id: 1, webContentsId: 7, resourceType: 'xhr', frame: top });
+      requests.begin(7);
+      send({ id: 2, webContentsId: 7, resourceType: 'xhr', frame: top });
+      send({ id: 3, webContentsId: 7, resourceType: 'script', frame: top });
+      send({ id: 4, webContentsId: 7, resourceType: 'mainFrame', frame: null });
+      // A child frame's request, an image, another tab's and one with no tab don't count.
+      send({ id: 5, webContentsId: 7, resourceType: 'xhr', frame: child });
+      send({ id: 6, webContentsId: 7, resourceType: 'image', frame: top });
+      send({ id: 7, webContentsId: 8, resourceType: 'xhr', frame: top });
+      send({ id: 8, resourceType: 'xhr', frame: top });
+      expect(requests.of(7)).toEqual({ sent: 3, pending: 3, lastEndedAt: 0 });
+      expect(requests.of(8)).toBeNull();
+      clock = 2_000;
+      fake.progress.completed!({ id: 1, url: 'https://a.test/1', webContentsId: 7, resourceType: 'xhr', frame: top });
+      fake.progress.completed!({ id: 5, url: 'https://a.test/5', webContentsId: 7, resourceType: 'xhr', frame: child });
+      expect(requests.of(7)).toEqual({ sent: 3, pending: 3, lastEndedAt: 0 });
+      fake.progress.completed!({ id: 2, url: 'https://a.test/2', webContentsId: 7, resourceType: 'xhr', frame: top });
+      clock = 2_500;
+      fake.progress.failed!({ id: 3, url: 'https://a.test/3', webContentsId: 7, resourceType: 'script', frame: null });
+      expect(requests.of(7)).toEqual({ sent: 3, pending: 1, lastEndedAt: 2_500 });
+      expect(JSON.stringify(requests.of(7))).not.toContain('a.test');
+      requests.end(7);
+      expect(requests.of(7)).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('counts nothing from a frame that went away before Electron could name it', () => {
+    const fake = fakeSession();
+    configureBrowserSession(fake.ses, { protectedPorts: () => [26866] });
+    const requests = requestsInFlight(fake.ses);
+    requests.begin(7);
+    const gone = { get parent(): never { throw new Error('Render frame was disposed before WebFrameMain could be accessed'); } };
+    fake.progress.sent!({ id: 1, url: 'https://a.test/', webContentsId: 7, resourceType: 'xhr', frame: gone });
+    expect(requests.of(7)).toEqual({ sent: 0, pending: 0, lastEndedAt: 0 });
+  });
+
+  /* A page a service worker controls asks the worker for what it fetches,
+     and the worker's own request is the one Electron reports: no tab, no
+     frame, only the origin that sent it. */
+  it("counts a service worker's requests for each tab whose page has the worker's origin, by id alone, and ends them by id wherever the tab went", () => {
+    const fake = fakeSession();
+    configureBrowserSession(fake.ses, { protectedPorts: () => [26866] });
+    const requests = requestsInFlight(fake.ses);
+    let clock = 1_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => clock);
+    pages.set(7, 'https://a.test/checkout');
+    pages.set(8, 'https://b.test/');
+    pages.set(9, 'about:blank');
+    try {
+      const fromWorker = (id: number, initiatorOrigin?: string, resourceType = 'xhr'): RequestDetails =>
+        ({ id, url: `https://api.example/${id}`, resourceType, ...(initiatorOrigin ? { initiatorOrigin } : {}) });
+      // Before the step: not the step's.
+      fake.progress.sent!(fromWorker(1, 'https://a.test'));
+      requests.begin(7);
+      requests.begin(8);
+      requests.begin(9);
+      fake.progress.sent!(fromWorker(2, 'https://a.test'));
+      fake.progress.sent!(fromWorker(3, 'https://a.test', 'mainFrame'));
+      // Another origin's worker, a request the browser sent itself, an opaque origin's and an image don't count.
+      fake.progress.sent!(fromWorker(4, 'https://c.test'));
+      fake.progress.sent!(fromWorker(5));
+      fake.progress.sent!(fromWorker(6, 'null'));
+      fake.progress.sent!(fromWorker(7, 'https://a.test', 'image'));
+      expect(requests.of(7)).toEqual({ sent: 2, pending: 2, lastEndedAt: 0 });
+      expect(requests.of(8)).toEqual({ sent: 0, pending: 0, lastEndedAt: 0 });
+      expect(requests.of(9)).toEqual({ sent: 0, pending: 0, lastEndedAt: 0 });
+      // The tab went to another site meanwhile: what the worker sent for it still ends.
+      pages.set(7, 'https://d.test/');
+      clock = 2_000;
+      fake.progress.completed!(fromWorker(2, 'https://a.test'));
+      clock = 2_500;
+      fake.progress.failed!(fromWorker(3, 'https://a.test', 'mainFrame'));
+      expect(requests.of(7)).toEqual({ sent: 2, pending: 0, lastEndedAt: 2_500 });
+      expect(JSON.stringify(requests.of(7))).not.toContain('test');
+    } finally {
+      vi.restoreAllMocks();
+      pages.clear();
+    }
   });
 });
 
