@@ -3,6 +3,7 @@ import Ico from '../Icons';
 import Button from '../ui/Button';
 import './browser-panel.css';
 import { useTranslation } from '../../../lib/i18n';
+import { isEditable } from '../../lib/editable';
 
 /* The browser pane's frame, shared by the web viewer and the desktop's own
    browser: the chat's right-hand column (or, below the inline width, a panel
@@ -17,6 +18,35 @@ import { useTranslation } from '../../../lib/i18n';
    address row, and a Minimize button floating at its right end.
 
    `below` sits above the stage; `footer` sits below it. */
+
+/**
+ * Whether the pane may move the keyboard into `element`, its viewer's frame.
+ * It may take the keyboard only from where it would otherwise be lost. From
+ * the page body, or from nothing, it may take it only when `fromBody` says
+ * the person wants the keyboard in the pane. The body holds the keyboard
+ * after a mouse click anywhere in the app, and after the pane replaced a
+ * frame that had it; a key there (Escape, Tab, Enter) is the app's. Inside
+ * the pane's aside, it may take it from the viewer itself, from a field that
+ * turned off, as the start page's does when it sends, and from `askedFrom`:
+ * the control the person pressed to ask for this viewer (Reload, Try again
+ * or the start page's send), where the keyboard can stay after a press from
+ * the keyboard. The send button turns off as it sends, and Chrome then drops
+ * the keyboard on the page body, where `fromBody` covers it. Every other
+ * control keeps its focus, in the pane or elsewhere: a field the person can
+ * type in (isEditable), and a control they put the keyboard on, such as the
+ * pane note's summary.
+ *
+ * @param {Element | null} element
+ * @param {{ fromBody: boolean, askedFrom?: Element | null }} options
+ * @returns {boolean}
+ */
+export function paneMayTakeFocus(element, { fromBody, askedFrom = null }) {
+  const active = document.activeElement;
+  if (!active || active === document.body) return fromBody;
+  if (!element?.closest('.browser-panel')?.contains(active)) return false;
+  if (isEditable(active)) return Boolean(/** @type {HTMLInputElement} */ (active).disabled);
+  return active === element || active === askedFrom;
+}
 
 /**
  * @param {{
