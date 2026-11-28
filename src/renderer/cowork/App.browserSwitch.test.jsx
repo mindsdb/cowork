@@ -97,6 +97,7 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
 import { browserStep } from './lib/browserSession';
+import { OWN_DECISIONS_LINE, UNCONFIRMED_DECISIONS_LINE, WEB_JEV_LINE } from './views/settings/BrowserSettingsSection';
 
 const AVAILABLE = { enabled: true, available: true, status: 'none' };
 const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
@@ -153,6 +154,37 @@ function pane() {
   return screen.queryByRole('complementary', { name: 'Browser mode' });
 }
 
+/* Opens a saved task whose last turn used the browser, and clicks that
+   turn's Browser step. */
+async function openPastBrowserStep(id) {
+  spies.fetchSessions.mockResolvedValue([{ id, title: `Task ${id}`, messages: [], status: 'idle', projectName: 'general' }]);
+  spies.fetchSessionResult.mockResolvedValue({
+    status: 'ok',
+    task: savedTask(id, [
+      { id: 'u1', role: 'user', content: 'Check the site' },
+      { id: 'a1', role: 'assistant', content: 'Done.', steps: [browserStep({ session_id: 't-abc' }, 1)] },
+    ]),
+  });
+  const user = userEvent.setup();
+  render(<App />);
+  await waitFor(() => expect(spies.fetchBrowseStatus).toHaveBeenCalled());
+  await user.click(await screen.findByText(`Task ${id}`));
+
+  // The transcript folds a turn's steps: unfold them, then click the Browser step.
+  await screen.findAllByText('Done.');
+  if (!screen.queryAllByText('Opened the browser').length) {
+    const toggle = screen.getAllByRole('button', { expanded: false }).find((b) => b.closest('.answer-turn'));
+    await act(async () => { fireEvent.click(toggle); });
+  }
+  await act(async () => { fireEvent.click(screen.getAllByText('Opened the browser')[0]); });
+  await act(async () => {});
+}
+
+// The pane's note, closed under the pane until the person opens it.
+function paneNote() {
+  return pane()?.querySelector('details.browser-panel__note');
+}
+
 describe('the Browser switch and pane through App', () => {
   it.each([
     ['no decisions model picks its steps', { ...AVAILABLE, decisions_model: null }, {}],
@@ -196,32 +228,30 @@ describe('the Browser switch and pane through App', () => {
     expect(streams[0].opts.browserOff).toBe(true);
   });
 
+  it('opening the web app, signed in with the browser offered, starts no browser until a task needs it', async () => {
+    const { getAccessToken } = await import('../platform/host');
+    const claims = btoa(JSON.stringify({ sub: 'user-1', email: 'person@example.com' })).replace(/=+$/, '');
+    getAccessToken.mockResolvedValue(`header.${claims}.signature`);
+    try {
+      spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+      render(<App />);
+      await waitFor(() => expect(spies.fetchBrowseStatus).toHaveBeenCalled());
+      await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+      // A shown tab coming back doesn't start one either.
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      await act(async () => {});
+      expect(spies.provisionBrowser).not.toHaveBeenCalled();
+    } finally {
+      getAccessToken.mockResolvedValue(null);
+    }
+  });
+
   it.each([
     ['not offered to the account', NOT_ENTITLED, 'conv-not-offered', false],
     ['offered', AVAILABLE, 'conv-offered', true],
   ])('opens the pane for a past Browser step, and warms the browser, only where it is offered: %s', async (_name, status, id, opens) => {
     spies.fetchBrowseStatus.mockResolvedValue(status);
-    spies.fetchSessions.mockResolvedValue([{ id, title: `Task ${id}`, messages: [], status: 'idle', projectName: 'general' }]);
-    spies.fetchSessionResult.mockResolvedValue({
-      status: 'ok',
-      task: savedTask(id, [
-        { id: 'u1', role: 'user', content: 'Check the site' },
-        { id: 'a1', role: 'assistant', content: 'Done.', steps: [browserStep({ session_id: 't-abc' }, 1)] },
-      ]),
-    });
-    const user = userEvent.setup();
-    render(<App />);
-    await waitFor(() => expect(spies.fetchBrowseStatus).toHaveBeenCalled());
-    await user.click(await screen.findByText(`Task ${id}`));
-
-    // The transcript folds a turn's steps: unfold them, then click the Browser step.
-    await screen.findAllByText('Done.');
-    if (!screen.queryAllByText('Opened the browser').length) {
-      const toggle = screen.getAllByRole('button', { expanded: false }).find((b) => b.closest('.answer-turn'));
-      await act(async () => { fireEvent.click(toggle); });
-    }
-    await act(async () => { fireEvent.click(screen.getAllByText('Opened the browser')[0]); });
-    await act(async () => {});
+    await openPastBrowserStep(id);
 
     if (opens) {
       expect(pane()).not.toBeNull();
@@ -285,5 +315,41 @@ describe('the Browser switch and pane through App', () => {
     });
     await waitFor(() => expect(composer.value).toBe('Search the web in the browser for: email the files to me'));
     expect(streams).toHaveLength(0);
+  });
+
+  /* The status names what picks the browser's steps, and the pane's note
+     says what that model gets, as Settings does. */
+  it.each([
+    ["the organization's own decision model", 'own', OWN_DECISIONS_LINE, WEB_JEV_LINE],
+    ['Jev on MindsHub', 'mindshub', WEB_JEV_LINE, OWN_DECISIONS_LINE],
+  ])("a task's pane names %s when the status says it picks the steps", async (_name, decisionsModel, said, unsaid) => {
+    spies.fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: decisionsModel });
+    await openPastBrowserStep(`conv-${decisionsModel}`);
+    expect(paneNote()).toHaveTextContent(said);
+    expect(paneNote()).not.toHaveTextContent(unsaid);
+  });
+
+  /* A failed first read keeps the browser on, before any answer names what
+     picks its steps. The note names neither model until one does. */
+  it('a task pane opened before the status answers names neither model, then the one the status names', async () => {
+    spies.fetchBrowseStatus.mockRejectedValue(Object.assign(new Error('API /browse/status returned 424'), { status: 424 }));
+    await openPastBrowserStep('conv-unconfirmed');
+    expect(paneNote()).toHaveTextContent(UNCONFIRMED_DECISIONS_LINE);
+    expect(paneNote()).not.toHaveTextContent(WEB_JEV_LINE);
+    expect(paneNote()).not.toHaveTextContent(OWN_DECISIONS_LINE);
+
+    spies.fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: 'own' });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(paneNote()).toHaveTextContent(OWN_DECISIONS_LINE));
+    expect(paneNote()).not.toHaveTextContent(UNCONFIRMED_DECISIONS_LINE);
+  });
+
+  it("the pane shown from Home names the organization's own decision model when the status says it picks the steps", async () => {
+    spies.fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: 'own' });
+    const user = userEvent.setup();
+    await openHomeComposer(user);
+    await user.click(screen.getByRole('button', { name: 'Show browser' }));
+    await waitFor(() => expect(paneNote()).toHaveTextContent(OWN_DECISIONS_LINE));
+    expect(paneNote()).not.toHaveTextContent(/Jev/);
   });
 });

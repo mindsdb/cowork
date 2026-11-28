@@ -48,9 +48,9 @@ describe('useBrowseAvailable', () => {
     let answer;
     fetchBrowseStatus.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const { result } = renderHook(() => useBrowseAvailable('ok'));
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
     answer(AVAILABLE);
-    await waitFor(() => expect(result.current).toBe(true));
+    await waitFor(() => expect(result.current.available).toBe(true));
   });
 
   it.each([
@@ -63,23 +63,65 @@ describe('useBrowseAvailable', () => {
     const { result } = renderHook(() => useBrowseAvailable('ok'));
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalled());
     await flush();
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
   });
 
-  it.each([['mindshub'], ['own']])('is true when the browser has a decisions model (%s)', async (decisions) => {
+  it.each([['mindshub'], ['own']])('is true when the browser has a decisions model (%s), and names it', async (decisions) => {
     fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: decisions });
     const { result } = renderHook(() => useBrowseAvailable('ok'));
-    await waitFor(() => expect(result.current).toBe(true));
+    // No read has answered yet, so the hook can't say what picks the steps.
+    expect(result.current.decisionsModel).toBe('unknown');
+    await waitFor(() => expect(result.current.available).toBe(true));
+    expect(result.current.decisionsModel).toBe(decisions);
+  });
+
+  it('names no decisions model for an answer from a server that predates the field', async () => {
+    fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    const { result } = renderHook(() => useBrowseAvailable('ok'));
+    await waitFor(() => expect(result.current).toEqual({ available: true, decisionsModel: null }));
+  });
+
+  /* App holds this hook, so an update with nothing new in it would render
+     the whole app again, once per focus, visible tab or retry. */
+  it('renders no more for reads that answer as the last one did', async () => {
+    fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: 'mindshub' });
+    let renders = 0;
+    const { result } = renderHook(() => {
+      renders += 1;
+      return useBrowseAvailable('ok');
+    });
+    await waitFor(() => expect(result.current.available).toBe(true));
+    await flush();
+    const before = renders;
+    for (let i = 0; i < 5; i += 1) {
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await flush();
+    }
+    expect(fetchBrowseStatus).toHaveBeenCalledTimes(6);
+    expect(result.current).toEqual({ available: true, decisionsModel: 'mindshub' });
+    // React may call the hook once more before it skips an update that changes nothing.
+    expect(renders - before).toBeLessThanOrEqual(1);
+  });
+
+  it('keeps the decisions model it last heard through a failed read', async () => {
+    fetchBrowseStatus.mockResolvedValueOnce({ ...AVAILABLE, decisions_model: 'own' });
+    const { result, rerender } = renderHook(({ key }) => useBrowseAvailable(key), { initialProps: { key: 'offline' } });
+    await waitFor(() => expect(result.current.decisionsModel).toBe('own'));
+    fetchBrowseStatus.mockRejectedValueOnce(refusal(424));
+    rerender({ key: 'ok' });
+    await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
+    await flush();
+    expect(result.current).toEqual({ available: true, decisionsModel: 'own' });
   });
 
   it.each([
     ['an offline read', () => new Error('offline')],
     ['a server that could not confirm the browser', () => refusal(424)],
     ['a MindsHub outage', () => refusal(503)],
-  ])('keeps the switch on after %s with no answer yet', async (_name, failure) => {
+  ])('keeps the switch on after %s with no answer yet, and names no decisions model', async (_name, failure) => {
     fetchBrowseStatus.mockRejectedValue(failure());
     const { result } = renderHook(() => useBrowseAvailable('ok'));
-    await waitFor(() => expect(result.current).toBe(true));
+    await waitFor(() => expect(result.current).toEqual({ available: true, decisionsModel: 'unknown' }));
   });
 
   it.each([
@@ -90,12 +132,12 @@ describe('useBrowseAvailable', () => {
     const { result, rerender } = renderHook(({ key }) => useBrowseAvailable(key), { initialProps: { key: 'offline' } });
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(1));
     await flush();
-    expect(result.current).toBe(expected);
+    expect(result.current.available).toBe(expected);
     fetchBrowseStatus.mockRejectedValueOnce(refusal(424));
     rerender({ key: 'ok' });
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
     await flush();
-    expect(result.current).toBe(expected);
+    expect(result.current.available).toBe(expected);
   });
 
   it('asks again after a failed read, a little later each time, until one answers', async () => {
@@ -115,7 +157,7 @@ describe('useBrowseAvailable', () => {
     fetchBrowseStatus.mockResolvedValue(UNAVAILABLE);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(3);
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
     // An answer ends the retries.
     await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(3);
@@ -126,7 +168,7 @@ describe('useBrowseAvailable', () => {
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     const { result } = renderHook(() => useBrowseAvailable('ok'));
     await flush();
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
 
     // A focus ask whose connection stalls.
     fetchBrowseStatus.mockImplementationOnce(stalls);
@@ -138,17 +180,17 @@ describe('useBrowseAvailable', () => {
 
     // At the limit the read has failed: the last answer stays, and the backoff starts.
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
     fetchBrowseStatus.mockResolvedValueOnce(UNAVAILABLE);
     await act(async () => { await vi.advanceTimersByTimeAsync(RETRY_DELAYS_MS[0]); });
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(3);
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
 
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     act(() => { window.dispatchEvent(new Event('focus')); });
     await flush();
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(4);
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
   });
 
   it('asks again on focus and when the tab is visible again, with one read for both', async () => {
@@ -156,20 +198,20 @@ describe('useBrowseAvailable', () => {
     const { result } = renderHook(() => useBrowseAvailable('ok'));
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(1));
     await flush();
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
 
     // The same key, a new answer: the organization turned the browser on.
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     act(() => { window.dispatchEvent(new Event('focus')); });
     await flush();
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(2);
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
 
     fetchBrowseStatus.mockResolvedValueOnce(UNAVAILABLE);
     act(() => { document.dispatchEvent(new Event('visibilitychange')); });
     await flush();
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(3);
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
 
     let answer;
     fetchBrowseStatus.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
@@ -179,7 +221,7 @@ describe('useBrowseAvailable', () => {
     });
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(4);
     await act(async () => { answer(AVAILABLE); });
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
   });
 
   it("asks again when main says the server took the in-app browser's registration", async () => {
@@ -188,10 +230,10 @@ describe('useBrowseAvailable', () => {
     const { result } = renderHook(() => useBrowseAvailable('ok:true'));
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(1));
     await flush();
-    expect(result.current).toBe(false);
+    expect(result.current.available).toBe(false);
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     act(() => { registered.forEach((cb) => cb()); });
-    await waitFor(() => expect(result.current).toBe(true));
+    await waitFor(() => expect(result.current.available).toBe(true));
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(2);
   });
 
@@ -201,9 +243,9 @@ describe('useBrowseAvailable', () => {
     const { result } = renderHook(() => useBrowseAvailable('ok:true'));
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     act(() => { registered.forEach((cb) => cb()); });
-    await waitFor(() => expect(result.current).toBe(true));
+    await waitFor(() => expect(result.current.available).toBe(true));
     await act(async () => { first(UNAVAILABLE); });
-    expect(result.current).toBe(true);
+    expect(result.current.available).toBe(true);
   });
 
   it('asks again when its key changes, and stops listening when it unmounts', async () => {
@@ -212,7 +254,7 @@ describe('useBrowseAvailable', () => {
     await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(1));
     fetchBrowseStatus.mockResolvedValueOnce(AVAILABLE);
     rerender({ key: 'ok' });
-    await waitFor(() => expect(result.current).toBe(true));
+    await waitFor(() => expect(result.current.available).toBe(true));
     expect(fetchBrowseStatus).toHaveBeenCalledTimes(2);
     expect(registered.size).toBe(1);
     unmount();

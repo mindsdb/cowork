@@ -10,6 +10,7 @@ import { host } from '../../../platform/host';
 import { useNativeOverlayOpen } from '../../lib/nativeOverlay';
 import { BrowserFrame } from './BrowserFrame';
 import { BlankStartOver } from './BlankBrowserPanel';
+import { decisionsModelLine } from '../../lib/browseStatus';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 /* The desktop pane: the app's own browser, a native view the app's main
@@ -150,7 +151,7 @@ export function downloadLine(download) {
 
 export function LocalBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null,
-  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null, footer = null,
+  taskKey = '', onSend, onOpenUrl, onPageUrl = null, onControl = null, footer = null, decisionsModel = null,
 }) {
   const { t } = useTranslation('chat');
   const browser = host.inAppBrowser;
@@ -295,9 +296,16 @@ export function LocalBrowserStage({
   }, [waitingId]);
   const downloadArmed = waitingId !== null && armedId === waitingId;
   const tabs = state?.tabs ?? [];
-  /* While the person holds the browser they may sign in to a site, so the
-     note says, in Settings' own words, that sign-ins stay. */
-  const note = `${t('browser.pageReadsNote', { agent: agentLabel })}${personHolds ? ` ${i18n.t('settingsTools:browser.desktopSignIns')}` : ''}`;
+  /* Where page reads go, then, in Settings' own words, what the decisions
+     model gets when the browse status names one (as Settings on the desktop
+     says it, lib/browseStatus.js decisionsModelLine), and, while the person
+     holds the browser and may sign in to a site, that sign-ins stay. */
+  const decisionsLine = decisionsModelLine(decisionsModel, { inApp: true });
+  const note = [
+    t('browser.pageReadsNote', { agent: agentLabel }),
+    decisionsLine,
+    personHolds ? i18n.t('settingsTools:browser.desktopSignIns') : '',
+  ].filter(Boolean).join(' ');
 
   const actions = state && !closed && (
     <>

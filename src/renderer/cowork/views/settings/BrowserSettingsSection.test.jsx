@@ -37,12 +37,15 @@ import BrowserSettingsSection, {
   DESKTOP_SIGN_INS,
   NOT_ENTITLED,
   ORGANIZATION_OFF,
+  OWN_DECISIONS_LINE,
+  UNCONFIRMED_DECISIONS_LINE,
   SIGN_OUT_HELP,
   SIGN_OUT_UNCONFIRMED,
   STATUS_UNCONFIRMED,
   WEB_JEV_LINE,
   WEB_SIGN_INS,
   WEB_SIGN_OUT_HELP,
+  WEB_TURN_END_LINE,
   desktopDisclosure,
   pageContentLine,
   usageEventsHelp,
@@ -395,16 +398,29 @@ describe('BrowserSettingsSection', () => {
       expect(WEB_SIGN_INS).toMatch(/every organization you belong to, until they go 90 days unused or you sign out of all sites in Settings\.$/);
       // No deletion with the MindsHub account runs, so the line promises none.
       expect(WEB_SIGN_INS).not.toMatch(/delet/i);
-      expect(screen.getByText(`${pageContentLine('Cowork')} ${WEB_JEV_LINE}`)).toBeInTheDocument();
-      expect(WEB_JEV_LINE).toMatch(/the goal of each browser step/);
-      expect(WEB_JEV_LINE).toMatch(/first 1,500 characters, and the recent steps, earlier addresses included/);
+      expect(screen.getByText(`${pageContentLine('Cowork')} ${WEB_JEV_LINE} ${WEB_TURN_END_LINE}`)).toBeInTheDocument();
+      /* Each step's request carries what the browser is asked to type and the
+         values of the page's fields that aren't secret, so the line says so. */
+      expect(WEB_JEV_LINE).toMatch(/the goal of each browser step, what the browser is asked to type, /);
+      expect(WEB_JEV_LINE).toMatch(/first 1,500 characters, the values of fields that aren't secret, and the recent steps, earlier addresses included/);
+      /* The organization's own decision model gets the same list, and so does
+         the web pane's line from before the status names either. */
+      const list = WEB_JEV_LINE.replace(/^With Fast answers with Jev on, Jev also gets /, '');
+      expect(OWN_DECISIONS_LINE.replace(/^Your organization's decision model also gets /, '')).toBe(list);
+      expect(UNCONFIRMED_DECISIONS_LINE.replace(/^Whichever model picks the browser's steps, Jev or your organization's decision model, also gets /, ''))
+        .toBe(list);
+      /* After a turn that used the browser, the agent asks the same model
+         whether the task is done with it, with the turn's request and final
+         answer and the open tabs, so the line says that too. */
+      expect(WEB_TURN_END_LINE).toMatch(/^After a turn that used the browser, the same model also gets /);
+      expect(WEB_TURN_END_LINE).toMatch(/the first 1,500 characters of that turn's request, the first 2,000 characters of its final answer, and each open tab's address and title\.$/);
     });
 
     it('names no provider by sign-in on the web', async () => {
       renderSection({}, vi.fn(), { signedInToMindsHub: true });
       await screen.findByText(webDisclosure('Cowork'));
       await userEvent.hover(screen.getByRole('switch', { name: 'Browser mode' }));
-      expect(await screen.findByText(`${pageContentLine('Cowork')} ${WEB_JEV_LINE}`)).toBeInTheDocument();
+      expect(await screen.findByText(`${pageContentLine('Cowork')} ${WEB_JEV_LINE} ${WEB_TURN_END_LINE}`)).toBeInTheDocument();
       expect(screen.queryByText(/MindsHub when you're signed in/)).not.toBeInTheDocument();
     });
 
@@ -479,8 +495,10 @@ describe('BrowserSettingsSection', () => {
       renderSection();
       await screen.findByText(desktopDisclosure('Cowork'));
       await userEvent.hover(screen.getByRole('switch', { name: 'Browser mode' }));
-      expect(await screen.findByText(/^When Cowork reads a page.* Your organization's decision model also gets the goal of each browser step/)).toBeInTheDocument();
+      expect(await screen.findByText(`${pageContentLine('Cowork')} ${OWN_DECISIONS_LINE}`)).toBeInTheDocument();
       expect(screen.queryByText(/Jev/)).not.toBeInTheDocument();
+      // The desktop's browser isn't asked again after a turn, so nothing says it is.
+      expect(screen.queryByText(/After a turn that used the browser/)).not.toBeInTheDocument();
     });
 
     it('names MindsHub as the model provider while the app is signed in to it', async () => {
@@ -615,6 +633,153 @@ describe('BrowserSettingsSection', () => {
       expect(screen.queryByLabelText('Decision model endpoint')).not.toBeInTheDocument();
       // The fields save with the form, as the rest of the page does.
       expect(onSet).toHaveBeenCalledWith('decisionModelUrl', 'https://decide.example.test/v1/systemone');
+    });
+
+    /* The form as SettingsView holds it: edits go to a draft, and Save makes
+       them the saved settings, which App's own copy then carries. */
+    function SavingForm({ initial }) {
+      const [saved, setSaved] = useState(initial);
+      const [draft, setDraft] = useState(initial);
+      const setSetting = (key, value) => setDraft((prev) => ({ ...prev, [key]: value }));
+      return (
+        <>
+          <BrowserSettingsSection settings={draft} savedSettings={saved} setSetting={setSetting} agentLabel="Cowork" />
+          <button type="button" onClick={() => setSaved(draft)}>Save</button>
+        </>
+      );
+    }
+
+    /* A passing test saves nothing: the fields reach the server when the form
+       saves, and only then does the status name the organization's model. So
+       the group asks again on that save, as App's + menu hook does, and not
+       on every key typed. */
+    it('asks the server again once the form saves the decision model, and names the model the answer names', async () => {
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await userEvent.click(await screen.findByRole('switch', { name: 'Browser mode' }));
+      await userEvent.type(screen.getByLabelText('Decision model endpoint'), 'https://decide.example.test/v1/systemone');
+      await userEvent.type(screen.getByLabelText('API key'), 'own-key');
+      testDecisionModel.mockResolvedValueOnce({ ok: true, error: null, ms: 3 });
+      await userEvent.click(screen.getByRole('button', { name: 'Test and turn on' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked());
+      expect(fetchBrowseStatus).toHaveBeenCalledTimes(1);
+
+      fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: 'own', can_set_decisions_model: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
+      await userEvent.hover(screen.getByRole('switch', { name: 'Browser mode' }));
+      expect(await screen.findByText(`${pageContentLine('Cowork')} ${OWN_DECISIONS_LINE} ${WEB_TURN_END_LINE}`)).toBeInTheDocument();
+      expect(screen.queryByText(/Jev/)).not.toBeInTheDocument();
+    });
+
+    /* Once the saved model's answer is in, the status says whether the
+       browser can ask it, not the test that passed before the save. */
+    it("says so when the saved model's answer says this browser can't ask it", async () => {
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await userEvent.click(await screen.findByRole('switch', { name: 'Browser mode' }));
+      await userEvent.type(screen.getByLabelText('Decision model endpoint'), 'https://decide.example.test/v1/systemone');
+      await userEvent.type(screen.getByLabelText('API key'), 'own-key');
+      testDecisionModel.mockResolvedValueOnce({ ok: true, error: null, ms: 3 });
+      await userEvent.click(screen.getByRole('button', { name: 'Test and turn on' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked());
+
+      fetchBrowseStatus.mockResolvedValue({ ...ADMIN, own_decisions_unused: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText("Your organization's decision model can't pick browser steps here yet. Until it can, the browser needs Jev on MindsHub.")).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).not.toBeChecked();
+    });
+
+    // Turns the switch on with a passing test of the model the admin enters.
+    async function passTest() {
+      await userEvent.click(await screen.findByRole('switch', { name: 'Browser mode' }));
+      await userEvent.type(screen.getByLabelText('Decision model endpoint'), 'https://decide.example.test/v1/systemone');
+      await userEvent.type(screen.getByLabelText('API key'), 'own-key');
+      testDecisionModel.mockResolvedValueOnce({ ok: true, error: null, ms: 3 });
+      await userEvent.click(screen.getByRole('button', { name: 'Test and turn on' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked());
+    }
+
+    /* The first answer after the save rules, even when the save's own read
+       fails or a newer read replaces it. */
+    it('lets the next answer rule after a save whose own read failed', async () => {
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await passTest();
+
+      fetchBrowseStatus.mockRejectedValueOnce(Object.assign(new Error('API /browse/status returned 503'), { status: 503 }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
+      await settled();
+      // No answer came, so the passing test still counts.
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked();
+
+      fetchBrowseStatus.mockResolvedValue({ ...ADMIN, own_decisions_unused: true });
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      expect(await screen.findByText("Your organization's decision model can't pick browser steps here yet. Until it can, the browser needs Jev on MindsHub.")).toBeInTheDocument();
+      expect(fetchBrowseStatus).toHaveBeenCalledTimes(3);
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).not.toBeChecked();
+    });
+
+    it("lets the next answer rule after a save whose own read the desktop browser's registration replaced", async () => {
+      shell.isWeb = false;
+      shell.inApp = true;
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await passTest();
+
+      let answerSave;
+      fetchBrowseStatus.mockImplementationOnce(() => new Promise((resolve) => { answerSave = resolve; }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
+      fetchBrowseStatus.mockResolvedValue({ ...ADMIN, own_decisions_unused: true });
+      act(() => { registered.forEach((cb) => cb()); });
+      expect(await screen.findByText("Your organization's decision model can't pick browser steps here yet. Until it can, the browser needs Jev on MindsHub.")).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).not.toBeChecked();
+      // The save's own read answers late, and is dropped.
+      await act(async () => { answerSave(ADMIN); });
+      expect(screen.getByText("Your organization's decision model can't pick browser steps here yet. Until it can, the browser needs Jev on MindsHub.")).toBeInTheDocument();
+    });
+
+    // Before a save the status still answers for the settings saved before the test.
+    it('keeps a passing test over an answer read before any save', async () => {
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await passTest();
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(2));
+      await settled();
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked();
+      expect(screen.queryByText(/needs a decision model/)).not.toBeInTheDocument();
+    });
+
+    // A test after the save's answer is newer than that save, so it counts until the next one.
+    it("keeps a test that passes after the save's answer over the answers that follow", async () => {
+      fetchBrowseStatus.mockResolvedValue(ADMIN);
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await passTest();
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      // The save's answer names no model, so the switch reads as off and the fields show again.
+      expect(await screen.findByText(/^Off: there's no decision model anymore\./)).toBeInTheDocument();
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).not.toBeChecked();
+      expect(fetchBrowseStatus).toHaveBeenCalledTimes(2);
+
+      testDecisionModel.mockResolvedValueOnce({ ok: true, error: null, ms: 3 });
+      await userEvent.click(screen.getByRole('button', { name: 'Test and turn on' }));
+      await waitFor(() => expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked());
+      act(() => { window.dispatchEvent(new Event('focus')); });
+      await waitFor(() => expect(fetchBrowseStatus).toHaveBeenCalledTimes(3));
+      await settled();
+      expect(screen.getByRole('switch', { name: 'Browser mode' })).toBeChecked();
+    });
+
+    it('asks nothing again for a save that leaves what picks the steps as it was', async () => {
+      fetchBrowseStatus.mockResolvedValue({ ...AVAILABLE, decisions_model: 'mindshub' });
+      render(<SavingForm initial={{ browserEnabled: false, decisionModelUrl: '', decisionModelApiKey: '' }} />);
+      await userEvent.click(await screen.findByRole('switch', { name: 'Browser mode' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await settled();
+      expect(fetchBrowseStatus).toHaveBeenCalledTimes(1);
     });
 
     it('tests a saved key without showing it', async () => {

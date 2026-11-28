@@ -60,7 +60,7 @@
     "signOutHelp": "Borra las cookies, los inicios de sesión y la caché de este navegador, y cierra sus pestañas. Las pestañas guardadas se conservan.",
     "signOutUnconfirmed": "El cierre de sesión no se confirmó a tiempo. Puede que haya terminado; vuelve a cerrar sesión para asegurarte.",
     "pageContent": "{mindshub, select, yes {Cuando {agent} lee una página, su texto y una captura de pantalla van al proveedor de modelos que atiende tu turno, MindsHub cuando iniciaste sesión.} other {Cuando {agent} lee una página, su texto y una captura de pantalla van al proveedor de modelos que atiende tu turno.}}",
-    "webJevLine": "Con Respuestas rápidas con Jev activado, Jev también recibe el objetivo de cada paso del navegador, la dirección de la página, el título, los nombres de los elementos y los primeros 1500 caracteres, y los pasos recientes, incluidas las direcciones anteriores.",
+    "webJevLine": "Con Respuestas rápidas con Jev activado, Jev también recibe el objetivo de cada paso del navegador, lo que se le pide escribir al navegador, la dirección de la página, el título, los nombres de los elementos y los primeros 1500 caracteres, los valores de los campos que no son secretos, y los pasos recientes, incluidas las direcciones anteriores.",
     "usageEventsHelp": "{agent} envía a MindsDB eventos de uso anónimos, con un id de instalación, incluidos los del navegador, nunca texto de páginas ni direcciones. Desactivarlo los detiene a partir del próximo reinicio de la app.",
     "signedOut": "Sesión cerrada en todos los sitios.",
     "clearFailed": "No se pudieron borrar los datos del navegador. Vuelve a intentarlo.",
@@ -87,7 +87,9 @@
     "decisionsTesting": "Probando…",
     "decisionsFailed": "El modelo de decisión no respondió como se esperaba ({error}). Revisa el endpoint y la clave.",
     "decisionsUntested": "No se pudo probar el modelo de decisión. Vuelve a intentarlo.",
-    "ownDecisionsLine": "El modelo de decisión de tu organización también recibe el objetivo de cada paso del navegador, la dirección de la página, el título, los nombres de los elementos y los primeros 1500 caracteres, y los pasos recientes, incluidas las direcciones anteriores.",
+    "ownDecisionsLine": "El modelo de decisión de tu organización también recibe el objetivo de cada paso del navegador, lo que se le pide escribir al navegador, la dirección de la página, el título, los nombres de los elementos y los primeros 1500 caracteres, los valores de los campos que no son secretos, y los pasos recientes, incluidas las direcciones anteriores.",
+    "unconfirmedDecisionsLine": "El modelo que elige los pasos del navegador, Jev o el modelo de decisión de tu organización, también recibe el objetivo de cada paso del navegador, lo que se le pide escribir al navegador, la dirección de la página, el título, los nombres de los elementos y los primeros 1500 caracteres, los valores de los campos que no son secretos, y los pasos recientes, incluidas las direcciones anteriores.",
+    "webTurnEndLine": "Después de un turno en el que se usó el navegador, el mismo modelo también recibe los primeros 1500 caracteres de la solicitud de ese turno, los primeros 2000 caracteres de su respuesta final, y la dirección y el título de cada pestaña abierta.",
     "ownDecisionsUnused": "El modelo de decisión de tu organización aún no puede elegir los pasos del navegador aquí. Hasta que pueda, el navegador necesita Jev en MindsHub."
   },
   "codingAgent": {

@@ -33,7 +33,7 @@ import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
-import ChatView, { warmBrowser } from './views/ChatView';
+import ChatView from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
 import ScheduleTaskModal from './components/schedule/ScheduleTaskModal';
@@ -185,6 +185,7 @@ import { normalizeComposerDisabledConnections, toggleConnectionMute } from './li
 import { ConversationTranscriptsContext, transcriptLookup } from './lib/chatTranscriptContext';
 import { rememberTaskBrowser } from './lib/taskBrowser';
 import { newTaskBrowserOff, showsBrowserSwitch, taskBrowserOn } from './lib/browserSwitch';
+import { decisionsSettingsKey } from './lib/browseStatus';
 import { useNativeOverlay } from './lib/nativeOverlay';
 import VoiceCallWindow from './components/VoiceCallWindow';
 import VoiceLauncher from './components/VoiceLauncher';
@@ -205,8 +206,6 @@ import {
   carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
 import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
-import { warmBrowserForSession } from './lib/browserWarmUp';
-import { readBrowseStatus } from './lib/browseStatus';
 import {
   approveCardsForPerson, browserApprovalIds, declineBrowserApproval, isAutoApprovedCard,
 } from './lib/browserApproval';
@@ -3881,13 +3880,6 @@ function AppCore() {
     refreshData,
   });
   const codeAccountUser = useAccountUser(ssoConnected);
-  // Start the person's browser pod as soon as their web session opens
-  // (lib/browserWarmUp.js), not when a task first needs it.
-  const warmAccount = codeAccountUser?.sub ?? null;
-  useEffect(() => {
-    if (!host.isWeb || !warmAccount) return undefined;
-    return warmBrowserForSession({ warm: warmBrowser, readStatus: readBrowseStatus });
-  }, [warmAccount]);
   const codeSkillScopeKey = skillScopeKey(codeAccountUser);
 
   // undefined (never a real accountId or the null of "signed out") so the
@@ -4163,10 +4155,12 @@ function AppCore() {
      there, no task gets it, so no switch (lib/browserSwitch). */
   // Off unless the person turned it on in Settings (Beta).
   const browserOnInSettings = settings.browserEnabled === true;
-  /* Asked again when a saved setting changes what picks the browser's steps:
-     the provider, the Jev switch, the organization's own decision model. */
-  const browseAvailable = useBrowseAvailable(
-    `${health.status}:${inAppBrowserRegistered}:${settings.planningProvider}:${settings.jevDecisionsEnabled}:${settings.decisionModelUrl}:${settings.decisionModelApiKey}`,
+  /* Asked again when a saved setting changes what picks the browser's steps
+     (lib/browseStatus.js decisionsSettingsKey), as Settings asks.
+     `decisionsModel` is what the status says picks them, for the panes'
+     notes. */
+  const { available: browseAvailable, decisionsModel } = useBrowseAvailable(
+    `${health.status}:${inAppBrowserRegistered}:${decisionsSettingsKey(settings)}`,
   );
   const browserSwitchShown = showsBrowserSwitch({
     browserOnInSettings, browseAvailable, webWithoutMindsHub: host.isWeb && !llmViaMindsHub(settings),
@@ -5630,6 +5624,7 @@ function AppCore() {
       sessionId={offTaskBrowser?.sessionId ?? null}
       startBlank={!offTaskBrowser || offTaskBrowser.blank}
       onPageUrl={(url) => { offTaskPageUrlRef.current = url; }}
+      decisionsModel={decisionsModel}
     />
   ) : offTaskBlank ? <BlankBrowserPanel {...offTaskPaneProps} /> : null);
   const dockOffTask = Boolean(offTaskPane) && !offTaskPaneFloats;
@@ -7673,6 +7668,7 @@ function AppCore() {
             codingModelDefault={settings.codingModel}
             harnessClaudeCodeEnabled={settings.harnessClaudeCodeEnabled ?? true}
             browserOn={taskBrowserOn({ switchShown: browserSwitchShown, taskBrowserOff: currentTask?.browserOff })}
+            decisionsModel={decisionsModel}
             showFigureSources={appearanceSettings.showFigureSources !== false}
             queuedMessages={messageQueue[currentTask?.id] || []}
             onRemoveFromQueue={(itemId) => removeQueuedItem(currentTask?.id, itemId)}

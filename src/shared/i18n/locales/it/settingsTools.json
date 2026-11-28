@@ -60,7 +60,7 @@
     "signOutHelp": "Cancella i cookie, gli accessi e la cache di questo browser e ne chiude le schede. Le schede salvate restano.",
     "signOutUnconfirmed": "La disconnessione non è stata confermata in tempo. Potrebbe essere stata completata: esci di nuovo per sicurezza.",
     "pageContent": "{mindshub, select, yes {Quando {agent} legge una pagina, il testo e uno screenshot vengono inviati al provider del modello che gestisce il tuo turno, cioè MindsHub quando hai effettuato l’accesso.} other {Quando {agent} legge una pagina, il testo e uno screenshot vengono inviati al provider del modello che gestisce il tuo turno.}}",
-    "webJevLine": "Con le risposte rapide di Jev attive, Jev riceve anche l’obiettivo di ogni passaggio nel browser, l’indirizzo, il titolo, i nomi degli elementi e i primi 1.500 caratteri della pagina, oltre ai passaggi recenti, inclusi gli indirizzi precedenti.",
+    "webJevLine": "Con le risposte rapide di Jev attive, Jev riceve anche l’obiettivo di ogni passaggio nel browser, ciò che si chiede al browser di digitare, l’indirizzo, il titolo, i nomi degli elementi e i primi 1.500 caratteri della pagina, i valori dei campi non segreti, oltre ai passaggi recenti, inclusi gli indirizzi precedenti.",
     "usageEventsHelp": "{agent} invia a MindsDB eventi di utilizzo anonimi, con un ID di installazione, inclusi quelli del browser, ma mai il testo o gli indirizzi delle pagine. Se li disattivi, l’invio si interrompe dal prossimo riavvio dell’app.",
     "signedOut": "Disconnesso da tutti i siti.",
     "clearFailed": "Impossibile cancellare i dati del browser. Riprova.",
@@ -87,7 +87,9 @@
     "decisionsTesting": "Prova in corso…",
     "decisionsFailed": "Il modello di decisione non ha risposto come previsto ({error}). Controlla l'endpoint e la chiave.",
     "decisionsUntested": "Impossibile provare il modello di decisione. Riprova.",
-    "ownDecisionsLine": "Il modello di decisione della tua organizzazione riceve anche l’obiettivo di ogni passaggio nel browser, l’indirizzo, il titolo, i nomi degli elementi e i primi 1.500 caratteri della pagina, oltre ai passaggi recenti, inclusi gli indirizzi precedenti.",
+    "ownDecisionsLine": "Il modello di decisione della tua organizzazione riceve anche l’obiettivo di ogni passaggio nel browser, ciò che si chiede al browser di digitare, l’indirizzo, il titolo, i nomi degli elementi e i primi 1.500 caratteri della pagina, i valori dei campi non segreti, oltre ai passaggi recenti, inclusi gli indirizzi precedenti.",
+    "unconfirmedDecisionsLine": "Il modello che sceglie i passaggi nel browser, Jev o il modello di decisione della tua organizzazione, riceve anche l’obiettivo di ogni passaggio nel browser, ciò che si chiede al browser di digitare, l’indirizzo, il titolo, i nomi degli elementi e i primi 1.500 caratteri della pagina, i valori dei campi non segreti, oltre ai passaggi recenti, inclusi gli indirizzi precedenti.",
+    "webTurnEndLine": "Dopo un turno in cui è stato usato il browser, lo stesso modello riceve anche i primi 1.500 caratteri della richiesta di quel turno, i primi 2.000 caratteri della sua risposta finale, oltre all’indirizzo e al titolo di ogni scheda aperta.",
     "ownDecisionsUnused": "Il modello di decisione della tua organizzazione non può ancora scegliere i passaggi nel browser qui. Finché non potrà farlo, il browser ha bisogno di Jev su MindsHub."
   },
   "codingAgent": {
