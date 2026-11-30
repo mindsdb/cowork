@@ -34,6 +34,7 @@ const apiMock = vi.hoisted(() => ({
   addConversationFolder: vi.fn(),
   removeConversationFolder: vi.fn(),
   listConversationFolderFiles: vi.fn(),
+  fetchConnectionToolContext: vi.fn().mockResolvedValue(null),
   ANTON_PROJECT_INSTRUCTIONS_PATH: '.anton/anton.md',
 }));
 const hostState = vi.hoisted(() => ({ isWeb: true, isElectron: false, isMobileShell: false }));

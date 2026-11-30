@@ -95,7 +95,12 @@
       "activeConnections": "Connessioni attive",
       "connectionsHint": "Se ne disattivi una, la modifica vale dal tuo prossimo messaggio in questa chat.",
       "disableConnection": "Disattiva {name} per questa chat",
-      "enableConnection": "Attiva {name} per questa chat"
+      "enableConnection": "Attiva {name} per questa chat",
+      "toolsSummary": "{count, plural, one {# strumento} other {# strumenti}} · circa {tokens, number} token per messaggio",
+      "toolsLoading": "Elenco degli strumenti…",
+      "toolsUnavailable": "Impossibile elencare gli strumenti",
+      "showTools": "Mostra gli strumenti inviati da {name}",
+      "hideTools": "Nascondi gli strumenti inviati da {name}"
     },
     "progress": {
       "title": "Avanzamento"

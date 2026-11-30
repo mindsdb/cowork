@@ -28,6 +28,7 @@ vi.mock('./api', async (importOriginal) => ({
     connections: [
       { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' },
       { engine: 'slack', name: 'Team', display_name: 'Slack' },
+      { engine: 'hubspot', name: 'crm', display_name: 'HubSpot', method: 'mcp' },
     ],
   })),
   fetchInFlightList: vi.fn(async () => []),
@@ -78,6 +79,10 @@ function serveTurns() {
   const enc = new TextEncoder();
   const bodies = [];
   vi.stubGlobal('fetch', vi.fn(async (url, init) => {
+    if (String(url).endsWith('/connectors/connections/tool-context')) {
+      toolContext.asked.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ connections: toolContext.rows }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
     if (String(url).endsWith('/responses')) {
       bodies.push(JSON.parse(init.body));
       return {
@@ -95,6 +100,16 @@ function serveTurns() {
   }));
   return bodies;
 }
+
+const TWO_TOOLS = [{
+  engine: 'hubspot', name: 'crm', error: null, est_tokens: 1234,
+  tools: [
+    { name: 'hubspot__search', description: 'Find CRM records.', est_tokens: 700 },
+    { name: 'hubspot__add', description: 'Add a contact.', est_tokens: 534 },
+  ],
+}];
+const ONE_TOOL = [{ ...TWO_TOOLS[0], est_tokens: 700, tools: TWO_TOOLS[0].tools.slice(0, 1) }];
+const toolContext = { rows: TWO_TOOLS, asked: [] };
 
 function panel() {
   return screen.getByRole('region', { name: 'Active connections' });
@@ -127,6 +142,8 @@ beforeEach(() => {
     status: 'ok',
     task: savedTask(id, id === 'conv-a' ? 'Alpha task' : 'Beta task'),
   }));
+  toolContext.rows = TWO_TOOLS;
+  toolContext.asked = [];
   window.history.replaceState(null, '', '/');
 });
 
@@ -173,3 +190,30 @@ describe("the side panel's connection switches", () => {
     expect(alpha.disabled_connections).toEqual([GMAIL_OFF]);
   });
 });
+
+describe("the side panel's MCP tool sizes", () => {
+  it("ask with the chat's turned-off list, and drop when tools are switched off and the chat is reopened", async () => {
+    serveTurns();
+    const user = userEvent.setup();
+    render(<App />);
+    await openChat(user, 'Alpha task');
+
+    const summary = await within(panel()).findByRole('button', { name: 'Show the tools crm sends' });
+    expect(summary).toHaveTextContent('2 tools · about 1,234 tokens per message');
+    await user.click(summary);
+    expect(within(panel()).getByText('hubspot__search')).toBeInTheDocument();
+    expect(within(panel()).getByText('Find CRM records.')).toBeInTheDocument();
+
+    await user.click(within(panel()).getByRole('switch', { name: 'Disable Work mail for this chat' }));
+    await waitFor(() => expect(toolContext.asked.at(-1)).toEqual({ disabled_connections: [{ engine: 'gmail', name: 'Work mail' }] }));
+
+    // Half its tools switched off in Connect Apps and Data, then the chat reopened.
+    toolContext.rows = ONE_TOOL;
+    await openChat(user, 'Beta task');
+    await openChat(user, 'Alpha task');
+
+    await waitFor(() => expect(within(panel()).getByRole('button', { name: 'Show the tools crm sends' }))
+      .toHaveTextContent('1 tool · about 700 tokens per message'));
+  });
+});
+

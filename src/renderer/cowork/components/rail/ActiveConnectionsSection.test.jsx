@@ -1,14 +1,37 @@
 // The side panel's connection switches: they show the chat's turned-off list
 // and hand each click to the chat's mute handler.
 
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+const api = vi.hoisted(() => ({ fetchConnectionToolContext: vi.fn() }));
+vi.mock('../../api', () => api);
+
 import { ActiveConnectionsSection } from './ActiveConnectionsSection';
 
 const GMAIL = { engine: 'gmail', name: 'Work mail', display_name: 'Gmail' };
 const SLACK = { engine: 'slack', name: 'Team', display_name: 'Slack' };
 const CUSTOM = { engine: 'custom_mcp', name: 'cm-0123456789abcdef0123456789abcdef', user_label: 'Acme Tracker' };
+const HUBSPOT = { engine: 'hubspot', name: 'crm', display_name: 'HubSpot', method: 'mcp' };
+const HUBSPOT_ROW = {
+  engine: 'hubspot', name: 'crm', error: null, est_tokens: 1234,
+  tools: [
+    { name: 'hubspot__search', description: 'Find CRM records.', est_tokens: 700 },
+    { name: 'hubspot__add', description: 'Add a contact.', est_tokens: 534 },
+  ],
+};
+
+/** A fetch the test settles by hand, to see what the panel shows meanwhile. */
+function pending() {
+  let settle;
+  const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+  return { promise, ...settle };
+}
+
+beforeEach(() => {
+  api.fetchConnectionToolContext.mockReset().mockResolvedValue([]);
+});
 
 describe('ActiveConnectionsSection', () => {
   it('lists every connection with a switch showing whether this chat uses it', () => {
@@ -52,5 +75,117 @@ describe('ActiveConnectionsSection', () => {
     render(<ActiveConnectionsSection connections={[GMAIL]} />);
 
     expect(screen.getByRole('switch', { name: 'Disable Work mail for this chat' })).toBeDisabled();
+  });
+});
+
+describe("an MCP connection's tool context", () => {
+  it('shows the tools on and their size, and opens to each tool as sent', async () => {
+    api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
+    const user = userEvent.setup();
+    render(<ActiveConnectionsSection connections={[HUBSPOT, GMAIL]} onToggleConnection={() => {}} />);
+
+    const summary = await screen.findByRole('button', { name: 'Show the tools crm sends' });
+    expect(summary).toHaveTextContent('2 tools · about 1,234 tokens per message');
+    expect(screen.queryByText('hubspot__search')).not.toBeInTheDocument();
+
+    await user.click(summary);
+    expect(screen.getByRole('button', { name: 'Hide the tools crm sends' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('hubspot__search')).toBeInTheDocument();
+    expect(screen.getByText('Find CRM records.')).toBeInTheDocument();
+    expect(screen.getByText('hubspot__add')).toBeInTheDocument();
+    expect(api.fetchConnectionToolContext).toHaveBeenCalledWith([]);
+  });
+
+  it('says it is listing until the answer comes', async () => {
+    const answer = pending();
+    api.fetchConnectionToolContext.mockReturnValue(answer.promise);
+    render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+
+    expect(screen.getByText('Listing tools…')).toBeInTheDocument();
+    await act(async () => { answer.resolve([HUBSPOT_ROW]); });
+    expect(screen.queryByText('Listing tools…')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show the tools crm sends' })).toBeInTheDocument();
+  });
+
+  it('says when a server could not be listed', async () => {
+    api.fetchConnectionToolContext.mockResolvedValue([{ ...HUBSPOT_ROW, tools: [], est_tokens: 0, error: 'unavailable' }]);
+    render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+
+    expect(await screen.findByText("Couldn't list tools")).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a refused or missing route', () => Promise.reject(new Error('API /connectors/connections/tool-context returned 404'))],
+    ['org mode, which lists none', () => Promise.resolve(null)],
+  ])('shows no size and no error for %s', async (_name, answer) => {
+    api.fetchConnectionToolContext.mockImplementation(answer);
+    render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+
+    await waitFor(() => expect(screen.queryByText('Listing tools…')).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /tools crm sends/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Couldn't list tools")).not.toBeInTheDocument();
+  });
+
+  it('asks nothing when the chat has no MCP connection', () => {
+    render(<ActiveConnectionsSection connections={[GMAIL, SLACK]} onToggleConnection={() => {}} />);
+
+    expect(api.fetchConnectionToolContext).not.toHaveBeenCalled();
+  });
+
+  it("asks again with the chat's new turned-off list, and shows no size on a switched-off connection", async () => {
+    api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
+    const { rerender } = render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+    await screen.findByRole('button', { name: 'Show the tools crm sends' });
+
+    // The new answer is still on its way: the last one still lists the switched-off connection.
+    const next = pending();
+    api.fetchConnectionToolContext.mockReturnValue(next.promise);
+    rerender(<ActiveConnectionsSection connections={[HUBSPOT]} disabledConnections={[{ engine: 'hubspot', name: 'crm' }]} onToggleConnection={() => {}} />);
+
+    expect(api.fetchConnectionToolContext).toHaveBeenLastCalledWith([{ engine: 'hubspot', name: 'crm' }]);
+    expect(screen.queryByRole('button', { name: /tools crm sends/ })).not.toBeInTheDocument();
+    await act(async () => { next.resolve([]); });
+    expect(screen.queryByRole('button', { name: /tools crm sends/ })).not.toBeInTheDocument();
+  });
+
+  it('runs one request at a time and shows only the newest answer', async () => {
+    const first = pending();
+    const second = pending();
+    api.fetchConnectionToolContext.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { rerender } = render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+
+    rerender(<ActiveConnectionsSection connections={[HUBSPOT]} disabledConnections={[{ engine: 'gmail', name: 'Work mail' }]} onToggleConnection={() => {}} />);
+    expect(api.fetchConnectionToolContext).toHaveBeenCalledTimes(1);
+
+    await act(async () => { first.resolve([{ ...HUBSPOT_ROW, est_tokens: 1 }]); });
+    expect(api.fetchConnectionToolContext).toHaveBeenCalledTimes(2);
+    expect(api.fetchConnectionToolContext).toHaveBeenLastCalledWith([{ engine: 'gmail', name: 'Work mail' }]);
+    expect(screen.queryByText(/about 1 tokens/)).not.toBeInTheDocument();
+
+    await act(async () => { second.resolve([HUBSPOT_ROW]); });
+    expect(screen.getByRole('button', { name: 'Show the tools crm sends' })).toHaveTextContent('about 1,234 tokens');
+  });
+
+  it('asks again when connections change elsewhere', async () => {
+    api.fetchConnectionToolContext.mockResolvedValue([HUBSPOT_ROW]);
+    render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+    await screen.findByRole('button', { name: 'Show the tools crm sends' });
+
+    api.fetchConnectionToolContext.mockResolvedValue([{ ...HUBSPOT_ROW, tools: HUBSPOT_ROW.tools.slice(0, 1), est_tokens: 700 }]);
+    await act(async () => { window.dispatchEvent(new CustomEvent('anton:connections-changed')); });
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show the tools crm sends' })).toHaveTextContent('1 tool · about 700 tokens per message'));
+  });
+
+  it('asks nothing more once the chat closes, even with a change queued', async () => {
+    const late = pending();
+    api.fetchConnectionToolContext.mockReturnValue(late.promise);
+    const { rerender, unmount } = render(<ActiveConnectionsSection connections={[HUBSPOT]} onToggleConnection={() => {}} />);
+    rerender(<ActiveConnectionsSection connections={[HUBSPOT]} disabledConnections={[{ engine: 'gmail', name: 'Work mail' }]} onToggleConnection={() => {}} />);
+    unmount();
+
+    await act(async () => { late.resolve([HUBSPOT_ROW]); });
+
+    expect(api.fetchConnectionToolContext).toHaveBeenCalledTimes(1);
   });
 });

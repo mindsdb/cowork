@@ -95,7 +95,12 @@
       "activeConnections": "Conexões ativas",
       "connectionsHint": "Desativar uma vale a partir da sua próxima mensagem neste chat.",
       "disableConnection": "Desativar {name} neste chat",
-      "enableConnection": "Ativar {name} neste chat"
+      "enableConnection": "Ativar {name} neste chat",
+      "toolsSummary": "{count, plural, one {# ferramenta} other {# ferramentas}} · cerca de {tokens, number} tokens por mensagem",
+      "toolsLoading": "Listando ferramentas…",
+      "toolsUnavailable": "Não foi possível listar as ferramentas",
+      "showTools": "Mostrar as ferramentas que {name} envia",
+      "hideTools": "Ocultar as ferramentas que {name} envia"
     },
     "progress": {
       "title": "Progresso"

@@ -138,6 +138,17 @@ export interface SavedConnectorResult {
 }
 
 export function fetchDatasources(): Promise<{ connections: ConnectorConnection[] }>;
+export interface ToolContextTool { name: string; description: string; est_tokens: number }
+export interface ConnectionToolContext {
+  engine: string;
+  name: string;
+  tools: ToolContextTool[];
+  est_tokens: number;
+  error: 'unavailable' | null;
+}
+export function fetchConnectionToolContext(
+  disabledConnections?: { engine: string; name: string; datasource_id?: number }[],
+): Promise<ConnectionToolContext[] | null>;
 export function fetchConnector(id: string): Promise<ConnectorSpec>;
 export interface ConnectorDraftField {
   name: string;

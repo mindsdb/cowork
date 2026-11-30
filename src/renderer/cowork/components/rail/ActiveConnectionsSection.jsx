@@ -1,8 +1,12 @@
 // The chat's connections in the side panel, each with a switch that turns it
 // off for this chat only. It edits the same per-chat mute list as the
-// composer's switches, so both always show the same state.
+// composer's switches, so both always show the same state. An MCP connection
+// also shows how many tools it sends with each message, about how many tokens
+// their definitions take, and the tools themselves.
 
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from '../../../lib/i18n';
+import { fetchConnectionToolContext } from '../../api';
 import { connectionMuteKey } from '../../lib/connectionMutes';
 import { isCustomMcp } from '../../lib/customMcp';
 
@@ -18,6 +22,101 @@ function connectionName(connection) {
   return connection.name;
 }
 
+/** Whether a connection sends MCP tools with each message. */
+function isMcpConnection(connection) {
+  return connection.method === 'mcp' || isCustomMcp(connection.engine);
+}
+
+/**
+ * The chat's MCP tool context, fetched when the section mounts (the chat opens),
+ * when the turned-off list changes and when connections change elsewhere. One
+ * request runs at a time; a change while it runs asks again when it ends, and
+ * only the newest answer is shown. A refusal, an older server or org mode
+ * leaves `rows` null, so the panel shows no size and no error.
+ *
+ * @returns {{ loading: boolean, rows: object[] | null }}
+ */
+function useToolContext(disabledConnections, enabled) {
+  const [state, setState] = useState({ loading: enabled, rows: null });
+  const latest = useRef(disabledConnections);
+  latest.current = disabledConnections;
+  const run = useRef({ busy: false, again: false, live: true });
+
+  const refresh = useCallback(() => {
+    const r = run.current;
+    if (r.busy) {
+      r.again = true;
+      return;
+    }
+    r.busy = true;
+    r.again = false;
+    setState((prev) => ({ ...prev, loading: true }));
+    fetchConnectionToolContext(latest.current)
+      .then((rows) => rows, () => null)
+      .then((rows) => {
+        r.busy = false;
+        if (!r.live) return;
+        if (r.again) {
+          refresh();
+          return;
+        }
+        setState({ loading: false, rows });
+      });
+  }, []);
+
+  const key = (disabledConnections || []).map((d) => connectionMuteKey(d.engine, d.name)).sort().join('\n');
+  useEffect(() => {
+    if (enabled) refresh();
+  }, [enabled, key, refresh]);
+
+  useEffect(() => {
+    if (!enabled) return undefined;
+    window.addEventListener('anton:connections-changed', refresh);
+    return () => window.removeEventListener('anton:connections-changed', refresh);
+  }, [enabled, refresh]);
+
+  useEffect(() => {
+    const r = run.current;
+    r.live = true;
+    return () => { r.live = false; };
+  }, []);
+
+  return state;
+}
+
+/** One MCP connection's tool count and size, opening to its tools as sent. */
+function ToolContextLine({ name, row, loading }) {
+  const { t } = useTranslation('shell');
+  const [open, setOpen] = useState(false);
+  if (!row) {
+    return loading ? <span className="text-xs text-ink-4">{t('rail.context.toolsLoading')}</span> : null;
+  }
+  if (row.error) return <span className="text-xs text-ink-4">{t('rail.context.toolsUnavailable')}</span>;
+  return (
+    <span className="flex flex-col gap-1">
+      <button
+        type="button"
+        className="self-start m-0 p-0 border-0 bg-transparent text-xs text-ink-3 [font:inherit] cursor-pointer underline-offset-2 hover:underline"
+        aria-expanded={open}
+        aria-label={open ? t('rail.context.hideTools', { name }) : t('rail.context.showTools', { name })}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {t('rail.context.toolsSummary', { count: row.tools.length, tokens: row.est_tokens })}
+      </button>
+      {open && (
+        <ul className="m-0 p-0 list-none flex flex-col gap-1">
+          {row.tools.map((tool) => (
+            <li key={tool.name} className="flex flex-col">
+              <span className="text-xs font-mono text-ink-2 break-all">{tool.name}</span>
+              <span className="text-xs text-ink-3 whitespace-pre-wrap break-words">{tool.description}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </span>
+  );
+}
+
 /**
  * Lists `connections` with a switch each; renders nothing when there are none.
  *
@@ -29,8 +128,11 @@ function connectionName(connection) {
  */
 export function ActiveConnectionsSection({ connections, disabledConnections = [], onToggleConnection }) {
   const { t } = useTranslation('shell');
+  const hasMcp = Array.isArray(connections) && connections.some(isMcpConnection);
+  const context = useToolContext(disabledConnections, hasMcp);
   if (!Array.isArray(connections) || connections.length === 0) return null;
   const off = new Set((disabledConnections || []).map((d) => connectionMuteKey(d.engine, d.name)));
+  const rows = new Map((context.rows || []).map((row) => [connectionMuteKey(row.engine, row.name), row]));
   return (
     <section className="flex flex-col gap-0.5" aria-label={t('rail.context.activeConnections')}>
       <div className="flex items-center justify-between px-1 mb-1">
@@ -40,13 +142,17 @@ export function ActiveConnectionsSection({ connections, disabledConnections = []
       </div>
       <div className="px-1 pb-1 text-[11px] text-ink-4 leading-[1.5]">{t('rail.context.connectionsHint')}</div>
       {connections.map((connection) => {
-        const muted = off.has(connectionMuteKey(connection.engine, connection.name));
+        const key = connectionMuteKey(connection.engine, connection.name);
+        const muted = off.has(key);
         const name = connectionName(connection);
         return (
-          <div key={`${connection.engine}:${connection.name}`} className="flex items-center gap-2 px-1 py-1">
+          <div key={`${connection.engine}:${connection.name}`} className="flex items-start gap-2 px-1 py-1">
             <span className="flex-1 min-w-0 flex flex-col">
               <span className={`text-sm font-medium truncate${muted ? ' text-ink-3' : ''}`}>{name}</span>
               <span className="text-xs text-ink-3 truncate">{connection.display_name || connection.engine}</span>
+              {!muted && isMcpConnection(connection) && (
+                <ToolContextLine name={name} row={rows.get(key)} loading={context.loading} />
+              )}
             </span>
             <button
               type="button"

@@ -1058,6 +1058,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
 
       {Array.isArray(connections) && (
         <ActiveConnectionsSection
+          key={conversationId}
           connections={connections}
           disabledConnections={disabledConnections}
           onToggleConnection={onToggleConnection}
