@@ -91,7 +91,11 @@
       "removeDriveFileMessage": "Cowork n’aura plus accès à ce fichier. Le fichier lui-même reste intact dans Google Drive.",
       "removeFileFailed": "Impossible de retirer le fichier.",
       "deleteAttachmentMessage": "Le fichier sera retiré des fichiers importés de cette tâche, et les prochains échanges ne le verront plus. Cette action est irréversible.",
-      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe."
+      "deleteAttachmentFailed": "Impossible de supprimer la pièce jointe.",
+      "activeConnections": "Connexions actives",
+      "connectionsHint": "La désactivation d’une connexion s’applique à partir de votre prochain message dans cette conversation.",
+      "disableConnection": "Désactiver {name} pour cette conversation",
+      "enableConnection": "Activer {name} pour cette conversation"
     },
     "progress": {
       "title": "Progression"

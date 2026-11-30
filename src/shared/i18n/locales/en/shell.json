@@ -91,7 +91,11 @@
       "removeDriveFileMessage": "Cowork will no longer have access to this file. The file itself is not affected in Google Drive.",
       "removeFileFailed": "Could not remove file.",
       "deleteAttachmentMessage": "The file will be removed from this task's uploads. Future turns won't see it. This can't be undone.",
-      "deleteAttachmentFailed": "Could not delete attachment."
+      "deleteAttachmentFailed": "Could not delete attachment.",
+      "activeConnections": "Active connections",
+      "connectionsHint": "Turning one off applies from your next message in this chat.",
+      "disableConnection": "Disable {name} for this chat",
+      "enableConnection": "Enable {name} for this chat"
     },
     "progress": {
       "title": "Progress"

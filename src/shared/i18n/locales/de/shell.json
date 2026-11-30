@@ -91,7 +91,11 @@
       "removeDriveFileMessage": "Cowork hat dann keinen Zugriff mehr auf diese Datei. Die Datei selbst bleibt in Google Drive unverändert.",
       "removeFileFailed": "Datei konnte nicht entfernt werden.",
       "deleteAttachmentMessage": "Die Datei wird aus den Uploads dieser Aufgabe entfernt und ist in späteren Antworten nicht mehr sichtbar. Dies kann nicht rückgängig gemacht werden.",
-      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden."
+      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden.",
+      "activeConnections": "Aktive Verbindungen",
+      "connectionsHint": "Das Ausschalten gilt ab Ihrer nächsten Nachricht in diesem Chat.",
+      "disableConnection": "{name} für diesen Chat deaktivieren",
+      "enableConnection": "{name} für diesen Chat aktivieren"
     },
     "progress": {
       "title": "Fortschritt"

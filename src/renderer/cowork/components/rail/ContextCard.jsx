@@ -38,6 +38,7 @@ import { canUseSharedResource } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
 import { ChatFoldersOffer } from './ChatFoldersOffer';
+import { ActiveConnectionsSection } from './ActiveConnectionsSection';
 import { desktopOfferAvailable } from '../../lib/desktopOffer';
 import { PROJECT_FILES_CHANGED } from '../sharepoint/SharePointImportModal';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -347,6 +348,9 @@ function ReferenceRow({ file, icon, openNamedLabel, openLabel, onRequestDelete }
 export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoogleDriveFiles, onAddSharePointFiles, onFetchGoogleDriveFiles, onRemoveGoogleDriveFile,
   onAddNotionPages, onFetchNotionPages, onRemoveNotionPage,
   projects = [],
+  // A chat's connections and its turned-off list: passed only by a chat, so a
+  // project page shows no connection switches.
+  connections, disabledConnections, onToggleConnection,
 }) {
   const { t } = useTranslation('shell');
   const [sections, setSections] = useState([]);
@@ -1051,6 +1055,14 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
         <ChatFoldersSection key={conversationId} conversationId={conversationId} refreshKey={refreshKey} />
       )}
       {sessionRelevant && !canUseWorkingFolders && desktopOfferAvailable() && <ChatFoldersOffer />}
+
+      {Array.isArray(connections) && (
+        <ActiveConnectionsSection
+          connections={connections}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onToggleConnection}
+        />
+      )}
 
       {ordered.map((section) => {
         const max = showAll ? section.files.length : 4;

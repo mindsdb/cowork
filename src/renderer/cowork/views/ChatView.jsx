@@ -4790,6 +4790,9 @@ export default function ChatView({
           onAddNotionPages={onAddNotionProjectPages}
           onFetchNotionPages={onFetchNotionProjectPages}
           onRemoveNotionPage={onRemoveNotionProjectPage}
+          connections={connectors || []}
+          disabledConnections={disabledConnections}
+          onToggleConnection={onUpdateConnectorMute}
         />
       </aside>
       </>)}

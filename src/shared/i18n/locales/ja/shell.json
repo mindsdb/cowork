@@ -91,7 +91,11 @@
       "removeDriveFileMessage": "Coworkはこのファイルにアクセスできなくなります。Google ドライブ上のファイル自体は変更されません。",
       "removeFileFailed": "ファイルを削除できませんでした。",
       "deleteAttachmentMessage": "ファイルはこのタスクのアップロードから削除され、以降のやり取りでは参照されなくなります。この操作は元に戻せません。",
-      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。"
+      "deleteAttachmentFailed": "添付ファイルを削除できませんでした。",
+      "activeConnections": "有効な接続",
+      "connectionsHint": "オフにすると、このチャットの次のメッセージから適用されます。",
+      "disableConnection": "このチャットで{name}を無効にする",
+      "enableConnection": "このチャットで{name}を有効にする"
     },
     "progress": {
       "title": "進行状況"

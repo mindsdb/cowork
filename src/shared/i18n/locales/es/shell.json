@@ -91,7 +91,11 @@
       "removeDriveFileMessage": "Cowork ya no tendrá acceso a este archivo. El archivo en Google Drive no se modifica.",
       "removeFileFailed": "No se pudo quitar el archivo.",
       "deleteAttachmentMessage": "El archivo se quitará de los archivos de esta tarea. Los próximos turnos no lo verán. Esto no se puede deshacer.",
-      "deleteAttachmentFailed": "No se pudo eliminar el adjunto."
+      "deleteAttachmentFailed": "No se pudo eliminar el adjunto.",
+      "activeConnections": "Conexiones activas",
+      "connectionsHint": "Desactivar una se aplica desde tu próximo mensaje en este chat.",
+      "disableConnection": "Desactivar {name} para este chat",
+      "enableConnection": "Activar {name} para este chat"
     },
     "progress": {
       "title": "Progreso"
