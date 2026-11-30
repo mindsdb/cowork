@@ -81,17 +81,78 @@ const elementShape = shape(
   },
 );
 
+/* A child frame's element: read-only, with no id a step could name, and no
+   field's value or checkbox's state. */
+const frameElementShape = shape(
+  { role: str, name: str },
+  {
+    value_hidden: bool,
+    type: str,
+    disabled: bool,
+    offscreen: bool,
+    context: str,
+    in_dialog: bool,
+    options: list(str),
+  },
+);
+
+const frameShape = shape(
+  { url: str, read: bool, box: nullable(shape({ x: int, y: int, width: int, height: int })) },
+  {
+    offscreen: bool,
+    // The frame element's top-left in its document's content coordinates, in CSS pixels: no scroll changes it.
+    at: shape({ x: int, y: int }),
+    /* The frame, or one inside it, holds a payment frame or a secret,
+       card-named or sign-in field: true; the host looked into it and every
+       frame inside it in time and found neither: false; left out when it
+       couldn't look. */
+    secret: bool,
+    elements: list(frameElementShape),
+    text: str,
+    truncated: bool,
+  },
+);
+
+/* What holds the focus (page.json's focus_on), one shape per kind: a listed
+   element, a frame by its place in `frames` (null for one it doesn't
+   list), a node of the page the read doesn't list, with whether its arrow
+   keys pick, or nothing. */
+const FOCUS_ON_SHAPES: Record<string, Check> = {
+  element: shape({ kind: literal('element'), element: int }),
+  frame: shape({ kind: literal('frame'), frame: nullable(int) }),
+  unlisted: shape({ kind: literal('unlisted'), picks: bool }),
+  none: shape({ kind: literal('none') }),
+};
+const focusOnShape: Check = (v, p) => {
+  const kind = isRecord(v) && typeof v.kind === 'string' ? v.kind : '';
+  const check = FOCUS_ON_SHAPES[kind];
+  return check ? check(v, p) : [`${p}.kind is not one of ${Object.keys(FOCUS_ON_SHAPES).join(', ')}`];
+};
+
+/* Both hosts send `frames` on every page, so its check is required here;
+   anton reads a page without it as one with none. */
 export const pageShape = shape(
-  { url: str, title: str, elements: list(elementShape) },
+  { url: str, title: str, elements: list(elementShape), frames: list(frameShape) },
   {
     text: str,
     truncated: bool,
     scroll: nullable(shape({ y: int, height: int, viewport: int })),
     challenges: list(shape({ host: str, kind: str })),
+    // An opaque token naming the focused node; a host may leave it out.
+    focus: str,
+    // What holds the focus; a host leaves it out only when it couldn't read the focus in time.
+    focus_on: focusOnShape,
+    /* Whether a child frame `frames` leaves out because it isn't rendered,
+       inside a form, may hold a payment or a secret field; left out when
+       the host couldn't look into one in time. */
+    unlisted_secret_frame: bool,
   },
 );
 
-export const actionAnswerShape = shape({ ok: bool, url: str }, { page: nullable(pageShape) });
+/* Both hosts send `changed` on every answer; anton reads one without it as
+   a host that can't tell. `taken_over` is true only on a step a Take over
+   cut short past its last check. */
+export const actionAnswerShape = shape({ ok: bool, url: str, changed: nullable(bool) }, { page: nullable(pageShape), taken_over: literal(true) });
 
 const tabShape = shape({ id: str, url: str, title: str, active: bool });
 export const tabsAnswerShape = shape({ tabs: list(tabShape) });
@@ -148,7 +209,9 @@ export interface FixtureExample {
 
 export interface FixtureFile {
   description: string;
-  /** Numbers both hosts hold to, such as saved_tabs.json's per-project cap. */
-  limits?: Record<string, number>;
+  /** Values both hosts hold to: a number, such as saved_tabs.json's
+      per-project cap, a regular expression's source, such as page.json's
+      card_field_name, or a list, such as page.json's payment frame hosts. */
+  limits?: Record<string, number | string | string[]>;
   examples: Record<string, FixtureExample>;
 }

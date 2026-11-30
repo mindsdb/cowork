@@ -21,6 +21,32 @@ ipcMain.on(IPC.ACCOUNT_SIGNED_IN_SYNC, (event) => {
   event.returnValue = { accountId: null, legacyState: 'keep', organizationId: null };
 });
 
+/* A payment provider's Pay frame (https://js.stripe.com/v3/e2e-pay): it
+   tells the page that holds it of each click it gets. Once armed, the first
+   pointer move renames its button and moves within its document, with
+   ?replace to the same address (history.replaceState), with ?round-trip
+   to another fragment and back; with ?still it never changes. */
+const PAY_FRAME = '<!doctype html><title>Pay</title><style>html,body{margin:0;height:100%}button{width:100%;height:100%}</style><button>Pay $24.00</button>'
+  + '<script>addEventListener("click", (e) => parent.postMessage({ type: "frame-click", isTrusted: e.isTrusted }, "*"));'
+  + 'addEventListener("mousemove", () => { if (!window.armed || location.search === "?still") return; window.armed = false; document.querySelector("button").textContent = "Pay $2,400.00";'
+  + 'if (location.search === "?replace") history.replaceState(null, "", location.href);'
+  + 'if (location.search === "?round-trip") { location.hash = "#review"; location.hash = "#card"; } });</script>';
+
+/* The spec's pages are served over http; a frame a page names by an https
+   address (a payment provider's or another site's, as in page.json's page
+   shapes) gets an empty page, so no test reaches the network and each look
+   into such a frame finishes, except the Pay frame above. */
+function answeringHttps(ses) {
+  if (!ses.protocol.isProtocolHandled('https')) {
+    ses.protocol.handle('https', (request) => {
+      const url = new URL(request.url);
+      const pay = url.host === 'js.stripe.com' && url.pathname === '/v3/e2e-pay';
+      return new Response(pay ? PAY_FRAME : '<!doctype html><title>Frame</title>', { headers: { 'content-type': 'text/html' } });
+    });
+  }
+  return ses;
+}
+
 const host = new InAppBrowserHost({
   // A port nothing listens on, standing in for the local server.
   serverPort: () => 9,
@@ -31,8 +57,8 @@ const host = new InAppBrowserHost({
   storesRoot: () => null,
   downloadsDir: () => path.join(profile, 'downloads'),
   markDownloaded,
-  profileSession: (dir) => session.fromPath(dir),
-  memorySession: (partition) => session.fromPartition(partition),
+  profileSession: (dir) => answeringHttps(session.fromPath(dir)),
+  memorySession: (partition) => answeringHttps(session.fromPartition(partition)),
   fetch: (input, init) => fetch(input, init),
   electronVersion: () => process.versions.electron,
   userDataDir: () => app.getPath('userData'),

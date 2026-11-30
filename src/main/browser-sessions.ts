@@ -6,12 +6,16 @@
  *
  * Control binds the agent here, in the host. While the person holds a task's
  * browser, every page, action, screenshot, tab and close call gets 409
- * human_in_control, and a step already running is cut off, so the debugger is
- * never attached during the person's turn. A step that ends during the
- * person's turn answers without the page, and a page read or screenshot that
- * control changed under answers 409. The API only hands the browser to the
- * person; only the person hands it back, with Done in the pane (over IPC from
- * the app's main frame), which records holder agent by person.
+ * human_in_control, and a step already running is cut off, so no step holds
+ * the debugger during the person's turn. Only a watched hand-over's look into
+ * the page's frames attaches it then, once, just before it hands back, and
+ * any change of control ends that look at once (readWatched). A step the
+ * browser passed to the person during, past its last check, answers
+ * 200 with taken_over and without the page, also when the page read its
+ * answer makes fails then, and a page read or screenshot that control
+ * changed under answers 409. The API only hands the
+ * browser to the person; only the person hands it back, with Done in the pane
+ * (over IPC from the app's main frame), which records holder agent by person.
  *
  * At most MAX_LIVE_SESSIONS tasks stay live: opening another closes the least
  * recently used one, and the person's own use counts as use. A task idle for
@@ -36,12 +40,14 @@ import {
   type SessionInfo,
   type Site,
   type StepAction,
+  type StepOutcome,
   type StepRequest,
   type Tab,
   type WaitFor,
 } from '../shared/browser-contract';
 import { diagnostic } from '../shared/diagnostics';
-import { type HandOverWatch, WATCH_TICK_MS, watchTick } from './browser-handover-watch';
+import { handsBack, type HandOverWatch, WATCH_TICK_MS, watchTick, type WatchRead } from './browser-handover-watch';
+import type { HandbackElement } from './browser-page-script';
 import { refusedDestination } from './browser-profile';
 import type { Screenshot } from './browser-screenshot';
 
@@ -75,6 +81,27 @@ export const MIN_VIEW_PX = 200;
 
 const usable = (bounds: ViewBounds): boolean => bounds.width >= MIN_VIEW_PX && bounds.height >= MIN_VIEW_PX;
 
+/** How a page read reads. `focus`: page.json's `focus`, the focused node,
+    which the tab names through the debugger. Only anton's reads ask for it
+    (page, and a step's include_page), which run in the session's queue, so
+    a read outside it (the hand-over watch's every second) never holds the
+    debugger a step that starts then needs. `frames` false: every frame is
+    listed unread, so the page's world reads none and the tab looks at
+    none, as the hand-over watch reads the page: it compares no frame, and
+    reads only each frame's address and its `secret` mark. `look`: whether
+    the tab looks into the page's frames through the debugger for their
+    `secret` and the page's `unlisted_secret_frame`, as `frames` says when
+    left out. The watch's every-second read looks into none, so it marks
+    only what the page's world finds; its read just before it hands back
+    looks (BrowserSessions.readWatched), and `signal` ends that look and
+    lets go of the debugger at once when it aborts. */
+export interface PageReadOptions {
+  focus?: boolean;
+  frames?: boolean;
+  look?: boolean;
+  signal?: AbortSignal;
+}
+
 /** One tab: a native view the host drives. browser-view.ts implements it. */
 export interface TabView {
   url(): string;
@@ -82,8 +109,14 @@ export interface TabView {
   loading(): boolean;
   canGoBack(): boolean;
   canGoForward(): boolean;
-  read(maxText: number): Promise<PageSnapshot>;
-  act(request: StepRequest): Promise<void>;
+  read(maxText: number, options?: PageReadOptions): Promise<PageSnapshot>;
+  /** Whether element `id` of the page's last read is checked and whether it
+      holds anything, never what, a secret field included; null once it
+      left the page. The hand-over watch reads it. */
+  handbackElement(id: number): Promise<HandbackElement | null>;
+  /** Runs a step and lets it settle. `onInputDone` runs once its input is
+      over, before the settle. */
+  act(request: StepRequest, onInputDone: () => void): Promise<StepOutcome>;
   screenshot(annotate: boolean, quality: number): Promise<Screenshot>;
   load(url: string): Promise<void>;
   back(): Promise<void>;
@@ -93,7 +126,8 @@ export interface TabView {
   show(bounds: ViewBounds): void;
   /** Off screen but laid out at `bounds`, so the agent can still use it. */
   park(bounds: ViewBounds): void;
-  /** Ends a step in flight: detaches the debugger at once. */
+  /** Ends a step or a screenshot in flight: detaches the debugger at once,
+      and a screenshot in flight takes no second capture. */
   abortInput(): void;
   /** Marks the page's secret fields, those it has and those it adds later,
       so no read returns their values. Never throws. */
@@ -106,10 +140,15 @@ export interface LoginRequest {
   respond(answer: BrowserLoginAnswer | null): void;
 }
 
+/** The person's input that reached a tab's page: a mouse press or
+    release, a key, a wheel, or the pointer entering, moving over or
+    leaving the page (browser-view.ts tells these from the agent's). */
+export type PersonInput = 'press' | 'release' | 'key' | 'wheel' | 'move';
+
 /** What a tab tells its session. */
 export interface TabHooks {
   changed(): void;
-  personInput(): void;
+  personInput(input: PersonInput): void;
   popupAllowed(): boolean;
   adopt(tab: TabView): void;
   login(request: LoginRequest): void;
@@ -164,11 +203,23 @@ interface TaskSession {
   createdAt: number;
   lastUsed: number;
   lastAgentStepAt: number;
+  /** The person's last press or key in a page, or use of the pane's Back,
+      Forward, Reload or address: a popup may follow it, and a watched
+      hand-over waits for it. */
   lastPersonInputAt: number;
+  /** How many of the person's inputs reached a page, a pane button or
+      address included: a step one reached the page during can't tell its
+      own change from theirs (`action`). */
+  personInputs: number;
   login: LoginRequest | null;
   downloads: BrowserDownload[];
   /** A hand-over that comes back by itself once the person did what it waits for. */
   watch: HandOverWatch | null;
+  /** The watch's read is in flight, so a tick starts none. */
+  watchReading: boolean;
+  /** Ends the watch's look into the page's frames, which holds the
+      debugger, when control changes during it. */
+  watchLook: AbortController | null;
 }
 
 const unavailable = () => new BridgeError('browser_unavailable', "the app's window is closed");
@@ -258,9 +309,12 @@ export class BrowserSessions {
       lastUsed: now,
       lastAgentStepAt: 0,
       lastPersonInputAt: 0,
+      personInputs: 0,
       login: null,
       downloads: [],
       watch: null,
+      watchReading: false,
+      watchLook: null,
     };
     this.sessions.set(id, session);
     // A task whose first tab fails to build is not kept.
@@ -285,9 +339,12 @@ export class BrowserSessions {
   private hooksFor(session: TaskSession): TabHooks {
     return {
       changed: () => this.emitState(session),
-      personInput: () => {
-        session.lastPersonInputAt = this.now();
-        session.lastUsed = session.lastPersonInputAt;
+      personInput: (input) => {
+        session.personInputs += 1;
+        session.lastUsed = this.now();
+        /* A move or a wheel isn't a gesture Chromium lets open a window,
+           and a release follows a press that counted. */
+        if (input === 'press' || input === 'key') session.lastPersonInputAt = session.lastUsed;
       },
       popupAllowed: () => {
         if (!this.sessions.has(session.id)) return false;
@@ -425,31 +482,68 @@ export class BrowserSessions {
 
   page(id: string, maxText: number): Promise<PageSnapshot> {
     const session = this.ensure(id);
-    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.read(maxText)));
+    return this.enqueue(session, () => this.agentRead(session, () => this.active(session).view.read(maxText, { focus: true })));
   }
 
   action(id: string, request: StepRequest): Promise<ActionAnswer> {
     const session = this.ensure(id);
     return this.enqueue(session, async () => {
       const tab = this.active(session);
+      const seq = session.control.seq;
+      const personInputs = session.personInputs;
+      const tabsBefore = new Set(session.tabs.map((t) => t.id));
       session.stepRunning = INPUT_STEPS.has(request.step.action);
-      try {
-        await tab.view.act(request);
-      } finally {
+      let inputOver = false;
+      /* A popup may open while the step's input runs and for
+         POPUP_INPUT_WINDOW_MS after it, not through the settle that follows. */
+      const endInput = () => {
+        if (inputOver) return;
+        inputOver = true;
         session.stepRunning = false;
         session.lastAgentStepAt = this.now();
+      };
+      let outcome: StepOutcome;
+      try {
+        outcome = await tab.view.act(request, endInput);
+      } finally {
+        endInput();
       }
       this.emitState(session);
       const current = this.active(session);
-      const answer: ActionAnswer = { ok: true, url: current.view.url() };
-      /* The step ran, so it answers 200 even when the browser passed to the
-         person during it or during its read, but without the page. anton then
-         asks for the page, and that call gets 409 while the person holds it. */
-      if (request.includePage && session.control.holder !== 'human') {
-        const seq = session.control.seq;
-        const page = await current.view.read(3000);
-        if (session.control.seq === seq) answer.page = page;
+      const answer: ActionAnswer = { ok: true, url: current.view.url(), changed: outcome.changed };
+      /* A tab the step opened (a popup) changed what the browser shows, though
+         it opens behind the step's own tab while the agent holds the browser,
+         so that tab's settle may see no change. */
+      if (session.tabs.some((t) => !tabsBefore.has(t.id))) answer.changed = true;
+      /* The person's input reaches the page while a step runs and settles,
+         since the desktop holds none of it back: when any did, a change the
+         settle saw may be theirs, so a true becomes null. A false stays
+         false, and a wait's null stays null. Input during the page read
+         below comes after the settle answered. */
+      if (answer.changed && session.personInputs !== personInputs) answer.changed = null;
+      /* A Take over that stopped the step with input left to send answered
+         409 human_in_control above (ElectronTab.act). Once it sent its last
+         input, the step ran, so it answers 200 even when the browser passed
+         to the person during it or during its read, though they handed it
+         back since, but as action.json answers a step a Take over cut short:
+         without the page, without saying what changed (the person may have
+         changed it), and with taken_over, since the Take over ended its
+         wait, settle or page load there. anton then waits for the person's
+         Done before it reads the page, and a read gets 409 while the person
+         holds it. */
+      const passed = () => session.control.seq !== seq;
+      if (request.includePage && !passed()) {
+        try {
+          const page = await current.view.read(3000, { focus: true });
+          if (!passed()) answer.page = page;
+        } catch (error) {
+          /* The read is part of the step, so one that fails once the
+             browser passed (the person's own navigation ended the page it
+             read) is a read the Take over cut short. */
+          if (!passed()) throw error;
+        }
       }
+      if (passed()) return { ok: true, url: answer.url, changed: null, taken_over: true };
       return answer;
     });
   }
@@ -470,22 +564,46 @@ export class BrowserSessions {
     return { ...control, watching };
   }
 
-  /* One read of a watched hand-over's page, in the isolated world, and the
-     hand back when it's done. A read that fails, or that control changed
-     under, counts for nothing. */
+  /* One read of a watched hand-over's page, in the isolated world, its
+     frames listed unread and none looked into, with the state of the
+     element an element wait waits for. When that read says the hand-over
+     may come back (watchTick), one more read looks into the page's frames
+     through the debugger, and the browser goes back only when that one
+     agrees (handsBack) and the person used nothing in between. A change of
+     control ends that look at once (setControl), so the debugger is let go
+     before the agent's turn starts. A tick while a read is still in flight
+     starts none. A read that fails, or that control changed under, counts
+     for nothing. */
   private async readWatched(session: TaskSession): Promise<void> {
     const watch = session.watch;
-    if (!watch || session.login) return;
-    let page: PageSnapshot;
+    if (!watch || session.login || session.watchReading) return;
+    session.watchReading = true;
+    let handBack = false;
     try {
-      page = await this.active(session).view.read(0);
+      const view = this.active(session).view;
+      const readNow = (options: PageReadOptions) => Promise.all([
+        view.read(0, options),
+        'element' in watch.waitFor ? view.handbackElement(watch.waitFor.element) : null,
+      ]).then(([page, element]): WatchRead => ({ page, element }));
+      const current = () => session.watch === watch && session.control.seq === watch.seq && this.sessions.has(session.id);
+      const read = await readNow({ frames: false });
+      if (!current() || !watchTick(watch, read, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt })) return;
+      const inputAt = session.lastPersonInputAt;
+      const look = new AbortController();
+      session.watchLook = look;
+      let looked: WatchRead;
+      try {
+        looked = await readNow({ frames: false, look: true, signal: look.signal });
+      } finally {
+        if (session.watchLook === look) session.watchLook = null;
+      }
+      handBack = current() && !look.signal.aborted && session.lastPersonInputAt === inputAt && handsBack(watch, looked);
     } catch {
       return;
+    } finally {
+      session.watchReading = false;
     }
-    if (session.watch !== watch || session.control.seq !== watch.seq || !this.sessions.has(session.id)) return;
-    if (watchTick(watch, page, { now: this.now(), lastPersonInputAt: session.lastPersonInputAt })) {
-      this.setControl(session, 'agent', '', 'person');
-    }
+    if (handBack) this.setControl(session, 'agent', '', 'person');
   }
 
   /** One tick of the hand-over watch: every watched task's page is read. */
@@ -507,6 +625,9 @@ export class BrowserSessions {
      step or watch its secret fields never leaves the browser with the agent. */
   private setControl(session: TaskSession, holder: Control['holder'], reason: string, by: Control['by'], waitFor?: WaitFor): Control {
     session.control = { holder, reason, since: this.now(), seq: session.control.seq + 1, by };
+    // A watch's look into the frames holds the debugger, which the agent's next step needs.
+    session.watchLook?.abort();
+    session.watchLook = null;
     // Any change of hands ends a watch; only an agent's hand-over that waits for something starts one.
     session.watch = holder === 'human' && waitFor
       ? { waitFor, seq: session.control.seq, handedAt: this.now(), before: null, lastKey: null }
@@ -674,6 +795,7 @@ export class BrowserSessions {
     const session = this.person(id);
     if (!session) return;
     session.lastPersonInputAt = this.now();
+    session.personInputs += 1;
     const view = this.active(session).view;
     await (where === 'back' ? view.back() : where === 'forward' ? view.forward() : view.reload());
   }
@@ -693,6 +815,7 @@ export class BrowserSessions {
     if (url === null) return;
     existing.lastUsed = this.now();
     existing.lastPersonInputAt = this.now();
+    existing.personInputs += 1;
     await this.active(existing).view.load(url);
   }
 
