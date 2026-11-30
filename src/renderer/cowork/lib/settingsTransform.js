@@ -88,6 +88,9 @@ export const SETTINGS_KEY_MAP = {
   browser_approve_steps_off_at: 'browserApproveStepsOffAt',
   proactive_dashboards: 'proactiveDashboards',
   act_first: 'actFirst',
+  // Chart blocks, inline artifacts and widgets in the agent's replies (on by
+  // default). Off, anton is taught none of them (ENG-4904).
+  inline_visuals: 'inlineVisuals',
   // Off sends every MindsHub turn to the agent: no Jev routing or checks.
   jev_decisions_enabled: 'jevDecisionsEnabled',
   // Off takes the scratchpad's classify() and classify_yes_no() from the agent.
