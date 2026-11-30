@@ -52,6 +52,7 @@ import {
   startShellAutoUpdatePolling,
 } from './shell-auto-update-runtime';
 import type { ShellUpdateSnapshot } from './shell-update-state';
+import { macosBlocksShellOffers } from '../shared/shell-support';
 import { withUpdateMaintenance } from './update-maintenance';
 import { recordUpdatePhase, serverOutcomeRecord, uiOutcomeRecord, type UiReloadOutcome, type UpdateJournalTrigger } from './update-journal';
 
@@ -464,7 +465,11 @@ export async function checkForUpdates(): Promise<UpdateCheckSummary> {
 }
 
 function rememberShellManual(shell: ShellUpdateStatus, isFallback: boolean): void {
-  const notice = manualNoticeAfterCheck(updateCoordinator.getInput().shellManual, shell, isFallback);
+  // The coordinator reaches the renderer without passing its macOS filter, so
+  // drop the installer notice here on a macOS the newest shell cannot run on.
+  const notice = macosBlocksShellOffers(process.platform, process.getSystemVersion?.())
+    ? null
+    : manualNoticeAfterCheck(updateCoordinator.getInput().shellManual, shell, isFallback);
   lastShellStatus = notice
     ? { available: true, currentVersion: notice.currentVersion, latestVersion: notice.version, downloadUrl: notice.downloadUrl }
     : { available: false };
