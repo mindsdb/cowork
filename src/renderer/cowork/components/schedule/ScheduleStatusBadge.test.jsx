@@ -27,13 +27,9 @@ describe('scheduleStatusBadge', () => {
     expect(scheduleStatusBadge(task)).toEqual(expected);
   });
 
-  it.each([
-    [{ running: false, enabled: false }, { label: 'Paused', variant: 'muted' }],
-    [{ running: false, enabled: false, autoPausedAt: '2026-10-14T09:00:00Z' }, { label: 'Auto-paused', variant: 'danger' }],
-    [{ running: false, enabled: true, lastError: 'failed' }, { label: 'Last failed', variant: 'danger' }],
-    [{ running: false, enabled: true }, { label: 'Active', variant: 'success' }],
-  ])('reads an older server without state: %o', (task, expected) => {
-    expect(scheduleStatusBadge(task)).toEqual(expected);
+  it('shows a failure whose run gave its slot back, so there is no last run', () => {
+    expect(scheduleStatusBadge({ state: 'active', lastRun: null, lastError: 'failed' }))
+      .toEqual({ label: 'Last failed', variant: 'danger' });
   });
 
   it('uses the caller label for a failed run', () => {

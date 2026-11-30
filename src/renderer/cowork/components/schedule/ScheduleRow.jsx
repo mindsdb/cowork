@@ -10,7 +10,8 @@ import { Button, Spinner, Tooltip } from '../ui';
 import { ItemActions, ListItem, StatusDot } from '../collection';
 import OverflowMenu from '../OverflowMenu';
 import { relativeTime } from '../../lib/formatTime';
-import { scheduleState, scheduleStatusBadge } from './ScheduleStatusBadge';
+import { scheduleStatusBadge } from './ScheduleStatusBadge';
+import { scheduleStatus } from '../../lib/scheduleStatus';
 import { dateLocale, describeWhen, deviceZone, timeZoneLabel, usableZone, whenFromDate } from '../../lib/scheduleWhen';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
@@ -76,13 +77,12 @@ export default function ScheduleRow({
   );
 
   // The schedule in words, then when it next runs: the row's second line.
-  const state = scheduleState(task);
   const when = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
     ? describeWhen(whenFromDate(task.nextRunAt, task.cadence, task.timezone, task.recurrence))
     : cadenceLabel(task.cadence);
   // Name the zone only when it isn't the one the viewer is in.
   const sentence = usableZone(task.timezone) === deviceZone() ? when : `${when}, ${timeZoneLabel(task.timezone)}`;
-  const next = state === 'active' && !task.running ? relativeTime(task.nextRunAt) : null;
+  const next = task.state === 'active' && !task.running ? relativeTime(task.nextRunAt) : null;
   const description = next ? t('scheduleRow.descriptionWithNext', { sentence, next }) : sentence;
   // Badge variants (accent, muted, warning, danger, success) are StatusDot tones.
   const statusDot = <StatusDot tone={status.variant}>{status.label}</StatusDot>;
@@ -128,15 +128,16 @@ export default function ScheduleRow({
 }
 
 // Overflow-menu items for the row. Delete routes to the
-// caller's confirm flow (a ConfirmModal), not an inline delete.
+// caller's confirm flow (a ConfirmModal), not an inline delete. A one-off
+// with no time left offers neither Pause nor Resume.
 export function taskMenuItems({ task, onEdit, onPause, onResume, onDelete }) {
   const t = (key) => i18n.t(key, { ns: 'projects' });
+  const { canPause, canResume } = scheduleStatus(task);
   return [
     { id: 'edit', label: t('scheduleCommon.edit'), icon: Ico.edit ? Ico.edit(14) : null, onClick: () => onEdit?.(task) },
-    task.enabled
-      ? { id: 'pause', label: t('scheduleRow.pause'), icon: Ico.pause ? Ico.pause(14) : null, onClick: () => onPause?.(task) }
-      : { id: 'resume', label: t('scheduleRow.resume'), icon: Ico.power ? Ico.power(14) : null, onClick: () => onResume?.(task) },
+    canPause && { id: 'pause', label: t('scheduleRow.pause'), icon: Ico.pause ? Ico.pause(14) : null, onClick: () => onPause?.(task) },
+    canResume && { id: 'resume', label: t('scheduleRow.resume'), icon: Ico.power ? Ico.power(14) : null, onClick: () => onResume?.(task) },
     { separator: true },
     { id: 'delete', label: t('scheduleCommon.delete'), icon: Ico.trash ? Ico.trash(14) : null, danger: true, onClick: () => onDelete?.(task) },
-  ];
+  ].filter(Boolean);
 }

@@ -18,7 +18,7 @@ import ScheduleDetailView from './ScheduleDetailView';
 
 const PROJECTS = [{ id: 'proj-metrics', name: 'metrics', display_name: 'Metrics' }];
 const TASK = {
-  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true,
+  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true, state: 'active',
   projectId: 'proj-metrics', model: 'gpt-x', nextRunAt: '2026-10-09T09:00:00Z',
 };
 const RUNS = [
@@ -185,7 +185,7 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(props.onPause).toHaveBeenCalledWith('s1');
     unmount();
 
-    const paused = setup({ task: { ...TASK, enabled: false } });
+    const paused = setup({ task: { ...TASK, enabled: false, state: 'paused' } });
     expect(screen.getByRole('switch', { name: 'Schedule enabled' })).not.toBeChecked();
     expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
     await paused.user.click(screen.getByRole('switch', { name: 'Schedule enabled' }));
@@ -226,7 +226,7 @@ describe('ScheduleDetailView — header and summary', () => {
 
 describe('ScheduleDetailView — auto-pause', () => {
   const AUTO_PAUSED = {
-    ...TASK, enabled: false, autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
+    ...TASK, enabled: false, state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
     lastError: 'Run did not complete — open the run’s task for details.',
   };
 
@@ -240,7 +240,7 @@ describe('ScheduleDetailView — auto-pause', () => {
   });
 
   it('shows no auto-pause alert for a schedule the user paused', async () => {
-    setup({ task: { ...TASK, enabled: false } });
+    setup({ task: { ...TASK, enabled: false, state: 'paused' } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
     expect(screen.queryByText(/failed runs in a row/)).not.toBeInTheDocument();
   });

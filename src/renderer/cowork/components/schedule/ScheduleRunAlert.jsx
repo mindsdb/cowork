@@ -11,18 +11,14 @@
 import { Alert, Button } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { missedOnceTitle } from '../../lib/scheduleCopy';
-import { lastRunFailed, lastRunStoppedAtLimit, lastRunWritesRefused, scheduleState } from './ScheduleStatusBadge';
-
-// Outcomes after which some of the run's actions may have happened.
-const MAY_HAVE_ACTED = new Set(['failed_during_execution', 'interrupted', 'uncertain']);
+import { scheduleStatus } from '../../lib/scheduleStatus';
 
 const msg = (key, vars) => i18n.t(`scheduleRunAlert.${key}`, { ns: 'projects', ...vars });
 
 export function runAlert(task) {
-  const state = scheduleState(task);
-  const run = task.lastRun || null;
-  const reason = run?.error || task.lastError || null;
-  if (task.running && (state === 'paused' || state === 'auto_paused')) {
+  const { state, running, lastEnding } = scheduleStatus(task);
+  const reason = task.lastRun?.error || task.lastError || null;
+  if (running && (state === 'paused' || state === 'auto_paused')) {
     return {
       kind: 'finishing',
       variant: 'info',
@@ -51,8 +47,8 @@ export function runAlert(task) {
       note: msg('autoPausedNote'),
     };
   }
-  if (task.running || !lastRunFailed(task)) return null;
-  if (lastRunStoppedAtLimit(task)) {
+  if (running || !lastEnding) return null;
+  if (lastEnding === 'limit') {
     // The reason names the limit; Settings is where it is raised.
     return {
       kind: 'limit',
@@ -62,7 +58,7 @@ export function runAlert(task) {
       note: msg('limitNote'),
     };
   }
-  if (lastRunWritesRefused(task)) {
+  if (lastEnding === 'approval') {
     // The reason says to open the run and run it again to approve there.
     return {
       kind: 'approval',
@@ -71,7 +67,7 @@ export function runAlert(task) {
       reason,
     };
   }
-  if (MAY_HAVE_ACTED.has(run?.outcome)) {
+  if (lastEnding === 'partial') {
     return {
       kind: 'partial',
       variant: 'warning',
@@ -107,7 +103,7 @@ export default function ScheduleRunAlert({ task, busy, onResume, onRunNow, onRev
     conversationId && (
       <Button key="review" size="sm" variant={['partial', 'limit', 'failed', 'approval'].includes(alert.kind) ? 'default' : 'subtle'} onClick={() => onReviewRun?.(conversationId)}>{t('scheduleRunAlert.reviewRun')}</Button>
     ),
-    (alert.kind === 'limit' || (alert.kind === 'auto_paused' && lastRunStoppedAtLimit(task))) && onOpenSettings && (
+    (alert.kind === 'limit' || (alert.kind === 'auto_paused' && scheduleStatus(task).lastEnding === 'limit')) && onOpenSettings && (
       <Button key="settings" size="sm" variant="subtle" onClick={() => onOpenSettings('agent')}>{t('scheduleRunAlert.openSettings')}</Button>
     ),
     ['partial', 'limit', 'approval'].includes(alert.kind) && (

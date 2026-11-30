@@ -24,7 +24,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import ScheduleTaskModal from '../components/schedule/ScheduleTaskModal';
 import ScheduleRow from '../components/schedule/ScheduleRow';
 import ScheduleNotifyMenu from '../components/schedule/ScheduleNotifyMenu';
-import { lastRunFailed, scheduleState } from '../components/schedule/ScheduleStatusBadge';
+import { scheduleStatus } from '../lib/scheduleStatus';
 import { host } from '../../platform/host';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
@@ -308,7 +308,6 @@ export default function ScheduledView({
 // run that failed.
 export function needsAttention(task) {
   if (task.running) return false;
-  const state = scheduleState(task);
-  return state === 'auto_paused' || state === 'missed'
-    || (state === 'active' && lastRunFailed(task));
+  const { state, lastEnding } = scheduleStatus(task);
+  return state === 'auto_paused' || state === 'missed' || (state === 'active' && !!lastEnding);
 }
