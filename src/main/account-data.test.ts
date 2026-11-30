@@ -10,7 +10,6 @@ import * as path from 'path';
 // sent away from data that already was.
 import {
   accountDataHome,
-  accountOwnerToken,
   adoptDefaultRootAsIncumbent,
   claimDefaultRoot,
   clearActiveAccountRecord,
@@ -697,22 +696,6 @@ describe('stale quarantine roots', () => {
     sweepStaleQuarantineRoots(home);
     expect(fs.existsSync(accountRoot(B))).toBe(true);
     expect(knownAccountRoots(home)).toContain(B);
-  });
-});
-
-describe('accountOwnerToken', () => {
-  const SECRET = 'a-server-owner-secret';
-
-  it('is the secret itself when there is no account', () => {
-    expect(accountOwnerToken(SECRET, null)).toBe(SECRET);
-  });
-
-  it('differs per account so one cannot adopt another server', () => {
-    const a = accountOwnerToken(SECRET, A);
-    expect(a).not.toBe(accountOwnerToken(SECRET, B));
-    expect(a).not.toBe(SECRET);
-    expect(a).not.toContain(SECRET);
-    expect(accountOwnerToken(SECRET, A)).toBe(a);
   });
 });
 

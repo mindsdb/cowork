@@ -113,6 +113,18 @@ import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { markDownloaded } from './download-quarantine';
 
+/* One Cowork per build kind. A second launch hands over to the first window and
+   exits before it is ready, so it never starts a server of its own or stops the
+   first one's. Electron keys the lock on the userData folder, which
+   ./app-identity sets per build kind, so a release build and a development
+   build still run side by side. index.ts sends the headless HTML lint run
+   elsewhere before this module loads, so an artifact check never takes it. */
+if (!app.requestSingleInstanceLock()) {
+  diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
+  app.exit(0);
+}
+app.on('second-instance', () => focusMainWindow());
+
 installMainErrorDialog();
 
 /* The in-app browser (browser-host.ts): Electron's own Chromium in the app's

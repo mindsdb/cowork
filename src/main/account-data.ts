@@ -906,17 +906,3 @@ export function sweepStaleQuarantineRoots(home: string): void {
     reapQuarantineRoot(path.join(home, ACCOUNTS_DIR, name), name);
   }
 }
-
-/**
- * Bind a server-owner secret to an account.
- *
- * Adoption matches on this value, and the secret alone is one value per OS user
- * per build — so without the account in it, an orphan sidecar still holding the
- * PREVIOUS account's database matches and gets adopted. HMAC so the secret is
- * never exposed by what we publish at /health, and the secret unchanged when
- * there is no account, so default-root installs keep today's token exactly.
- */
-export function accountOwnerToken(secret: string, accountId: string | null): string {
-  if (!accountId) return secret;
-  return crypto.createHmac('sha256', secret).update(accountId).digest('hex');
-}
