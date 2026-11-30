@@ -1,10 +1,10 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { host } from '../../platform/host';
 import { MINDS_BILLING_URL, consoleUrlFor, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { trackUpgradeClicked } from '../lib/analytics';
-import { planOf, nextUpgradeTier, cleanRequiredTier, tierRank } from '../lib/subscriptionPlan';
+import { planOf, nextUpgradeTier, cleanRequiredTier, tierRank, isPaidPlan } from '../lib/subscriptionPlan';
 import { useAccountUser } from './useAccountUser';
 
 /**
@@ -68,6 +68,23 @@ export function useUpgradeOffer() {
       account: { organizationId, subject },
     };
   }, [plan, eligible, canOffer, urlFor, open, manageUrl, organizationId, subject]);
+}
+
+/**
+ * Whether this organization moved from Free to a paid plan while the caller
+ * has been on screen: the first plan the usage read showed was Free, and the
+ * plan now is Plus or Pro. A stopped-task card uses it to say the person can
+ * send the task again once they subscribed from it.
+ *
+ * Only a change seen while mounted counts. A card painted fresh on a paid plan
+ * (a reload, another task) cannot tell a plan bought after its stop from one
+ * the organization already had when it stopped for another reason, such as
+ * debt, so it says nothing new.
+ */
+export function usePaidPlanSinceMount(plan) {
+  const first = useRef(null);
+  if (first.current === null && plan?.tier) first.current = plan.tier;
+  return first.current === 'free' && isPaidPlan(plan);
 }
 
 /**

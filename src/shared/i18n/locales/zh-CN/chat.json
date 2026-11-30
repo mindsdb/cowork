@@ -127,7 +127,9 @@
       "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
       "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
       "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。"
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得每月额度，而不是按用量付费。} other {或者订阅 Plus，获得每月额度，而不是按用量付费。}}",
+      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
     "usageAlert": {
       "freeLow": "免费额度剩余 {percent}",

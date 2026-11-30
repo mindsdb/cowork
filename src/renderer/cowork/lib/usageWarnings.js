@@ -11,7 +11,7 @@
 
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
-import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep } from './subscriptionPlan';
+import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
 import { billingCopyKey, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
@@ -458,6 +458,11 @@ export function deriveUsageWarning(usage, {
   // tokens last, so it keeps running; only an explicit paid pick is stuck.
   const balanceEmptyStopsNextTask = balanceEmpty && (isPaidModel || !f.available);
   const usd = balance ? formatUsd(balance.usd) : null;
+  // A Free organization out of allowance or funds is offered the plan that
+  // covers the pick (ENG-4675). The bar drops it where none can be bought
+  // (useUsageActions), so a team member or the mobile app sees no change.
+  const offerTier = freePlanOfferTier(plan?.tier, coveredByTier);
+  const planOffer = offerTier ? [upgradeAction(offerTier)] : [];
 
   if (auto?.status === 'payment_failed') {
     return {
@@ -488,8 +493,8 @@ export function deriveUsageWarning(usage, {
       title: tr('balanceEmpty.title'),
       body,
       actions: auto?.enabled
-        ? [USAGE_ACTIONS.addFunds]
-        : [USAGE_ACTIONS.addFunds, USAGE_ACTIONS.setUpAutoTopUp],
+        ? [...planOffer, USAGE_ACTIONS.addFunds]
+        : [...planOffer, USAGE_ACTIONS.addFunds, USAGE_ACTIONS.setUpAutoTopUp],
     };
   }
 
@@ -545,7 +550,7 @@ export function deriveUsageWarning(usage, {
       tone: 'info',
       title: tr('freeUsed.title'),
       body: withResetTime(free, 'freeUsed.body'),
-      actions: [USAGE_ACTIONS.viewUsage],
+      actions: [...planOffer, USAGE_ACTIONS.viewUsage],
     };
   }
 
@@ -553,7 +558,7 @@ export function deriveUsageWarning(usage, {
   // wallet can't carry Air past it (ENG-4208, ENG-4719).
   if (freeInUse && !f.out && allowanceNearlyGone(f) && !balanceCarries) {
     let body = withResetTime(free, 'freeLow.body');
-    const actions = [USAGE_ACTIONS.viewUsage];
+    const actions = [...planOffer, USAGE_ACTIONS.viewUsage];
     if (balanceEmpty) {
       body += ` ${tr('balanceEmptySentence')}`;
       actions.push(USAGE_ACTIONS.addFunds);

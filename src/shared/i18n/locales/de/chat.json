@@ -127,7 +127,9 @@
       "windowPausedUntil": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
       "windowPaused": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis zum Zurücksetzen. Laden Sie Guthaben auf, um weiterzumachen.",
       "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis {time}.",
-      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen."
+      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen.",
+      "planOffer": "{tier, select, pro {Oder hol dir Pro, das dieses Modell enthält, mit einem monatlichen Kontingent statt nutzungsbasierter Abrechnung.} other {Oder hol dir Plus mit einem monatlichen Kontingent statt nutzungsbasierter Abrechnung.}}",
+      "planNowActive": "Du hast jetzt {tier, select, pro {Pro} other {Plus}}. Sende die Aufgabe erneut, um weiterzumachen."
     },
     "usageAlert": {
       "freeLow": "Gratiskontingent: noch {percent}",
