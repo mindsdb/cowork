@@ -74,7 +74,7 @@ describe('deriveUpdateBanner', () => {
         phase: 'ready-to-install', errorCode: 'install-authorization-declined',
         errorMessage: 'The operation couldn’t be completed. (OSStatus error -60006.)',
       } });
-      expect(b).toMatchObject({ title: 'Last restart attempt failed', actionLabel: 'Try again' });
+      expect(b).toMatchObject({ title: 'App update failed', actionLabel: 'Try again' });
       expect(b?.hint).toBe('macOS asked for an administrator to replace the app, and the request was declined. The update is still downloaded. Try again and approve the prompt to restart.');
     });
 

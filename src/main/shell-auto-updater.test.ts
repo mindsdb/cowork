@@ -801,6 +801,9 @@ describe('adaptElectronUpdater — macOS restart after Squirrel failed to stage'
   function setup(autoInstallOnAppQuit: boolean) {
     const fake = Object.assign(new FakeElectronUpdater(), { autoInstallOnAppQuit });
     const native = new FakeNativeUpdater();
+    // MacUpdater forwards Squirrel's error on its own emitter.
+    native.on('error', error => fake.emit('error', error));
+    fake.on('error', () => {});
     const adapter = adaptElectronUpdater(fake as any, fakeToken, native);
     return { fake, native, adapter };
   }
@@ -812,11 +815,59 @@ describe('adaptElectronUpdater — macOS restart after Squirrel failed to stage'
     native.emit('checking-for-update');
     native.emit('error', Object.assign(new Error('The operation couldn’t be completed. (OSStatus error -60006.)'), { code: -60006 }));
     adapter.quitAndInstall();
-    expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(fake.quitAndInstall).not.toHaveBeenCalled();
     expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
     // A second Restart while that staging runs does not start another.
     adapter.quitAndInstall();
     expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
+    native.emit('update-downloaded');
+    expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps running when staging completes after an abandoned Restart', async () => {
+    vi.useFakeTimers();
+    try {
+      const { adapter, fake, native } = setup(true);
+      const updater = createShellAutoUpdater({
+        adapter,
+        initialSnapshot: { phase: 'ready-to-install', mode: 'auto', channel: 'prod', currentVersion: '2.0.7' },
+        installLaunchWindowMs: 100,
+      });
+      const outcome = updater.quitAndInstall();
+      await vi.advanceTimersByTimeAsync(101);
+      expect(await outcome).toBe(false);
+      native.emit('update-downloaded');
+      expect(fake.quitAndInstall).not.toHaveBeenCalled();
+      expect(updater.getSnapshot().phase).toBe('ready-to-install');
+
+      const retry = updater.quitAndInstall();
+      expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+      expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(101);
+      await retry;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the downloaded update and exposes a background prompt decline', async () => {
+    const { adapter, fake, native } = setup(true);
+    fake.downloadUpdate.mockImplementationOnce(async () => {
+      fake.emit('update-downloaded', { version: fake.version });
+      native.emit('checking-for-update');
+    });
+    const updater = createShellAutoUpdater({
+      adapter,
+      initialSnapshot: { phase: 'available', mode: 'auto', channel: 'prod', currentVersion: '2.0.7' },
+    });
+    await updater.download();
+    native.emit('error', Object.assign(new Error('OSStatus error -60006'), { code: -60006 }));
+    expect(updater.getSnapshot()).toMatchObject({
+      phase: 'ready-to-install',
+      targetVersion: fake.version,
+      errorCode: 'install-authorization-declined',
+    });
+    expect(updater.beginInstall()).toBe(true);
   });
 
   it('leaves a staged update and manual mode to MacUpdater', () => {

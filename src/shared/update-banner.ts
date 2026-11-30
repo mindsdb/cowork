@@ -135,8 +135,12 @@ function shellAutoBanner(shellAuto: NonNullable<UpdateBannerInput['shellAuto']>,
       // or the pill flips from "Installing…" back to "Update ready" with no
       // explanation (ENG-3291).
       if (shellAuto.errorCode) {
+        // The admin prompt can be declined during automatic staging, before a Restart.
+        const title = shellAuto.errorCode === 'install-authorization-declined'
+          ? t('updateBanner.appUpdateFailed')
+          : t('updateBanner.restartFailed');
         return {
-          kind: 'shell-auto', tone: 'error', title: t('updateBanner.restartFailed'), actionLabel: t('updateBanner.tryAgain'), action: 'shell-auto', disabled: false, dismissible: false, version,
+          kind: 'shell-auto', tone: 'error', title, actionLabel: t('updateBanner.tryAgain'), action: 'shell-auto', disabled: false, dismissible: false, version,
           hint: abortedInstallHint(shellAuto.errorCode, shellAuto.errorMessage, t),
         };
       }

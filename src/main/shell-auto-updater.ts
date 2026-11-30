@@ -51,6 +51,8 @@ export interface ShellUpdaterAdapter {
    *  the controller alone would leave the next download call reusing the hung
    *  one. Cancelling settles it (CancellationError) and frees that slot. */
   cancelDownload?(): void;
+  /** Disarm a deferred macOS quit if the launch window closes. */
+  cancelPendingInstall?(): void;
   quitAndInstall(): void;
 }
 
@@ -221,6 +223,7 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
     const pending = pendingLaunch;
     if (!pending) return;
     pendingLaunch = null;
+    if (!launched) options.adapter.cancelPendingInstall?.();
     clearTimeout(pending.timer);
     pending.resolve(launched);
   };
@@ -272,7 +275,9 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
     // or a completed download (clearFailureLatch), so a genuinely new outage or a
     // materially different failure code still reports.
     const isNewEpisode = classified.code !== failureEpisode;
-    if (flight?.refresh) {
+    if (failedAt.phase === 'ready-to-install' && classified.code === AUTHORIZATION_DECLINED) {
+      dispatch({ type: 'STAGING_FAILED', code: classified.code, message: normalized.message });
+    } else if (flight?.refresh) {
       // A background refresh owns nothing the user can lose: whatever went
       // wrong on the feed, the artifact downloaded earlier is still on disk and
       // still installable. End the refresh and leave the phase exactly where it
@@ -479,11 +484,20 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
       });
       return;
     }
-    // A late error with no flight open while an install is armed can only
-    // come from an operation the stall guard already abandoned (a refresh,
-    // say). The artifact on disk is untouched, so failing the armed install
-    // would take a working Restart away for nothing; drop it.
-    if (!checkToken && !downloadToken && snapshot.phase === 'ready-to-install') return;
+    // MacUpdater publishes DOWNLOAD_COMPLETE before its native updater stages
+    // the zip. A declined prompt belongs to that armed install even when a
+    // background feed check is underway or the download promise has settled.
+    if (snapshot.phase === 'ready-to-install') {
+      const normalized = error instanceof Error ? error : new Error(String(error));
+      const classified = classifyError(normalized);
+      if (classified.code === AUTHORIZATION_DECLINED) {
+        fail(normalized, null, classified);
+        return;
+      }
+      // Other late errors from an abandoned check or download leave the armed
+      // install alone. Only attribute them to a flight while one is open.
+      if (!checkToken && !downloadToken) return;
+    }
     fail(error, checkToken ?? downloadToken);
   });
   options.adapter.onQuitForUpdate(() => settleLaunch(true));
@@ -594,10 +608,22 @@ export function adaptElectronUpdater(
   // Squirrel's own state so a Restart can start staging again.
   let squirrelStaged = false;
   let squirrelStaging = false;
+  let quitWhenStaged = false;
   native?.on('checking-for-update', () => { squirrelStaging = true; squirrelStaged = false; });
-  native?.on('update-downloaded', () => { squirrelStaging = false; squirrelStaged = true; });
+  native?.on('update-downloaded', () => {
+    squirrelStaging = false;
+    squirrelStaged = true;
+    if (!quitWhenStaged) return;
+    quitWhenStaged = false;
+    // MacUpdater's own listener has already marked the bundle staged.
+    try {
+      updater.quitAndInstall();
+    } catch (error) {
+      updater.emit('error', error instanceof Error ? error : new Error(String(error)));
+    }
+  });
   native?.on('update-not-available', () => { squirrelStaging = false; });
-  native?.on('error', () => { squirrelStaging = false; });
+  native?.on('error', () => { squirrelStaging = false; quitWhenStaged = false; });
   // electron-updater's check emits `update-available` BEFORE it creates the
   // token it returns in the check result (AppUpdater.doCheckForUpdates), and
   // the controller starts the automatic download from that event. So the
@@ -643,14 +669,16 @@ export function adaptElectronUpdater(
       activeDownloadToken?.cancel();
       activeDownloadToken = null;
     },
+    cancelPendingInstall: () => { quitWhenStaged = false; },
     quitAndInstall: () => {
-      // Registers the listener that quits once Squirrel has staged.
-      updater.quitAndInstall();
-      // Manual mode makes MacUpdater start staging itself; a second start
-      // while one runs would fail with "command is disabled".
-      if (native && !squirrelStaged && !squirrelStaging && updater.autoInstallOnAppQuit) {
-        native.checkForUpdates();
+      if (!native || squirrelStaged || !updater.autoInstallOnAppQuit) {
+        updater.quitAndInstall();
+        return;
       }
+      // Calling MacUpdater before staging installs a quit listener that survives
+      // an aborted launch. Keep the intent here until staging actually succeeds.
+      quitWhenStaged = true;
+      if (!squirrelStaging) native.checkForUpdates();
     },
   };
 }
