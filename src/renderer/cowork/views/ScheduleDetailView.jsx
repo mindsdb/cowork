@@ -23,7 +23,7 @@ import { fetchScheduleRuns } from '../api';
 import ScheduleTaskModal from '../components/schedule/ScheduleTaskModal';
 import { scheduleState, scheduleStatusBadge } from '../components/schedule/ScheduleStatusBadge';
 import ScheduleRunAlert from '../components/schedule/ScheduleRunAlert';
-import { missedRunText } from '../lib/scheduleCopy';
+import { lateRunText, missedRunText, ranLate } from '../lib/scheduleCopy';
 import { dateLocale, describeWhen, timeZoneLabel, whenFromDate } from '../lib/scheduleWhen';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { relativeTime } from '../lib/formatTime';
@@ -57,6 +57,14 @@ const RUN_STATUS = {
   failed:    { tone: 'danger',  key: 'failed' },
   cancelled: { tone: 'muted',   key: 'cancelled' },
 };
+// A run that stopped at a limit is failed on the server, but did its work up
+// to there: it reads as a warning, and its reason names the limit.
+// Runs that ended short on purpose, by their outcome: failed on the server,
+// but they did their work up to there, so they read as a warning.
+const STOPPED_SHORT = {
+  stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  writes_refused: { tone: 'warning', key: 'writesRefused' },
+};
 
 const msg = (key, vars) => i18n.t(`scheduleDetail.${key}`, { ns: 'projects', ...vars });
 
@@ -64,7 +72,7 @@ const msg = (key, vars) => i18n.t(`scheduleDetail.${key}`, { ns: 'projects', ...
 // time is shown in this computer's zone, so that is the zone it names.
 function scheduleSentence(task) {
   if (!task.nextRunAt || Number.isNaN(new Date(task.nextRunAt).getTime())) return '';
-  return msg('sentence', { when: describeWhen(whenFromDate(task.nextRunAt, task.cadence)), zone: timeZoneLabel() });
+  return msg('sentence', { when: describeWhen(whenFromDate(task.nextRunAt, task.cadence, task.timezone, task.recurrence)), zone: timeZoneLabel(task.timezone) });
 }
 
 function nextRunText(task, state) {
@@ -89,6 +97,7 @@ export default function ScheduleDetailView({
   projects = [],
   models = [],
   modelMeta,
+  connectors,
   onBack,                   // → setRoute('scheduled')
   onOpenRunSession,         // (sessionId) → navigate to that conversation
   onUpdate,                 // (id, payload) → server PUT
@@ -100,6 +109,8 @@ export default function ScheduleDetailView({
   onReviewedAutoPause,
   // (scheduleId) — stops the run in flight, as the chat's Stop does.
   onStopRun,
+  // (section) — opens Settings, where a run's limits are raised.
+  onOpenSettings,
   agentLabel,
 }) {
   const { t } = useTranslation('projects');
@@ -247,6 +258,7 @@ export default function ScheduleDetailView({
           onResume={(id) => withBusy(() => onResume?.(id))}
           onRunNow={(id) => withBusy(() => onRunNow?.(id))}
           onReviewRun={(conversationId) => onOpenRunSession?.(conversationId)}
+          onOpenSettings={onOpenSettings}
         />
 
         {task.prompt && (
@@ -263,7 +275,8 @@ export default function ScheduleDetailView({
             <ListNotice>{t('scheduleDetail.noRuns')}</ListNotice>
           )}
           {shown.map((run) => {
-            const status = RUN_STATUS[run.status] || RUN_STATUS.cancelled;
+            const status = (run.status === 'failed' && STOPPED_SHORT[run.outcome])
+              || RUN_STATUS[run.status] || RUN_STATUS.cancelled;
             const look = { tone: status.tone, label: t(`scheduleDetail.runStatus.${status.key}`) };
             const reason = run.status === 'failed' ? (run.error || null) : null;
             const when = absoluteTime(run.startedAt);
@@ -275,6 +288,11 @@ export default function ScheduleDetailView({
                 meta={(
                   <span className="inline-flex items-center gap-3">
                     {formatDuration(run.durationMs) && <span>{formatDuration(run.durationMs)}</span>}
+                    {ranLate(run) && (
+                      <Tooltip content={lateRunText(absoluteTime(run.slotAt))}>
+                        <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranLate')}</span>
+                      </Tooltip>
+                    )}
                     {run.unavailableModel && (
                       <Tooltip content={t('scheduleDetail.modelUnavailable', { model: modelName(run.unavailableModel) })}>
                         <span tabIndex={0} className="relative z-10 cursor-help">{t('scheduleDetail.ranOnDefaultModel')}</span>
@@ -313,6 +331,7 @@ export default function ScheduleDetailView({
         projects={projects}
         models={models}
         modelMeta={modelMeta}
+        connectors={connectors}
         agentLabel={agentLabel}
       />
 

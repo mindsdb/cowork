@@ -25,17 +25,19 @@ import {
 import ProviderIcon from './ProviderIcon.jsx';
 import { useFileDrop, FileDropOverlay, extractClipboardFiles } from '../lib/useFileDrop';
 import { renameClipboardImages } from '../lib/clipboardImageName';
-import { AttachmentThumbnail } from './AttachmentThumbnail';
+import { AttachmentChip } from './AttachmentChip';
 import { useSkills } from '../lib/skillsStore';
 import { useDraft } from '../hooks/useDraft';
+import { joinDictated, useDictation } from '../lib/voice/useDictation';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
-import { deriveComposerWarning, countsAsWarning } from '../lib/usageWarnings';
+import { deriveComposerWarning } from '../lib/usageWarnings';
 import { connectionMuteKey } from '../lib/connectionMutes';
 import { useTranslation } from '../../lib/i18n';
+import { useDocsEnabled } from '../../lib/docsEnabled';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -82,43 +84,6 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
-function AttachmentChip({ attachment, onRemove }) {
-  const { t } = useTranslation('chat');
-  const src = attachment.source || attachment.kind || 'file';
-  const isImage = attachment.mime && String(attachment.mime).startsWith('image/');
-  const label = src === 'connector' ? t('composer.attachment.connector') : src === 'gdrive' ? 'Google Drive' : isImage ? t('composer.attachment.image') : t('composer.attachment.file');
-  const status = attachment.pendingFile
-    ? t('composer.attachment.queued')
-    : (attachment.extractionStatus && attachment.extractionStatus !== 'ready'
-      ? attachment.extractionStatus.replace('_', ' ')
-      : null);
-  // Pending image uploads carry the original File, so preview it straight
-  // from a local object URL (no fetch). Other attachments keep the glyph.
-  const showThumb = isImage && attachment.pendingFile;
-  return (
-    <div className="attachment-chip" title={attachment.note || attachment.textPreview || attachment.name}>
-      <span className="attachment-chip-icon">
-        {showThumb ? <AttachmentThumbnail file={attachment.pendingFile} cover size={30} alt={attachment.name || t('composer.attachment.image')} />
-          : src === 'connector' ? Ico.link(14)
-            : src === 'gdrive' ? Ico.googleDrive(14)
-              : isImage ? Ico.image(14)
-                : Ico.doc(14)}
-      </span>
-      <span className="attachment-chip-body">
-        <span className="attachment-chip-name">{attachment.name || label}</span>
-        <span className="attachment-chip-meta">{status || label}</span>
-      </span>
-      {onRemove && (
-        <Tooltip content={t('composer.attachment.remove')}>
-          <button className="attachment-chip-remove" aria-label={t('composer.attachment.remove')} onClick={() => onRemove(attachment.id)}>
-            x
-          </button>
-        </Tooltip>
-      )}
-    </div>
-  );
-}
-
 export default function Composer({
   onSend,
   project,
@@ -148,11 +113,17 @@ export default function Composer({
   onNavigateToConnectors,
   onAttachFiles,
   onAddGoogleDriveFiles,
+  onAddNotionPages,
   onAddSharePointFiles,
   /** When set with `onUpdateConnectorMute`, Connectors submenu toggles mute (applied when you send). */
   conversationId = null,
   disabledConnections = [],
   onUpdateConnectorMute,
+  /** Starts a voice call with the agent (prototype); null hides it from the + menu. */
+  onStartVoiceCall = null,
+  /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
+      the person says, through the voice call's lane. */
+  dictationAvailable = false,
   /**
    * The shared browser for this task or the next one, shown as a Browser
    * switch in the + menu. Null hides it.
@@ -162,6 +133,13 @@ export default function Composer({
   onRemoveAttachment,
   placeholder: placeholderProp,
   disabled = false,
+  /** Whether the draft can be sent. Defaults to "has text"; a mode that
+      sends an attachment alone, or needs more than its own starter text,
+      passes its own rule. */
+  canSend = null,
+  /** Told the text after each change, typed, pasted or placed, for a caller
+      whose guidance depends on it (the own-work mode's "Now add…" hint). */
+  onValueChange,
   metaReadOnly = false,
   // Whether the model pill is a fixed label rather than a picker. Defaults
   // to metaReadOnly (ChatView's prior behavior: "model is fixed once a task
@@ -235,9 +213,21 @@ export default function Composer({
 }) {
   const { t } = useTranslation('chat');
   const placeholder = placeholderProp === undefined ? t('composer.placeholder') : placeholderProp;
-  const [value, setValue] = useDraft(draftKey || conversationId || 'new');
+  const surface = draftKey || conversationId || 'new';
+  const [value, setValue] = useDraft(surface);
   const [focused, setFocused] = useState(false);
   const [openMenu, setOpenMenu] = useState(null);
+  // Output: Doc — the next message asks for its answer as a doc. Held as the
+  // surface it was picked on and dropped when that changes, during render as
+  // useDraft adopts a surface's text: ChatView keeps one Composer across
+  // chats, so a pick made in one chat went out with the next chat's message.
+  const [docPick, setDocPick] = useState(null);
+  if (docPick && docPick !== surface) setDocPick(null);
+  // A deployment without doc tools offers no doc output, and a pick made
+  // before /health said so is not sent.
+  const docsEnabled = useDocsEnabled();
+  const docOutput = docsEnabled && docPick === surface;
+  const setDocOutput = (on) => setDocPick(on ? surface : null);
   const [codingHarness, setCodingHarness] = useState('anton');
   // Detected but not gating: shown as a non-blocking hint on the Claude Code
   // option rather than hiding the picker. A user should be able to configure
@@ -265,6 +255,7 @@ export default function Composer({
   const [attachMenuBelow, setAttachMenuBelow] = useState(false);
   const [connectorsOpen, setConnectorsOpen] = useState(false);
   const [gdrivePickerBusy, setGdrivePickerBusy] = useState(false);
+  const [notionPickerBusy, setNotionPickerBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [listening, setListening] = useState(false);
@@ -345,6 +336,9 @@ export default function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const recognitionRef = useRef(null);
+  const dictation = useDictation({
+    onText: (delta, fresh) => setValue((v) => joinDictated(v, delta, fresh)),
+  });
 
   // All fence-context lookups in this component MUST consume this memoized result.
   // Never call parseFences(value) directly — it walks the full string on every call.
@@ -740,6 +734,8 @@ export default function Composer({
     taRef.current?.focus();
   }, [taskMode]);
 
+  const pendingSendRef = useRef(null);
+  const [sendTick, setSendTick] = useState(0);
   // Edit-and-resend: when ChatView bumps `prefill`, drop the supplied
   // text into the composer and focus the textarea so the user can
   // immediately tweak + send. Guarded on `bump > 0` so the initial
@@ -789,8 +785,22 @@ export default function Composer({
       setValue(text);
       ta?.focus();
     }
+    // `prefill.send` sends the text as if Send were pressed, once it is the
+    // composer's value and onSend is this render's, so the model and the
+    // caller's state ride along as on any send. The tick re-renders even when
+    // the text was already there.
+    if (prefill.send && text.trim()) {
+      pendingSendRef.current = text;
+      setSendTick((n) => n + 1);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill?.bump]);
+  useEffect(() => {
+    if (pendingSendRef.current === null || value !== pendingSendRef.current) return;
+    pendingSendRef.current = null;
+    handleSend();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, sendTick]);
 
   // Close the open meta-pill menu on any press that isn't on the menu
   // popup itself or a trigger pill. The previous version only closed on
@@ -859,6 +869,20 @@ export default function Composer({
     }
   }
 
+  async function handleAddNotionPages() {
+    if (!onAddNotionPages || notionPickerBusy) return;
+    setError('');
+    setNotionPickerBusy(true);
+    setOpenMenu(null);
+    try {
+      await Promise.resolve(onAddNotionPages(project?.name));
+    } catch (err) {
+      setError(err.message || 'Could not add Notion pages.');
+    } finally {
+      setNotionPickerBusy(false);
+    }
+  }
+
   // Drag OS files onto the composer to attach them to the message.
   const { isDragging: filesDragging, dropHandlers: fileDropHandlers } = useFileDrop({
     onFiles: handleAttachFiles,
@@ -902,8 +926,15 @@ export default function Composer({
     }
   }
 
+  const sendable = canSend ? canSend(value) : Boolean(value.trim());
+  useEffect(() => {
+    onValueChange?.(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   const handleSend = async () => {
-    if (disabled || !value.trim()) return;
+    // What is sent is what is in the box: dictation stops with it.
+    if (dictation.active) dictation.stop();
+    if (disabled || !sendable) return;
     setBusy(true);
     try {
       // Model selection always rides along (it applies to Anton too, not
@@ -913,11 +944,18 @@ export default function Composer({
       // 2nd argument. `effectiveHarness`/`effectiveModelId` (not the raw
       // `codingHarness`/`model?.id`) so a same-tick send can't slip through
       // with a disabled harness or nothing pickable for Claude Code.
+      //
+      // "Write it as a doc" rides with this message the same way: parked for
+      // whichever turn started next, it went to the wrong message when this
+      // one queued, waited on a provider, or became an answer. ChatView's
+      // onSend takes options third (see `sendsMeta`).
+      const output = docOutput ? { output: 'doc' } : null;
       const result = sendsMeta
-        ? onSend(value.trim(), { harness: effectiveHarness, model: effectiveModelId })
-        : onSend(value.trim());
+        ? onSend(value.trim(), { harness: effectiveHarness, model: effectiveModelId, ...output })
+        : output ? onSend(value.trim(), null, output) : onSend(value.trim());
       await Promise.resolve(result);
       setValue('');
+      setDocOutput(false);
       // Clear the error only AFTER a successful send. Clearing it up
       // front meant a user hammering Send/Enter on a failing send wiped
       // the error before they could read it — the failure looked like a
@@ -937,12 +975,17 @@ export default function Composer({
   }, []);
 
   // Which usage warning, if any, to tuck above the input. App provides the
-  // polled usage; the pick decides whether free Air tokens or the paid
+  // polled usage; the pick decides whether the free allowance or the paid
   // balance is what the next turn spends.
   const hubUsage = useContext(HubUsageContext);
+  // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
+  // bar speaks of the wallet rather than the plan's windows (ENG-4186).
+  const pickCoveredByTier = modelMeta?.modelCoveredByTier?.[model?.id ?? model] ?? null;
   const usageWarning = useMemo(
-    () => (hubUsage ? deriveComposerWarning(hubUsage.usage, { providerType: hubUsage.providerType, model }) : null),
-    [hubUsage, model],
+    () => (hubUsage ? deriveComposerWarning(hubUsage.usage, {
+      providerType: hubUsage.providerType, model, coveredByTier: pickCoveredByTier,
+    }) : null),
+    [hubUsage, model, pickCoveredByTier],
   );
   // What the bar would say for ANY pick, not just the current one. Two things
   // read it: "healthy" for forgetting closed bars, and the height reservation
@@ -954,16 +997,8 @@ export default function Composer({
     [hubUsage],
   );
   // "Healthy" means nothing to WARN about for any pick, not merely that the
-  // current paid model hides the free-token warnings. `countsAsWarning` owns
-  // the resting-is-not-a-warning rule, so it is stated and tested once.
-  const usageHealthy = !!hubUsage?.usage?.reachable && !countsAsWarning(anyPickWarning);
-  // An explicit paid pick cannot spend the grant, so it gets no figure — but
-  // the account still has one, and letting the bar come and go with the pick
-  // moved the whole composer by the bar's height on every switch. Reserve
-  // exactly that height with the same component instead of a magic number:
-  // `visibility: hidden` keeps the layout and drops it out of the tab order,
-  // and aria-hidden keeps it out of the accessibility tree.
-  const reservedBar = !usageWarning && anyPickWarning?.resting ? anyPickWarning : null;
+  // current paid model hides the free-token warnings.
+  const usageHealthy = !!hubUsage?.usage?.reachable && !anyPickWarning;
   const [noConnectorsBefore, noConnectorsAfter = ''] = t('composer.menu.noConnectors', { link: INLINE_SLOT }).split(INLINE_SLOT);
 
   return (
@@ -986,11 +1021,6 @@ export default function Composer({
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
         />
-        {reservedBar && (
-          <div className="invisible pointer-events-none" aria-hidden="true" data-usage-bar-reserved="true">
-            <UsageBar warning={reservedBar} />
-          </div>
-        )}
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
           {/* "/" slash-command menu — anchored to composer-wrap so it appears
@@ -1243,6 +1273,17 @@ export default function Composer({
                 {Ico.plus(16)}
               </button>
               </Tooltip>
+              {docOutput && (
+                <button
+                  type="button"
+                  className="ml-1 inline-flex items-center gap-1 h-6 px-2 rounded-md border border-solid border-line bg-accent-bg text-accent-2 text-xs font-medium cursor-pointer"
+                  aria-label={t('composer.docOutput.remove')}
+                  title={t('composer.docOutput.title')}
+                  onClick={() => setDocOutput(false)}
+                >
+                  {Ico.doc(12)} {t('composer.docOutput.chip')} {Ico.close(12)}
+                </button>
+              )}
               {openMenu === 'attach' && (
                 <div
                   ref={attachMenuRef}
@@ -1260,6 +1301,18 @@ export default function Composer({
                   <button className="menu-item" onClick={() => fileRef.current?.click()}>
                     {Ico.attach(14)} {t('composer.menu.attachFiles')}
                   </button>
+                  {docsEnabled && (
+                    <button
+                      className="menu-item"
+                      role="menuitemcheckbox"
+                      aria-checked={docOutput}
+                      onClick={() => { setDocOutput(!docOutput); setOpenMenu(null); }}
+                    >
+                      {Ico.doc(14)}
+                      <span className="flex-1">{t('composer.menu.writeAsDoc')}</span>
+                      {docOutput && <span className="inline-flex text-accent">{Ico.check(12)}</span>}
+                    </button>
+                  )}
                   {onAddGoogleDriveFiles && (
                     <button
                       className="menu-item"
@@ -1267,6 +1320,15 @@ export default function Composer({
                       disabled={gdrivePickerBusy}
                     >
                       {Ico.googleDrive(14)} {gdrivePickerBusy ? t('composer.menu.openingGoogleDrive') : t('composer.menu.addFromGoogleDrive')}
+                    </button>
+                  )}
+                  {onAddNotionPages && (
+                    <button
+                      className="menu-item"
+                      onClick={handleAddNotionPages}
+                      disabled={notionPickerBusy}
+                    >
+                      {Ico.notion(14)} {notionPickerBusy ? 'Opening Notion…' : 'Add pages from Notion'}
                     </button>
                   )}
                   {onAddSharePointFiles && project?.name && (
@@ -1307,6 +1369,17 @@ export default function Composer({
                         <span className="toggle-thumb" />
                       </button>
                     </div>
+                  )}
+                  {onStartVoiceCall && (
+                    <button
+                      className="menu-item"
+                      onClick={() => {
+                        setOpenMenu(null);
+                        onStartVoiceCall();
+                      }}
+                    >
+                      {Ico.call(14)} {t('composer.voiceCall')}
+                    </button>
                   )}
                   <button
                     className="menu-item"
@@ -1496,10 +1569,27 @@ export default function Composer({
                 menuLabel={t('composer.model.effort')}
               />
             )}
-            {/* Mic / voice input intentionally hidden — voice flow isn't
-                wired through anton yet. We keep speechSupported state
-                around so we can reinstate later by re-rendering the
-                button (e.g. behind a `showMic` prop). */}
+            {/* Dictate (ENG-4630): between the model picker and Send. It
+                only fills the box; the voice call is the sidebar's button.
+                Shown while dictating even if it stops being offered, so it
+                can always be stopped. */}
+            {dictation.error && !dictation.active && dictationAvailable && (
+              <span className="dictate-error" role="alert" title={dictation.error}>{dictation.error}</span>
+            )}
+            {(dictationAvailable || dictation.active) && (
+              <Tooltip content={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}>
+                <button
+                  type="button"
+                  className={`dictate-btn${dictation.active ? ' is-live' : ''}`}
+                  onClick={dictation.toggle}
+                  disabled={dictation.phase === 'finishing'}
+                  aria-pressed={dictation.active}
+                  aria-label={dictation.active ? t('composer.dictation.stop') : t('composer.dictation.start')}
+                >
+                  {dictation.phase === 'starting' ? <span className="dictate-btn__dot" aria-hidden="true" /> : Ico.mic(16)}
+                </button>
+              </Tooltip>
+            )}
             {streaming && onStop ? (
               <Tooltip content={t('composer.stop')}>
               <button
@@ -1542,10 +1632,10 @@ export default function Composer({
               <Tooltip content={t('composer.send')}>
                 <button
                   className="send-btn"
-                  disabled={disabled || !value.trim() || busy}
+                  disabled={disabled || !sendable || busy}
                   onClick={handleSend}
                   aria-label={t('composer.send')}
-                  title={(disabled || !value.trim() || busy) ? t('composer.send') : undefined}
+                  title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
                 >
                   {Ico.send(16)}
                 </button>

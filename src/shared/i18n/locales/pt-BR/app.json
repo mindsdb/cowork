@@ -264,5 +264,16 @@
   "addon": {
     "moveFailed": "Não foi possível mover essa mensagem para a fila. Tente novamente.",
     "stayQueued": "{agent} não pode recebê-la agora. Ela continua na fila."
+  },
+  "voiceCall": {
+    "backToCall": "Voltar ao modo de voz",
+    "onCall": "Modo de voz ativo",
+    "callBackPending": "{agent} vai ligar de volta quando terminar",
+    "call": "Modo de voz",
+    "anotherCall": "Outra chamada está em andamento"
+  },
+  "notion": {
+    "connectTitle": "Conectar o Notion?",
+    "connectMessage": "Você precisa conectar seu workspace do Notion para adicionar páginas do Notion."
   }
 }

@@ -142,6 +142,16 @@
     "cancel": "Abbrechen",
     "signingOut": "Wird abgemeldet…",
     "signOut": "Abmelden",
+    "delete": {
+      "title": "Konto löschen",
+      "subtitle": "Beantrage die dauerhafte Löschung deines MindsHub-Kontos.",
+      "button": "Konto löschen",
+      "confirmTitle": "Dein MindsHub-Konto löschen?",
+      "confirmBody": "Der Support prüft deinen Antrag und veranlasst innerhalb von 30 Tagen die Löschung deines Kontos und deiner persönlichen Daten. Einige Konto-, Abrechnungs- und Supportunterlagen können erhalten bleiben. Gehört dir eine Organisation mit weiteren Mitgliedern, hilft dir der Support zunächst, die Inhaberschaft zu übertragen. Die Organisation und ihre gemeinsamen Daten bleiben den übrigen Mitgliedern erhalten. Die Löschung lässt sich nicht rückgängig machen.",
+      "sending": "Wird gesendet…",
+      "requested": "Beantragt am {requestedOn}. Vorgesehener Löschtermin: {deleteBy}.",
+      "error": "Wir konnten deinen Antrag nicht bestätigen. Du kannst ihn bedenkenlos erneut senden."
+    },
     "web": {
       "title": "Über MindsHub verwaltet",
       "body": "In der Webversion wird das Konto über MindsHub verwaltet."
@@ -156,17 +166,17 @@
       "updatePaymentMethod": "Zahlungsmethode aktualisieren"
     },
     "free": {
-      "title": "Gratiskontingent für Air",
-      "badge": "Nur MindsHub Air",
+      "title": "Gratiskontingent",
+      "badge": "Nur kostenlose Modelle",
       "resetsAt": "Nächste Zurücksetzung: {time}",
       "unlimited": "Unbegrenzt für dieses Konto.",
       "used": "{percent} Ihres Kontingents verbraucht",
       "left": "{percent} übrig",
-      "meterLabel": "Verbrauchtes Gratiskontingent für Air",
-      "usedUpUntil": "Aufgebraucht. MindsHub Air wird von Ihrem Guthaben abgerechnet, bis das Kontingent wieder aufgefüllt wird ({time}).",
-      "usedUp": "Aufgebraucht. MindsHub Air wird von Ihrem Guthaben abgerechnet, bis das Kontingent wieder aufgefüllt wird.",
-      "afterUntil": "Danach nutzt MindsHub Air Ihr Guthaben, bis das Kontingent wieder aufgefüllt wird ({time}).",
-      "after": "Danach nutzt MindsHub Air Ihr Guthaben."
+      "meterLabel": "Verbrauchtes Gratiskontingent",
+      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle werden jetzt von Ihrem Guthaben abgerechnet, bis das Kontingent um {time} zurückgesetzt wird.",
+      "usedUp": "Aufgebraucht. Kostenlose Modelle werden jetzt von Ihrem Guthaben abgerechnet, bis das Kontingent zurückgesetzt wird.",
+      "afterUntil": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis das Kontingent um {time} zurückgesetzt wird.",
+      "after": "Danach nutzen kostenlose Modelle Ihr Guthaben."
     },
     "autoTopUp": {
       "off": "Automatisches Aufladen ist aus. Aktivieren Sie es, damit Aufgaben weiterlaufen, wenn Ihr Guthaben knapp wird.",
@@ -177,34 +187,55 @@
       "pendingAction": "{rule} Warten auf die Bestätigung der letzten Abbuchung durch Ihre Bank.",
       "badgeOn": "Automatisches Aufladen aktiv",
       "badgeFailed": "Automatisches Aufladen fehlgeschlagen",
-      "badgePaused": "Automatisches Aufladen pausiert"
+      "badgePaused": "Automatisches Aufladen pausiert",
+      "offMobile": "Automatisches Aufladen ist aus.",
+      "paymentFailedMobile": "Automatisches Aufladen fehlgeschlagen: Ihre Karte konnte nicht belastet werden."
     },
     "low": {
       "off": "Guthaben wird knapp. Laden Sie Guthaben auf oder aktivieren Sie das automatische Aufladen, damit Aufgaben weiterlaufen.",
       "ok": "Guthaben wird knapp. Das automatische Aufladen füllt es wieder auf.",
       "pending": "Guthaben wird knapp. Das automatische Aufladen wartet auf Ihre Bank.",
-      "other": "Guthaben wird knapp. Laden Sie Guthaben auf, damit Aufgaben weiterlaufen."
+      "other": "Guthaben wird knapp. Laden Sie Guthaben auf, damit Aufgaben weiterlaufen.",
+      "offMobile": "Guthaben wird knapp.",
+      "otherMobile": "Guthaben wird knapp."
     },
     "balance": {
       "title": "Guthaben",
       "empty": "Leer. Kostenpflichtige Modelle laufen erst wieder, wenn Sie Guthaben aufladen.",
-      "usedBy": "Wird von kostenpflichtigen Modellen genutzt und von MindsHub Air, sobald die Gratis-Tokens aufgebraucht sind.",
+      "usedBy": "Wird von kostenpflichtigen Modellen genutzt und von kostenlosen Modellen, sobald die Gratis-Tokens aufgebraucht sind.",
       "spentRange": "Guthaben verbraucht ({start} – {end})",
       "spentDate": "Guthaben verbraucht ({date})",
       "spentThisPeriod": "Guthaben in diesem Zeitraum verbraucht",
-      "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern."
+      "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern.",
+      "emptyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
     },
     "signIn": {
       "title": "Melden Sie sich an, um Ihre Nutzung zu sehen",
-      "body": "Ihr Gratiskontingent für Air und Ihr Guthaben werden hier angezeigt, sobald Sie bei MindsHub angemeldet sind.",
+      "body": "Ihr Gratiskontingent und Ihr Guthaben werden hier angezeigt, sobald Sie bei MindsHub angemeldet sind.",
       "goToAccount": "Zum Konto"
     },
     "loading": "Nutzung wird geladen…",
     "error": {
       "title": "Nutzung konnte nicht geladen werden",
       "body": "MindsHub hat nicht geantwortet. Versuchen Sie es erneut oder prüfen Sie Ihre Nutzung in der Konsole.",
-      "tryAgain": "Erneut versuchen"
+      "tryAgain": "Erneut versuchen",
+      "bodyMobile": "MindsHub hat nicht geantwortet."
     },
-    "empty": "Für dieses Konto gibt es noch keine Nutzungsdaten."
+    "empty": "Für dieses Konto gibt es noch keine Nutzungsdaten.",
+    "plan": {
+      "title": "{tier, select, plus {Plus-Plan} pro {Pro-Plan} other {Plan}}",
+      "renewsOn": "Verlängert sich am {date}",
+      "endsOn": "Endet am {date}",
+      "ending": "Läuft aus",
+      "pastDue": "Zahlung fehlgeschlagen",
+      "pastDueBody": "Ihr Plan konnte nicht verlängert werden. Aktualisieren Sie Ihre Karte unter „Verwalten“, um ihn zu behalten.",
+      "windowName": "{window, select, 7d {Wochenkontingent} other {5-Stunden-Kontingent}}",
+      "windowUsed": "{percent} verbraucht",
+      "windowUsedResets": "{percent} verbraucht · wird um {time} zurückgesetzt",
+      "windowMeterLabel": "{window, select, 7d {Wochenkontingent verbraucht} other {5-Stunden-Kontingent verbraucht}}",
+      "afterCap": "Ist eines der Kontingente aufgebraucht, nutzen Aufgaben Ihr Guthaben zu API-Preisen oder pausieren bis zum Zurücksetzen.",
+      "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+      "manage": "Verwalten"
+    }
   }
 }

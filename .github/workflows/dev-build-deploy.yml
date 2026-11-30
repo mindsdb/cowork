@@ -135,6 +135,8 @@ jobs:
     if: needs.gate.outputs.run == 'true'
     permissions:
       contents: read
+      id-token: write # the build's ECR role, assumed over OIDC
+      statuses: write # the argocd/pr-env commit status the PR environment deploy sets
     uses: ./.github/workflows/build-deploy.yml
     with:
       build-environment: development

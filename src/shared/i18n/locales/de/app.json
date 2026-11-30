@@ -264,5 +264,16 @@
   "addon": {
     "moveFailed": "Die Nachricht konnte nicht in die Warteschlange verschoben werden. Bitte versuchen Sie es erneut.",
     "stayQueued": "{agent} kann sie gerade nicht annehmen. Sie bleibt in der Warteschlange."
+  },
+  "voiceCall": {
+    "backToCall": "Zurück zum Sprachmodus",
+    "onCall": "Sprachmodus ist aktiv",
+    "callBackPending": "{agent} ruft Sie zurück, wenn es erledigt ist",
+    "call": "Sprachmodus",
+    "anotherCall": "Ein anderer Anruf läuft"
+  },
+  "notion": {
+    "connectTitle": "Notion verbinden?",
+    "connectMessage": "Sie müssen Ihren Notion-Workspace verbinden, um Seiten aus Notion hinzuzufügen."
   }
 }

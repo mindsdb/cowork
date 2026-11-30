@@ -1,7 +1,6 @@
 import { diagnostic } from '../shared/diagnostics';
-import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired } from './token-store';
+import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired, flushTokenStore } from './token-store';
 import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot } from './server-process';
-import { resetServerAuthTokenCache } from './server-auth';
 import { checkInstallStatus } from './installer';
 import { claimDefaultRoot, writeActiveOrgSync } from './account-data';
 import { accountIdFromToken, activeOrgClaim, decodeJwtPayload, orgIdFromClaim } from './jwt';
@@ -11,6 +10,7 @@ import { authHeader } from './server-auth';
 import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
 import { beginMindsResumeCredentialGate, settleMindsResumeCredentialGate } from './minds-resume-gate';
 import { retryOnTransientLock } from './fs-retry';
+import { registerQuitFlush, registerQuitHold } from './quit-flush';
 import { isMindsBaseUrl } from '../shared/minds-endpoint';
 import { describeFetchError } from './fetch-error';
 import type { OAuthConnectOpts } from './oauth-service';
@@ -1297,8 +1297,8 @@ const MINDS_KEYS = [
   // them out means a user's own OpenAI key survives a MindsHub login,
   // the same way the Anthropic key already does.
   'ANTON_MINDS_API_KEY',
-  // NOTE: ANTON_PLANNING_MODEL / ANTON_CODING_MODEL are intentionally NOT
-  // stripped (ENG-739). They may hold a value the user set deliberately for
+  // NOTE: ANTON_PLANNING_MODEL / ANTON_CODING_MODEL / ANTON_IMAGE_MODEL are
+  // intentionally NOT stripped (ENG-739). They may hold a value the user set deliberately for
   // the standalone `anton` CLI (e.g. `ANTON_PLANNING_MODEL=latest:opus` via a
   // hand-edited .env or the settings PUT API). A `latest:` prefix is not
   // provable provenance, so wiping these on re-login silently mutates the
@@ -1350,9 +1350,10 @@ export function runsOwnEndpoint(existingEnv: string, mindsHost: string): boolean
 // What is still written is the non-credential half — the MindsHub URL and, when
 // the user is not on an endpoint of their own, the provider selection.
 //
-// Deliberately writes NO ANTON_PLANNING_MODEL / ANTON_CODING_MODEL, and (as of
-// ENG-739) no longer strips them either — MINDS_KEYS omits both model keys, so
-// any model line the user set for the standalone CLI survives re-login. Pinning
+// Deliberately writes NO ANTON_PLANNING_MODEL / ANTON_CODING_MODEL /
+// ANTON_IMAGE_MODEL, and (as of ENG-739) no longer strips them either —
+// MINDS_KEYS omits every model key, so any model line the user set for the
+// standalone CLI survives re-login. Pinning
 // `latest:sonnet` / `latest:haiku` here (an ENG-436-era guard against
 // deprecated-alias 500s) became fatal once tier gating shipped: it made every
 // sign-in an *explicit* model pick, so the server's enabled-aware default
@@ -1380,9 +1381,9 @@ export function buildMindsEnvContent(existing: string, host: string): string {
 // holder instead of stored, which is the whole point of this change. Everything
 // here is non-secret configuration.
 //
-// Deliberately excludes planning_model / coding_model (ENG-739). The old sign-
-// in path POSTed the whole `.env` to `/settings/raw`, which re-reads the full
-// `.env` from disk and syncs EVERY recognised key — so a legacy `.env` model
+// Deliberately excludes planning_model / coding_model / image_model (ENG-739).
+// The old sign-in path POSTed the whole `.env` to `/settings/raw`, which re-reads
+// the full `.env` from disk and syncs EVERY recognised key — so a legacy `.env` model
 // line (or a stale login-written `latest:` pin) would clobber a model the user
 // just fixed via the picker, with no way to leave the model untouched. Writing
 // only these keys leaves the DB's model rows (and any picker fix) alone.
@@ -1550,10 +1551,6 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
     diagnostic("main.minds-auth", "INFO", "minds_auth_account_data_root_changed_restarting_the_sidecar", '[minds-auth] account data root changed — restarting the sidecar');
     dataRootChanged = true;
     await stopServer();
-    // The bearer token lives in the account's own dotenv, so a cached one from
-    // the previous root would be refused by the new sidecar. Dropped AFTER the
-    // stop: its shutdown checkpoint authenticates, which re-latches the cache.
-    resetServerAuthTokenCache();
     await startServer();
   } else if (!isServerRunning() && !isServerStarting()) {
     await startServer();
@@ -1584,7 +1581,7 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
     try {
       // authHeader(): main-process fetch — the webRequest injection hook only
       // covers renderer requests, so this must carry the server bearer token
-      // itself when COWORK_REQUIRE_AUTH=true.
+      // and the window proof itself.
       const res = await timedFetch(`http://127.0.0.1:${port}/api/v1/settings/${key}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...authHeader() },
@@ -1618,6 +1615,11 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
 }
 
 let _refreshTimer: NodeJS.Timeout | null = null;
+// A refresh that lands after the quit flush rotates the refresh token in
+// memory only. An update install holds the timer across its flush and the
+// installer launch, and releases it when the install does not quit the app.
+let _refreshDueAt: number | null = null;
+let _refreshHolds = 0;
 
 // The normal refresh runs with a 60-second expiry buffer, and the wake barrier
 // gives a held turn only MINDS_RESUME_READY_TIMEOUT_MS. Retry fast enough to
@@ -1671,6 +1673,7 @@ export function scheduleRefreshRetry(): void {
 export function cancelScheduledRefresh(): void {
   if (_refreshTimer) clearTimeout(_refreshTimer);
   _refreshTimer = null;
+  _refreshDueAt = null;
   _refreshRetryAttempt = 0;
   _credentialHandoffCancellationEpoch += 1;
   cancelCredentialHandoffRetry();
@@ -1678,12 +1681,45 @@ export function cancelScheduledRefresh(): void {
 
 function scheduleRefreshIn(delayMs: number): void {
   if (_refreshTimer) clearTimeout(_refreshTimer);
+  _refreshTimer = null;
+  _refreshDueAt = Date.now() + delayMs;
+  // While held, only the due time is kept; releasing the hold arms it.
+  if (_refreshHolds > 0) return;
   // refreshTokensOnly re-arms the timer itself on every outcome that
   // warrants one (ok → next expiry window, transient → retry delay), so
   // the chain never dies after a single failure — the pre-ENG-761 timer
   // ran silentRefresh once and never retried.
-  _refreshTimer = setTimeout(() => { void refreshTokensOnly(); }, delayMs);
+  _refreshTimer = setTimeout(() => {
+    _refreshTimer = null;
+    _refreshDueAt = null;
+    void refreshTokensOnly();
+  }, delayMs);
 }
+
+function holdScheduledRefresh(): () => void {
+  _refreshHolds += 1;
+  if (_refreshTimer) clearTimeout(_refreshTimer);
+  _refreshTimer = null;
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    _refreshHolds -= 1;
+    if (_refreshHolds === 0 && _refreshDueAt !== null) {
+      scheduleRefreshIn(Math.max(_refreshDueAt - Date.now(), 0));
+    }
+  };
+}
+registerQuitHold(holdScheduledRefresh);
+
+// The hold stops new exchanges only. One already in flight queues its rotated
+// token after the token store's own flush may have returned, so wait for it
+// and flush again, within the same quit ceiling.
+registerQuitFlush(async () => {
+  if (!_inflightRefresh) return;
+  await _inflightRefresh.catch(() => undefined);
+  await flushTokenStore();
+});
 
 function scheduleRefreshAt(expiresAt: number): void {
   // Only reached after a successful exchange, so the outage is over.
@@ -1700,6 +1736,12 @@ function scheduleRefreshAt(expiresAt: number): void {
  * while the barrier stayed armed, so `POST /api/v1/responses` kept being held
  * its full bound and cancelled until the backed-off retry next came round. */
 export async function handOffMindsCredentialToStartedSidecar(): Promise<boolean> {
+  // A start can come long after the token was issued: a first-run install sits
+  // between sign-in and this call, and the refresh timer may have missed its
+  // slot across a sleep or a failed exchange. Handing over the expired token
+  // would make the next turn fail at the gateway, so refresh it first, as boot
+  // does. A refresh that fails keeps its own retry; the push below still runs.
+  if (getRefreshToken() && isAccessTokenExpired()) await refreshTokensOnly();
   const usable = await syncUsableMindsCredential({ invalidateCatalog: true });
   if (usable) {
     cancelCredentialHandoffRetry();

@@ -4,7 +4,7 @@
 // A Base UI Popover anchored to the trigger, driving the full publish
 // state machine off `usePublish`:
 //
-//   not published → "Share to the Web" (access chooser + Share)
+//   not published → "Share" (the same access dropdown + Share)
 //   publishing    → button shows a spinner
 //   published     → URL + current access + Unpublish + Update button, or an
 //                    "Up to date" status when there is nothing to publish
@@ -24,6 +24,7 @@ import i18n, { useTranslation } from '../../../../lib/i18n';
 import { copyText } from '../../../lib/clipboard';
 import { reportLinkCopied, reportShareOpened } from '../../../lib/artifactShareAnalytics';
 import {
+  ACCESS_LABELS,
   AccessChooser,
   accessDraftFromArtifact,
   addedIndividuals,
@@ -34,12 +35,17 @@ import {
   parseEmailList,
 } from './AccessChooser';
 import { SharedWithList, useRecipientItems } from '../../RecipientRows';
-import { AUDIENCE_CHOICE, mindsHubUnreachablePermissions, recipientSummary } from '../../../lib/orgSharing';
+import { AUDIENCE_CHOICE, hasViewerAnalytics, mindsHubUnreachablePermissions, offersViewerAnalytics, recipientSummary } from '../../../lib/orgSharing';
 import { LOAD_STATUS } from '../../../lib/sharingContract';
 import { LoadStatus, RetryAlert } from '../../LoadStatus';
 import { useArtifactShareState } from './useArtifactShareState';
 import { shareStateIcon } from '../../ShareStateLabel';
-import { UpToDateTag } from '../../UpToDateTag';
+import { UpToDateTag, useSaveStatus } from '../../UpToDateTag';
+import { useArtifactStats } from '../stats/useArtifactStats';
+import { ViewerAnalyticsSettings } from './ViewerAnalyticsSettings';
+import { isBackendArtifact } from '../../../lib/artifactKinds';
+import { useArtifactWebsites } from '../../../../lib/artifactWebsites';
+import { DatasourceApprovalNotice } from './DatasourceApprovalNotice';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
@@ -50,7 +56,7 @@ const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
 function draftDiffers(draft, current) {
   if (draft.mode !== current.mode) return true;
   // Nothing else to compare: the mode IS the whole selection.
-  if (draft.mode === AUDIENCE_CHOICE.PRIVATE) return false;
+  if (draft.mode === AUDIENCE_CHOICE.PRIVATE || draft.mode === AUDIENCE_CHOICE.WEBSITE) return false;
   if (draft.mode === AUDIENCE_CHOICE.PASSWORD) return (draft.password || '') !== (current.password || '');
   if (draft.mode === AUDIENCE_CHOICE.SPECIFIC) {
     const a = parseEmailList(draft.emailsText).valid.join(',');
@@ -65,7 +71,14 @@ function draftDiffers(draft, current) {
 
 // ── Small shared bits ───────────────────────────────────────────────────
 
-function PanelHeader({ title }) {
+// The panel's middle section: it shrinks and scrolls first when the popup hits
+// its height cap, so the header and the footer's buttons stay on screen.
+const SCROLL_BODY = 'min-h-0 overflow-y-auto overscroll-contain';
+// Notices sit by the footer so they stay in view, and may shrink too: a long
+// warning next to an error must not push the footer out of the popup.
+const ALERT_ROW = 'mx-4 mb-3 min-h-0 overflow-y-auto';
+
+export function PanelHeader({ title }) {
   // .s-h3 already sets color:var(--ink); it does not set padding/border, so
   // those move safely to utilities. Directional border zeroes its off-axis
   // sides (preflight-off box-paint footgun).
@@ -74,7 +87,7 @@ function PanelHeader({ title }) {
   );
 }
 
-function SectionLabel({ children, action }) {
+export function SectionLabel({ children, action }) {
   return (
     <div className="flex items-baseline justify-between gap-2 mb-2">
       <span className="font-body font-semibold text-sm text-ink">{children}</span>
@@ -128,12 +141,26 @@ function UrlField({ url, onCopied }) {
   );
 }
 
-// Read-only "current access" card (summary view). Shared with specific
-// teams and people, it lists them right away (the first few, then "+N
-// more"), so seeing who has access never takes a click on Change.
-function AccessSummaryCard({ pub, sharing, orgName }) {
+// The "current access" card (summary view). Shared with specific teams and
+// people, it lists them right away (the first few, then "+N more"), so seeing
+// who has access never takes a click. `picker`, when given, takes the card's
+// place: `(desc) => the access dropdown`, which switches the access from
+// here, given the card's line (how many are on a list); the list then
+// follows it in a box of its own.
+//
+// `readOnly`: shown to someone who doesn't own the artifact (SharedWithMenu,
+// ENG-4455), so its words are about the owner's choice, not the reader's:
+// "Only its owner" for an owner-only link, and, when the lists are withheld
+// (the reader is outside the org), what kind of list it is without one.
+export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOnly = false }) {
+  const { t } = useTranslation('artifacts');
   const orgSharing = !!sharing;
-  const m = accessSummaryLabel(pub, { orgSharing, orgName });
+  const summary = accessSummaryLabel(pub, { orgSharing, orgName });
+  const m = readOnly && pub?.accessMode === 'restricted' && pub?.ownerOnly
+    ? { icon: Ico.lock, title: t('publish.sharedWith.ownerOnlyTitle'), desc: t('publish.sharedWith.ownerOnlyDesc') }
+    : readOnly && (summary === ACCESS_LABELS.specific || summary === ACCESS_LABELS.specificPeople)
+      ? { icon: summary.icon, title: summary.title, desc: t('publish.sharedWith.listWithheld') }
+      : summary;
   const draft = accessDraftFromArtifact(pub, { orgSharing, teams: sharing?.teams?.teams || [] });
   const listed = draft.mode === AUDIENCE_CHOICE.SPECIFIC;
   const emails = listed ? parseEmailList(draft.emailsText).valid : [];
@@ -143,6 +170,24 @@ function AccessSummaryCard({ pub, sharing, orgName }) {
   const desc = count > 0
     ? recipientSummary({ teamIds, userIds, emails }, { orgName, emailsOnly: !orgSharing })
     : m.desc;
+  const list = count > 0 && (
+    <SharedWithList
+      teamIds={teamIds}
+      userIds={userIds}
+      emails={emails}
+      orgName={orgName}
+      teamsState={sharing?.teams || null}
+      emailsOnly={!orgSharing}
+    />
+  );
+  if (picker) {
+    return (
+      <div className="flex flex-col gap-2" data-testid="access-summary">
+        {picker(desc)}
+        {list && <div className="rounded-card border border-solid border-line bg-surface-2 py-1 px-1">{list}</div>}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col rounded-card bg-surface-2 border border-solid border-line" data-testid="access-summary">
       <div className="flex items-center gap-[10px] py-[10px] px-3">
@@ -211,14 +256,14 @@ function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide }) {
 
 function ErrorRow({ message }) {
   if (!message) return null;
-  return <Alert variant="danger" className="mx-4 mb-3">{message}</Alert>;
+  return <Alert variant="danger" className={ALERT_ROW}>{message}</Alert>;
 }
 
 /* What the last action left live, or a warning that this link has no owner on
    record (linkLeftLive.js). */
 function NoticeRow({ message }) {
   if (!message) return null;
-  return <Alert variant="warning" className="mx-4 mb-3">{message}</Alert>;
+  return <Alert variant="warning" className={ALERT_ROW}>{message}</Alert>;
 }
 
 // ── Version history ───────────────────────────────────────────────────────
@@ -278,19 +323,56 @@ function VersionList({ versions, activatingMd5, busy, onActivate }) {
 
 // ── Main control ─────────────────────────────────────────────────────────
 
-export function PublishMenu({ controller, disabled = false, disabledReason = '' }) {
+// Requests already opened. A request opens one panel: StrictMode's second
+// mount and a later remount of the menu don't open or report it again.
+const openedRequests = new WeakSet();
+
+// `openRequest` is one Share clicked outside the viewer: the menu opens its
+// panel once, when it mounts, even if it mounts after the viewer, and calls
+// `onRequestClosed` when that panel closes. That panel picks no audience for a
+// first share: the person chose to share and has not yet said with whom. Any
+// later open is the header's own.
+// `followsEdits`: the server republishes the shared copy after every save (a
+// doc), so there is nothing to update by hand and no versions to pick from.
+export function PublishMenu({
+  controller, disabled = false, disabledReason = '', noun = 'app', followsEdits = false,
+  openRequest = null, onRequestClosed,
+}) {
   const { t } = useTranslation('artifacts');
+  const whoCanAccess = t(noun === 'doc' ? 'publish.whoCanAccessDoc' : 'publish.whoCanAccess');
   const pub = controller;
   const isPublished = !!pub.publishedUrl;
-  const [open, setOpen] = useState(false);
+  const entry = pub.entry || 'viewer';
+  const [fromRequest, setFromRequest] = useState(() => !!openRequest && !disabled && !openedRequests.has(openRequest));
+  const [open, setOpen] = useState(fromRequest);
+  const close = () => {
+    setOpen(false);
+    if (!fromRequest) return;
+    setFromRequest(false);
+    onRequestClosed?.();
+  };
   // summary | access | password | versions — only meaningful while published.
   const [view, setView] = useState('summary');
+  // Viewer analytics settings (ENG-4455), read with the stats while the panel
+  // is open on a published artifact.
+  // Not for a public website: its stats routes answer 404.
+  const analytics = useArtifactStats(pub.artifact, {
+    enabled: open && isPublished && !!pub.artifact && hasViewerAnalytics(pub.accessMode),
+  });
+  // The analytics switches save as they flip; the footer says so.
+  const analyticsSave = useSaveStatus(!!analytics.trackingBusy, !!analytics.error);
   // Which reads the panel waits on, and whether it may claim "Shared"
   // (useArtifactShareState).
   const {
     orgMode, sharing, orgName, sharingStatus, sharingReady, accessStatus, shareState, isSharedWithSomeone,
     permissionsUnreachable,
   } = useArtifactShareState(pub);
+  // "Public website": MindsHub mode, a deployment that allows it (/health's
+  // artifact_websites) and a static artifact; the publisher refuses it for a
+  // fullstack app, live apps included.
+  const artifactWebsites = useArtifactWebsites();
+  const offerWebsite = orgMode && artifactWebsites && !!pub.artifact && !isBackendArtifact(pub.artifact);
+  const isWebsite = pub.accessMode === AUDIENCE_CHOICE.WEBSITE;
   const sharingSettingsStatus = !sharingReady && (
     <LoadStatus status={sharingStatus} what={t('publish.load.sharingSettings')} onRetry={pub.orgSharing.retry} />
   );
@@ -304,7 +386,8 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
   // The draft the live access reads as.
   const seedDraft = () => accessDraftFromArtifact(pub, draftOptions);
   // Editable access draft for the publish + change-access flows.
-  const [draft, setDraft] = useState(() => (isPublished ? seedDraft() : newAccessDraft()));
+  const firstShareDraft = () => newAccessDraft({ preselect: !fromRequest });
+  const [draft, setDraft] = useState(() => (isPublished ? seedDraft() : firstShareDraft()));
   // Has the user touched the access draft? Gates the late-arrival re-seed below
   // so we never clobber edits-in-progress when the server list lands (ENG-931).
   const [draftDirty, setDraftDirty] = useState(false);
@@ -326,10 +409,10 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
     if (isPublished) {
       setView('summary');
       setDraft(seedDraft());
-      pub.loadVersions();  // lazy-load history for the rollback section
+      if (!followsEdits) pub.loadVersions();  // lazy-load history for the rollback section
     } else {
       setView('publish');
-      setDraft(newAccessDraft());
+      setDraft(firstShareDraft());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, isPublished]);
@@ -362,7 +445,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
     return commitAccess(d, null);
   };
   const commitAccess = async (d, notify) => {
-    const ok = await pub.publish(accessPayload(d, notify));
+    const ok = await pub.publish(accessPayload(d, notify), { approvedDatasources: pub.pendingDatasources });
     if (ok) setView('summary');
     return ok;
   };
@@ -404,13 +487,13 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
   const doSavePassword = async () => {
     const value = pwd.value.trim();
     if (!value || value === (pub.accessPassword || '')) return;
-    const ok = await pub.publish({ mode: 'password', password: value });
+    const ok = await pub.publish({ mode: 'password', password: value }, { approvedDatasources: pub.pendingDatasources });
     if (ok) { setView('summary'); setPwd({ value: '', reveal: false }); }
   };
   const doUnpublish = async () => {
     const result = await pub.unpublish();
     // Stays open when the page itself is still live, so the person reads why.
-    if (result?.ok && !result.notice) setOpen(false);
+    if (result?.ok && !result.notice) close();
   };
   const doActivate = async (md5) => {
     if (pub.busy) return;
@@ -422,10 +505,26 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
     cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1,
     fontFamily: FONT_BODY, fontWeight: 600, fontSize: 13, lineHeight: 1,
     display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
-    ...(isPublished
-      ? { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 8px 7px 10px' }
-      : { background: 'var(--accent)', color: '#fff', border: '1px solid var(--accent)', padding: '7px 16px' }),
+    // One look whether or not it's published yet (ENG-4687).
+    background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)',
+    padding: '7px 8px 7px 10px',
   };
+
+  const reportOpened = () => reportShareOpened(pub.artifact, {
+    entry,
+    // Unknown until the artifact's access has been read, whatever the card's
+    // default mode says.
+    isShared: shareState.kind === 'unknown' || (isPublished && !pub.accessLoaded)
+      ? null
+      : isSharedWithSomeone,
+  });
+  // A panel opened by a request reports its open once, as a click does.
+  useEffect(() => {
+    if (!fromRequest || openedRequests.has(openRequest)) return;
+    openedRequests.add(openRequest);
+    reportOpened();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <>
@@ -436,7 +535,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
       {open && (
         <OutsidePressLayer
           data-testid="publish-menu-outside-dismiss"
-          onPress={() => setOpen(false)}
+          onPress={close}
           zIndex={89}
         />
       )}
@@ -449,17 +548,12 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
             if (!pub.busy) setNotifyPrompt(null);
             return;
           }
-          if (v && !open) {
-            reportShareOpened(pub.artifact, {
-              entry: 'viewer',
-              // Unknown until the artifact's access has been read, whatever the
-              // card's default mode says.
-              isShared: shareState.kind === 'unknown' || (isPublished && !pub.accessLoaded)
-                ? null
-                : isSharedWithSomeone,
-            });
+          if (!v) {
+            close();
+            return;
           }
-          setOpen(v);
+          if (!open) reportOpened();
+          setOpen(true);
         }}
       >
         {/* Who can open it, on hover, once it's shared (not over the open
@@ -499,20 +593,28 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
               background: 'var(--surface)', borderRadius: 14,
               boxShadow: 'var(--sh-popup)', overflow: 'hidden',
               fontFamily: FONT_BODY, outline: 'none',
+              // Never taller than the space Base UI measures beside the
+              // trigger: the body scrolls, the header and footer stay put.
+              // 80vh covers the frames before the Positioner first measures.
+              maxHeight: 'var(--available-height, 80vh)',
+              display: 'flex', flexDirection: 'column',
             }}>
-              {/* NOT PUBLISHED — Share to the Web */}
+              {/* NOT PUBLISHED: the same panel as a published artifact's
+                  (ENG-4687), without the address it doesn't have yet, and
+                  the same access dropdown; the footer shares it. */}
               {!isPublished && (
                 <>
-                  <PanelHeader title={t('publish.shareToWeb')} />
-                  <div className="py-3 px-4">
-                    <SectionLabel>{t('publish.whoCanAccess')}</SectionLabel>
+                  <PanelHeader title={t('publish.share')} />
+                  <div className={`py-3 px-4 ${SCROLL_BODY}`} data-testid="publish-menu-body">
+                    <SectionLabel>{whoCanAccess}</SectionLabel>
                     {sharingSettingsStatus || (
                       <>
                         {permissionsNotice}
-                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={sharing} />
+                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={sharing} ariaLabel={whoCanAccess} website={offerWebsite} />
                       </>
                     )}
                   </div>
+                  <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice} />
                   <ErrorRow message={pub.error} />
                   <div className="flex justify-end py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
@@ -534,87 +636,134 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
                       is published but not shared. */}
                   <PanelHeader title={isSharedWithSomeone ? t('publish.shared') : t('publish.share')} />
   
-                  <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
-                    <SectionLabel>{t('publish.websiteUrl')}</SectionLabel>
-                    <UrlField url={pub.publishedUrl} onCopied={() => reportLinkCopied(pub.artifact, { entry: 'viewer' })} />
-                  </div>
-  
-                  <div className="py-3 px-4">
-                    {view === 'summary' && (
-                      <>
-                        <SectionLabel action={<LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setView('access'); }}>{t('publish.change')}</LinkButton>}>
-                          {t('publish.whoCanAccess')}
-                        </SectionLabel>
-                        {accessLoadStatus || <AccessSummaryCard pub={pub} sharing={sharing} orgName={orgName} />}
-                        {pub.accessMode === 'password' && (
-                          <div className="mt-2 flex justify-end">
-                            <LinkButton onClick={() => { setPwd({ value: '', reveal: false }); setView('password'); }}>{t('publish.changePassword')}</LinkButton>
-                          </div>
-                        )}
-                        {!orgMode && pub.versions.length > 1 && (
-                          <div className="mt-3">
-                            <LinkButton onClick={() => setView('versions')}>{t('publish.versionHistoryCount', { count: pub.versions.length })}</LinkButton>
-                          </div>
-                        )}
-                      </>
-                    )}
-  
-                    {view === 'access' && (
-                      <>
-                        <SectionLabel action={<LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setNotifyPrompt(null); setView('summary'); }}>{t('publish.dismiss')}</LinkButton>}>
-                          {t('publish.whoCanAccess')}
-                        </SectionLabel>
-                        {sharingSettingsStatus || accessLoadStatus || (
-                          <>
+                  <div className={SCROLL_BODY} data-testid="publish-menu-body">
+                    <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
+                      <SectionLabel>{isWebsite ? t('publish.websiteAddress') : t('publish.websiteUrl')}</SectionLabel>
+                      <UrlField url={pub.publishedUrl} onCopied={() => reportLinkCopied(pub.artifact, { entry })} />
+                    </div>
+
+                    <div className="py-3 px-4">
+                      {view === 'summary' && (
+                        <>
+                          {/* The card is a dropdown: picking another access
+                              opens the change, with Update to save it. The
+                              people on a list are edited from Edit list. */}
+                          <SectionLabel action={current.mode === AUDIENCE_CHOICE.SPECIFIC && sharingReady && pub.accessLoaded && (
+                            <LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setView('access'); }}>{t('publish.editList')}</LinkButton>
+                          )}>
+                            {whoCanAccess}
+                          </SectionLabel>
+                          {accessLoadStatus || sharingSettingsStatus || (<>
                             {permissionsNotice}
-                            <AccessChooser value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={sharing} />
-                          </>
-                        )}
-                      </>
-                    )}
+                            <AccessSummaryCard
+                              pub={pub}
+                              sharing={sharing}
+                              orgName={orgName}
+                              // Not before the real list is in: a pick drafts
+                              // over it, and would not be re-seeded (ENG-931).
+                              picker={current.mode && pub.accessLoaded ? (desc) => (
+                                <AccessChooser
+                                  showEditor={false}
+                                  chosenDesc={desc}
+                                  ariaLabel={whoCanAccess}
+                                  value={current}
+                                  sharing={sharing}
+                                  website={offerWebsite}
+                                  onChange={(d) => {
+                                    if (d.mode === current.mode) return;
+                                    editDraft(d);
+                                    setDraftDirty(true);
+                                    setView('access');
+                                  }}
+                                />
+                              ) : null}
+                            />
+                          </>)}
+                          {pub.accessMode === 'password' && (
+                            <div className="mt-2 flex justify-end">
+                              <LinkButton onClick={() => { setPwd({ value: '', reveal: false }); setView('password'); }}>{t('publish.changePassword')}</LinkButton>
+                            </div>
+                          )}
+                          {!followsEdits && !orgMode && pub.versions.length > 1 && (
+                            <div className="mt-3">
+                              <LinkButton onClick={() => setView('versions')}>{t('publish.versionHistoryCount', { count: pub.versions.length })}</LinkButton>
+                            </div>
+                          )}
+                        </>
+                      )}
   
-                    {view === 'password' && (
-                      <>
-                        <SectionLabel action={<LinkButton onClick={() => setView('summary')}>{t('publish.dismiss')}</LinkButton>}>
-                          {t('publish.changePassword')}
-                        </SectionLabel>
-                        <div className="flex items-center gap-[6px] bg-surface-2 border border-solid border-line rounded-card-row pt-0 pr-2 pb-0 pl-[10px]">
-                          <input
-                            type={pwd.reveal ? 'text' : 'password'} value={pwd.value}
-                            onChange={(e) => setPwd((p) => ({ ...p, value: e.target.value }))}
-                            onKeyDown={(e) => { if (e.key === 'Enter') doSavePassword(); }}
-                            autoFocus placeholder={t('publish.newPassword')}
-                            className="flex-1 min-w-0 bg-transparent border-0 [outline:none] text-ink font-[family-name:var(--font-mono)] text-[13px] py-[9px] px-0"
+                      {view === 'access' && (
+                        <>
+                          <SectionLabel action={<LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setNotifyPrompt(null); setView('summary'); }}>{t('publish.dismiss')}</LinkButton>}>
+                            {whoCanAccess}
+                          </SectionLabel>
+                          {sharingSettingsStatus || accessLoadStatus || (
+                            <>
+                              {permissionsNotice}
+                              <AccessChooser value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={sharing} ariaLabel={whoCanAccess} website={offerWebsite} />
+                              {draft.mode === AUDIENCE_CHOICE.WEBSITE && analytics.data?.require_email === true && (
+                                <Alert variant="info" className="mt-2">{t('publish.websiteEmailGateNotice')}</Alert>
+                              )}
+                            </>
+                          )}
+                        </>
+                      )}
+  
+                      {view === 'password' && (
+                        <>
+                          <SectionLabel action={<LinkButton onClick={() => setView('summary')}>{t('publish.dismiss')}</LinkButton>}>
+                            {t('publish.changePassword')}
+                          </SectionLabel>
+                          <div className="flex items-center gap-[6px] bg-surface-2 border border-solid border-line rounded-card-row pt-0 pr-2 pb-0 pl-[10px]">
+                            <input
+                              type={pwd.reveal ? 'text' : 'password'} value={pwd.value}
+                              onChange={(e) => setPwd((p) => ({ ...p, value: e.target.value }))}
+                              onKeyDown={(e) => { if (e.key === 'Enter') doSavePassword(); }}
+                              autoFocus placeholder={t('publish.newPassword')}
+                              className="flex-1 min-w-0 bg-transparent border-0 [outline:none] text-ink font-[family-name:var(--font-mono)] text-[13px] py-[9px] px-0"
+                            />
+                            <Tooltip content={pwd.reveal ? t('publish.hide') : t('publish.show')}>
+                              <button type="button" onClick={() => setPwd((p) => ({ ...p, reveal: !p.reveal }))}
+                                aria-label={pwd.reveal ? t('publish.hidePassword') : t('publish.showPassword')}
+                                className="bg-transparent border-0 cursor-pointer text-ink-4 inline-flex p-1">
+                                {pwd.reveal ? Ico.eyeOff(16) : Ico.eye(16)}
+                              </button>
+                            </Tooltip>
+                          </div>
+                        </>
+                      )}
+  
+                      {view === 'versions' && (
+                        <>
+                          <SectionLabel action={<LinkButton onClick={() => setView('summary')}>{t('publish.dismiss')}</LinkButton>}>
+                            {t('publish.versionHistory')}
+                          </SectionLabel>
+                          <VersionList
+                            versions={pub.versions}
+                            activatingMd5={activatingMd5}
+                            busy={pub.busy}
+                            onActivate={doActivate}
                           />
-                          <Tooltip content={pwd.reveal ? t('publish.hide') : t('publish.show')}>
-                            <button type="button" onClick={() => setPwd((p) => ({ ...p, reveal: !p.reveal }))}
-                              aria-label={pwd.reveal ? t('publish.hidePassword') : t('publish.showPassword')}
-                              className="bg-transparent border-0 cursor-pointer text-ink-4 inline-flex p-1">
-                              {pwd.reveal ? Ico.eyeOff(16) : Ico.eye(16)}
-                            </button>
-                          </Tooltip>
-                        </div>
-                      </>
-                    )}
-  
-                    {view === 'versions' && (
-                      <>
-                        <SectionLabel action={<LinkButton onClick={() => setView('summary')}>{t('publish.dismiss')}</LinkButton>}>
-                          {t('publish.versionHistory')}
-                        </SectionLabel>
-                        <VersionList
-                          versions={pub.versions}
-                          activatingMd5={activatingMd5}
-                          busy={pub.busy}
-                          onActivate={doActivate}
-                        />
-                        <p className="mt-[10px] mx-[2px] mb-0 font-body text-xs text-ink-3 leading-[1.4]">
-                          {t('publish.versionsNote')}
-                        </p>
-                      </>
+                          <p className="mt-[10px] mx-[2px] mb-0 font-body text-xs text-ink-3 leading-[1.4]">
+                            {t('publish.versionsNote')}
+                          </p>
+                        </>
+                      )}
+                    </div>
+
+                    {/* Whatever access is picked or being changed: analytics
+                        is its own setting, saved as it flips
+                        (offersViewerAnalytics says where it is not offered). */}
+                    {pub.artifact && view !== 'versions'
+                      && offersViewerAnalytics(view === 'access' ? draft.mode : current.mode) && (
+                      <div className="py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
+                        <SectionLabel>{t('analytics.title')}</SectionLabel>
+                        <ViewerAnalyticsSettings controller={analytics} />
+                      </div>
                     )}
                   </div>
   
+                  <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice || (pub.linkOwnerRecorded === false ? unrecordedLinkWarning() : '')} />
                   <ErrorRow message={pub.error} />
   
@@ -648,7 +797,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
                         <FooterButton primary disabled title={pub.accessLoaded || accessStatus === LOAD_STATUS.ERROR ? undefined : t('publish.loadingAccess')}>
                           {t('publish.update')}
                         </FooterButton>
-                      ) : (draftDiffers(draft, current) || pub.modified) ? (
+                      ) : (draftDiffers(draft, current) || (pub.modified && !followsEdits)) ? (
                         <FooterButton primary onClick={doApplyAccess}
                           disabled={pub.busy || !draftValid(draft)}
                           busy={pub.phase === 'publishing'} busyLabel={t('status.updating')}>
@@ -657,13 +806,15 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '' 
                       ) : (
                         <UpToDateTag />
                       )
-                    ) : (pub.modified && !orgMode) ? (
-                      <FooterButton primary onClick={pub.update} disabled={pub.busy}
+                    ) : followsEdits ? (
+                      <UpToDateTag label={t('publish.updatesAsYouEdit')} />
+                    ) : pub.modified ? (
+                      <FooterButton primary onClick={() => pub.update({ approvedDatasources: pub.pendingDatasources })} disabled={pub.busy}
                         busy={pub.phase === 'updating'} busyLabel={t('status.updating')}>
                         {t('publish.update')}
                       </FooterButton>
                     ) : (
-                      <UpToDateTag />
+                      <UpToDateTag state={analyticsSave} />
                     )}
                     </>)}
                   </div>

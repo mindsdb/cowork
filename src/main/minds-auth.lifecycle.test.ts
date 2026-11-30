@@ -52,6 +52,7 @@ vi.mock('./server-auth', () => ({
 
 
 import * as fs from 'fs';
+import { resolve } from 'path';
 import { beforeEach, afterEach, type Mock } from 'vitest';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './token-store';
 import { isServerRunning, isServerStarting } from './server-process';
@@ -427,6 +428,26 @@ describe('mindsAuthConnectOpts', () => {
     const a = mindsAuthConnectOpts(KEYCLOAK_AUTH_URL);
     a.extraAuthParams!.prompt = 'none';
     expect(mindsAuthConnectOpts(KEYCLOAK_AUTH_URL).extraAuthParams).toEqual({ prompt: 'login' });
+  });
+
+  /*
+   * Read from source rather than run: app.ts registers the whole app at
+   * import (same approach as mindshubFinalizeBridge.test.ts). Inline
+   * oauthConnect options in runMindsAuthFlow still type-check but drop
+   * prompt=login, so desktop sign-in silently reattaches to the console's
+   * SSO session. A merge-conflict resolution against main reintroduced
+   * exactly that shape once (ENG-4571).
+   */
+  it('is what app.ts runMindsAuthFlow hands to oauthConnect', () => {
+    const source = fs.readFileSync(resolve(__dirname, 'app.ts'), 'utf-8');
+    const start = source.indexOf('const runMindsAuthFlow = async');
+    const end = start < 0 ? -1 : source.indexOf('\n  };\n', start);
+    const flow = end > start ? source.slice(start, end) : '';
+
+    expect(flow).not.toBe('');
+    expect(flow).toContain('oauthConnect(mindsAuthConnectOpts(authUrl, callbackTimeoutMs))');
+    expect(flow).not.toContain('KEYCLOAK_TOKEN_URL');
+    expect(flow).not.toContain("clientId: 'anton-desktop'");
   });
 });
 
