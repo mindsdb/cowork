@@ -261,7 +261,7 @@ contextBridge.exposeInMainWorld('antontron', {
   decideAccountOwnership: (accountId: string, keepExisting: boolean) =>
     ipcRenderer.invoke(IPC.ACCOUNT_OWNERSHIP_DECIDE, { accountId, keepExisting }),
 
-  // The agent's anonymous usage events, the shared browser's included.
+  // The agent's usage events, the shared browser's included.
   getUsageEventsPref: () => ipcRenderer.invoke(IPC.USAGE_EVENTS_GET),
   setUsageEventsPref: (enabled: boolean) => ipcRenderer.invoke(IPC.USAGE_EVENTS_SET, enabled),
 

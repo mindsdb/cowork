@@ -2074,7 +2074,7 @@ export function onMindsHubCredentialChanged(cb: () => void): () => void {
   return () => {};
 }
 
-// Whether the desktop's agent sends its anonymous usage events, the shared
+// Whether the desktop's agent sends its usage events, the shared
 // browser's included (COWORK_USAGE_EVENTS in the account's dotenv; on unless
 // turned off). Null where the shell can't say: the web, or an older shell.
 export async function getUsageEventsPref(): Promise<boolean | null> {
