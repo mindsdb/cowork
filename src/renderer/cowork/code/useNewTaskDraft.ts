@@ -198,10 +198,10 @@ export function useNewTaskDraft({
     return () => { current = false; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
   const initializeGit = async () => {
-    if (!workspaceModeFolder || selectedProject || initializingGit) return;
+    if ((!workspaceModeFolder && !selectedProjectKey) || initializingGit) return;
     setGitInitialization({ key: workspaceModeKey, busy: true, error: '' });
     try {
-      const options = await codingApi.initializeGit(workspaceModeFolder);
+      const options = await codingApi.initializeGit(workspaceModeFolder, selectedProjectKey ?? undefined);
       if (activeModeKey.current !== workspaceModeKey) return;
       setModeResponse({ key: workspaceModeKey, options, known: true });
     } catch (reason) {
