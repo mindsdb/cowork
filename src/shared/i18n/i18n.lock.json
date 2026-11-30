@@ -193901,6 +193901,40 @@
       "text": "fb47db5e65ff"
     }
   },
+  "shell:sidebar.rail": {
+    "de": {
+      "from": "3db65f8c2a7d",
+      "text": "3db65f8c2a7d"
+    },
+    "es": {
+      "from": "3db65f8c2a7d",
+      "text": "6d4ca0e85a74"
+    },
+    "fr": {
+      "from": "3db65f8c2a7d",
+      "text": "3db65f8c2a7d"
+    },
+    "it": {
+      "from": "3db65f8c2a7d",
+      "text": "1e7ed2872114"
+    },
+    "ja": {
+      "from": "3db65f8c2a7d",
+      "text": "de98b6912e96"
+    },
+    "ko": {
+      "from": "3db65f8c2a7d",
+      "text": "4ea159b30a6b"
+    },
+    "pt-BR": {
+      "from": "3db65f8c2a7d",
+      "text": "a6edef72ddcd"
+    },
+    "zh-CN": {
+      "from": "3db65f8c2a7d",
+      "text": "e72622fe470d"
+    }
+  },
   "shell:sidebar.renameTask": {
     "de": {
       "from": "5b1f3e19f6cd",

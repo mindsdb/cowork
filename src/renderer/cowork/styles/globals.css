@@ -2057,6 +2057,56 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* Collapsed sidebar: a slim rail of icons (ENG-4923). */
+.sidebar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 0 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sidebar-rail::-webkit-scrollbar { display: none; }
+/* Room for the macOS traffic lights over the rail's top. */
+.sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
+.app-sidebar .sidebar-rail__btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.app-sidebar .sidebar-rail__btn:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+/* Same "where you are" fill as .app-sidebar .nav-item.active. */
+.app-sidebar .sidebar-rail__btn.active {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.app-sidebar .sidebar-rail__btn:disabled { opacity: 0.45; cursor: default; }
+.sidebar-rail__divider {
+  width: 20px;
+  height: 1px;
+  margin: 6px 0;
+  flex-shrink: 0;
+  background: var(--line);
+}
+.sidebar-rail__update { position: relative; display: inline-flex; }
+.sidebar-rail__update-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage-500, #5D9287);
+}
+
 /* Section labels */
 .app-sidebar .section-label {
   /* More space above than below, so each heading groups with the rows it

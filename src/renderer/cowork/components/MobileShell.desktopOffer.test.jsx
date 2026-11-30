@@ -32,7 +32,7 @@ import MobileShell from './MobileShell';
 const baseProps = { route: 'home', tasks: [], projects: [], scheduled: [], artifacts: [] };
 
 function codeRow() {
-  return screen.queryByRole('button', { name: /^Code\s*Desktop$/ });
+  return screen.queryByRole('button', { name: 'Code' });
 }
 
 beforeEach(() => {
@@ -90,4 +90,11 @@ describe('MobileShell — Code mode in a phone browser', () => {
     expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
     expect(codeRow()).toBeNull();
   });
+});
+
+it('shows no "Desktop" pill on the Code row (ENG-4923)', () => {
+  render(<MobileShell {...baseProps}>content</MobileShell>);
+  fireEvent.click(screen.getByRole('button', { name: /open menu/i }));
+  expect(codeRow()).not.toBeNull();
+  expect(codeRow()).not.toHaveTextContent('Desktop');
 });

@@ -7,7 +7,7 @@ import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useTranslation } from '../../lib/i18n';
-import DesktopOfferModal, { DesktopTag } from './DesktopOfferModal';
+import DesktopOfferModal from './DesktopOfferModal';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
@@ -420,7 +420,6 @@ export default function MobileShell({
                 onClick={() => setCodeOfferOpen(true)}
               >
                 <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
-                <DesktopTag />
               </button>
             </div>
           )}

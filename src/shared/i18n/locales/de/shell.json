@@ -349,6 +349,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
     "nav": {

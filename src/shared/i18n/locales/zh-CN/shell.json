@@ -349,6 +349,7 @@
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
     "collapse": "收起边栏",
+    "rail": "导航",
     "newTask": "新建任务",
     "newCodeTask": "新建代码任务",
     "nav": {

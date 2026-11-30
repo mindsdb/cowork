@@ -112,7 +112,9 @@ function Avatar({ user }) {
   );
 }
 
-export function UserMenu({ user, onOpenSettings }) {
+// `compact`: the avatar alone, for the collapsed sidebar's icon rail
+// (ENG-4923); the menu then opens to the right of it.
+export function UserMenu({ user, onOpenSettings, compact = false }) {
   const { t } = useTranslation('shell');
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -323,7 +325,20 @@ export function UserMenu({ user, onOpenSettings }) {
     { icon: icon(LogOut), label: t('userMenu.logout'), danger: true, onClick: () => setLogoutConfirmOpen(true) },
   ];
 
-  const trigger = (
+  const trigger = compact ? (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      aria-label={t('userMenu.account')}
+      title={displayName}
+      onClick={() => setMenuOpen((current) => !current)}
+      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+    >
+      <Avatar key={user.picture || 'initials'} user={user} />
+    </button>
+  ) : (
     <button
       ref={triggerRef}
       type="button"
@@ -370,8 +385,8 @@ export function UserMenu({ user, onOpenSettings }) {
         anchor={triggerRef.current}
         onClose={() => setMenuOpen(false)}
         items={items}
-        side="top"
-        align="start"
+        side={compact ? 'right' : 'top'}
+        align={compact ? 'end' : 'start'}
         width={230}
         ariaLabel={t('userMenu.account')}
       />

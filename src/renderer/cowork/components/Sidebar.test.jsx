@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from './ui/Toast';
 
@@ -137,19 +137,44 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(screen.queryByRole('button', { name: 'Collapse sidebar' })).toBeNull();
   });
 
-  it('removes every sidebar control from the accessibility tree while collapsed', () => {
+  it('collapses Code to an icon rail that still navigates (ENG-4923)', () => {
     hostMock.isWeb = false;
+    const onToggleCollapsed = vi.fn();
+    const onOpenCodingTasks = vi.fn();
     const { container } = render(
       <Sidebar
         {...baseProps}
         activeWorkspace="code"
+        activeCodeRoute="tasks"
         collapsed
-        onToggleCollapsed={vi.fn()}
+        onToggleCollapsed={onToggleCollapsed}
+        onOpenCodingTasks={onOpenCodingTasks}
       />,
     );
-    expect(container.querySelector('aside')).toHaveAttribute('inert');
-    expect(screen.queryByRole('button', { name: 'Expand sidebar' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'New code task' })).toBeNull();
+    expect(container.querySelector('aside')).not.toHaveAttribute('inert');
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    // The full sidebar's rows are gone: only the rail's icons are left.
+    expect(within(rail).queryByText('All tasks')).toBeNull();
+    expect(within(rail).getByRole('button', { name: 'New code task' })).toBeInTheDocument();
+    const tasks = within(rail).getByRole('button', { name: 'All tasks' });
+    expect(tasks).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(tasks);
+    expect(onOpenCodingTasks).toHaveBeenCalledOnce();
+    fireEvent.click(within(rail).getByRole('button', { name: 'Expand sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+  });
+
+  it('collapses Cowork to an icon rail with its destinations (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const onNavigate = vi.fn();
+    render(<Sidebar {...baseProps} activeRoute="scheduled" collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    for (const name of ['New task', 'Projects', 'Scheduled Tasks', 'Memories', 'Settings']) {
+      expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(within(rail).getByRole('button', { name: 'Scheduled Tasks' })).toHaveAttribute('aria-current', 'page');
+    fireEvent.click(within(rail).getByRole('button', { name: 'Projects' }));
+    expect(onNavigate).toHaveBeenCalledWith('projects');
   });
 
   it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
@@ -157,13 +182,10 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onWorkspaceChange = vi.fn();
     render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
     expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
-    const code = screen.getByRole('button', { name: /^Code/ });
-    expect(code).toHaveTextContent('Desktop');
-    // The tag makes Code too wide for an equal half of a 240px sidebar, so
-    // this switch sizes its halves to their content (layout is not measurable
-    // here; checked in the full app at 240px in every locale).
-    expect(code.parentElement).toHaveClass('workspace-mode-switch--tagged');
-    expect(code.style.padding).toBe('5px 6px');
+    const code = screen.getByRole('button', { name: 'Code' });
+    // No "Desktop" pill beside Code (ENG-4923).
+    expect(code).not.toHaveTextContent('Desktop');
+    expect(code.parentElement).not.toHaveClass('workspace-mode-switch--tagged');
     expect(screen.queryByRole('dialog')).toBeNull();
 
     fireEvent.click(code);

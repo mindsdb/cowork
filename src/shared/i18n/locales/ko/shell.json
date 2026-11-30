@@ -349,6 +349,7 @@
     "scheduledTask": "예약된 작업",
     "expand": "사이드바 펼치기",
     "collapse": "사이드바 접기",
+    "rail": "탐색",
     "newTask": "새 작업",
     "newCodeTask": "새 코드 작업",
     "nav": {

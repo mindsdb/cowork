@@ -349,6 +349,7 @@
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
     "collapse": "サイドバーを折りたたむ",
+    "rail": "ナビゲーション",
     "newTask": "新しいタスク",
     "newCodeTask": "新しいコードタスク",
     "nav": {
