@@ -169,9 +169,11 @@
     "newVersion": "新しいバージョンがあります{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "前回の再起動に失敗しました。アップデートはダウンロード済みです。もう一度再起動してください。",
     "abortedHintReason": "前回の再起動に失敗しました：{reason}。アップデートはダウンロード済みです。もう一度再起動してください。",
+    "abortedHintAuthDeclined": "アプリを置き換えるために macOS が管理者の承認を求めましたが、拒否されました。アップデートはダウンロード済みです。もう一度試し、承認して再起動してください。",
     "debInstallStep": "ダウンロード先のディレクトリで{command}を実行",
     "otaHint": "アプリを再読み込みして{hasVersion, select, yes {{version}への} other {}}アップデートを完了します。次回アプリを開いたときにも自動的に適用されます。",
-    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}"
+    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}",
+    "serverRecoveryFailed": "アップデート後にサーバーを起動できませんでした。復旧するにはアプリを再起動してください。"
   },
   "shellSupport": {
     "tooOld": {

@@ -169,9 +169,11 @@
     "newVersion": "새 버전 사용 가능{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "마지막 다시 시작 시도에 실패했습니다. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
     "abortedHintReason": "마지막 다시 시작 시도에 실패했습니다: {reason}. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
+    "abortedHintAuthDeclined": "앱을 교체하려고 macOS가 관리자 승인을 요청했지만 거부되었습니다. 업데이트는 다운로드된 상태입니다. 다시 시도한 뒤 요청을 승인하여 다시 시작하세요.",
     "debInstallStep": "다운로드한 디렉터리에서 {command} 명령을 실행",
     "otaHint": "앱을 다시 불러와{hasVersion, select, yes { {version}(으)로} other {}} 업데이트를 완료합니다. 다음에 앱을 열 때도 자동으로 적용됩니다.",
-    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "업데이트 후 서버를 시작하지 못했습니다. 복구하려면 앱을 다시 시작하세요."
   },
   "shellSupport": {
     "tooOld": {
