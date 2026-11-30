@@ -27,6 +27,12 @@ describe('stopScheduleRun', () => {
     expect(d.cancel).not.toHaveBeenCalled();
   });
 
+  it('waits for a claimed run to start its turn, even once it has a conversation', async () => {
+    const d = deps([{ status: 'running', phase: 'claimed', conversationId: 'c1' }]);
+    await expect(stopScheduleRun('s1', d)).rejects.toThrow('The run is still starting');
+    expect(d.cancel).not.toHaveBeenCalled();
+  });
+
   it('says so when the runs can’t be read', async () => {
     const d = deps([], { fetchFails: true });
     await expect(stopScheduleRun('s1', d)).rejects.toThrow('Couldn’t reach the server');

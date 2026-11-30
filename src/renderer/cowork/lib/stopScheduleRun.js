@@ -12,12 +12,13 @@ export async function stopScheduleRun(id, { fetchRuns, cancel, refresh }) {
     throw new Error(msg('unreachable'));
   }
   const going = runs.filter((r) => r.status === 'running');
-  const running = going.find((r) => r.conversationId);
+  // A `claimed` run is still setting up: its turn hasn't started, so there is
+  // nothing to stop yet.
+  const running = going.find((r) => r.phase !== 'claimed' && r.conversationId);
   if (running) {
     const result = await cancel(running.conversationId);
     if (result?.status === 'error') throw new Error(msg('failed'));
   } else if (going.length) {
-    // The run is still setting up and has no conversation to stop yet.
     await refresh();
     throw new Error(msg('starting'));
   }
