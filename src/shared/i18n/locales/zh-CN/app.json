@@ -169,6 +169,7 @@
     "newVersion": "有新版本可用{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "上次重启失败。更新仍已下载，请重试重启。",
     "abortedHintReason": "上次重启失败：{reason}。更新仍已下载，请重试重启。",
+    "abortedHintAuthDeclined": "macOS 请求管理员授权以替换应用，但请求被拒绝。更新仍已下载，请重试并批准授权以重启。",
     "debInstallStep": "在下载目录中运行 {command}",
     "otaHint": "重新加载应用以完成更新{hasVersion, select, yes {（更新到 {version}）} other {}}。下次打开应用时也会自动应用。",
     "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}"
