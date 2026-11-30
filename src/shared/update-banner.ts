@@ -47,7 +47,8 @@ export interface UpdateBannerOptions {
 
 /** Why the last restart did not finish, for the banner hint and the Settings
  *  card. Shared so the two surfaces cannot drift. */
-export function abortedInstallHint(message?: string, t: Translate = english): string {
+export function abortedInstallHint(code?: string, message?: string, t: Translate = english): string {
+  if (code === 'install-authorization-declined') return t('updateBanner.abortedHintAuthDeclined');
   const reason = message?.trim();
   return reason ? t('updateBanner.abortedHintReason', { reason }) : t('updateBanner.abortedHint');
 }
@@ -94,9 +95,12 @@ export function deriveUpdateBanner(
     case 'relaunch':
       // An aborted install re-arms with its reason; say so.
       if (shell.errorCode) {
+        const title = shell.errorCode === 'install-authorization-declined'
+          ? t('updateBanner.appUpdateFailed')
+          : t('updateBanner.restartFailed');
         return {
-          kind: 'shell-auto', tone: 'error', title: t('updateBanner.restartFailed'), actionLabel: t('updateBanner.tryAgain'), action, ...base, version: shell.version,
-          hint: abortedInstallHint(shell.errorMessage, t),
+          kind: 'shell-auto', tone: 'error', title, actionLabel: t('updateBanner.tryAgain'), action, ...base, version: shell.version,
+          hint: abortedInstallHint(shell.errorCode, shell.errorMessage, t),
         };
       }
       // Only auto mode enables `autoInstallOnAppQuit`; in manual mode the pill

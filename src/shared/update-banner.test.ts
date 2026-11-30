@@ -88,6 +88,15 @@ describe('deriveUpdateBanner', () => {
         .toBe('The last restart attempt failed. The update is still downloaded. Try again to restart.');
     });
 
+    it('a declined macOS admin prompt says so instead of the raw OSStatus', () => {
+      const b = bannerFor({ shellAuto: {
+        phase: 'ready-to-install', errorCode: 'install-authorization-declined',
+        errorMessage: 'The operation couldn’t be completed. (OSStatus error -60006.)',
+      } });
+      expect(b).toMatchObject({ title: 'App update failed', actionLabel: 'Try again' });
+      expect(b?.hint).toBe('macOS asked for an administrator to replace the app, and the request was declined. The update is still downloaded. Try again and approve the prompt to restart.');
+    });
+
     it('ready-to-install in auto mode hints the install-on-quit path', () => {
       expect(bannerFor({ shellAuto: { phase: 'ready-to-install', mode: 'auto', targetVersion: '25.9.1' } })?.hint)
         .toBe('The new version (25.9.1) is downloaded. Restart now to use it, or it installs on its own the next time you quit the app.');
