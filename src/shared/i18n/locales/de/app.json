@@ -173,7 +173,7 @@
     "debInstallStep": "führen Sie {command} in dem Ordner aus, in den Sie die Datei heruntergeladen haben",
     "otaHint": "Lädt die App neu, um das Update{hasVersion, select, yes { auf {version}} other {}} abzuschließen. Es wird auch automatisch angewendet, wenn Sie die App das nächste Mal öffnen.",
     "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}",
-    "serverRecoveryFailed": "Das Server-Update ist fehlgeschlagen, und die vorherige Version konnte nicht wiederhergestellt werden. Starten Sie die App neu, um sie wiederherzustellen."
+    "serverRecoveryFailed": "Der Server konnte nach dem Update nicht starten. Starten Sie die App neu, um ihn wiederherzustellen."
   },
   "shellSupport": {
     "tooOld": {

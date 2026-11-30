@@ -173,7 +173,7 @@
     "debInstallStep": "ダウンロード先のディレクトリで{command}を実行",
     "otaHint": "アプリを再読み込みして{hasVersion, select, yes {{version}への} other {}}アップデートを完了します。次回アプリを開いたときにも自動的に適用されます。",
     "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}",
-    "serverRecoveryFailed": "サーバーのアップデートに失敗し、以前のバージョンを復元できませんでした。復旧するにはアプリを再起動してください。"
+    "serverRecoveryFailed": "アップデート後にサーバーを起動できませんでした。復旧するにはアプリを再起動してください。"
   },
   "shellSupport": {
     "tooOld": {

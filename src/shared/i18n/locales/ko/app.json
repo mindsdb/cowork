@@ -173,7 +173,7 @@
     "debInstallStep": "다운로드한 디렉터리에서 {command} 명령을 실행",
     "otaHint": "앱을 다시 불러와{hasVersion, select, yes { {version}(으)로} other {}} 업데이트를 완료합니다. 다음에 앱을 열 때도 자동으로 적용됩니다.",
     "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}",
-    "serverRecoveryFailed": "서버 업데이트에 실패했고 이전 버전을 복원하지 못했습니다. 복구하려면 앱을 다시 시작하세요."
+    "serverRecoveryFailed": "업데이트 후 서버를 시작하지 못했습니다. 복구하려면 앱을 다시 시작하세요."
   },
   "shellSupport": {
     "tooOld": {

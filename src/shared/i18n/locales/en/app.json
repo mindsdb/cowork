@@ -173,7 +173,7 @@
     "debInstallStep": "run {command} from the directory you downloaded it to",
     "otaHint": "Reloads the app to finish updating{hasVersion, select, yes { to {version}} other {}}. It also applies on its own the next time you open the app.",
     "otaFailed": "Update failed{hasVersion, select, yes { ({version})} other {}}",
-    "serverRecoveryFailed": "The server update failed and the previous version could not be restored. Restart the app to recover."
+    "serverRecoveryFailed": "The server couldn’t start after the update. Restart the app to recover."
   },
   "shellSupport": {
     "tooOld": {

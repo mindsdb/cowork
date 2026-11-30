@@ -307,6 +307,6 @@ describe('a server update whose rollback also failed', () => {
       server: { phase: 'error', critical: true, error: 'Server update failed and rollback also failed (error: /Users/x/.local/share/uv … traceback). Restart the app to recover.' },
     }));
     expect(b).toMatchObject({ kind: 'ota-error', action: null, disabled: true });
-    expect(b?.hint).toBe('The server update failed and the previous version could not be restored. Restart the app to recover.');
+    expect(b?.hint).toBe('The server couldn’t start after the update. Restart the app to recover.');
   });
 });

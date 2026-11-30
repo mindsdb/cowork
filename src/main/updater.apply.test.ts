@@ -222,7 +222,7 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
     expect(await apply({ force: true })).toBe(false);
     expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({
       kind: 'ota-error',
-      hint: 'The server update failed and the previous version could not be restored. Restart the app to recover.',
+      hint: 'The server couldn’t start after the update. Restart the app to recover.',
       action: null,
       disabled: true,
     });

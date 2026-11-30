@@ -173,7 +173,7 @@
     "debInstallStep": "在下载目录中运行 {command}",
     "otaHint": "重新加载应用以完成更新{hasVersion, select, yes {（更新到 {version}）} other {}}。下次打开应用时也会自动应用。",
     "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}",
-    "serverRecoveryFailed": "服务器更新失败，且无法恢复到之前的版本。请重启应用以恢复。"
+    "serverRecoveryFailed": "更新后服务器无法启动。请重启应用以恢复。"
   },
   "shellSupport": {
     "tooOld": {

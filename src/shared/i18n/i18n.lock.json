@@ -6529,36 +6529,36 @@
   },
   "app:updateBanner.serverRecoveryFailed": {
     "de": {
-      "from": "b266b1ed3a2c",
-      "text": "c43957db1a2a"
+      "from": "eb6b2c939d17",
+      "text": "345594b19dde"
     },
     "es": {
-      "from": "b266b1ed3a2c",
-      "text": "8ec27a2a70a3"
+      "from": "eb6b2c939d17",
+      "text": "981e26a60337"
     },
     "fr": {
-      "from": "b266b1ed3a2c",
-      "text": "3ce15c3ab6ce"
+      "from": "eb6b2c939d17",
+      "text": "41b9ae9804ad"
     },
     "it": {
-      "from": "b266b1ed3a2c",
-      "text": "94172c690600"
+      "from": "eb6b2c939d17",
+      "text": "b75f62e2f7c0"
     },
     "ja": {
-      "from": "b266b1ed3a2c",
-      "text": "7efffdd99a3c"
+      "from": "eb6b2c939d17",
+      "text": "ab720e9f6f2b"
     },
     "ko": {
-      "from": "b266b1ed3a2c",
-      "text": "fcdac4a69df0"
+      "from": "eb6b2c939d17",
+      "text": "498d7aca1281"
     },
     "pt-BR": {
-      "from": "b266b1ed3a2c",
-      "text": "bd87088a8efa"
+      "from": "eb6b2c939d17",
+      "text": "d7955106acbf"
     },
     "zh-CN": {
-      "from": "b266b1ed3a2c",
-      "text": "5856af61d041"
+      "from": "eb6b2c939d17",
+      "text": "4dfd6cde91c1"
     }
   },
   "app:updateBanner.tryAgain": {
