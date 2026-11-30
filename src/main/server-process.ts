@@ -34,7 +34,7 @@ import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, serverTrust, setServerTrust } from './app-secret';
-import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, type LaunchHandoff } from '../shared/server-launch';
+import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
 import { withServerLifecycle } from './server-lifecycle';
 import { decideStartWait, serverStartRefusal, startFailureMessage } from './update-logic';
 import {
@@ -1015,6 +1015,11 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // The hand-off itself goes over stdin below: cell code inherits this
       // environment, so only the flag may appear here.
       [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
+      /* Auth, tenancy, identity headers and CORS origins. The server ranks
+         its environment above every .env file, and code the agent runs can
+         write those files, so these go after the inherited and account
+         variables and no .env line or inherited value decides them. */
+      ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
       // Stamp the server we spawn with our owner token so a future
       // launch (ours) can tell this server is ours and replace it, while another
       // OS user's app sees a mismatch and never touches it. Bound to the account

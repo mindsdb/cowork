@@ -107,7 +107,7 @@ uv run cowork-server
 # or %LOCALAPPDATA%/bin/cowork-server.exe (Windows)
 ```
 
-FastAPI runs loopback-only at `127.0.0.1:26866`. CORS defaults to localhost origins only; override with `COWORK_ALLOWED_ORIGINS='["*"]'` for cloud/VPC deployments or an ingress-controlled environment.
+FastAPI runs loopback-only at `127.0.0.1:26866`. Desktop main and `scripts/start-server.mjs` set `COWORK_REQUIRE_AUTH=true`, `COWORK_TENANCY_MODE=local`, `COWORK_TRUST_IDENTITY_HEADERS=false` and `COWORK_ALLOWED_ORIGINS` in the server's launch environment (`serverSecuritySwitches` in `src/shared/server-launch.ts`). The server reads its environment before any `.env` file, so a line in `.env` can't change these four for a server the app starts. The origins are localhost and `127.0.0.1` on the server's port and on the renderer port (`COWORK_RENDERER_PORT`, then `VITE_RENDERER_PORT`, then 5173). A server started any other way reads the four as before, from its environment and then `.env`, and its CORS defaults to the same localhost origins. For cloud/VPC deployments or an ingress-controlled environment, override the origins on such a server with `COWORK_ALLOWED_ORIGINS='["*"]'`.
 
 **Bearer-token authentication** is always on for a server the desktop app launches, which holds the launch hand-off below. For a server started any other way, `COWORK_REQUIRE_AUTH` decides: on by default in local tenancy, and not supported at all in org mode, where org's own ingress is the auth boundary.
 
