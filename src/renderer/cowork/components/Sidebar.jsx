@@ -511,6 +511,18 @@ export default function Sidebar({
   // Collapsed, the sidebar is a slim rail of icons (ENG-4923) rather than
   // nothing: the same destinations as the full sidebar, one click away, with
   // the expand control at the top and the account at the bottom.
+  // Search and alerts sit with Memories and Skills, below the destinations.
+  const railTools = (
+    <>
+      <RailButton
+        icon={Ico.search(16)}
+        label={t('search.ariaLabel')}
+        tooltip={`${t('search.ariaLabel')}  (${shortcut('K')})`}
+        onClick={onOpenSearch}
+      />
+      {notices && <NoticeBell {...notices} />}
+    </>
+  );
   const rail = (
     <nav className="sidebar-rail" aria-label={t('sidebar.rail')}>
       {/* The macOS traffic lights sit over the rail's top; keep them clear
@@ -523,21 +535,7 @@ export default function Sidebar({
         onClick={onToggleCollapsed}
         disabled={typeof onToggleCollapsed !== 'function'}
       />
-      <RailButton
-        icon={Ico.search(16)}
-        label={t('search.ariaLabel')}
-        tooltip={`${t('search.ariaLabel')}  (${shortcut('K')})`}
-        onClick={onOpenSearch}
-      />
-      {notices && <NoticeBell {...notices} />}
       <div className="sidebar-rail__divider" aria-hidden="true" />
-      {!host.isWeb && showWorkspaceSwitch && (
-        <RailButton
-          icon={codeRoute ? Ico.mindsdb(16) : Ico.code(16)}
-          label={codeRoute ? 'Cowork' : t('workspaceMode.code')}
-          onClick={() => onWorkspaceChange(codeRoute ? 'cowork' : 'code')}
-        />
-      )}
       {desktopOfferAvailable() && (
         <RailButton icon={Ico.code(16)} label={t('workspaceMode.code')} onClick={() => setCodeOfferOpen(true)} />
       )}
@@ -553,6 +551,8 @@ export default function Sidebar({
           <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
           <RailButton icon={Ico.link(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
           <RailButton icon={Ico.cube(16)} label={t('sidebar.nav.skills')} onClick={onOpenCodingSkills} active={activeCodeRoute === 'skills'} />
+          <div className="sidebar-rail__divider" aria-hidden="true" />
+          {railTools}
         </>
       ) : (
         <>
@@ -563,6 +563,7 @@ export default function Sidebar({
           <div className="sidebar-rail__divider" aria-hidden="true" />
           <RailButton icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
           <RailButton icon={Ico.cube(16)} label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
+          {railTools}
           {showCompare && (
             <RailButton icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
           )}
@@ -583,6 +584,15 @@ export default function Sidebar({
           icon={<span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />}
           label={t('sidebar.status.details')}
           onClick={onShowServerHelp}
+        />
+      )}
+      {/* Desktop: switching between Cowork and Code sits just above
+          Settings, apart from the destinations within either. */}
+      {!host.isWeb && showWorkspaceSwitch && (
+        <RailButton
+          icon={codeRoute ? Ico.mindsdb(16) : Ico.code(16)}
+          label={codeRoute ? 'Cowork' : t('workspaceMode.code')}
+          onClick={() => onWorkspaceChange(codeRoute ? 'cowork' : 'code')}
         />
       )}
       <RailButton

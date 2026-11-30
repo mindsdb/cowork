@@ -177,6 +177,19 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onNavigate).toHaveBeenCalledWith('projects');
   });
 
+  it('puts search beside Skills and the desktop Code switch just above Settings in the rail (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const onWorkspaceChange = vi.fn();
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} />);
+    const buttons = within(screen.getByRole('navigation', { name: 'Navigation' })).getAllByRole('button');
+    const names = buttons.map((b) => b.getAttribute('aria-label') || b.textContent);
+    const at = (name) => names.findIndex((n) => n === name);
+    expect(at('Search')).toBe(at('Skills library') + 1);
+    expect(at('Code')).toBe(at('Settings') - 1);
+    fireEvent.click(buttons[at('Code')]);
+    expect(onWorkspaceChange).toHaveBeenCalledWith('code');
+  });
+
   it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
     hostMock.isWeb = true;
     const onWorkspaceChange = vi.fn();
