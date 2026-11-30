@@ -10,6 +10,7 @@ describe('scheduleStatusBadge', () => {
     [{ running: false, state: 'paused' }, { label: 'Paused', variant: 'muted' }],
     [{ running: false, state: 'auto_paused', lastRun: failedRun }, { label: 'Auto-paused', variant: 'danger' }],
     [{ running: false, state: 'missed', cadence: 'once' }, { label: 'Missed', variant: 'warning' }],
+    [{ running: false, state: 'disabled', lastRun: failedRun }, { label: 'Can’t run', variant: 'danger' }],
     [{ running: false, state: 'active', lastRun: failedRun }, { label: 'Last failed', variant: 'danger' }],
     [
       { running: false, state: 'active', lastRun: { status: 'failed', outcome: 'stopped_at_limit', error: 'limit' } },

@@ -148545,6 +148545,74 @@
       "text": "b619e3d987dc"
     }
   },
+  "projects:scheduleRunAlert.disabledNote": {
+    "de": {
+      "from": "8ecf9a007083",
+      "text": "20ef3ff9f0f0"
+    },
+    "es": {
+      "from": "8ecf9a007083",
+      "text": "2dfa6b15720a"
+    },
+    "fr": {
+      "from": "8ecf9a007083",
+      "text": "9d6ca987a449"
+    },
+    "it": {
+      "from": "8ecf9a007083",
+      "text": "861b729b05ca"
+    },
+    "ja": {
+      "from": "8ecf9a007083",
+      "text": "f9d6e1682b5e"
+    },
+    "ko": {
+      "from": "8ecf9a007083",
+      "text": "42b7b2b9106f"
+    },
+    "pt-BR": {
+      "from": "8ecf9a007083",
+      "text": "a2ffc7582823"
+    },
+    "zh-CN": {
+      "from": "8ecf9a007083",
+      "text": "64d48a7cdc43"
+    }
+  },
+  "projects:scheduleRunAlert.disabledTitle": {
+    "de": {
+      "from": "d57cc0e963d9",
+      "text": "ed45026b83eb"
+    },
+    "es": {
+      "from": "d57cc0e963d9",
+      "text": "07ceb7446c38"
+    },
+    "fr": {
+      "from": "d57cc0e963d9",
+      "text": "70abd4968824"
+    },
+    "it": {
+      "from": "d57cc0e963d9",
+      "text": "7ac71ce65763"
+    },
+    "ja": {
+      "from": "d57cc0e963d9",
+      "text": "f08df9556425"
+    },
+    "ko": {
+      "from": "d57cc0e963d9",
+      "text": "9b5f2a750488"
+    },
+    "pt-BR": {
+      "from": "d57cc0e963d9",
+      "text": "891529db4fa2"
+    },
+    "zh-CN": {
+      "from": "d57cc0e963d9",
+      "text": "f9b4b0a0c0ef"
+    }
+  },
   "projects:scheduleRunAlert.failedTitle": {
     "de": {
       "from": "c07938574915",
@@ -149495,6 +149563,40 @@
     "zh-CN": {
       "from": "220a744f96b8",
       "text": "354b51ff490a"
+    }
+  },
+  "projects:scheduleStatus.disabled": {
+    "de": {
+      "from": "0d6cd1dc2355",
+      "text": "d13a6e5c283f"
+    },
+    "es": {
+      "from": "0d6cd1dc2355",
+      "text": "13bc247ff970"
+    },
+    "fr": {
+      "from": "0d6cd1dc2355",
+      "text": "2835b653249f"
+    },
+    "it": {
+      "from": "0d6cd1dc2355",
+      "text": "678713b7f6f9"
+    },
+    "ja": {
+      "from": "0d6cd1dc2355",
+      "text": "f171eefd427c"
+    },
+    "ko": {
+      "from": "0d6cd1dc2355",
+      "text": "6d872291b701"
+    },
+    "pt-BR": {
+      "from": "0d6cd1dc2355",
+      "text": "9bb1d157c0db"
+    },
+    "zh-CN": {
+      "from": "0d6cd1dc2355",
+      "text": "285c3874f35d"
     }
   },
   "projects:scheduleStatus.done": {

@@ -38,6 +38,19 @@ describe('scheduleStatus', () => {
     expect(scheduleStatus({ state: 'active', ...fields }, now).lastEnding).toBe(expected);
   });
 
+  it.each([
+    [['pause'], { canPause: true, canResume: false }],
+    [['resume'], { canPause: false, canResume: true }],
+    [[], { canPause: false, canResume: false }],
+  ])('follows the actions the server sends: %o', (actions, expected) => {
+    // The server's list wins over what the state alone would allow.
+    expect(scheduleStatus({ state: 'paused', cadence: 'daily', actions }, now)).toMatchObject(expected);
+  });
+
+  it('allows nothing on a task that can never run', () => {
+    expect(scheduleStatus({ state: 'disabled', cadence: 'daily' }, now)).toMatchObject({ canPause: false, canResume: false });
+  });
+
   it('passes the server state and running flag through', () => {
     expect(scheduleStatus({ state: 'paused', running: 1 }, now)).toMatchObject({ state: 'paused', running: true });
   });

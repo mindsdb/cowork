@@ -373,6 +373,14 @@ describe('ScheduleDetailView — controls by state', () => {
     expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
   });
 
+  it('says a task that can never run can\'t run, with no switch to resume it', async () => {
+    setup({ task: { ...TASK, state: 'disabled', actions: [] } });
+    const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
+    expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.getByText('Can’t run')).toBeInTheDocument();
+  });
+
   it('gives a missed one-off Run now, and no switch to resume to a time that has passed', async () => {
     const task = { ...TASK, cadence: 'once', enabled: false, state: 'missed', nextRunAt: '2026-10-01T09:00:00Z' };
     const { props, user } = setup({ task });

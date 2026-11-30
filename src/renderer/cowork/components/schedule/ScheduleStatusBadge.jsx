@@ -15,6 +15,7 @@ export function scheduleStatusBadge(task, failedLabel = label('lastFailed')) {
   // Paused by the server after repeated failures, not by the user.
   if (state === 'auto_paused') return { label: label('autoPaused'), variant: 'danger' };
   if (state === 'paused') return { label: label('paused'), variant: 'muted' };
+  if (state === 'disabled') return { label: label('disabled'), variant: 'danger' };
   // A one-off whose time passed while the app was closed; Run now runs it.
   if (state === 'missed') return { label: label('missed'), variant: 'warning' };
   if (lastEnding === 'limit') return { label: label('stoppedAtLimit'), variant: 'warning' };

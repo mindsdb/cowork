@@ -1,7 +1,8 @@
 // How a scheduled task stands, worked out once for every place that shows it
 // or acts on it: the status badge, the run alert, the row and its menu, the
 // detail page and keep-awake. `task.state` is the server's: active | paused |
-// auto_paused | missed | done.
+// auto_paused | missed | done | disabled (its account can't be found, so it
+// can never run).
 
 // Outcomes after which some of the run's actions may have happened.
 const MAY_HAVE_ACTED = new Set(['failed_during_execution', 'interrupted', 'uncertain']);
@@ -33,12 +34,19 @@ function timeLeft(task, now) {
  * @returns {{ state: string, running: boolean, lastEnding: string | null, canPause: boolean, canResume: boolean }}
  */
 export function scheduleStatus(task, now = Date.now()) {
-  const { state } = task;
+  const { state, actions } = task;
+  // The server says which of pause and resume it allows; one that predates
+  // `actions` allows what its state does.
+  const allows = Array.isArray(actions)
+    ? (action) => actions.includes(action)
+    : (action) => (action === 'pause'
+      ? state === 'active'
+      : (state === 'paused' || state === 'auto_paused') && timeLeft(task, now));
   return {
     state,
     running: !!task.running,
     lastEnding: lastEnding(task),
-    canPause: state === 'active',
-    canResume: (state === 'paused' || state === 'auto_paused') && timeLeft(task, now),
+    canPause: allows('pause'),
+    canResume: allows('resume'),
   };
 }

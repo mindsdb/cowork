@@ -1,7 +1,7 @@
 // `<ScheduleRunAlert>` — what a schedule's detail page says about how its
 // last run went, when there is something to act on: a pause with a run still
-// finishing, a missed one-off, an auto-pause, a run that stopped at a limit,
-// or a run that failed. Each says
+// finishing, a task that can never run, a missed one-off, an auto-pause, a run
+// that stopped at a limit, or a run that failed. Each says
 // what is known about whether the run did anything, and offers the run's
 // output (Review run) before anything that runs again.
 //
@@ -25,6 +25,15 @@ export function runAlert(task) {
       title: msg('finishingTitle'),
       reason: null,
       note: msg('finishingNote'),
+    };
+  }
+  if (state === 'disabled') {
+    return {
+      kind: 'disabled',
+      variant: 'danger',
+      title: msg('disabledTitle'),
+      reason: null,
+      note: msg('disabledNote'),
     };
   }
   if (state === 'missed') {
@@ -88,7 +97,7 @@ export default function ScheduleRunAlert({ task, busy, onResume, onRunNow, onRev
   const { t } = useTranslation('projects');
   const alert = runAlert(task);
   if (!alert) return null;
-  const conversationId = alert.kind === 'finishing' || alert.kind === 'missed'
+  const conversationId = ['finishing', 'missed', 'disabled'].includes(alert.kind)
     ? null
     : task.lastRun?.conversationId || null;
   // The action that answers the alert comes first as a default button; the

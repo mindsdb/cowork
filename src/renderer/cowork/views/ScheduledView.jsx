@@ -304,10 +304,10 @@ export default function ScheduledView({
 }
 
 
-// A task that needs the user: paused by failures, a missed one-off, or a last
-// run that failed.
+// A task that needs the user: paused by failures, a missed one-off, one that
+// can never run, or a last run that failed.
 export function needsAttention(task) {
   if (task.running) return false;
   const { state, lastEnding } = scheduleStatus(task);
-  return state === 'auto_paused' || state === 'missed' || (state === 'active' && !!lastEnding);
+  return ['auto_paused', 'missed', 'disabled'].includes(state) || (state === 'active' && !!lastEnding);
 }
