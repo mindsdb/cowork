@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createWriteStream, existsSync, appendFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, copyFile, realpath } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -149,13 +149,21 @@ async function run() {
   if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
     throw new Error('Run this smoke through Actions on a GitHub-hosted Windows runner.');
   }
-  const previewArtifact = channel === 'preview' && process.env.WINDOWS_SETUP_PREVIEW_INSTALLER;
-  if (!previewArtifact && !['prod', 'stable'].includes(channel)) throw new Error('Select prod or stable.');
+  const localInstaller = process.env.WINDOWS_SETUP_LOCAL_INSTALLER ||
+    (channel === 'preview' && process.env.WINDOWS_SETUP_PREVIEW_INSTALLER);
+  if (localInstaller) {
+    if (!['preview', 'stable', 'prod'].includes(channel)) throw new Error('Select preview, stable, or prod for a local installer.');
+    result.artifact = basename(localInstaller);
+    const identity = /^mindshub-cowork-(.+)\.exe$/.exec(result.artifact);
+    if (identity) result.version = identity[1];
+  } else if (!['prod', 'stable'].includes(channel)) {
+    throw new Error('Select prod or stable for a published installer.');
+  }
   const stockName = 'MindsHub Cowork';
   const productName = channelIdentity(channel)?.productName ?? stockName;
   await rootStores('roots-runner.json');
   if ((await registrations()).some((entry) => entry.displayName?.startsWith(productName))) throw new Error('Runner already has this app installed.');
-  const installer = previewArtifact || await downloadInstaller();
+  const installer = localInstaller || await downloadInstaller();
 
   result.failingStep = 'Install package';
   const [signature] = await readWindowsSignatures(installer);
@@ -200,7 +208,7 @@ try {
   if (!$p.HasExited) { taskkill.exe /pid $p.Id /t /f | Out-Null }
 }`, { env: { ...isolatedEnvironment(launchProfile, await freePort(), process.env), COWORK_SIGNED_EXE: installed.executable, COWORK_STOCK_TITLE: stockName, COWORK_PRODUCT_TITLE: productName } });
   save('signed-window.json', { executable: installed.executable, title: window });
-  if (previewArtifact) {
+  if (localInstaller) {
     result.passed = true;
     result.failingStep = '';
     return;
@@ -372,7 +380,14 @@ try {
   result.steps = setup.steps;
   result.startCalls = setup.startCalls;
   save('result.json', result);
-  const summary = [`### Windows setup: ${channel}`, `Version: ${result.version ?? 'unresolved'}`, ...setup.steps.map((step) => `- ${STEP_NAMES[step.id] ?? step.id}: ${step.status}`), result.passed ? 'Result: passed' : `Result: failed at ${result.failingStep}: ${result.error}`, `Elapsed: ${result.elapsedSeconds}s`].join('\n');
+  const summary = [
+    `### Windows setup: ${channel}`,
+    `Version: ${result.version ?? 'unresolved'}`,
+    ...(result.artifact ? [`Artifact: ${result.artifact}`] : []),
+    ...setup.steps.map((step) => `- ${STEP_NAMES[step.id] ?? step.id}: ${step.status}`),
+    result.passed ? 'Result: passed' : `Result: failed at ${result.failingStep}: ${result.error}`,
+    `Elapsed: ${result.elapsedSeconds}s`,
+  ].join('\n');
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
 }

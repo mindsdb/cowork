@@ -1431,7 +1431,7 @@ Installers are built on GitHub-hosted runners (required for Apple notarization a
 
 | Flavor | Trigger | S3 destination |
 | --- | --- | --- |
-| **preview** | PR with `signed-macos-pkg` or `signed-windows-ev` label | `s3://anton-installer/mindshub-cowork/{mac,windows}/previews/` |
+| **preview** | PR with `signed-macos-pkg`, or a fresh `signed-windows-ev` label applied by a maintainer with write access to the current revision | `s3://anton-installer/mindshub-cowork/{mac,windows}/previews/` |
 | **stable** | Push to `staging` | `s3://anton-installer/mindshub-cowork/{mac,windows}/snapshots/` + `mindshub-cowork-staging.{pkg,exe}` + `staging.json` |
 | **prod** | Push to `main` (via the CalVer release) | `s3://anton-installer/mindshub-cowork/{mac,windows}/mindshub-cowork-{version}.{pkg,exe}` + `mindshub-cowork-latest.{pkg,exe}` + `latest.json` |
 
@@ -1584,7 +1584,11 @@ Hosted runners run Windows Server, not Windows 11, and x64 only; a person's chec
 
 Apple signing: `APPLE_DEV_ID_APP_CERT_B64`, `APPLE_DEV_ID_APP_CERT_PASSWORD`, `APPLE_DEV_ID_INSTALLER_CERT_B64`, `APPLE_DEV_ID_INSTALLER_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_INSTALLER_IDENTITY`
 
-The Windows CI build calls SSL.com eSigner from electron-builder after it writes the release fuses. NSIS embeds the signed app and uninstaller, then signs the finished installer. A `signed-windows-ev` preview installs and verifies these files on a fresh Windows runner. To replay the unsigned-app regression, run the Windows setup smoke manually with the Stable channel, the historical installer URL, its recorded SHA-256, and `expect-unsigned-app` selected. That run requires the smoke to accept the installer and reject the registered app with `NotSigned`. The signing step uses `SSL_USERNAME`, `SSL_PASSWORD`, `SSL_CREDENTIAL_ID`, `SSL_TOTP_SECRET`
+Windows CI prepares the unpacked app on one runner. The protected `windows-signing` environment uses a fresh runner and a reviewed tooling commit pinned by `WINDOWS_SIGNER_REVISION`. It signs the app after electron-builder writes the release fuses and asar integrity resource. NSIS embeds the signed app and uninstaller, then signs the finished installer. A separate Windows runner verifies the installed files and opens the original app before publication on every channel.
+
+To request a signed PR preview after a push, reapply `signed-windows-ev` to the revision to sign. The environment reviewer checks the commit and the signing workflow before releasing its four environment secrets (`WINDOWS_EV_USERNAME`, `WINDOWS_EV_PASSWORD`, `WINDOWS_EV_CREDENTIAL_ID`, and `WINDOWS_EV_TOTP_SECRET`). Keep these values exclusively in that environment.
+
+To replay the unsigned-app regression, run the Windows setup smoke manually with the Stable channel, the historical installer URL, its recorded SHA-256, and `expect-unsigned-app` selected. The run requires the smoke to accept the installer and reject the registered app with `NotSigned`.
 
 OTA UI publishing: `RELEASES_TOKEN` (fine-grained PAT scoped to `mindsdb/antontron-releases`), and `UI_SIGNING_KEY`, an environment secret of `ui-signing` only (the PKCS#8 PEM of the Ed25519 key whose public half is in `src/main/ui-release-public-key.ts`)
 

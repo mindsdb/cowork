@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, win32 } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
-import { assertWindowsSignature } from './windows-signatures.mjs';
+import { assertWindowsSignature, readWindowsSignatures } from './windows-signatures.mjs';
 import { assertSetupPassed, inspectableCopy, packageIdentity, validateManifest } from './macos-setup-contract.mjs';
 import { appEnvironment, assertRemoved, assertTrimmed, installedExecutable, removalPlan, rootsToRemove, ROOT_AUTO_UPDATE_BACKUP, ROOT_BACKUP } from './windows-setup-contract.mjs';
 
@@ -237,4 +237,18 @@ test('signature checks require the installed file, a trusted publisher, and a ti
   assert.throws(() => check({ file: 'Uninstall MindsHub Cowork (Staging).exe', status: 'Missing' }), /Uninstall .*Missing/);
   assert.throws(() => check({ signerSubject: 'CN=Mindsdb, O=Another Company' }), /expected publisher/);
   assert.throws(() => check({ timestampSubject: null }), /no timestamp/);
+});
+
+test('the Windows signature inventory reports and rejects a missing uninstaller', { skip: process.platform !== 'win32' }, async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'cowork-missing-uninstaller-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const app = join(directory, 'MindsHub Cowork (Staging).exe');
+  const uninstaller = join(directory, 'Uninstall MindsHub Cowork (Staging).exe');
+  copyFileSync(process.execPath, app);
+
+  const reports = await readWindowsSignatures(app, { installed: true });
+  const missing = reports.find(report => report.file === uninstaller);
+  assert.ok(missing, 'The inventory must include the expected uninstaller even when it is absent.');
+  assert.equal(missing.status, 'Missing');
+  assert.throws(() => assertWindowsSignature(missing), { message: `${uninstaller}: Authenticode status is Missing.` });
 });

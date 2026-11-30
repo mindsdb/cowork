@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
 import path from 'path';
 import * as channelIdentityModule from '../../scripts/channel-identity.mjs';
+import { windowsPayloadExecutables } from '../../scripts/windows-esigner.mjs';
 import { fileURLToPath } from 'url';
 
 // Regression guard: every Linux .deb shipped with internal version 2.0.7.
@@ -37,13 +39,20 @@ const BARE_ELECTRON_BUILDER = /(?<![-\w/])electron-builder(?![-\w.])/;
 /** Both injection styles in use: `-c.extraMetadata.version=` and `extraMetadata: { version }`. */
 const INJECTS_VERSION = /extraMetadata(?:\.version|\s*:\s*\{\s*version)/;
 
+const installerWorkflows = readdirSync(WORKFLOWS)
+  .filter((file) => /^build-(macos|windows|linux)/.test(file))
+  .map((file) => readFileSync(path.join(WORKFLOWS, file), 'utf8'));
+
 /** The packaging commands the three installer workflows run. */
-const ciPackagingScripts = (): string[] => {
+const ciPackagingScripts = (workflows = installerWorkflows): string[] => {
   const names = new Set<string>();
-  for (const file of readdirSync(WORKFLOWS).filter((f) => /^build-(macos|windows|linux)/.test(f))) {
-    const text = readFileSync(path.join(WORKFLOWS, file), 'utf8');
-    for (const [, name] of text.matchAll(/run:\s*npm run ((?:dist|release):[\w:]+)/g)) names.add(name);
-    for (const [, command] of text.matchAll(/run:\s*(node scripts\/dist-win\.mjs[^\n]*)/g)) names.add(command.trim());
+  for (const text of workflows) {
+    for (const [, name] of text.matchAll(/^\s*(?:-?\s*run:\s*)?npm run ([\w:.-]+)/gm)) {
+      if (name !== 'build') names.add(name);
+    }
+    for (const [, command] of text.matchAll(/^\s*(?:-?\s*run:\s*)?(node scripts\/(?:dist-win|package-signed-windows)\.mjs)\b/gm)) {
+      names.add(command);
+    }
   }
   return [...names].sort();
 };
@@ -63,8 +72,38 @@ function reachableText(command: string, seen = new Set<string>()): string {
 
 describe('installer builds inject the resolved app version', () => {
   // Anti-vacuous: silent empty detection would pass every assertion below.
-  it('detects the three CI packaging entry points', () => {
-    expect(ciPackagingScripts()).toEqual(['dist:linux', 'node scripts/dist-win.mjs --sign', 'release:mac:pkg:notarized']);
+  it('detects all CI packaging entry points, including the trusted Windows packager', () => {
+    expect(ciPackagingScripts()).toEqual([
+      'dist:linux', 'node scripts/dist-win.mjs', 'node scripts/package-signed-windows.mjs', 'release:mac:pkg:notarized',
+    ]);
+  });
+
+  it('detects an extra npm packaging step alongside the signed Windows build', () => {
+    const workflow = [
+      '- run: npm run build',
+      '- run: node scripts/dist-win.mjs --dir',
+      '- run: |',
+      '    node scripts/package-signed-windows.mjs payload 1.2.3 release',
+      '- run: npm run dist',
+    ].join('\n');
+    expect(ciPackagingScripts([workflow])).toEqual(['dist', 'node scripts/dist-win.mjs', 'node scripts/package-signed-windows.mjs']);
+  });
+
+  it.skipIf(process.platform !== 'win32')('selects nested Windows executables and rejects linked payloads', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'cowork-win-payload-'));
+    try {
+      mkdirSync(path.join(dir, 'resources', 'nested'), { recursive: true });
+      for (const file of ['app.exe', 'notes.txt', 'resources/elevate.exe', 'resources/nested/helper.EXE']) {
+        writeFileSync(path.join(dir, file), '');
+      }
+      expect(windowsPayloadExecutables(dir).sort()).toEqual([
+        path.join(dir, 'app.exe'), path.join(dir, 'resources', 'nested', 'helper.EXE'),
+      ]);
+      symlinkSync(path.join(dir, 'resources'), path.join(dir, 'linked'), 'junction');
+      expect(() => windowsPayloadExecutables(dir)).toThrow(/Linked entry/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   // THE regression: a bare invocation inherits package.json's static version.

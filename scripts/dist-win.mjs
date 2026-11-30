@@ -4,7 +4,8 @@
 // shell quoting. prod/dev/unset apply no identity overrides → same bundle as the
 // previous `electron-builder --win`.
 //
-//   node scripts/dist-win.mjs         # --x64 (what CI uses)
+//   node scripts/dist-win.mjs         # local x64 installer
+//   node scripts/dist-win.mjs --dir   # unsigned x64 payload for the CI signing job
 //   node scripts/dist-win.mjs --all   # all Windows arches
 //
 // `config` is deep-merged over electron-builder.yml, so the win target/
@@ -17,12 +18,11 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { createWindowsSigner } from './windows-esigner.mjs';
 import { channelIdentity } from './channel-identity.mjs';
+import { build, Platform, Arch } from 'electron-builder';
 
-const signedBuild = process.argv.includes('--sign');
-const signer = signedBuild ? createWindowsSigner(process.env.CODE_SIGN_TOOL_PATH) : null;
-const { build, Platform, Arch } = await import('electron-builder');
+if (process.argv.includes('--sign')) throw new Error('Use package-signed-windows.mjs to sign an unpacked app.');
+const directoryOnly = process.argv.includes('--dir');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -97,12 +97,10 @@ if (id) {
 } else {
   console.log('[dist-win] no channel identity override (prod/dev) — using electron-builder.yml');
 }
-if (signer) {
-  config.forceCodeSigning = true;
-  config.win = {
-    ...config.win,
-    signtoolOptions: { signingHashAlgorithms: ['sha256'], sign: signer },
-  };
+if (directoryOnly) {
+  // Keep the Windows version resources, icon, fuses and asar integrity in the
+  // prepared app. The separate packaging job adds the Authenticode signatures.
+  config.win = { ...config.win, signExecutable: false };
 }
 if (feed) {
   // publisherName goes on the PUBLISH config, not `win`: electron-builder 26's
@@ -118,7 +116,7 @@ console.log(
 
 try {
   await build({
-    targets: Platform.WINDOWS.createTarget(undefined, ...arches),
+    targets: Platform.WINDOWS.createTarget(directoryOnly ? 'dir' : undefined, ...arches),
     publish: 'never',
     config,
   });
