@@ -8,13 +8,28 @@ afterEach(() => { vi.resetAllMocks(); vi.useRealTimers(); });
 
 describe('WorkspaceCleanupNotice', () => {
   it('keeps the failure visible and disables the button during retry', async () => {
-    vi.mocked(codingApi.workspaceCleanup).mockResolvedValue({ failed: 1, running: false });
-    vi.mocked(codingApi.retryWorkspaceCleanup).mockResolvedValue({ failed: 1, running: true });
+    vi.useFakeTimers();
+    let finishRetry!: () => void;
+    vi.mocked(codingApi.retryWorkspaceCleanup).mockReturnValue(new Promise((resolve) => {
+      finishRetry = () => resolve({ failed: 1, running: true });
+    }));
+    vi.mocked(codingApi.workspaceCleanup)
+      .mockResolvedValueOnce({ failed: 1, running: false })
+      .mockResolvedValueOnce({ failed: 1, running: true })
+      .mockResolvedValue({ failed: 0, running: false });
+
     render(<WorkspaceCleanupNotice active taskCount={1} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry cleanup' }));
-    expect(await screen.findByRole('button', { name: 'Retrying cleanup…' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent('Some files from deleted tasks');
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Retry cleanup' }));
     expect(codingApi.retryWorkspaceCleanup).toHaveBeenCalledOnce();
+    expect(screen.getByRole('button', { name: 'Retrying cleanup…' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Some files from deleted tasks');
+
+    await act(async () => { finishRetry(); });
+    expect(codingApi.workspaceCleanup).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Retrying cleanup…' })).toBeDisabled();
+    await act(async () => { await vi.advanceTimersToNextTimerAsync(); });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('checks again after a deletion, follows the removal, and clears after a successful retry', async () => {
