@@ -25,6 +25,8 @@ import {
   rendererAccountSession,
   settleOwnership,
   claimOrgRoot,
+  clearOrganizationQuarantine,
+  markOrganizationUnresolvedInMemory,
   readActiveOrg,
   writeActiveOrgSync,
   orgStoreEnv,
@@ -353,6 +355,11 @@ describe('the ownership question', () => {
     upgraded();
     expect(needsOwnershipDecision(home, signedOut(A))).toBe(false);
     expect(needsOwnershipDecision(home, NEVER)).toBe(false);
+  });
+
+  it('is not asked of an account id that cannot name a folder', () => {
+    upgraded();
+    expect(needsOwnershipDecision(home, signedIn('../escape'))).toBe(false);
   });
 
   it('stops being asked after "start fresh", and leaves the data alone', () => {
@@ -964,6 +971,17 @@ describe('recording which organization a session is operating as', () => {
   it('reads null before anything was recorded, so an upgrade stays on its root', () => {
     expect(readActiveOrg(root)).toBeNull();
     expect(orgStoreRoot(root, readActiveOrg(root))).toBe(root);
+  });
+
+  it('reads null while the organization is quarantined, and the record again once it is lifted', () => {
+    writeActiveOrgSync(root, 'org-aaaa');
+    markOrganizationUnresolvedInMemory();
+    try {
+      expect(readActiveOrg(root)).toBeNull();
+    } finally {
+      clearOrganizationQuarantine();
+    }
+    expect(readActiveOrg(root)).toBe('org-aaaa');
   });
 
   it('reads null from a corrupt record rather than naming an organization', () => {
