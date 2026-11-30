@@ -280,6 +280,9 @@
       "connectProvider": "Verbinden Sie in den Einstellungen einen Anbieter, um ein Modell zu wählen",
       "loading": "Modelle werden geladen",
       "loadingTitle": "Modelle werden geladen… Klicken, um es erneut zu versuchen.",
+      "unavailable": "Modelle konnten nicht geladen werden",
+      "unavailableTitle": "Klicken Sie, um es erneut zu versuchen, oder prüfen Sie Ihren Anbieter in den Einstellungen.",
+      "loaded": "Modelle geladen",
       "choose": "Modell wählen",
       "select": "Modell auswählen",
       "effort": "Reasoning-Aufwand"

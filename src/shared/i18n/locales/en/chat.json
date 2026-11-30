@@ -280,6 +280,9 @@
       "connectProvider": "Connect a provider in Settings to choose a model",
       "loading": "Loading models",
       "loadingTitle": "Loading models… Click to try again.",
+      "unavailable": "Couldn't load models",
+      "unavailableTitle": "Click to try again, or check your provider in Settings.",
+      "loaded": "Models loaded",
       "choose": "Choose model",
       "select": "Select model",
       "effort": "Reasoning effort"

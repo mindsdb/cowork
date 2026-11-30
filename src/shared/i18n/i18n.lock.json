@@ -45729,6 +45729,40 @@
       "text": "205cf9ca5a3b"
     }
   },
+  "chat:composer.model.loaded": {
+    "de": {
+      "from": "4a61c40e4bc8",
+      "text": "79fd1cab1064"
+    },
+    "es": {
+      "from": "4a61c40e4bc8",
+      "text": "8de8f1dd4065"
+    },
+    "fr": {
+      "from": "4a61c40e4bc8",
+      "text": "84ffb571c138"
+    },
+    "it": {
+      "from": "4a61c40e4bc8",
+      "text": "79539564e32a"
+    },
+    "ja": {
+      "from": "4a61c40e4bc8",
+      "text": "6b23e65dfe9b"
+    },
+    "ko": {
+      "from": "4a61c40e4bc8",
+      "text": "a0ae635408dc"
+    },
+    "pt-BR": {
+      "from": "4a61c40e4bc8",
+      "text": "b2c245a4fbbd"
+    },
+    "zh-CN": {
+      "from": "4a61c40e4bc8",
+      "text": "92c0c81b6957"
+    }
+  },
   "chat:composer.model.loading": {
     "de": {
       "from": "ac72c34bcf43",
@@ -45965,6 +45999,74 @@
     "zh-CN": {
       "from": "1d446005add3",
       "text": "1afed6a81a25"
+    }
+  },
+  "chat:composer.model.unavailable": {
+    "de": {
+      "from": "bd94818b8252",
+      "text": "48461bfe8095"
+    },
+    "es": {
+      "from": "bd94818b8252",
+      "text": "8650cbbc805a"
+    },
+    "fr": {
+      "from": "bd94818b8252",
+      "text": "35106b973a38"
+    },
+    "it": {
+      "from": "bd94818b8252",
+      "text": "1081ad1dc558"
+    },
+    "ja": {
+      "from": "bd94818b8252",
+      "text": "53cb6f1ca648"
+    },
+    "ko": {
+      "from": "bd94818b8252",
+      "text": "0263c16dd25c"
+    },
+    "pt-BR": {
+      "from": "bd94818b8252",
+      "text": "004ecc7db215"
+    },
+    "zh-CN": {
+      "from": "bd94818b8252",
+      "text": "61f5d55f6a3b"
+    }
+  },
+  "chat:composer.model.unavailableTitle": {
+    "de": {
+      "from": "f493d8750200",
+      "text": "99b1010a434a"
+    },
+    "es": {
+      "from": "f493d8750200",
+      "text": "e4e90f5764a7"
+    },
+    "fr": {
+      "from": "f493d8750200",
+      "text": "e39debc93b19"
+    },
+    "it": {
+      "from": "f493d8750200",
+      "text": "1d92862b2500"
+    },
+    "ja": {
+      "from": "f493d8750200",
+      "text": "14f8000d8194"
+    },
+    "ko": {
+      "from": "f493d8750200",
+      "text": "c788d852ac91"
+    },
+    "pt-BR": {
+      "from": "f493d8750200",
+      "text": "98941f10147b"
+    },
+    "zh-CN": {
+      "from": "f493d8750200",
+      "text": "00b0666da8ec"
     }
   },
   "chat:composer.placeholder": {

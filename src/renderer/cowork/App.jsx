@@ -3950,16 +3950,24 @@ function AppCore() {
     usage: hubUsage,
     canNarrowRefresh: () => serverHonorsRefreshScope(REFRESH_SCOPE.minds),
   });
-  /* The settings load fills the MindsHub list once, and it comes back empty
-     when the server's MindsHub listing was slow or failed. Where MindsHub runs
-     this person's planning and is configured for them (mindsHubConfigured),
-     an empty list means "not loaded yet": App re-fetches it through the
-     availability refresher until it arrives, and the composer's model pill
-     reads as loading instead of sending the person to Settings. A desktop
-     with nobody signed in and no provider never polls. */
-  const mindsModelsLoading = mindsModels.length === 0 && llmViaMindsHub(settings)
+  /* The settings load fills the MindsHub list once. When the server's MindsHub
+     listing was slow or failed, the list comes back empty, or holds the ids
+     the server stored at its last good listing (`mindsCatalog` 'stored'),
+     with no labels, effort levels or grouping. Where MindsHub runs this
+     person's planning and is configured for them (mindsHubConfigured), App
+     re-fetches the list through the availability refresher until a live one
+     arrives. A stored list shows the picker meanwhile. An empty one makes the
+     composer's model pill read as loading instead of sending the person to
+     Settings, and as unavailable once the backoff's last retry has fired
+     (MODEL_LIST_SETTLE_AFTER_MS into a visible wait). A desktop with nobody signed in and no
+     provider never polls. */
+  const mindsHubPlanning = llmViaMindsHub(settings)
     && mindsHubConfigured({ platformUi: PLATFORM_UI, hostedMindsHub, health });
-  useModelListRetry({ waiting: settingsLoaded && mindsModelsLoading, refresh: refreshMindsModels });
+  const mindsModelsLoading = mindsHubPlanning && mindsModels.length === 0;
+  const { unavailable: mindsModelsUnavailable } = useModelListRetry({
+    waiting: settingsLoaded && mindsHubPlanning && (mindsModels.length === 0 || settings.mindsCatalog === 'stored'),
+    refresh: refreshMindsModels,
+  });
 
   // Picker metadata for the composer's model menu, passed as one bag so the
   // components in between don't grow a prop each. The composer groups rather than
@@ -3984,10 +3992,14 @@ function AppCore() {
     // composer's effort pill reads it to show the level that will run.
     planningReasoningEffort: settings.planningReasoningEffort,
     onRefresh: refreshModelAvailability,
-    /* The MindsHub list is empty while App retries it (above), so the
-       composer's empty-catalog pill reads as loading and a click retries. */
-    modelsLoading: mindsModelsLoading,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading]);
+    /* While the MindsHub list is empty and App retries it (above), the
+       composer's empty-catalog pill reads as loading, then as unavailable
+       once the retries have run out. A click on it retries only the MindsHub
+       listing, so it never forces a custom endpoint's listing as well. */
+    modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
+    modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
+    onRetryModels: refreshMindsModels,
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);

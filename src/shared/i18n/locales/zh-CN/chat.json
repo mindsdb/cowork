@@ -280,6 +280,9 @@
       "connectProvider": "在“设置”中连接提供商后即可选择模型",
       "loading": "正在加载模型",
       "loadingTitle": "正在加载模型… 点击重试",
+      "unavailable": "无法加载模型",
+      "unavailableTitle": "点击重试，或在“设置”中检查提供商",
+      "loaded": "模型已加载",
       "choose": "选择模型",
       "select": "选择模型",
       "effort": "推理强度"

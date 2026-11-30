@@ -280,6 +280,9 @@
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
       "loading": "Caricamento dei modelli",
       "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
+      "unavailable": "Impossibile caricare i modelli",
+      "unavailableTitle": "Fai clic per riprovare oppure controlla il provider in Impostazioni.",
+      "loaded": "Modelli caricati",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"
