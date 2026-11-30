@@ -11,7 +11,7 @@ describe('pickSignInMethod', () => {
     expect(pickSignInMethod([{ ...mcp, hidden: false }, { ...rest, hidden: true }])?.id).toBe('mcp');
   });
 
-  it('takes the method a reconnect names, even when it is hidden', () => {
+  it('takes the method a refresh names, even when it is hidden', () => {
     expect(pickSignInMethod([rest, mcp], 'mcp')?.id).toBe('mcp');
   });
 
