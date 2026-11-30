@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { realpathSync } from 'node:fs';
+import { join, relative } from 'node:path';
 
 // The unpacked app is an input artifact. Inspect every entry before modifying
 // any bytes and leave the elevation helper to NSIS, which supplies its own copy.
@@ -9,7 +10,6 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $pending = [Collections.Generic.Stack[IO.FileSystemInfo]]::new()
 $pending.Push((Get-Item -LiteralPath $env:COWORK_SIGNING_PAYLOAD -Force))
-$elevate = Join-Path $env:COWORK_SIGNING_PAYLOAD 'resources' 'elevate.exe'
 $files = [Collections.Generic.List[string]]::new()
 while ($pending.Count) {
   $item = $pending.Pop()
@@ -18,14 +18,17 @@ while ($pending.Count) {
   }
   if ($item -is [IO.DirectoryInfo]) {
     foreach ($child in $item.EnumerateFileSystemInfos()) { $pending.Push($child) }
-  } elseif ($item.Extension -eq '.exe' -and $item.FullName -ne $elevate) {
+  } elseif ($item.Extension -eq '.exe') {
     $files.Add($item.FullName)
   }
 }
 ConvertTo-Json -InputObject $files.ToArray() -Compress`;
-  return JSON.parse(execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
+  const files = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-NonInteractive', '-Command', script], {
     env: { ...process.env, COWORK_SIGNING_PAYLOAD: payload }, encoding: 'utf8',
   }));
+  // Resolve Windows short names only after the original path has passed the link check.
+  const elevate = join(realpathSync.native(payload), 'resources', 'elevate.exe');
+  return files.map(file => realpathSync.native(file)).filter(file => relative(elevate, file) !== '');
 }
 
 // Only the signing callback needs these credentials. In particular, NSIS runs

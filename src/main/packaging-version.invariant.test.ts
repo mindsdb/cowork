@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import * as channelIdentityModule from '../../scripts/channel-identity.mjs';
@@ -96,8 +96,9 @@ describe('installer builds inject the resolved app version', () => {
       for (const file of ['app.exe', 'notes.txt', 'resources/elevate.exe', 'resources/nested/helper.EXE']) {
         writeFileSync(path.join(dir, file), '');
       }
+      const canonicalDir = realpathSync.native(dir);
       expect(windowsPayloadExecutables(dir).sort()).toEqual([
-        path.join(dir, 'app.exe'), path.join(dir, 'resources', 'nested', 'helper.EXE'),
+        path.join(canonicalDir, 'app.exe'), path.join(canonicalDir, 'resources', 'nested', 'helper.EXE'),
       ]);
       symlinkSync(path.join(dir, 'resources'), path.join(dir, 'linked'), 'junction');
       expect(() => windowsPayloadExecutables(dir)).toThrow(/Linked entry/);

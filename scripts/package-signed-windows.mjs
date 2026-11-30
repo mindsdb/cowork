@@ -18,15 +18,15 @@ function contains(parent, child) {
 export async function packageWindowsApp({ input, version, output, kind, publisher, serverCredentialsFile, sign }) {
   if (semver.valid(version) !== version) throw new Error('Expected the resolved updater SemVer.');
   if (!['preview', 'stable', 'prod'].includes(kind)) throw new Error('Expected preview, stable, or prod.');
-  const projectDir = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
+  const projectDir = realpathSync.native(fileURLToPath(new URL('../', import.meta.url)));
   const inputPath = resolve(input);
-  const payload = realpathSync(input);
+  const payload = realpathSync.native(input);
   const outputDir = resolve(output);
   if (contains(projectDir, payload) || contains(payload, projectDir)) {
     throw new Error('Keep the unpacked app outside the trusted project.');
   }
   mkdirSync(outputDir, { recursive: true });
-  const destination = realpathSync(outputDir);
+  const destination = realpathSync.native(outputDir);
   if (contains(payload, destination) || contains(destination, payload) || readdirSync(destination).length) {
     throw new Error('Provide an empty output directory separate from the unpacked app.');
   }
@@ -36,9 +36,9 @@ export async function packageWindowsApp({ input, version, output, kind, publishe
   const lock = JSON.parse(readFileSync(join(projectDir, 'package-lock.json'), 'utf8'));
   const pkg = JSON.parse(readFileSync(join(projectDir, 'package.json'), 'utf8'));
   const identity = channelIdentity(kind);
-  const app = join(inputPath, `${identity?.productName ?? pkg.productName}.exe`);
+  const app = join(payload, `${identity?.productName ?? pkg.productName}.exe`);
   const executables = windowsPayloadExecutables(inputPath);
-  if (!executables.some(file => file.toLowerCase() === app.toLowerCase())) throw new Error(`The prepared ${kind} app is missing: ${app}`);
+  if (!executables.some(file => relative(app, file) === '')) throw new Error(`The prepared ${kind} app is missing: ${app}`);
   const manifest = JSON.parse(asar.extractFile(join(payload, 'resources', 'app.asar'), 'package.json', false).toString('utf8'));
   if (manifest.name !== pkg.name || manifest.version !== version) {
     throw new Error('The prepared app package name or version differs from the installer.');
@@ -60,7 +60,7 @@ export async function packageWindowsApp({ input, version, output, kind, publishe
     throw new Error('A preview app must have its Windows update feed disabled.');
   }
   if (!serverCredentialsFile) throw new Error('Missing the staged Windows server credentials file.');
-  const stagedCredentials = realpathSync(serverCredentialsFile);
+  const stagedCredentials = realpathSync.native(serverCredentialsFile);
   if (contains(payload, stagedCredentials)) throw new Error('The staged Windows server credentials must come from outside the payload.');
   copyFileSync(stagedCredentials, join(payload, 'resources', 'server-credentials.json'), constants.COPYFILE_EXCL);
   for (const path of executables) await sign({ path, hash: 'sha256' });
