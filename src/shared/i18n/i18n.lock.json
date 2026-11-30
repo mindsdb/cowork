@@ -162519,6 +162519,74 @@
       "text": "035f3c2e860f"
     }
   },
+  "settings:memory.inlineVisuals.subtitle": {
+    "de": {
+      "from": "ff332ec9f560",
+      "text": "0291ef4ce096"
+    },
+    "es": {
+      "from": "ff332ec9f560",
+      "text": "40f1de73e93e"
+    },
+    "fr": {
+      "from": "ff332ec9f560",
+      "text": "cb2c60ee1517"
+    },
+    "it": {
+      "from": "ff332ec9f560",
+      "text": "a4e9b9f911c0"
+    },
+    "ja": {
+      "from": "ff332ec9f560",
+      "text": "76faba17518b"
+    },
+    "ko": {
+      "from": "ff332ec9f560",
+      "text": "e181bc922f52"
+    },
+    "pt-BR": {
+      "from": "ff332ec9f560",
+      "text": "df253e8c16e2"
+    },
+    "zh-CN": {
+      "from": "ff332ec9f560",
+      "text": "14ff2399b1e6"
+    }
+  },
+  "settings:memory.inlineVisuals.title": {
+    "de": {
+      "from": "bbf50bc616c4",
+      "text": "b4bccc2d191f"
+    },
+    "es": {
+      "from": "bbf50bc616c4",
+      "text": "853f6ce85e77"
+    },
+    "fr": {
+      "from": "bbf50bc616c4",
+      "text": "1bcbf38719e8"
+    },
+    "it": {
+      "from": "bbf50bc616c4",
+      "text": "e9fe4c6c58bd"
+    },
+    "ja": {
+      "from": "bbf50bc616c4",
+      "text": "db0f3af7ac51"
+    },
+    "ko": {
+      "from": "bbf50bc616c4",
+      "text": "772a62ea025a"
+    },
+    "pt-BR": {
+      "from": "bbf50bc616c4",
+      "text": "81f102157dfb"
+    },
+    "zh-CN": {
+      "from": "bbf50bc616c4",
+      "text": "e6321073d561"
+    }
+  },
   "settings:memory.mode.ariaLabel": {
     "de": {
       "from": "c1b9a005d7b4",
