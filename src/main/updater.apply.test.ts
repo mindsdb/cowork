@@ -220,7 +220,12 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
       return { updated: false, newVersion: version, error, previousVersion: '0.26.10.5.2' };
     });
     expect(await apply({ force: true })).toBe(false);
-    expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({ kind: 'ota-error', hint: error, action: null, disabled: true });
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({
+      kind: 'ota-error',
+      hint: 'The server update failed and the previous version could not be restored. Restart the app to recover.',
+      action: null,
+      disabled: true,
+    });
     updateCoordinator.feed({ server: null });
   });
 

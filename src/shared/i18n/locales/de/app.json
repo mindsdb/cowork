@@ -172,7 +172,8 @@
     "abortedHintAuthDeclined": "macOS hat zum Ersetzen der App eine Administratorfreigabe angefordert, und die Anfrage wurde abgelehnt. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut und bestätigen Sie die Anfrage, um neu zu starten.",
     "debInstallStep": "führen Sie {command} in dem Ordner aus, in den Sie die Datei heruntergeladen haben",
     "otaHint": "Lädt die App neu, um das Update{hasVersion, select, yes { auf {version}} other {}} abzuschließen. Es wird auch automatisch angewendet, wenn Sie die App das nächste Mal öffnen.",
-    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Das Server-Update ist fehlgeschlagen, und die vorherige Version konnte nicht wiederhergestellt werden. Starten Sie die App neu, um sie wiederherzustellen."
   },
   "shellSupport": {
     "tooOld": {

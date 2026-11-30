@@ -671,12 +671,15 @@ export function adaptElectronUpdater(
     },
     cancelPendingInstall: () => { quitWhenStaged = false; },
     quitAndInstall: () => {
-      if (!native || squirrelStaged || !updater.autoInstallOnAppQuit) {
+      if (!native || squirrelStaged) {
         updater.quitAndInstall();
         return;
       }
       // Calling MacUpdater before staging installs a quit listener that survives
-      // an aborted launch. Keep the intent here until staging actually succeeds.
+      // an aborted launch, in either mode. Keep the intent here until staging
+      // succeeds. MacUpdater set the feed URL when the download finished, so
+      // starting staging here also covers manual mode, where it never starts
+      // on its own.
       quitWhenStaged = true;
       if (!squirrelStaging) native.checkForUpdates();
     },

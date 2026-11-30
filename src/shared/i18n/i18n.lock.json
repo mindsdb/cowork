@@ -6527,6 +6527,40 @@
       "text": "b8784c8dd563"
     }
   },
+  "app:updateBanner.serverRecoveryFailed": {
+    "de": {
+      "from": "b266b1ed3a2c",
+      "text": "c43957db1a2a"
+    },
+    "es": {
+      "from": "b266b1ed3a2c",
+      "text": "8ec27a2a70a3"
+    },
+    "fr": {
+      "from": "b266b1ed3a2c",
+      "text": "3ce15c3ab6ce"
+    },
+    "it": {
+      "from": "b266b1ed3a2c",
+      "text": "94172c690600"
+    },
+    "ja": {
+      "from": "b266b1ed3a2c",
+      "text": "7efffdd99a3c"
+    },
+    "ko": {
+      "from": "b266b1ed3a2c",
+      "text": "fcdac4a69df0"
+    },
+    "pt-BR": {
+      "from": "b266b1ed3a2c",
+      "text": "bd87088a8efa"
+    },
+    "zh-CN": {
+      "from": "b266b1ed3a2c",
+      "text": "5856af61d041"
+    }
+  },
   "app:updateBanner.tryAgain": {
     "de": {
       "from": "d8b8392e2c54",

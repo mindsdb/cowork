@@ -172,7 +172,8 @@
     "abortedHintAuthDeclined": "macOS ha chiesto l’autorizzazione di un amministratore per sostituire l’app e la richiesta è stata rifiutata. L’aggiornamento è ancora scaricato. Riprova e approva la richiesta per riavviare.",
     "debInstallStep": "esegui {command} dalla cartella in cui l’hai scaricato",
     "otaHint": "Ricarica l’app per completare l’aggiornamento{hasVersion, select, yes { alla versione {version}} other {}}. Viene applicato anche automaticamente la prossima volta che apri l’app.",
-    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "L’aggiornamento del server non è riuscito e non è stato possibile ripristinare la versione precedente. Riavvia l’app per ripristinarla."
   },
   "shellSupport": {
     "tooOld": {

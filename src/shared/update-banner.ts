@@ -152,7 +152,8 @@ function shellFailureBehindNotice(state: UpdateCoordinatorState, t: Translate): 
 
 function otaBanner(ui: UpdateCoordinatorState['ui'], server: UpdateCoordinatorState['server'], t: Translate): UpdateBanner | null {
   if (server.critical) {
-    return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(server.version)), hint: server.error, actionLabel: null, action: null, disabled: true, dismissible: false };
+    // main's message can carry uv's stderr; it stays in the logs.
+    return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(server.version)), hint: t('updateBanner.serverRecoveryFailed'), actionLabel: null, action: null, disabled: true, dismissible: false };
   }
   const version = server.retryable ? serverLabel(server) : ui.version ?? serverLabel(server);
   if (server.retryable || (ui.status === 'failed' && ui.error !== 'rolled-back')) {

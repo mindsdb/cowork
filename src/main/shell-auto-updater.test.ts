@@ -870,17 +870,41 @@ describe('adaptElectronUpdater — macOS restart after Squirrel failed to stage'
     expect(updater.beginInstall()).toBe(true);
   });
 
-  it('leaves a staged update and manual mode to MacUpdater', () => {
+  it('leaves a staged update to MacUpdater', () => {
     const staged = setup(true);
     staged.native.emit('checking-for-update');
     staged.native.emit('update-downloaded');
     staged.adapter.quitAndInstall();
     expect(staged.native.checkForUpdates).not.toHaveBeenCalled();
+    expect(staged.fake.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
 
-    // Manual mode: MacUpdater.quitAndInstall starts staging itself.
-    const manual = setup(false);
-    manual.adapter.quitAndInstall();
-    expect(manual.native.checkForUpdates).not.toHaveBeenCalled();
+  it('stages in manual mode too, and quits only once staging succeeds', () => {
+    const { adapter, fake, native } = setup(false);
+    adapter.quitAndInstall();
+    expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
+    expect(fake.quitAndInstall).not.toHaveBeenCalled();
+    native.emit('update-downloaded');
+    expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps running in manual mode when staging completes after an abandoned Restart', async () => {
+    vi.useFakeTimers();
+    try {
+      const { adapter, fake, native } = setup(false);
+      const updater = createShellAutoUpdater({
+        adapter,
+        initialSnapshot: { phase: 'ready-to-install', mode: 'manual', channel: 'prod', currentVersion: '2.0.7' },
+        installLaunchWindowMs: 100,
+      });
+      const outcome = updater.quitAndInstall();
+      await vi.advanceTimersByTimeAsync(101);
+      expect(await outcome).toBe(false);
+      native.emit('update-downloaded');
+      expect(fake.quitAndInstall).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reports a declined admin prompt as its own code', async () => {
