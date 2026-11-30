@@ -114,7 +114,7 @@ import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
 import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
-import { deriveUpdateBanner, restartUnderway } from '../../shared/update-banner';
+import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
@@ -2624,52 +2624,25 @@ function AppCore() {
 
   const toastManager = useToastManager();
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
-  // OTA UI update + shell (desktop binary) update lifecycle — status, the
-  // apply/download/dismiss handlers, and the host subscriptions that feed
-  // them — all live in useAppUpdates.
   const {
-    updateStatus,
-    shellUpdate,
-    shellAutoUpdate,
-    shellUpdateDismissed,
-    handleApplyUpdate,
-    handleDownloadShellUpdate,
-    handleShellAutoUpdateDownload,
-    handleShellAutoUpdateInstall,
-    handleShellAutoUpdateRetry,
-    handleShellAutoUpdateAction,
+    updateState,
+    updateBanner,
+    handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
   /* The OTA update curtain covers the window while an update downloads and
      the UI reloads. It counts as an overlay, so the desktop browser pane's
      native view steps aside rather than draw over it. */
-  const updateCurtainUp = updateStatus?.phase === 'downloading' || updateStatus?.phase === 'reloading';
+  const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
   useNativeOverlay(updateCurtainUp);
 
-  // Collapse the three update mechanisms into one shell-first banner (or null).
-  // The manual notice is dismissal-filtered here before it can win the slot.
-  const updateBanner = deriveUpdateBanner({
-    ota: updateStatus,
-    shellAuto: shellAutoUpdate,
-    // Linux ships a .deb, which is installed rather than launched, so the
-    // notice names the install command instead of saying to open it.
-    shellManual: shellUpdate && shellUpdate.version !== shellUpdateDismissed
-      ? { version: shellUpdate.version, debInstaller: host.getPlatform() === 'linux' }
-      : null,
-  }, tApp);
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
   // without this the modal stays up over the update overlay.
-  const restartInProgress = restartUnderway({ ota: updateStatus, shellAuto: shellAutoUpdate });
+  const restartInProgress = restartUnderway(updateState);
   useEffect(() => {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
-  const handleUpdateAction = useCallback((action) => {
-    if (action === 'apply-ota') return handleApplyUpdate();
-    if (action === 'shell-auto') return handleShellAutoUpdateAction();
-    if (action === 'download-installer') return handleDownloadShellUpdate();
-    return undefined;
-  }, [handleApplyUpdate, handleShellAutoUpdateAction, handleDownloadShellUpdate]);
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
@@ -8117,12 +8090,8 @@ function AppCore() {
               isSsoConnected={ssoConnected}
               ssoError={ssoError}
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-              shellUpdate={shellUpdate}
-              onDownloadShellUpdate={handleDownloadShellUpdate}
-              shellAutoUpdate={shellAutoUpdate}
-              onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-              onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-              onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+              updateState={updateState}
+              onUpdateAction={handleUpdateAction}
             />
           </Modal>
         ) : (
@@ -8183,12 +8152,8 @@ function AppCore() {
                 isSsoConnected={ssoConnected}
                 ssoError={ssoError}
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-                shellUpdate={shellUpdate}
-                onDownloadShellUpdate={handleDownloadShellUpdate}
-                shellAutoUpdate={shellAutoUpdate}
-                onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-                onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-                onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+                updateState={updateState}
+                onUpdateAction={handleUpdateAction}
               />
             </ModalBody>
           </Modal>
@@ -8460,9 +8425,9 @@ function AppCore() {
             color: 'var(--text-strong, #e0e0e0)',
             fontFamily: 'var(--font-sans)',
           }}>
-            {updateStatus.phase === 'downloading'
-              ? (updateStatus.version
-                  ? tApp('update.updatingTo', { version: updateStatus.version })
+            {updateState.applying === 'downloading'
+              ? (updateState.version
+                  ? tApp('update.updatingTo', { version: updateState.version })
                   : tApp('update.updating'))
               : tApp('update.almostThere')}
           </div>

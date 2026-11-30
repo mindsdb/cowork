@@ -45,6 +45,11 @@ export const IPC = {
   // launch.
   UPDATE_JOURNAL_DRAIN: 'update:journal-drain',
   UPDATE_JOURNAL_ACK: 'update:journal-ack',
+  // The coordinator's state and apply. The channels above keep emitting for
+  // older renderers.
+  UPDATE_STATE: 'update:state',
+  UPDATE_STATE_GET: 'update:state-get',
+  UPDATE_APPLY: 'update:apply',
 
   // Renderer reports whether a scheduled run is in flight or about to fire;
   // main holds off system sleep while it is (the display may still sleep).

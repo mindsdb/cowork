@@ -167755,6 +167755,40 @@
       "text": "cc4430b695c1"
     }
   },
+  "settingsSystem:updates.software.applyFailedRetry": {
+    "de": {
+      "from": "7210ca56ddd4",
+      "text": "76a328ca5bcc"
+    },
+    "es": {
+      "from": "7210ca56ddd4",
+      "text": "d8673d15ca10"
+    },
+    "fr": {
+      "from": "7210ca56ddd4",
+      "text": "1aa4fe3d0686"
+    },
+    "it": {
+      "from": "7210ca56ddd4",
+      "text": "dd9e86ffd91b"
+    },
+    "ja": {
+      "from": "7210ca56ddd4",
+      "text": "9f81995a1132"
+    },
+    "ko": {
+      "from": "7210ca56ddd4",
+      "text": "1f9f4da870a0"
+    },
+    "pt-BR": {
+      "from": "7210ca56ddd4",
+      "text": "15bbf5842fb0"
+    },
+    "zh-CN": {
+      "from": "7210ca56ddd4",
+      "text": "e7166c686655"
+    }
+  },
   "settingsSystem:updates.software.auto.available": {
     "de": {
       "from": "4862c0205e35",
@@ -167855,6 +167889,40 @@
     "zh-CN": {
       "from": "43d43846b14c",
       "text": "3bee696bc5b0"
+    }
+  },
+  "settingsSystem:updates.software.auto.checkFailedPassive": {
+    "de": {
+      "from": "e587be1ad015",
+      "text": "bd27592e7ac6"
+    },
+    "es": {
+      "from": "e587be1ad015",
+      "text": "8357365e8d5a"
+    },
+    "fr": {
+      "from": "e587be1ad015",
+      "text": "d7e81bed20ad"
+    },
+    "it": {
+      "from": "e587be1ad015",
+      "text": "f7e04d490c35"
+    },
+    "ja": {
+      "from": "e587be1ad015",
+      "text": "77e6f3eec108"
+    },
+    "ko": {
+      "from": "e587be1ad015",
+      "text": "a9d5d515607a"
+    },
+    "pt-BR": {
+      "from": "e587be1ad015",
+      "text": "9e4f97909e85"
+    },
+    "zh-CN": {
+      "from": "e587be1ad015",
+      "text": "a38e52f00cd6"
     }
   },
   "settingsSystem:updates.software.auto.checking": {
@@ -168161,6 +168229,40 @@
     "zh-CN": {
       "from": "e220b26d3a8e",
       "text": "ede98b1115ea"
+    }
+  },
+  "settingsSystem:updates.software.auto.readyHintWith": {
+    "de": {
+      "from": "44ec9ffa0e4a",
+      "text": "4f2a0772ef9a"
+    },
+    "es": {
+      "from": "44ec9ffa0e4a",
+      "text": "b4848a7ee144"
+    },
+    "fr": {
+      "from": "44ec9ffa0e4a",
+      "text": "ce396e77c272"
+    },
+    "it": {
+      "from": "44ec9ffa0e4a",
+      "text": "f686b4c9fe6f"
+    },
+    "ja": {
+      "from": "44ec9ffa0e4a",
+      "text": "86f0d1382246"
+    },
+    "ko": {
+      "from": "44ec9ffa0e4a",
+      "text": "b4fa946cdfa9"
+    },
+    "pt-BR": {
+      "from": "44ec9ffa0e4a",
+      "text": "5a5b84adacea"
+    },
+    "zh-CN": {
+      "from": "44ec9ffa0e4a",
+      "text": "b7009682af83"
     }
   },
   "settingsSystem:updates.software.auto.retry": {
