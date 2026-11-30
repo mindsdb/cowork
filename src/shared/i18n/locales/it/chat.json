@@ -278,6 +278,8 @@
       "fixed": "Il modello è fisso per questa attività",
       "model": "Modello",
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
+      "loading": "Caricamento dei modelli",
+      "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"

@@ -910,6 +910,8 @@ browser unlocks the rows on the next open rather than after a restart. A failed
 refresh keeps the map already held, and a model the map does not mention counts
 as available, so a degraded response can never empty a picker.
 
+The settings load fills the composer's MindsHub model list, and the list comes back empty when the server's MindsHub listing is slow or fails. Where MindsHub is configured (always on the hosted web app, and elsewhere when `/health` names MindsHub as the ready planning provider), the composer retries the list until it arrives: after 2, 5, 10 and 20 seconds, then every 30 seconds while the app is visible, and at once when the window regains focus (`hooks/useModelListRetry.js`). Meanwhile its model pill reads "Loading models" and retries on a click, while with no provider configured the pill still opens Settings.
+
 ### The app says how much is left before a task stops
 
 The app reads `GET /hub/usage/` on the sidecar every 30 seconds while signed in,

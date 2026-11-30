@@ -278,6 +278,8 @@
       "fixed": "El modelo es fijo para esta tarea",
       "model": "Modelo",
       "connectProvider": "Conecta un proveedor en Configuración para elegir un modelo",
+      "loading": "Cargando modelos",
+      "loadingTitle": "Cargando modelos… Haz clic para volver a intentarlo.",
       "choose": "Elegir modelo",
       "select": "Seleccionar modelo",
       "effort": "Esfuerzo de razonamiento"

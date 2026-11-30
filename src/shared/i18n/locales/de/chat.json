@@ -278,6 +278,8 @@
       "fixed": "Das Modell ist für diese Aufgabe festgelegt",
       "model": "Modell",
       "connectProvider": "Verbinden Sie in den Einstellungen einen Anbieter, um ein Modell zu wählen",
+      "loading": "Modelle werden geladen",
+      "loadingTitle": "Modelle werden geladen… Klicken, um es erneut zu versuchen.",
       "choose": "Modell wählen",
       "select": "Modell auswählen",
       "effort": "Reasoning-Aufwand"

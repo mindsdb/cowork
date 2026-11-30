@@ -28,6 +28,12 @@ describe("App's picker metadata", () => {
     const deps = block.slice(block.lastIndexOf('['));
     expect(deps).toContain('settings.modelDisabledReasons');
   });
+
+  it('tells the composer while the MindsHub list is still loading, and recomputes when it changes', () => {
+    expect(block).toContain('modelsLoading: mindsModelsLoading');
+    const deps = block.slice(block.lastIndexOf('['));
+    expect(deps).toContain('mindsModelsLoading');
+  });
 });
 
 // ENG-4147: one throttled availability re-check, merged into current settings, feeding the triggers.
@@ -52,9 +58,9 @@ describe("App's model availability re-check", () => {
     expect(meta).toContain('onRefresh: refreshModelAvailability');
   });
 
-  it('feeds the triggers the credit-lock refresh and the reason map', () => {
+  it('feeds the triggers the MindsHub-only refresh and the reason map', () => {
     const hook = APP.slice(APP.indexOf('useModelAvailabilityTriggers({'), APP.indexOf('});', APP.indexOf('useModelAvailabilityTriggers({')));
-    expect(hook).toContain('refresh: refreshCreditLocks');
+    expect(hook).toContain('refresh: refreshMindsModels');
     expect(hook).toContain('modelDisabledReasons: settings.modelDisabledReasons');
     expect(hook).toContain('usage: hubUsage');
     expect(hook).toContain("mindsIds: settings.recommendedModels?.['minds-cloud']");
