@@ -1533,7 +1533,7 @@ export function AllowanceExhaustedCard({
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
   const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
-  if (subscribed) {
+  if (subscribed && offersBilling()) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
   }
   /* A desktop or hosted turn carries the gate's reset_at. A hosted turn from a
@@ -1583,7 +1583,7 @@ export function AllowanceExhaustedCard({
 }
 
 /*
- * A stop the person bought a plan from while it was on screen (ENG-4675):
+ * A stop the person bought a plan from while it was on screen:
  * the plan now covers what stopped, so the card says so and offers to send
  * the task again, in place of the ways to pay it no longer needs.
  */
@@ -1699,7 +1699,7 @@ export function BalanceEmptyCard({
   const upgrade = useUpgradeOffer();
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
-  if (subscribed && tierCovers(upgrade.plan.tier, coveredByTier)) {
+  if (subscribed && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
   }
   const free = freeAllowanceState(usage);
@@ -1724,13 +1724,11 @@ export function BalanceEmptyCard({
     },
     primary: true,
   };
-  // Fixed copy, not the server string: the
-  // gateway's wording predates pay as you go.
-  /* ENG-4675: a Free organization is offered the plan that covers the model,
-     whether or not a card is saved. A saved card is what turns the spent
-     allowance into this 402 instead of the spent-allowance card, so without
-     this a person who once saved a card never saw a plan again. Not once the
-     wallet can pay: the stop no longer applies then. */
+  /* A Free organization is offered the plan that covers the model, whether
+     or not a card is saved. A saved card is what turns the spent allowance
+     into this 402 instead of the spent-allowance card, so without this a
+     person who once saved a card never saw a plan again. Not once the wallet
+     can pay: the stop no longer applies then. */
   const offerTier = walletPaysNow ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
   const plan = offerTier && upgrade.canOffer(offerTier) ? {
     label: upgradeAction(offerTier).label,
@@ -1738,6 +1736,8 @@ export function BalanceEmptyCard({
     primary: true,
   } : null;
   const ways = plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
+  // Fixed copy, not the server string: the
+  // gateway's wording predates pay as you go.
   let body = t(billingCopyKey('chatView.cards.balanceRanOut'));
   let buttons = billingActions(ways);
   if (!walletPaysNow && room && onSwitchToAir) {
@@ -3878,7 +3878,7 @@ export default function ChatView({
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
                       coveredByTier={modelMeta?.modelCoveredByTier?.[taskModelId] ?? null}
-                      onTryAgain={balanceResend && sendAgain
+                      onTryAgain={balanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
                         ? () => sendAgain(balanceResend.text, balanceResend.attachments, balanceResend.docContext, balanceResend.output)
                         : undefined}
                       /* The switch resends the failed message on Air, so it
@@ -4249,7 +4249,7 @@ export default function ChatView({
                       resetAt={m.resetAt}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
-                      onTryAgain={allowanceResend && sendAgain
+                      onTryAgain={allowanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
                         ? () => sendAgain(allowanceResend.text, allowanceResend.attachments, allowanceResend.docContext, allowanceResend.output)
                         : undefined}
                     />

@@ -117,7 +117,7 @@ describe('AllowanceExhaustedCard: Get Plus for a Free plan', () => {
   });
 });
 
-describe('BalanceEmptyCard: the plan for a Free organization with a saved card (ENG-4675)', () => {
+describe('BalanceEmptyCard: the plan for a Free organization with a saved card', () => {
   // A saved card turns the spent allowance into a 402 instead of the 429.
   const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
   const saved = (plan, over = {}) => usageWith(plan, { balance: CARD_ON_FILE, ...over });
@@ -168,7 +168,7 @@ describe('BalanceEmptyCard: the plan for a Free organization with a saved card (
   });
 });
 
-describe('a stop the person subscribed from (ENG-4675)', () => {
+describe('a stop the person subscribed from', () => {
   const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
 
   it('says the plan is on and offers to send the task again, once Free turns into Plus on screen', async () => {
@@ -190,6 +190,14 @@ describe('a stop the person subscribed from (ENG-4675)', () => {
     rerender(ui(usageWith(PLUS, { balance: CARD_ON_FILE })));
     expect(screen.queryByText(/You're on Plus now/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+
+  it('says nothing about the plan inside the mobile app', () => {
+    mobile.current = true;
+    const ui = (usage) => withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" onTryAgain={() => {}} isBillingOwner />);
+    const { rerender } = render(ui(usageWith(FREE, { balance: CARD_ON_FILE })));
+    rerender(ui(usageWith(PLUS, { balance: CARD_ON_FILE })));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
   });
 
   it('says nothing new on a card first painted on a paid plan', () => {
@@ -303,7 +311,7 @@ describe('ModelUnavailableCard: model_not_in_tier', () => {
       />
     )));
     expect(screen.getByText(/is included with Plus/)).toBeInTheDocument();
-    // The composer bar offers it as well now (ENG-4675), so look in the card.
+    // The composer bar offers it as well, so look in the card.
     const stop = card(screen.getByText(/isn't in your plan/).textContent);
     expect(stop.getByRole('button', { name: 'Get Plus' })).toBeEnabled();
     // A third action goes in the card's overflow menu.

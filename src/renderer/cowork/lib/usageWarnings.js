@@ -459,7 +459,7 @@ export function deriveUsageWarning(usage, {
   const balanceEmptyStopsNextTask = balanceEmpty && (isPaidModel || !f.available);
   const usd = balance ? formatUsd(balance.usd) : null;
   // A Free organization out of allowance or funds is offered the plan that
-  // covers the pick (ENG-4675). The bar drops it where none can be bought
+  // covers the pick. The bar drops it where none can be bought
   // (useUsageActions), so a team member or the mobile app sees no change.
   const offerTier = freePlanOfferTier(plan?.tier, coveredByTier);
   const planOffer = offerTier ? [upgradeAction(offerTier)] : [];

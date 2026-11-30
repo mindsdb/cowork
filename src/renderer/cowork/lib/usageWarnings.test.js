@@ -994,7 +994,7 @@ describe('deriveComposerWarning on a plan', () => {
   });
 });
 
-describe('deriveComposerWarning: a plan for a Free organization out of allowance or funds (ENG-4675)', () => {
+describe('deriveComposerWarning: a plan for a Free organization out of allowance or funds', () => {
   const upgrades = (w) => w.actions.filter((x) => x.key === 'upgrade').map((x) => x.tier);
 
   it('offers Plus first on an empty wallet, next to Add funds, with or without a saved card', () => {
