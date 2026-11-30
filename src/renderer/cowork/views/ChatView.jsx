@@ -2366,7 +2366,7 @@ export function redirectForTask(redirects, taskId) {
 }
 
 // Module-level so the per-task debounce survives switching tasks (ENG-3188).
-export const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
+const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
 
 // ─── Main view ───────────────────────────────────────────────────────────
 /** Sent for the person when they click Done after the turn that handed them the browser ended. */
@@ -2461,6 +2461,10 @@ export default function ChatView({
      off in the task's + menu. Only then does a Browser step open the pane,
      and, on the web, a task that used the browser start it early. */
   browserOn = false,
+  /* What GET /browse/status says picks the browser's steps ('mindshub',
+     'own', null when it named none, or 'unknown' before it has answered):
+     the pane's note says what that model gets. */
+  decisionsModel = null,
   /* Settings > Appearance "Show where figures came from": mark each figure in
      a finished answer with the step it came from. On unless the user turned
      it off. */
@@ -3051,6 +3055,7 @@ export default function ChatView({
           onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
           onOpenUrl={openUrlInTask}
           footer={browserWaitFooter(closeBrowserPanel)}
+          decisionsModel={decisionsModel}
         />
       )}
       {blankBrowserOpen && (

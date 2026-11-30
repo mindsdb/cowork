@@ -60,7 +60,7 @@
     "signOutHelp": "Clears this browser's cookies, sign-ins and cache, and closes its tabs. Saved tabs stay.",
     "signOutUnconfirmed": "The sign-out didn't confirm in time. It may have finished; sign out again to be sure.",
     "pageContent": "{mindshub, select, yes {When {agent} reads a page, its text and a screenshot go to the model provider that serves your turn, MindsHub when you're signed in.} other {When {agent} reads a page, its text and a screenshot go to the model provider that serves your turn.}}",
-    "webJevLine": "With Fast answers with Jev on, Jev also gets the goal of each browser step, the page's address, title, element names and first 1,500 characters, and the recent steps, earlier addresses included.",
+    "webJevLine": "With Fast answers with Jev on, Jev also gets the goal of each browser step, what the browser is asked to type, the page's address, title, element names and first 1,500 characters, the values of fields that aren't secret, and the recent steps, earlier addresses included.",
     "usageEventsHelp": "{agent} sends MindsDB anonymous usage events, with an installation id, the browser's included, never page text or addresses. Off stops them from the next time you restart the app.",
     "signedOut": "Signed out of all sites.",
     "clearFailed": "Couldn't clear the browser's data. Try again.",
@@ -87,7 +87,9 @@
     "decisionsTesting": "Testing…",
     "decisionsFailed": "The decision model didn't answer as expected ({error}). Check the endpoint and key.",
     "decisionsUntested": "Couldn't test the decision model. Try again.",
-    "ownDecisionsLine": "Your organization's decision model also gets the goal of each browser step, the page's address, title, element names and first 1,500 characters, and the recent steps, earlier addresses included.",
+    "ownDecisionsLine": "Your organization's decision model also gets the goal of each browser step, what the browser is asked to type, the page's address, title, element names and first 1,500 characters, the values of fields that aren't secret, and the recent steps, earlier addresses included.",
+    "unconfirmedDecisionsLine": "Whichever model picks the browser's steps, Jev or your organization's decision model, also gets the goal of each browser step, what the browser is asked to type, the page's address, title, element names and first 1,500 characters, the values of fields that aren't secret, and the recent steps, earlier addresses included.",
+    "webTurnEndLine": "After a turn that used the browser, the same model also gets the first 1,500 characters of that turn's request, the first 2,000 characters of its final answer, and each open tab's address and title.",
     "ownDecisionsUnused": "Your organization's decision model can't pick browser steps here yet. Until it can, the browser needs Jev on MindsHub."
   },
   "codingAgent": {

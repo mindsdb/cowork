@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 
@@ -31,6 +31,7 @@ vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView from './SettingsView';
 import { pageContentLine } from './BrowserSettingsSection';
+import { fetchBrowseStatus } from '../../api';
 
 function renderSettings(isSsoConnected) {
   return render(<SettingsView
@@ -63,4 +64,23 @@ it.each([
   await screen.findByRole('switch', { name: 'Browser mode' });
   if (shown) expect(screen.getByRole('switch', { name: 'Voice agent' })).toBeInTheDocument();
   else expect(screen.queryByRole('switch', { name: 'Voice agent' })).not.toBeInTheDocument();
+});
+
+/* The decision model's fields reach the server when the form saves, and App
+   then hands Settings the saved settings. The browser group asks the status
+   again on that, as App's + menu hook does, so it names the model the server
+   uses from then on. */
+it('asks the browse status again once a saved decision model reaches Settings', async () => {
+  const view = (settings) => (
+    <SettingsView
+      settings={settings} setSetting={vi.fn()} onSave={vi.fn(async () => ({}))} theme="dark" skin="normal" customTheme={{}}
+      onThemeChange={vi.fn()} onSkinChange={vi.fn()} onCustomThemeChange={vi.fn()}
+      agentLabel="Cowork" serverOnline section="agent" onSectionChange={vi.fn()} isSsoConnected={false}
+    />
+  );
+  const { rerender } = render(view({ configReady: true }));
+  await screen.findByRole('switch', { name: 'Browser mode' });
+  const reads = fetchBrowseStatus.mock.calls.length;
+  rerender(view({ configReady: true, decisionModelUrl: 'https://decide.example.test/d', decisionModelApiKey: '***' }));
+  await waitFor(() => expect(fetchBrowseStatus.mock.calls.length).toBe(reads + 1));
 });

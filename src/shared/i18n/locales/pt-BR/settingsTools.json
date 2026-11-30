@@ -59,8 +59,8 @@
     "webSignOutHelp": "Apaga os cookies e logins de todos os sites do seu navegador e do armazenamento. As abas salvas permanecem.",
     "signOutHelp": "Apaga os cookies, logins e cache deste navegador e fecha as abas dele. As abas salvas permanecem.",
     "signOutUnconfirmed": "A saída não foi confirmada a tempo. Ela pode ter sido concluída; saia novamente para ter certeza.",
-    "pageContent": "{mindshub, select, yes {Quando {agent} lê uma página, o texto e uma captura de tela vão para o provedor de modelos que atende sua vez, a MindsHub quando você está conectado.} other {Quando {agent} lê uma página, o texto e uma captura de tela vão para o provedor de modelos que atende sua vez.}}",
-    "webJevLine": "Com Respostas rápidas com Jev ativado, o Jev também recebe o objetivo de cada etapa do navegador, o endereço da página, o título, os nomes dos elementos e os primeiros 1.500 caracteres, e as etapas recentes, incluindo endereços anteriores.",
+    "pageContent": "{mindshub, select, yes {Quando {agent} lê uma página, o texto e uma captura de tela vão para o provedor de modelos que atende o seu turno, a MindsHub quando você está conectado.} other {Quando {agent} lê uma página, o texto e uma captura de tela vão para o provedor de modelos que atende o seu turno.}}",
+    "webJevLine": "Com Respostas rápidas com Jev ativado, o Jev também recebe o objetivo de cada etapa do navegador, o que se pede para o navegador digitar, o endereço da página, o título, os nomes dos elementos e os primeiros 1.500 caracteres, os valores dos campos que não são secretos, e as etapas recentes, incluindo endereços anteriores.",
     "usageEventsHelp": "{agent} envia à MindsDB eventos de uso anônimos, com um id de instalação, incluindo os do navegador, nunca texto de páginas nem endereços. Desativar interrompe o envio a partir da próxima vez que você reiniciar o app.",
     "signedOut": "Você saiu de todos os sites.",
     "clearFailed": "Não foi possível apagar os dados do navegador. Tente novamente.",
@@ -87,7 +87,9 @@
     "decisionsTesting": "Testando…",
     "decisionsFailed": "O modelo de decisão não respondeu como esperado ({error}). Verifique o endpoint e a chave.",
     "decisionsUntested": "Não foi possível testar o modelo de decisão. Tente de novo.",
-    "ownDecisionsLine": "O modelo de decisão da sua organização também recebe o objetivo de cada etapa do navegador, o endereço da página, o título, os nomes dos elementos e os primeiros 1.500 caracteres, e as etapas recentes, incluindo endereços anteriores.",
+    "ownDecisionsLine": "O modelo de decisão da sua organização também recebe o objetivo de cada etapa do navegador, o que se pede para o navegador digitar, o endereço da página, o título, os nomes dos elementos e os primeiros 1.500 caracteres, os valores dos campos que não são secretos, e as etapas recentes, incluindo endereços anteriores.",
+    "unconfirmedDecisionsLine": "O modelo que escolhe as etapas do navegador, o Jev ou o modelo de decisão da sua organização, também recebe o objetivo de cada etapa do navegador, o que se pede para o navegador digitar, o endereço da página, o título, os nomes dos elementos e os primeiros 1.500 caracteres, os valores dos campos que não são secretos, e as etapas recentes, incluindo endereços anteriores.",
+    "webTurnEndLine": "Depois de um turno que usou o navegador, o mesmo modelo também recebe os primeiros 1.500 caracteres do pedido desse turno, os primeiros 2.000 caracteres da resposta final dele, e o endereço e o título de cada aba aberta.",
     "ownDecisionsUnused": "O modelo de decisão da sua organização ainda não consegue escolher as etapas do navegador aqui. Até que consiga, o navegador precisa do Jev no MindsHub."
   },
   "codingAgent": {

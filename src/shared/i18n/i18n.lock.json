@@ -171905,36 +171905,36 @@
   },
   "settingsTools:browser.ownDecisionsLine": {
     "de": {
-      "from": "b4f69b39a04b",
-      "text": "2c4654415cc9"
+      "from": "950cc66ce946",
+      "text": "9741088b2764"
     },
     "es": {
-      "from": "b4f69b39a04b",
-      "text": "a56d516b846f"
+      "from": "950cc66ce946",
+      "text": "c0b0b83746db"
     },
     "fr": {
-      "from": "b4f69b39a04b",
-      "text": "6d321ccef1df"
+      "from": "950cc66ce946",
+      "text": "9b9acf9de583"
     },
     "it": {
-      "from": "b4f69b39a04b",
-      "text": "6f77f386b7b7"
+      "from": "950cc66ce946",
+      "text": "1962c5a7d89f"
     },
     "ja": {
-      "from": "b4f69b39a04b",
-      "text": "c3f3113dd6e4"
+      "from": "950cc66ce946",
+      "text": "46099a7e2e41"
     },
     "ko": {
-      "from": "b4f69b39a04b",
-      "text": "ab6c734f717d"
+      "from": "950cc66ce946",
+      "text": "277ce182dbd5"
     },
     "pt-BR": {
-      "from": "b4f69b39a04b",
-      "text": "d7953dbf584c"
+      "from": "950cc66ce946",
+      "text": "8c4650ef32f9"
     },
     "zh-CN": {
-      "from": "b4f69b39a04b",
-      "text": "14d55e5803ac"
+      "from": "950cc66ce946",
+      "text": "a6d5f0e38ae1"
     }
   },
   "settingsTools:browser.ownDecisionsUnused": {
@@ -171998,7 +171998,7 @@
     },
     "pt-BR": {
       "from": "a5485fb0e759",
-      "text": "48743e836972"
+      "text": "f6734449096a"
     },
     "zh-CN": {
       "from": "a5485fb0e759",
@@ -172311,6 +172311,40 @@
       "text": "020f43319720"
     }
   },
+  "settingsTools:browser.unconfirmedDecisionsLine": {
+    "de": {
+      "from": "92c86a0d7142",
+      "text": "d75b5526f1d0"
+    },
+    "es": {
+      "from": "92c86a0d7142",
+      "text": "54fbb21fa666"
+    },
+    "fr": {
+      "from": "92c86a0d7142",
+      "text": "36b7bf708259"
+    },
+    "it": {
+      "from": "92c86a0d7142",
+      "text": "28e542f3a92a"
+    },
+    "ja": {
+      "from": "92c86a0d7142",
+      "text": "513fbd89141d"
+    },
+    "ko": {
+      "from": "92c86a0d7142",
+      "text": "a996f95eb533"
+    },
+    "pt-BR": {
+      "from": "92c86a0d7142",
+      "text": "5e38134f504a"
+    },
+    "zh-CN": {
+      "from": "92c86a0d7142",
+      "text": "cd42592d4111"
+    }
+  },
   "settingsTools:browser.usageEventsHelp": {
     "de": {
       "from": "b3e35c1c8790",
@@ -172449,36 +172483,36 @@
   },
   "settingsTools:browser.webJevLine": {
     "de": {
-      "from": "e8b311cd1a0b",
-      "text": "e83e8d058a73"
+      "from": "209960121c41",
+      "text": "846699332e39"
     },
     "es": {
-      "from": "e8b311cd1a0b",
-      "text": "3755061a9fe5"
+      "from": "209960121c41",
+      "text": "ec96097a0b13"
     },
     "fr": {
-      "from": "e8b311cd1a0b",
-      "text": "e173e0427b95"
+      "from": "209960121c41",
+      "text": "7e437589e20e"
     },
     "it": {
-      "from": "e8b311cd1a0b",
-      "text": "9f574b20e5b3"
+      "from": "209960121c41",
+      "text": "93dc6c7e440f"
     },
     "ja": {
-      "from": "e8b311cd1a0b",
-      "text": "6a09b93d21fe"
+      "from": "209960121c41",
+      "text": "c8c66d070be2"
     },
     "ko": {
-      "from": "e8b311cd1a0b",
-      "text": "e2bdf20d30a3"
+      "from": "209960121c41",
+      "text": "1656bdd96efc"
     },
     "pt-BR": {
-      "from": "e8b311cd1a0b",
-      "text": "cb2c783575da"
+      "from": "209960121c41",
+      "text": "2c6e22f918c0"
     },
     "zh-CN": {
-      "from": "e8b311cd1a0b",
-      "text": "efb096a1c0a6"
+      "from": "209960121c41",
+      "text": "389bb52a0fba"
     }
   },
   "settingsTools:browser.webSignIns": {
@@ -172547,6 +172581,40 @@
     "zh-CN": {
       "from": "821e9339f10a",
       "text": "c5b3ac2aa567"
+    }
+  },
+  "settingsTools:browser.webTurnEndLine": {
+    "de": {
+      "from": "113108936801",
+      "text": "1aab07fa6a69"
+    },
+    "es": {
+      "from": "113108936801",
+      "text": "2519810d1a6e"
+    },
+    "fr": {
+      "from": "113108936801",
+      "text": "e5929c59a4f1"
+    },
+    "it": {
+      "from": "113108936801",
+      "text": "63d33c114dc5"
+    },
+    "ja": {
+      "from": "113108936801",
+      "text": "5d49dc3ec4fb"
+    },
+    "ko": {
+      "from": "113108936801",
+      "text": "7783e4183a23"
+    },
+    "pt-BR": {
+      "from": "113108936801",
+      "text": "7fc5417bc408"
+    },
+    "zh-CN": {
+      "from": "113108936801",
+      "text": "fd1f3230ded2"
     }
   },
   "settingsTools:channelBindings.add": {

@@ -1,7 +1,11 @@
 import { fetchBrowseStatus } from '../api';
+import i18n from '../../lib/i18n';
 
 /* GET /browse/status, read one way for Settings and the composer's + menu
-   (hooks/useBrowseAvailable.js), so the two never disagree. */
+   (hooks/useBrowseAvailable.js), so the two never disagree. They ask it again
+   on the same saved changes (decisionsSettingsKey). Settings and both panes'
+   notes say what the decisions model gets the same way too
+   (decisionsModelLine). */
 
 /**
  * @typedef {import('../api').BrowseStatus} BrowseStatus
@@ -48,4 +52,54 @@ export async function readBrowseStatus() {
  */
 export function hasDecisionsModel(status) {
   return status?.decisions_model !== null;
+}
+
+/**
+ * What picks the browser's steps, as a status answer names it, or 'unknown'
+ * while no read has answered (hooks/useBrowseAvailable.js).
+ *
+ * @typedef {BrowseStatus['decisions_model'] | 'unknown'} DecisionsModel
+ */
+
+/**
+ * What the decisions model gets, in Settings' words, for Settings and both
+ * panes' notes alike: the organization's own model's line when the status
+ * names it, otherwise Jev's. The web browser asks Jev on MindsHub unless the
+ * organization's own model picks its steps, so on the web the line names one
+ * of them once a status has answered, and before then a line that names both
+ * as what may pick the steps. After a turn that used the web browser, the
+ * agent asks the same model whether the task is done with it, so the web line
+ * also says what that sends. The agent asks nothing after a turn on the
+ * desktop's in-app browser, and there the line names Jev or the
+ * organization's model only when the status does, and is empty otherwise.
+ *
+ * @param {DecisionsModel | undefined} decisionsModel
+ * @param {{ inApp?: boolean }} [where]
+ * @returns {string}
+ */
+export function decisionsModelLine(decisionsModel, { inApp = false } = {}) {
+  if (inApp) {
+    if (decisionsModel === 'own') return i18n.t('settingsTools:browser.ownDecisionsLine');
+    if (decisionsModel === 'mindshub') return i18n.t('settingsTools:browser.webJevLine');
+    return '';
+  }
+  let modelLine = i18n.t('settingsTools:browser.webJevLine');
+  if (decisionsModel === 'own') modelLine = i18n.t('settingsTools:browser.ownDecisionsLine');
+  else if (decisionsModel === 'unknown') modelLine = i18n.t('settingsTools:browser.unconfirmedDecisionsLine');
+  return `${modelLine} ${i18n.t('settingsTools:browser.webTurnEndLine')}`;
+}
+
+/**
+ * The saved settings that change what picks the browser's steps, and so the
+ * status's `decisions_model`: the LLM provider, the Jev switch and the
+ * organization's own decision model. App's + menu hook and Settings ask the
+ * status again when a save changes it. Fields typed but not yet saved haven't
+ * reached the server, so they change nothing it answers.
+ *
+ * @param {{ planningProvider?: string, jevDecisionsEnabled?: boolean,
+ *   decisionModelUrl?: string, decisionModelApiKey?: string }} settings
+ * @returns {string}
+ */
+export function decisionsSettingsKey(settings) {
+  return `${settings.planningProvider}:${settings.jevDecisionsEnabled}:${settings.decisionModelUrl}:${settings.decisionModelApiKey}`;
 }

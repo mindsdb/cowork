@@ -59,7 +59,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserPanel } from './BrowserPanel';
 import { DOWNLOAD_ARM_MS, NOWHERE } from './LocalBrowserStage';
-import { DESKTOP_SIGN_INS } from '../../views/settings/BrowserSettingsSection';
+import { DESKTOP_SIGN_INS, OWN_DECISIONS_LINE, WEB_JEV_LINE, WEB_TURN_END_LINE } from '../../views/settings/BrowserSettingsSection';
 import { Modal } from '../ui/Modal';
 import { OutsidePressLayer } from '../ui/OutsidePressLayer';
 import { ToastProvider, useToastManager } from '../ui/Toast';
@@ -580,6 +580,29 @@ describe('the desktop browser pane', () => {
     expect(document.querySelector('.browser-panel__note')).not.toHaveTextContent(DESKTOP_SIGN_INS);
     emit(state({ control: { holder: 'human', reason: '', since: 2, seq: 1, by: 'person' } }));
     expect(screen.getByText(`${providerLine} ${DESKTOP_SIGN_INS}`)).toBeInTheDocument();
+  });
+
+  /* Settings on the desktop names the model that picks the browser's steps
+     when the status names one, and the pane says the same, in Settings'
+     words. The desktop's browser isn't asked again after a turn, so neither
+     says it is. */
+  it.each([
+    ["the organization's own decision model", 'own', OWN_DECISIONS_LINE],
+    ['Jev on MindsHub', 'mindshub', WEB_JEV_LINE],
+  ])('names %s when the status says it picks the steps, as Settings does', async (_name, decisionsModel, said) => {
+    render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" decisionsModel={decisionsModel} onClose={vi.fn()} />);
+    const providerLine = "Cowork's page reads and screenshots go to the model provider that serves your turn.";
+    emit(state());
+    expect(screen.getByText(`${providerLine} ${said}`)).toBeInTheDocument();
+    expect(document.querySelector('.browser-panel__note')).not.toHaveTextContent(WEB_TURN_END_LINE);
+    emit(state({ control: { holder: 'human', reason: '', since: 2, seq: 1, by: 'person' } }));
+    expect(screen.getByText(`${providerLine} ${said} ${DESKTOP_SIGN_INS}`)).toBeInTheDocument();
+  });
+
+  it.each([['unknown'], [null], [undefined]])('names no decisions model while the status names none (%s), as Settings does', async (decisionsModel) => {
+    render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" decisionsModel={decisionsModel} onClose={vi.fn()} />);
+    emit(state());
+    expect(screen.getByText("Cowork's page reads and screenshots go to the model provider that serves your turn.")).toBeInTheDocument();
   });
 
   it.each([

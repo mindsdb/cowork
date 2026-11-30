@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 const embedBrowser = vi.fn();
 vi.mock('../../api', () => ({ embedBrowser: (...args) => embedBrowser(...args) }));
@@ -7,7 +7,7 @@ vi.mock('../../api', () => ({ embedBrowser: (...args) => embedBrowser(...args) }
 import { BrowserPanel, START_FADE_MS, STARTING_TIMEOUT_MS, isBlankPage, webPaneNote } from './BrowserPanel';
 import { QUICK_CLOSE_MS } from '../../lib/browserSession';
 import { handBackBrowser, handedBack, resetHandBack } from '../../lib/browserHandBack';
-import { WEB_JEV_LINE, WEB_SIGN_INS } from '../../views/settings/BrowserSettingsSection';
+import { OWN_DECISIONS_LINE, UNCONFIRMED_DECISIONS_LINE, WEB_JEV_LINE, WEB_SIGN_INS, WEB_TURN_END_LINE } from '../../views/settings/BrowserSettingsSection';
 
 const VIEW = `${window.location.origin}/browser/sessions/t-abc/view?et=tok`;
 import embedAnswer from '../../__fixtures__/browser-router/embed_answer.json';
@@ -71,12 +71,48 @@ describe('BrowserPanel', () => {
       render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" onClose={() => {}} />);
       await flush();
       const note = webPaneNote('Cowork');
-      expect(screen.getByText(note)).toBeInTheDocument();
+      // One line under the pane, and the whole note behind it, closed until
+      // the person opens it.
+      const details = document.querySelector('details.browser-panel__note');
+      expect(details).not.toBeNull();
+      expect(details.open).toBe(false);
+      expect(details.querySelector('summary')).toHaveTextContent(/^Learn what Cowork sees$/);
+      expect(within(details).getByText(note)).toBeInTheDocument();
       expect(note).toMatch(/^What this pane shows and what you type here, passwords included, pass through Cloudflare and MindsDB's browser service on their way to and from the site\. /);
       expect(note).toContain("Cowork's page reads and screenshots go to the model provider that serves your turn.");
       // Settings' own lines, so the pane and Settings say the same.
-      expect(note).toContain(WEB_JEV_LINE);
-      expect(note).toContain(WEB_SIGN_INS);
+      expect(note).toContain(`${WEB_JEV_LINE} ${WEB_TURN_END_LINE} ${WEB_SIGN_INS}`);
+    });
+
+    /* Settings names the organization's own decision model then, and so does
+       the pane: Jev gets nothing of the browser's steps. */
+    it("says what the organization's own decision model gets when it picks the steps, and names no Jev", async () => {
+      render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" decisionsModel="own" onClose={() => {}} />);
+      await flush();
+      const details = document.querySelector('details.browser-panel__note');
+      const note = webPaneNote('Cowork', { decisionsModel: 'own' });
+      expect(within(details).getByText(note)).toBeInTheDocument();
+      expect(note).toContain(`${OWN_DECISIONS_LINE} ${WEB_TURN_END_LINE} ${WEB_SIGN_INS}`);
+      expect(details).not.toHaveTextContent(/Jev/);
+    });
+
+    it.each([['mindshub'], [null]])('says what Jev gets when the status names %s', async (decisionsModel) => {
+      render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" decisionsModel={decisionsModel} onClose={() => {}} />);
+      await flush();
+      const details = document.querySelector('details.browser-panel__note');
+      expect(details).toHaveTextContent(`${WEB_JEV_LINE} ${WEB_TURN_END_LINE}`);
+      expect(details).not.toHaveTextContent(OWN_DECISIONS_LINE);
+    });
+
+    /* A failed first status read still offers the browser, before anything
+       says which model picks its steps: the note names no one model then. */
+    it('says what the model that picks the steps gets, naming neither, before the status has answered', async () => {
+      render(<BrowserPanel sessionId="t-abc" agentLabel="Cowork" decisionsModel="unknown" onClose={() => {}} />);
+      await flush();
+      const details = document.querySelector('details.browser-panel__note');
+      expect(details).toHaveTextContent(`${UNCONFIRMED_DECISIONS_LINE} ${WEB_TURN_END_LINE}`);
+      expect(details).not.toHaveTextContent(WEB_JEV_LINE);
+      expect(details).not.toHaveTextContent(OWN_DECISIONS_LINE);
     });
 
     it('passes on who holds the browser, from its own viewer only', async () => {

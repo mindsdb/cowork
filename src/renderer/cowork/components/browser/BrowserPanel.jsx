@@ -11,6 +11,7 @@ import { BrowserFrame } from './BrowserFrame';
 import { BlankStartOver, browserRequestFor } from './BlankBrowserPanel';
 import { LocalBrowserStage } from './LocalBrowserStage';
 import { HAND_BACK_MESSAGE, dropHandBack, registerHandBackViewer } from '../../lib/browserHandBack';
+import { decisionsModelLine } from '../../lib/browseStatus';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 /* The person's browser beside the chat. The agent drives it through its
@@ -87,19 +88,28 @@ export function isBlankPage(url) {
 
 /* The web pane's note on where things go and what stays. The view and every
    key typed in it cross Cloudflare and MindsDB's browser service. The
-   agent's page reads go to the model provider and, with Jev on, to Jev. Sites
-   the person signs in to stay signed in for later tasks. The Jev and sign-in
-   lines are Settings' own, so the two surfaces can't drift. The sign-in line
+   agent's page reads go to the model provider and to what picks the
+   browser's steps: with Jev on, Jev, or the organization's own decision
+   model when GET /browse/status names it (`decisionsModel` 'own'). Before
+   the status has answered (`decisionsModel` 'unknown'), the line names both
+   as what may pick them. That model also gets the turn's request, its final
+   answer and the open tabs after a turn. Sites the person signs in to stay
+   signed in for later tasks. The decisions and sign-in lines are Settings'
+   own, picked as Settings picks them (lib/browseStatus.js
+   decisionsModelLine), so the two surfaces can't drift. The sign-in line
    shows whoever holds the browser: the pane hears that from the viewer
    (browser-viewer-control) only to pass it to the chat. */
-export function webPaneNote(agentLabel) {
-  return `${i18n.t('browser.webPaneNote', { ns: 'chat', agent: agentLabel })} ${i18n.t('settingsTools:browser.webJevLine')} ${i18n.t('settingsTools:browser.webSignIns')}`;
+export function webPaneNote(agentLabel, { decisionsModel = null } = {}) {
+  return `${i18n.t('browser.webPaneNote', { ns: 'chat', agent: agentLabel })} ${decisionsModelLine(decisionsModel)} ${i18n.t('settingsTools:browser.webSignIns')}`;
 }
 
 /**
  * @param {{ sessionId: string, agentLabel?: string, onClose: () => void,
  *   floating?: boolean, extraActions?: import('react').ReactNode,
- *   footer?: import('react').ReactNode }} props
+ *   footer?: import('react').ReactNode,
+ *   decisionsModel?: import('../../lib/browseStatus').DecisionsModel }} props
+ *   `decisionsModel`: what the browse status says picks the browser's steps,
+ *   for either pane's note.
  */
 export function BrowserPanel(props) {
   return host.supportsInAppBrowser ? <LocalBrowserStage {...props} /> : <WebBrowserStage {...props} />;
@@ -113,6 +123,7 @@ export function BrowserPanel(props) {
 function WebBrowserStage({
   sessionId, agentLabel = 'Anton', onClose, floating = false, extraActions = null, dock = null, onControl = null,
   taskKey = '', onSend, onOpenUrl, startBlank = false, onPageUrl = null, onDraft = null, retrySignal = 0, footer = null,
+  decisionsModel = null,
 }) {
   const { t } = useTranslation('chat');
   const onControlRef = useRef(onControl);
@@ -359,7 +370,7 @@ function WebBrowserStage({
   return (
     <BrowserFrame
       hint={t('browser.hint', { agent: agentLabel })}
-      below={<BrowserNote agentLabel={agentLabel}>{webPaneNote(agentLabel)}</BrowserNote>}
+      below={<BrowserNote agentLabel={agentLabel}>{webPaneNote(agentLabel, { decisionsModel })}</BrowserNote>}
       actions={<Button icon size="sm" variant="subtle" aria-label={t('browser.reload')} onClick={retry}>{Ico.reload(14)}</Button>}
       onClose={onClose}
       floating={floating}

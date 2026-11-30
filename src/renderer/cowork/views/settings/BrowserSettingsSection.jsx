@@ -8,7 +8,7 @@ import Button from '../../components/ui/Button';
 import Badge from '../../components/ui/Badge';
 import { Field, Input } from '../../components/ui';
 import { signOutOfBrowserSites, testDecisionModel } from '../../api';
-import { hasDecisionsModel, readBrowseStatus } from '../../lib/browseStatus';
+import { decisionsModelLine, decisionsSettingsKey, hasDecisionsModel, readBrowseStatus } from '../../lib/browseStatus';
 import { llmViaMindsHub } from '../../lib/voice/voicePrefs';
 import { host, onInAppBrowserRegistered } from '../../../platform/host';
 import i18n, { useTranslation } from '../../../lib/i18n';
@@ -27,9 +27,12 @@ import i18n, { useTranslation } from '../../../lib/i18n';
    came before, the group says so with a Retry, and keeps the switch and Sign
    out of all sites, which need no answer. An answered `unavailable` shows no
    group. Settings asks again when the window gets focus, when the tab shows
-   again, and when main says the local server took the desktop browser's
-   registration. A focus or a visible tab while a read is still out waits for
-   that read, so its time limit still passes.
+   again, when main says the local server took the desktop browser's
+   registration, and when a save changes what picks the browser's steps, as
+   the + menu does (lib/browseStatus.js decisionsSettingsKey): a passing
+   decision model test saves nothing, and the status names the organization's
+   model only once the form saves it. A focus or a visible tab while a read is
+   still out waits for that read, so its time limit still passes.
 
    One switch, off by default, saved with the rest of the form. Each task can
    still switch the browser off from the composer's + menu.
@@ -101,6 +104,12 @@ export function pageContentLine(agentLabel, { signedInToMindsHub = false } = {})
   return i18n.t('settingsTools:browser.pageContent', { agent: agentLabel, mindshub: signedInToMindsHub ? 'yes' : 'no' });
 }
 export const WEB_JEV_LINE = english('webJevLine');
+export const OWN_DECISIONS_LINE = english('ownDecisionsLine');
+export const UNCONFIRMED_DECISIONS_LINE = english('unconfirmedDecisionsLine');
+/* After a turn that used the web browser, the agent asks the same decisions
+   model whether the task is done with it (lib/browseStatus.js
+   decisionsModelLine). */
+export const WEB_TURN_END_LINE = english('webTurnEndLine');
 
 /* The switch reaches only the agent's events: the app's own analytics
    (lib/analytics.js) doesn't read it. */
@@ -116,7 +125,13 @@ export function onlyWhenNeededHelp(agentLabel) {
   return i18n.t('settingsTools:browser.onlyWhenNeededHelp', { agent: agentLabel });
 }
 
-export default function BrowserSettingsSection({ settings, setSetting, agentLabel = 'Anton', signedInToMindsHub = false }) {
+/**
+ * @param {{ settings: object, setSetting: (key: string, value: unknown) => void,
+ *   savedSettings?: object | null, agentLabel?: string, signedInToMindsHub?: boolean }} props
+ *   `settings` is the form as edited; `savedSettings` is the form as last
+ *   saved, which is what the server answers the status from.
+ */
+export default function BrowserSettingsSection({ settings, setSetting, savedSettings = null, agentLabel = 'Anton', signedInToMindsHub = false }) {
   const { t } = useTranslation('settingsTools');
   // The last BrowseStatus answer (api.js), or null before the first one.
   const [status, setStatus] = useState(null);
@@ -137,6 +152,8 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
   const lastRead = useRef(0);
   // Whether the newest status read is still out.
   const reading = useRef(false);
+  // Whether a save changed what picks the steps and no status answer came since.
+  const saveUnanswered = useRef(false);
 
   const loadStatus = useCallback(async () => {
     lastRead.current += 1;
@@ -147,6 +164,13 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
       if (read !== lastRead.current) return;
       setStatus(answer);
       setReadFailed(false);
+      /* Only the newest read gets here, and it started after the save, so its
+         answer is about the saved model and rules over a test that passed
+         before. */
+      if (saveUnanswered.current) {
+        saveUnanswered.current = false;
+        setDecisionTest((test) => (test.passed ? { ...test, passed: false } : test));
+      }
     } catch {
       // A failed read keeps the last answer, if there was one.
       if (read === lastRead.current) setReadFailed(true);
@@ -174,6 +198,23 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
       stopRegistered();
     };
   }, [loadStatus]);
+
+  /* A save that changes what picks the browser's steps changes the status's
+     answer, so ask again then, past any read still out. The first answer
+     after the save, whichever read brings it (this one, or a later one when
+     this one fails or a newer one replaces it), says whether there is a
+     decisions model in place of a test that passed before the save: the
+     browser may not be able to ask the model the test reached. A test that
+     passes after that answer counts until the next such save. The first read
+     above already asks for the settings the section opens with. */
+  const savedDecisions = savedSettings ? decisionsSettingsKey(savedSettings) : null;
+  const askedFor = useRef(savedDecisions);
+  useEffect(() => {
+    if (askedFor.current === savedDecisions) return;
+    askedFor.current = savedDecisions;
+    saveUnanswered.current = true;
+    void loadStatus();
+  }, [savedDecisions, loadStatus]);
 
   useEffect(() => {
     if (host.isWeb) return;
@@ -237,10 +278,8 @@ export default function BrowserSettingsSection({ settings, setSetting, agentLabe
 
   /* What the decisions model gets, on either browser: Jev on MindsHub (the
      desktop's in-app browser asks it too when the LLM is MindsHub), or the
-     organization's own decision model. */
-  let decisionsLine = '';
-  if (status?.decisions_model === 'own') decisionsLine = t('browser.ownDecisionsLine');
-  else if (!inApp || status?.decisions_model === 'mindshub') decisionsLine = t('browser.webJevLine');
+     organization's own decision model. Each pane's note says the same. */
+  const decisionsLine = decisionsModelLine(status?.decisions_model, { inApp });
   const contentLine = inApp ? pageContentLine(agentLabel, { signedInToMindsHub }) : pageContentLine(agentLabel);
   const providerSees = decisionsLine ? `${contentLine} ${decisionsLine}` : contentLine;
 
