@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "Excluir esta tarefa?",
     "message": "O histórico da conversa e as células do scratchpad desta tarefa serão removidos. Isso não pode ser desfeito.",
-    "failed": "Não foi possível excluir este chat. Ele voltou para sua lista; tente novamente."
+    "failed": "Não foi possível excluir este chat. Ele voltou para sua lista; tente novamente.",
+    "checkingWork": "Verificando se o worktree da tarefa tem trabalho que a exclusão perderia…",
+    "checkFailed": "O Cowork não conseguiu verificar se o worktree da tarefa tem trabalho não salvo: {reason}",
+    "uncommitted": "{count, plural, one {A exclusão remove # alteração não confirmada no worktree da tarefa:} other {A exclusão remove # alterações não confirmadas no worktree da tarefa:}}",
+    "unheldCommits": "{count, plural, one {A exclusão remove # commit que nenhum outro branch contém:} other {A exclusão remove # commits que nenhum outro branch contém:}}",
+    "andMore": "e mais {count}",
+    "worktreeNotRemoved": "A tarefa foi excluída, mas o Cowork não conseguiu remover o worktree dela."
   },
   "deleteTurn": {
     "title": "Excluir esta troca?",

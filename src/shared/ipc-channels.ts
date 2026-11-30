@@ -156,9 +156,8 @@ export const IPC = {
   // First-class Code workspace (independent from the parked Coding Mode MVP).
   CODE_PICK_FOLDER: 'code:pick-folder',
 
-  // Coding mode (MVP) — detect a local `claude` CLI install, then run it in
-  // a real PTY embedded in the app (a task view's ChatView, for a
-  // claude-code-harness task) instead of the in-app anton chat.
+  // Coding mode: detect a local `claude` CLI install, then relaunch a saved
+  // claude-code-harness task in a real PTY embedded in its task view.
   CODING_DETECT_CLI: 'coding:detect-cli',
   CODING_TERMINAL_START: 'coding:terminal-start',
   CODING_TERMINAL_DATA: 'coding:terminal-data',
@@ -167,8 +166,12 @@ export const IPC = {
   CODING_TERMINAL_EXIT: 'coding:terminal-exit',
   CODING_TERMINAL_IS_RUNNING: 'coding:terminal-is-running',
   CODING_TERMINAL_KILL: 'coding:terminal-kill',
-  // Task deletion: stop its PTY host (if running) and remove its git
-  // worktree/branch under <project>/.claude_tasks/<taskId>/.
+  // Task deletion: CODING_INSPECT_TASK lists the uncommitted changes and
+  // unheld commits in the task's worktree under
+  // <project>/.claude-mindshub/tasks/<taskId>/ for the delete prompt, and
+  // CODING_REMOVE_TASK stops its PTY host and removes the worktree and branch
+  // once the conversation is deleted.
+  CODING_INSPECT_TASK: 'coding:inspect-task',
   CODING_REMOVE_TASK: 'coding:remove-task',
 
   /* The in-app browser's pane (browser-host.ts). Main answers these only from

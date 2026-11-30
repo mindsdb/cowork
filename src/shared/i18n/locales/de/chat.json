@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "Das eingebettete Terminal ist in diesem Build nicht verfügbar.",
     "couldNotStart": "Claude Code konnte nicht gestartet werden.",
-    "exited": "Claude Code wurde beendet (Code {code})."
+    "exited": "Claude Code wurde beendet (Code {code}).",
+    "relaunchOwn": "Mit eigener Anmeldung neu starten",
+    "relaunchOwnHint": "Startet Ihr eigenes Claude Code im Ordner dieser Aufgabe, mit Ihrer eigenen Anmeldung und Ihren Einstellungen.",
+    "noticeResumed": "Mit Ihrer eigenen Claude-Code-Anmeldung neu gestartet, in der gespeicherten Unterhaltung.",
+    "noticeNewNoTranscript": "Mit Ihrer eigenen Claude-Code-Anmeldung in einer neuen Unterhaltung neu gestartet, da keine gespeicherte gefunden wurde.",
+    "noticeNewProjectFolder": "Mit Ihrer eigenen Claude-Code-Anmeldung in einer neuen Unterhaltung im Projektordner neu gestartet, da diese Aufgabe keinen Worktree hat."
   },
   "turnActions": {
     "copy": "Kopieren",

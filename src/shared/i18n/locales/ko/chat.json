@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "이 빌드에서는 내장 터미널을 사용할 수 없습니다.",
     "couldNotStart": "Claude Code를 시작할 수 없습니다.",
-    "exited": "Claude Code가 종료되었습니다(코드 {code})."
+    "exited": "Claude Code가 종료되었습니다(코드 {code}).",
+    "relaunchOwn": "내 로그인으로 다시 시작",
+    "relaunchOwnHint": "이 작업의 폴더에서 내 로그인과 설정으로 내 Claude Code를 시작합니다.",
+    "noticeResumed": "내 Claude Code 로그인으로 저장된 대화를 이어서 다시 시작했습니다.",
+    "noticeNewNoTranscript": "저장된 대화를 찾지 못해 내 Claude Code 로그인으로 새 대화를 시작했습니다.",
+    "noticeNewProjectFolder": "이 작업에 worktree가 없어 내 Claude Code 로그인으로 프로젝트 폴더에서 새 대화를 시작했습니다."
   },
   "turnActions": {
     "copy": "복사",

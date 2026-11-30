@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "このビルドでは埋め込みターミナルを利用できません。",
     "couldNotStart": "Claude Codeを起動できませんでした。",
-    "exited": "Claude Codeが終了しました（コード{code}）。"
+    "exited": "Claude Codeが終了しました（コード{code}）。",
+    "relaunchOwn": "自分のサインインで再起動",
+    "relaunchOwnHint": "このタスクのフォルダーで、自分のサインインと設定を使ってご自身のClaude Codeを起動します。",
+    "noticeResumed": "自分のClaude Codeのサインインで、保存された会話を再開しました。",
+    "noticeNewNoTranscript": "保存された会話が見つからなかったため、自分のClaude Codeのサインインで新しい会話を開始しました。",
+    "noticeNewProjectFolder": "このタスクにはworktreeがないため、自分のClaude Codeのサインインで、プロジェクトフォルダーで新しい会話を開始しました。"
   },
   "turnActions": {
     "copy": "コピー",

@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "¿Eliminar esta tarea?",
     "message": "Se eliminarán el historial de la conversación y las celdas del scratchpad de esta tarea. Esto no se puede deshacer.",
-    "failed": "No se pudo eliminar este chat. Volvió a tu lista; inténtalo de nuevo."
+    "failed": "No se pudo eliminar este chat. Volvió a tu lista; inténtalo de nuevo.",
+    "checkingWork": "Comprobando si el worktree de la tarea tiene trabajo que se perdería al eliminarla…",
+    "checkFailed": "Cowork no pudo comprobar si el worktree de la tarea tiene trabajo sin guardar: {reason}",
+    "uncommitted": "{count, plural, one {Al eliminarla se pierde # cambio sin confirmar en el worktree de la tarea:} other {Al eliminarla se pierden # cambios sin confirmar en el worktree de la tarea:}}",
+    "unheldCommits": "{count, plural, one {Al eliminarla se pierde # commit que ninguna otra rama contiene:} other {Al eliminarla se pierden # commits que ninguna otra rama contiene:}}",
+    "andMore": "y {count} más",
+    "worktreeNotRemoved": "La tarea se eliminó, pero Cowork no pudo quitar su worktree."
   },
   "deleteTurn": {
     "title": "¿Eliminar este intercambio?",

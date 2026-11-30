@@ -21,6 +21,9 @@ const spies = vi.hoisted(() => {
     sessions,
     deleteConversation: vi.fn(),
     fetchSessions: vi.fn(),
+    inspectCodingTask: vi.fn(),
+    removeCodingTask: vi.fn(),
+    killCodingTerminal: vi.fn(),
   };
 });
 
@@ -66,7 +69,9 @@ vi.mock('../platform/host', async (importOriginal) => {
       onMindsHubAuthChanged: () => () => {},
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
-      removeCodingTask: vi.fn(async () => ({})),
+      inspectCodingTask: (...args) => spies.inspectCodingTask(...args),
+      removeCodingTask: (...args) => spies.removeCodingTask(...args),
+      killCodingTerminal: (...args) => spies.killCodingTerminal(...args),
     },
     getAccessToken: vi.fn(async () => null),
     getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
@@ -101,6 +106,9 @@ async function deleteFromSidebar(user, title, { beforeConfirm } = {}) {
 beforeEach(() => {
   __resetDraftsForTests();
   spies.deleteConversation.mockReset().mockResolvedValue({ ok: true });
+  spies.inspectCodingTask.mockReset().mockResolvedValue({ ok: true, work: { uncommitted: [], unheldCommits: [], unheldCommitCount: 0 } });
+  spies.removeCodingTask.mockReset().mockResolvedValue(undefined);
+  spies.killCodingTerminal.mockReset();
   spies.fetchSessions.mockReset().mockImplementation(
     async () => spies.sessions.map((s) => ({ ...s })),
   );
@@ -191,6 +199,92 @@ describe('deleting a chat from the sidebar', () => {
       expect(screen.getByRole('button', { name: 'Daily report run' })).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Unrelated chat' })).toBeTruthy();
+  });
+});
+
+describe("deleting a saved Claude Code task", () => {
+  const codingTask = {
+    id: 'conv-code', title: 'Saved Claude Code task', messages: [], status: 'idle',
+    projectName: 'general', projectPath: '/tmp/general', harness: 'claude-code',
+  };
+
+  beforeEach(() => {
+    spies.fetchSessions.mockImplementation(async () => [...spies.sessions, codingTask].map((s) => ({ ...s })));
+    spies.inspectCodingTask.mockResolvedValue({
+      ok: true,
+      work: { uncommitted: ['notes.md'], unheldCommits: [{ sha: 'abc1234', subject: 'Add the feature' }], unheldCommitCount: 1 },
+    });
+  });
+
+  async function openDelete(user) {
+    render(<App />);
+    const row = await screen.findByRole('button', { name: codingTask.title });
+    fireEvent.mouseOver(row.parentElement);
+    await user.click(within(row.parentElement).getByRole('button', { name: 'Task menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    // The prompt names the work before Delete can be pressed.
+    expect(await screen.findByText('notes.md')).toBeTruthy();
+    expect(screen.getByText('abc1234 Add the feature')).toBeTruthy();
+    expect(spies.inspectCodingTask).toHaveBeenCalledWith('conv-code', '/tmp/general');
+  }
+
+  it('names the work it would lose, and removes the worktree only after the server delete succeeds', async () => {
+    const user = userEvent.setup();
+    await openDelete(user);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(spies.removeCodingTask).toHaveBeenCalledWith('conv-code', '/tmp/general'));
+    expect(spies.killCodingTerminal).toHaveBeenCalledWith('conv-code');
+    expect(spies.deleteConversation.mock.invocationCallOrder[0]).toBeLessThan(spies.removeCodingTask.mock.invocationCallOrder[0]);
+  });
+
+  it('keeps the worktree and branch when the user cancels', async () => {
+    const user = userEvent.setup();
+    await openDelete(user);
+
+    await user.click(screen.getByRole('button', { name: 'Keep' }));
+
+    expect(spies.deleteConversation).not.toHaveBeenCalled();
+    expect(spies.removeCodingTask).not.toHaveBeenCalled();
+  });
+
+  it('keeps the worktree and branch when the server refuses the delete', async () => {
+    const user = userEvent.setup();
+    spies.deleteConversation.mockRejectedValue(new Error('Delete failed (500)'));
+    await openDelete(user);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText(/Couldn't delete this chat/)).toBeTruthy();
+    expect(spies.removeCodingTask).not.toHaveBeenCalled();
+  });
+
+  it('holds Delete until the check answers', async () => {
+    const user = userEvent.setup();
+    let answer;
+    spies.inspectCodingTask.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    render(<App />);
+    const row = await screen.findByRole('button', { name: codingTask.title });
+    fireEvent.mouseOver(row.parentElement);
+    await user.click(within(row.parentElement).getByRole('button', { name: 'Task menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+
+    expect(await screen.findByText(/Checking the task's worktree/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    await act(async () => answer({ ok: false, reason: 'fatal: not a git repository' }));
+    expect(screen.getByText(/couldn't check the task's worktree for unsaved work: fatal: not a git repository/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Delete' })).not.toBeDisabled();
+  });
+
+  it('says so when the worktree could not be removed after the delete', async () => {
+    const user = userEvent.setup();
+    spies.removeCodingTask.mockRejectedValue(new Error('Permission denied'));
+    await openDelete(user);
+
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(await screen.findByText("The task is deleted, but Cowork couldn't remove its worktree.")).toBeTruthy();
   });
 });
 

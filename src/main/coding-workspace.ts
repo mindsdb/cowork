@@ -1,27 +1,17 @@
-// Per-task git worktree isolation for Claude Code tasks (ENG-1656 follow-up).
-// Projects aren't git repos by default — cowork-server never runs `git init`
-// anywhere (they're plain managed folders under ~/.cowork/projects/<name>/).
-// Worktrees require a real repo with at least one commit to branch from, so
-// the first time a repo needs a task worktree, this bootstraps one: `git
-// init -b main`, a .gitignore covering the tool-owned dirs that shouldn't be
-// versioned, and an initial commit. From then on every Claude Code task in
-// that repo gets its own worktree under `<repo>/.claude-mindshub/tasks/
-// <taskId>/` — a real, independent checkout on its own branch, so two
-// concurrent tasks can never step on each other's uncommitted edits.
-//
-// Deliberately NOT `<repo>/.claude/` — this app's own `.claude/` (used
-// elsewhere in this very monorepo, e.g. a `worktrees/` dir of its own)
-// is Claude Code's real per-project state directory; reusing that name
-// for our own tool-owned folder would collide with it. Everything
-// MindsHub/coding-mode-owned lives under the one `.claude-mindshub/`
-// directory instead — the CLI's config dir (`.claude-mindshub/config/`,
-// set as CLAUDE_CONFIG_DIR by coding-terminal.ts) and task worktrees
-// (`.claude-mindshub/tasks/<taskId>/`) side by side.
-//
-// Deliberately keyed by `repoPath`, not "the project" — a project that later
-// links external sub-repos can call ensureTaskWorktree/removeTaskWorktree
-// once per sub-repo for the same taskId; nothing here assumes there's only
-// one repo per project.
+/*
+ * A saved Claude Code task's folder in its project. Earlier builds gave each
+ * task its own git worktree under `<project>/.claude-mindshub/tasks/<taskId>/`,
+ * on the branch `claude/<taskId>`, and kept Claude Code's config for the
+ * project in `<project>/.claude-mindshub/config/`. Cowork creates none of these
+ * any more, and writes nothing into the project. This module finds a task's
+ * worktree for a relaunch (coding-terminal.ts), lists the work a delete would
+ * lose, and removes the worktree and its branch once the task is deleted.
+ *
+ * Every path under `.claude-mindshub` is checked one name at a time, and a link
+ * anywhere on the way is refused: a repository can commit `.claude-mindshub`
+ * as a link, for example to `..`, and every path built under it would then land
+ * outside the project.
+ */
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -30,140 +20,251 @@ import { sanitizedParentEnv } from './agent-env';
 
 export const MINDSHUB_DIRNAME = '.claude-mindshub';
 const TASKS_SUBDIR = 'tasks';
+const LEGACY_CONFIG_SUBDIR = 'config';
 
-// `.anton/` (project memory/artifacts) and `skills/` (symlinks into the global skills store) are both
-// live, harness-shared state — never git-tracked, so `ensureSharedLinks`
-// below can point each worktree back at the one real copy instead of a
-// frozen snapshot from whenever the repo happened to be initialized.
-const SHARED_DIRS = ['.anton', 'skills'];
-const GITIGNORE_ENTRIES = ['.anton/', 'skills/', `${MINDSHUB_DIRNAME}/`];
+/* The links earlier builds put at the root of each worktree, back to the
+   project's own folders of the same name. Git lists them as untracked, since a
+   `.gitignore` entry ending in "/" matches only a directory, never a link. */
+const SHARED_LINKS = ['.anton', 'skills'];
 
-// Windows caps paths at 260 characters unless Git opts in, and deep
-// dependency trees in a task worktree routinely exceed that. Passed per
-// command so the user's repo and global config are left untouched.
-function platformConfigArgs(): string[] {
-  return process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
+const TASK_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const UNHELD_COMMITS_SHOWN = 20;
+
+/* A task folder Cowork won't use: a link on the way, a missing project, or a
+   task id that isn't a plain folder name. Its message names the path. */
+export class TaskFolderRefused extends Error {}
+
+export type TaskFolder =
+  /* The task's worktree, under the project's real path. */
+  | { readonly kind: 'worktree'; readonly projectPath: string; readonly path: string }
+  /* No worktree: the task runs in the project folder itself. */
+  | { readonly kind: 'none'; readonly projectPath: string };
+
+export interface UnheldCommit {
+  readonly sha: string;
+  readonly subject: string;
+}
+
+export interface TaskWork {
+  /* Paths in the worktree that `git status` reports, relative to it. */
+  readonly uncommitted: readonly string[];
+  /* Commits on the task's worktree or branch that no other local or
+     remote-tracking branch contains, newest first, at most UNHELD_COMMITS_SHOWN. */
+  readonly unheldCommits: readonly UnheldCommit[];
+  readonly unheldCommitCount: number;
+}
+
+export function taskBranchName(taskId: string): string {
+  return `claude/${taskId}`;
 }
 
 /* The repository's hooks run with this environment, and the agent can write
    them, so it leaves out this app's and its server's COWORK_* and MINDSHUB_*
    variables (sanitizedParentEnv in agent-env.ts). */
 function git(args: string[], cwd: string): Promise<{ stdout: string; stderr: string }> {
+  const platformArgs = process.platform === 'win32' ? ['-c', 'core.longpaths=true'] : [];
   return new Promise((resolve, reject) => {
-    execFile('git', [...platformConfigArgs(), ...args], { cwd, env: sanitizedParentEnv() }, (err, stdout, stderr) => {
+    execFile('git', [...platformArgs, ...args], { cwd, env: sanitizedParentEnv(), maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) reject(Object.assign(err, { stdout, stderr }));
       else resolve({ stdout, stderr });
     });
   });
 }
 
-async function isGitRepo(repoPath: string): Promise<boolean> {
+function lstatIfPresent(target: string): fs.Stats | null {
   try {
-    await git(['rev-parse', '--is-inside-work-tree'], repoPath);
+    return fs.lstatSync(target);
+  } catch (err: any) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+/* Walks `names` below `root` one at a time. Returns the full path when every
+   name exists, or null at the first missing one, and refuses a link anywhere
+   on the way. `root` is a real path, so the result stays under it. */
+export function pathWithoutLinks(root: string, names: readonly string[]): string | null {
+  let current = root;
+  for (const name of names) {
+    current = path.join(current, name);
+    const stat = lstatIfPresent(current);
+    if (!stat) return null;
+    if (stat.isSymbolicLink()) {
+      throw new TaskFolderRefused(`Cowork won't use ${current}, because it is a link.`);
+    }
+  }
+  return current;
+}
+
+export function realProjectPath(projectPath: string): string {
+  let real: string;
+  try {
+    real = fs.realpathSync(projectPath);
+  } catch (err: any) {
+    if (err?.code === 'ENOENT' || err?.code === 'ENOTDIR') {
+      throw new TaskFolderRefused(`The project folder ${projectPath} doesn't exist.`);
+    }
+    throw err;
+  }
+  if (!fs.statSync(real).isDirectory()) {
+    throw new TaskFolderRefused(`The project folder ${projectPath} isn't a folder.`);
+  }
+  return real;
+}
+
+/* The task's worktree under the project, if an earlier build made one. */
+export function taskFolder(projectPath: string, taskId: string): TaskFolder {
+  if (!TASK_ID.test(taskId)) {
+    throw new TaskFolderRefused(`Cowork can't use the task id "${taskId}" as a folder name.`);
+  }
+  const project = realProjectPath(projectPath);
+  const worktree = pathWithoutLinks(project, [MINDSHUB_DIRNAME, TASKS_SUBDIR, taskId]);
+  if (!worktree) return { kind: 'none', projectPath: project };
+  if (!fs.lstatSync(worktree).isDirectory()) {
+    throw new TaskFolderRefused(`Cowork won't use ${worktree}, because it isn't a folder.`);
+  }
+  return { kind: 'worktree', projectPath: project, path: worktree };
+}
+
+/* `<project>/.claude-mindshub/config`, where earlier builds pointed Claude
+   Code's config, or null when it isn't there. `projectPath` is a real path. */
+export function legacyConfigDir(projectPath: string): string | null {
+  return pathWithoutLinks(projectPath, [MINDSHUB_DIRNAME, LEGACY_CONFIG_SUBDIR]);
+}
+
+async function inGitRepository(dir: string): Promise<boolean> {
+  try {
+    await git(['rev-parse', '--git-dir'], dir);
     return true;
+  } catch (err: any) {
+    if (/not a git repository/i.test(String(err?.stderr ?? ''))) return false;
+    throw err;
+  }
+}
+
+/* The real path of the work tree `dir` belongs to, or null outside any repository. */
+async function worktreeRoot(dir: string): Promise<string | null> {
+  if (!(await inGitRepository(dir))) return null;
+  const { stdout } = await git(['rev-parse', '--show-toplevel'], dir);
+  return fs.realpathSync(stdout.trim());
+}
+
+async function branchExists(repoDir: string, branch: string): Promise<boolean> {
+  try {
+    await git(['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], repoDir);
+    return true;
+  } catch (err: any) {
+    // show-ref exits 1, with no message, when the ref doesn't exist.
+    if (err?.code === 1) return false;
+    throw err;
+  }
+}
+
+/* `git status --porcelain=v1 -z` entries: "XY path", and a rename or copy
+   carries its source as one more NUL-separated field. */
+function parseStatus(stdout: string): string[] {
+  const fields = stdout.split('\0');
+  const paths: string[] = [];
+  for (let i = 0; i < fields.length; i += 1) {
+    const entry = fields[i];
+    if (entry.length < 4) continue;
+    paths.push(entry.slice(3));
+    if (entry[0] === 'R' || entry[0] === 'C') i += 1;
+  }
+  return paths;
+}
+
+function isCoworkSharedLink(worktree: string, projectPath: string, relative: string): boolean {
+  if (!SHARED_LINKS.includes(relative)) return false;
+  const link = path.join(worktree, relative);
+  if (!lstatIfPresent(link)?.isSymbolicLink()) return false;
+  try {
+    return fs.realpathSync(link) === path.join(projectPath, relative);
   } catch {
+    // A link whose target is gone is listed, which only asks the user more.
     return false;
   }
 }
 
-/** Add any missing entries to the repo's .gitignore, preserving whatever's
- *  already there (a project may already have its own real .gitignore). */
-function ensureGitignoreEntries(repoPath: string): void {
-  const gitignorePath = path.join(repoPath, '.gitignore');
-  let existing = '';
-  try {
-    existing = fs.readFileSync(gitignorePath, 'utf8');
-  } catch { /* no .gitignore yet */ }
-  const lines = existing.split('\n').map((l) => l.trim());
-  const have = new Set(lines.filter(Boolean));
-  const missing = GITIGNORE_ENTRIES.filter((e) => !have.has(e));
-  if (missing.length === 0) return;
-  const next = existing.length && !existing.endsWith('\n') ? `${existing}\n` : existing;
-  fs.writeFileSync(gitignorePath, `${next}${missing.join('\n')}\n`);
-}
-
-async function ensureRepo(repoPath: string): Promise<void> {
-  if (await isGitRepo(repoPath)) {
-    ensureGitignoreEntries(repoPath);
-    return;
+/* What deleting the task would lose: uncommitted changes in its worktree, and
+   commits that only its worktree or branch hold. Throws when git can't answer,
+   so a caller never reads a failed check as "nothing to lose". */
+export async function inspectTaskWork(projectPath: string, taskId: string): Promise<TaskWork> {
+  const folder = taskFolder(projectPath, taskId);
+  const repoDir = folder.kind === 'worktree' ? folder.path : folder.projectPath;
+  if (folder.kind === 'worktree') {
+    /* Inside a folder git no longer treats as a worktree, git answers for the
+       repository around it, whose .gitignore hides the folder, so its
+       "nothing changed" would say nothing about the files the delete removes. */
+    if ((await worktreeRoot(folder.path)) !== folder.path) {
+      throw new Error(`Git doesn't treat ${folder.path} as a worktree, so deleting the task removes that folder and everything in it.`);
+    }
+  } else if (!(await inGitRepository(repoDir))) {
+    return { uncommitted: [], unheldCommits: [], unheldCommitCount: 0 };
   }
-  await git(['init', '-b', 'main'], repoPath);
-  ensureGitignoreEntries(repoPath);
-  await git(['add', '-A'], repoPath);
-  // --allow-empty: the whole repo may be covered by .gitignore (e.g. a
-  // brand-new project with nothing in it yet) — HEAD still needs to exist
-  // for `git worktree add -b` to have something to branch from.
-  await git(['commit', '--allow-empty', '-m', 'Initial commit (auto-created for Claude Code task isolation)'], repoPath);
+
+  let uncommitted: string[] = [];
+  const tips: string[] = [];
+  if (folder.kind === 'worktree') {
+    const { stdout } = await git(['status', '--porcelain=v1', '-z', '--untracked-files=all'], folder.path);
+    uncommitted = parseStatus(stdout).filter((entry) => !isCoworkSharedLink(folder.path, folder.projectPath, entry));
+    tips.push('HEAD');
+  }
+  const branch = taskBranchName(taskId);
+  if (await branchExists(repoDir, branch)) tips.push(`refs/heads/${branch}`);
+  if (tips.length === 0) return { uncommitted, unheldCommits: [], unheldCommitCount: 0 };
+
+  /* --exclude applies to the --branches after it, so every branch but the
+     task's own counts as holding a commit, and so does every remote one. */
+  const range = [...tips, '--not', `--exclude=${branch}`, '--branches', '--remotes'];
+  const { stdout: count } = await git(['rev-list', '--count', ...range], repoDir);
+  const { stdout: log } = await git(['log', `--max-count=${UNHELD_COMMITS_SHOWN}`, '--format=%h%x09%s', ...range], repoDir);
+  const unheldCommits = log
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const tab = line.indexOf('\t');
+      return { sha: line.slice(0, tab), subject: line.slice(tab + 1) };
+    });
+  const unheldCommitCount = Number.parseInt(count.trim(), 10);
+  if (Number.isNaN(unheldCommitCount)) throw new Error(`git rev-list --count printed "${count.trim()}"`);
+  return { uncommitted, unheldCommits, unheldCommitCount };
 }
 
-function tasksDir(repoPath: string): string {
-  return path.join(repoPath, MINDSHUB_DIRNAME, TASKS_SUBDIR);
+export type TaskWorkCheck =
+  | { readonly ok: true; readonly work: TaskWork }
+  | { readonly ok: false; readonly reason: string };
+
+/* inspectTaskWork for the delete prompt, which names a failed check instead
+   of reading it as nothing to lose. */
+export async function checkTaskWork(projectPath: string, taskId: string): Promise<TaskWorkCheck> {
+  try {
+    return { ok: true, work: await inspectTaskWork(projectPath, taskId) };
+  } catch (err: any) {
+    return { ok: false, reason: String(err?.stderr || err?.message || err).trim() };
+  }
 }
 
-function taskWorktreePath(repoPath: string, taskId: string): string {
-  return path.join(tasksDir(repoPath), taskId);
-}
-
-function taskBranchName(taskId: string): string {
-  return `claude/${taskId}`;
-}
-
-/** Symlink `.anton/` and `skills/` from the worktree back to the real
- *  (project-level) directories, so a Claude Code task sees the exact same
- *  live project memory and skills Anton does — not a git snapshot
- *  frozen at whenever the repo was first initialized. Idempotent and
- *  best-effort: skips a dir that doesn't exist yet in the repo (e.g. no
- *  harness has ever run there) and leaves anything already at the link
- *  path alone rather than overwriting it. */
-function ensureSharedLinks(repoPath: string, worktreePath: string): void {
-  for (const dir of SHARED_DIRS) {
-    const target = path.join(repoPath, dir);
-    const linkPath = path.join(worktreePath, dir);
-    if (!fs.existsSync(target)) continue;
+/* Removes the task's worktree and its branch. Run only after the task's
+   conversation is deleted and the user confirmed what inspectTaskWork listed. */
+export async function removeTaskWorktree(projectPath: string, taskId: string): Promise<void> {
+  const folder = taskFolder(projectPath, taskId);
+  const repoDir = folder.projectPath;
+  const inRepository = await inGitRepository(repoDir);
+  if (folder.kind === 'worktree') {
     try {
-      fs.lstatSync(linkPath);
-      continue; // something's already there (a prior link, most likely)
-    } catch { /* nothing at linkPath yet — fall through and create it */ }
-    try {
-      fs.symlinkSync(target, linkPath, 'dir');
-    } catch { /* best-effort — worst case the task just doesn't see it */ }
+      if (!inRepository) throw new Error('not a git repository');
+      await git(['worktree', 'remove', '--force', folder.path], repoDir);
+    } catch {
+      /* Git doesn't know the worktree, for example after its .git file went.
+         taskFolder checked every name below the project's real path, so this
+         removes only the task's own folder. */
+      fs.rmSync(folder.path, { recursive: true, force: true });
+      if (inRepository) await git(['worktree', 'prune'], repoDir);
+    }
   }
-}
-
-export interface TaskWorktree {
-  path: string;
-  /** false when this worktree already existed — the task is reconnecting
-   *  after its process died, not starting for the first time. */
-  isNew: boolean;
-}
-
-/** Get (or lazily create) the worktree for a task in a given repo. Never
- *  throws — a git failure just means the caller falls back to running
- *  directly in `repoPath` (logged by the caller, not here). */
-export async function ensureTaskWorktree(repoPath: string, taskId: string): Promise<TaskWorktree> {
-  const worktreePath = taskWorktreePath(repoPath, taskId);
-  if (fs.existsSync(worktreePath)) {
-    ensureSharedLinks(repoPath, worktreePath);
-    return { path: worktreePath, isNew: false };
+  const branch = taskBranchName(taskId);
+  if (inRepository && (await branchExists(repoDir, branch))) {
+    await git(['branch', '-D', branch], repoDir);
   }
-  await ensureRepo(repoPath);
-  fs.mkdirSync(tasksDir(repoPath), { recursive: true });
-  await git(['worktree', 'add', worktreePath, '-b', taskBranchName(taskId), 'main'], repoPath);
-  ensureSharedLinks(repoPath, worktreePath);
-  return { path: worktreePath, isNew: true };
-}
-
-/** Remove a task's worktree and its branch. Best-effort: if git doesn't
- *  know about the worktree (e.g. the repo was deleted/moved), falls back
- *  to a plain recursive delete so a stale directory doesn't linger. */
-export async function removeTaskWorktree(repoPath: string, taskId: string): Promise<void> {
-  const worktreePath = taskWorktreePath(repoPath, taskId);
-  try {
-    await git(['worktree', 'remove', worktreePath, '--force'], repoPath);
-  } catch {
-    try { fs.rmSync(worktreePath, { recursive: true, force: true }); } catch { /* already gone */ }
-  }
-  try {
-    await git(['branch', '-D', taskBranchName(taskId)], repoPath);
-  } catch { /* branch already gone, or repo itself is gone */ }
 }

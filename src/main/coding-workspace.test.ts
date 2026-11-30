@@ -1,241 +1,212 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-const execFileMock = vi.hoisted(() => vi.fn());
-vi.mock('child_process', () => ({
-  execFile: execFileMock,
-}));
+import { TaskFolderRefused, checkTaskWork, inspectTaskWork, removeTaskWorktree, taskFolder } from './coding-workspace';
 
-const fsStore = vi.hoisted(() => new Map<string, string>());
-const existsPaths = vi.hoisted(() => new Set<string>());
-const lstatPaths = vi.hoisted(() => new Set<string>());
-const symlinkSyncMock = vi.hoisted(() => vi.fn());
-vi.mock('fs', () => ({
-  existsSync: (p: string) => existsPaths.has(p),
-  mkdirSync: vi.fn(),
-  readFileSync: (p: string) => {
-    if (!fsStore.has(p)) {
-      const err: any = new Error('ENOENT');
-      err.code = 'ENOENT';
-      throw err;
-    }
-    return fsStore.get(p);
-  },
-  writeFileSync: (p: string, data: string) => {
-    fsStore.set(p, data);
-  },
-  rmSync: vi.fn(),
-  lstatSync: (p: string) => {
-    if (!lstatPaths.has(p)) {
-      const err: any = new Error('ENOENT');
-      err.code = 'ENOENT';
-      throw err;
-    }
-    return {};
-  },
-  symlinkSync: symlinkSyncMock,
-}));
+/* Real git in temporary folders: what a delete would lose is git's answer,
+   and a mocked git can't tell a worktree from the repository around it. */
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example.test',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example.test',
+};
 
-// execFile's callback signature is (err, stdout, stderr) — succeed by
-// default; individual tests override with mockImplementationOnce to
-// simulate a specific git command failing (e.g. "not a repo").
-function succeed() {
-  execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: any, cb: any) => {
-    cb(null, '', '');
-  });
-}
-function failOnce() {
-  execFileMock.mockImplementationOnce((_cmd: string, _args: string[], _opts: any, cb: any) => {
-    cb(new Error('not a git repository'), '', 'fatal: not a git repository');
-  });
+function git(cwd: string, ...args: string[]): string {
+  return execFileSync('git', args, { cwd, env: GIT_ENV, encoding: 'utf8' }).trim();
 }
 
-describe('coding-workspace', () => {
-  beforeEach(() => {
-    execFileMock.mockReset();
-    fsStore.clear();
-    existsPaths.clear();
-    lstatPaths.clear();
-    symlinkSyncMock.mockReset();
-    succeed();
+let root: string;
+let project: string;
+
+function write(file: string, text = 'x\n'): void {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+/* A project with one commit on main, as an earlier build left it: the
+   `.gitignore` entries, and a task worktree on `claude/<taskId>` holding the
+   links back to the project's `.anton` and `skills`. */
+function projectWithTask(taskId: string): string {
+  git(project, 'init', '-q', '-b', 'main');
+  write(path.join(project, '.gitignore'), '.anton/\nskills/\n.claude-mindshub/\n');
+  write(path.join(project, 'README.md'));
+  git(project, 'add', '-A');
+  git(project, 'commit', '-q', '-m', 'initial');
+  const worktree = path.join(project, '.claude-mindshub', 'tasks', taskId);
+  git(project, 'worktree', 'add', '-q', worktree, '-b', `claude/${taskId}`, 'main');
+  for (const shared of ['.anton', 'skills']) {
+    fs.mkdirSync(path.join(project, shared), { recursive: true });
+    fs.symlinkSync(path.join(project, shared), path.join(worktree, shared), 'dir');
+  }
+  return worktree;
+}
+
+beforeEach(() => {
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coding-workspace-')));
+  project = path.join(root, 'project');
+  fs.mkdirSync(project);
+});
+
+afterEach(() => {
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("a task's folder", () => {
+  it("is the task's worktree under the project's real path", () => {
+    const worktree = projectWithTask('task-1');
+    const viaLink = path.join(root, 'project-link');
+    fs.symlinkSync(project, viaLink, 'dir');
+
+    expect(taskFolder(viaLink, 'task-1')).toEqual({ kind: 'worktree', projectPath: project, path: worktree });
   });
 
-  describe('ensureTaskWorktree', () => {
-    it('reuses an existing worktree directory without touching git', async () => {
-      existsPaths.add('/proj/.claude-mindshub/tasks/task-1');
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-
-      const result = await ensureTaskWorktree('/proj', 'task-1');
-
-      expect(result).toEqual({ path: '/proj/.claude-mindshub/tasks/task-1', isNew: false });
-      expect(execFileMock).not.toHaveBeenCalled();
-    });
-
-    it("runs git, and so the repository's hooks, without this app's or its server's settings, and with the user's provider keys", async () => {
-      process.env.COWORK_AUTH_TOKEN = 'ab'.repeat(32);
-      process.env.MINDSHUB_API_KEY = 'mdb_should_not_leak';
-      process.env.OPENAI_API_KEY = 'sk-the-users-own';
-      process.env.ANTHROPIC_API_KEY = 'sk-ant-the-users-own';
-      try {
-        const { ensureTaskWorktree } = await import('./coding-workspace');
-        failOnce();
-
-        await ensureTaskWorktree('/proj', 'task-env');
-
-        expect(execFileMock).toHaveBeenCalled();
-        for (const [, , opts] of execFileMock.mock.calls as [string, string[], { cwd: string; env: NodeJS.ProcessEnv }][]) {
-          expect(opts.cwd).toBe('/proj');
-          expect(opts.env).toBeDefined();
-          expect(opts.env).not.toHaveProperty('COWORK_AUTH_TOKEN');
-          expect(opts.env).not.toHaveProperty('MINDSHUB_API_KEY');
-          // Desktop main sets neither, so both are the user's own.
-          expect(opts.env.OPENAI_API_KEY).toBe('sk-the-users-own');
-          expect(opts.env.ANTHROPIC_API_KEY).toBe('sk-ant-the-users-own');
-          expect(opts.env.PATH).toBe(process.env.PATH);
-        }
-      } finally {
-        delete process.env.COWORK_AUTH_TOKEN;
-        delete process.env.MINDSHUB_API_KEY;
-        delete process.env.OPENAI_API_KEY;
-        delete process.env.ANTHROPIC_API_KEY;
-      }
-    });
-
-    it('bootstraps a fresh git repo (init, .gitignore, initial commit) before creating the worktree', async () => {
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-      // First git call (`rev-parse --is-inside-work-tree`) fails: not a repo yet.
-      failOnce();
-
-      const result = await ensureTaskWorktree('/proj', 'task-2');
-
-      expect(result).toEqual({ path: '/proj/.claude-mindshub/tasks/task-2', isNew: true });
-      const calls = execFileMock.mock.calls.map((c: any[]) => c[1]);
-      expect(calls).toContainEqual(['rev-parse', '--is-inside-work-tree']);
-      expect(calls).toContainEqual(['init', '-b', 'main']);
-      expect(calls).toContainEqual(['add', '-A']);
-      expect(calls.some((a: string[]) => a[0] === 'commit')).toBe(true);
-      expect(calls).toContainEqual(['worktree', 'add', '/proj/.claude-mindshub/tasks/task-2', '-b', 'claude/task-2', 'main']);
-
-      const gitignore = fsStore.get('/proj/.gitignore') || '';
-      expect(gitignore).toContain('.anton/');
-      expect(gitignore).toContain('skills/');
-      expect(gitignore).toContain('.claude-mindshub/');
-    });
-
-    it('enables long paths on every git call on Windows only', async () => {
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-      const original = Object.getOwnPropertyDescriptor(process, 'platform')!;
-      Object.defineProperty(process, 'platform', { value: 'win32' });
-      try {
-        await ensureTaskWorktree('/proj', 'task-win');
-      } finally {
-        Object.defineProperty(process, 'platform', original);
-      }
-
-      const calls = execFileMock.mock.calls.map((c: any[]) => c[1]);
-      expect(calls.length).toBeGreaterThan(0);
-      for (const args of calls) expect(args.slice(0, 2)).toEqual(['-c', 'core.longpaths=true']);
-      expect(calls).toContainEqual([
-        '-c', 'core.longpaths=true',
-        'worktree', 'add', '/proj/.claude-mindshub/tasks/task-win', '-b', 'claude/task-win', 'main',
-      ]);
-    });
-
-    it('skips git init when the repo already exists, but still creates the worktree', async () => {
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-      // rev-parse succeeds (default `succeed()`) — already a repo.
-
-      await ensureTaskWorktree('/proj', 'task-3');
-
-      const calls = execFileMock.mock.calls.map((c: any[]) => c[1]);
-      expect(calls).not.toContainEqual(['init', '-b', 'main']);
-      expect(calls).toContainEqual(['worktree', 'add', '/proj/.claude-mindshub/tasks/task-3', '-b', 'claude/task-3', 'main']);
-    });
-
-    it('preserves an existing .gitignore, only appending missing entries', async () => {
-      fsStore.set('/proj/.gitignore', 'node_modules/\n.anton/\n');
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-      failOnce(); // not a repo yet, so ensureRepo() runs and touches .gitignore
-
-      await ensureTaskWorktree('/proj', 'task-4');
-
-      const gitignore = fsStore.get('/proj/.gitignore')!;
-      expect(gitignore).toContain('node_modules/');
-      expect(gitignore).toContain('.anton/');
-      expect(gitignore).toContain('.claude-mindshub/');
-      // Original entry isn't duplicated.
-      expect(gitignore.match(/\.anton\//g)?.length).toBe(1);
-    });
-
-    it('symlinks .anton/ and skills/ from the worktree back to the live project dirs, when they exist', async () => {
-      existsPaths.add('/proj/.anton');
-      existsPaths.add('/proj/skills');
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-
-      await ensureTaskWorktree('/proj', 'task-links');
-
-      expect(symlinkSyncMock).toHaveBeenCalledWith('/proj/.anton', '/proj/.claude-mindshub/tasks/task-links/.anton', 'dir');
-      expect(symlinkSyncMock).toHaveBeenCalledWith('/proj/skills', '/proj/.claude-mindshub/tasks/task-links/skills', 'dir');
-    });
-
-    it('skips linking a shared dir that does not exist in the project yet', async () => {
-      // Neither /proj/.anton nor /proj/skills is in existsPaths.
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-
-      await ensureTaskWorktree('/proj', 'task-nolinks');
-
-      expect(symlinkSyncMock).not.toHaveBeenCalled();
-    });
-
-    it('does not re-create a link that is already there', async () => {
-      existsPaths.add('/proj/.anton');
-      lstatPaths.add('/proj/.claude-mindshub/tasks/task-relink/.anton');
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-
-      await ensureTaskWorktree('/proj', 'task-relink');
-
-      expect(symlinkSyncMock).not.toHaveBeenCalled();
-    });
-
-    it('re-checks shared links on reconnect (worktree already exists)', async () => {
-      existsPaths.add('/proj/.claude-mindshub/tasks/task-reconnect');
-      existsPaths.add('/proj/skills');
-      const { ensureTaskWorktree } = await import('./coding-workspace');
-
-      const result = await ensureTaskWorktree('/proj', 'task-reconnect');
-
-      expect(result.isNew).toBe(false);
-      expect(symlinkSyncMock).toHaveBeenCalledWith('/proj/skills', '/proj/.claude-mindshub/tasks/task-reconnect/skills', 'dir');
-    });
+  it('is the project folder itself when the task has no worktree', () => {
+    expect(taskFolder(project, 'task-1')).toEqual({ kind: 'none', projectPath: project });
+    expect(fs.readdirSync(project)).toEqual([]);
   });
 
-  describe('removeTaskWorktree', () => {
-    it('removes the worktree and deletes its branch', async () => {
-      const { removeTaskWorktree } = await import('./coding-workspace');
+  it.each([
+    ['.claude-mindshub', ['.claude-mindshub']],
+    ['tasks', ['.claude-mindshub', 'tasks']],
+    ["the task's own folder", ['.claude-mindshub', 'tasks', 'task-1']],
+  ])('is refused when %s is a link', (_name, names) => {
+    const outside = path.join(root, 'outside');
+    fs.mkdirSync(path.join(outside, 'tasks', 'task-1'), { recursive: true });
+    const parent = path.join(project, ...names.slice(0, -1));
+    fs.mkdirSync(parent, { recursive: true });
+    fs.symlinkSync(outside, path.join(project, ...names), 'dir');
 
-      await removeTaskWorktree('/proj', 'task-5');
+    expect(() => taskFolder(project, 'task-1')).toThrow(TaskFolderRefused);
+    expect(() => taskFolder(project, 'task-1')).toThrow(/is a link/);
+  });
 
-      const calls = execFileMock.mock.calls.map((c: any[]) => c[1]);
-      expect(calls).toContainEqual(['worktree', 'remove', '/proj/.claude-mindshub/tasks/task-5', '--force']);
-      expect(calls).toContainEqual(['branch', '-D', 'claude/task-5']);
-    });
+  it('refuses a task id that is not a plain folder name', () => {
+    expect(() => taskFolder(project, '../task-1')).toThrow(TaskFolderRefused);
+    expect(() => taskFolder(project, '')).toThrow(TaskFolderRefused);
+  });
 
-    it('falls back to a plain delete when git does not know about the worktree', async () => {
-      const fs = await import('fs');
-      const { removeTaskWorktree } = await import('./coding-workspace');
-      failOnce(); // `git worktree remove` fails
+  it('refuses a project folder that is gone', () => {
+    expect(() => taskFolder(path.join(root, 'missing'), 'task-1')).toThrow(/doesn't exist/);
+  });
+});
 
-      await removeTaskWorktree('/proj', 'task-6');
+describe('what deleting a task would lose', () => {
+  it("is nothing for a clean worktree, whose links back to the project are Cowork's own", async () => {
+    projectWithTask('task-1');
 
-      expect(fs.rmSync).toHaveBeenCalledWith('/proj/.claude-mindshub/tasks/task-6', { recursive: true, force: true });
-    });
+    await expect(inspectTaskWork(project, 'task-1')).resolves.toEqual({ uncommitted: [], unheldCommits: [], unheldCommitCount: 0 });
+  });
 
-    it('never throws even when both the worktree remove and branch delete fail', async () => {
-      const { removeTaskWorktree } = await import('./coding-workspace');
-      execFileMock.mockImplementation((_cmd: string, _args: string[], _opts: any, cb: any) => {
-        cb(new Error('boom'), '', '');
-      });
+  it('names uncommitted changes, a user file named like a shared link included', async () => {
+    const worktree = projectWithTask('task-1');
+    write(path.join(worktree, 'README.md'), 'changed\n');
+    write(path.join(worktree, 'src', 'new.ts'));
+    fs.rmSync(path.join(worktree, 'skills'));
+    write(path.join(worktree, 'skills'), 'a file the agent wrote\n');
 
-      await expect(removeTaskWorktree('/proj', 'task-7')).resolves.toBeUndefined();
-    });
+    const work = await inspectTaskWork(project, 'task-1');
+
+    expect([...work.uncommitted].sort()).toEqual(['README.md', 'skills', 'src/new.ts']);
+  });
+
+  it('names commits that only the task holds, and stops naming them once another branch holds them', async () => {
+    const worktree = projectWithTask('task-1');
+    write(path.join(worktree, 'feature.ts'));
+    git(worktree, 'add', 'feature.ts');
+    git(worktree, 'commit', '-q', '-m', 'Add the feature');
+
+    const before = await inspectTaskWork(project, 'task-1');
+    expect(before.unheldCommitCount).toBe(1);
+    expect(before.unheldCommits).toEqual([{ sha: git(worktree, 'rev-parse', '--short', 'HEAD'), subject: 'Add the feature' }]);
+
+    git(project, 'update-ref', 'refs/remotes/origin/feature', git(worktree, 'rev-parse', 'HEAD'));
+    await expect(inspectTaskWork(project, 'task-1')).resolves.toMatchObject({ unheldCommitCount: 0, unheldCommits: [] });
+  });
+
+  it('counts every unheld commit and shows the newest 20', async () => {
+    const worktree = projectWithTask('task-1');
+    for (let i = 1; i <= 23; i += 1) git(worktree, 'commit', '-q', '--allow-empty', '-m', `Step ${i}`);
+
+    const work = await inspectTaskWork(project, 'task-1');
+
+    expect(work.unheldCommitCount).toBe(23);
+    expect(work.unheldCommits).toHaveLength(20);
+    expect(work.unheldCommits[0].subject).toBe('Step 23');
+  });
+
+  it("names a branch's commits when the worktree is already gone", async () => {
+    const worktree = projectWithTask('task-1');
+    git(worktree, 'commit', '-q', '--allow-empty', '-m', 'Only here');
+    git(project, 'worktree', 'remove', '--force', worktree);
+
+    await expect(inspectTaskWork(project, 'task-1')).resolves.toMatchObject({ uncommitted: [], unheldCommitCount: 1 });
+  });
+
+  it('is nothing for a plain folder with no repository', async () => {
+    await expect(inspectTaskWork(project, 'task-1')).resolves.toEqual({ uncommitted: [], unheldCommits: [], unheldCommitCount: 0 });
+  });
+
+  it("says it couldn't check a task folder git no longer treats as a worktree", async () => {
+    const worktree = projectWithTask('task-1');
+    write(path.join(worktree, 'notes.md'));
+    fs.rmSync(path.join(worktree, '.git'));
+
+    const check = await checkTaskWork(project, 'task-1');
+
+    expect(check.ok).toBe(false);
+    expect(check.ok === false && check.reason).toMatch(/deleting the task removes that folder/);
+  });
+});
+
+describe('removing a deleted task', () => {
+  it('removes its worktree and branch, and leaves the project as it was', async () => {
+    const worktree = projectWithTask('task-1');
+    write(path.join(worktree, 'scratch.txt'));
+    const statusBefore = git(project, 'status', '--porcelain');
+
+    await removeTaskWorktree(project, 'task-1');
+
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).toBe('');
+    expect(git(project, 'status', '--porcelain')).toBe(statusBefore);
+    expect(fs.existsSync(path.join(project, '.anton'))).toBe(true);
+  });
+
+  it('removes a folder git no longer knows as a worktree, and only that folder', async () => {
+    const worktree = projectWithTask('task-1');
+    fs.rmSync(path.join(worktree, '.git'));
+    write(path.join(project, '.claude-mindshub', 'tasks', 'task-2', 'keep.txt'));
+
+    await removeTaskWorktree(project, 'task-1');
+
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(fs.existsSync(path.join(project, '.claude-mindshub', 'tasks', 'task-2', 'keep.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).toBe('');
+  });
+
+  it('removes nothing outside the project through a committed link', async () => {
+    git(project, 'init', '-q', '-b', 'main');
+    const keep = path.join(root, 'tasks', 'task-1', 'keep.txt');
+    write(keep);
+    fs.symlinkSync('..', path.join(project, '.claude-mindshub'), 'dir');
+
+    await expect(removeTaskWorktree(project, 'task-1')).rejects.toThrow(TaskFolderRefused);
+    expect(fs.existsSync(keep)).toBe(true);
+  });
+
+  it('removes a worktree in a plain folder with no repository', async () => {
+    const folder = path.join(project, '.claude-mindshub', 'tasks', 'task-1');
+    write(path.join(folder, 'notes.md'));
+
+    await removeTaskWorktree(project, 'task-1');
+
+    expect(fs.existsSync(folder)).toBe(false);
   });
 });

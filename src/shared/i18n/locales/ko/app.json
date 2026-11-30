@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "이 작업을 삭제하시겠습니까?",
     "message": "대화 기록과 작업별 스크래치패드 셀이 제거됩니다. 이 작업은 되돌릴 수 없습니다.",
-    "failed": "이 채팅을 삭제하지 못했습니다. 목록에 다시 표시되었으니 다시 시도하세요."
+    "failed": "이 채팅을 삭제하지 못했습니다. 목록에 다시 표시되었으니 다시 시도하세요.",
+    "checkingWork": "삭제하면 사라질 작업이 작업의 worktree에 있는지 확인하는 중…",
+    "checkFailed": "Cowork가 작업의 worktree에 저장되지 않은 작업이 있는지 확인하지 못했습니다: {reason}",
+    "uncommitted": "{count, plural, other {삭제하면 작업의 worktree에 있는 커밋되지 않은 변경 사항 #개가 사라집니다:}}",
+    "unheldCommits": "{count, plural, other {삭제하면 다른 어떤 브랜치에도 없는 커밋 #개가 사라집니다:}}",
+    "andMore": "외 {count}개",
+    "worktreeNotRemoved": "작업은 삭제되었지만 Cowork가 해당 worktree를 제거하지 못했습니다."
   },
   "deleteTurn": {
     "title": "이 질문과 답변을 삭제하시겠습니까?",

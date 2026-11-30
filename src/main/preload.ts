@@ -183,11 +183,11 @@ contextBridge.exposeInMainWorld('antontron', {
   showItemInFolder: (p: string) => ipcRenderer.invoke(IPC.SHOW_ITEM_IN_FOLDER, p),
   pickCodeFolder: () => ipcRenderer.invoke(IPC.CODE_PICK_FOLDER),
 
-  // Coding mode (MVP): detect a local `claude` CLI, run it in an embedded PTY.
+  // Coding mode: detect a local `claude` CLI, relaunch a saved task in an embedded PTY.
   detectClaudeCode: () => ipcRenderer.invoke(IPC.CODING_DETECT_CLI),
   startCodingTerminal: (
     taskId: string,
-    opts: { projectPath: string; message: string; model: string },
+    opts: { projectPath: string; projectId?: string | null },
     cols: number,
     rows: number,
   ) => ipcRenderer.invoke(IPC.CODING_TERMINAL_START, taskId, opts, cols, rows),
@@ -199,6 +199,8 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.CODING_TERMINAL_IS_RUNNING, taskId),
   killCodingTerminal: (taskId: string) =>
     ipcRenderer.invoke(IPC.CODING_TERMINAL_KILL, taskId),
+  inspectCodingTask: (taskId: string, projectPath: string) =>
+    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath),
   removeCodingTask: (taskId: string, projectPath: string) =>
     ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {

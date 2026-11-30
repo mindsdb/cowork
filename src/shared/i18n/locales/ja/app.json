@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "このタスクを削除しますか？",
     "message": "会話の履歴と、このタスクのスクラッチパッドのセルが削除されます。この操作は元に戻せません。",
-    "failed": "このチャットを削除できませんでした。リストに戻したので、もう一度お試しください。"
+    "failed": "このチャットを削除できませんでした。リストに戻したので、もう一度お試しください。",
+    "checkingWork": "削除すると失われる作業がタスクのworktreeにないか確認しています…",
+    "checkFailed": "Coworkはタスクのworktreeに未保存の作業があるか確認できませんでした: {reason}",
+    "uncommitted": "{count, plural, other {削除すると、タスクのworktreeにある未コミットの変更#件が失われます:}}",
+    "unheldCommits": "{count, plural, other {削除すると、他のどのブランチにも含まれないコミット#件が失われます:}}",
+    "andMore": "ほか{count}件",
+    "worktreeNotRemoved": "タスクは削除されましたが、Coworkはそのworktreeを削除できませんでした。"
   },
   "deleteTurn": {
     "title": "このやり取りを削除しますか？",

@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "O terminal integrado não está disponível nesta versão.",
     "couldNotStart": "Não foi possível iniciar o Claude Code.",
-    "exited": "O Claude Code foi encerrado (código {code})."
+    "exited": "O Claude Code foi encerrado (código {code}).",
+    "relaunchOwn": "Reiniciar com seu próprio login",
+    "relaunchOwnHint": "Inicia o seu próprio Claude Code na pasta desta tarefa, com seu próprio login e suas configurações.",
+    "noticeResumed": "Reiniciado com seu próprio login do Claude Code, na conversa salva.",
+    "noticeNewNoTranscript": "Reiniciado com seu próprio login do Claude Code em uma nova conversa, porque nenhuma conversa salva foi encontrada.",
+    "noticeNewProjectFolder": "Reiniciado com seu próprio login do Claude Code em uma nova conversa, na pasta do projeto, porque esta tarefa não tem worktree."
   },
   "turnActions": {
     "copy": "Copiar",

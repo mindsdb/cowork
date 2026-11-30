@@ -8,26 +8,24 @@
  *
  * - COWORK_*, MINDSHUB_*: this app's and its server's configuration. Dropped
  *   for every such process.
- * - CLAUDE_CODE_*, CLAUDECODE, ANTHROPIC_*: dropped for the Claude Code CLI
- *   only (`forClaudeCode`). A Claude Code session sets the first two on itself,
- *   and a dev running this app from inside one would otherwise make the
- *   embedded CLI think it is a child session, which disables its transcript
- *   saving. coding-terminal.ts sets the CLI's ANTHROPIC_BASE_URL and
- *   ANTHROPIC_AUTH_TOKEN itself, and a stray inherited ANTHROPIC_API_KEY would
- *   compete with them.
+ * - CLAUDE_CODE_*, CLAUDECODE: dropped for the Claude Code CLI only
+ *   (`forClaudeCode`). A Claude Code session sets these on itself, and a dev
+ *   running this app from inside one would otherwise make the embedded CLI
+ *   think it is a child session, which disables its transcript saving.
  *
  * Desktop main sets no OPENAI_* or ANTHROPIC_* variable, so those are the
- * user's own and stay in git's environment. On Windows, variable names are
+ * user's own, such as a provider key or a gateway URL, and stay in every
+ * process, the Claude Code CLI included. On Windows, variable names are
  * case-insensitive, so the families match there whatever the case.
  */
 
 const APP_PREFIXES = ['COWORK_', 'MINDSHUB_'];
-const CLAUDE_CODE_PREFIXES = ['CLAUDE_CODE_', 'ANTHROPIC_'];
+const CLAUDE_CODE_PREFIXES = ['CLAUDE_CODE_'];
 const CLAUDE_CODE_NAMES = new Set(['CLAUDECODE']);
 
 export interface AgentEnvOptions {
-  /* For the embedded Claude Code CLI: also drop Claude Code's own markers and
-     ANTHROPIC_*, which coding-terminal.ts replaces with its own values. */
+  /* For the embedded Claude Code CLI: also drop the markers a parent Claude
+     Code session sets on itself. */
   readonly forClaudeCode?: boolean;
 }
 

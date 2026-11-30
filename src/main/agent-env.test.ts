@@ -44,13 +44,14 @@ describe('the environment an agent or a repository hook runs with', () => {
     });
   });
 
-  it("also drops Claude Code's own markers and ANTHROPIC_* for the Claude Code CLI, and keeps the user's OPENAI_*", () => {
+  it("also drops Claude Code's own markers for the Claude Code CLI, and keeps the user's own ANTHROPIC_* and OPENAI_*", () => {
     expect(sanitizedParentEnv(parent, { forClaudeCode: true })).toEqual({
       PATH: '/usr/bin',
       HOME: '/Users/someone',
       SSH_AUTH_SOCK: '/tmp/agent.sock',
       GIT_AUTHOR_NAME: 'Someone',
       SOME_UNRELATED_VAR: 'keep-me',
+      ANTHROPIC_API_KEY: 'sk-the-users-own',
       OPENAI_API_KEY: 'sk-the-users-own-too',
       OPENAI_BASE_URL: 'https://example.test/v1',
     });
@@ -67,7 +68,7 @@ describe('the environment an agent or a repository hook runs with', () => {
     const mixed = { Path: 'C:\\Windows', Cowork_Home: 'C:\\cowork', mindshub_api_key: 'mdb_x', Anthropic_Api_Key: 'sk-x', ClaudeCode: '1' };
 
     expect(sanitizedParentEnv(mixed)).toEqual({ Path: 'C:\\Windows', Anthropic_Api_Key: 'sk-x', ClaudeCode: '1' });
-    expect(sanitizedParentEnv(mixed, { forClaudeCode: true })).toEqual({ Path: 'C:\\Windows' });
+    expect(sanitizedParentEnv(mixed, { forClaudeCode: true })).toEqual({ Path: 'C:\\Windows', Anthropic_Api_Key: 'sk-x' });
   });
 
   it('matches the families by case elsewhere, where a differently cased name is another variable', () => {

@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "Delete this task?",
     "message": "The conversation history and any per-task scratchpad cells will be removed. This can't be undone.",
-    "failed": "Couldn't delete this chat. It is back in your list; try again."
+    "failed": "Couldn't delete this chat. It is back in your list; try again.",
+    "checkingWork": "Checking the task's worktree for work that deleting would lose…",
+    "checkFailed": "Cowork couldn't check the task's worktree for unsaved work: {reason}",
+    "uncommitted": "{count, plural, one {Deleting removes # uncommitted change in the task's worktree:} other {Deleting removes # uncommitted changes in the task's worktree:}}",
+    "unheldCommits": "{count, plural, one {Deleting removes # commit that no other branch holds:} other {Deleting removes # commits that no other branch holds:}}",
+    "andMore": "and {count} more",
+    "worktreeNotRemoved": "The task is deleted, but Cowork couldn't remove its worktree."
   },
   "deleteTurn": {
     "title": "Delete this exchange?",

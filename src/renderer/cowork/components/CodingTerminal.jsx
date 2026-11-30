@@ -1,18 +1,22 @@
-// Embedded Claude Code terminal (ENG-1656 follow-up) — replaces ChatView's
-// message transcript + Composer for a claude-code-harness task. Runs the
-// `claude` CLI in a real PTY in the Electron main process (coding-terminal.ts)
-// and streams its output here via xterm.js, the same pattern this app used
-// for Anton's CLI before it had a polished chat GUI.
-//
-// xterm.js + its fit addon are dynamically imported (desktop-only, heavy,
-// and node-pty itself is an optional native dependency on the main-process
-// side) so they never enter the web bundle. The PTY is intentionally NOT
-// killed on unmount — leaving the task and coming back reconnects to the
-// same running session instead of restarting the CLI and re-sending the
-// opening prompt.
+/*
+ * The embedded Claude Code terminal for a saved claude-code-harness task, in
+ * place of ChatView's transcript and Composer. It runs the user's own `claude`
+ * CLI in a real PTY in the Electron main process (coding-terminal.ts) and
+ * streams its output here through xterm.js.
+ *
+ * Opening the task starts nothing. "Relaunch on your own sign-in" starts
+ * `claude` on the user's own sign-in, and a one-line notice says whether it
+ * resumed the saved conversation or started a new one. Leaving the task view
+ * doesn't stop the PTY, so coming back reconnects to the same session.
+ *
+ * xterm.js and its fit addon are imported dynamically (desktop-only, heavy,
+ * and node-pty is an optional native dependency on the main-process side), so
+ * they never enter the web bundle.
+ */
 import { useEffect, useRef, useState } from 'react';
 import { host } from '../../platform/host';
 import { useTranslation } from '../../lib/i18n';
+import { Button } from './ui';
 
 // xterm renders via canvas, which only accepts resolved color values —
 // var(--bg) works fine as a plain CSS background but canvas fillStyle
@@ -37,15 +41,29 @@ function readTerminalTheme() {
   };
 }
 
-export default function CodingTerminal({ taskId, projectPath, message, model }) {
+const NOTICE_KEYS = {
+  resumed: 'codingTerminal.noticeResumed',
+  'new-no-transcript': 'codingTerminal.noticeNewNoTranscript',
+  'new-project-folder': 'codingTerminal.noticeNewProjectFolder',
+};
+
+export default function CodingTerminal({ taskId, projectPath, projectId }) {
   const { t } = useTranslation('chat');
   const containerRef = useRef(null);
   const termRef = useRef(null);
   const [error, setError] = useState(null);
   const [exited, setExited] = useState(null);
+  const [notice, setNotice] = useState(null);
+  // null until the terminal has loaded and asked main whether a session runs.
+  const [running, setRunning] = useState(null);
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     let disposed = false;
+    setRunning(null);
+    setNotice(null);
+    setError(null);
+    setExited(null);
     let term = null;
     let fitAddon = null;
     let resizeObserver = null;
@@ -97,23 +115,16 @@ export default function CodingTerminal({ taskId, projectPath, message, model }) 
         if (id === taskId) term.write(data);
       });
       unsubExit = host.onCodingTerminalExit((id, exitCode) => {
-        if (id === taskId) setExited(exitCode);
+        if (id !== taskId) return;
+        setExited(exitCode);
+        setRunning(false);
       });
       term.onData((data) => host.sendCodingTerminalInput(taskId, data));
 
       const alreadyRunning = await host.isCodingTerminalRunning(taskId);
-      if (!alreadyRunning) {
-        const result = await host.startCodingTerminal(
-          taskId,
-          { projectPath, message, model },
-          term.cols,
-          term.rows,
-        );
-        if (!result?.ok) {
-          if (!disposed) setError(result?.reason || t('codingTerminal.couldNotStart'));
-          return;
-        }
-      } else {
+      if (disposed) return;
+      setRunning(alreadyRunning);
+      if (alreadyRunning) {
         // Reconnecting to an already-running session: this xterm instance
         // is brand new and has no scrollback of whatever happened while
         // the task view was unmounted, so it starts fully blank. Claude
@@ -150,11 +161,45 @@ export default function CodingTerminal({ taskId, projectPath, message, model }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 
+  const relaunch = async () => {
+    const term = termRef.current;
+    if (!term || starting) return;
+    setStarting(true);
+    setError(null);
+    setNotice(null);
+    setExited(null);
+    term.reset();
+    try {
+      const result = await host.startCodingTerminal(taskId, { projectPath, projectId: projectId ?? null }, term.cols, term.rows);
+      if (!result?.ok) {
+        setError(result?.reason || t('codingTerminal.couldNotStart'));
+        return;
+      }
+      setRunning(true);
+      setNotice(result.notice ?? null);
+    } finally {
+      setStarting(false);
+    }
+  };
+
   return (
     <div className="relative flex-1 min-h-0 min-w-0 flex flex-col">
       {error && (
         <div className="flex-shrink-0 px-4 py-2 text-sm text-danger bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] border-b border-solid border-line">
           {error}
+        </div>
+      )}
+      {notice && NOTICE_KEYS[notice] && (
+        <div role="status" className="flex-shrink-0 px-4 py-2 text-sm text-ink-2 bg-surface-2 border-b border-solid border-line">
+          {t(NOTICE_KEYS[notice])}
+        </div>
+      )}
+      {running === false && (
+        <div className="flex-shrink-0 px-4 py-3 flex flex-wrap items-center gap-3 border-b border-solid border-line">
+          <Button variant="primary" size="sm" onClick={relaunch} disabled={starting}>
+            {t('codingTerminal.relaunchOwn')}
+          </Button>
+          <span className="text-sm text-ink-3">{t('codingTerminal.relaunchOwnHint')}</span>
         </div>
       )}
       {exited != null && (

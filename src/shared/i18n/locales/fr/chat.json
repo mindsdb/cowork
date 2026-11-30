@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "Le terminal intégré n’est pas disponible dans cette version.",
     "couldNotStart": "Impossible de démarrer Claude Code.",
-    "exited": "Claude Code s’est arrêté (code {code})."
+    "exited": "Claude Code s’est arrêté (code {code}).",
+    "relaunchOwn": "Relancer avec votre propre connexion",
+    "relaunchOwnHint": "Lance votre propre Claude Code dans le dossier de cette tâche, avec votre propre connexion et vos réglages.",
+    "noticeResumed": "Relancé avec votre propre connexion Claude Code, dans la conversation enregistrée.",
+    "noticeNewNoTranscript": "Relancé avec votre propre connexion Claude Code dans une nouvelle conversation, car aucune conversation enregistrée n’a été trouvée.",
+    "noticeNewProjectFolder": "Relancé avec votre propre connexion Claude Code dans une nouvelle conversation, dans le dossier du projet, car cette tâche n’a pas de worktree."
   },
   "turnActions": {
     "copy": "Copier",

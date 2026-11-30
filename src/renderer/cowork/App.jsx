@@ -26,6 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
+import { DeleteTaskWork } from './components/DeleteTaskWork';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -1067,6 +1068,9 @@ function AppCore() {
   const [disconnectBusy, setDisconnectBusy] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
   const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState(null);
+  /* A saved Claude Code task's delete prompt names the work its worktree
+     would lose: { taskId, check }, where check is null while main inspects it. */
+  const [pendingDeleteWork, setPendingDeleteWork] = useState(null);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
@@ -6303,23 +6307,49 @@ function AppCore() {
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
-  const handleDeleteTask = (taskId) => {
+  const handleDeleteTask = async (taskId) => {
     // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', taskId);
     setPendingDeleteTaskId(taskId);
+    setPendingDeleteWork(null);
+    const task = tasks.find((t) => t.id === taskId);
+    if (!(task?.harness === 'claude-code' && task?.projectPath)) return;
+    /* A saved Claude Code task may hold uncommitted changes or unmerged
+       commits in its worktree, which removing the worktree and its branch
+       would lose, so the prompt waits for main's check and names them. */
+    setPendingDeleteWork({ taskId, check: null });
+    let check;
+    try {
+      check = await host.inspectCodingTask(taskId, task.projectPath);
+    } catch (e) {
+      check = { ok: false, reason: e?.message || String(e) };
+    }
+    setPendingDeleteWork((prev) => (prev?.taskId === taskId ? { taskId, check } : prev));
+  };
+  /* Removes a deleted Claude Code task's worktree and branch. It runs only
+     after the conversation's delete succeeded, so a refused delete brings the
+     task back with its work where it was. */
+  const removeCodingTaskFolder = async (taskId, projectPath) => {
+    try {
+      await host.removeCodingTask(taskId, projectPath);
+    } catch (e) {
+      toastManager.add({
+        type: 'warning',
+        timeout: 0,
+        title: tApp('deleteTask.worktreeNotRemoved'),
+        description: e?.message,
+      });
+    }
   };
   const performDeleteTask = async (taskId) => {
     if (!taskId) return;
     // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
-    // Fire-and-forget: stop the PTY (if still running) and remove its git
-    // worktree/branch under <project>/.claude_tasks/<taskId>/ so deleted
-    // tasks don't leave orphaned directories behind. A no-op on web/for
-    // non-claude-code tasks (host.removeCodingTask itself no-ops there).
-    if (task?.harness === 'claude-code' && task?.projectPath) {
-      host.removeCodingTask(taskId, task.projectPath).catch(() => {});
-    }
+    const codingProjectPath = task?.harness === 'claude-code' && task?.projectPath ? task.projectPath : null;
+    /* Stop its terminal first, so nothing writes into the worktree while the
+       delete runs. A no-op on web and for other tasks. */
+    if (codingProjectPath) host.killCodingTerminal(taskId);
     deletedTaskIdsRef.current.add(taskId);
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     // Its unsent reply draft has nowhere to go back to.
@@ -6342,10 +6372,13 @@ function AppCore() {
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
+      if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath);
       return;
     }
+    let deleted = false;
     try {
       await deleteConversation(taskId);
+      deleted = true;
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_server_delete_ok", '[performDeleteTask] server delete ok');
       // No message it was sent mid-task can come back now (ENG-4208). Only once
@@ -6408,6 +6441,7 @@ function AppCore() {
         description: e?.message,
       });
     }
+    if (deleted && codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath);
     fetchPins().then((data) => setPins(data.pins || [])).catch(() => {});
   };
 
@@ -8313,13 +8347,16 @@ function AppCore() {
         open={pendingDeleteTaskId != null}
         title={tApp('deleteTask.title')}
         message={tApp('deleteTask.message')}
+        note={pendingDeleteWork?.taskId === pendingDeleteTaskId ? <DeleteTaskWork check={pendingDeleteWork.check} /> : null}
         confirmLabel={tApp('common.delete')}
         cancelLabel={tApp('common.keep')}
         destructive
-        onClose={() => setPendingDeleteTaskId(null)}
+        confirmDisabled={pendingDeleteWork?.taskId === pendingDeleteTaskId && pendingDeleteWork?.check === null}
+        onClose={() => { setPendingDeleteTaskId(null); setPendingDeleteWork(null); }}
         onConfirm={async () => {
           const id = pendingDeleteTaskId;
           setPendingDeleteTaskId(null);
+          setPendingDeleteWork(null);
           await performDeleteTask(id);
         }}
       />

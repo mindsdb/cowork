@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "Eliminare questa attività?",
     "message": "La cronologia della conversazione e le eventuali celle del blocco appunti di questa attività verranno rimosse. L’operazione non può essere annullata.",
-    "failed": "Impossibile eliminare questa chat. È tornata nell’elenco; riprova."
+    "failed": "Impossibile eliminare questa chat. È tornata nell’elenco; riprova.",
+    "checkingWork": "Controllo del worktree dell’attività per il lavoro che l’eliminazione farebbe perdere…",
+    "checkFailed": "Cowork non è riuscito a controllare il worktree dell’attività per il lavoro non salvato: {reason}",
+    "uncommitted": "{count, plural, one {L’eliminazione rimuove # modifica non committata nel worktree dell’attività:} other {L’eliminazione rimuove # modifiche non committate nel worktree dell’attività:}}",
+    "unheldCommits": "{count, plural, one {L’eliminazione rimuove # commit che nessun altro branch contiene:} other {L’eliminazione rimuove # commit che nessun altro branch contiene:}}",
+    "andMore": "e altri {count}",
+    "worktreeNotRemoved": "L’attività è stata eliminata, ma Cowork non è riuscito a rimuovere il suo worktree."
   },
   "deleteTurn": {
     "title": "Eliminare questo scambio?",

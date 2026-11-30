@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "Il terminale integrato non è disponibile in questa build.",
     "couldNotStart": "Impossibile avviare Claude Code.",
-    "exited": "Claude Code è terminato (codice {code})."
+    "exited": "Claude Code è terminato (codice {code}).",
+    "relaunchOwn": "Riavvia con il tuo accesso",
+    "relaunchOwnHint": "Avvia il tuo Claude Code nella cartella di questa attività, con il tuo accesso e le tue impostazioni.",
+    "noticeResumed": "Riavviato con il tuo accesso a Claude Code, nella conversazione salvata.",
+    "noticeNewNoTranscript": "Riavviato con il tuo accesso a Claude Code in una nuova conversazione, perché non ne è stata trovata una salvata.",
+    "noticeNewProjectFolder": "Riavviato con il tuo accesso a Claude Code in una nuova conversazione, nella cartella del progetto, perché questa attività non ha un worktree."
   },
   "turnActions": {
     "copy": "Copia",

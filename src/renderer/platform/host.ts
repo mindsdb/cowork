@@ -364,12 +364,21 @@ export async function detectClaudeCode(): Promise<{ installed: boolean; path: st
   return { installed: false, path: null };
 }
 
+/* What the task view says after a relaunch starts: it resumed the saved
+   conversation, or started a new one because none was found or the task has
+   no worktree. Mirrors RelaunchNotice in src/main/coding-terminal.ts. */
+export type CodingRelaunchNotice = 'resumed' | 'new-no-transcript' | 'new-project-folder';
+
+export type CodingTerminalStart =
+  | { ok: true; notice?: CodingRelaunchNotice }
+  | { ok: false; reason: string };
+
 export async function startCodingTerminal(
   taskId: string,
-  opts: { projectPath: string; message: string; model: string },
+  opts: { projectPath: string; projectId?: string | null },
   cols: number,
   rows: number,
-): Promise<{ ok: boolean; reason?: string }> {
+): Promise<CodingTerminalStart> {
   if (isElectron && typeof bridge.startCodingTerminal === 'function') {
     return bridge.startCodingTerminal(taskId, opts, cols, rows);
   }
@@ -401,9 +410,30 @@ export function killCodingTerminal(taskId: string): void {
   }
 }
 
-/** Stops a Claude-Code task's PTY (if running) and removes its git worktree
- *  and branch under `<projectPath>/.claude_tasks/<taskId>/` — call when the
- *  task itself is deleted. */
+/* What deleting a Claude Code task would lose, from its worktree under
+   `<projectPath>/.claude-mindshub/tasks/<taskId>/`. Mirrors TaskWorkCheck in
+   src/main/coding-workspace.ts. */
+export interface CodingTaskWork {
+  uncommitted: string[];
+  unheldCommits: { sha: string; subject: string }[];
+  unheldCommitCount: number;
+}
+
+export type CodingTaskWorkCheck =
+  | { ok: true; work: CodingTaskWork }
+  | { ok: false; reason: string };
+
+const NO_TASK_WORK: CodingTaskWorkCheck = { ok: true, work: { uncommitted: [], unheldCommits: [], unheldCommitCount: 0 } };
+
+export async function inspectCodingTask(taskId: string, projectPath: string): Promise<CodingTaskWorkCheck> {
+  if (isElectron && typeof bridge.inspectCodingTask === 'function') {
+    return bridge.inspectCodingTask(taskId, projectPath);
+  }
+  return NO_TASK_WORK;
+}
+
+/* Stops a Claude Code task's PTY (if running) and removes its worktree and
+   branch. Call only after the task's conversation is deleted. */
 export async function removeCodingTask(taskId: string, projectPath: string): Promise<void> {
   if (isElectron && typeof bridge.removeCodingTask === 'function') {
     await bridge.removeCodingTask(taskId, projectPath);
@@ -2068,6 +2098,7 @@ export const host = {
   resizeCodingTerminal,
   isCodingTerminalRunning,
   killCodingTerminal,
+  inspectCodingTask,
   removeCodingTask,
   onCodingTerminalData,
   onCodingTerminalExit,

@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "Embedded terminal is not available on this build.",
     "couldNotStart": "Could not start Claude Code.",
-    "exited": "Claude Code exited (code {code})."
+    "exited": "Claude Code exited (code {code}).",
+    "relaunchOwn": "Relaunch on your own sign-in",
+    "relaunchOwnHint": "Starts your own Claude Code in this task's folder, with your own sign-in and settings.",
+    "noticeResumed": "Relaunched on your own Claude Code sign-in, in the saved conversation.",
+    "noticeNewNoTranscript": "Relaunched on your own Claude Code sign-in in a new conversation, because no saved one was found.",
+    "noticeNewProjectFolder": "Relaunched on your own Claude Code sign-in in a new conversation, in the project folder, because this task has no worktree."
   },
   "turnActions": {
     "copy": "Copy",

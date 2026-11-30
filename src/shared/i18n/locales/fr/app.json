@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "Supprimer cette tâche ?",
     "message": "L’historique de la conversation et les cellules du bloc-notes propres à la tâche seront supprimés. Cette action est irréversible.",
-    "failed": "Impossible de supprimer cette conversation. Elle est revenue dans votre liste ; réessayez."
+    "failed": "Impossible de supprimer cette conversation. Elle est revenue dans votre liste ; réessayez.",
+    "checkingWork": "Recherche, dans le worktree de la tâche, du travail que la suppression ferait perdre…",
+    "checkFailed": "Cowork n’a pas pu vérifier le worktree de la tâche pour du travail non enregistré : {reason}",
+    "uncommitted": "{count, plural, one {La suppression efface # modification non validée dans le worktree de la tâche :} other {La suppression efface # modifications non validées dans le worktree de la tâche :}}",
+    "unheldCommits": "{count, plural, one {La suppression efface # commit qu’aucune autre branche ne contient :} other {La suppression efface # commits qu’aucune autre branche ne contient :}}",
+    "andMore": "et {count} de plus",
+    "worktreeNotRemoved": "La tâche est supprimée, mais Cowork n’a pas pu retirer son worktree."
   },
   "deleteTurn": {
     "title": "Supprimer cet échange ?",

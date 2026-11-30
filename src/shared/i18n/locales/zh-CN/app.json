@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "删除此任务？",
     "message": "对话记录以及此任务的所有草稿区单元格都将被移除。此操作无法撤销。",
-    "failed": "无法删除此对话，它已回到你的列表中。请重试。"
+    "failed": "无法删除此对话，它已回到你的列表中。请重试。",
+    "checkingWork": "正在检查任务的 worktree 中是否有删除后会丢失的工作…",
+    "checkFailed": "Cowork 无法检查任务的 worktree 中是否有未保存的工作：{reason}",
+    "uncommitted": "{count, plural, other {删除将移除任务 worktree 中 # 处未提交的更改：}}",
+    "unheldCommits": "{count, plural, other {删除将移除 # 个其他分支都不包含的提交：}}",
+    "andMore": "另有 {count} 项",
+    "worktreeNotRemoved": "任务已删除，但 Cowork 无法移除它的 worktree。"
   },
   "deleteTurn": {
     "title": "删除这轮问答？",

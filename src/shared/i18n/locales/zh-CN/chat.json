@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "此版本不支持内置终端。",
     "couldNotStart": "无法启动 Claude Code。",
-    "exited": "Claude Code 已退出（代码 {code}）。"
+    "exited": "Claude Code 已退出（代码 {code}）。",
+    "relaunchOwn": "使用你自己的登录重新启动",
+    "relaunchOwnHint": "在此任务的文件夹中，使用你自己的登录和设置启动你自己的 Claude Code。",
+    "noticeResumed": "已使用你自己的 Claude Code 登录重新启动，并继续已保存的对话。",
+    "noticeNewNoTranscript": "未找到已保存的对话，因此已使用你自己的 Claude Code 登录在新对话中重新启动。",
+    "noticeNewProjectFolder": "此任务没有 worktree，因此已使用你自己的 Claude Code 登录在项目文件夹的新对话中重新启动。"
   },
   "turnActions": {
     "copy": "复制",

@@ -1,99 +1,61 @@
 import { diagnostic } from '../shared/diagnostics';
-// Embedded Claude Code terminal (ENG-1656 follow-up): runs the `claude` CLI
-// in a real PTY, keyed by task id, so each Claude-Code task is its own
-// independent, reconnectable session — mirroring how this app ran Anton's
-// CLI in its own pre-GUI days.
-//
-// The PTY itself lives in a separate `utilityProcess` (coding-pty-host.ts),
-// not inline here — node-pty's native spawn crashed the whole app when
-// called directly from Electron's main process (see that file for why).
-// node-pty is a native module and is listed only as an `optionalDependency`
-// (see package.json) — its native build is not guaranteed on every platform/
-// Node ABI combination; the host process degrades to a clear "not available"
-// error (via an `error` message) instead of crashing when it's missing.
-import * as fs from 'fs';
+/*
+ * The embedded Claude Code terminal: runs the user's own `claude` CLI in a
+ * real PTY, keyed by task id, so a saved Claude Code task relaunches as its
+ * own reconnectable session.
+ *
+ * A relaunch runs on the user's own sign-in and config folder. Cowork sets no
+ * credential, base URL or config folder for it, accepts no trust prompt for
+ * it, and writes nothing into the project or the user's Claude config. It
+ * starts only when the user picks it in the task view, and it never types the
+ * task's first message again. Which conversation it resumes is
+ * coding-resume.ts's, and which folder it runs in is coding-workspace.ts's.
+ *
+ * The PTY itself lives in a separate `utilityProcess` (coding-pty-host.ts),
+ * not inline here: node-pty's native spawn crashed the whole app when called
+ * directly from Electron's main process. node-pty is an optional dependency,
+ * so the host reports a clear error where its native build is missing.
+ */
 import * as path from 'path';
 import { utilityProcess } from 'electron';
 import type { UtilityProcess, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { mindsApiRoot } from '../shared/minds-endpoint';
-import { detectClaudeCode, revealMindsApiKey, revealMindsBaseUrl } from './coding-mode';
-import { ensureTaskWorktree, removeTaskWorktree } from './coding-workspace';
-import { getEnvPath } from './uv-paths';
 import { sanitizedParentEnv } from './agent-env';
+import { detectClaudeCode } from './coding-mode';
+import {
+  envKey,
+  forgetSessionId,
+  mindshubConfigDir,
+  ownClaudeConfig,
+  planRelaunch,
+  readSessionIds,
+  recordSessionId,
+  type RelaunchPlan,
+} from './coding-resume';
+import { TaskFolderRefused, legacyConfigDir, removeTaskWorktree, taskFolder } from './coding-workspace';
+import { coworkHome, ensureAccountDataRoot } from './cowork-home';
+import { getEnvPath } from './uv-paths';
 
-// Last-resort fallback only — real requests use revealMindsBaseUrl(), the
-// actual host the stored key was minted against (dev/preview/stable builds
-// mint against staging, not this). See coding-mode.ts for why hardcoding
-// this unconditionally 401s on every non-prod build despite a valid key.
-const MINDSHUB_INFERENCE_FALLBACK_URL = 'https://api.mindshub.ai';
 const START_TIMEOUT_MS = 15_000;
+const SESSIONS_FILE = 'claude-code-sessions.json';
 
-function readJsonFile(filePath: string): Record<string, unknown> {
-  try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf8'));
-  } catch {
-    return {};
-  }
+export interface CodingTerminalOptions {
+  readonly projectPath: string;
+  /* The task's project id, which names the MindsHub-backed mode's config folder. */
+  readonly projectId?: string | null;
 }
 
-/** Pre-seed the per-project Claude Code config dir so the CLI's first-run
- *  wizard (theme picker, security notice) and its per-directory "do you
- *  trust this folder?" prompt never appear in the embedded terminal —
- *  there's no way to "skip ahead" once it's already streaming into an
- *  xterm the user is watching. `theme: 'dark'` matches CodingTerminal.jsx's
- *  fixed dark background; `hasCompletedOnboarding` and a `projects[cwd]`
- *  entry with `hasTrustDialogAccepted: true` are exactly what Claude Code
- *  itself writes after a human clicks through the wizard once (confirmed
- *  empirically for both — neither has a dedicated flag/env var). The trust
- *  entry is keyed by the REAL (symlink-resolved) path — Claude Code
- *  resolves `cwd` before checking the map, so e.g. macOS's /tmp → /private/
- *  tmp means a raw, unresolved key silently never matches. Merges into
- *  whatever's already there so later CLI-managed state (other trust
- *  records, migration flags, etc.) is never clobbered. Best-effort: a
- *  filesystem error here just means the CLI falls back to prompting. */
-function ensureClaudeConfigDefaults(configDir: string, cwd: string): void {
-  try {
-    fs.mkdirSync(configDir, { recursive: true });
+/* What the task view says after a relaunch starts. */
+export type RelaunchNotice = 'resumed' | 'new-no-transcript' | 'new-project-folder';
 
-    const settingsPath = path.join(configDir, 'settings.json');
-    const settings = readJsonFile(settingsPath);
-    if (!settings.theme) {
-      settings.theme = 'dark';
-      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
-    }
+export type StartResult =
+  | { readonly ok: true; readonly notice?: RelaunchNotice }
+  | { readonly ok: false; readonly reason: string };
 
-    const statePath = path.join(configDir, '.claude.json');
-    const state = readJsonFile(statePath);
-    let changed = false;
-    if (!state.hasCompletedOnboarding) {
-      state.hasCompletedOnboarding = true;
-      changed = true;
-    }
-    const realCwd = fs.realpathSync(cwd);
-    const projects = (state.projects && typeof state.projects === 'object' ? state.projects : {}) as Record<string, any>;
-    if (!projects[realCwd]?.hasTrustDialogAccepted) {
-      projects[realCwd] = { ...projects[realCwd], hasTrustDialogAccepted: true };
-      state.projects = projects;
-      changed = true;
-    }
-    if (changed) {
-      fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
-    }
-  } catch {
-    // Non-fatal — worst case the CLI prompts as it would without this.
-  }
-}
-
-interface CodingTerminalOptions {
-  projectPath: string;
-  message: string;
-  model: string;
-}
-
-interface StartResult {
-  ok: boolean;
-  reason?: string;
+interface PreparedRelaunch {
+  readonly cwd: string;
+  readonly plan: RelaunchPlan;
+  readonly env: NodeJS.ProcessEnv;
 }
 
 const sessions = new Map<string, UtilityProcess>();
@@ -106,9 +68,57 @@ function hostScriptPath(): string {
   return path.join(__dirname, 'coding-pty-host.js');
 }
 
-/** Start (or, if already running, no-op and reconnect to) the PTY host for a
- *  task. Reconnect is the common case — the user left the task view and
- *  came back; the session should keep running, not restart the prompt. */
+/* Cowork's record of each task's session id, in the signed-in account's own
+   data folder, outside every project. */
+function sessionsFile(): string {
+  return path.join(ensureAccountDataRoot(), SESSIONS_FILE);
+}
+
+/* A transcript saved by the MindsHub-backed mode, or by an earlier build in
+   the legacy folder, names a MindsHub model, and a resume keeps the saved
+   model unless --model says otherwise. `default` is the account's own default
+   model. A transcript in the user's own folder keeps the user's pick. */
+function launchArgs(plan: RelaunchPlan): string[] {
+  if (plan.kind === 'new') return ['--session-id', plan.sessionId];
+  return plan.savedIn === 'own' ? ['--resume', plan.transcript] : ['--resume', plan.transcript, '--model', 'default'];
+}
+
+function noticeFor(plan: RelaunchPlan): RelaunchNotice {
+  if (plan.kind === 'resume') return 'resumed';
+  return plan.reason === 'project-folder' ? 'new-project-folder' : 'new-no-transcript';
+}
+
+function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedRelaunch {
+  const folder = taskFolder(opts.projectPath, taskId);
+  const env = sanitizedParentEnv(process.env, { forClaudeCode: true });
+  const own = ownClaudeConfig(env, folder.projectPath);
+  const configKey = envKey(env, 'CLAUDE_CONFIG_DIR');
+  if (own.dropEnv && configKey) delete env[configKey];
+
+  const cwd = folder.kind === 'worktree' ? folder.path : folder.projectPath;
+  const file = sessionsFile();
+  const plan = planRelaunch({
+    cwd,
+    inWorktree: folder.kind === 'worktree',
+    folders: {
+      legacy: legacyConfigDir(folder.projectPath),
+      mindshub: mindshubConfigDir(coworkHome(), opts.projectId),
+      own: own.dir,
+    },
+    recordedSessionId: readSessionIds(file)[taskId] ?? null,
+  });
+  /* Recorded before the spawn, so the next relaunch finds this session even
+     when this one ends before Claude Code writes its first line. */
+  recordSessionId(file, taskId, plan.sessionId);
+  return {
+    cwd,
+    plan,
+    env: { ...env, PATH: getEnvPath(), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
+  };
+}
+
+/* Relaunches a saved task's `claude`, or reconnects when it already runs: the
+   user left the task view and came back, and the session keeps running. */
 export async function startCodingTerminal(
   taskId: string,
   opts: CodingTerminalOptions,
@@ -118,59 +128,22 @@ export async function startCodingTerminal(
 ): Promise<StartResult> {
   if (sessions.has(taskId)) return { ok: true };
 
-  if (typeof opts.model !== 'string' || !opts.model) {
-    // node-pty's spawn() validates every argv entry is a string and throws
-    // synchronously ("A string was expected") if not — a task created
-    // before a model finished loading, or a caller passing the model
-    // object instead of its id, would otherwise reach that throw inside
-    // the host process instead of a clear, actionable error here.
-    return { ok: false, reason: 'No model selected — pick a model before launching Claude Code.' };
-  }
-
   const detection = await detectClaudeCode();
   if (!detection.installed || !detection.path) {
     return { ok: false, reason: 'Claude Code CLI not found on PATH.' };
   }
 
-  const authToken = await revealMindsApiKey();
-  if (!authToken) {
-    return { ok: false, reason: 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
-  }
-  // Claude Code appends /v1/messages itself, so the stored URL goes in as the API root.
-  const inferenceBaseUrl = mindsApiRoot(await revealMindsBaseUrl()) || MINDSHUB_INFERENCE_FALLBACK_URL;
-
-  // Each task runs in its own git worktree so concurrent Claude Code tasks
-  // in the same project can never step on each other's uncommitted edits.
-  // `isNew` distinguishes a true first launch (type the opening message)
-  // from reconnecting to a task whose process died since (resume its own
-  // history with --continue instead of replaying the first line as a
-  // brand-new prompt). Falls back to running directly in the project — no
-  // isolation, always "new" — if git isn't available at all; that's still
-  // strictly better than refusing to launch.
-  let cwd = opts.projectPath;
-  let isNewSession = true;
+  let launch: PreparedRelaunch;
   try {
-    const worktree = await ensureTaskWorktree(opts.projectPath, taskId);
-    cwd = worktree.path;
-    isNewSession = worktree.isNew;
+    launch = prepareRelaunch(taskId, opts);
   } catch (err: any) {
-    // eslint-disable-next-line no-console
-    diagnostic("main.coding-terminal", "ERROR", "coding_terminal_failed_to_set_up_task_worktree_falling_back_to_project_dir", '[coding-terminal] failed to set up task worktree, falling back to project dir', err?.message || err);
+    if (err instanceof TaskFolderRefused) return { ok: false, reason: err.message };
+    diagnostic('main.coding-terminal', 'ERROR', 'coding_terminal_relaunch_not_prepared', '[coding-terminal] could not prepare the relaunch', err?.message || err);
+    return { ok: false, reason: `Couldn't prepare the relaunch: ${err?.message || err}` };
   }
-
-  // Per-project, not a single shared dir — keeps MindsHub Claude Code
-  // sessions/config isolated per project and separate from the user's own
-  // claude.ai profile (~/.claude). Lives under .claude-mindshub/config/,
-  // alongside .claude-mindshub/tasks/<taskId>/ (the worktrees) — everything
-  // MindsHub/coding-mode-owned under one directory, deliberately not
-  // `.claude/` (Claude Code's own real per-project state dir; see
-  // coding-workspace.ts for why that name is reserved). Trust is recorded
-  // against `cwd` (resolved above), not the project root, since that's the
-  // CLI's actual working directory once worktrees are in play.
-  const claudeConfigDir = path.join(opts.projectPath, '.claude-mindshub', 'config');
-  ensureClaudeConfigDefaults(claudeConfigDir, cwd);
 
   const child = utilityProcess.fork(hostScriptPath(), [], { stdio: 'ignore' });
+  const notice = noticeFor(launch.plan);
 
   return new Promise((resolve) => {
     let settled = false;
@@ -188,7 +161,7 @@ export async function startCodingTerminal(
       switch (msg?.type) {
         case 'started':
           sessions.set(taskId, child);
-          finish({ ok: true });
+          finish({ ok: true, notice });
           break;
         case 'data':
           sender.send(IPC.CODING_TERMINAL_DATA, taskId, msg.data);
@@ -198,8 +171,7 @@ export async function startCodingTerminal(
           sender.send(IPC.CODING_TERMINAL_EXIT, taskId, msg.exitCode);
           break;
         case 'error':
-          // eslint-disable-next-line no-console
-          diagnostic("main.coding-terminal", "ERROR", "coding_terminal_host_process_error", '[coding-terminal] host process error', msg.where, msg.reason, msg.stack);
+          diagnostic('main.coding-terminal', 'ERROR', 'coding_terminal_host_process_error', '[coding-terminal] host process error', msg.where, msg.reason, msg.stack);
           finish({ ok: false, reason: msg.reason });
           break;
       }
@@ -209,54 +181,15 @@ export async function startCodingTerminal(
       finish({ ok: false, reason: 'Coding terminal process exited unexpectedly.' });
     });
 
-    const startMsg = {
+    child.postMessage({
       type: 'start',
       claudePath: detection.path,
-      args: isNewSession ? ['--model', opts.model] : ['--model', opts.model, '--continue'],
-      cwd,
+      args: launchArgs(launch.plan),
+      cwd: launch.cwd,
       cols,
       rows,
-      // The host process (not here) delays typing this until the CLI's
-      // first real output, so the PTY's own line-discipline echo doesn't
-      // print it a second time above the TUI before claude switches into
-      // raw/alt-screen mode. Undefined on reconnect — --continue resumes
-      // the CLI's own history for this cwd instead of replaying it.
-      initialInput: isNewSession && opts.message ? `${opts.message}\r` : undefined,
-      env: {
-        ...sanitizedParentEnv(process.env, { forClaudeCode: true }),
-        PATH: getEnvPath(),
-        TERM: 'xterm-256color',
-        COLORTERM: 'truecolor',
-        ANTHROPIC_BASE_URL: inferenceBaseUrl,
-        ANTHROPIC_AUTH_TOKEN: authToken,
-        CLAUDE_CONFIG_DIR: claudeConfigDir,
-        // The model alias/id (e.g. "mindshub_air") isn't one Claude Code's
-        // installed version recognizes by name, which otherwise surfaces a
-        // wall-of-text warning on every session start — MindsHub-routed
-        // models aren't meant to be in its hardcoded list.
-        CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT: '1',
-      },
-    };
-
-    // Diagnostic-only (ENG-1656): every one of these must be a string or
-    // node-pty's native spawn throws a bare, stackless "A string was
-    // expected" with no indication of which field was wrong. Log any
-    // offender's actual type/value before it ever reaches the host process.
-    const badFields: string[] = [];
-    if (typeof startMsg.claudePath !== 'string') badFields.push(`claudePath=${JSON.stringify(startMsg.claudePath)}`);
-    if (typeof startMsg.cwd !== 'string') badFields.push(`cwd=${JSON.stringify(startMsg.cwd)}`);
-    startMsg.args.forEach((a, i) => {
-      if (typeof a !== 'string') badFields.push(`args[${i}]=${JSON.stringify(a)} (${typeof a})`);
+      env: launch.env,
     });
-    for (const [k, v] of Object.entries(startMsg.env)) {
-      if (typeof v !== 'string') badFields.push(`env.${k}=${JSON.stringify(v)} (${typeof v})`);
-    }
-    if (badFields.length) {
-      // eslint-disable-next-line no-console
-      diagnostic("main.coding-terminal", "ERROR", "coding_terminal_non_string_field_s_about_to_be_sent_to_pty_host", '[coding-terminal] non-string field(s) about to be sent to pty host:', badFields);
-    }
-
-    child.postMessage(startMsg);
   });
 }
 
@@ -282,10 +215,13 @@ export function killAllCodingTerminals(): void {
   for (const taskId of Array.from(sessions.keys())) killCodingTerminal(taskId);
 }
 
-/** Called when a Claude-Code task is deleted — stops its process (if still
- *  running) and removes its worktree/branch so `.claude-mindshub/tasks/`
- *  doesn't accumulate directories for tasks that no longer exist. */
+/* Called once a Claude Code task's conversation is deleted: stops its process,
+   removes its worktree and branch, and forgets its session id. */
 export async function removeCodingTask(taskId: string, projectPath: string): Promise<void> {
   killCodingTerminal(taskId);
-  await removeTaskWorktree(projectPath, taskId);
+  try {
+    await removeTaskWorktree(projectPath, taskId);
+  } finally {
+    forgetSessionId(sessionsFile(), taskId);
+  }
 }

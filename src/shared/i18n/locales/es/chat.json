@@ -371,7 +371,12 @@
   "codingTerminal": {
     "unavailable": "La terminal integrada no está disponible en esta compilación.",
     "couldNotStart": "No se pudo iniciar Claude Code.",
-    "exited": "Claude Code terminó (código {code})."
+    "exited": "Claude Code terminó (código {code}).",
+    "relaunchOwn": "Reiniciar con tu propia sesión",
+    "relaunchOwnHint": "Inicia tu propio Claude Code en la carpeta de esta tarea, con tu propia sesión y configuración.",
+    "noticeResumed": "Reiniciado con tu propia sesión de Claude Code, en la conversación guardada.",
+    "noticeNewNoTranscript": "Reiniciado con tu propia sesión de Claude Code en una conversación nueva, porque no se encontró ninguna guardada.",
+    "noticeNewProjectFolder": "Reiniciado con tu propia sesión de Claude Code en una conversación nueva, en la carpeta del proyecto, porque esta tarea no tiene worktree."
   },
   "turnActions": {
     "copy": "Copiar",

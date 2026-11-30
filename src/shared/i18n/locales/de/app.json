@@ -75,7 +75,13 @@
   "deleteTask": {
     "title": "Diese Aufgabe löschen?",
     "message": "Der Unterhaltungsverlauf und alle Scratchpad-Zellen dieser Aufgabe werden entfernt. Dies kann nicht rückgängig gemacht werden.",
-    "failed": "Dieser Chat konnte nicht gelöscht werden. Er ist wieder in Ihrer Liste; versuchen Sie es erneut."
+    "failed": "Dieser Chat konnte nicht gelöscht werden. Er ist wieder in Ihrer Liste; versuchen Sie es erneut.",
+    "checkingWork": "Der Worktree der Aufgabe wird auf Arbeit geprüft, die beim Löschen verloren ginge…",
+    "checkFailed": "Cowork konnte den Worktree der Aufgabe nicht auf ungesicherte Arbeit prüfen: {reason}",
+    "uncommitted": "{count, plural, one {Beim Löschen geht # nicht committete Änderung im Worktree der Aufgabe verloren:} other {Beim Löschen gehen # nicht committete Änderungen im Worktree der Aufgabe verloren:}}",
+    "unheldCommits": "{count, plural, one {Beim Löschen geht # Commit verloren, den kein anderer Branch enthält:} other {Beim Löschen gehen # Commits verloren, die kein anderer Branch enthält:}}",
+    "andMore": "und {count} weitere",
+    "worktreeNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree nicht entfernen."
   },
   "deleteTurn": {
     "title": "Diesen Austausch löschen?",

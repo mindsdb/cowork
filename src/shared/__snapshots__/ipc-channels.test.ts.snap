@@ -28,6 +28,7 @@ exports[`IPC channel contract > locks the full channel map (a rename here is a b
   "BROWSER_TAKE_OVER": "browser:take-over",
   "CODE_PICK_FOLDER": "code:pick-folder",
   "CODING_DETECT_CLI": "coding:detect-cli",
+  "CODING_INSPECT_TASK": "coding:inspect-task",
   "CODING_REMOVE_TASK": "coding:remove-task",
   "CODING_TERMINAL_DATA": "coding:terminal-data",
   "CODING_TERMINAL_EXIT": "coding:terminal-exit",

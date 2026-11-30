@@ -108,6 +108,7 @@ import {
   killAllCodingTerminals,
   removeCodingTask,
 } from './coding-terminal';
+import { checkTaskWork } from './coding-workspace';
 import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
@@ -1650,8 +1651,8 @@ function setupIPC() {
     return detectClaudeCode();
   });
 
-  ipcMain.handle(IPC.CODING_TERMINAL_START, async (event, taskId: string, opts: { projectPath: string; message: string; model: string }, cols: number, rows: number) => {
-    return startCodingTerminal(taskId, opts, cols, rows, event.sender);
+  ipcMain.handle(IPC.CODING_TERMINAL_START, async (event, taskId: string, opts: { projectPath: string; projectId?: string | null }, cols: number, rows: number) => {
+    return startCodingTerminal(taskId, { projectPath: opts.projectPath, projectId: opts.projectId ?? null }, cols, rows, event.sender);
   });
 
   ipcMain.handle(IPC.CODING_TERMINAL_INPUT, async (_event, taskId: string, data: string) => {
@@ -1668,6 +1669,10 @@ function setupIPC() {
 
   ipcMain.handle(IPC.CODING_TERMINAL_KILL, async (_event, taskId: string) => {
     killCodingTerminal(taskId);
+  });
+
+  ipcMain.handle(IPC.CODING_INSPECT_TASK, async (_event, taskId: string, projectPath: string) => {
+    return checkTaskWork(projectPath, taskId);
   });
 
   ipcMain.handle(IPC.CODING_REMOVE_TASK, async (_event, taskId: string, projectPath: string) => {
