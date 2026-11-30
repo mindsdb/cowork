@@ -364,6 +364,10 @@
     "actFirst": {
       "title": "Erst handeln, dann fragen",
       "subtitle": "Mit sinnvollen Standardwerten arbeiten und Annahmen direkt nennen, statt anzuhalten und nachzufragen."
+    },
+    "inlineVisuals": {
+      "title": "Diagramme und Widgets in Antworten",
+      "subtitle": "Diagramme und kleine interaktive Seiten direkt in Antworten zeichnen. Deaktivieren Sie dies, damit Antworten nur Text, Tabellen und vollständige Artefakte enthalten."
     }
   },
   "advanced": {

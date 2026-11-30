@@ -273,7 +273,7 @@ export function NewTaskPanel({
           {worktreeUnavailable && !draft.workspaceModesLoading && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
               <span>{worktreeUnavailable}</span>
-              {!selectedProject && draft.workspaceModeOptions.can_initialize_git && (
+              {!draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
                 <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}
                 </Button>
@@ -429,7 +429,7 @@ export function NewTaskPanel({
               aria-describedby={readinessText ? 'code-start-readiness' : undefined}
             >
               {busy ? <Spinner className="text-sm" /> : Ico.send(14)}
-              {busy ? t('newTask.starting') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
+              {busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
             </Button>
           </div>
         </section>

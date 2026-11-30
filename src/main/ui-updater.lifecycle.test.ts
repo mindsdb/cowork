@@ -561,7 +561,7 @@ describe('applyUIUpdate (apply-time gate)', () => {
     expect(fs.existsSync(path.join(cacheDir(), 'staging'))).toBe(false);
     // The next run starts clean.
     h.manifest = null;
-    await expect(ui.applyUIUpdate()).resolves.toBe(false);
+    await expect(ui.applyUIUpdate()).resolves.toBeNull();
     expect(ui.lastUiApplyAttempt()).toBeNull();
   });
 
@@ -690,5 +690,39 @@ describe('bundled-version misconfiguration guard', () => {
 
     expect(warn.mock.calls.filter((c) => JSON.parse(String(c[0])).event.includes('not_calver'))).toHaveLength(0);
     warn.mockRestore();
+  });
+});
+
+describe('extractTarGz', () => {
+  function tarball(): Buffer {
+    const src = fs.mkdtempSync(path.join(os.tmpdir(), 'ota-src-'));
+    try {
+      fs.writeFileSync(path.join(src, 'index.html'), '<html></html>');
+      return tarBundleFolder(src);
+    } finally {
+      fs.rmSync(src, { recursive: true, force: true });
+    }
+  }
+
+  // A synchronous tar froze the main process, and with it every IPC call and
+  // repaint, for as long as extraction took.
+  it('lets the event loop run while tar works', async () => {
+    const ui = await loadUpdater();
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    const target = path.join(h.userData, 'out');
+    let loopRan = false;
+    setImmediate(() => { loopRan = true; });
+
+    await ui.extractTarGz(tarball(), target);
+
+    expect(loopRan).toBe(true);
+    expect(fs.existsSync(path.join(target, 'index.html'))).toBe(true);
+  });
+
+  it('rejects when tar fails', async () => {
+    const ui = await loadUpdater();
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    await expect(ui.extractTarGz(Buffer.from('not a tarball'), path.join(h.userData, 'out')))
+      .rejects.toThrow();
   });
 });

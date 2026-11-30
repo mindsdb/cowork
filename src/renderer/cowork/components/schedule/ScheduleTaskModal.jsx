@@ -30,7 +30,6 @@ import { PLATFORM_UI } from '../../../lib/deployment';
 import { productName } from '../../../lib/deploymentBrand';
 import { host } from '../../../platform/host';
 import { askToNotify } from '../../hooks/useAutoPauseNotifications';
-import { scheduleState } from './ScheduleStatusBadge';
 import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = 'var(--font-body)';
@@ -211,7 +210,7 @@ export default function ScheduleTaskModal({
     };
     // A one-off that already ran stays off when only its time changes, so a
     // new time in the future turns it back on: "from the next run" is true.
-    if (isEdit && form.cadence === 'once' && scheduleState(task) === 'done') {
+    if (isEdit && form.cadence === 'once' && task.state === 'done') {
       payload.enabled = true;
     }
     try {
