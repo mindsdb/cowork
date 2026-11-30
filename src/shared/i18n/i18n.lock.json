@@ -5881,6 +5881,40 @@
       "text": "22f1ae636f7d"
     }
   },
+  "app:updateBanner.abortedHintAuthDeclined": {
+    "de": {
+      "from": "956910ae0e1b",
+      "text": "49cf6dab09d8"
+    },
+    "es": {
+      "from": "956910ae0e1b",
+      "text": "42244f54a851"
+    },
+    "fr": {
+      "from": "956910ae0e1b",
+      "text": "9ad6b70f8be6"
+    },
+    "it": {
+      "from": "956910ae0e1b",
+      "text": "61546d23a318"
+    },
+    "ja": {
+      "from": "956910ae0e1b",
+      "text": "178226d9481a"
+    },
+    "ko": {
+      "from": "956910ae0e1b",
+      "text": "eb521f1959dd"
+    },
+    "pt-BR": {
+      "from": "956910ae0e1b",
+      "text": "48cf0eca8dd3"
+    },
+    "zh-CN": {
+      "from": "956910ae0e1b",
+      "text": "cec9c4eadfab"
+    }
+  },
   "app:updateBanner.abortedHintReason": {
     "de": {
       "from": "6ef8803d4e7c",

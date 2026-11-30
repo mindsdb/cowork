@@ -137,7 +137,7 @@ function shellAutoBanner(shellAuto: NonNullable<UpdateBannerInput['shellAuto']>,
       if (shellAuto.errorCode) {
         return {
           kind: 'shell-auto', tone: 'error', title: t('updateBanner.restartFailed'), actionLabel: t('updateBanner.tryAgain'), action: 'shell-auto', disabled: false, dismissible: false, version,
-          hint: abortedInstallHint(shellAuto.errorMessage, t),
+          hint: abortedInstallHint(shellAuto.errorCode, shellAuto.errorMessage, t),
         };
       }
       // Only auto mode enables `autoInstallOnAppQuit`; in manual mode the pill
@@ -158,7 +158,8 @@ function shellAutoBanner(shellAuto: NonNullable<UpdateBannerInput['shellAuto']>,
 
 /** Why the last restart did not finish, for the banner hint and the Settings
  *  card. Shared so the two surfaces cannot drift. */
-export function abortedInstallHint(message?: string, t: Translate = english): string {
+export function abortedInstallHint(code?: string, message?: string, t: Translate = english): string {
+  if (code === 'install-authorization-declined') return t('updateBanner.abortedHintAuthDeclined');
   const reason = message?.trim();
   return reason ? t('updateBanner.abortedHintReason', { reason }) : t('updateBanner.abortedHint');
 }

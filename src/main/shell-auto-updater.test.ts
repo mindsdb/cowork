@@ -792,6 +792,61 @@ describe('adaptElectronUpdater — download cancellation', () => {
   });
 });
 
+// Electron's native Squirrel.Mac autoUpdater, which stages the downloaded zip.
+class FakeNativeUpdater extends EventEmitter {
+  checkForUpdates = vi.fn(() => { this.emit('checking-for-update'); });
+}
+
+describe('adaptElectronUpdater — macOS restart after Squirrel failed to stage', () => {
+  function setup(autoInstallOnAppQuit: boolean) {
+    const fake = Object.assign(new FakeElectronUpdater(), { autoInstallOnAppQuit });
+    const native = new FakeNativeUpdater();
+    const adapter = adaptElectronUpdater(fake as any, fakeToken, native);
+    return { fake, native, adapter };
+  }
+
+  it('starts staging again when the automatic staging failed', () => {
+    // Auto mode stages right after the download; a declined admin prompt
+    // fails it, and MacUpdater.quitAndInstall alone would wait forever.
+    const { fake, native, adapter } = setup(true);
+    native.emit('checking-for-update');
+    native.emit('error', Object.assign(new Error('The operation couldn’t be completed. (OSStatus error -60006.)'), { code: -60006 }));
+    adapter.quitAndInstall();
+    expect(fake.quitAndInstall).toHaveBeenCalledTimes(1);
+    expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
+    // A second Restart while that staging runs does not start another.
+    adapter.quitAndInstall();
+    expect(native.checkForUpdates).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a staged update and manual mode to MacUpdater', () => {
+    const staged = setup(true);
+    staged.native.emit('checking-for-update');
+    staged.native.emit('update-downloaded');
+    staged.adapter.quitAndInstall();
+    expect(staged.native.checkForUpdates).not.toHaveBeenCalled();
+
+    // Manual mode: MacUpdater.quitAndInstall starts staging itself.
+    const manual = setup(false);
+    manual.adapter.quitAndInstall();
+    expect(manual.native.checkForUpdates).not.toHaveBeenCalled();
+  });
+
+  it('reports a declined admin prompt as its own code', async () => {
+    const adapter = new FakeAdapter();
+    const updater = createShellAutoUpdater({
+      adapter,
+      initialSnapshot: { phase: 'ready-to-install', mode: 'auto', channel: 'prod', currentVersion: '2.0.7', targetVersion: '2.1.0' },
+      installLaunchWindowMs: 60_000,
+    });
+    adapter.quitAndInstall.mockImplementation(() => {
+      adapter.emit('updater-error', Object.assign(new Error('The operation couldn’t be completed. (OSStatus error -60006.)'), { code: -60006 }));
+    });
+    expect(await updater.quitAndInstall()).toBe(false);
+    expect(updater.getSnapshot()).toMatchObject({ phase: 'ready-to-install', errorCode: 'install-authorization-declined' });
+  });
+});
+
 describe('createShellAutoUpdater — a stalled check or download must not starve later checks', () => {
   function setupWithClock(mode: 'auto' | 'manual' = 'auto', adapter: ShellUpdaterAdapter = new FakeAdapter()) {
     const failures: ShellUpdateFailureReport[] = [];

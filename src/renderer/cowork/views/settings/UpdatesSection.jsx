@@ -439,7 +439,7 @@ export default function UpdatesSection({
                               // The last Restart never left the process (ENG-3291): the
                               // sidecar was stopped and started again, and the update is
                               // still downloaded. Say why, or the card just reads "ready" again.
-                              ? abortedInstallHint(shellAutoUpdate.errorMessage, sharedTranslator('app'))
+                              ? abortedInstallHint(shellAutoUpdate.errorCode, shellAutoUpdate.errorMessage, sharedTranslator('app'))
                               : t('updates.software.auto.readyHint', { product: shortName }))
                             : autoPhase === 'failed'
                               ? (shellAutoUpdate.errorMessage || t('updates.software.auto.failedHint'))

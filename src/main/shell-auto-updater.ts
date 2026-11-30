@@ -124,10 +124,21 @@ export interface ShellAutoUpdater {
   disable(reason: string): void;
 }
 
+/** The macOS administrator prompt for replacing the app was declined. */
+export const AUTHORIZATION_DECLINED = 'install-authorization-declined';
+
 function defaultClassifyError(error: Error): { code: string; recoverable: boolean } {
   const text = `${error.name} ${error.message}`.toLowerCase();
   const rawCode = (error as { code?: unknown }).code;
   const code = typeof rawCode === 'string' ? rawCode.toUpperCase() : '';
+
+  // Squirrel.Mac asks for an administrator when the user cannot write to the
+  // installed app, and Electron passes the OSStatus through as a number:
+  // errAuthorizationCanceled (-60006) means the prompt was declined. The
+  // banner names it so the user knows to approve it next time.
+  if (rawCode === -60006 || text.includes('-60006')) {
+    return { code: AUTHORIZATION_DECLINED, recoverable: true };
+  }
 
   // Integrity failures are terminal — a refused artifact is refused again, so
   // Retry can't help and the UI must offer manual Download instead.
@@ -553,14 +564,40 @@ export interface DownloadCancellation {
   cancel(): void;
 }
 
+/** The slice of Electron's native (Squirrel.Mac) autoUpdater the adapter drives. */
+export interface NativeMacUpdater {
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  checkForUpdates(): void;
+}
+
+function defaultNativeMacUpdater(): NativeMacUpdater | null {
+  if (process.platform !== 'darwin') return null;
+  const electron = require('electron') as typeof import('electron');
+  return electron.autoUpdater ?? null;
+}
+
 /** Adapt electron-updater's EventEmitter API without leaking it into tests.
  *
- *  `createToken` exists for tests; production mints electron-updater's own
- *  CancellationToken. */
+ *  `createToken` and `native` exist for tests; production mints electron-
+ *  updater's own CancellationToken and uses Electron's autoUpdater on macOS. */
 export function adaptElectronUpdater(
   updater: AppUpdater,
   createToken: () => DownloadCancellation = () => new CancellationToken(),
+  native: NativeMacUpdater | null = defaultNativeMacUpdater(),
 ): ShellUpdaterAdapter {
+  // On macOS electron-updater only downloads the zip; Squirrel.Mac then
+  // fetches it over a loopback proxy and stages it, and only a staged update
+  // can be installed. In auto mode that staging starts right after the
+  // download, once. If it fails (the admin prompt for an app the user cannot
+  // write to was declined, say), MacUpdater.quitAndInstall() just waits for a
+  // staging that never comes, so every Restart times out until relaunch. Track
+  // Squirrel's own state so a Restart can start staging again.
+  let squirrelStaged = false;
+  let squirrelStaging = false;
+  native?.on('checking-for-update', () => { squirrelStaging = true; squirrelStaged = false; });
+  native?.on('update-downloaded', () => { squirrelStaging = false; squirrelStaged = true; });
+  native?.on('update-not-available', () => { squirrelStaging = false; });
+  native?.on('error', () => { squirrelStaging = false; });
   // electron-updater's check emits `update-available` BEFORE it creates the
   // token it returns in the check result (AppUpdater.doCheckForUpdates), and
   // the controller starts the automatic download from that event. So the
@@ -606,7 +643,15 @@ export function adaptElectronUpdater(
       activeDownloadToken?.cancel();
       activeDownloadToken = null;
     },
-    quitAndInstall: () => updater.quitAndInstall(),
+    quitAndInstall: () => {
+      // Registers the listener that quits once Squirrel has staged.
+      updater.quitAndInstall();
+      // Manual mode makes MacUpdater start staging itself; a second start
+      // while one runs would fail with "command is disabled".
+      if (native && !squirrelStaged && !squirrelStaging && updater.autoInstallOnAppQuit) {
+        native.checkForUpdates();
+      }
+    },
   };
 }
 
