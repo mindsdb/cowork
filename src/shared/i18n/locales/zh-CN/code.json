@@ -1633,6 +1633,8 @@
       "label": "默认",
       "title": "由 {product} 根据每个任务的文件夹和计算机来选择。"
     },
+    "initializeAndStart": "初始化 Git 并启动任务",
+    "initializeOnStart": "Git 将在需要时创建空的初始提交。已暂存和未跟踪的文件会保留在原文件夹中。新工作树将从该提交开始。",
     "initializeGit": "初始化 Git",
     "initializeFailed": "无法初始化 Git。请重试。",
     "unavailable": "此文件夹没有可用的工作区模式。",

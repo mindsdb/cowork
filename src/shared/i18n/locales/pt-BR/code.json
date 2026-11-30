@@ -1633,6 +1633,8 @@
       "label": "Padrão",
       "title": "Deixe o {product} escolher de acordo com a pasta e o computador de cada tarefa."
     },
+    "initializeAndStart": "Inicializar o Git e iniciar a tarefa",
+    "initializeOnStart": "O Git criará um commit inicial vazio quando necessário. Os arquivos preparados e os não rastreados permanecem na pasta original. A nova worktree parte desse commit.",
     "initializeGit": "Inicializar Git",
     "initializeFailed": "Não foi possível inicializar o Git. Tente novamente.",
     "unavailable": "Nenhum modo de espaço de trabalho está disponível para esta pasta.",

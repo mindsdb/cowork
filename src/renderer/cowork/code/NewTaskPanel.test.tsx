@@ -275,25 +275,51 @@ describe('NewTaskPanel', () => {
     expect(onCreate).toHaveBeenCalledWith(expect.not.objectContaining({ workspaceMode: expect.anything() }));
   });
 
-  it('offers Initialize Git for a project whose new folder has no usable mode, then starts', async () => {
+  it.each([false, true])('initializes a project and submits the same prompt once (retry: %s)', async (retry) => {
     const user = userEvent.setup();
     vi.mocked(codingApi.workspaceModes).mockResolvedValue({ supported: [], default: null,
       worktree_unavailable_reason: 'Initialize Git to use a Worktree', worktree_unavailable_code: 'not_a_repository',
       worktree_unavailable_folder: 'MindsHub-analytics', can_initialize_git: true });
     vi.mocked(codingApi.initializeGit).mockResolvedValue({ supported: ['worktree'], default: 'worktree' });
+    if (retry) vi.mocked(codingApi.initializeGit).mockRejectedValueOnce(new Error('Git is busy'));
     const onCreate = vi.fn(async () => {});
     render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
       models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
+    const start = await screen.findByRole('button', { name: 'Initialize Git and start task' });
+    expect(start).toBeDisabled();
     await user.type(screen.getByRole('textbox', { name: 'Coding task' }), 'Create a README for this project');
-    const start = screen.getByRole('button', { name: /start task/i });
-    await user.click(await screen.findByRole('button', { name: 'Initialize Git' }));
-    expect(codingApi.initializeGit).toHaveBeenCalledWith(undefined, project.id);
-    await waitFor(() => expect(start).toBeEnabled());
-    expect(screen.getByRole('textbox', { name: 'Coding task' })).toHaveValue('Create a README for this project');
     await user.click(start);
+    if (retry) {
+      expect(await screen.findByText('Git is busy')).toBeInTheDocument();
+      expect(onCreate).not.toHaveBeenCalled();
+      expect(screen.getByRole('textbox', { name: 'Coding task' })).toHaveValue('Create a README for this project');
+      await user.click(start);
+    }
+    expect(codingApi.initializeGit).toHaveBeenCalledWith(undefined, project.id);
     await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({
       projectId: project.id, prompt: 'Create a README for this project',
     })));
+    expect(onCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops a pending Git start when the user edits the prompt during setup', async () => {
+    const user = userEvent.setup();
+    vi.mocked(codingApi.workspaceModes).mockResolvedValue({
+      supported: [], default: null, worktree_unavailable_code: 'no_commits', can_initialize_git: true,
+    });
+    let complete!: (value: Awaited<ReturnType<typeof codingApi.initializeGit>>) => void;
+    vi.mocked(codingApi.initializeGit).mockImplementation(() => new Promise(resolve => { complete = resolve; }));
+    const onCreate = vi.fn(async () => {});
+    render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol"
+      models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
+    const input = screen.getByRole('textbox', { name: 'Coding task' });
+    await user.type(input, 'First prompt');
+    await user.click(await screen.findByRole('button', { name: 'Initialize Git and start task' }));
+    await user.type(input, ' edited');
+    await act(async () => complete({ supported: ['worktree'], default: 'worktree' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Start task' })).toBeEnabled());
+    expect(onCreate).not.toHaveBeenCalled();
+    expect(input).toHaveValue('First prompt edited');
   });
 
   it('sends the only usable mode when the project default is unavailable', async () => {

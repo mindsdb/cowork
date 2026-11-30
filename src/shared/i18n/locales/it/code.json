@@ -1633,6 +1633,8 @@
       "label": "Predefinito",
       "title": "Lascia che {product} scelga in base alla cartella e al computer di ogni attività."
     },
+    "initializeAndStart": "Inizializza Git e avvia attività",
+    "initializeOnStart": "Git creerà un commit iniziale vuoto dove necessario. I file in staging e quelli non tracciati rimangono nella cartella originale. Il nuovo worktree parte dal commit.",
     "initializeGit": "Inizializza Git",
     "initializeFailed": "Impossibile inizializzare Git. Riprova.",
     "unavailable": "Nessuna modalità di lavoro è disponibile per questa cartella.",
