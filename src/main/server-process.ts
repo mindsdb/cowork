@@ -380,6 +380,8 @@ let lastExitCode: number | null = null;
 //           stay up" panel with the log tail.
 //   null  → never stopped this session (initial state pre-first-stop).
 let lastStopIntentional: boolean | null = null;
+// Children a stop or reap has signalled, so a late exit after the stop gave up isn't read as a crash.
+const _signalledChildren = new WeakSet<object>();
 // Set true while stopServer() is running so the child's exit event
 // can attribute the death correctly. Reset to false in the exit
 // handler.
@@ -1138,7 +1140,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // quitting). Otherwise the python died on its own — surface
       // that in the diagnostics so the modal shows the failure
       // panel instead of a calm "you stopped it" message.
-      lastStopIntentional = _stopRequested;
+      lastStopIntentional = _stopRequested || _signalledChildren.has(child);
       _stopRequested = false;
       // Until a new server proves the secret, whatever takes the port must get
       // no access tokens, and the window's requests must carry no bearer token
@@ -1380,6 +1382,7 @@ async function stopServerUnlocked(): Promise<void> {
   // BEFORE the kill so there's no chance the exit event fires before
   // we've recorded our intent.
   _stopRequested = true;
+  _signalledChildren.add(proc);
 
   // Mark not-running immediately so the renderer's `isServerRunning`
   // check reflects intent. We keep `serverProcess` non-null until we
@@ -1439,6 +1442,7 @@ export async function forceReapServer(): Promise<void> {
   const proc = serverProcess;
   if (proc) {
     _stopRequested = true; // the death is ours; don't report it as a crash
+    _signalledChildren.add(proc);
     killTree(proc, 'SIGKILL');
   }
   serverStarted = false;

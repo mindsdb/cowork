@@ -1317,6 +1317,44 @@ describe('the sidecar organization stores', () => {
     expect(getRunningSidecarOrgId()).toBe('org-b');
   });
 
+  it('a stopped child that exits late while its replacement starts is not a crash', async () => {
+    const old = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthOwner = spawnedOwner(); }, 0);
+      return old as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    // The old child ignores both signals, so the stop gives up on it and clears the slot.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const stopping = stopServer();
+      await vi.advanceTimersByTimeAsync(SERVER_STOP_CEILING_MS);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const replacement = makeChild();
+      vi.mocked(cp.spawn).mockImplementation((() => {
+        // The new start has already reset the stop intent and holds no child yet.
+        old.emit('exit', null, 'SIGKILL');
+        expect(getServerDiagnostics().lastStopIntentional).toBe(true);
+        setTimeout(() => { healthOwner = spawnedOwner(); }, 0);
+        return replacement as never;
+      }) as never);
+      await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+      const logged = output.mock.calls.map((call) => String(call[0]));
+      expect(logged.some((line) => line.includes('backend_exited'))).toBe(false);
+      expect(isServerRunning()).toBe(true);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
   it('reads as foreign after an organization switch, so it is restarted', async () => {
     // The regression that matters: the account never changes across a switch,
     // so an account-id comparison reads as unchanged and the sidecar is left
