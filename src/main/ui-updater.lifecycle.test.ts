@@ -561,7 +561,7 @@ describe('applyUIUpdate (apply-time gate)', () => {
     expect(fs.existsSync(path.join(cacheDir(), 'staging'))).toBe(false);
     // The next run starts clean.
     h.manifest = null;
-    await expect(ui.applyUIUpdate()).resolves.toBe(false);
+    await expect(ui.applyUIUpdate()).resolves.toBeNull();
     expect(ui.lastUiApplyAttempt()).toBeNull();
   });
 

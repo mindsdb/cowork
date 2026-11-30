@@ -114,6 +114,13 @@ async function applyServerUpdate(trigger: UpdateJournalTrigger): Promise<{ ok: b
   }
   if (result.error) {
     diagnostic("main.updater", "ERROR", "updater_server_update_failed", `[updater] server update failed: ${result.error}`);
+    const prior = updateCoordinator.getInput().server;
+    updateCoordinator.feed({
+      server: {
+        ...(prior?.phase === 'error' ? prior : { phase: 'error', error: 'apply-failed' }),
+        to: result.newVersion ?? updateCoordinator.getInput().otaOffer?.server?.version,
+      },
+    });
     return { ok: false };
   }
   return { ok: true }; // already current
@@ -341,7 +348,7 @@ async function applyUpdatesUnlocked(
   applyUi: boolean,
   trigger: UpdateJournalTrigger,
 ): Promise<ApplyRunResult> {
-  const answeredUi = updateCoordinator.getInput().otaOffer?.ui?.version;
+  const offeredUi = updateCoordinator.getInput().otaOffer?.ui;
   // Surface progress before the multi-second, server-down reinstall so the UI
   // shows "Updating…" instead of a bare config-not-ready state (ENG-749).
   if (applyServer) {
@@ -373,11 +380,15 @@ async function applyUpdatesUnlocked(
       recordUpdatePhase({ channel: 'ui', phase: 'failed', trigger, errorCode: 'not-applied', from: uiFrom, to: attempted, durationMs });
       sendApply(getWindow, { phase: 'error', version: attempted });
       outcome.ui = { result: 'failed', version: attempted };
+    } else if (uiApplied === null && offeredUi) {
+      recordUpdatePhase({ channel: 'ui', phase: 'failed', trigger, errorCode: 'manifest-unreachable', from: uiFrom, to: offeredUi.version ?? null, durationMs });
+      sendApply(getWindow, { phase: 'error', version: offeredUi.version });
+      outcome.ui = { result: 'failed', version: offeredUi.version };
     } else {
       if (lastUiOffer !== null) {
         recordUpdatePhase({ channel: 'ui', phase: 'skipped', trigger, errorCode: 'not-attempted', from: uiFrom, to: lastUiOffer || null, durationMs });
       }
-      outcome.ui = { result: 'nothing', version: answeredUi };
+      outcome.ui = { result: 'nothing', version: offeredUi?.version };
     }
   }
   // One offer, one attempt, one entry: the next check decides again whether
@@ -393,7 +404,10 @@ async function applyUpdatesUnlocked(
     // Server-only update: reload the same (unchanged) renderer, no rollback.
     reload(getWindow);
   }
-  updateCoordinator.feed({ otaOffer: offerAfterApply(updateCoordinator.getInput().otaOffer, outcome) });
+  updateCoordinator.feed({
+    otaOffer: offerAfterApply(updateCoordinator.getInput().otaOffer, outcome),
+    ...(applyServer && serverOk ? { server: null } : {}),
+  });
   return applyRunResult({ serverTried: applyServer, serverOk, ui: outcome.ui });
 }
 

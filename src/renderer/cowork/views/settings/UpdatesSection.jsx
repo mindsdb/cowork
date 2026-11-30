@@ -365,7 +365,7 @@ export default function UpdatesSection({
                     label = shellDownloadStarted ? t('updates.software.downloadAgain') : t('updates.software.downloadInstaller');
                     break;
                   case 'ota-error':
-                    body = t('updates.software.applyFailedRetry');
+                    body = banner.hint || t('updates.software.applyFailedRetry');
                     break;
                   case 'ota-ready':
                     body = parts.length > 0

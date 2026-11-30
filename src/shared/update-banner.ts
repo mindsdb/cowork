@@ -132,7 +132,7 @@ export function deriveUpdateBanner(
     case 'reload':
       return otaBanner(ui, server, t);
     default:
-      return null;
+      return server.critical && !state.applying ? otaBanner(ui, server, t) : null;
   }
 }
 
@@ -147,12 +147,15 @@ function shellFailureBehindNotice(state: UpdateCoordinatorState, t: Translate): 
 }
 
 function otaBanner(ui: UpdateCoordinatorState['ui'], server: UpdateCoordinatorState['server'], t: Translate): UpdateBanner | null {
-  const version = ui.status !== 'idle' && ui.version ? ui.version : serverLabel(server);
-  if (ui.status === 'failed') {
-    // A rolled-back bundle has nothing to retry, but a pending server update does.
-    if (ui.error === 'rolled-back') return server.status === 'ready' ? otaReadyBanner(serverLabel(server), t) : null;
+  if (server.critical) {
+    return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(server.version)), hint: server.error, actionLabel: null, action: null, disabled: true, dismissible: false };
+  }
+  const version = server.retryable ? serverLabel(server) : ui.version ?? serverLabel(server);
+  if (server.retryable || (ui.status === 'failed' && ui.error !== 'rolled-back')) {
     return { kind: 'ota-error', tone: 'error', title: t('updateBanner.otaFailed', withVersion(version)), actionLabel: t('updateBanner.tryAgain'), action: 'reload', ...base, version };
   }
+  // A rolled-back bundle has nothing to retry, but a pending server update does.
+  if (ui.error === 'rolled-back') return server.status === 'ready' ? otaReadyBanner(serverLabel(server), t) : null;
   if (ui.status !== 'ready' && server.status !== 'ready') return null;
   return otaReadyBanner(version, t);
 }

@@ -28,6 +28,7 @@ import {
 import { normalizeExternalBrowserUrl } from '../../shared/external-url';
 import {
   type UpdateAction,
+  applyInFlight,
   checkFromSummary,
   createUpdateCoordinator,
   dispatchApplyStep,
@@ -657,6 +658,9 @@ export async function checkConfigured(): Promise<{
   };
 }
 
+let bootReady: Promise<void> | null = null;
+let bootSettled = false;
+
 // Hold here until main reports the boot sequence has settled — the sidecar start
 // decision plus the boot-time update poll (ENG-749). The caller stays on the
 // loading screen across this await, so a boot update can't first flash the chat
@@ -666,7 +670,15 @@ export async function checkConfigured(): Promise<{
 // resolves at once; `.catch` guards an IPC-level rejection.
 export async function awaitBootReady(): Promise<void> {
   if (!(isElectron && typeof bridge.awaitBootReady === 'function')) return;
-  await Promise.resolve(bridge.awaitBootReady()).catch(() => {});
+  bootReady ??= Promise.resolve(bridge.awaitBootReady()).catch(() => {}).then(() => {
+    // Legacy shells can finish a failed boot install without sending a terminal
+    // progress event. Release that progress before handing off to the chat UI.
+    bootSettled = true;
+    if (!legacyReloadsInFlight && fallbackCoordinator && applyInFlight(fallbackCoordinator.getInput().otaApply)) {
+      fallbackCoordinator.feed({ otaApply: null });
+    }
+  });
+  await bootReady;
 }
 
 export async function validateProvider(
@@ -1091,6 +1103,7 @@ export async function installShellAutoUpdate(hooks: { onProceed?: () => void } =
 // legacy channels, through the same reducer.
 
 let fallbackCoordinator: UpdateCoordinator | null = null;
+let legacyReloadsInFlight = 0;
 function localUpdateState(): UpdateCoordinator {
   if (!fallbackCoordinator) fallbackCoordinator = createUpdateCoordinator();
   return fallbackCoordinator;
@@ -1139,7 +1152,14 @@ function startUpdateStateFeed(): NonNullable<typeof updateStateFeed> {
     return feed;
   }
   const local = localUpdateState();
-  const offOta = onUpdateStatus((status) => local.feed({ ota: status as OtaStatus }));
+  const offOta = onUpdateStatus((status) => {
+    // Only the boot gate and a renderer-initiated reload tell us when legacy
+    // progress ends. An unsolicited push outside either can stick forever.
+    const busy = status.phase === 'downloading' || status.phase === 'reloading';
+    if (busy && !legacyReloadsInFlight && (bootSettled || typeof bridge.awaitBootReady !== 'function')) return;
+    local.feed({ ota: status as OtaStatus });
+  });
+  void awaitBootReady();
   // A push that lands before the mount-time pull is newer, and wins.
   let shellPushed = false;
   const offShell = onShellAutoUpdate((snapshot) => { shellPushed = true; local.feed({ shell: snapshot }); });
@@ -1206,6 +1226,7 @@ async function reloadOnOlderShell(
 ): Promise<GuardedRestartResult> {
   const showProgress = () => local.feed({ otaApply: { phase: 'downloading', ...(version ? { version } : {}) } });
   if (!asks) showProgress();
+  legacyReloadsInFlight += 1;
   try {
     const result = await applyUpdate({ onProceed: () => { showProgress(); hooks.onProceed?.(); } });
     if (result === 'cancelled') local.feed({ otaApply: null });
@@ -1214,6 +1235,8 @@ async function reloadOnOlderShell(
   } catch (error) {
     local.feed({ otaApply: { phase: 'error', ...(version ? { version } : {}) } });
     throw error;
+  } finally {
+    legacyReloadsInFlight -= 1;
   }
 }
 

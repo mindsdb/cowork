@@ -54,6 +54,7 @@ vi.mock('./shell-auto-update-runtime', () => ({
 }));
 
 import { checkForUpdates, handleApplyRequest, updateCoordinator } from './updater';
+import { deriveUpdateBanner } from '../shared/update-banner';
 
 const apply = (options?: { force?: boolean }) => handleApplyRequest(() => null, options);
 
@@ -178,6 +179,49 @@ describe('UI_UPDATE_APPLY (ENG-3291)', () => {
     expect(await apply({ force: true })).toBe(false);
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ channel: 'ui', phase: 'skipped', errorCode: 'server-update-failed', to: '2.26.10.7.1' }));
     expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ channel: 'server', phase: 'failed', errorCode: 'install' }));
+  });
+
+  it('keeps a UI offer retryable if Restart cannot fetch the manifest', async () => {
+    const { checkForUIUpdate, applyUIUpdate } = await import('./ui-updater');
+    const version = '2.26.10.7.1';
+    serverUpdater.check.mockResolvedValueOnce({ updateAvailable: false });
+    vi.mocked(checkForUIUpdate).mockResolvedValueOnce({ updateAvailable: true, newVersion: version, applied: false });
+    await checkForUpdates();
+    vi.mocked(applyUIUpdate).mockResolvedValueOnce(null);
+    expect(await apply({ force: true })).toBe(false);
+    expect(updateCoordinator.getInput().otaOffer?.ui).toEqual({ version });
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({ kind: 'ota-error', action: 'reload' });
+    expect(journal.record).toHaveBeenCalledWith(expect.objectContaining({ phase: 'failed', errorCode: 'manifest-unreachable', to: version }));
+
+    // A later successful fetch that finds no eligible release clears the offer.
+    serverUpdater.check.mockResolvedValueOnce({ updateAvailable: false });
+    expect(await apply()).toBe('stale');
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toBeNull();
+  });
+
+  it('shows Try again after a server-only reinstall fails and clears it after a successful retry', async () => {
+    const version = '0.26.10.7.1';
+    await checkForUpdates();
+    serverUpdater.apply.mockResolvedValueOnce({ updated: false, newVersion: version, error: 'install failed' } as never);
+    expect(await apply({ force: true })).toBe(false);
+    expect(updateCoordinator.getState().server).toMatchObject({ status: 'failed', version });
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({ kind: 'ota-error', action: 'reload', actionLabel: 'Try again' });
+    expect(await apply({ force: true })).toBe(true);
+    expect(updateCoordinator.getState().server.status).toBe('idle');
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toBeNull();
+  });
+
+  it('preserves a critical rollback failure and its recovery instructions', async () => {
+    const version = '0.26.10.7.1';
+    const error = 'Rollback failed. Restart the app to recover.';
+    await checkForUpdates();
+    serverUpdater.apply.mockImplementationOnce(async () => {
+      updateCoordinator.feed({ server: { phase: 'error', critical: true, error } });
+      return { updated: false, newVersion: version, error, previousVersion: '0.26.10.5.2' };
+    });
+    expect(await apply({ force: true })).toBe(false);
+    expect(deriveUpdateBanner(updateCoordinator.getState())).toMatchObject({ kind: 'ota-error', hint: error, action: null, disabled: true });
+    updateCoordinator.feed({ server: null });
   });
 
   it('announces the restart before the remote re-check, so the click shows at once', async () => {

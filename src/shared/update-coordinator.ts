@@ -117,7 +117,7 @@ export type UpdateAction = 'relaunch' | 'reload' | 'retry' | 'download' | 'open-
 
 export interface UpdateCoordinatorState {
   ui: UpdateLayerState & { component?: never };
-  server: UpdateLayerState & { component?: 'cowork-server' | 'anton-agent' };
+  server: UpdateLayerState & { component?: 'cowork-server' | 'anton-agent'; retryable?: boolean; critical?: boolean };
   shell: ShellLayerState;
   action: UpdateAction;
   version?: string;
@@ -239,11 +239,15 @@ function otaLayers(
   const srv: UpdateCoordinatorState['server'] = { status: 'idle' };
 
   if (serverApplying) Object.assign(srv, { status: 'applying', version: server?.to });
-  else if (serverFailed) Object.assign(srv, { status: 'failed', error: server?.error });
+  else if (serverFailed) Object.assign(srv, { status: 'failed', error: server.error, critical: server.critical });
 
   if (offer?.ui) Object.assign(ui, { status: 'ready', version: offer.ui.version });
   if (offer?.server && !serverApplying) {
-    Object.assign(srv, { status: 'ready', version: offer.server.version, component: offer.server.component });
+    if (serverFailed && (server.critical || !server.to || !isNewerVersion(offer.server.version, server.to))) {
+      Object.assign(srv, { retryable: !server.critical, version: offer.server.version, component: offer.server.component });
+    } else {
+      Object.assign(srv, { status: 'ready', error: undefined, version: offer.server.version, component: offer.server.component });
+    }
   }
 
   if (applyInFlight(apply)) {
@@ -317,8 +321,10 @@ function relaunchPending(shell: ShellLayerState): boolean {
 
 /** Includes retrying a failed apply, never a rolled-back bundle. */
 function reloadPending(ui: UpdateCoordinatorState['ui'], server: UpdateCoordinatorState['server']): boolean {
+  if (server.critical) return false;
   return ui.status === 'ready'
     || server.status === 'ready'
+    || server.retryable === true
     || (ui.status === 'failed' && ui.error !== 'rolled-back');
 }
 

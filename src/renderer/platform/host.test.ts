@@ -746,6 +746,35 @@ describe('electron mode (bridge present)', () => {
       expect(old.offs.shell).toHaveBeenCalledOnce();
     });
 
+    it('releases legacy boot progress when a failed server reinstall ends without navigation', async () => {
+      let finishBoot!: () => void;
+      const old = olderShell({ awaitBootReady: () => new Promise<void>(resolve => { finishBoot = resolve; }) });
+      const host = await importHost();
+      const off = host.watchUpdateState(vi.fn());
+      const ready = host.awaitBootReady();
+      old.ota({ phase: 'downloading' });
+      expect(stateNow(host)?.applying).toBe('downloading');
+      finishBoot();
+      await ready;
+      expect(stateNow(host)?.applying).toBeNull();
+      old.ota({ phase: 'reloading' });
+      expect(stateNow(host)?.applying).toBeNull();
+      old.ota({ phase: 'available', version: 'ui-1' });
+      expect(stateNow(host)?.action).toBe('reload');
+      off();
+    });
+
+    it('ignores unsolicited progress without a legacy boot completion signal', async () => {
+      const old = olderShell();
+      const host = await importHost();
+      const off = host.watchUpdateState(vi.fn());
+      old.ota({ phase: 'downloading' });
+      expect(stateNow(host)?.applying).toBeNull();
+      old.ota({ phase: 'available', version: 'ui-1' });
+      expect(stateNow(host)?.action).toBe('reload');
+      off();
+    });
+
     it('on an older shell a reload shows progress and reports a failure from the composed state', async () => {
       const old = olderShell({ applyUpdate: vi.fn(async () => false) });
       const host = await importHost();
