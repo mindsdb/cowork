@@ -490,16 +490,9 @@ function personSet() {
 
 // anton's analytics install id, learned from the sidecar's /health (ENG-1689).
 //
-// This is the join key, and it is the ONLY reason this value exists here.
-// `turn_completed` — written by anton — carries `aid` on 100% of events and an
-// identified person on 0%. cowork's events are the mirror image: aid on 0%,
-// identified on ~85%. Neither side can reach the other, so per-user cost is
-// unanswerable today; we can name the 78 people who hit ENG-1286's spend
-// ceiling but not what a single one of their turns cost.
-//
-// Stamping the same id on an event that already knows the person turns the
-// existing cost rows into attributable ones — including rows already stored.
-// It adds no cost data of its own; it is a lookup table.
+// Signed-in desktop events carry both the account ID and this installation ID.
+// The installation ID lets queries link agent events to the account even when
+// those events carry only the installation ID, including older cost rows.
 //
 // The app cannot compute it: it is a truncated SHA-256 of the machine's MAC,
 // produced inside anton's Python process and never written to disk on desktop

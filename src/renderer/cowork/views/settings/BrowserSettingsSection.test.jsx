@@ -516,8 +516,8 @@ describe('BrowserSettingsSection', () => {
       // It names the agent whose events stop, and MindsDB, which receives them.
       expect(usageEventsHelp('Cowork')).toBe([
         'Cowork sends MindsDB usage events with an installation ID, including events from its browser.',
-        'When you’re signed in, turn events also include your account and organization IDs, so MindsDB can tie those turns to your account.',
-        'Agent events never include your messages, files, page text, or page addresses.',
+        'When you’re signed in, completed turns include your account and organization IDs. MindsDB can use the installation ID to link other agent events to your account.',
+        'Agent events exclude your messages and file contents. Browser events also exclude page text and the addresses you visit.',
         'If you turn this off, agent events stop the next time you restart the app.',
         'The desktop app continues sending its own analytics.',
       ].join(' '));
