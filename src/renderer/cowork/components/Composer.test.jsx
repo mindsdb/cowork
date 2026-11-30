@@ -653,6 +653,55 @@ describe('Composer — no provider configured (ENG-1656 follow-up)', () => {
   });
 });
 
+/* With MindsHub configured, an empty catalog is a list App is still fetching
+   (useModelListRetry), not a missing provider: the pill says it is loading and
+   a click retries at once instead of sending the person to Settings. */
+describe('Composer: MindsHub models still loading', () => {
+  it('shows a loading pill whose click retries, not the Settings shortcut', async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const props = renderComposer({
+      models: [], modelMeta: { ...MODEL_META, modelsLoading: true, onRefresh }, model: null, onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+    const pill = screen.getByRole('button', { name: 'Loading models' });
+    await user.hover(pill);
+    expect(await screen.findByText('Loading models… Click to try again.')).toBeInTheDocument();
+
+    await user.click(pill);
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+    expect(props.onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps the "Connect a provider" button when no provider is configured', async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    const props = renderComposer({
+      models: [], modelMeta: { ...MODEL_META, modelsLoading: false, onRefresh }, model: null, onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Model Router' });
+    await user.hover(button);
+    expect(await screen.findByText('Connect a provider in Settings to choose a model')).toBeInTheDocument();
+
+    await user.click(button);
+    expect(props.onOpenSettings).toHaveBeenCalledWith('agent');
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('shows the picker as soon as the models arrive', () => {
+    renderComposer({
+      models: MODELS, modelMeta: { ...MODEL_META, modelsLoading: true, onRefresh: vi.fn() }, model: MODELS[0], onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.getByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+  });
+});
+
 // ─── Harness picker reflects Settings → Coding Mode (ENG-1656 follow-up) ──
 //
 // The pill's options come from the harnessClaudeCodeEnabled prop (default

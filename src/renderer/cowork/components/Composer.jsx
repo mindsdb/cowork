@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Tooltip } from './ui';
+import { Spinner, Tooltip } from './ui';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -106,6 +106,8 @@ export default function Composer({
    * a BYOK provider gets: `modelProviders` is keyed by model id and only ever
    * covers MindsHub's own catalog, so it says nothing about the ids a BYOK role
    * lists even when a MindsHub key is configured.
+   * `modelsLoading` true with an empty `models` shows a loading pill whose
+   * click calls `onRefresh`, in place of the Settings shortcut.
    */
   modelMeta,
   attachments = [],
@@ -445,6 +447,9 @@ export default function Composer({
   // provider) empty. Claude Code still needs its own real model regardless,
   // so this only applies to the Anton-routed picker.
   const noRealModels = !isClaudeCode && (models?.length || 0) === 0 && !!onOpenSettings;
+  /* Where MindsHub is configured, the empty catalog is one App is still
+     fetching (useModelListRetry), so the pill says so and a click retries. */
+  const modelsLoading = noRealModels && Boolean(modelMeta?.modelsLoading);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -1490,6 +1495,23 @@ export default function Composer({
               <span className="meta-pill" title={t('composer.model.fixed')}>
                 <span>{model?.name ?? t('composer.model.model')}</span>
               </span>
+            ) : modelsLoading ? (
+              /* MindsHub is configured but its list has not arrived: App
+                 retries on a backoff, and a click retries at once rather
+                 than sending a configured person to Settings. */
+              <Tooltip content={t('composer.model.loadingTitle')}>
+                <button
+                  type="button"
+                  className="meta-pill"
+                  onClick={() => modelMeta.onRefresh()}
+                >
+                  <span className="flex items-center gap-[8px] min-w-0">
+                    <ProviderIcon maker="mindshub" className="text-ink-2" />
+                    <span className="truncate">{t('composer.model.loading')}</span>
+                  </span>
+                  <Spinner className="shrink-0 text-ink-3" />
+                </button>
+              </Tooltip>
             ) : noRealModels ? (
               // No provider connected (MindsHub or BYOK) — `models` (the
               // real catalog, before Model Router gets pinned on) is empty,

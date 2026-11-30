@@ -1,0 +1,162 @@
+/* The settings load fills the composer's MindsHub model list once, and that
+   load comes back empty when the server's MindsHub listing was slow or failed.
+   One such load must not leave a signed-in person on "Connect a provider" until
+   they reload. Through App, the composer reads as loading and the list is
+   re-fetched until it arrives. With no provider configured, nothing polls.
+
+   Mounting pattern copied from App.modelPicker.test.jsx. Real timers: the
+   first retry is 2 s after settings load, and a full App does not run under
+   fake ones. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const spies = vi.hoisted(() => ({
+  // App reads /health once at import, before any test sets its answer.
+  fetchHealth: vi.fn(async () => ({ status: 'ok' })),
+  fetchRecommendedModels: vi.fn(),
+  fetchSessions: vi.fn(),
+}));
+
+// What cowork-server's settings carry when the MindsHub listing behind them failed.
+const SETTINGS = {
+  planningProvider: 'minds_cloud',
+  recommendedModels: { 'minds-cloud': [] },
+  configReady: true,
+};
+const TASK = {
+  id: 'conv-a', title: 'Alpha task', status: 'idle', projectName: 'general',
+  hasMoreMessages: false, messagesCursor: null, messages: [],
+};
+const LISTED = {
+  recommendedModels: { 'minds-cloud': ['opus-5-5'] },
+  modelLabels: { 'opus-5-5': 'Opus 5.5' },
+  modelEnabled: { 'opus-5-5': true },
+};
+
+vi.mock('./api', async (importOriginal) => ({
+  ...(await importOriginal()),
+  fetchHealth: (...args) => spies.fetchHealth(...args),
+  fetchSessions: (...args) => spies.fetchSessions(...args),
+  fetchSession: vi.fn(async () => ({ id: 'conv-a', messages: [], hasMoreMessages: false, messagesCursor: null })),
+  fetchSessionResult: vi.fn(async () => ({ status: 'ok', task: TASK })),
+  fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
+  fetchConversationList: vi.fn(async () => []),
+  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
+  fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
+  fetchArtifacts: vi.fn(async () => []),
+  fetchSettings: vi.fn(async () => SETTINGS),
+  fetchPins: vi.fn(async () => ({ pins: [] })),
+  fetchSchedules: vi.fn(async () => []),
+  fetchDatasources: vi.fn(async () => ({ connections: [] })),
+  fetchInFlightList: vi.fn(async () => []),
+  fetchInFlightStatus: vi.fn(async () => ({ in_flight: false })),
+  fetchRecommendedModels: (...args) => spies.fetchRecommendedModels(...args),
+  fetchConnector: vi.fn(async () => ({})),
+  fetchSavedConnection: vi.fn(async () => ({})),
+  updateSettings: vi.fn(async () => ({})),
+  recordTaskVisit: vi.fn(async () => ({})),
+  cancelResponse: vi.fn(async () => ({})),
+}));
+
+vi.mock('../platform/host', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    host: {
+      ...actual.host,
+      isElectron: false,
+      isMac: () => false,
+      getApiOrigin: () => 'http://localhost:1',
+      openPath: vi.fn(),
+      openExternal: vi.fn(),
+      onUpdateStatus: () => () => {},
+      onOAuthRefreshError: () => () => {},
+      onMindsHubAuthChanged: () => () => {},
+      serverDiagnostics: vi.fn(async () => ({})),
+      getShellUpdate: vi.fn(async () => null),
+      removeCodingTask: vi.fn(async () => ({})),
+    },
+    getAccessToken: vi.fn(async () => null),
+    getVersionInfo: vi.fn(async () => ({ app: '', ui: null, source: 'web' })),
+    isElectron: false,
+  };
+});
+
+import App from './App';
+import { __resetDraftsForTests } from './lib/draftStore';
+import { setOrgMode } from '../lib/orgMode';
+
+/* Opens a task, then goes home: App passes skipIntro once the backend has been
+   online, so HomeView mounts straight at 'idle' with its composer. */
+async function openHome(user) {
+  spies.fetchSessions.mockResolvedValue([TASK]);
+  render(<App />);
+  await user.click(await screen.findByText('Alpha task'));
+  await user.click(screen.getByRole('button', { name: /new task/i }));
+}
+
+const retries = (scope) => spies.fetchRecommendedModels.mock.calls.filter(([opts]) => opts?.refresh && opts.scope === scope);
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  __resetDraftsForTests();
+  spies.fetchSessions.mockReset().mockResolvedValue([]);
+  // A listing that is still failing: the server answers 200 with an empty MindsHub list.
+  spies.fetchRecommendedModels.mockReset().mockResolvedValue({ recommendedModels: { 'minds-cloud': [] } });
+});
+
+afterEach(() => {
+  setOrgMode(false);
+});
+
+describe('an empty MindsHub model list', () => {
+  it('on the hosted web app, is retried with no click until the list arrives', async () => {
+    setOrgMode(true);
+    // /health need not say anything: the hosted app always runs on MindsHub.
+    spies.fetchHealth.mockResolvedValue({ status: 'ok' });
+    await openHome(userEvent.setup());
+    expect(await screen.findByRole('button', { name: 'Loading models' })).toBeInTheDocument();
+    spies.fetchRecommendedModels.mockResolvedValue(LISTED);
+
+    // The 2 s retry, or the 7 s one when the 2 s one ran before the list was there.
+    expect(await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 8_000 })).toBeInTheDocument();
+    expect(retries('minds').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+  }, 15_000);
+
+  it('on a desktop signed in to MindsHub, reads as loading and retries on a click', async () => {
+    spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'minds_cloud' });
+    const user = userEvent.setup();
+    await openHome(user);
+
+    const pill = await screen.findByRole('button', { name: 'Loading models' });
+    expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+    spies.fetchRecommendedModels.mockResolvedValue(LISTED);
+    await user.click(pill);
+    // A click within 5 s of a timed retry waits for the refresher's throttle window.
+    await waitFor(() => expect(retries('all')).toHaveLength(1), { timeout: 6_000 });
+    expect(await screen.findByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
+  }, 15_000);
+
+  it('with nobody signed in and no provider, never polls', async () => {
+    spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: false, provider: 'minds_cloud' });
+    render(<App />);
+
+    await screen.findByRole('button', { name: /new task/i });
+    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
+  });
+
+  it('with planning resolved to another provider, keeps "Connect a provider" and never polls', async () => {
+    spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'anthropic' });
+    await openHome(userEvent.setup());
+
+    expect(await screen.findByRole('button', { name: 'Model Router' })).toBeInTheDocument();
+    await new Promise((resolve) => { setTimeout(resolve, 2_500); });
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
+  });
+});
