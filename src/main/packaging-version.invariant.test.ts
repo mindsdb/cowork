@@ -37,12 +37,13 @@ const BARE_ELECTRON_BUILDER = /(?<![-\w/])electron-builder(?![-\w.])/;
 /** Both injection styles in use: `-c.extraMetadata.version=` and `extraMetadata: { version }`. */
 const INJECTS_VERSION = /extraMetadata(?:\.version|\s*:\s*\{\s*version)/;
 
-/** The npm scripts the three installer workflows run. */
+/** The packaging commands the three installer workflows run. */
 const ciPackagingScripts = (): string[] => {
   const names = new Set<string>();
   for (const file of readdirSync(WORKFLOWS).filter((f) => /^build-(macos|windows|linux)/.test(f))) {
     const text = readFileSync(path.join(WORKFLOWS, file), 'utf8');
-    for (const [, name] of text.matchAll(/run:\s*npm run ([\w:]+)/g)) names.add(name);
+    for (const [, name] of text.matchAll(/run:\s*npm run ((?:dist|release):[\w:]+)/g)) names.add(name);
+    for (const [, command] of text.matchAll(/run:\s*(node scripts\/dist-win\.mjs[^\n]*)/g)) names.add(command.trim());
   }
   return [...names].sort();
 };
@@ -63,19 +64,19 @@ function reachableText(command: string, seen = new Set<string>()): string {
 describe('installer builds inject the resolved app version', () => {
   // Anti-vacuous: silent empty detection would pass every assertion below.
   it('detects the three CI packaging entry points', () => {
-    expect(ciPackagingScripts()).toEqual(['dist:linux', 'dist:win', 'release:mac:pkg:notarized']);
+    expect(ciPackagingScripts()).toEqual(['dist:linux', 'node scripts/dist-win.mjs --sign', 'release:mac:pkg:notarized']);
   });
 
   // THE regression: a bare invocation inherits package.json's static version.
   it('never invokes electron-builder directly from a packaging script', () => {
-    const bare = ciPackagingScripts().filter((name) => BARE_ELECTRON_BUILDER.test(pkg.scripts[name] ?? ''));
+    const bare = ciPackagingScripts().filter((name) => BARE_ELECTRON_BUILDER.test(pkg.scripts[name] ?? name));
     expect(bare).toEqual([]);
   });
 
   // Routing through a wrapper only helps if the injection is really reached.
   it('reaches an extraMetadata version injection from every entry point', () => {
     const missing = ciPackagingScripts().filter(
-      (name) => !INJECTS_VERSION.test(reachableText(pkg.scripts[name] ?? '')),
+      (name) => !INJECTS_VERSION.test(reachableText(pkg.scripts[name] ?? name)),
     );
     expect(missing).toEqual([]);
   });

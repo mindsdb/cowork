@@ -248,10 +248,9 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Baking cowork-server floor $VERSION (build_kind=$BUILD_KIND)"
 
-      - name: Build Windows installer (unsigned)
-        run: npm run dist:win
+      - name: Compile the Windows app
+        run: npm run build
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
           VITE_POSTHOG_MINDSHUB_MAIN_PROJECT_TOKEN: ${{ secrets.VITE_POSTHOG_MINDSHUB_MAIN_PROJECT_TOKEN }}
           # Both refs come from the same input so a staging build pins staging
           # cowork-server AND staging anton. server-source.ts overrides anton's
@@ -266,11 +265,29 @@ jobs:
           # Activates the build-time channel guard in gen-build-channel.mjs:
           # fail the build if this kind and VITE_MINDS_API_URL target different
           # environments (e.g. preview baked against the prod API).
-          # Also consumed by run-electron-builder.mjs to resolve the shell update feed.
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
-          # Authenticode publisher CN baked into app-update.yml's publisherName
-          # pin. Defaults to the SSL.com EV cert CN in source; override via repo
-          # variable only if the cert's subject changes.
+
+      - name: Install pinned SSL.com CodeSignTool
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'CodeSignTool.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'CodeSignTool'
+          Invoke-WebRequest 'https://github.com/SSLcom/CodeSignTool/releases/download/v1.3.2/CodeSignTool-v1.3.2.zip' -OutFile $zip
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne 'f14b1e1ef14bfa1fd00279c363aab0debbf5dcfba0e4bcdce5d22bb771de0e3a') {
+            throw 'SSL.com CodeSignTool archive checksum mismatch.'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir
+          "CODE_SIGN_TOOL_PATH=$dir" >> $env:GITHUB_ENV
+
+      - name: Package and sign Windows executables
+        run: node scripts/dist-win.mjs --sign
+        env:
+          SSL_USERNAME: ${{ secrets.SSL_USERNAME }}
+          SSL_PASSWORD: ${{ secrets.SSL_PASSWORD }}
+          SSL_CREDENTIAL_ID: ${{ secrets.SSL_CREDENTIAL_ID }}
+          SSL_TOTP_SECRET: ${{ secrets.SSL_TOTP_SECRET }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          COWORK_BUILD_KIND: ${{ inputs.build_kind }}
           COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
 
       - name: Resolve installer path
@@ -280,104 +297,6 @@ jobs:
           $exe = Get-ChildItem release\*.exe | Select-Object -First 1
           if (-not $exe) { throw "No installer .exe found in release/" }
           "exe_path=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
-      - name: Resolve app executable path
-        id: app_exe
-        shell: pwsh
-        run: |
-          $appExe = Get-ChildItem release\win-unpacked\*.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notmatch 'Uninstall' } |
-            Select-Object -First 1
-          if ($appExe) {
-            "has_app_exe=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-            "app_exe_path=$($appExe.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          } else {
-            "has_app_exe=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          }
-
-      - name: Resolve uninstaller path
-        id: uninstaller
-        shell: pwsh
-        run: |
-          $uninstaller = Get-ChildItem release\win-unpacked\*.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match 'Uninstall' } |
-            Select-Object -First 1
-          if ($uninstaller) {
-            "has_uninstaller=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-            "uninstaller_path=$($uninstaller.FullName)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          } else {
-            "has_uninstaller=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-          }
-
-      - name: Sign installer with SSL.com eSigner
-        uses: sslcom/esigner-codesign@develop
-        with:
-          command: sign
-          username: ${{ secrets.SSL_USERNAME }}
-          password: ${{ secrets.SSL_PASSWORD }}
-          credential_id: ${{ secrets.SSL_CREDENTIAL_ID }}
-          totp_secret: ${{ secrets.SSL_TOTP_SECRET }}
-          file_path: ${{ steps.installer.outputs.exe_path }}
-          output_path: ${{ github.workspace }}\signed
-
-      - name: Sign app executable with SSL.com eSigner
-        if: steps.app_exe.outputs.has_app_exe == 'true'
-        uses: sslcom/esigner-codesign@develop
-        with:
-          command: sign
-          username: ${{ secrets.SSL_USERNAME }}
-          password: ${{ secrets.SSL_PASSWORD }}
-          credential_id: ${{ secrets.SSL_CREDENTIAL_ID }}
-          totp_secret: ${{ secrets.SSL_TOTP_SECRET }}
-          file_path: ${{ steps.app_exe.outputs.app_exe_path }}
-          output_path: ${{ github.workspace }}\signed
-
-      - name: Sign uninstaller with SSL.com eSigner
-        if: steps.uninstaller.outputs.has_uninstaller == 'true'
-        uses: sslcom/esigner-codesign@develop
-        with:
-          command: sign
-          username: ${{ secrets.SSL_USERNAME }}
-          password: ${{ secrets.SSL_PASSWORD }}
-          credential_id: ${{ secrets.SSL_CREDENTIAL_ID }}
-          totp_secret: ${{ secrets.SSL_TOTP_SECRET }}
-          file_path: ${{ steps.uninstaller.outputs.uninstaller_path }}
-          output_path: ${{ github.workspace }}\signed
-
-      - name: Replace unsigned installer with signed output
-        shell: pwsh
-        run: |
-          $unsignedPath = "${{ steps.installer.outputs.exe_path }}"
-          $fileName = Split-Path $unsignedPath -Leaf
-          $signedPath = Join-Path "$env:GITHUB_WORKSPACE\signed" $fileName
-          if (!(Test-Path $signedPath)) {
-            throw "Signed file not found at $signedPath"
-          }
-          Copy-Item $signedPath $unsignedPath -Force
-
-      - name: Replace unsigned app executable with signed output
-        if: steps.app_exe.outputs.has_app_exe == 'true'
-        shell: pwsh
-        run: |
-          $unsignedPath = "${{ steps.app_exe.outputs.app_exe_path }}"
-          $fileName = Split-Path $unsignedPath -Leaf
-          $signedPath = Join-Path "$env:GITHUB_WORKSPACE\signed" $fileName
-          if (!(Test-Path $signedPath)) {
-            throw "Signed app executable not found at $signedPath"
-          }
-          Copy-Item $signedPath $unsignedPath -Force
-
-      - name: Replace unsigned uninstaller with signed output
-        if: steps.uninstaller.outputs.has_uninstaller == 'true'
-        shell: pwsh
-        run: |
-          $unsignedPath = "${{ steps.uninstaller.outputs.uninstaller_path }}"
-          $fileName = Split-Path $unsignedPath -Leaf
-          $signedPath = Join-Path "$env:GITHUB_WORKSPACE\signed" $fileName
-          if (!(Test-Path $signedPath)) {
-            throw "Signed uninstaller not found at $signedPath"
-          }
-          Copy-Item $signedPath $unsignedPath -Force
 
       - name: Verify installer signature
         shell: pwsh
@@ -397,42 +316,6 @@ jobs:
           }
           if (-not $signature.TimeStamperCertificate) {
             throw "Timestamp verification failed: signature does not include a timestamp certificate."
-          }
-
-      - name: Verify app executable signature
-        if: steps.app_exe.outputs.has_app_exe == 'true'
-        shell: pwsh
-        run: |
-          $exe = "${{ steps.app_exe.outputs.app_exe_path }}"
-          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          if ($signtool) {
-            & $signtool verify /pa /all /v "$exe"
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for app executable with exit code $LASTEXITCODE" }
-          }
-          $signature = Get-AuthenticodeSignature -FilePath $exe
-          if ($signature.Status -ne 'Valid') {
-            throw "App executable signature verification failed. Status: $($signature.Status) - $($signature.StatusMessage)"
-          }
-          if (-not $signature.TimeStamperCertificate) {
-            throw "App executable timestamp verification failed: no timestamp certificate."
-          }
-
-      - name: Verify uninstaller signature
-        if: steps.uninstaller.outputs.has_uninstaller == 'true'
-        shell: pwsh
-        run: |
-          $exe = "${{ steps.uninstaller.outputs.uninstaller_path }}"
-          $signtool = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1).FullName
-          if ($signtool) {
-            & $signtool verify /pa /all /v "$exe"
-            if ($LASTEXITCODE -ne 0) { throw "signtool verify failed for uninstaller with exit code $LASTEXITCODE" }
-          }
-          $signature = Get-AuthenticodeSignature -FilePath $exe
-          if ($signature.Status -ne 'Valid') {
-            throw "Uninstaller signature verification failed. Status: $($signature.Status) - $($signature.StatusMessage)"
-          }
-          if (-not $signature.TimeStamperCertificate) {
-            throw "Uninstaller timestamp verification failed: no timestamp certificate."
           }
 
       - name: Compute artifact name
@@ -479,9 +362,7 @@ jobs:
           $dest = Join-Path $out $name
           Move-Item $src $dest -Force
 
-      # The installer is signed after electron-builder runs. Recompute the
-      # blockmap and latest.yml from the final signed/renamed bytes; publishing
-      # builder's pre-sign metadata would guarantee a sha512 mismatch.
+      # The published metadata names the renamed, signed artifact.
       - name: Generate shell updater metadata from signed installer
         if: inputs.build_kind == 'prod' || inputs.build_kind == 'stable'
         shell: pwsh
@@ -562,3 +443,34 @@ jobs:
           name: ${{ steps.name.outputs.artifact_name }}
           path: out/
           if-no-files-found: error
+
+  verify-preview:
+    if: inputs.build_kind == 'preview'
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: preview
+      - name: Verify the installed preview and open its signed app
+        env:
+          WINDOWS_SETUP_CHANNEL: preview
+          WINDOWS_SETUP_PREVIEW_INSTALLER: ${{ github.workspace }}/preview/${{ needs.build.outputs.artifact_name }}
+          COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
+        run: node scripts/windows-setup-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-preview-signatures
+          path: test-results/windows-setup-preview/
+          retention-days: 14

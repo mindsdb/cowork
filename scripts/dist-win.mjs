@@ -17,8 +17,12 @@
 import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { build, Platform, Arch } from 'electron-builder';
+import { createWindowsSigner } from './windows-esigner.mjs';
 import { channelIdentity } from './channel-identity.mjs';
+
+const signedBuild = process.argv.includes('--sign');
+const signer = signedBuild ? createWindowsSigner(process.env.CODE_SIGN_TOOL_PATH) : null;
+const { build, Platform, Arch } = await import('electron-builder');
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -92,6 +96,13 @@ if (id) {
   console.log(`[dist-win] channel identity: ${id.appId} / ${id.productName} / ${id.winIcon}`);
 } else {
   console.log('[dist-win] no channel identity override (prod/dev) — using electron-builder.yml');
+}
+if (signer) {
+  config.forceCodeSigning = true;
+  config.win = {
+    ...config.win,
+    signtoolOptions: { signingHashAlgorithms: ['sha256'], sign: signer },
+  };
 }
 if (feed) {
   // publisherName goes on the PUBLISH config, not `win`: electron-builder 26's

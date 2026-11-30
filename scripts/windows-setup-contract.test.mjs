@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
+import { assertWindowsSignature } from './windows-signatures.mjs';
 import { assertSetupPassed, inspectableCopy, packageIdentity, validateManifest } from './macos-setup-contract.mjs';
 import { appEnvironment, assertRemoved, assertTrimmed, installedExecutable, removalPlan, rootsToRemove, ROOT_AUTO_UPDATE_BACKUP, ROOT_BACKUP } from './windows-setup-contract.mjs';
 
@@ -226,4 +227,14 @@ test('the observer preserves installer rejection, error and cancellation without
   const child = setupObserver(() => assert.fail('subframe invoked IPC'), false);
   assert.equal(child.bridge, undefined);
   assert.equal(child.ipcRenderer.eventNames().length, 0);
+});
+
+test('signature checks require the installed file, a trusted publisher, and a timestamp', () => {
+  const report = { file: 'MindsHub Cowork (Staging).exe', status: 'Valid', signerSubject: 'CN="Mindsdb, Inc.", O="Mindsdb, Inc."', timestampSubject: 'CN=Timestamp' };
+  const check = overrides => assertWindowsSignature({ ...report, ...overrides }, 'Mindsdb, Inc.');
+  assert.doesNotThrow(() => check({}));
+  assert.throws(() => check({ status: 'NotSigned' }), /exe: Authenticode status is NotSigned/);
+  assert.throws(() => check({ file: 'Uninstall MindsHub Cowork (Staging).exe', status: 'Missing' }), /Uninstall .*Missing/);
+  assert.throws(() => check({ signerSubject: 'CN=Mindsdb, O=Another Company' }), /expected publisher/);
+  assert.throws(() => check({ timestampSubject: null }), /no timestamp/);
 });
