@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  captureConsoleHandoff, takeConsoleHandoff, findSample, sampleId, isUntouchedSample,
+  captureConsoleHandoff, takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded,
+  findSample, sampleId, isUntouchedSample,
 } from './consoleHandoff';
-import { OWN_WORK_PROMPT } from '../components/onboarding/steps';
+import { OWN_WORK_MODE } from '../components/taskmodes/taskModes';
 
 const at = (search, pathname = '/') => ({ search, pathname, hash: '' });
 
@@ -12,11 +13,108 @@ beforeEach(() => {
 });
 
 describe('console handoff', () => {
-  // The console links to these ids. Renaming either label breaks those links.
-  it('resolves the samples the console links to', () => {
-    expect(findSample('games', 'classic-snake-game')?.sample.label).toBe('Classic snake game');
-    expect(findSample('visualization', 'track-monthly-kpis-across-departments')?.sample.label)
-      .toBe('Track monthly KPIs across departments');
+  // The console links to these ids, from Home and from the Gallery's use cases
+  // and features. Renaming a label changes its id and breaks that link, which
+  // opens an empty composer.
+  it.each([
+    ['games', 'classic-snake-game', 'Classic snake game'],
+    ['games', 'celestial-merge-2048', 'Celestial merge 2048'],
+    ['visualization', 'track-monthly-kpis-across-departments', 'Track monthly KPIs across departments'],
+    ['apps', 'build-a-quote-or-invoice-generator', 'Build a quote or invoice generator'],
+    ['apps', 'build-study-planning-and-progress-tool', 'Build study planning and progress tool'],
+    ['website', 'build-a-landing-page-for-a-product-launch', 'Build a landing page for a product launch'],
+    ['spreadsheet', 'clean-up-my-spreadsheet-and-chart-it', 'Clean up my spreadsheet and chart it'],
+    ['spreadsheet', 'compile-a-north-america-ai-conference-calendar', 'Compile a North America AI conference calendar'],
+    ['wide-research', 'summarize-a-document-and-draft-my-reply', 'Summarize a document and draft my reply'],
+    ['website', 'build-a-project-status-page', 'Build a project status page'],
+    ['website', 'build-a-team-offsite-invitation-page', 'Build a team offsite invitation page'],
+    ['website', 'build-a-feature-announcement-page', 'Build a feature announcement page'],
+    ['wide-research', 'research-a-prospect-and-draft-outreach', 'Research a prospect and draft outreach'],
+    ['spreadsheet', 'pull-key-terms-out-of-a-contract', 'Pull key terms out of a contract'],
+    ['wide-research', 'coach-me-on-a-deal-from-a-call-transcript', 'Coach me on a deal from a call transcript'],
+    ['wide-research', 'turn-meeting-notes-into-action-items', 'Turn meeting notes into action items'],
+    ['visualization', 'build-a-project-rollout-timeline', 'Build a project rollout timeline'],
+    ['visualization', 'map-a-process-as-a-diagram', 'Map a process as a diagram'],
+    ['slides', 'turn-a-report-into-a-presentation', 'Turn a report into a presentation'],
+    ['spreadsheet', 'turn-a-bank-statement-into-a-spreadsheet', 'Turn a bank statement into a spreadsheet'],
+    ['wide-research', 'map-a-competitor-s-go-to-market', "Map a competitor's go-to-market"],
+    ['wide-research', 'make-a-study-guide-from-course-material', 'Make a study guide from course material'],
+    ['wide-research', 'build-a-ranked-lead-list', 'Build a ranked lead list'],
+  ])('resolves %s/%s, which the console links to', (mode, id, label) => {
+    expect(findSample(mode, id)?.sample.label).toBe(label);
+  });
+
+  // The console's Gallery shows each sample's prompt as a copy of this text,
+  // and Make your own sends what Cowork holds. Editing a prompt here without
+  // the console's copy shows people one prompt and sends another.
+  it.each([
+    ["games", "celestial-merge-2048", "Make a sliding number merge puzzle on a 4x4 grid: swipe to slide all tiles in one direction, matching tiles merge into their sum, and the goal is to reach the highest tile before the board fills up. Style the tiles as celestial bodies that evolve from asteroids to moons, planets, and blazing suns as they merge, set against a starry night sky."],
+    ["games", "classic-snake-game", "Make a classic snake game: the snake moves around a grid eating food, grows longer with each bite, and dies if it hits a wall or its own body. Style it as a koi fish gliding through a tranquil Japanese zen garden viewed from above, leaving a gentle ripple trail on the water."],
+    ["apps", "build-a-quote-or-invoice-generator", "Build a single-page quote and invoice generator for my business: company details at the top, line items with quantity and price, automatic totals and tax, and a clean printable layout."],
+    ["visualization", "track-monthly-kpis-across-departments", "Build a KPI dashboard with monthly metrics for sales, marketing, product, and support, with trend charts. Use sample data I can replace."],
+    ["website", "build-a-landing-page-for-a-product-launch", "Build a landing page for an upcoming product launch, with a hero section, feature highlights, testimonials, an FAQ, and an email signup form."],
+    ["apps", "build-study-planning-and-progress-tool", "Design a study planning tool for setting learning goals, breaking them into tasks, and tracking progress."],
+    ["spreadsheet", "clean-up-my-spreadsheet-and-chart-it", "I'm going to attach a spreadsheet or CSV. Clean it up (duplicates, blanks, odd dates), tell me what you changed, and chart the main trend."],
+    ["wide-research", "summarize-a-document-and-draft-my-reply", "I'm going to attach a document. Summarize it, list what I need to do, and draft a reply I can send."],
+    ["spreadsheet", "compile-a-north-america-ai-conference-calendar", "Help me collect upcoming AI industry conferences in North America for the rest of the year and compile them into a calendar."],
+    ["wide-research", "research-a-prospect-and-draft-outreach", "Fernhill Freight is a made-up company for this example: a 900-person regional trucking and warehousing business in the US Midwest that is growing an e-commerce fulfillment line. Research what companies like it are dealing with right now, then write a one-page brief for a first conversation with their Head of Revenue Operations: what the company does, what is happening in its industry, likely priorities for this person, and two angles for a conversation. Then draft a short, personalized first email."],
+    ["spreadsheet", "pull-key-terms-out-of-a-contract", "Write a realistic sample vendor services contract, then extract its key terms into a table: parties, start and end dates, renewal and notice period, payment terms, liability cap, termination rights. Flag anything unusual or one-sided. Afterwards I'll attach my own contract for the same treatment."],
+    ["wide-research", "coach-me-on-a-deal-from-a-call-transcript", "Write a realistic sample sales call transcript (about a page, with speaker turns), then score the deal on budget, authority, need and timing with a quote as evidence for each, list the risks and open questions, suggest next steps, and draft the follow-up email. Afterwards I'll paste a real transcript."],
+    ["wide-research", "turn-meeting-notes-into-action-items", "I'm going to paste a meeting transcript or rough notes (if I don't, use a realistic sample). Pull out decisions, action items with owners and due dates, and open questions, then draft a short recap email I can send to attendees."],
+    ["visualization", "build-a-project-rollout-timeline", "Build a project rollout timeline as a swimlane Gantt chart grouped by phase, with an owner color per team and a status column. Clicking an item opens its details. Use a sample 12-week project I can replace with mine."],
+    ["visualization", "map-a-process-as-a-diagram", "Build a left-to-right process diagram with two swimlanes (a person and an AI agent), steps, diamond checkpoints between steps, and details on hover. Draw every arrow from the actual positions of the shapes it connects, so each arrow starts and ends on a shape. Use a sample process I can replace with mine."],
+    ["website", "build-a-project-status-page", "Build a web page with a status update for a website redesign: five milestones with owners and dates, a progress bar at 60%, and a short risks section."],
+    ["website", "build-a-team-offsite-invitation-page", "Build a web page inviting the team to an offsite on Friday 4 December in Lisbon, with the agenda, travel notes and a packing list."],
+    ["website", "build-a-feature-announcement-page", "Build a web page announcing a new 'shared calendars' feature, with a headline, three benefits and a short FAQ."],
+    ["slides", "turn-a-report-into-a-presentation", "Write a realistic sample four-page project report, then turn it into a 10-slide presentation for a 10-minute talk, with a consistent color theme, speaker notes, and a time per slide. Afterwards I'll attach my own document."],
+    ["spreadsheet", "turn-a-bank-statement-into-a-spreadsheet", "Create a realistic sample one-month bank statement, then convert it into an Excel workbook with one transaction per row (date, description, money in, money out, running balance). Check that the totals match the statement and list anything that doesn't reconcile. Afterwards I'll attach my real statement."],
+    ["wide-research", "map-a-competitor-s-go-to-market", "Build a one-page competitor snapshot of Clay from public sources: what it sells and to whom, its top three competitors and how it positions against each, and the signals that someone is ready to buy. Cite a source for each part and save it as a Word document. Then tell me where a newer competitor could win against Clay and where Clay is hard to beat. Afterwards I'll describe my company so you can compare us."],
+    ["wide-research", "make-a-study-guide-from-course-material", "Write a realistic sample set of lecture notes on the basics of contract law, then turn them into a study guide: key concepts, definitions in the exact wording from the notes, a glossary, and a 10-question practice quiz with answers. Save it as a document. Afterwards I'll attach my own slides."],
+    ["wide-research", "build-a-ranked-lead-list", "Find 15 mid-sized companies in Germany that make industrial machinery and could need 3D-printed prototypes. Return a ranked spreadsheet with company, what they make, size, a fit score from 0 to 100, why they fit, and a source link. Don't invent contact details."],
+  ])('keeps %s/%s word for word as the console Gallery shows it', (mode, id, prompt) => {
+    expect(findSample(mode, id)?.sample.prompt).toBe(prompt);
+  });
+
+  it('keeps the console placement it knows, so the task can be credited to it', () => {
+    window.history.replaceState(null, '', '/?from=console&mode=games&sample=celestial-merge-2048&placement=gallery');
+    captureConsoleHandoff(at('?from=console&mode=games&sample=celestial-merge-2048&placement=gallery'));
+
+    expect(window.location.search).toBe('');
+    expect(takeConsoleHandoff()).toMatchObject({ entrySource: 'console', placement: 'gallery' });
+  });
+
+  // The console's landing after a fresh web sign-in carries no example, only
+  // the placement, and must reach Home as that landing, not as an unknown link.
+  it('keeps the sign-in landing the console sends with no example', () => {
+    window.history.replaceState(null, '', '/?from=console&placement=sign-in');
+    captureConsoleHandoff(at('?from=console&placement=sign-in'));
+
+    expect(window.location.search).toBe('');
+    expect(takeConsoleHandoff()).toEqual({
+      entrySource: 'console', mode: null, sample: null, start: null, placement: 'sign-in', recorded: false,
+    });
+  });
+
+  it('lets Home read a handoff without taking it, and note its arrival as recorded', () => {
+    captureConsoleHandoff(at('?from=console&placement=sign-in'));
+
+    expect(peekConsoleHandoff()).toMatchObject({ placement: 'sign-in', recorded: false });
+    markConsoleHandoffRecorded();
+    expect(peekConsoleHandoff()).toMatchObject({ placement: 'sign-in', recorded: true });
+    // Still there to apply, once.
+    expect(takeConsoleHandoff()).toMatchObject({ placement: 'sign-in', recorded: true });
+    expect(takeConsoleHandoff()).toBeNull();
+  });
+
+  it('marks nothing when no handoff is waiting', () => {
+    markConsoleHandoffRecorded();
+    expect(window.sessionStorage.getItem('anton.consoleHandoff')).toBeNull();
+  });
+
+  it('drops a placement it does not know instead of storing it', () => {
+    captureConsoleHandoff(at('?from=console&mode=games&sample=classic-snake-game&placement=<script>'));
+    expect(window.sessionStorage.getItem('anton.consoleHandoff')).not.toContain('script');
+    expect(takeConsoleHandoff().placement).toBeNull();
   });
 
   it('survives the login round trip: captured before the redirect, taken after it', () => {
@@ -46,12 +144,12 @@ describe('console handoff', () => {
   it('degrades an unknown sample to an empty composer instead of storing it', () => {
     captureConsoleHandoff(at('?from=console&mode=games&sample=<script>'));
     expect(window.sessionStorage.getItem('anton.consoleHandoff')).not.toContain('script');
-    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: null });
+    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: null, placement: null, recorded: false });
   });
 
   it('carries the own-work start, which names the first onboarding step and no text', () => {
     captureConsoleHandoff(at('?from=console&start=own-work'));
-    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: 'own-work' });
+    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: 'own-work', placement: null, recorded: false });
   });
 
   it('drops a start it does not know instead of storing it', () => {
@@ -77,7 +175,7 @@ describe('console handoff', () => {
     window.sessionStorage.setItem('anton.consoleHandoff', JSON.stringify({
       entrySource: 'console', modeId: null, sampleId: null, at: Date.now(),
     }));
-    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: null });
+    expect(takeConsoleHandoff()).toEqual({ entrySource: 'console', mode: null, sample: null, start: null, placement: null, recorded: false });
   });
 
   it('ignores links that are not from the console', () => {
@@ -90,8 +188,15 @@ describe('console handoff', () => {
     expect(takeConsoleHandoff(window.sessionStorage, Date.now() + 11 * 60 * 1000)).toBeNull();
   });
 
-  it('treats the own-work prompt as text the app placed, not the person\'s own', () => {
-    expect(isUntouchedSample(OWN_WORK_PROMPT)).toBe(true);
-    expect(isUntouchedSample(`${OWN_WORK_PROMPT} Also my notes.`)).toBe(false);
+  it('treats a job the own-work mode placed as the app\'s text, and anything added as the person\'s', () => {
+    const job = OWN_WORK_MODE.samples[0].prompt;
+    expect(isUntouchedSample(job)).toBe(true);
+    expect(isUntouchedSample(`${job} Also my notes.`)).toBe(false);
+  });
+
+  it('counts the own-work prompt earlier builds placed as app text, since drafts outlive builds', () => {
+    const retired = 'I\'d like to start with something real from my work. Ask me one question about what I\'m working on, and give me two or three small examples to jump-start it, like a report to update, a spreadsheet to clean, or a thread to answer. Tell me I can attach a file, paste notes or a link, or connect Gmail, and say you\'ll take the first step once I answer.';
+    expect(isUntouchedSample(retired)).toBe(true);
+    expect(isUntouchedSample(`${retired} My notes.`)).toBe(false);
   });
 });

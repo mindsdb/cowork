@@ -62,6 +62,10 @@ export default defineConfig({
         'src/renderer/cowork/hooks/useLogout.js': { statements: 100, branches: 93 },
         'src/main/ui-updater.ts': { statements: 75, branches: 68 },
         'src/renderer/platform/host.ts': { statements: 38, branches: 32 },
+        // What a comparison treats as the same question, a finished turn and a
+        // continued side's cut-off. A wrong answer here reads as a plausible
+        // screen, so the tests that pin it stay pinned.
+        'src/renderer/cowork/lib/compareSides.js': { statements: 98, branches: 93 },
         // The liveness decision and its store. Pinned for the same reason as the
         // entries above: these exist because a stale artifact card shipped, and
         // the value is entirely in the branch table that proves each fail-open
@@ -100,6 +104,56 @@ export default defineConfig({
            read as no on the desktop too, and a control that wrongly appears
            looks like a working feature until its request is refused. */
         'src/renderer/cowork/lib/skillSharing.js': { statements: 100, branches: 100 },
+        /* The desktop in-app browser's guards: the bridge's request checks,
+           the profile's lockdown and destination refusals, the host's
+           downloads and account moves, and the tasks' control and caps. A
+           refusal that stops firing looks like a browser that works, so the
+           branch table is what proves each one still does. */
+        'src/main/browser-bridge.ts': { statements: 86, branches: 78 },
+        'src/main/browser-profile.ts': { statements: 91, branches: 88 },
+        'src/main/browser-host.ts': { statements: 89, branches: 78 },
+        'src/main/browser-sessions.ts': { statements: 94, branches: 84 },
+        /* The web commit hold's card and the web pane's viewer link. A card
+           answered without the browser's approval, or a frame for another
+           session's viewer, looks like a working page. */
+        'src/renderer/cowork/lib/browserApproval.js': { statements: 98, branches: 95 },
+        'src/renderer/cowork/lib/browserSession.js': { statements: 98, branches: 95 },
+        // The doc editor's decisions, kept out of its components to be tested
+        // directly: what each key and menu does to the doc, where a popover
+        // goes, a chart's scale and marks, and which artifacts open as docs
+        // (and as which page outside the app).
+        'src/renderer/cowork/components/doc/canvasOps.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/chartGeometry.js': { statements: 100, branches: 95 },
+        'src/renderer/cowork/components/doc/docArtifact.js': { statements: 100, branches: 100 },
+        // The block menu's options, as data: a slip there copies, moves or
+        // deletes the wrong block, which nothing on screen flags.
+        'src/renderer/cowork/components/doc/blockMenu.js': { statements: 100, branches: 100 },
+        // The doc's op engine and its escaping, and the write queue. Their
+        // failures are silent: a block shown twice, an edit dropped while
+        // the doc's writer is away. Only the branch table shows the guards
+        // still fire.
+        'src/renderer/cowork/components/doc/docModel.js': { statements: 97, branches: 90 },
+        'src/renderer/cowork/components/doc/useDoc.js': { statements: 98, branches: 96 },
+        // The chat's side of docs: how the area splits, and what a message
+        // carries about the doc beside it. A doc_context that quietly goes
+        // missing (or rides on the wrong message) looks like an agent that
+        // didn't read the page.
+        'src/renderer/cowork/components/doc/docLayout.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/lib/docViewContext.js': { statements: 100, branches: 100 },
+        // Which doc sits beside which chat, and what its requests send. A doc
+        // left beside the next conversation, or one that never opens when the
+        // agent makes it, looks like an agent that did nothing.
+        'src/renderer/cowork/components/doc/useDocBesideChat.js': { statements: 78, branches: 43 },
+        // How a doc read or write's answer becomes an error (its status, code
+        // and words), and when an edit is given up on as timed out: useDoc
+        // decides from these whether to send it again, reread, or drop it.
+        'src/renderer/cowork/components/doc/docApi.js': { statements: 67, branches: 72 },
+        // Version history: which version a row names and when, and which
+        // blocks read differently now. A wrong time or mark sends someone
+        // back to the version they didn't mean, and the list, the preview
+        // and the restore all go through the hook.
+        'src/renderer/cowork/components/doc/versionHistory.js': { statements: 100, branches: 100 },
+        'src/renderer/cowork/components/doc/useVersionHistory.js': { statements: 98, branches: 90 },
       },
     },
     projects: [
@@ -144,6 +198,7 @@ export default defineConfig({
             'src/renderer/cowork/components/artifact/ArtifactViewerBody.liveApp.test.jsx',
             'src/renderer/cowork/components/WorkspaceSelector.test.jsx',
             'src/renderer/cowork/App.appearancePreview.test.jsx',
+            'src/renderer/cowork/App.updateRestart.test.jsx',
             'src/renderer/cowork/views/settings/SettingsView.providerTestPending.test.jsx',
             'src/renderer/cowork/views/settings/SettingsView.providerTesting.test.jsx',
             'src/renderer/cowork/views/settings/useSettingsDraft.test.jsx',
@@ -153,6 +208,13 @@ export default defineConfig({
             'src/renderer/cowork/code/CodeView.test.tsx',
             'src/renderer/cowork/code/NewTaskPanel.test.tsx',
             'src/renderer/cowork/code/ProjectSettingsModal.test.tsx',
+            // The artifact viewer's Stats panel, its hook and the side-panel
+            // switching that the panel added to the viewer.
+            'src/renderer/cowork/components/artifact/stats/useArtifactStats.test.jsx',
+            'src/renderer/cowork/components/artifact/stats/StatsChart.test.jsx',
+            'src/renderer/cowork/components/artifact/stats/StatsPanel.test.jsx',
+            'src/renderer/cowork/components/artifact/ArtifactViewerHeader.stats.test.jsx',
+            'src/renderer/cowork/components/artifact/ArtifactViewer.sidePanel.test.jsx',
           ],
           setupFiles: ['tests/setup-env.ts', 'tests/setup-renderer.ts'],
         },

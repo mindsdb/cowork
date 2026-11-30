@@ -11,7 +11,24 @@ import { diagnostic } from '../../../shared/diagnostics';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
-import { CONNECTIONS_VAULT_KEEP, deleteDatasource, fetchConnector, fetchDatasources, fetchSavedConnection, patchConnectionAccessMode } from '../api';
+import {
+  CONNECTIONS_VAULT_KEEP,
+  deleteDatasource,
+  deleteCustomConnection,
+  deleteDatasourceConnection,
+  fetchConnector,
+  fetchDatasources,
+  fetchSavedConnection,
+  listCustomConnections,
+  listDatasourceConnections,
+  patchConnectionAccessMode,
+  retryDatasourceValidation,
+} from '../api';
+import { useOrgMode } from '../../lib/orgMode';
+import { isDatasourceRow, toDatasourceRows } from '../lib/datasourceConnectionRows';
+import { isCustomConnectionRow, toCustomConnectionRows } from '../lib/customConnect';
+import { usePendingDatasourceRefresh } from '../hooks/usePendingDatasourceRefresh';
+import DatasourceDetailPanel from '../components/connector/DatasourceDetailPanel';
 import { host } from '../../platform/host';
 import Spinner from '../components/ui/Spinner';
 import {
@@ -29,34 +46,38 @@ import {
 import { cn } from '../lib/cn';
 import SharePointSetupModal, { SHAREPOINT_ENGINE } from '../components/sharepoint/SharePointSetupModal';
 import { connectionIdentity, humanLabel } from '../lib/connectionIdentity';
-import ConnectionCard, { ConnectionRow, disconnectPrompt } from '../components/connector/ConnectionCard';
+import ConnectionCard, { ConnectionRow } from '../components/connector/ConnectionCard';
+import { useConfirm } from '../components/ConfirmModal';
+import CustomMcpDetailSection from '../components/connector/CustomMcpDetailSection';
+import { disconnectCustomMcp, isCustomMcp } from '../lib/customMcp';
+import { Modal, ModalBody, ModalFooter, ModalHeader } from '../components/ui/Modal';
+import { useTranslation } from '../../lib/i18n';
+import { productName } from '../../lib/deploymentBrand';
 
 // ─── Header ──────────────────────────────────────────────────────────────
 
-function ConnectButton({ onClick, large = false }) {
+function ConnectButton({ onClick }) {
+  const { t } = useTranslation('library');
   return (
-    <Button
-      variant="primary"
-      onClick={onClick}
-      style={large ? { fontSize: 13.5 } : undefined}
-    >
-      {Ico.plus(14)} Connect
+    <Button variant="primary" onClick={onClick}>
+      {Ico.plus(14)} {t('connections.connect')}
     </Button>
   );
 }
 
 // Sort options for the connections collection.
 const SORT_OPTIONS = [
-  { id: 'recent', label: 'Recent' },
-  { id: 'name',   label: 'Name' },
-  { id: 'engine', label: 'Engine' },
+  { id: 'recent', labelKey: 'skills.sort.recent' },
+  { id: 'name',   labelKey: 'skills.sort.name' },
+  { id: 'engine', labelKey: 'connections.sortEngine' },
 ];
 
 function ConnectionsCounts({ search, total, filtered }) {
+  const { t } = useTranslation('library');
   const filterActive = (search || '').trim().length > 0;
   const countText = filterActive
-    ? `${filtered} of ${total} connections`
-    : `${total} ${total === 1 ? 'connection' : 'connections'}`;
+    ? t('connections.countFiltered', { shown: filtered, total })
+    : t('connections.count', { count: total });
   return <>{countText}</>;
 }
 
@@ -66,16 +87,10 @@ function ConnectionsCounts({ search, total, filtered }) {
    cowork-server answers this same sentence (SHARED_CONNECTION_REFUSAL in
    cowork/services/connectors/layered_vault.py) when it refuses a change to any
    connection the caller can't change, one the operator provides included; the
-   operator's own gets OPERATOR_CONNECTION_NOTE in the UI below. */
-const SHARED_CONNECTION_NOTE = "This connection is shared with you and can't be changed here.";
-
-/* The same read-only note for a connection the operator provides, which no
-   person created or shared. */
-const OPERATOR_CONNECTION_NOTE = "Your operator provides this connection, and it can't be changed here.";
-
-/* Told to the creator of a shared connection beside a setting others pick up:
-   each turn reads the connection live from its creator's vault. */
-const OWN_SHARED_CHANGE_NOTE = "It's shared, so your changes reach everyone it's shared with at their next answer.";
+   operator's own gets the operator note (connections.operatorNote) in the UI
+   below. The creator of a shared connection is told, beside a setting others
+   pick up, that each turn reads it live from its creator's vault
+   (skillModal.ownSharedChangeNote). */
 
 function fmtDate(iso) {
   if (!iso) return '';
@@ -90,12 +105,14 @@ function MetaRow({ label, value }) {
   return (
     <div className="flex items-baseline gap-2">
       <span className="w-[100px] shrink-0 font-[family-name:var(--font-body)] text-[12px] text-ink-4">{label}</span>
-      <span className="truncate font-[family-name:var(--font-mono)] text-[12px] text-ink">{value || '—'}</span>
+      <span className="truncate text-[12px] text-ink">{value || '—'}</span>
     </div>
   );
 }
 
-function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect, onEditSharePoint }) {
+function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePoint, onDisconnect, onAccessModeChanged }) {
+  const { t } = useTranslation('library');
+  const [confirm, confirmModal] = useConfirm();
   const [spec, setSpec] = useState(null);
   const [saved, setSaved] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -173,7 +190,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
   const handlePickFiles = async () => {
     const accountEmail = vaultFields.account_email;
     if (!accountEmail) {
-      setPickerState({ status: 'error', reason: 'No account email on file for this connection — try reconnecting.' });
+      setPickerState({ status: 'error', reason: t('connections.drive.noAccountEmail') });
       return;
     }
     // Claim this attempt's own id — a stale attempt's continuation (below)
@@ -186,7 +203,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
       const result = await host.pickDriveFiles(connection.engine, connection.name, accountEmail);
       if (pickerAttemptRef.current !== attemptId) return; // superseded — cancelled or a newer pick started
       if (!result.ok) {
-        setPickerState({ status: 'error', reason: result.reason || 'Could not open the Drive picker.' });
+        setPickerState({ status: 'error', reason: result.reason || t('connections.drive.pickerFailed') });
         return;
       }
       setPickerState({ status: 'done', files: result.files || [], failed: result.failed || [] });
@@ -212,6 +229,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
       if (accessModeAttemptRef.current !== attemptId) return; // superseded — a different connection is now open
       setSaved((prev) => (prev ? { ...prev, fields: { ...prev.fields, _access_mode: nextMode } } : prev));
       setAccessModeState({ status: 'idle' });
+      onAccessModeChanged?.(engine, name, nextMode);
     } catch (err) {
       if (accessModeAttemptRef.current !== attemptId) return;
       setAccessModeState({ status: 'error', reason: err?.message || String(err) });
@@ -240,61 +258,65 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
 
   return (
     <>
-      {/* Backdrop */}
-      <div
-        aria-hidden="true"
-        onClick={onClose}
-        className="fixed inset-0 z-[70] bg-[rgba(0,0,0,0.18)]"
-      />
-
-      {/* Slide-in panel */}
-      <div
-        role="dialog"
-        aria-label={`${spec?.label || connection.engine} connection details`}
-        className="fixed top-0 right-0 bottom-0 z-[71] flex w-[min(400px,_92vw)] flex-col border-l border-y-0 border-r-0 border-solid border-line bg-surface font-[family-name:var(--font-body)] shadow-[-12px_0_40px_rgba(0,0,0,0.12)]"
+      <Modal
+        open
+        onClose={onClose}
+        placement="right"
+        width="min(400px, calc(100vw - 16px))"
+        height="calc(100dvh - 16px)"
+        labelledBy="connection-detail-title"
       >
-        {/* Header */}
-        <div className="flex shrink-0 items-center gap-3 border-b border-x-0 border-t-0 border-solid border-line pt-[18px] px-5 pb-4">
-          <span className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2">
-            {spec?.logo_url
-              ? <img src={spec.logo_url} alt="" className="h-[22px] w-[22px] object-contain" />
-              : <span className="inline-flex text-ink-3">{Ico.database(20)}</span>
-            }
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="s-h3 truncate">
-              {spec?.label || connection.engine}
-            </div>
-            <div className="mt-[1px] font-[family-name:var(--font-mono)] text-xs text-ink-4">
-              {connection.name}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="inline-grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-[18px] leading-none text-ink-3"
-          >×</button>
-        </div>
+        <ModalHeader
+          id="connection-detail-title"
+          title={spec?.label || connection.engine}
+          subtitle={<span className="font-[family-name:var(--font-mono)] text-xs text-ink-4">{connection.name}</span>}
+          onClose={onClose}
+          leading={(
+            <span className="inline-grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+              {spec?.logo_url
+                ? <img src={spec.logo_url} alt="" className="h-[22px] w-[22px] object-contain" />
+                : <span className="inline-flex text-ink-3">{Ico.database(20)}</span>
+              }
+            </span>
+          )}
+        />
 
-        {/* Body */}
-        <div className="scroll-clean flex-1 overflow-y-auto py-[18px] px-5">
+        <ModalBody padding="18px 20px">
+          {/* A managed connection has no Reconnect or Disconnect, so its
+              alert names who can reconnect it instead: whoever shared it, or
+              the operator for one no person shared. */}
+          {saved?.fields?.status === 'needs_reconnect' && (
+            <div className="mb-4">
+              <Alert variant="warning" title={t('connections.reconnectRequired')}>
+                {!managed
+                  ? t('connections.expired.own')
+                  : shared
+                    ? t('connections.expired.shared')
+                    : t('connections.expired.operator')}
+              </Alert>
+            </div>
+          )}
+          {managed && (
+            <p className="m-0 mb-4 text-[12px] text-ink-3" role="note">
+              {shared ? t('connections.sharedNote') : t('connections.operatorNote')}
+            </p>
+          )}
           {loading ? (
-            <div className="text-[13px] text-ink-4">Loading…</div>
+            <div className="text-[13px] text-ink-4">{t('recipients.loading')}</div>
           ) : (
             <>
               {/* Meta */}
               <div className="mb-5 flex flex-col gap-2 rounded-lg border border-solid border-line bg-surface-2 py-3 px-[14px]">
-                <MetaRow label="Engine" value={connection.engine} />
-                {saved?.updatedAt && <MetaRow label="Last updated" value={fmtDate(saved.updatedAt)} />}
-                {saved?.createdAt && <MetaRow label="Connected" value={fmtDate(saved.createdAt)} />}
+                <MetaRow label={t('connections.sortEngine')} value={connection.engine} />
+                {saved?.updatedAt && <MetaRow label={t('connections.lastUpdated')} value={fmtDate(saved.updatedAt)} />}
+                {saved?.createdAt && <MetaRow label={t('connections.connected')} value={fmtDate(saved.createdAt)} />}
               </div>
 
               {/* Credentials */}
               {displayFields.length > 0 && (
                 <>
                   <div className="section-label mb-2">
-                    Credentials
+                    {t('connections.credentials')}
                   </div>
                   <div className="mb-5 overflow-hidden rounded-lg border border-solid border-line">
                     {displayFields.map((f, i) => (
@@ -315,7 +337,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
                             (!f.isSecret && !f.value) && 'italic',
                           )}
                         >
-                          {f.isSecret ? '•••••••• saved' : (f.value || '—')}
+                          {f.isSecret ? t('connections.secretSaved') : (f.value || '—')}
                         </span>
                       </div>
                     ))}
@@ -329,21 +351,20 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
               {connection.engine === 'google_drive' && !managed && (
                 <>
                   <div className="section-label mb-2">
-                    Drive files
+                    {t('connections.drive.title')}
                   </div>
                   <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
                     <div className="text-[12px] leading-normal text-ink-3">
-                      This connection can only read files it created itself. Select any files below —
-                      including several at once, or whole Shared Drives — to grant access to them too.
+                      {t('connections.drive.intro')}
                     </div>
                     {pickerState.status === 'waiting' ? (
                       <div className="flex flex-wrap items-center gap-2.5">
                         <Spinner className="text-ink-3" />
                         <span className="text-[12px] text-ink-3">
-                          Opened in your browser — pick your files there, then come back. Confirming access can take a few seconds after you return.
+                          {t('connections.drive.waiting')}
                         </span>
                         <Button variant="subtle" size="sm" onClick={handleCancelPicker}>
-                          Cancel
+                          {t('skillModal.cancel')}
                         </Button>
                       </div>
                     ) : (
@@ -352,7 +373,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
                         onClick={handlePickFiles}
                         className="self-start"
                       >
-                        Select files from Google Drive
+                        {t('connections.drive.select')}
                       </Button>
                     )}
                     {pickerState.status === 'error' && (
@@ -360,8 +381,7 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
                     )}
                     {pickerState.status === 'done' && pickerState.failed?.length > 0 && (
                       <Alert variant="danger">
-                        Google didn't actually grant access to {pickerState.failed.length === 1 ? 'this file' : 'these files'} —
-                        try picking {pickerState.failed.length === 1 ? 'it' : 'them'} again:
+                        {t('connections.drive.failed', { count: pickerState.failed.length })}
                         <ul className="mt-1 mx-0 mb-0 pl-[18px]">
                           {pickerState.failed.map((f) => (
                             <li key={f.id}>{f.name} ({f.reason})</li>
@@ -370,12 +390,12 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
                       </Alert>
                     )}
                     {pickerState.status === 'done' && pickerState.files.length === 0 && (
-                      <div className="text-[12px] italic text-ink-4">No files selected.</div>
+                      <div className="text-[12px] italic text-ink-4">{t('connections.drive.noFiles')}</div>
                     )}
                     {pickerState.status === 'done' && pickerState.files.length > 0 && (
                       <div className="flex flex-col gap-1.5">
                         <div className="text-[12px] text-ink-3">
-                          Granted access to {pickerState.files.length} file{pickerState.files.length === 1 ? '' : 's'}:
+                          {t('connections.drive.granted', { count: pickerState.files.length })}
                         </div>
                         {pickerState.files.map((f) => (
                           <a
@@ -400,14 +420,14 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
               {connection.engine === SHAREPOINT_ENGINE && !managed && (
                 <>
                   <div className="section-label mb-2">
-                    Key and sites
+                    {t('connections.sharepoint.title')}
                   </div>
                   <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
                     <div className="text-[12px] leading-normal text-ink-3">
-                      Change the app key or the sites this connection may read. Cowork checks the key with Microsoft before saving.
+                      {t('connections.sharepoint.intro', { product: productName('Cowork') })}
                     </div>
                     <Button size="sm" onClick={() => onEditSharePoint?.(connection)} className="self-start">
-                      Edit key and sites
+                      {t('connections.sharepoint.edit')}
                     </Button>
                   </div>
                 </>
@@ -423,26 +443,40 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
                   same field `handleDelete` above already reads it from. A
                   test double that leaves `_method` nested under `fields`
                   instead would pass without ever exercising the real shape. */}
-              {saved?.method === 'mcp' && !managed && (
+              {/* A custom MCP server keeps its tools and login in main;
+                  its own section replaces the access mode. */}
+              {isCustomMcp(connection.engine) && !managed && (
+                <CustomMcpDetailSection
+                  // A new panel per connection: answers meant for the last one land nowhere.
+                  key={connection.name}
+                  connection={connection}
+                  confirm={confirm}
+                  onDisconnect={async (conn) => {
+                    if (await onDisconnect?.(conn)) onClose();
+                  }}
+                />
+              )}
+
+              {saved?.method === 'mcp' && !managed && !isCustomMcp(connection.engine) && (
                 <>
                   <div className="section-label mb-2">
-                    Tool access
+                    {t('connections.toolAccess.title')}
                   </div>
                   <div className="mb-5 flex flex-col gap-2.5 rounded-lg border border-solid border-line py-3 px-[14px]">
                     <div className="text-[12px] leading-normal text-ink-3">
-                      What Anton can do with this connection's tools. Changing this doesn't require reconnecting.
+                      {t('connections.toolAccess.intro')}
                     </div>
                     {shared && (
-                      <p className="m-0 text-[12px] text-ink-3" role="note">{OWN_SHARED_CHANGE_NOTE}</p>
+                      <p className="m-0 text-[12px] text-ink-3" role="note">{t('skillModal.ownSharedChangeNote')}</p>
                     )}
                     <Select
                       value={vaultFields._access_mode || 'read'}
                       onValueChange={handleChangeAccessMode}
                       disabled={accessModeState.status === 'saving'}
                       options={[
-                        { value: 'read', label: 'Read only' },
-                        { value: 'write', label: 'Read and write' },
-                        { value: 'none', label: 'No tool access' },
+                        { value: 'read', label: t('skillCard.readOnly') },
+                        { value: 'write', label: t('connections.toolAccess.write') },
+                        { value: 'none', label: t('connections.toolAccess.none') },
                       ]}
                     />
                     {accessModeState.status === 'error' && (
@@ -453,67 +487,33 @@ function ConnectionDetailPanel({ connection, onClose, onDisconnect, onReconnect,
               )}
             </>
           )}
-        </div>
+        </ModalBody>
 
-        {/* Footer */}
-        <div className="flex shrink-0 flex-col gap-2 border-t border-x-0 border-b-0 border-solid border-line py-3.5 px-5">
-          {/* A managed connection has no Reconnect or Remove here, so its
-              alert names who can reconnect it instead: whoever shared it, or
-              the operator for one no person shared. */}
-          {saved?.fields?.status === 'needs_reconnect' && (
-            <Alert variant="warning" title="Reconnection required">
-              {!managed
-                ? 'Access for this connection has expired or was revoked. Reconnect to restore access, or remove the connection.'
-                : shared
-                  ? 'Access for this connection has expired or was revoked. Whoever shared it with you can reconnect it.'
-                  : 'Access for this connection has expired or was revoked. Your operator can reconnect it.'}
-            </Alert>
+        {/* Disconnecting is the card's own flow; the drawer only manages. A
+            managed connection has no Reconnect here either. */}
+        <ModalFooter cancel={<Button variant="subtle" onClick={onClose}>{t('connections.close')}</Button>}>
+          {spec && !managed && (
+            <Button
+              variant="primary"
+              onClick={async () => {
+                if (!(await confirm({
+                  title: t('connections.reconnectConfirm.title', { name: spec.label || connection.engine }),
+                  message: connection.engine === SHAREPOINT_ENGINE
+                    ? t('connections.reconnectConfirm.sharepoint')
+                    : shared
+                      ? t('connections.reconnectConfirm.shared')
+                      : t('connections.reconnectConfirm.own'),
+                  confirmLabel: t('connections.reconnect'),
+                }))) return;
+                onReconnect?.(connection, spec, { shared });
+              }}
+            >
+              {t('connections.reconnect')}
+            </Button>
           )}
-          {managed ? (
-            <p className="m-0 text-[12px] text-ink-3" role="note">
-              {shared ? SHARED_CONNECTION_NOTE : OPERATOR_CONNECTION_NOTE}
-            </p>
-          ) : (
-            <>
-              {spec && (
-                <Button
-                  variant="primary"
-                  onClick={() => {
-                    const label = spec.label || connection.engine;
-                    let prompt = `The existing ${label} connection will be removed and you'll connect it again from scratch. Continue?`;
-                    if (connection.engine === SHAREPOINT_ENGINE) {
-                      prompt = `You'll update this ${label} connection's key and sites. It stays as it is until the new key is checked and saved. Continue?`;
-                    } else if (shared) {
-                      prompt = `You'll connect ${label} again. It's shared, so connect the same account to update it in place for everyone it's shared with. Continue?`;
-                    }
-                    if (!window.confirm(prompt)) return;
-                    onReconnect?.(connection, spec, { shared });
-                  }}
-                  className="w-full justify-center"
-                >
-                  Reconnect
-                </Button>
-              )}
-              <Button
-                variant="danger"
-                block
-                onClick={() => {
-                  if (!window.confirm(disconnectPrompt({
-                    engine: connection.engine,
-                    name: connection.name,
-                    shared,
-                  }))) return;
-                  onDisconnect?.(connection, saved);
-                  onClose();
-                }}
-              >
-                {Ico.trash(14)}
-                Remove
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+        </ModalFooter>
+      </Modal>
+      {confirmModal}
     </>
   );
 }
@@ -524,16 +524,30 @@ export default function CustomizeView({
   connectors: initialConnectors = [],
   onConnectNew,
   onModifyConnection,
+  /** Opens the cloud connect form against an existing database connection. */
+  onEditDatasource,
   onReconnect,
   /** Called with the fresh connections array so App can update the sidebar badge + composer list. */
   onConnectionsSynced,
-  agentLabel = 'the agent',
+  agentLabel: agentLabelProp,
 }) {
+  const { t } = useTranslation('library');
+  const agentLabel = agentLabelProp ?? t('connections.theAgent');
   const [list, setList] = useState(Array.isArray(initialConnectors) ? initialConnectors : []);
+  // Cloud database connections, kept apart from `list`. That array is the
+  // OAuth one and every refresh of it replaces the whole thing, so merging
+  // these into it would drop them the next time an OAuth sync ran.
+  const [datasources, setDatasources] = useState([]);
+  // A member's custom API connections, cloud only, kept apart for the same reason.
+  const [customConnections, setCustomConnections] = useState([]);
+  const orgMode = useOrgMode();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState('recent');
   const { view, setView, effectiveView } = useCollectionView('anton:connections-view');
   const [selectedConn, setSelectedConn] = useState(null);
+  const [selectedDatasource, setSelectedDatasource] = useState(null);
+  // Not alert(): it loses Windows focus the same way as window.confirm.
+  const [deleteError, setDeleteError] = useState(null);
   const [sharePointEditing, setSharePointEditing] = useState(null);
   const searchRef = useRef(null);
   const onConnectionsSyncedRef = useRef(onConnectionsSynced);
@@ -550,6 +564,47 @@ export default function CustomizeView({
       })
       .catch(() => {});
   }, []);
+
+  // The list carries no gateway code, since auth stores a verdict and not a cause, so the
+  // code a retry returned is kept per connection until the row changes. A new verdict moves only updated_at.
+  const retryCodes = useRef(new Map());
+  // Cloud only: the relay's routes answer 404 anywhere else by design.
+  const refreshDatasources = useRef(() => {});
+  refreshDatasources.current = () => {
+    if (!orgMode) return Promise.resolve();
+    return listDatasourceConnections()
+      .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
+        const kept = retryCodes.current.get(row.datasourceId);
+        const applies = kept && row.status === 'failed'
+          && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
+        return applies ? { ...row, validationCode: kept.code } : row;
+      })))
+      .catch(() => {});
+  };
+  const refreshCustomConnections = useRef(() => {});
+  refreshCustomConnections.current = () => {
+    if (!orgMode) return Promise.resolve();
+    return listCustomConnections()
+      .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
+      .catch(() => {});
+  };
+  useEffect(() => {
+    refreshDatasources.current();
+    refreshCustomConnections.current();
+  }, [orgMode]);
+  // Connecting, editing or removing a database happens in the chat panel too,
+  // and this page can be open while it does.
+  useEffect(() => {
+    const onChanged = () => {
+      refreshDatasources.current();
+      refreshCustomConnections.current();
+    };
+    window.addEventListener('anton:connections-changed', onChanged);
+    return () => window.removeEventListener('anton:connections-changed', onChanged);
+  }, []);
+  // A row captured moments ago is still being checked, and this page is where
+  // its result is meant to appear.
+  usePendingDatasourceRefresh(datasources, () => refreshDatasources.current(), orgMode);
 
   // Keep local mirror in sync with prop changes — refresh after add /
   // remove flips the App-level state.
@@ -602,6 +657,29 @@ export default function CustomizeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list]);
 
+  const handleRetryValidation = async (connection) => {
+    const checked = await retryDatasourceValidation(connection.datasourceId);
+    if (checked?.validation_code) {
+      retryCodes.current.set(connection.datasourceId, {
+        code: checked.validation_code,
+        revision: checked.revision,
+        updatedAt: checked.updated_at || checked.created_at || null,
+      });
+    } else {
+      retryCodes.current.delete(connection.datasourceId);
+    }
+    await refreshDatasources.current();
+  };
+
+  // The card shows the mode too, so it changes with the panel without a re-fetch.
+  const listRef = useRef(list);
+  listRef.current = list;
+  const handleAccessModeChanged = (engine, name, accessMode) => {
+    const next = listRef.current.map((c) => (c.engine === engine && c.name === name ? { ...c, access_mode: accessMode } : c));
+    setList(next);
+    onConnectionsSyncedRef.current?.(next);
+  };
+
   /* Re-reads the list after a delete. Best effort: the connection is already
      gone, so a failed refresh must never turn the delete into a failure. */
   const syncAfterDelete = async () => {
@@ -620,14 +698,41 @@ export default function CustomizeView({
     window.dispatchEvent(new CustomEvent('anton:connections-changed'));
   };
 
+  /* Removes a cloud database connection through the relay. Rejects on any
+     failure, a 404 included, so the database panel's own dialog can say why. */
+  const removeDatasourceConnection = async (connection) => {
+    await deleteDatasourceConnection(connection.datasourceId);
+    await refreshDatasources.current();
+    window.dispatchEvent(new CustomEvent('anton:connections-changed'));
+  };
+
   /* Resolves true once the connection is gone and false when the delete
      failed, after telling the person why; a caller that goes on to reconnect
-     must stop on false. A 404 from the delete counts as gone. On desktop, an
-     OAuth or MCP connection resolves true once main's keychain:revoke handler
+     must stop on false. A 404 from the vault delete counts as gone; the relay
+     delete of a database connection does not. On desktop, an OAuth or MCP
+     connection resolves true once main's keychain:revoke handler
      (src/main/app.ts) ran: that handler always answers ok and doesn't report
      whether its vault delete succeeded. */
   const handleDelete = async (connection, savedDetail) => {
     try {
+      // A database connection lives behind the relay, not the OAuth vault:
+      // the OAuth delete route would not find it.
+      if (isDatasourceRow(connection)) {
+        await removeDatasourceConnection(connection);
+        return true;
+      }
+      if (isCustomMcp(connection.engine)) {
+        await disconnectCustomMcp(connection.name, () => deleteDatasource(connection.engine, connection.name));
+        await syncAfterDelete();
+        return true;
+      }
+      // A custom API connection is stored in auth, behind its own relay.
+      if (isCustomConnectionRow(connection)) {
+        await deleteCustomConnection(connection.connectionId);
+        await refreshCustomConnections.current();
+        window.dispatchEvent(new CustomEvent('anton:connections-changed'));
+        return true;
+      }
       // For builtin OAuth connections in Electron, keychain:revoke stops the
       // refresh loop, removes the keychain entry, and deletes the vault record.
       if (host.isElectron) {
@@ -655,16 +760,26 @@ export default function CustomizeView({
     } catch (e) {
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "ERROR", "connectors_delete_failed", '[connectors] delete failed', e);
-      alert(`Could not disconnect: ${e?.message || e}`);
+      setDeleteError(String(e?.message || e));
       return false;
     }
     await syncAfterDelete();
     return true;
   };
 
+  // A custom API connection has no details to manage: delete it and connect again.
+  const modifyHandler = (connection) => {
+    if (isCustomConnectionRow(connection)) return undefined;
+    return isDatasourceRow(connection) ? setSelectedDatasource : setSelectedConn;
+  };
+
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let out = (list || []).map((connection) => ({ connection, identity: connectionIdentity(connection) }));
+    // One grid: the OAuth connections this page has always shown, plus the
+    // cloud database ones. They are separate state (see above) and joined only
+    // for display, search and sort.
+    const all = [...(list || []), ...datasources, ...customConnections];
+    let out = all.map((connection) => ({ connection, identity: connectionIdentity(connection) }));
     if (q) {
       out = out.filter(({ connection, identity }) =>
         [connection.name, connection.engine, identity.title, identity.subtitle]
@@ -685,17 +800,17 @@ export default function CustomizeView({
       }
     });
     return out.map(({ connection }) => connection);
-  }, [list, search, sort]);
+  }, [list, datasources, customConnections, search, sort]);
 
-  const total = list.length;
+  const total = list.length + datasources.length + customConnections.length;
 
   return (
     // Background intentionally omitted so the gravity-field canvas
     // painted behind the React root shows through.
     <div className="scroll-clean flex flex-1 flex-col overflow-y-auto">
       <PageHeader
-        title="Connect Apps and Data"
-        subtitle={`Connect ${agentLabel} to the tools you already use, and automate work there.`}
+        title={t('connections.title')}
+        subtitle={t('connections.subtitle', { agent: agentLabel })}
         actions={<ConnectButton onClick={handleConnectNew} />}
       />
 
@@ -707,10 +822,10 @@ export default function CustomizeView({
               value={search}
               onChange={setSearch}
               inputRef={searchRef}
-              placeholder="Search connections"
+              placeholder={t('connections.searchPlaceholder')}
             />
           }
-          sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS} />}
+          sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map(({ labelKey, ...o }) => ({ ...o, label: t(labelKey) }))} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
           counts={
             <ConnectionsCounts search={search} total={total} filtered={visible.length} />
@@ -724,37 +839,73 @@ export default function CustomizeView({
         query={search}
         onClear={() => setSearch('')}
         empty={{
-          icon: <span className="inline-flex text-ink-4">{Ico.link(32)}</span>,
-          title: 'No apps connected yet',
-          description: `Connectors shape how ${agentLabel} works with you. Hook up the apps and databases you already use, and ${agentLabel} will automate work there.`,
-          action: <ConnectButton onClick={handleConnectNew} large />,
-          style: { flex: 1 },
+          icon: Ico.link(20),
+          title: t('connections.empty.title'),
+          description: t('connections.empty.description', { agent: agentLabel }),
+          action: { label: t('connections.empty.action'), onClick: handleConnectNew },
+          className: 'mx-8 mb-8',
         }}
       >
         {effectiveView === 'grid' ? (
           <CardGrid className="px-8 pb-[60px]">
             {visible.map((c) => (
-              <ConnectionCard key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={setSelectedConn} />
+              <ConnectionCard key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </CardGrid>
         ) : (
           <ListGroup className="mx-8 mb-[60px]">
             {visible.map((c) => (
-              <ConnectionRow key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={setSelectedConn} />
+              <ConnectionRow key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </ListGroup>
         )}
       </CollectionState>
 
+      {selectedDatasource && (
+        <DatasourceDetailPanel
+          connection={selectedDatasource}
+          onClose={() => setSelectedDatasource(null)}
+          onRetry={async (connection) => {
+            await handleRetryValidation(connection);
+            setSelectedDatasource(null);
+          }}
+          onRemove={async (connection) => {
+            await removeDatasourceConnection(connection);
+            setSelectedDatasource(null);
+          }}
+          onEdit={(connection) => {
+            setSelectedDatasource(null);
+            // The relay requires the password on every edit and nothing here
+            // can pre-fill it, so an edit re-opens the connect form — carrying
+            // the connection, so the form patches that one instead of creating
+            // a second connection under a new name.
+            onEditDatasource?.(connection);
+          }}
+        />
+      )}
+      <Modal
+        open={deleteError != null}
+        onClose={() => setDeleteError(null)}
+        size="sm"
+        width="min(420px, 92vw)"
+        labelledBy="disconnect-error-title"
+      >
+        <ModalHeader id="disconnect-error-title" title={t('connections.disconnectFailed')} />
+        <ModalBody>
+          <div className="s-body">{deleteError}</div>
+        </ModalBody>
+        <ModalFooter>
+          <Button variant="primary" onClick={() => setDeleteError(null)} autoFocus>{t('connections.ok')}</Button>
+        </ModalFooter>
+      </Modal>
+
       {selectedConn && (
         <ConnectionDetailPanel
           connection={selectedConn}
           onClose={() => setSelectedConn(null)}
-          onDisconnect={async (conn, savedDetail) => {
-            await handleDelete(conn, savedDetail);
-            setSelectedConn(null);
-          }}
+          onDisconnect={(conn) => handleDelete(conn)}
           onEditSharePoint={(conn) => setSharePointEditing(conn.name)}
+          onAccessModeChanged={handleAccessModeChanged}
           onReconnect={async (conn, spec, { shared = false } = {}) => {
             // SharePoint is edited in place: its key is checked before it
             // replaces the stored one, so nothing is deleted first.

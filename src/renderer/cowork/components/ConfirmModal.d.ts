@@ -6,6 +6,7 @@ export interface ConfirmModalProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  confirmDisabled?: boolean;
   dismissableWhileBusy?: boolean;
   note?: string;
   busyLabel?: string;
@@ -15,3 +16,6 @@ export interface ConfirmModalProps {
 }
 
 export function ConfirmModal(props: ConfirmModalProps): JSX.Element | null;
+
+export type ConfirmOptions = Omit<ConfirmModalProps, 'open' | 'onClose' | 'onConfirm'>;
+export function useConfirm(): [(options: ConfirmOptions) => Promise<boolean>, JSX.Element];

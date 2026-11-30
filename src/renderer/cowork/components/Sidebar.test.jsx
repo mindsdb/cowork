@@ -54,7 +54,6 @@ const render = (ui, options) => rtlRender(ui, { wrapper: ToastProvider, ...optio
 
 import Sidebar from './Sidebar';
 import { deriveUpdateBanner } from '../../../shared/update-banner';
-import { OWN_WORK_PROMPT } from './onboarding/steps';
 import { reset as resetOnboarding } from './onboarding/onboardingStore';
 
 const baseProps = { tasks: [], onNavigate: () => {}, showWorkspaceSwitch: true };
@@ -153,11 +152,55 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(screen.queryByRole('button', { name: 'New code task' })).toBeNull();
   });
 
-  it('does not expose local coding on the hosted web shell', () => {
+  it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
     hostMock.isWeb = true;
+    const onWorkspaceChange = vi.fn();
+    render(<Sidebar {...baseProps} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
+    expect(screen.getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
+    const code = screen.getByRole('button', { name: /^Code/ });
+    expect(code).toHaveTextContent('Desktop');
+    // The tag makes Code too wide for an equal half of a 240px sidebar, so
+    // this switch sizes its halves to their content (layout is not measurable
+    // here; checked in the full app at 240px in every locale).
+    expect(code.parentElement).toHaveClass('workspace-mode-switch--tagged');
+    expect(code.style.padding).toBe('5px 6px');
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.click(code);
+
+    expect(await screen.findByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
+    expect(onWorkspaceChange).not.toHaveBeenCalled();
+  });
+
+  it('shows no Code entry inside the mobile app', () => {
+    hostMock.isWeb = true;
+    hostMock.isMobileShell = true;
+    try {
+      render(<Sidebar {...baseProps} />);
+      expect(screen.queryByRole('button', { name: /^Code/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    } finally {
+      hostMock.isMobileShell = false;
+    }
+  });
+
+  it('leaves the desktop switch without a Desktop tag', () => {
+    hostMock.isWeb = false;
     render(<Sidebar {...baseProps} />);
-    expect(screen.queryByRole('button', { name: 'Code' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Cowork' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Code' })).not.toHaveTextContent('Desktop');
+    expect(screen.getAllByRole('button', { name: /^Code/ })).toHaveLength(1);
+    // Desktop keeps its equal halves.
+    expect(screen.getByRole('button', { name: 'Code' }).parentElement).not.toHaveClass('workspace-mode-switch--tagged');
+    expect(screen.getByRole('button', { name: 'Code' }).style.padding).not.toBe('5px 6px');
+  });
+});
+
+describe('Sidebar — notification bell', () => {
+  it('sits in the header beside search, and is absent on a server without notices', () => {
+    const { rerender } = render(<Sidebar {...baseProps} notices={{ available: true, unreadCount: 3, notices: [] }} />);
+    expect(screen.getByRole('button', { name: 'Notifications, 3 unread' })).toBeInTheDocument();
+    rerender(<Sidebar {...baseProps} notices={{ available: false, unreadCount: 3, notices: [] }} />);
+    expect(screen.queryByRole('button', { name: /Notifications/ })).toBeNull();
   });
 });
 
@@ -368,6 +411,22 @@ describe('Sidebar — nav title/logo override', () => {
   it('shows the default "MindsHub" wordmark and no logo when unset', () => {
     render(<Sidebar {...baseProps} />);
     expect(screen.getByText('MindsHub')).toBeInTheDocument();
+    expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
+  });
+
+  it("gives the org's wordmark logo a wider box than a square icon", () => {
+    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide />);
+    expect(document.querySelector('.anton-sidebar__logo')).toHaveClass('anton-sidebar__logo--wide');
+    rerender(<Sidebar {...baseProps} navLogo="data:image/png;base64,abc123" />);
+    expect(document.querySelector('.anton-sidebar__logo')).not.toHaveClass('anton-sidebar__logo--wide');
+  });
+
+  it('shows the logo alone, with no product name, when the org chose None', () => {
+    const { rerender } = render(<Sidebar {...baseProps} navLogo="https://auth.acme.com/logo.png" navLogoWide navTitleHidden />);
+    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
+    expect(document.querySelector('.anton-sidebar__logo')).not.toBeNull();
+    rerender(<Sidebar {...baseProps} navTitleHidden />);
+    expect(document.querySelector('.anton-sidebar__wordmark')).toBeNull();
     expect(document.querySelector('.anton-sidebar__logo')).toBeNull();
   });
 
@@ -618,17 +677,103 @@ describe('Sidebar — onboarding checklist rows', () => {
     hostMock.isWeb = true;
   });
 
-  it('starts a chat from the first step and opens Home from the example row', async () => {
+  it('opens Home from both rows without starting a chat', async () => {
     const onStartChat = vi.fn().mockResolvedValue(true);
     const onOpenExamples = vi.fn();
+    const onOpenOwnWork = vi.fn();
     const user = userEvent.setup();
-    render(<Sidebar {...baseProps} onStartChat={onStartChat} onOpenExamples={onOpenExamples} />);
+    render(<Sidebar {...baseProps} onStartChat={onStartChat} onOpenExamples={onOpenExamples} onOpenOwnWork={onOpenOwnWork} />);
 
     await user.click(screen.getByText('Try an example'));
     expect(onOpenExamples).toHaveBeenCalledTimes(1);
-    expect(onStartChat).not.toHaveBeenCalled();
 
     await user.click(screen.getByText('Start with your own work'));
-    expect(onStartChat).toHaveBeenCalledWith(OWN_WORK_PROMPT);
+    expect(onOpenOwnWork).toHaveBeenCalledTimes(1);
+    expect(onStartChat).not.toHaveBeenCalled();
+  });
+});
+
+describe('Sidebar — running dot survives a reload (ENG-3939)', () => {
+  // After Cmd+R the tasks come back without their `_streaming` placeholder,
+  // which only returns once the task is opened and re-attaches. The server's
+  // in-flight list is fetched at boot, so the dot must follow it too.
+  const task = { id: 't1', title: 'Sleeping task', messages: [], updatedAt: '2026-11-02T10:00:00Z' };
+
+  it('shows the running dot for a task the server lists as in flight', () => {
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" inFlightIds={new Set(['t1'])} />);
+    expect(screen.getByLabelText('Active')).toBeTruthy();
+  });
+
+  it('still shows it for a task this window is streaming', () => {
+    const streaming = { ...task, messages: [{ role: '_streaming' }] };
+    render(<Sidebar {...baseProps} tasks={[streaming]} tasksStatus="ready" />);
+    expect(screen.getByLabelText('Active')).toBeTruthy();
+  });
+
+  it('shows no dot when neither signal says the task is running', () => {
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" inFlightIds={new Set(['other'])} />);
+    expect(screen.queryByLabelText('Active')).toBeNull();
+  });
+});
+
+describe('Sidebar — task row titles', () => {
+  const task = { id: 't1', title: 'A task title long enough to reach the end of the row', updatedAt: new Date().toISOString(), messages: [] };
+  const titleOf = () => screen.getByRole('button', { name: task.title }).querySelector('.recent-row__title');
+
+  it('fades the title out early only while the menu button floats over its end', () => {
+    hostMock.isWeb = false;
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" />);
+    expect(titleOf()).not.toHaveClass('is-clipped');
+    fireEvent.mouseEnter(screen.getByRole('button', { name: task.title }).parentElement);
+    expect(titleOf()).toHaveClass('is-clipped');
+  });
+
+  it('leaves the title alone when a timestamp already holds the row end', () => {
+    hostMock.isWeb = false;
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" showCounters />);
+    fireEvent.mouseEnter(screen.getByRole('button', { name: task.title }).parentElement);
+    expect(titleOf()).not.toHaveClass('is-clipped');
+  });
+});
+
+// App decides whether the build offers Compare Models (compareAvailable); the
+// entry follows it.
+describe('Sidebar — Compare models entry', () => {
+  it.each([[true], [false]])('is shown when App offers it: %s', (shown) => {
+    render(<Sidebar {...baseProps} showCompare={shown} />);
+    expect(!!screen.queryByRole('button', { name: 'Compare Models' })).toBe(shown);
+  });
+});
+
+describe('Sidebar — Compare models', () => {
+  it('sits in the Agent group and opens the compare route', () => {
+    const onNavigate = vi.fn();
+    render(<Sidebar {...baseProps} showCompare onNavigate={onNavigate} />);
+    screen.getByRole('button', { name: 'Compare Models' }).click();
+    expect(onNavigate).toHaveBeenCalledWith('compare');
+  });
+});
+
+describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
+  const schedules = [{
+    id: 's1', title: 'Daily digest', projectId: 'p1',
+    createdAt: '2026-10-01T00:00:00Z', lastResultConversationId: 'r3',
+  }];
+  const run = (id, day) => ({
+    id, title: 'Daily digest', projectId: 'p1', projectName: 'general', messages: [],
+    createdAt: `2026-10-0${day}T08:00:00Z`, updatedAt: `2026-10-0${day}T08:05:00Z`,
+  });
+
+  it('folds runs the server sent without a scheduledId', () => {
+    render(
+      <Sidebar
+        {...baseProps}
+        schedules={schedules}
+        tasks={[run('r3', 4), run('r2', 3), run('r1', 2), { id: 't1', title: 'Chat', messages: [] }]}
+      />
+    );
+    expect(screen.getAllByText('Daily digest')).toHaveLength(1);
+    expect(screen.getByText('3 runs')).toBeInTheDocument();
+    expect(screen.getByText('Chat')).toBeInTheDocument();
   });
 });

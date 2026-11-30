@@ -1,18 +1,37 @@
-// Schedule a new task — modal that replaces the previous inline form.
-// Used for both create and edit; pass `task` to enable edit mode.
+// Schedule a new task, or edit one: the same modal for both; pass `task` to
+// edit.
 //
-// Layout: title (full width) → cadence + next-run (two columns) →
-// project (full width) → status toggle → prompt textarea (full width,
-// the most important field, sits last so it gets the room it needs).
+// Layout: the name, what to do (the prompt), then when, read back as a
+// sentence with the next few runs, then the project and model side by side.
+// Pausing lives on the task's page and row, not here.
+//
+// "When" is one line of compact controls sized to their values (how often,
+// the days or date when that needs them, the time, the zone), the way
+// calendar and scheduler forms read: "Every week · M T W T F S S · at 9:00 AM"
+// or "Every month · First · Monday · at 9:00 AM".
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Toggle } from '@base-ui/react/toggle';
 import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
-import { Alert, Button, Field, Select, Input, Textarea } from '../ui';
-import { Switch } from '../ui/Switch';
+import { Alert, Button, Checkbox, Field, Select, Input, Textarea, Tooltip } from '../ui';
+import { connectionMuteKey } from '../../lib/connectionMutes';
+import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
+import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
+import {
+  INTERVAL_MINUTES, MONTH_WEEKS, defaultWhen, describeWhen, deviceZone, formatRun, nextRuns, recurrenceFromWhen,
+  timeZoneLabel, usableZone, weekdayInitial, weekdayName, whenFromDate, zoneChoices,
+} from '../../lib/scheduleWhen';
 import Ico from '../Icons';
+import ModelSelect from '../ModelSelect.jsx';
+import { buildModelPickerOptions, offeredModels, withModelPickerFallback } from '../../lib/modelPickerOptions';
+import { modelPickerMode } from '../../../lib/modelPicker';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { productName } from '../../../lib/deploymentBrand';
+import { host } from '../../../platform/host';
+import { askToNotify } from '../../hooks/useAutoPauseNotifications';
+import { scheduleState } from './ScheduleStatusBadge';
+import { useTranslation } from '../../../lib/i18n';
 
 const FONT_BODY = 'var(--font-body)';
 
@@ -25,34 +44,24 @@ const FONT_BODY = 'var(--font-body)';
 // can't collide with a real project path.
 const NO_PROJECT = '__no_project__';
 
-function toLocalInput(value) {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
-}
+// The server's value for "run on the account's default models". A run whose
+// pinned model can't be served falls back to it.
+const DEFAULT_MODEL = 'default';
 
-function defaultNextRun() {
-  return toLocalInput(new Date(Date.now() + 60 * 60 * 1000).toISOString());
-}
+// Cadence values and their label keys (scheduleTaskModal.cadence.*).
+const CADENCE_OPTIONS = [
+  { value: 'once',     key: 'once' },
+  { value: 'every_15_minutes', key: 'every15' },
+  { value: 'every_30_minutes', key: 'every30' },
+  { value: 'hourly',   key: 'hourly' },
+  { value: 'daily',    key: 'daily' },
+  { value: 'weekdays', key: 'weekdays' },
+  { value: 'weekly',   key: 'weekly' },
+  { value: 'monthly',  key: 'monthly' },
+];
 
-// Unambiguous echo of the datetime-local value. The native <input
-// type="datetime-local"> renders in Chromium's UI locale, which in Electron
-// can disagree with the OS regional format (e.g. shows DD/MM on an en_US
-// machine) — ambiguous for the first 12 days of a month on a control that
-// decides when a task runs (ENG-1244). A spelled-out month removes the
-// ambiguity regardless of what the native control shows. Takes the local
-// "YYYY-MM-DDTHH:mm" string the input holds.
-function formatNextRunEcho(local) {
-  if (!local) return '';
-  const d = new Date(local);
-  if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
-    hour: 'numeric', minute: '2-digit',
-  });
-}
+// Mon first, as a week reads; values are JS getDay() numbers.
+const WEEKDAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 const fieldInput = {
   width: '100%', boxSizing: 'border-box',
@@ -75,13 +84,27 @@ const fieldSelectStyle = {
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
+  initial = null,          // new schedule only: { prompt } to start from
   projects = [],
+  models = [],
+  modelMeta = {},
+  connectors = [],         // the account's connections; a task can leave some out
   defaultProjectPath = '',
   busy = false,
   agentLabel,
 }) {
+  const { t } = useTranslation('projects');
   const isEdit = !!task;
   const displayName = productName(agentLabel);
+  const cadenceOptions = CADENCE_OPTIONS.map(({ value, key }) => ({ value, label: t(`scheduleTaskModal.cadence.${key}`) }));
+  const weekdayOptions = WEEKDAY_ORDER.map((d) => ({ value: String(d), label: weekdayName(d) }));
+  // Monthly: a day of the month, or the first to last weekday of the month.
+  const monthPickOptions = [
+    { value: 'day', label: t('scheduleTaskModal.monthBy.day') },
+    { separator: true },
+    ...MONTH_WEEKS.map((week) => ({ value: String(week), label: t(`scheduleTaskModal.monthBy.week${week === -1 ? 'Last' : week}`) })),
+  ];
+  const monthDayOptions = Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
   const [error, setError] = useState('');
@@ -96,43 +119,75 @@ export default function ScheduleTaskModal({
       // The server keys the project association by `projectId` (a UUID) and
       // the form's Project select uses the project PATH as its value. Hydrate
       // by resolving the stored id back to a path via `projects` (ENG-1255).
-      const taskProjectPath = (() => {
-        if (task.projectId) {
-          const match = projects.find((p) => p.id === task.projectId);
-          if (match?.path) return match.path;
-        }
-        return '';
-      })();
+      const match = task.projectId ? projects.find((p) => p.id === task.projectId) : null;
+      const timezone = usableZone(task.timezone);
+      const at = task.nextRunAt && !Number.isNaN(new Date(task.nextRunAt).getTime())
+        ? whenFromDate(task.nextRunAt, task.cadence || 'daily', timezone, task.recurrence)
+        : { ...defaultWhen(new Date(), timezone), cadence: task.cadence || 'daily' };
       setForm({
         title:       task.title || '',
         prompt:      task.prompt || '',
-        cadence:     task.cadence || 'once',
-        nextRunAt:   toLocalInput(task.nextRunAt) || defaultNextRun(),
-        projectPath: taskProjectPath || defaultProjectPath || NO_PROJECT,
-        enabled:     task.enabled !== false,
+        projectPath: match?.path || defaultProjectPath || NO_PROJECT,
+        model:       task.model || DEFAULT_MODEL,
+        disabledConnections: scheduleConnectionExclusions(task.disabledConnections),
+        timezone,
+        ...at,
       });
     } else {
-      setForm(emptyForm({ defaultProjectPath }));
+      const blank = emptyForm({ defaultProjectPath });
+      setForm(initial?.prompt ? { ...blank, prompt: initial.prompt } : blank);
     }
-  }, [open, task?.id, defaultProjectPath, projects]);
+  }, [open, task?.id, defaultProjectPath, projects, initial?.prompt]);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  // Switching zone keeps the clock time and day the user picked, so "9:00"
+  // stays 9:00 and only the zone it's read in changes.
+  const zoneOptions = useMemo(
+    () => zoneChoices(task?.timezone).map((z) => ({ value: z, label: timeZoneLabel(z) })),
+    [task?.timezone],
+  );
+  const upcoming = useMemo(() => formRuns(form, task, new Date()), [form, task]);
+  const zone = timeZoneLabel(form.timezone);
+  // The same models the chat composer offers. With platform UI off, the
+  // operator's picker decides: off shows no field at all (the operator's
+  // own models run), and otherwise only the models it offers.
+  const pickable = useMemo(() => {
+    if (PLATFORM_UI) return models;
+    return modelPickerMode() === 'off' ? [] : offeredModels(models, modelMeta?.modelEnabled);
+  }, [models, modelMeta?.modelEnabled]);
+  const showModel = PLATFORM_UI || pickable.length > 0;
+  const modelOptions = useMemo(() => [
+    { value: DEFAULT_MODEL, label: t('scheduleTaskModal.accountDefault'), pin: 'top' },
+    // A pin the catalog no longer lists stays selectable as itself, where
+    // the user picks freely; an operator's list offers only its own models.
+    ...buildModelPickerOptions(
+      PLATFORM_UI ? withModelPickerFallback(pickable, form.model === DEFAULT_MODEL ? '' : form.model) : pickable,
+      modelMeta,
+    ),
+  ], [pickable, modelMeta, form.model, t]);
+  // What is sent: the pick when it's on offer, else the default.
+  const sentModel = !showModel
+    ? DEFAULT_MODEL
+    : (PLATFORM_UI || pickable.some((m) => m.id === form.model) ? form.model : DEFAULT_MODEL);
 
-  async function handleSubmit() {
+  async function handleSubmit({ runOnce = false } = {}) {
     if (!form.prompt.trim()) {
-      setError('A prompt is required.');
+      setError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
       return;
     }
-    const nextRunMs = new Date(form.nextRunAt).getTime();
-    if (Number.isNaN(nextRunMs)) {
-      setError('Pick a valid next-run time.');
+    if (form.cadence === 'weekly' && !(form.days || []).length) {
+      setError(t('scheduleTaskModal.errorPickDays'));
       return;
     }
-    if (nextRunMs <= Date.now()) {
-      setError('Next run must be in the future.');
+    // A preview can outlive its next occurrence while the dialog stays open.
+    const first = formRuns(form, task, new Date())[0];
+    if (!first) {
+      setError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
       return;
     }
     setError('');
+    // Still inside the click, which browsers require before they will ask.
+    askToNotify();
     // The server keys the project association by `project_id` (a UUID); a
     // bare name is silently dropped and the schedule falls back to the general
     // project (ENG-1255). Resolve the selected path → project id via
@@ -144,20 +199,26 @@ export default function ScheduleTaskModal({
       title:        form.title.trim() || form.prompt.trim().slice(0, 80),
       prompt:       form.prompt,
       cadence:      form.cadence,
-      timezone:     Intl.DateTimeFormat().resolvedOptions().timeZone || 'local',
-      next_run_at:  new Date(form.nextRunAt).toISOString(),
+      // The days a weekly or monthly task runs on; null for other cadences.
+      recurrence:   recurrenceFromWhen(form),
+      timezone:     form.timezone,
+      next_run_at:  first.toISOString(),
       project_id:   projectMatch?.id || null,
-      // Scheduled tasks always use the user's configured default
-      // model — exposing the picker here let people accidentally
-      // pin a stale model id that's no longer valid.
-      model:        null,
-      enabled:      form.enabled,
+      // Sent even when it's the default, so an edit can clear a pin.
+      model:        sentModel,
+      // Sent even when empty, so an edit can give a task every connection back.
+      disabled_connections: form.disabledConnections,
     };
+    // A one-off that already ran stays off when only its time changes, so a
+    // new time in the future turns it back on: "from the next run" is true.
+    if (isEdit && form.cadence === 'once' && scheduleState(task) === 'done') {
+      payload.enabled = true;
+    }
     try {
-      await onSubmit(payload, task?.id || null);
+      await onSubmit(payload, task?.id || null, { runOnce });
       onClose?.();
     } catch (err) {
-      setError(err?.message || 'Could not save schedule.');
+      setError(err?.message || t('scheduleTaskModal.errorSave'));
     }
   }
 
@@ -167,119 +228,205 @@ export default function ScheduleTaskModal({
       onClose={onClose}
       size="md"
       labelledBy="schedule-modal-title"
-      // Don't dismiss on backdrop click while saving.
-      closeOnBackdrop={!busy}
-      closeOnEsc={!busy}
+      // Don't dismiss while saving.
+      dismissible={!busy}
     >
       <ModalHeader
         id="schedule-modal-title"
-        title={isEdit ? 'Edit scheduled task' : 'Schedule a task'}
+        title={isEdit ? t('scheduleTaskModal.editTitle') : t('scheduleTaskModal.createTitle')}
         subtitle={isEdit
-          ? `Update the cadence or prompt. ${displayName} picks up changes on the next run.`
-          : PLATFORM_UI
-            ? `${displayName} runs this prompt on the cadence you set, while the desktop app is open.`
-            : `${displayName} runs this prompt on the cadence you set.`}
+          ? t('scheduleTaskModal.editSubtitle')
+          : host.isWeb
+            ? t('scheduleTaskModal.createSubtitleWeb', { agent: displayName })
+            : t('scheduleTaskModal.createSubtitleDesktop', { agent: displayName })}
         onClose={onClose}
       />
       <ModalBody padding="18px 20px">
-        <div className="flex flex-col gap-[14px]">
-          <Field label="Title">
+        <div className="flex flex-col gap-[18px]">
+          <Field label={t('scheduleTaskModal.name')} optional>
             <Input
               value={form.title}
               onChange={(v) => update('title', v)}
-              placeholder="Weekly metrics summary"
-              autoFocus
+              placeholder={t('scheduleTaskModal.namePlaceholder')}
               style={fieldInput}
             />
           </Field>
 
-          <div className="grid grid-cols-[1fr_1fr] gap-[14px]">
-            <Field label="Cadence">
-              <Select
-                value={form.cadence}
-                onValueChange={(v) => update('cadence', v)}
-                ariaLabel="Cadence"
-                style={fieldSelectStyle}
-                options={[
-                  { value: 'once',     label: 'Once' },
-                  { value: 'hourly',   label: 'Hourly' },
-                  { value: 'daily',    label: 'Daily' },
-                  { value: 'weekdays', label: 'Weekdays' },
-                  { value: 'weekly',   label: 'Weekly' },
-                ]}
-              />
-            </Field>
-            <Field label="Next run">
-              <Input
-                type="datetime-local"
-                value={form.nextRunAt}
-                min={toLocalInput(new Date().toISOString())}
-                onChange={(v) => update('nextRunAt', v)}
-                style={fieldInput}
-              />
-              {formatNextRunEcho(form.nextRunAt) && (
-                <span className="mt-[5px] font-[family-name:var(--font-body)] text-[11.5px] text-ink-3">
-                  {formatNextRunEcho(form.nextRunAt)}
-                </span>
-              )}
-            </Field>
-          </div>
-
-          <Field label="Project">
-            <Select
-              value={form.projectPath}
-              onValueChange={(v) => update('projectPath', v)}
-              ariaLabel="Project"
-              style={fieldSelectStyle}
-              options={[
-                // "No project" is the unassigned mode, not a project — divide
-                // it from the real projects (which map 1:1 to the projects page).
-                { value: NO_PROJECT, label: 'No project' },
-                { separator: true },
-                ...projects.map((p) => ({ value: p.path, label: projectLabel(p) })),
-              ]}
+          <Field label={t('scheduleTaskModal.promptLabel', { agent: displayName })}>
+            <Textarea
+              value={form.prompt}
+              onChange={(v) => update('prompt', v)}
+              placeholder={t('scheduleTaskModal.promptPlaceholder', { agent: displayName })}
+              rows={4}
+              autoFocus
+              style={{ ...fieldInput, resize: 'vertical', lineHeight: 1.45 }}
             />
           </Field>
 
-          <div>
-            <span className="block mb-1.5 text-sm font-medium text-ink-2">Status</span>
-            {/* Block-level `flex` with a fixed height (not `inline-flex`): an
-                inline-flex row sits on a text baseline in the parent's line
-                box, so toggling the label between "Enabled" and "Paused"
-                (different descenders) nudged the line-box height ~1px — and
-                because the modal is vertically centered, that re-centered the
-                whole dialog, reading as a layout shift. A fixed-height block
-                row is baseline-independent, so the toggle never moves anything.
-                The Switch is the sole control — keyboard-operable, with a
-                STABLE aria-label ("Schedule enabled"); aria-checked conveys
-                on/off, so the name must not change with state. The visible
-                Enabled/Paused text is a non-interactive status echo, hidden
-                from assistive tech (the switch already announces state). It's
-                deliberately not a clickable <span> (mouse-only + unassociated)
-                nor a <label> (the Switch's own hidden input would be
-                double-activated). */}
-            <div className="flex w-fit items-center gap-2 h-[22px] font-[family-name:var(--font-body)] text-[13.5px] text-ink">
-              <Switch
-                checked={form.enabled}
-                onCheckedChange={(v) => update('enabled', v)}
-                size="sm"
-                aria-label="Schedule enabled"
+          <div className="flex flex-col gap-2.5">
+            <span className="inline-flex items-center gap-1 text-sm font-medium text-ink-2">
+              {t('scheduleTaskModal.when')}
+              {/* What happens when the app is closed at the task's time:
+                  too long to sit under the field, so it's a tooltip. */}
+              <Tooltip content={missedRunText(form.cadence)}>
+                <button
+                  type="button"
+                  aria-label={missedRunLabel()}
+                  className="inline-flex cursor-help border-0 bg-transparent p-0 text-ink-3 hover:text-ink"
+                >
+                  {Ico.info(12)}
+                </button>
+              </Tooltip>
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                value={form.cadence}
+                onValueChange={(v) => v && update('cadence', v)}
+                ariaLabel={t('scheduleTaskModal.howOften')}
+                width={160}
+                style={fieldSelectStyle}
+                options={cadenceOptions}
               />
-              <span aria-hidden="true" className="select-none">
-                {form.enabled ? 'Enabled' : 'Paused'}
+              {form.cadence === 'weekly' && (
+                <WeekdayToggles
+                  days={form.days || []}
+                  onChange={(days) => update('days', days)}
+                  label={t('scheduleTaskModal.daysOfWeek')}
+                />
+              )}
+              {form.cadence === 'monthly' && (
+                <>
+                  <Select
+                    value={form.monthBy === 'weekday' ? String(form.week) : 'day'}
+                    onValueChange={(v) => v && setForm((f) => (v === 'day'
+                      ? { ...f, monthBy: 'day' }
+                      : { ...f, monthBy: 'weekday', week: Number(v) }))}
+                    ariaLabel={t('scheduleTaskModal.monthBy.label')}
+                    width={110}
+                    style={fieldSelectStyle}
+                    options={monthPickOptions}
+                  />
+                  {form.monthBy === 'weekday' ? (
+                    <Select
+                      value={String(form.weekday)}
+                      onValueChange={(v) => v && update('weekday', Number(v))}
+                      ariaLabel={t('scheduleTaskModal.dayOfWeek')}
+                      width={140}
+                      style={fieldSelectStyle}
+                      options={weekdayOptions}
+                    />
+                  ) : (
+                    <Select
+                      value={String(form.monthDay)}
+                      onValueChange={(v) => v && update('monthDay', Number(v))}
+                      ariaLabel={t('scheduleTaskModal.dayOfMonth')}
+                      width={80}
+                      style={fieldSelectStyle}
+                      options={monthDayOptions}
+                    />
+                  )}
+                </>
+              )}
+              {form.cadence === 'once' && (
+                <Input
+                  type="date"
+                  aria-label={t('scheduleTaskModal.date')}
+                  value={form.date}
+                  onChange={(v) => update('date', v)}
+                  style={{ ...fieldInput, width: 170 }}
+                />
+              )}
+              <span className="px-0.5 text-sm text-ink-3">{INTERVAL_MINUTES[form.cadence] ? t('scheduleTaskModal.atMinute') : t('scheduleTaskModal.at')}</span>
+              <Input
+                type="time"
+                aria-label={t('scheduleTaskModal.time')}
+                value={form.time}
+                onChange={(v) => update('time', v)}
+                style={{ ...fieldInput, width: 130 }}
+              />
+              {zoneOptions.length > 1 ? (
+                <Select
+                  value={form.timezone}
+                  onValueChange={(v) => v && update('timezone', v)}
+                  ariaLabel={t('scheduleTaskModal.timeZone')}
+                  width={180}
+                  style={fieldSelectStyle}
+                  options={zoneOptions}
+                />
+              ) : (
+                <span className="text-[12.5px] text-ink-3">{zone}</span>
+              )}
+            </div>
+            {/* The schedule read back, so what is saved is what was meant. */}
+            <div className="flex flex-col gap-1 rounded-card-row bg-surface-2 px-3.5 py-3" aria-live="polite">
+              <span className="text-sm font-semibold text-ink">{describeWhen(form)}, {zone}</span>
+              <span className="text-[12.5px] text-ink-3">
+                {upcoming.length
+                  ? t('scheduleTaskModal.nextRuns', { count: upcoming.length, runs: upcoming.map((d) => formatRun(d, new Date(), form.timezone)).join(' · ') })
+                  : t('scheduleTaskModal.timePassed')}
               </span>
             </div>
           </div>
 
-          <Field label="Prompt">
-            <Textarea
-              value={form.prompt}
-              onChange={(v) => update('prompt', v)}
-              placeholder={`Ask ${displayName} to…`}
-              rows={6}
-              style={{ ...fieldInput, resize: 'vertical', lineHeight: 1.45 }}
-            />
-          </Field>
+          <div className="grid grid-cols-[1fr_1fr] gap-[14px]">
+            <Field label={t('scheduleTaskModal.project')}>
+              <Select
+                value={form.projectPath}
+                onValueChange={(v) => update('projectPath', v)}
+                ariaLabel={t('scheduleTaskModal.project')}
+                style={fieldSelectStyle}
+                options={[
+                  // "No project" is the unassigned mode, not a project — divide
+                  // it from the real projects (which map 1:1 to the projects page).
+                  { value: NO_PROJECT, label: t('scheduleCommon.noProject') },
+                  { separator: true },
+                  ...projects.map((p) => ({ value: p.path, label: projectLabel(p) })),
+                ]}
+              />
+            </Field>
+            {showModel && (
+              <Field label={t('scheduleTaskModal.model')}>
+                <ModelSelect
+                  value={sentModel}
+                  onValueChange={(v) => v && update('model', v)}
+                  ariaLabel={t('scheduleTaskModal.model')}
+                  variant="field"
+                  style={fieldSelectStyle}
+                  options={modelOptions}
+                  onOpenChange={(open) => {
+                    if (open) Promise.resolve().then(() => modelMeta?.onRefresh?.()).catch(() => {});
+                  }}
+                />
+              </Field>
+            )}
+          </div>
+
+          {connectors.length > 0 && (
+            // A group, not a Field: Field names its one control after its
+            // label, and each box here needs its own name.
+            <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
+              <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
+                {t('scheduleTaskModal.connections')}
+              </span>
+              <div className="flex flex-col gap-1.5">
+                {connectors.map((c) => {
+                  const key = c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name);
+                  const used = !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors));
+                  return (
+                    <label key={key} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                      <Checkbox
+                        size="sm"
+                        checked={used}
+                        onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
+                      />
+                      <span className="text-ink">{c.name}</span>
+                      <span className="text-ink-3">{c.display_name || c.engine}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {error && (
             <Alert variant="danger">{error}</Alert>
@@ -289,20 +436,28 @@ export default function ScheduleTaskModal({
       {/* Footer is edit/create only — deleting a schedule lives on the task
           card/detail overflow menu (with its own confirm), not inside this
           form, so the footer never carries a destructive action. */}
-      <ModalFooter align="flex-end">
-        <div className="inline-flex gap-2">
+      <ModalFooter
+        cancel={(
           <Button variant="subtle" onClick={onClose} disabled={busy}>
-            Cancel
+            {t('scheduleTaskModal.cancel')}
           </Button>
-          <Button
-            variant="primary"
-            onClick={handleSubmit}
-            disabled={busy}
-          >
-            {!isEdit && !busy && Ico.plus(14)}
-            {busy ? 'Saving…' : (isEdit ? 'Save changes' : 'Create')}
+        )}
+      >
+        {!isEdit && (
+          // Create it and try it once now, rather than wait for its time
+          // to find out whether the prompt works.
+          <Button onClick={() => handleSubmit({ runOnce: true })} disabled={busy}>
+            {t('scheduleTaskModal.saveAndRunOnce')}
           </Button>
-        </div>
+        )}
+        <Button
+          variant="primary"
+          onClick={() => handleSubmit()}
+          disabled={busy}
+        >
+          {!isEdit && !busy && Ico.plus(14)}
+          {busy ? t('scheduleTaskModal.saving') : (isEdit ? t('scheduleTaskModal.saveChanges') : t('scheduleTaskModal.schedule'))}
+        </Button>
       </ModalFooter>
     </Modal>
   );
@@ -311,13 +466,64 @@ export default function ScheduleTaskModal({
 
 // ── Helpers ──
 
+// An unrelated edit must not bring a deferred start forward. Only the timing
+// controls relevant to this cadence determine whether the schedule changed.
+function formRuns(form, task, now) {
+  const original = task?.nextRunAt ? new Date(task.nextRunAt) : null;
+  if (original && original > now) {
+    const saved = whenFromDate(original, task.cadence || 'daily', task.timezone, task.recurrence);
+    const unchanged = form.timezone === usableZone(task.timezone)
+      && form.cadence === saved.cadence && form.time === saved.time
+      && JSON.stringify(recurrenceFromWhen(form)) === JSON.stringify(recurrenceFromWhen(saved))
+      && (form.cadence !== 'once' || form.date === saved.date);
+    if (unchanged) return [original, ...nextRuns(form, original, 2, form.timezone)];
+  }
+  return nextRuns(form, now, 3, form.timezone);
+}
+
+// The days of the week a weekly task runs on, as a row of toggles, Monday
+// first, sized like the form's other controls. Saving with none on asks for
+// one (errorPickDays).
+function WeekdayToggles({ days, onChange, label }) {
+  const on = new Set(days.map(Number));
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex items-center gap-0.5 rounded-[7px] border border-line bg-surface-2 p-0.5"
+    >
+      {WEEKDAY_ORDER.map((day) => {
+        const name = weekdayName(day);
+        return (
+          <Toggle
+            key={day}
+            pressed={on.has(day)}
+            onPressedChange={(pressed) => onChange(pressed ? [...days, day] : days.filter((d) => Number(d) !== day))}
+            aria-label={name}
+            title={name}
+            className={[
+              'inline-flex h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded-[5px] border-0 px-1',
+              'bg-transparent text-[12.5px] font-medium text-ink-3 hover:text-ink-2',
+              'data-[pressed]:bg-accent-bg data-[pressed]:text-accent',
+              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
+            ].join(' ')}
+          >
+            {weekdayInitial(day)}
+          </Toggle>
+        );
+      })}
+    </div>
+  );
+}
+
 function emptyForm({ defaultProjectPath }) {
   return {
     title: '',
     prompt: '',
-    cadence: 'once',
-    nextRunAt: defaultNextRun(),
     projectPath: defaultProjectPath || NO_PROJECT,
-    enabled: true,
+    model: DEFAULT_MODEL,
+    disabledConnections: [],
+    timezone: deviceZone(),
+    ...defaultWhen(),
   };
 }

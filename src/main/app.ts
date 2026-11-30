@@ -4,30 +4,43 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as https from 'https';
 import * as http from 'http';
+import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
-import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS } from './server-process';
+import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
+import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers } from './updater';
 import { awaitBootSettled } from './boot-gate';
+import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
+import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
-import { OAUTH_CREDENTIALS } from './credentials';
+import { serverMayReceiveTokens, serverTrust } from './app-secret';
+import { fetchNotionPage as fetchNotionPageInMain, searchNotionPages as searchNotionPagesInMain } from './notion-pages';
+import { publishWithApproval as publishWithApprovalInMain } from './publish-approval';
+import { forgetAccessMode, handOverAfterConnect, isAccessMode, setConnectionAccessMode, syncAppHeldMcpConnections } from './mcp-app-held';
+import { cancelCustomMcpConnects, connectCustomMcp } from './custom-mcp-connect';
+import { customMcpAvailable, customSummary, disconnectCustom, listCustomTools, reconnectCustom, setCustomTools } from './custom-mcp-manage';
+import { stopAllCustomRefreshLoops } from './custom-mcp-refresh';
+import { CUSTOM_MCP_ENGINE } from './custom-mcp-routes';
+import { OAUTH_CREDENTIALS, SCOPE_SEPARATORS } from './credentials';
 import { startRefreshLoop, stopRefreshLoop, stopAllRefreshLoops, revokedConnections, getPickerAccess } from './token-refresh';
 import { fetchAccountIdentity, buildRevokeRequest } from './oauth-identity';
 import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } from './drive-picker-service';
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
-import { saveTokens, getAccessToken, getRefreshToken, clearTokens, migrateRefreshTokenStore } from './token-store';
+import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
+import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
@@ -53,8 +66,9 @@ import {
   validateOpenAICompatible,
 } from './provider-validation';
 import { sendEvent } from './analytics';
-import { getRendererPath, getBundledPath, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, isServingOta, rollbackUI } from './ui-updater';
+import { resolveRendererLoad, getBundledPath, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
+import { trustSystemCertificates } from './system-trust';
 import {
   accountDataHome,
   adoptDefaultRootAsIncumbent,
@@ -68,20 +82,23 @@ import {
   sweepStaleQuarantineRoots,
 } from './account-data';
 import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
+import { usageEventsOn, writeUsageEventsPref } from './analytics-env';
 import { checkChannelConsistency } from './channels';
+import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
-import { getServerAuthToken, authHeader, resetServerAuthTokenCache } from './server-auth';
+import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
 import { detectClaudeCode } from './coding-mode';
-import { isSelfReload, normalizeExternalBrowserUrl } from './external-url';
+import { folderPickerDefaultPath } from './folder-picker';
+import { isDevServerNavigation, isSelfReload, normalizeExternalBrowserUrl } from './external-url';
 import { registerRendererPermissions } from './renderer-permissions';
 import { guardDocumentPreviewFrames } from './document-preview-guard';
 import { mainWindowWebPreferences } from './main-window-preferences';
 import { addRedoOnCmdY, EDIT_MENU_ID } from './edit-menu';
-import { serverTokenListener } from './server-token-listener';
+import { gatesInOrder, holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import {
   startCodingTerminal,
   writeToCodingTerminal,
@@ -91,18 +108,53 @@ import {
   killAllCodingTerminals,
   removeCodingTask,
 } from './coding-terminal';
+import { installMainErrorDialog } from './main-error-dialog';
+import { InAppBrowserHost } from './browser-host';
+import { composeStartedHook } from './browser-register';
+import { markDownloaded } from './download-quarantine';
 
-/* Re-hand the MindsHub credential to every sidecar that comes up.
+installMainErrorDialog();
+
+/* The in-app browser (browser-host.ts): Electron's own Chromium in the app's
+ * window, which the agent drives through a loopback bridge. It starts
+ * listening when the app is ready and registers with the sidecar only once
+ * the UI says it shows the browser. */
+const inAppBrowser = new InAppBrowserHost({
+  serverPort: getServerPort,
+  runningServerPort,
+  authHeader,
+  accountRoot: accountDataRoot,
+  sidecarAccountRoot: activeAccountDataRoot,
+  storesRoot: activeStoreRoot,
+  downloadsDir: () => app.getPath('downloads'),
+  markDownloaded,
+  profileSession: (dir) => session.fromPath(dir),
+  memorySession: (partition) => session.fromPartition(partition),
+  fetch: (input, init) => fetch(input, init),
+  electronVersion: () => process.versions.electron,
+  userDataDir: () => app.getPath('userData'),
+});
+
+/* Re-hand the MindsHub credential, then the in-app browser's address, to every
+ * sidecar that comes up.
  *
- * The sidecar holds it in memory only, so a process that just started holds
+ * The sidecar holds both in memory only, so a process that just started holds
  * nothing: an auto-update, the sidebar's stop/start, and the installer's first
  * start all leave a signed-in user with `config_ready: false` until something
  * pushes again. Registered at module scope so the hook is in place before the
- * first start, whichever path gets there first.
+ * first start, whichever path gets there first. The hook slot holds one
+ * function, so both steps run from one composed hook, each even when the other
+ * fails.
  *
- * It settles the resume barrier too: a sidecar restarting mid-handoff is
- * exactly when a turn is parked waiting for one. */
-setServerStartedHook(handOffMindsCredentialToStartedSidecar);
+ * The credential step settles the resume barrier too: a sidecar restarting
+ * mid-handoff is exactly when a turn is parked waiting for one. The browser
+ * step also notices an account or organization switch (the sidecar restarts
+ * on other stores) and changes the bridge's key. */
+setServerStartedHook(composeStartedHook(
+  handOffMindsCredentialToStartedSidecar,
+  () => inAppBrowser.serverStarted(),
+  async () => { void syncAppHeldMcpConnections(); },
+));
 
 function getAntonEnvPath(): string {
   return coworkEnvPath();
@@ -332,6 +384,10 @@ function getIconPath(): string {
 }
 
 let mainWindow: BrowserWindow | null = null;
+// Set once the app has started to quit, so closing the window on macOS stops
+// meaning "hide it" (see window-close.ts).
+let appQuitting = false;
+let reopenMainWindow: (() => boolean) | null = null;
 let activeInstall: { cancelled: boolean } | null = null;
 
 // Pulls the desktop app back to the foreground after a browser-based
@@ -418,11 +474,17 @@ function createWindow() {
     show: false,
     webPreferences: mainWindowWebPreferences(getServerPort()),
   });
+  // The in-app browser's tabs are children of this window; they close with it.
+  inAppBrowser.attachWindow(mainWindow);
 
   // Marks the document preview frame, cancels navigations it starts, and
   // holds srcdoc subframes in place. Registered before the window loads
   // anything, so no frame is created unseen.
   const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);
+
+  /* The window the listener below gives the window proof to. Captured here, so
+     a listener registered for this window never proves a later one's requests. */
+  const proofWindow = mainWindow;
 
   // Inject the server's bearer token into every request the renderer makes to
   // the loopback API — including browser-initiated loads (images, iframes and
@@ -431,30 +493,40 @@ function createWindow() {
   // redirect (Chromium strips the header on those; this re-adds it on the
   // redirected request). Done at the network layer so it's uniform and the
   // token never reaches the renderer. Scoped to our loopback server's origin
-  // so it can't leak elsewhere. No-op when the server runs without auth.
+  // so it can't leak elsewhere. The window proof goes only on this window's
+  // own top-level fetches, the same way.
   mainWindow.webContents.session.webRequest.onBeforeSendHeaders(
     { urls: ['http://127.0.0.1/*', 'http://localhost/*'] },
     // The document preview frame, any frame inside it and a request with no
     // frame get no token (server-token-listener.ts, document-preview-guard.ts).
-    // The Minds gate holds response-creation requests until the resumed
-    // credential is ready, and cancels them when it never is.
+    // Only a fetch from this window's top-level frame gets the proof. While a
+    // server start is pending, every request to the server's address waits
+    // until the start publishes the launch's values or ends without them
+    // (untilServerStartSettles in server-process.ts). Then the Minds gate
+    // holds response-creation requests until the resumed credential is ready,
+    // and cancels them when it never is.
     serverTokenListener({
       guard: previewGuard,
       serverPort: getServerPort,
       token: getServerAuthToken,
+      windowProof: getWindowProof,
+      mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),
       viteDevPort,
-      gate: (details, settle) => gateMindsResponseCreationRequest(
-        details,
-        getServerPort(),
-        isMindsResumeCredentialGateActive(),
-        runtimeMindsCredentialRequirement,
-        waitForMindsResumeCredential,
-        (ready) => {
-          if (!ready) {
-            diagnostic("main.app", "WARNING", "minds_auth_response_creation_aborted_while_the_resumed_credential_remained_unavailable", '[minds-auth] response creation aborted while the resumed credential remained unavailable');
-          }
-          settle(ready);
-        },
+      gate: gatesInOrder(
+        holdWhileServerStarts(getServerPort, untilServerStartSettles),
+        (details, settle) => gateMindsResponseCreationRequest(
+          details,
+          getServerPort(),
+          isMindsResumeCredentialGateActive(),
+          runtimeMindsCredentialRequirement,
+          waitForMindsResumeCredential,
+          (ready) => {
+            if (!ready) {
+              diagnostic("main.app", "WARNING", "minds_auth_response_creation_aborted_while_the_resumed_credential_remained_unavailable", '[minds-auth] response creation aborted while the resumed credential remained unavailable');
+            }
+            settle(ready);
+          },
+        ),
       ),
     }),
   );
@@ -474,13 +546,14 @@ function createWindow() {
     diagnostic("main.app", "INFO", "main_dev_mode_full_using_bundled_renderer_skipping_ota_cache", '[main] DEV_MODE=full — using bundled renderer, skipping OTA cache');
     mainWindow.loadFile(getBundledPath());
   } else {
-    const rendererPath = getRendererPath();
-    diagnostic("main.app", "INFO", "main_loading_renderer_from", `[main] loading renderer from ${rendererPath}`);
+    // One decision per load: the folder check runs here, right before the load.
+    const renderer = resolveRendererLoad();
+    diagnostic("main.app", "INFO", "main_loading_renderer_from", `[main] loading renderer from ${renderer.path}`);
     // Boot self-heal: arm BEFORE the load (so the result can't be missed) when
     // serving an activated OTA bundle. A bad hot-update rolls back to the
     // app-bundled renderer instead of re-loading the broken bundle every launch.
-    if (isServingOta()) armOtaBootSelfHeal(mainWindow);
-    mainWindow.loadFile(rendererPath);
+    if (renderer.kind === 'ota') armOtaBootSelfHeal(mainWindow);
+    mainWindow.loadFile(renderer.path);
   }
 
   // DevTools no longer auto-open on launch. Still reachable on demand
@@ -523,8 +596,8 @@ function createWindow() {
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
-    // Allow dev server reloads
-    if (!app.isPackaged && url.startsWith('http://localhost')) return;
+    // Allow dev server reloads, to Vite's own origin only
+    if (!app.isPackaged && isDevServerNavigation(url, viteDevPort)) return;
     // And a packaged document reloading ITSELF, which arrives here too: the
     // account switch, the organization switch and the sign-out all replace the
     // document rather than trying to scrub it, and blocking that is silent —
@@ -566,6 +639,7 @@ function createWindow() {
     mainWindow = null;
     killAllCodingTerminals();
   });
+  reopenMainWindow = installHideOnClose(mainWindow, process.platform, () => appQuitting).reopen;
 }
 
 // How long boot routing waits for the sidecar to be handed its credential.
@@ -751,6 +825,8 @@ function setupIPC() {
   // env file only gets touched once the user picks an LLM path.
   ipcMain.handle(IPC.OAUTH_CANCEL, () => {
     cancelCurrentOAuth();
+    // The add-server form's Cancel sends this too, before the browser opens.
+    cancelCustomMcpConnects();
     return true;
   });
 
@@ -843,12 +919,13 @@ function setupIPC() {
         clientId,
         clientSecret,
         scopes: oauthBlock.scopes,
+        scopeSeparator: SCOPE_SEPARATORS[engine],
         extraAuthParams: oauthBlock.extra_auth_params,
         redirectPort: oauthBlock.redirect_port,
         redirectHost: oauthBlock.redirect_host,
         tokenAuthStyle: oauthBlock.token_auth_style,
       });
-      if (!pkceResult.ok || !pkceResult.access_token || (supportsRefresh && !pkceResult.refresh_token)) {
+      if (!hasRequiredTokens(pkceResult, oauthBlock) || !pkceResult.access_token) {
         return { ok: false, reason: pkceResult.reason || 'OAuth flow did not return tokens.' };
       }
       focusMainWindow();
@@ -860,7 +937,7 @@ function setupIPC() {
       let accountIdentity: Awaited<ReturnType<typeof fetchAccountIdentity>> = { email: '' };
       for (let attempt = 0; attempt < 2 && !accountIdentity.email; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 500));
-        accountIdentity = await fetchAccountIdentity(engine, pkceResult.access_token);
+        accountIdentity = await fetchAccountIdentity(engine, pkceResult.access_token, pkceResult.extra);
       }
       const accountEmail = accountIdentity.email;
       if (!accountEmail) return { ok: false, reason: accountIdentity.reason || 'Could not retrieve account email.' };
@@ -869,10 +946,25 @@ function setupIPC() {
       // Absent entirely for a supports_refresh: false connector.
       if (pkceResult.refresh_token) {
         await setRefreshToken(engine, accountEmail, pkceResult.refresh_token);
+      } else {
+        // A reconnect that issued none would otherwise leave the previous
+        // grant's token here, and the refresh loop would post that one.
+        try { await deleteRefreshToken(engine, accountEmail); } catch {}
       }
 
       const expiresAt = new Date(Date.now() + (pkceResult.expires_in ?? 3600) * 1000).toISOString();
       const tokenUrl: string = oauthBlock.token_url;
+
+      // A server that has not proved the app secret gets no token.
+      if (!serverMayReceiveTokens()) {
+        try { await deleteRefreshToken(engine, accountEmail); } catch {}
+        return {
+          ok: false,
+          reason: serverTrust() === 'untrusted'
+            ? 'The backend could not be verified. Restart Cowork and try again.'
+            : 'The backend is not running.',
+        };
+      }
 
       // Persist to vault — refresh_token intentionally excluded.
       const saveRes = await fetch(
@@ -915,7 +1007,19 @@ function setupIPC() {
       const saved = await saveRes.json() as { ok: boolean; name?: string };
       const vaultSlug = saved.name || labelName;
 
-      startRefreshLoop(engine, vaultSlug, accountEmail, expiresAt, tokenUrl, oauthBlock.token_auth_style);
+      // Same rule as startOrphanRefreshLoops: a connector that never
+      // refreshes (GitHub) gets no loop, which would otherwise mark it
+      // needs_reconnect once its nominal expiry passes.
+      if (supportsRefresh) {
+        startRefreshLoop(engine, vaultSlug, accountEmail, expiresAt, tokenUrl, oauthBlock.token_auth_style, oauthBlock.refresh_token_optional === true);
+      }
+      if (oauthMethodId === 'mcp') {
+        try {
+          await handOverAfterConnect(engine, vaultSlug, pkceResult.access_token, expiresAt);
+        } catch (err) {
+          diagnostic("main.app", "WARNING", "oauth_mcp_app_held_hand_over_failed", `[oauth] could not hand over ${engine}/${vaultSlug} to the server:`, err);
+        }
+      }
       return { ok: true, name: vaultSlug, account_email: accountEmail };
     }
 
@@ -985,6 +1089,7 @@ function setupIPC() {
   ipcMain.handle(IPC.KEYCHAIN_REVOKE, async (_event, opts) => {
     const { engine, name, accountEmail } = opts || {};
     if (!engine || !name || !accountEmail) return { ok: false, reason: 'engine, name, and accountEmail are required.' };
+    if (engine === CUSTOM_MCP_ENGINE) return { ok: false, reason: 'Custom MCP servers are disconnected through their own channel.' };
     const key = `${engine}:${accountEmail}`;
     revokedConnections.add(key);
     stopRefreshLoop(engine, accountEmail);
@@ -1035,6 +1140,7 @@ function setupIPC() {
       }
     } catch {}
     try { await deleteRefreshToken(engine, accountEmail); } catch {}
+    try { await forgetAccessMode(engine, name); } catch {}
     try {
       await fetch(
         `http://127.0.0.1:${getServerPort()}/api/v1/connectors/connections/${engine}/${name}`,
@@ -1043,6 +1149,35 @@ function setupIPC() {
     } catch {}
     return { ok: true };
   });
+
+  // Desktop only: the renderer cannot hold the app secret this route needs.
+  ipcMain.handle(IPC.CONNECTIONS_SET_ACCESS_MODE, async (_event, opts) => {
+    const { engine, name, accessMode } = opts || {};
+    if (typeof engine !== 'string' || !engine || typeof name !== 'string' || !name) {
+      return { ok: false, reason: 'engine and name are required.' };
+    }
+    if (!isAccessMode(accessMode)) return { ok: false, reason: 'accessMode must be read, write or none.' };
+    try {
+      return await setConnectionAccessMode(engine, name, accessMode);
+    } catch (err) {
+      diagnostic("main.app", "WARNING", "connections_set_access_mode_failed", `[connections] access-mode change failed for ${engine}/${name}:`, err);
+      return { ok: false, reason: 'Could not change tool access.' };
+    }
+  });
+
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_CONNECT, (_event, opts) => connectCustomMcp(opts));
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_TOOLS, (_event, opts) => listCustomTools(opts));
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_SET_TOOLS, (_event, opts) => setCustomTools(opts));
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_RECONNECT, (_event, opts) => reconnectCustom(opts));
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_DISCONNECT, (_event, opts) => disconnectCustom(opts));
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_AVAILABLE, () => customMcpAvailable());
+  ipcMain.handle(IPC.CONNECTIONS_CUSTOM_MCP_SUMMARY, (_event, opts) => customSummary(opts));
+
+  // Desktop only, for the same reason: these read pages with the app-held token.
+  ipcMain.handle(IPC.NOTION_SEARCH_PAGES, (_event, opts) => searchNotionPagesInMain(opts?.name, opts?.query));
+  ipcMain.handle(IPC.NOTION_FETCH_PAGE, (_event, opts) => fetchNotionPageInMain(opts?.name, opts?.page));
+  // Desktop only: an approval to send connections' credentials needs the app secret.
+  ipcMain.handle(IPC.PUBLISH_WITH_APPROVAL, (_event, opts) => publishWithApprovalInMain(opts));
 
   // ── MindsHub onboarding ──────────────────────────────────────
   // Logging in via Keycloak doesn't yet decide the user's LLM —
@@ -1202,6 +1337,21 @@ function setupIPC() {
 
   // Move this install to another organization: switch the session, mint and
   // commit a key there, remember the pick, and retire the key left behind.
+  // The org's logo and icon: the renderer sends the URLs it got
+  // from org-branding; the renderer's CSP loads no remote images, so main
+  // downloads them (auth host only, cached on disk) and returns data: URIs,
+  // setting the app icon on the way. null puts the stock icon back.
+  ipcMain.handle(IPC.MINDSHUB_BRAND_IMAGES, (_e, urls: unknown) => loadDesktopBrandImages(
+    urls && typeof urls === 'object' ? urls as Record<string, unknown> : null,
+    { stockIconPath: getIconPath(), cacheRoot: path.join(coworkHome(), 'org-branding') },
+  ));
+
+  // Each org's switcher icon, the same way: URLs in, data: URIs out.
+  ipcMain.handle(IPC.MINDSHUB_ORG_ICON_URIS, (_e, urls: unknown) => loadOrgIconDataUris(
+    urls,
+    { cacheRoot: path.join(coworkHome(), 'org-branding') },
+  ));
+
   ipcMain.handle(IPC.MINDSHUB_SWITCH_ORG, (_e, organizationId: string) =>
     switchMindsOrg(String(organizationId || '')));
 
@@ -1340,8 +1490,7 @@ function setupIPC() {
     // The stores are process environment, so the sidecar must restart to read
     // the root it now owns. Through the same helper as the decline branch:
     // adopting moves this account's dotenv from its own subtree to the shared
-    // home, and the cached bearer token has to be dropped with it or every
-    // request from the reloaded renderer carries one the new sidecar refuses.
+    // home, and the restarted sidecar is a new launch with its own bearer token.
     await ensureSidecarOnCurrentAccountRoot();
     return { ok: true, keptExisting: true };
   });
@@ -1355,16 +1504,14 @@ function setupIPC() {
   ipcMain.handle(IPC.SETTINGS_READ, async () => {
     // No account gate: readEnvFile now resolves to the signed-in account's own
     // dotenv, so there is nothing here belonging to anyone else. Redacting would
-    // strip this account's own keys from its own file.
-    return readEnvFile();
+    // strip this account's own keys from its own file. The one exception is a
+    // COWORK_AUTH_TOKEN line, which is the server's and never the renderer's.
+    return envForRenderer(readEnvFile());
   });
 
   ipcMain.handle(IPC.SERVER_RESTART, async () => {
     diagnostic("main.app", "INFO", "server_restart_requested", '[server] restart requested');
     await stopServer();
-    // A restarted server may have generated a fresh COWORK_AUTH_TOKEN; drop
-    // the cache so the webRequest hook re-reads it on the next request.
-    resetServerAuthTokenCache();
     const result = await startServer({});
     if (result.ok) {
       diagnostic("main.app", "INFO", "server_restarted_on_http_127_0_0_1", `[server] restarted on http://127.0.0.1:${result.port}`);
@@ -1404,35 +1551,20 @@ function setupIPC() {
     return true;
   });
 
-  // Keychain preference — reads/writes COWORK_KEYCHAIN in ~/.cowork/.env.
-  // When enabled the refresh token lives in the macOS keychain; otherwise
-  // it sits in a plaintext file under ~/.cowork. Flipping the flag migrates
-  // any existing token to the chosen store.
-  ipcMain.handle(IPC.KEYCHAIN_PREF_GET, () => {
-    const vars = readEnvFile();
-    // Default is enabled; only false when explicitly set to 'false'.
-    return { enabled: vars.COWORK_KEYCHAIN !== 'false' };
-  });
+  // The agent's anonymous usage events, the shared browser's included:
+  // COWORK_USAGE_EVENTS in the account's dotenv, written only when off.
+  // server-process.ts passes ANTON_ANALYTICS_ENABLED=false to the sidecar it
+  // starts next, so a change applies from the next server start.
+  ipcMain.handle(IPC.USAGE_EVENTS_GET, () => ({ enabled: usageEventsOn(readEnvFile()) }));
 
-  ipcMain.handle(IPC.KEYCHAIN_PREF_SET, async (_event, enabled: boolean) => {
+  ipcMain.handle(IPC.USAGE_EVENTS_SET, async (_event, enabled: unknown) => {
+    if (typeof enabled !== 'boolean') return { ok: false };
     try {
-      const homeDir = coworkHome();
-      if (!fs.existsSync(homeDir)) {
-        ensureAccountDataRoot();
-      }
-      const envPath = coworkEnvPath();
-      const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-      const lines = existing.split('\n').filter((l) => !l.startsWith('COWORK_KEYCHAIN='));
-      // Only write the key when disabling; absence means "enabled" (the default).
-      if (!enabled) lines.push('COWORK_KEYCHAIN=false');
-      const out = lines.filter((l) => l.length > 0).join('\n') + '\n';
-      fs.writeFileSync(envPath, out, 'utf-8');
-
-      // Move any existing token into the newly-chosen store.
-      migrateRefreshTokenStore(enabled);
+      ensureAccountDataRoot();
+      writeUsageEventsPref(coworkEnvPath(), enabled);
       return { ok: true };
     } catch (error) {
-      diagnostic("main.app", "ERROR", "keychain_failed_to_set_preference", '[keychain] failed to set preference', error);
+      diagnostic("main.app", "ERROR", "usage_events_failed_to_set_preference", '[usage-events] failed to set preference', error);
       return { ok: false };
     }
   });
@@ -1498,17 +1630,20 @@ function setupIPC() {
   // Native directory selection for the first-class Code workspace. The
   // renderer receives only the user-selected path; filesystem access and Git
   // orchestration remain in the local sidecar.
+  let lastPickedFolder: string | null = null;
   ipcMain.handle(IPC.CODE_PICK_FOLDER, async () => {
     if (!mainWindow || mainWindow.isDestroyed()) return { ok: false, reason: 'window unavailable' };
     const result = await dialog.showOpenDialog(mainWindow, {
       title: 'Choose a folder',
+      defaultPath: folderPickerDefaultPath(lastPickedFolder, app.getPath('home')),
       // `createDirectory` exposes New Folder in the macOS panel;
       // `promptToCreate` provides the equivalent typed-path flow on Windows.
       // The native default confirmation label (Open) matches both platforms.
       properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
     });
     if (result.canceled || !result.filePaths[0]) return { ok: false, cancelled: true };
-    return { ok: true, path: path.resolve(result.filePaths[0]) };
+    lastPickedFolder = path.resolve(result.filePaths[0]);
+    return { ok: true, path: lastPickedFolder };
   });
 
   ipcMain.handle(IPC.CODING_DETECT_CLI, async () => {
@@ -1561,6 +1696,7 @@ function setupIPC() {
   // boot/periodic polling is started separately by initUpdater().
   registerUpdateHandlers(() => mainWindow);
   registerUpdateJournalHandlers();
+  registerKeepAwakeHandlers();
 }
 
 // One-time purge of the on-disk HTTP cache, gated by app version. Older builds
@@ -1595,6 +1731,11 @@ diagnostic("main.app", "INFO", "boot_modules_loaded", '[boot] modules loaded');
 
 app.whenReady().then(async () => {
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
+
+  diagnostic("main.app", "INFO", "boot_token_store", '[boot] token store');
+  // Everything below reads the stored session synchronously. No timeout: one
+  // would turn a slow answer to a Keychain or wallet prompt into a sign-out.
+  await initTokenStore();
 
   diagnostic("main.app", "INFO", "boot_migrate_legacy_home", '[boot] migrate legacy home');
   // Consolidate the legacy ~/.anton global config into ~/.cowork before
@@ -1661,6 +1802,10 @@ app.whenReady().then(async () => {
   if (isMac) {
     const dockIcon = nativeImage.createFromPath(getIconPath());
     app.dock?.setIcon(dockIcon);
+    // Squirrel.Mac closes every window before it quits to install an update,
+    // and emits this first. Without it the hidden-on-close window would refuse
+    // to close and the install would stall.
+    autoUpdater.on('before-quit-for-update', () => { appQuitting = true; });
   }
 
   /* Wording matches each platform's file manager so the label isn't a
@@ -1724,7 +1869,9 @@ app.whenReady().then(async () => {
             { type: 'separator' },
             { role: 'quit' },
           ],
-        } as Electron.MenuItemConstructorOptions]
+        } as Electron.MenuItemConstructorOptions,
+        // On macOS the File menu is just Close Window, which binds Cmd+W.
+        { role: 'fileMenu' } as Electron.MenuItemConstructorOptions]
       : [{ role: 'fileMenu' } as Electron.MenuItemConstructorOptions]),
     { role: 'editMenu', id: EDIT_MENU_ID },
     {
@@ -1776,11 +1923,20 @@ app.whenReady().then(async () => {
 
   ensureDefaultProject();
   setupIPC();
+  inAppBrowser.registerIpc(ipcMain);
+  try {
+    await inAppBrowser.start();
+  } catch (err) {
+    // The app works without its browser; the agent just doesn't get the tool.
+    diagnostic("main.app", "WARNING", "browser_host_did_not_start", err);
+  }
   // ENG-439: decide the (per-OS-user) server port before the window exists so
   // the renderer can be handed the resolved port via additionalArguments,
   // instead of hardcoding 26866. Best-effort + bounded — never blocks boot.
   await resolveServerPort();
   createWindow();
+  // After the window starts loading, so reading the trust store doesn't delay it.
+  setImmediate(trustSystemCertificates);
 
   // Capture renderer readiness NOW, before the async server start —
   // did-finish-load fires quickly (especially with Vite dev server)
@@ -2000,8 +2156,12 @@ app.whenReady().then(async () => {
     bootUpdateDone();     // ...or the loading gate awaiting a boot that never ran
   });
 
+  // Clicking the Dock icon brings back the window that closing hid, or
+  // creates one if it is gone.
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      reopenMainWindow?.();
+    } else {
       createWindow();
     }
   });
@@ -2048,8 +2208,10 @@ async function startOrphanRefreshLoops(): Promise<void> {
         const tokenUrl = oauthBlock?.token_url;
         if (!tokenUrl) continue;
         const refreshToken = await getOAuthRefreshToken(engine, accountEmail);
-        if (!refreshToken) continue;
-        startRefreshLoop(engine, name, accountEmail, expiresAt, tokenUrl, oauthBlock?.token_auth_style);
+        // Without a refresh token the loop only marks the connection
+        // needs_reconnect at expiry, which matters for refresh_token_optional.
+        if (!refreshToken && oauthBlock?.refresh_token_optional !== true) continue;
+        startRefreshLoop(engine, name, accountEmail, expiresAt, tokenUrl, oauthBlock?.token_auth_style, oauthBlock?.refresh_token_optional === true);
         diagnostic("main.app", "INFO", "token_refresh_resumed_loop_for", `[token-refresh] resumed loop for ${engine}:${accountEmail}`);
       } catch (err) {
         diagnostic("main.app", "WARNING", "token_refresh_could_not_resume_loop_for", `[token-refresh] could not resume loop for ${engine}/${name}:`, err);
@@ -2070,6 +2232,11 @@ async function drainServerForQuit(): Promise<void> {
   // Stop all OAuth refresh loops before the server shuts down so no
   // in-flight tick can call PATCH /token against a dead server.
   stopAllRefreshLoops();
+  stopAllCustomRefreshLoops();
+  // A refresh landing after the token flush would rotate the token in memory only.
+  // The quit is not undone, so the hold is never released.
+  holdQuitWriters();
+  cancelScheduledRefresh();
   // An auto-mode shell update installs itself as the app goes down, outside
   // the update-maintenance gate that the in-app "Restart now" install enters.
   // The download only stages the payload (Windows: the NSIS installer on disk;
@@ -2110,9 +2277,18 @@ async function drainServerForQuit(): Promise<void> {
       new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
     ]);
   }
+
+  // The refresh token rotates on refresh; a write still queued when the
+  // process exits would leave the previous one on disk.
+  if (!(await runQuitFlushes())) {
+    diagnostic("main.app", "WARNING", "token_store_flush_did_not_finish_before_quit", '[token-store] pending token writes did not finish before the quit ceiling');
+  }
 }
 
 app.on('window-all-closed', async () => {
+  // On macOS the app stays in the Dock with its sidecar running; quitting
+  // goes through before-quit, which drains it.
+  if (!shouldQuitWhenAllWindowsClosed(process.platform)) return;
   await drainServerForQuit();
   app.quit();
 });
@@ -2130,9 +2306,14 @@ app.on('window-all-closed', async () => {
 // after the drain finishes. Guarded by `_quitDrained` so the second
 // invocation skips the deferral and the app exits cleanly.
 app.on('before-quit', (event) => {
+  appQuitting = true;
   if (_quitDrained) return;
   event.preventDefault();
   drainServerForQuit().finally(() => {
     app.quit();
   });
 });
+
+// Termination signals (Ctrl-C under `npm run dev`) go through the same drain,
+// once. The helper waits for the app to be ready; see quit-signals.ts for why.
+void installQuitSignalHandlers(app);

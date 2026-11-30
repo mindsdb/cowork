@@ -1,5 +1,5 @@
-import { MODEL_ROUTER_ID, isModelLocked, orderByFamily, unavailableModelFields } from './modelCatalog';
-import type { ModelDisabledReason } from './modelCatalog';
+import { MODEL_ROUTER_ID, isModelLocked, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
+import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
 
 
 export interface ModelPickerSource {
@@ -14,6 +14,9 @@ export interface ModelPickerMeta {
   /** Why MindsHub lists a model as unavailable, id → reason. Only rows with
    * `modelEnabled[id] === false` carry one; absent on older servers. */
   modelDisabledReasons?: Record<string, ModelDisabledReason>;
+  /** The cheapest plan whose allowance covers each model (ENG-4186); absent on
+   * older servers and while the plans gate is off. */
+  modelCoveredByTier?: Record<string, CoveringTier>;
   /** Per-model reasoning effort levels the gateway advertises: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default?: string }>;
   onRefresh?: () => Promise<unknown> | unknown;
@@ -23,12 +26,22 @@ export interface ModelPickerOption {
   value: string;
   label: string;
   tag?: string;
+  /** Muted text after the name, on the row only; the trigger and search see `label`. */
+  note?: string;
   provider?: string;
   disabled?: boolean;
   /** The wallet or the spent allowance closes this row; ModelSelect adds "Add credits". */
   locked?: boolean;
   /** An org admin's model rule closes this row; no credits action applies. */
   restricted?: boolean;
+  /** A spending budget is used up; no credits action applies. */
+  budgetReached?: boolean;
+  /** The plan does not cover this model; ModelSelect adds "Upgrade". */
+  tierLocked?: boolean;
+  /** The paid tier that covers a tier-locked model, when known. */
+  requiredTier?: 'plus' | 'pro';
+  /** The cheapest plan covering this model, when known. */
+  coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
 }
@@ -60,6 +73,7 @@ export function buildModelPickerOptions(
 ): ModelPickerOption[] {
   const {
     modelProviders = {}, modelFamilies = {}, modelEnabled = {}, modelDisabledReasons = {},
+    modelCoveredByTier = {},
   } = modelMeta || {};
   const list = (models || []).filter(Boolean);
   const ids = list.map((model) => model.id);
@@ -67,18 +81,20 @@ export function buildModelPickerOptions(
   const ordered = orderByFamily(ids, modelFamilies)
     .map((id: string) => byId.get(id))
     .filter((model: ModelPickerSource | undefined): model is ModelPickerSource => Boolean(model));
+  const latest = latestAliasIds(ids, modelFamilies);
 
   return ordered.map((model: ModelPickerSource) => {
     return {
       value: model.id,
       label: model.name,
       /* Availability is the only row tag: "Needs credits" for the
-         wallet or the allowance, "Restricted" for an admin's model rule, from
-         the helper the Settings builder shares. Version state needs none: the
-         name carries the version and orderByFamily seats a pinned version
-         under its head. The old "Latest" / "Older version" pills sat on most
-         rows and pushed long names into an ellipsis. */
-      ...unavailableModelFields(modelEnabled, modelDisabledReasons, model.id),
+         wallet or the allowance, "Restricted" for an admin's model rule,
+         "Budget reached" for the org's spent budget, from
+         the helper the Settings builder shares. Version state is a muted note,
+         not a pill: pills on most rows pushed long names into an ellipsis. */
+      ...unavailableModelFields(modelEnabled, modelDisabledReasons, model.id, modelCoveredByTier),
+      ...(modelCoveredByTier?.[model.id] ? { coveredByTier: modelCoveredByTier[model.id] } : {}),
+      ...(latest.has(model.id) ? { note: 'latest' } : {}),
       ...(modelProviders[model.id] ? { provider: modelProviders[model.id] } : {}),
     };
   });

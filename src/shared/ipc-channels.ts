@@ -46,6 +46,10 @@ export const IPC = {
   UPDATE_JOURNAL_DRAIN: 'update:journal-drain',
   UPDATE_JOURNAL_ACK: 'update:journal-ack',
 
+  // Renderer reports whether a scheduled run is in flight or about to fire;
+  // main holds off system sleep while it is (the display may still sleep).
+  SCHEDULE_KEEP_AWAKE: 'schedules:keep-awake',
+
   // Renderer awaits this before leaving the loading screen, so a boot-time
   // update (which restarts the sidecar) can't flash the chat UI first (ENG-749).
   BOOT_AWAIT_READY: 'boot:await-ready',
@@ -62,9 +66,8 @@ export const IPC = {
   // account's browser caches are gone before React can seed state from them.
   ACCOUNT_SIGNED_IN_SYNC: 'account:signed-in-sync',
 
-  // Keychain — where the refresh token is stored (file vs macOS keychain)
-  KEYCHAIN_PREF_GET: 'keychain:get',
-  KEYCHAIN_PREF_SET: 'keychain:set',
+  USAGE_EVENTS_GET: 'usage-events:get',
+  USAGE_EVENTS_SET: 'usage-events:set',
 
   // OAuth — PKCE bridge + builtin connector flow
   OAUTH_CONNECT: 'oauth:connect',
@@ -72,6 +75,22 @@ export const IPC = {
   // Disconnect a builtin OAuth connection: stops the refresh loop,
   // deletes the keychain entry, and removes the vault record.
   KEYCHAIN_REVOKE: 'keychain:revoke',
+  // Changes an MCP connection's tool access on the desktop: main writes the
+  // keychain and calls the server with the app secret.
+  CONNECTIONS_SET_ACCESS_MODE: 'connections:set-access-mode',
+  // Custom MCP servers added by URL (desktop, protected mode): main logs in,
+  // holds the keychain entries and calls the server with the app secret.
+  CONNECTIONS_CUSTOM_MCP_CONNECT: 'connections:custom-mcp-connect',
+  CONNECTIONS_CUSTOM_MCP_TOOLS: 'connections:custom-mcp-tools',
+  CONNECTIONS_CUSTOM_MCP_SET_TOOLS: 'connections:custom-mcp-set-tools',
+  CONNECTIONS_CUSTOM_MCP_RECONNECT: 'connections:custom-mcp-reconnect',
+  CONNECTIONS_CUSTOM_MCP_DISCONNECT: 'connections:custom-mcp-disconnect',
+  CONNECTIONS_CUSTOM_MCP_AVAILABLE: 'connections:custom-mcp-available',
+  CONNECTIONS_CUSTOM_MCP_SUMMARY: 'connections:custom-mcp-summary',
+  // The chat's Notion page picker: main calls the server with the app secret.
+  NOTION_SEARCH_PAGES: 'notion:search-pages',
+  NOTION_FETCH_PAGE: 'notion:fetch-page',
+  PUBLISH_WITH_APPROVAL: 'publish:with-approval',
   // Fired by the background token-refresh loop when consecutive failures hit
   // threshold (transient) or a 401 makes the refresh token permanently invalid.
   OAUTH_REFRESH_ERROR: 'oauth:refresh-error',
@@ -107,6 +126,11 @@ export const IPC = {
   // which is what the gateway reads to decide whose credits a turn spends.
   MINDSHUB_LIST_ORGS: 'mindshub:list-orgs',
   MINDSHUB_SWITCH_ORG: 'mindshub:switch-org',
+  // The org's logo and icon: the renderer sends the URLs it got
+  // from org-branding, main returns them as data: URIs and sets the app icon.
+  MINDSHUB_BRAND_IMAGES: 'mindshub:brand-images',
+  // Each org's switcher icon: org id → URL in, org id → data: URI out.
+  MINDSHUB_ORG_ICON_URIS: 'mindshub:org-icon-uris',
   // Pushed main → renderer whenever the MindsHub token store changes
   // (login, silent refresh, logout, definitive session death). The
   // renderer's signed-in indicator subscribes to this instead of
@@ -146,4 +170,24 @@ export const IPC = {
   // Task deletion: stop its PTY host (if running) and remove its git
   // worktree/branch under <project>/.claude_tasks/<taskId>/.
   CODING_REMOVE_TASK: 'coding:remove-task',
+
+  /* The in-app browser's pane (browser-host.ts). Main answers these only from
+     the app's own main frame. BROWSER_READY says this UI shows the in-app
+     browser, which is when main registers it with the local server;
+     BROWSER_STATE is pushed main → renderer on every change of a task's browser,
+     and BROWSER_REGISTERED each time the local server takes the registration. */
+  BROWSER_READY: 'browser:ready',
+  BROWSER_SHOW: 'browser:show',
+  BROWSER_HIDE: 'browser:hide',
+  BROWSER_SET_BOUNDS: 'browser:set-bounds',
+  BROWSER_NAVIGATE: 'browser:navigate',
+  BROWSER_OPEN: 'browser:open',
+  BROWSER_ACTIVATE_TAB: 'browser:activate-tab',
+  BROWSER_TAKE_OVER: 'browser:take-over',
+  BROWSER_HAND_BACK: 'browser:hand-back',
+  BROWSER_ANSWER_LOGIN: 'browser:answer-login',
+  BROWSER_ANSWER_DOWNLOAD: 'browser:answer-download',
+  BROWSER_CLEAR_DATA: 'browser:clear-data',
+  BROWSER_STATE: 'browser:state',
+  BROWSER_REGISTERED: 'browser:registered',
 } as const;

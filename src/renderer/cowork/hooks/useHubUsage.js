@@ -1,9 +1,12 @@
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchHubUsage } from '../api';
+import { isAppVisible, subscribeAppVisibility } from '../code/useAppVisible';
+import { planOf } from '../lib/subscriptionPlan';
+import { setUsagePlanTier } from '../lib/usagePlanTier';
 
-/* The signed-in account's usage: the free MindsHub Air allowance, paid
-   balance, auto top up.
+/* The signed-in account's usage: the free allowance, paid balance, auto top
+   up.
 
    Same shape and the same failure philosophy as useHubWorkspaces: `reachable`
    false is the resting state, so every surface renders exactly as it did before
@@ -52,13 +55,22 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
     const onFocus = () => { refresh(); };
     window.addEventListener('focus', onFocus);
     // Nothing to warn about while nobody is looking; focus refreshes anyway.
-    const tick = () => { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') refresh(); };
+    // isAppVisible, not document.visibilityState: on macOS Electron the
+    // document reads visible while the window is minimized. Subscribing is
+    // what starts the window signal, which nothing else attaches outside
+    // Code Mode.
+    const tick = () => { if (isAppVisible()) refresh(); };
+    const unsubscribeVisibility = subscribeAppVisibility(tick);
     const timer = pollMs ? setInterval(tick, pollMs) : null;
     return () => {
       window.removeEventListener('focus', onFocus);
+      unsubscribeVisibility();
       if (timer) clearInterval(timer);
     };
   }, [refresh, sub, pollMs]);
+
+  // Analytics stamps the plan tier this read names over the realm roles.
+  useEffect(() => { setUsagePlanTier(planOf(usage)?.tier ?? null); }, [usage]);
 
   return { usage, refresh };
 }

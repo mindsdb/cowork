@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, unavailableModelFields,
-  knownModelDisabledReasons, orderByFamily, OTHER_MAKER,
+  modelMaker, groupModelOptions, isModelLocked, isModelRestricted, isModelBudgetReached, unavailableModelFields,
+  knownModelDisabledReasons, knownModelCoveredByTier, isModelNotInTier, orderByFamily, latestAliasIds, OTHER_MAKER,
 } from './modelCatalog';
 
 // The live minds-cloud catalog as of ENG-1096 (alias → MindsHub label).
@@ -288,6 +288,32 @@ describe('isModelRestricted / unavailableModelFields', () => {
   });
 });
 
+/* The org's spent budget closes a paid row, and credits do not lift it either. */
+describe('isModelBudgetReached / unavailableModelFields', () => {
+  const ENABLED = { mindshub_air: true, opus: false, fable: false };
+  const REASONS = { opus: 'budget_exceeded', fable: 'wallet_empty' };
+
+  it('tags a disabled row with the budget_exceeded reason Budget reached, never locked', () => {
+    expect(isModelBudgetReached(ENABLED, REASONS, 'opus')).toBe(true);
+    expect(isModelRestricted(ENABLED, REASONS, 'opus')).toBe(false);
+    expect(unavailableModelFields(ENABLED, REASONS, 'opus')).toEqual({
+      disabled: true,
+      budgetReached: true,
+      tag: 'Budget reached',
+      title: "A budget covering this model is used up. An administrator can raise it in Budgets.",
+    });
+  });
+
+  it('ignores the reason on an available row and on a wallet row', () => {
+    expect(isModelBudgetReached({ opus: true }, REASONS, 'opus')).toBe(false);
+    expect(isModelBudgetReached(ENABLED, REASONS, 'fable')).toBe(false);
+  });
+
+  it('keeps budget_exceeded when narrowing the relay', () => {
+    expect(knownModelDisabledReasons(REASONS)).toEqual(REASONS);
+  });
+});
+
 /* cowork-server relays any non-empty `disabled_reason` string, so the renderer
    narrows the relay to the reasons it knows before anything reads it. */
 describe('knownModelDisabledReasons', () => {
@@ -315,5 +341,77 @@ describe('knownModelDisabledReasons', () => {
     ['an array', ['model_restricted']],
   ])('gives an empty map for %s', (_label, raw) => {
     expect(knownModelDisabledReasons(raw)).toEqual({});
+  });
+});
+
+describe('latestAliasIds', () => {
+  const FAMILIES = {
+    mindshub_air: 'mindshub_air',
+    sonnet: 'sonnet', 'sonnet-5-5': 'sonnet', 'sonnet-5': 'sonnet',
+    fable: 'fable',
+  };
+
+  it('marks a moving alias listed beside one of its pinned versions', () => {
+    expect([...latestAliasIds(['mindshub_air', 'sonnet', 'sonnet-5-5', 'sonnet-5', 'fable'], FAMILIES)])
+      .toEqual(['sonnet']);
+  });
+
+  it('leaves a moving alias with no pinned version listed unmarked', () => {
+    // Its name alone reads fine; marking it would put "latest" on most rows.
+    expect(latestAliasIds(['mindshub_air', 'sonnet', 'fable'], FAMILIES).size).toBe(0);
+  });
+
+  it('marks only the alias at the top of a chain, never a pinned version', () => {
+    const chain = { sonnet: 'sonnet', 'sonnet-4-5': 'sonnet', 'sonnet-4-1': 'sonnet-4-5' };
+    expect([...latestAliasIds(['sonnet', 'sonnet-4-5', 'sonnet-4-1'], chain)]).toEqual(['sonnet']);
+  });
+
+  it('marks nothing for a pin whose head is not in the list', () => {
+    expect(latestAliasIds(['sonnet-5-5'], FAMILIES).size).toBe(0);
+    expect(latestAliasIds(['sonnet-4-5'], { 'sonnet-4-5': 'sonet' }).size).toBe(0);
+  });
+
+  it('marks nothing the families map does not describe (BYOK, older servers)', () => {
+    expect(latestAliasIds(['claude-sonnet-4-5', 'claude-sonnet-4-5-20250929'], FAMILIES).size).toBe(0);
+    expect(latestAliasIds(['sonnet', 'sonnet-5-5'], {}).size).toBe(0);
+    expect(latestAliasIds(['sonnet', 'sonnet-5-5'], null).size).toBe(0);
+  });
+});
+
+/* ENG-4186: a model outside the org's plan, with a wallet that cannot pay. */
+describe('model_not_in_tier rows', () => {
+  const ENABLED = { glm: false, opus: false, air: true };
+  const REASONS = { glm: 'model_not_in_tier', opus: 'model_not_in_tier' };
+  const COVERED = { glm: 'plus', opus: 'pro', air: 'free' };
+
+  it('is a recognized reason, so it no longer falls back to Needs credits', () => {
+    expect(knownModelDisabledReasons({ glm: 'model_not_in_tier', x: 'window_allowance_exhausted', y: 'nope' }))
+      .toEqual({ glm: 'model_not_in_tier', x: 'window_allowance_exhausted' });
+    expect(isModelNotInTier(ENABLED, REASONS, 'glm')).toBe(true);
+    expect(isModelNotInTier({ glm: true }, REASONS, 'glm')).toBe(false);
+  });
+
+  it('is locked (funds lift it) and tier-locked (so does a plan), tagged with the covering tier', () => {
+    expect(unavailableModelFields(ENABLED, REASONS, 'opus', COVERED)).toEqual({
+      disabled: true,
+      locked: true,
+      tierLocked: true,
+      requiredTier: 'pro',
+      tag: 'Needs Pro',
+      title: "Your plan's allowance doesn't cover this model. Upgrade, or add credits to use it at API rates.",
+    });
+    expect(unavailableModelFields(ENABLED, REASONS, 'glm', COVERED).tag).toBe('Needs Plus');
+  });
+
+  it('without coverage data, names no tier', () => {
+    const fields = unavailableModelFields(ENABLED, REASONS, 'glm');
+    expect(fields.requiredTier).toBeUndefined();
+    expect(fields.tag).toBe('Needs upgrade');
+  });
+
+  it('narrows the coverage relay to known tiers', () => {
+    expect(knownModelCoveredByTier({ a: 'plus', b: 'ultra', c: null, d: 'free' })).toEqual({ a: 'plus', d: 'free' });
+    expect(knownModelCoveredByTier(['plus'])).toEqual({});
+    expect(knownModelCoveredByTier(null)).toEqual({});
   });
 });

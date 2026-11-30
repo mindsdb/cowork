@@ -101,7 +101,7 @@ export type ActiveAccount =
 // A Keycloak `sub` is a UUID; this only has to be a safe single path segment.
 const SAFE_ACCOUNT_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
-const QUARANTINE_PREFIX = '_unresolved-';
+export const QUARANTINE_PREFIX = '_unresolved-';
 
 /**
  * Where a session goes when the account cannot be named and the default root is
@@ -131,10 +131,10 @@ function dirHoldsEntries(dir: string): boolean {
 /**
  * Whether this root's `.env` holds a provider credential.
  *
- * The file itself proves nothing: the sidecar writes one to hold a generated
- * COWORK_AUTH_TOKEN, and the desktop writes consent flags into it, so a plain
- * launch produces a dotenv on an install nobody has configured. A credential
- * key with a value does prove it.
+ * The file itself proves nothing: the desktop writes consent flags into it,
+ * and sidecars from before the launch hand-off wrote a generated
+ * COWORK_AUTH_TOKEN there, so a plain launch produces a dotenv on an install
+ * nobody has configured. A credential key with a value does prove it.
  */
 function envHoldsCredential(root: string): boolean {
   let text: string;

@@ -3,17 +3,25 @@ import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { composeModeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
+import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
-import { OWN_WORK_PROMPT } from '../components/onboarding/steps';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button } from '../components/ui';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
-import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackExamplePicked } from '../lib/analytics';
-import { takeConsoleHandoff, sampleId, isUntouchedSample, OWN_WORK_START } from '../lib/consoleHandoff';
-import { getDraft } from '../lib/draftStore';
+import { useConsoleLink } from '../hooks/useConsoleLink';
+import { billingCopyKey, offersBilling } from '../lib/billingLinks';
+import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
+import {
+  takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
+  RETIRED_PROMPTS,
+} from '../lib/consoleHandoff';
+import { takeSignupWelcome, SIGNUP_FROM_DESKTOP } from '../lib/signupWelcome';
+import { productName } from '../../lib/deploymentBrand';
+import { getDraft, setDraft } from '../lib/draftStore';
+import i18n, { useTranslation } from '../../lib/i18n';
 
 // ── Boot choreography ───────────────────────────────────────────────────
 //
@@ -50,7 +58,8 @@ import { getDraft } from '../lib/draftStore';
 // config_ready=false) live in App.jsx so they fire once per app
 // session, not once per HomeView remount.
 
-const GREETING_FALLBACK = "Let's knock something off your list";
+// The greeting shown when the host passes none; translated when needed.
+const greetingFallback = () => i18n.t('home.greetingFallback', { ns: 'shell' });
 
 // Per-phase durations. Keep these short enough that the whole
 // post-server choreography fits in ~3s — the user already waited
@@ -62,6 +71,9 @@ const TYPE_PER_CHAR_MS = 22;
 const TYPE_TAIL_MS = 380;       // pause after last char before settling
 const SETTLE_MS    = 520;
 const CROSSFADE_MS = 800;
+// How long the connect-a-provider panel must hold before a console arrival is
+// recorded as blocked.
+const BLOCKED_ARRIVAL_SETTLE_MS = 5000;
 
 // (Sizing for each visual layer is hard-coded in the JSX below —
 // the big thinking orb is 64px, the dot is 10px, the idle orb is
@@ -139,7 +151,7 @@ function useBootPhase({ serverOnline, configReady, greeting, skipIntro = false }
   // 'typing' — per-char timer + tail pause + advance to 'settling'.
   useEffect(() => {
     if (phase !== 'typing') return undefined;
-    const target = greeting || GREETING_FALLBACK;
+    const target = greeting || greetingFallback();
     if (typedCount >= target.length) {
       const t = setTimeout(() => setPhase('settling'), TYPE_TAIL_MS);
       return () => clearTimeout(t);
@@ -203,13 +215,14 @@ function useOrbCenterOffset(orbRef, containerRef) {
 
 
 function ActiveList({ tasks, onSelect, onClear }) {
+  const { t } = useTranslation('shell');
   if (!tasks.length) return null;
   return (
     <div className="w-full max-w-[640px] mt-9">
       <div className="flex items-center mb-2 py-0 px-1">
-        <div className="text-[12px] font-semibold text-[var(--frost-700)] tracking-[0.02em]">Active</div>
+        <div className="text-[12px] font-semibold text-[var(--frost-700)] tracking-[0.02em]">{t('home.active')}</div>
         <div className="flex-1" />
-        <Button variant="subtle" onClick={onClear}>Clear active</Button>
+        <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
       </div>
       <div className="flex flex-col gap-[2px]">
         {tasks.map((t) => (
@@ -239,13 +252,19 @@ function ActiveList({ tasks, onSelect, onClear }) {
 
 
 export default function HomeView({
-  greeting, showDots,
+  greeting, showDots, onComposeTask,
   activeTasks, onSelectTask, onClearActive,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
   onAddGoogleDriveFiles,
+  onAddNotionPages,
   disabledConnections = [],
   onUpdateConnectorMute,
+  onStartVoiceCall = null,
+  dictationAvailable = false,
+  // The browser and call icons, at the top right (TopShortcuts).
+  topShortcuts = null,
+  browserSwitch = null,
   onNavigateToConnectors,
   onCreateProject,
   configReady, configError, onOpenSettings,
@@ -264,11 +283,27 @@ export default function HomeView({
   // truthy value is a request; Home answers once and reports it consumed.
   examplesRequest = 0,
   onExamplesRequestConsumed,
+  // The checklist's "Start with your own work" row: Home opens in the
+  // own-work mode, the same way the examples request works.
+  ownWorkRequest = 0,
+  onOwnWorkRequestConsumed,
+  // An example started from the Use Case Gallery column ({ entry, bump }):
+  // placed like a picked example, then reported consumed.
+  galleryPick = null,
+  onGalleryPickConsumed,
+  // Turns a waiting one-click pick into a plain prefill.
+  onGalleryPickHeld,
+  // False while Home stays mounted but hidden behind another workspace.
+  active = true,
+  // Opens the Use Case Gallery column; null while it is open or not offered.
+  onOpenGallery = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
 }) {
-  const greetingText = greeting || GREETING_FALLBACK;
+  const { t } = useTranslation('shell');
+  const consoleLink = useConsoleLink();
+  const greetingText = greeting || t('home.greetingFallback');
   const blocked = configReady === false;
 
   // Selected task mode (ENG-1594). Null = default view (pill row visible).
@@ -285,8 +320,30 @@ export default function HomeView({
   // Leaving that mode (send, or removing the chip) retires it for good, so it
   // cannot reappear over a different mode picked afterwards.
   const [handoffHint, setHandoffHint] = useState(false);
+  // A brand-new account that signed up from the desktop app (ENG-4288). Home
+  // greets it with one line that says it can start here or go back to the app.
+  // A sign-up from Cowork web gets no notice: that person is already where
+  // they meant to be, with the composer ready.
+  const [desktopWelcome, setDesktopWelcome] = useState(false);
+  const welcomeTakenRef = useRef(false);
   useEffect(() => {
-    if (!taskMode) setHandoffHint(false);
+    if (welcomeTakenRef.current) return;
+    welcomeTakenRef.current = true;
+    const welcome = takeSignupWelcome();
+    if (!welcome) return;
+    trackSignupLanded(welcome.from);
+    if (welcome.from === SIGNUP_FROM_DESKTOP) setDesktopWelcome(true);
+  }, []);
+  // The gallery example in the composer, named under it while it is there.
+  const galleryStartRef = useRef(null);
+  // The prompt of a gallery example being sent at once, until that send goes.
+  const autoSendRef = useRef(null);
+  const [galleryHint, setGalleryHint] = useState(null);
+  useEffect(() => {
+    if (!taskMode) {
+      setHandoffHint(false);
+      setGalleryHint(null);
+    }
   }, [taskMode]);
 
   // Task modes (slides/website/app-style prompt scaffolding) don't apply to
@@ -302,16 +359,105 @@ export default function HomeView({
   // the sidebar checklist, or the user typing it by hand) — but only once the
   // send has gone out: onSend answers false when the provider preflight
   // fails (ENG-2307). A selected task mode appends its instruction line after
-  // the user text (titles and search derive from the message head) and
-  // clears itself after a successful send. `meta` (harness/model,
-  // ENG-1656) passes through untouched.
+  // the user text (titles and search derive from the message head), unless the
+  // person replaced a placed example with a request of their own, and clears
+  // itself once a send is attempted. `meta` (harness/model, ENG-1656) passes
+  // through untouched.
+  //
+  // The own-work mode sends only once the person has given it something (see
+  // hasOwnMaterial: a file, text after an untouched job, or an edited job,
+  // which is their own request), and composes the message the pre-release
+  // test used. Its
+  // send is credited to the checklist when the row opened it.
+  const ownWork = taskMode === OWN_WORK_MODE;
+  const [ownWorkVia, setOwnWorkVia] = useState(null);
+  // A job is the app's text only while it is exactly as placed; text after it
+  // is the person's material. Once they edit the job, the whole text is their
+  // own request, as when they type one without a job: no guessing which words
+  // are the job's. A job with nothing at all after it is "bare", the app's
+  // text alone, and is cleared when the mode is left; anything typed after it
+  // stays, even when it is not yet enough to send (a ":").
+  const isBareJob = (draft) => {
+    const job = ownWorkJobIn(draft);
+    return Boolean(job) && !draft.trim().slice(job.prompt.length).trim();
+  };
+  // Whether the composer holds an untouched job still waiting for material.
+  const awaitsMaterial = (draft) => Boolean(ownWorkJobIn(draft)) && !hasOwnMaterial(draft);
+  // Whether the composer holds a bare job, for the "Now add…" hint. Set from
+  // the composer's text as it changes (React skips the re-render when the
+  // answer is unchanged).
+  const [bareJobShown, setBareJobShown] = useState(false);
+  // Leaving the mode by any route (the chip, the examples row, Coding Mode)
+  // clears a bare job: outside the mode it would go out as "Clean up this
+  // customer list." with no list.
+  const wasOwnWorkRef = useRef(false);
+  // Whether a console link opened this mode: its task is credited to the link
+  // when it is sent from the mode, not when the mode opens.
+  const ownWorkFromConsoleRef = useRef(false);
+  useEffect(() => {
+    if (ownWork) { wasOwnWorkRef.current = true; return; }
+    // Only a real exit from the mode: StrictMode runs this again on mount,
+    // after the console handoff may have marked the mode as the link's.
+    if (!wasOwnWorkRef.current) return;
+    wasOwnWorkRef.current = false;
+    if (isBareJob(getDraft('new'))) onPrefill?.('');
+    ownWorkFromConsoleRef.current = false;
+    setOwnWorkVia(null);
+    setBareJobShown(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownWork]);
+  // Closing Home (opening a task, Settings) leaves the mode behind too.
+  const ownWorkRef = useRef(false);
+  ownWorkRef.current = ownWork;
+  useEffect(() => () => {
+    if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Picking a job keeps what the person wrote: after an untouched job, what
+  // follows it; otherwise all of it, an edited job included, since that is
+  // their own text now. It replaces only a job still as placed.
+  const placeOwnWorkJob = (prompt) => {
+    const draft = getDraft('new').trim();
+    const earlier = ownWorkJobIn(draft);
+    const rest = earlier
+      ? draft.slice(earlier.prompt.length).trim()
+      : (isUntouchedSample(draft) ? '' : draft);
+    const next = rest ? `${prompt} ${rest}` : `${prompt} `;
+    // Written to the draft store as well, so this render already reads it,
+    // before the composer applies the prefill.
+    setDraft('new', next);
+    setBareJobShown(awaitsMaterial(next));
+    onPrefill?.(next);
+  };
   const sendTracked = async (text, meta) => {
-    const result = await onSend(composeModeMessage(taskMode, text, pickedSample), meta);
+    const automatic = autoSendRef.current !== null && text === autoSendRef.current;
+    autoSendRef.current = null;
+    const { text: message, modeLine } = ownWork
+      ? { text: composeOwnWorkMessage(text), modeLine: null }
+      : modeMessage(taskMode, text, pickedSample);
+    // Notes for analytics travel with this send, so a second Enter the app
+    // refuses mid-send cannot clear or relabel them.
+    const sendMeta = {
+      ...meta,
+      ...(modeLine ? { taskMode: { task_mode: taskMode.id, mode_line: modeLine, example_placed: Boolean(pickedSample) } } : {}),
+      ...(ownWork && ownWorkVia ? { startVia: ownWorkVia } : {}),
+      ...(!ownWork && pickedSample && pickedSample === galleryStartRef.current ? { startVia: 'gallery' } : {}),
+      ...(ownWork && ownWorkFromConsoleRef.current ? { entryExampleId: OWN_WORK_START } : {}),
+      ...(automatic ? { leaveBrowserPage: true } : {}),
+    };
+    const result = await onSend(message, sendMeta);
     if (result) {
-      const done = stepsCompletedBySend(text);
+      const done = stepsCompletedBySend(message);
       // An example the person picked and then edited still counts as tried.
-      if (pickedSample && resemblesSample(pickedSample, text)) done.push('see-it-work');
-      done.forEach((id) => completeStepTracked(id, 'composer'));
+      if (!ownWork && pickedSample && resemblesSample(pickedSample, text)) done.push('see-it-work');
+      done.forEach((id) => completeStepTracked(id, ownWork && ownWorkVia ? ownWorkVia : 'composer'));
+    } else if (ownWork) {
+      // A refused send (a second Enter while the first is still going out, or
+      // a failed preflight) keeps the mode, and puts the text back, which the
+      // composer clears once any send resolves: a retry still carries the
+      // start-now line.
+      onPrefill?.(text);
+      return result;
     }
     setTaskMode(null);
     setPickedSample(null);
@@ -407,7 +553,7 @@ export default function HomeView({
   const showText = phase === 'typing' || phase === 'settling' || phase === 'idle';
   const typedText = (phase === 'typing')
     ? greetingText.slice(0, typedCount)
-    : greetingText;
+    : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : greetingText);
 
   // Composer fades in during 'settling' and stays for 'idle'.
   const showInteractiveSurface = phase === 'settling' || phase === 'idle';
@@ -432,6 +578,47 @@ export default function HomeView({
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  // A job left bare in the composer from an earlier visit to the mode would
+  // go out without the mode. Runs before the console handoff, which may place
+  // an example in its place.
+  const bareJobCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!composerUsable || bareJobCheckedRef.current) return;
+    bareJobCheckedRef.current = true;
+    const draft = getDraft('new');
+    // The own-work prompt an earlier build placed goes too: sent without the
+    // mode it asks Cowork to open with a question.
+    if (!ownWorkRequest && (isBareJob(draft) || RETIRED_PROMPTS.includes(draft.trim()))) onPrefill?.('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [composerUsable]);
+
+  // A console link that finds the connect-a-provider panel instead of a
+  // composer is still an arrival. Once the panel has held for a few seconds
+  // (a slow /health can report it briefly at boot), it is recorded on its own
+  // and the link is left waiting, so the sample still lands if the composer
+  // becomes usable later, without a second record.
+  const [blockedSettled, setBlockedSettled] = useState(false);
+  useEffect(() => {
+    if (!blocked) {
+      setBlockedSettled(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setBlockedSettled(true), BLOCKED_ARRIVAL_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [blocked]);
+  const blockedArrivalRef = useRef(false);
+  useEffect(() => {
+    if (!blocked || !blockedSettled || blockedArrivalRef.current) return;
+    blockedArrivalRef.current = true;
+    const handoff = peekConsoleHandoff();
+    if (!handoff || handoff.recorded) return;
+    markConsoleHandoffRecorded();
+    const exampleId = handoff.sample
+      ? sampleId(handoff.sample.label)
+      : (handoff.start === OWN_WORK_START ? OWN_WORK_START : null);
+    trackComposerReady(handoff.entrySource, exampleId, false, handoff.placement, { blocked: true });
+  }, [blocked, blockedSettled]);
+
   const handoffTakenRef = useRef(false);
   useEffect(() => {
     if (!composerUsable || handoffTakenRef.current) return;
@@ -439,8 +626,15 @@ export default function HomeView({
     const handoff = takeConsoleHandoff();
     if (!handoff) return;
     const { sample } = handoff;
-    const ownWork = !sample && handoff.start === OWN_WORK_START;
-    const placed = sample ? sample.prompt : (ownWork ? OWN_WORK_PROMPT : null);
+    // The own-work start opens the own-work mode and places nothing.
+    const ownWorkOpened = !sample && handoff.start === OWN_WORK_START && Boolean(onPrefill) && !codingModeEnabled;
+    if (ownWorkOpened) {
+      setTaskMode(OWN_WORK_MODE);
+      ownWorkFromConsoleRef.current = true;
+    }
+    // A checklist row clicked before the composer was ready asked for the
+    // own-work mode; an example placed now would be taken as material there.
+    const placed = sample && !ownWorkRequest ? sample.prompt : null;
     const draft = getDraft('new');
     const draftIsUsers = Boolean(draft) && !isUntouchedSample(draft);
     const prefilled = Boolean(placed && onPrefill && !codingModeEnabled && !draftIsUsers);
@@ -456,13 +650,69 @@ export default function HomeView({
       // earlier visit is not the user's text, so it goes; their own draft stays.
       onPrefill('');
     }
-    const exampleId = sample ? sampleId(sample.label) : (ownWork ? OWN_WORK_START : null);
-    // The task is credited to the example only if the example was placed; a
-    // kept draft of the user's own is not the example's doing.
-    setEntryAttribution(handoff.entrySource, prefilled ? exampleId : null);
-    trackComposerReady(handoff.entrySource, exampleId, prefilled);
+    const exampleId = sample ? sampleId(sample.label) : (ownWorkOpened ? OWN_WORK_START : null);
+    // The task is credited to the example only if the example was placed (or
+    // the own-work mode opened); a kept draft of the user's own is not the
+    // example's doing. The own-work credit is added by the send from the mode
+    // (entryExampleId), so a task sent after leaving it is not credited.
+    const credited = sample ? prefilled : ownWorkOpened;
+    setEntryAttribution(handoff.entrySource, sample && prefilled ? exampleId : null, handoff.placement);
+    if (!handoff.recorded) trackComposerReady(handoff.entrySource, exampleId, credited, handoff.placement);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
+
+  useEffect(() => {
+    if (!ownWorkRequest || !composerUsable || codingModeEnabled) return;
+    // An example or job left in the composer is the app's text, not the
+    // person's material, so the mode starts without it.
+    const draft = getDraft('new');
+    if (draft && isUntouchedSample(draft)) onPrefill?.('');
+    setPickedSample(null);
+    setHandoffHint(false);
+    setTaskMode(OWN_WORK_MODE);
+    setOwnWorkVia('checklist');
+    onOwnWorkRequestConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ownWorkRequest, composerUsable, codingModeEnabled]);
+
+  // A one-click send belongs to the visit it was clicked in. A pick still
+  // waiting when setup blocks Home, or when the person leaves it (or hides it
+  // behind Code Mode), only fills the box once Home can take it: the send
+  // needs a fresh click.
+  const waitingPickRef = useRef(null);
+  waitingPickRef.current = galleryPick;
+  const holdPickRef = useRef(onGalleryPickHeld);
+  holdPickRef.current = onGalleryPickHeld;
+  useEffect(() => {
+    if (galleryPick?.send && (blocked || !active)) onGalleryPickHeld?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryPick, blocked, active]);
+  useEffect(() => () => {
+    if (waitingPickRef.current?.send) holdPickRef.current?.();
+  }, []);
+
+  // An example started from the gallery is placed once the composer is usable,
+  // exactly as one picked under the composer: its mode selected, its prompt in
+  // the box. One the click said to send (galleryRules.startsNow) is then sent
+  // as if Send were pressed, on its own: without the page open in the browser
+  // beside Home. The person chose it, so it replaces what is there.
+  useEffect(() => {
+    if (!galleryPick || !composerUsable || !active || codingModeEnabled || !onPrefill) return;
+    const { entry } = galleryPick;
+    galleryStartRef.current = entry.sample;
+    setTaskMode(entry.mode);
+    setPickedSample(entry.sample);
+    setHandoffHint(false);
+    // Files attached since the click would ride along, and a provider not yet
+    // known to be set up may not be; the example then waits for Send.
+    const send = Boolean(galleryPick.send) && configReady === true && !(attachments?.length);
+    autoSendRef.current = send ? entry.sample.prompt : null;
+    setGalleryHint(send ? null : entry.title);
+    trackExamplePicked(entry.id, 'gallery');
+    onPrefill(entry.sample.prompt, undefined, send);
+    onGalleryPickConsumed?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [galleryPick, composerUsable, active, codingModeEnabled]);
 
   // Shows the examples once the composer is usable, like the console handoff.
   useEffect(() => {
@@ -475,8 +725,36 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
-      className="flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent"
     >
+      {desktopWelcome && (
+        // Out of the flow, so the centred greeting and composer do not move
+        // when the notice appears or is dismissed.
+        <div
+          role="status"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
+        >
+          <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
+          <button
+            type="button"
+            className="mini-icon-btn shrink-0"
+            aria-label={t('home.signupWelcome.dismiss')}
+            onClick={() => setDesktopWelcome(false)}
+          >
+            {Ico.close(12)}
+          </button>
+        </div>
+      )}
+      {(topShortcuts || onOpenGallery) && (
+        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+          {onOpenGallery && (
+            <Button variant="default" size="sm" onClick={onOpenGallery}>
+              {Ico.grid(14)} {t('gallery.open')}
+            </Button>
+          )}
+          {topShortcuts}
+        </div>
+      )}
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
           is dwarfed by the 42px orb, 44px wraps to two lines in the 640px
@@ -589,27 +867,27 @@ export default function HomeView({
             <div className="home-connect-card">
               <span className="w-9 h-9 rounded-[9px] inline-flex items-center justify-center bg-[var(--primary-50)] text-[var(--primary-700)] shrink-0">{Ico.key(20)}</span>
               <div className="home-connect-card__body">
-                <div className="text-base font-[650] text-strong">{PLATFORM_UI ? 'Connect a provider to start chatting' : 'Provider setup is required'}</div>
+                <div className="text-base font-[650] text-strong">{PLATFORM_UI ? t('home.connectProvider.title') : t('home.connectProvider.operatorTitle')}</div>
                 <div className="text-sm text-[var(--frost-700)] mt-[3px]">{PLATFORM_UI
-                  ? 'Start with MindsHub and get a free allowance on MindsHub Air, then pay as you go. Or add your own API key (Anthropic, OpenAI, or any OpenAI-compatible endpoint) in Settings.'
-                  : 'Ask your operator to configure the model provider before starting a task.'}</div>
+                  ? t(billingCopyKey('home.connectProvider.body'))
+                  : t('home.connectProvider.operatorBody')}</div>
               </div>
               {PLATFORM_UI && <div className="home-connect-card__actions">
-                <Button
+                {offersBilling() && <Button
                   variant="primary"
                   onClick={() => {
                     // Same card, same trigger as ChatView's provider_required
                     // (ENG-1533) — one surface reached two ways, so the two must
                     // not read as different causes in the funnel.
                     trackBillingOpened('connect_provider');
-                    host.openExternal(MINDS_BILLING_URL);
+                    host.openExternal(consoleLink(MINDS_BILLING_URL));
                   }}
-                >Start for free</Button>
+                >{t('home.connectProvider.startFree')}</Button>}
                 <Button
                   variant="primary"
                   onClick={() => onOpenSettings?.('agent')}
                   style={{ background: 'transparent', color: 'var(--primary-700)', border: '1px solid var(--primary-700)' }}
-                >Open Settings</Button>
+                >{t('sidebar.openSettings')}</Button>
               </div>}
             </div>
           ) : (
@@ -633,16 +911,25 @@ export default function HomeView({
               onNavigateToConnectors={onNavigateToConnectors}
               onAttachFiles={onAttachFiles}
               onAddGoogleDriveFiles={onAddGoogleDriveFiles}
+              onAddNotionPages={onAddNotionPages}
               onRemoveAttachment={onRemoveAttachment}
               disabledConnections={disabledConnections}
               onUpdateConnectorMute={onUpdateConnectorMute}
+              onStartVoiceCall={onStartVoiceCall}
+              dictationAvailable={dictationAvailable}
+              browserSwitch={browserSwitch}
               onCreateProject={onCreateProject}
-              onTypingChange={setIsTyping}
+              onTypingChange={(typing) => {
+                setIsTyping(typing);
+                if (typing) onComposeTask?.();
+              }}
               codingModeEnabled={codingModeEnabled}
               onOpenSettings={onOpenSettings}
               codingModelDefault={codingModelDefault}
               harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
               sendsMeta
+              canSend={ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
+              onValueChange={ownWork ? (value) => setBareJobShown(awaitsMaterial(value)) : undefined}
             />
           )}
           {/* Everything below the composer lives in a zero-height wrapper:
@@ -652,9 +939,14 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
+            {galleryHint && taskMode && (
+              <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
+                {t('home.galleryHint', { title: galleryHint })}
+              </p>
+            )}
             {handoffHint && taskMode && (
               <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
-                Edit this prompt, then send when you're ready.
+                {t('home.handoffHint')}
               </p>
             )}
             {/* Samples only render when onPrefill exists — a sample click's
@@ -664,7 +956,15 @@ export default function HomeView({
                 slides/website/app-style prompt scaffolding these offer
                 doesn't apply to a Claude Code task. */}
             {!blocked && !codingModeEnabled && (
-              taskMode
+              ownWork
+                ? (onPrefill && (
+                  <OwnWorkPanel
+                    waitingForMaterial={bareJobShown && !attachments?.length}
+                    onPickJob={placeOwnWorkJob}
+                    onAttachFiles={onAttachFiles}
+                  />
+                ))
+                : taskMode
                 ? (onPrefill && (
                   <TaskModeSamples
                     mode={taskMode}

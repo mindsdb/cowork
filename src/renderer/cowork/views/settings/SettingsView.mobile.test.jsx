@@ -20,7 +20,6 @@ vi.mock('../../../platform/host', () => ({
   host: {
     isElectron: false,
     isMac: () => false,
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
   },
@@ -69,6 +68,13 @@ function renderMobile({ initialSection = null, ...props } = {}) {
 
 describe('SettingsView mobile master-detail (ENG-990/ENG-991)', () => {
   beforeEach(() => { spies.getAccessToken.mockClear(); });
+
+  // ENG-4149: the narrow layout has no Appearance language row, so its top
+  // bar carries the same picker as the desktop Settings header.
+  it('shows the language picker in the top bar', () => {
+    renderMobile();
+    expect(screen.getByRole('combobox', { name: 'Language' })).toBeTruthy();
+  });
 
   it('opens on the section list with all six sections', () => {
     renderMobile();

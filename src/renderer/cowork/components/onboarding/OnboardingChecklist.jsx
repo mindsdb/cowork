@@ -6,6 +6,7 @@ import Ico from '../Icons';
 import { useToastManager } from '../ui/Toast';
 import { trackOnboardingRowClicked, sendWithStartVia } from '../../lib/analytics';
 import { completeStepTracked } from './track';
+import { useTranslation } from '../../../lib/i18n';
 
 // "Get to know Cowork" checklist — docked in the sidebar above the
 // footer, on every screen. Each row seeds a new chat with that step's
@@ -19,9 +20,10 @@ import { completeStepTracked } from './track';
 const COLLAPSE_KEY = 'anton.onboarding.sidebarCollapsed';
 const STEPS_ID = 'onboarding-sidebar-steps';
 
-export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
+export default function OnboardingChecklist({ onStartChat, onOpenExamples, onOpenOwnWork }) {
   const { steps, isComplete, completedCount, total, allDone, dismissed, dismiss } = useOnboarding();
   const toastManager = useToastManager();
+  const { t } = useTranslation('setup');
   const startingSteps = useRef(new Set());
 
   const [collapsed, setCollapsed] = useState(() => {
@@ -40,12 +42,18 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
   // card by then, so the still-unticked step is signal enough. A throw is
   // the silent case, so that one gets a toast.
   const start = async (step) => {
-    if (isComplete(step.id) || startingSteps.current.has(step.id)) return;
+    // One start at a time: a second row clicked while one is still starting
+    // would open a second chat the person never reads.
+    if (isComplete(step.id) || startingSteps.current.size > 0) return;
     trackOnboardingRowClicked(step.id);
     // The examples live on Home. Nothing is sent here, so the step is not
     // completed by the click: Home completes it when an example goes out.
     if (step.opensExamples) {
       onOpenExamples?.();
+      return;
+    }
+    if (step.opensOwnWork) {
+      onOpenOwnWork?.();
       return;
     }
     startingSteps.current.add(step.id);
@@ -54,7 +62,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
         completeStepTracked(step.id, 'checklist');
       }
     } catch {
-      toastManager.add({ type: 'danger', title: 'Could not start chat. Please try again.' });
+      toastManager.add({ type: 'danger', title: t('checklist.startFailed') });
     } finally {
       startingSteps.current.delete(step.id);
     }
@@ -69,7 +77,7 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
       aria-controls={STEPS_ID}
     >
       <span className="flex-1 text-[13px] font-[650] text-strong">
-        Get to know Cowork
+        {t('checklist.title')}
       </span>
       <span className="text-[11.5px] font-medium text-[var(--frost-600)] tabular-nums">
         {completedCount}/{total}
@@ -90,8 +98,8 @@ export default function OnboardingChecklist({ onStartChat, onOpenExamples }) {
     <button
       type="button"
       className="onboarding-collapse-toggle inline-flex shrink-0 self-center border-0 cursor-pointer rounded-[var(--r-sm)] p-1 text-[var(--frost-600)]"
-      aria-label="Close checklist"
-      title="Close"
+      aria-label={t('checklist.closeAriaLabel')}
+      title={t('checklist.close')}
       onClick={dismiss}
     >
       {Ico.close(14)}
