@@ -140,6 +140,18 @@ describe('SettingsView desktop — shell auto-update lifecycle (ENG-850)', () =>
     expect(onUpdateAction.mock.calls[0][0]).toBe('relaunch');
   });
 
+  it('explains a declined macOS staging prompt and retries through the coordinator', () => {
+    const onUpdateAction = vi.fn(async () => true);
+    const updateState = stateFor({ shell: shell('ready-to-install', {
+      targetVersion: '2.260720.1', errorCode: 'install-authorization-declined', errorMessage: 'OSStatus error -60006',
+    }) });
+    render(<SettingsView {...baseProps} updateState={updateState} onUpdateAction={onUpdateAction} />);
+    expect(screen.getByText('App update failed')).toBeInTheDocument();
+    expect(screen.getByText(/approve the prompt to restart/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onUpdateAction.mock.calls[0][0]).toBe('relaunch');
+  });
+
   it('a targetless shell failure does not hide the UI/server Restart, and is noted under it rather than as a second card', () => {
     // A failure with no targetVersion (rejected check / failed retry check)
     // must NOT suppress a valid OTA update — a shell feed outage would
