@@ -1634,7 +1634,6 @@
       "title": "{product} entscheidet anhand des Ordners und Computers jeder Aufgabe."
     },
     "initializeAndStart": "Git initialisieren und Aufgabe starten",
-    "initializeOnStart": "Git erstellt bei Bedarf einen leeren ersten Commit. Bereitgestellte und nicht verfolgte Dateien bleiben im ursprünglichen Ordner. Der neue Worktree beginnt mit dem Commit.",
     "initializeGit": "Git initialisieren",
     "initializeFailed": "Git konnte nicht initialisiert werden. Versuche es erneut.",
     "unavailable": "Für diesen Ordner ist kein Arbeitsbereichsmodus verfügbar.",

@@ -1634,7 +1634,6 @@
       "title": "Deja que {product} elija según la carpeta y la computadora de cada tarea."
     },
     "initializeAndStart": "Inicializar Git e iniciar tarea",
-    "initializeOnStart": "Git creará un commit inicial vacío donde sea necesario. Los archivos preparados y sin seguimiento permanecen en la carpeta original. El nuevo worktree parte de ese commit.",
     "initializeGit": "Inicializar Git",
     "initializeFailed": "No se pudo inicializar Git. Inténtalo de nuevo.",
     "unavailable": "No hay ningún modo de espacio de trabajo disponible para esta carpeta.",

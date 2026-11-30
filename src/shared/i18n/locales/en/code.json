@@ -1634,7 +1634,6 @@
       "title": "Let {product} choose for each task’s folder and computer."
     },
     "initializeAndStart": "Initialize Git and start task",
-    "initializeOnStart": "Git will create an empty starting commit where needed. Staged and untracked files stay in the original folder. The new worktree starts from the commit.",
     "initializeGit": "Initialize Git",
     "initializeFailed": "Could not initialize Git. Try again.",
     "unavailable": "No workspace mode is available for this folder.",

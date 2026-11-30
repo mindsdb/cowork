@@ -1634,7 +1634,6 @@
       "title": "각 작업의 폴더와 컴퓨터에 따라 {product}에서 선택합니다."
     },
     "initializeAndStart": "Git 초기화 후 작업 시작",
-    "initializeOnStart": "필요한 경우 Git이 빈 초기 커밋을 만듭니다. 스테이징된 파일과 추적되지 않은 파일은 원래 폴더에 남습니다. 새 워크트리는 해당 커밋에서 시작합니다.",
     "initializeGit": "Git 초기화",
     "initializeFailed": "Git을 초기화하지 못했습니다. 다시 시도하세요.",
     "unavailable": "이 폴더에서 사용할 수 있는 작업 공간 모드가 없습니다.",

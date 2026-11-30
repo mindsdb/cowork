@@ -97987,40 +97987,6 @@
       "text": "d21e2b01ee56"
     }
   },
-  "code:workspaceMode.initializeOnStart": {
-    "de": {
-      "from": "f404927336d5",
-      "text": "2b7c531cf8f8"
-    },
-    "es": {
-      "from": "f404927336d5",
-      "text": "5d3ef2411b63"
-    },
-    "fr": {
-      "from": "f404927336d5",
-      "text": "dcac7fe59d4f"
-    },
-    "it": {
-      "from": "f404927336d5",
-      "text": "ab7adaf8cd47"
-    },
-    "ja": {
-      "from": "f404927336d5",
-      "text": "1af26ae3a79e"
-    },
-    "ko": {
-      "from": "f404927336d5",
-      "text": "583486620e29"
-    },
-    "pt-BR": {
-      "from": "f404927336d5",
-      "text": "f22c5b11cb90"
-    },
-    "zh-CN": {
-      "from": "f404927336d5",
-      "text": "f96c51ffe16f"
-    }
-  },
   "code:workspaceMode.local.label": {
     "de": {
       "from": "8c31e6e72230",

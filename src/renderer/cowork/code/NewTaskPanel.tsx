@@ -272,8 +272,7 @@ export function NewTaskPanel({
           </div>
           {worktreeUnavailable && !draft.workspaceModesLoading && (
             <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
-              <span>{draft.initializeOnStart || (draft.workspaceModeOptions.can_initialize_git && draft.workspaceModeOptions.worktree_unavailable_code === 'no_commits')
-                ? t('workspaceMode.initializeOnStart') : worktreeUnavailable}</span>
+              <span>{worktreeUnavailable}</span>
               {!draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
                 <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
                   {t('workspaceMode.initializeGit')}

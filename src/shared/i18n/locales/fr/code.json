@@ -1634,7 +1634,6 @@
       "title": "Laisser {product} choisir selon le dossier et l’ordinateur de chaque tâche."
     },
     "initializeAndStart": "Initialiser Git et démarrer la tâche",
-    "initializeOnStart": "Git créera un premier commit vide si nécessaire. Les fichiers indexés et non suivis restent dans le dossier d’origine. Le nouveau worktree démarre à partir du commit.",
     "initializeGit": "Initialiser Git",
     "initializeFailed": "Impossible d’initialiser Git. Réessayez.",
     "unavailable": "Aucun mode d’espace de travail n’est disponible pour ce dossier.",
