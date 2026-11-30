@@ -2,7 +2,9 @@
    load comes back empty when the server's MindsHub listing was slow or failed.
    One such load must not leave a signed-in person on "Connect a provider" until
    they reload. Through App, the composer reads as loading and the list is
-   re-fetched until it arrives. With no provider configured, nothing polls.
+   re-fetched until it arrives. A list the server served from its store
+   (`mindsCatalog: 'stored'`) shows the picker and is re-fetched until a live
+   one arrives. With no provider configured, nothing polls.
 
    Mounting pattern copied from App.modelPicker.test.jsx. Real timers: the
    first retry is 2 s after settings load, and a full App does not run under
@@ -16,6 +18,7 @@ const spies = vi.hoisted(() => ({
   fetchHealth: vi.fn(async () => ({ status: 'ok' })),
   fetchRecommendedModels: vi.fn(),
   fetchSessions: vi.fn(),
+  fetchSettings: vi.fn(),
 }));
 
 // What cowork-server's settings carry when the MindsHub listing behind them failed.
@@ -45,7 +48,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
   fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
   fetchArtifacts: vi.fn(async () => []),
-  fetchSettings: vi.fn(async () => SETTINGS),
+  fetchSettings: (...args) => spies.fetchSettings(...args),
   fetchPins: vi.fn(async () => ({ pins: [] })),
   fetchSchedules: vi.fn(async () => []),
   fetchDatasources: vi.fn(async () => ({ connections: [] })),
@@ -85,6 +88,7 @@ vi.mock('../platform/host', async (importOriginal) => {
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { mergeRecommendedModels } from './lib/settingsTransform';
 import { setOrgMode } from '../lib/orgMode';
 
 /* Opens a task, then goes home: App passes skipIntro once the backend has been
@@ -102,6 +106,7 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   __resetDraftsForTests();
   spies.fetchSessions.mockReset().mockResolvedValue([]);
+  spies.fetchSettings.mockReset().mockResolvedValue(SETTINGS);
   // A listing that is still failing: the server answers 200 with an empty MindsHub list.
   spies.fetchRecommendedModels.mockReset().mockResolvedValue({ recommendedModels: { 'minds-cloud': [] } });
 });
@@ -136,19 +141,42 @@ describe('an empty MindsHub model list', () => {
     spies.fetchRecommendedModels.mockResolvedValue(LISTED);
     await user.click(pill);
     // A click within 5 s of a timed retry waits for the refresher's throttle window.
-    await waitFor(() => expect(retries('all')).toHaveLength(1), { timeout: 6_000 });
-    expect(await screen.findByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
+    const picker = await screen.findByRole('combobox', { name: 'Choose model' }, { timeout: 6_000 });
+    // The click forces only the MindsHub listing, never a custom endpoint's as well.
+    expect(retries('minds').length).toBeGreaterThan(0);
+    expect(retries('all')).toHaveLength(0);
+    // The pill had focus when the list arrived, so focus moves to the picker that replaced it.
+    expect(picker).toHaveFocus();
   }, 15_000);
 
   it('with nobody signed in and no provider, never polls', async () => {
     spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: false, provider: 'minds_cloud' });
-    render(<App />);
+    await openHome(userEvent.setup());
 
-    await screen.findByRole('button', { name: /new task/i });
+    // Home is open, and with no provider it shows the connect card where the composer goes.
+    expect(await screen.findByText('Connect a provider to start chatting')).toBeInTheDocument();
     await new Promise((resolve) => { setTimeout(resolve, 2_500); });
     expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
     expect(spies.fetchRecommendedModels).not.toHaveBeenCalled();
   });
+
+  it('served from the store, shows the picker and retries until a live list arrives', async () => {
+    spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'minds_cloud' });
+    // The settings load folds the endpoint's answer in with the same merge api.js uses.
+    const stored = { recommendedModels: { 'minds-cloud': ['opus-5-5'] }, modelEnabled: { 'opus-5-5': true }, mindsCatalog: 'stored' };
+    spies.fetchSettings.mockResolvedValue({ ...SETTINGS, ...mergeRecommendedModels(SETTINGS, stored) });
+    spies.fetchRecommendedModels.mockResolvedValue({ ...LISTED, mindsCatalog: 'live' });
+    await openHome(userEvent.setup());
+
+    expect(await screen.findByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    // The 2 s retry asks again although the list is not empty.
+    await waitFor(() => expect(retries('minds')).toHaveLength(1), { timeout: 4_000 });
+
+    // The live answer clears the marker, so the 7 s retry never comes.
+    await new Promise((resolve) => { setTimeout(resolve, 5_500); });
+    expect(retries('minds')).toHaveLength(1);
+  }, 15_000);
 
   it('with planning resolved to another provider, keeps "Connect a provider" and never polls', async () => {
     spies.fetchHealth.mockResolvedValue({ status: 'ok', config_ready: true, provider: 'anthropic' });

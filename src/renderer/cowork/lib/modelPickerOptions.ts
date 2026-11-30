@@ -20,6 +20,12 @@ export interface ModelPickerMeta {
   /** Per-model reasoning effort levels the gateway advertises: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default?: string }>;
   onRefresh?: () => Promise<unknown> | unknown;
+  /** The MindsHub list is empty while App re-fetches it; the composer's model pill reads "Loading models". */
+  modelsLoading?: boolean;
+  /** App's re-fetches have run their backoff without a list; the pill reads "Couldn't load models". */
+  modelsUnavailable?: boolean;
+  /** Re-fetches only the MindsHub listing, for a click on either pill above. */
+  onRetryModels?: () => Promise<unknown> | unknown;
 }
 
 export interface ModelPickerOption {

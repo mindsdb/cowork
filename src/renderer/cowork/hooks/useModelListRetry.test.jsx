@@ -14,7 +14,7 @@ vi.mock('../code/useAppVisible', () => ({
 }));
 
 import {
-  MODEL_LIST_RETRY_DELAYS_MS, MODEL_LIST_RETRY_EVERY_MS, mindsHubConfigured, useModelListRetry,
+  MODEL_LIST_RETRY_DELAYS_MS, MODEL_LIST_RETRY_EVERY_MS, MODEL_LIST_SETTLE_AFTER_MS, mindsHubConfigured, useModelListRetry,
 } from './useModelListRetry';
 
 const setup = (waiting) => {
@@ -125,6 +125,107 @@ describe('useModelListRetry', () => {
     vi.advanceTimersByTime(500);
     expect(refresh).not.toHaveBeenCalled();
     expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the backoff again at 2s when a new wait begins', () => {
+    vi.useFakeTimers();
+    const { refresh, rerender } = setup(true);
+    vi.advanceTimersByTime(2_000 + 5_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+
+    rerender({ waiting: false });
+    rerender({ waiting: true });
+    vi.advanceTimersByTime(1_999);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('makes one request for a return to the app, which fires visibilitychange and then focus', () => {
+    vi.useFakeTimers();
+    const { refresh } = setup(true);
+    act(() => setVisible(false));
+    act(() => setVisible(true));
+    focus();
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    // The skipped focus spent no step: the next wait is the backoff's second, 5s.
+    vi.advanceTimersByTime(4_999);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(1);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    // A focus 2s or more after the last retry is a new return, and retries.
+    vi.advanceTimersByTime(2_000);
+    focus();
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps its timer when a skipped return follows a hidden spell', () => {
+    vi.useFakeTimers();
+    const { refresh } = setup(true);
+    vi.advanceTimersByTime(2_000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    act(() => setVisible(false));
+    vi.advanceTimersByTime(500);
+    act(() => setVisible(true));
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(5_000);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports the list unavailable once the backoff has run out, and keeps retrying', () => {
+    vi.useFakeTimers();
+    const { refresh, result } = setup(true);
+    // 37s: the four delays added up, so it settles as the ladder's last retry fires.
+    expect(MODEL_LIST_SETTLE_AFTER_MS).toBe(2_000 + 5_000 + 10_000 + 20_000);
+
+    act(() => { vi.advanceTimersByTime(MODEL_LIST_SETTLE_AFTER_MS - 1); });
+    expect(result.current.unavailable).toBe(false);
+    expect(refresh).toHaveBeenCalledTimes(3);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(result.current.unavailable).toBe(true);
+    expect(refresh).toHaveBeenCalledTimes(4);
+
+    act(() => { vi.advanceTimersByTime(MODEL_LIST_RETRY_EVERY_MS); });
+    expect(refresh).toHaveBeenCalledTimes(5);
+    expect(result.current.unavailable).toBe(true);
+  });
+
+  it('clears "unavailable" when the wait ends, and a new wait starts over', () => {
+    vi.useFakeTimers();
+    const { result, rerender } = setup(true);
+    act(() => { vi.advanceTimersByTime(MODEL_LIST_SETTLE_AFTER_MS); });
+    expect(result.current.unavailable).toBe(true);
+
+    rerender({ waiting: false });
+    expect(result.current.unavailable).toBe(false);
+    rerender({ waiting: true });
+    expect(result.current.unavailable).toBe(false);
+    act(() => { vi.advanceTimersByTime(MODEL_LIST_SETTLE_AFTER_MS - 1); });
+    expect(result.current.unavailable).toBe(false);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(result.current.unavailable).toBe(true);
+  });
+
+  it('never reports the list unavailable for time spent hidden', () => {
+    vi.useFakeTimers();
+    const { refresh, result } = setup(true);
+    act(() => setVisible(false));
+    act(() => { vi.advanceTimersByTime(10 * 60_000); });
+    expect(refresh).not.toHaveBeenCalled();
+    expect(result.current.unavailable).toBe(false);
+
+    act(() => setVisible(true));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(result.current.unavailable).toBe(false);
+  });
+
+  it('never reports a list it is not waiting for as unavailable', () => {
+    vi.useFakeTimers();
+    const { result } = setup(false);
+    act(() => { vi.advanceTimersByTime(10 * 60_000); });
+    expect(result.current.unavailable).toBe(false);
   });
 
   it('cancels its timer and listeners on unmount', () => {

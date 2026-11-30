@@ -84,6 +84,41 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
+/* The model pill while App re-fetches an empty MindsHub list
+   (useModelListRetry): "Loading models" with a spinner and `aria-busy`, then,
+   once App's retries have run out, "Couldn't load models" with neither. A
+   click retries in both states. One component for both, so a pill that
+   settles keeps its focus. */
+function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
+  const { t } = useTranslation('chat');
+  const buttonRef = useRef(null);
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    /* React runs a layout cleanup before it removes the component's DOM, so
+       the button still holds focus here when it had it. */
+    return () => {
+      if (button && button === document.activeElement) onFocusLost();
+    };
+  }, [onFocusLost]);
+  return (
+    <Tooltip content={t(unavailable ? 'composer.model.unavailableTitle' : 'composer.model.loadingTitle')}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="meta-pill"
+        aria-busy={unavailable ? undefined : 'true'}
+        onClick={() => onRetry?.()}
+      >
+        <span className="flex items-center gap-[8px] min-w-0">
+          <ProviderIcon maker="mindshub" className="text-ink-2" />
+          <span className="truncate">{t(unavailable ? 'composer.model.unavailable' : 'composer.model.loading')}</span>
+        </span>
+        {unavailable ? null : <Spinner className="shrink-0 text-ink-3" />}
+      </button>
+    </Tooltip>
+  );
+}
+
 export default function Composer({
   onSend,
   project,
@@ -106,8 +141,9 @@ export default function Composer({
    * a BYOK provider gets: `modelProviders` is keyed by model id and only ever
    * covers MindsHub's own catalog, so it says nothing about the ids a BYOK role
    * lists even when a MindsHub key is configured.
-   * `modelsLoading` true with an empty `models` shows a loading pill whose
-   * click calls `onRefresh`, in place of the Settings shortcut.
+   * `modelsLoading` true with an empty `models` shows a loading pill in place
+   * of the Settings shortcut, and `modelsUnavailable` true shows it settled as
+   * "Couldn't load models". A click on either calls `onRetryModels`.
    */
   modelMeta,
   attachments = [],
@@ -448,8 +484,35 @@ export default function Composer({
   // so this only applies to the Anton-routed picker.
   const noRealModels = !isClaudeCode && (models?.length || 0) === 0 && !!onOpenSettings;
   /* Where MindsHub is configured, the empty catalog is one App is still
-     fetching (useModelListRetry), so the pill says so and a click retries. */
-  const modelsLoading = noRealModels && Boolean(modelMeta?.modelsLoading);
+     fetching (useModelListRetry), so the pill says so, or says the models
+     couldn't load once App's retries have run out, and a click retries. */
+  const modelsUnavailable = noRealModels && Boolean(modelMeta?.modelsUnavailable);
+  const modelsPending = modelsUnavailable || (noRealModels && Boolean(modelMeta?.modelsLoading));
+
+  /* When the models arrive, a screen reader hears it through a live region
+     that stays mounted, since aria-live announces changes and the region has
+     to be there and empty first. A keyboard user whose focus was on the
+     pending pill lands on the picker that replaces it (ModelSelect and
+     Combobox spread their other props, `ref` included, onto the trigger),
+     not on the page body. */
+  const [modelsAnnouncement, setModelsAnnouncement] = useState('');
+  const modelsWerePendingRef = useRef(false);
+  const modelsPillHadFocusRef = useRef(false);
+  const modelPickerRef = useRef(null);
+  const onModelsPillFocusLost = useCallback(() => { modelsPillHadFocusRef.current = true; }, []);
+  useEffect(() => {
+    const arrived = modelsWerePendingRef.current && !modelsPending && (models?.length || 0) > 0;
+    modelsWerePendingRef.current = modelsPending;
+    if (modelsPending) {
+      setModelsAnnouncement('');
+      return;
+    }
+    if (arrived) {
+      setModelsAnnouncement(t('composer.model.loaded'));
+      if (modelsPillHadFocusRef.current) modelPickerRef.current?.focus();
+    }
+    modelsPillHadFocusRef.current = false;
+  }, [modelsPending, models, t]);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -1008,6 +1071,15 @@ export default function Composer({
 
   return (
     <div ref={wrapRef} {...fileDropHandlers} className="relative w-full max-w-[var(--composer-max-width,_640px)]">
+      {/* The model list's live region (above) sits here, at the root, not
+          beside the model pill. An open modal hides the page behind it
+          through Base UI's markOthers, which keeps every `[aria-live]`
+          element and its ancestors exposed and hides their siblings instead.
+          Beside the pill, that set aria-hidden on the Stop button itself and
+          emptied its name; here it hides whole containers, as before. */}
+      {showModelControl && !modelReadOnly && (
+        <span className="sr-only" role="status" aria-live="polite">{modelsAnnouncement}</span>
+      )}
       <FileDropOverlay active={filesDragging} label={t('composer.dropFiles')} />
       <input
         ref={fileRef}
@@ -1495,23 +1567,16 @@ export default function Composer({
               <span className="meta-pill" title={t('composer.model.fixed')}>
                 <span>{model?.name ?? t('composer.model.model')}</span>
               </span>
-            ) : modelsLoading ? (
+            ) : modelsPending ? (
               /* MindsHub is configured but its list has not arrived: App
-                 retries on a backoff, and a click retries at once rather
-                 than sending a configured person to Settings. */
-              <Tooltip content={t('composer.model.loadingTitle')}>
-                <button
-                  type="button"
-                  className="meta-pill"
-                  onClick={() => modelMeta.onRefresh()}
-                >
-                  <span className="flex items-center gap-[8px] min-w-0">
-                    <ProviderIcon maker="mindshub" className="text-ink-2" />
-                    <span className="truncate">{t('composer.model.loading')}</span>
-                  </span>
-                  <Spinner className="shrink-0 text-ink-3" />
-                </button>
-              </Tooltip>
+                 retries on a backoff, and a click retries the MindsHub
+                 listing rather than sending a configured person to
+                 Settings. */
+              <ModelsPendingPill
+                unavailable={modelsUnavailable}
+                onRetry={modelMeta.onRetryModels}
+                onFocusLost={onModelsPillFocusLost}
+              />
             ) : noRealModels ? (
               // No provider connected (MindsHub or BYOK) — `models` (the
               // real catalog, before Model Router gets pinned on) is empty,
@@ -1542,6 +1607,7 @@ export default function Composer({
               </Tooltip>
             ) : (
               <ModelSelect
+                ref={modelPickerRef}
                 // Falls back to unselected (rather than a synthesized
                 // "model-router" row) if the current pick isn't a valid
                 // option right now — e.g. Model Router was picked, then the

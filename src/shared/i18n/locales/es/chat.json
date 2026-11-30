@@ -280,6 +280,9 @@
       "connectProvider": "Conecta un proveedor en Configuración para elegir un modelo",
       "loading": "Cargando modelos",
       "loadingTitle": "Cargando modelos… Haz clic para volver a intentarlo.",
+      "unavailable": "No se pudieron cargar los modelos",
+      "unavailableTitle": "Haz clic para volver a intentarlo o revisa tu proveedor en Configuración.",
+      "loaded": "Modelos cargados",
       "choose": "Elegir modelo",
       "select": "Seleccionar modelo",
       "effort": "Esfuerzo de razonamiento"
