@@ -1,3 +1,4 @@
+import { fetchBuiltinOAuthCredentials } from './builtin-oauth-credentials';
 import { diagnostic } from '../shared/diagnostics';
 import { BrowserWindow } from 'electron';
 import { getServerPort } from './server-process';
@@ -166,10 +167,7 @@ async function refresh(
   let clientId: string;
   let clientSecret: string;
   try {
-    const credsRes = await fetch(
-      `http://127.0.0.1:${getServerPort()}/api/v1/connectors/oauth/${engine}/credentials`,
-      { headers: authHeader() },
-    );
+    const credsRes = await fetchBuiltinOAuthCredentials(engine);
     if (!credsRes.ok) {
       diagnostic("main.token-refresh", "ERROR", "token_refresh_credentials_endpoint_returned_for", `[token-refresh] credentials endpoint returned ${credsRes.status} for ${engine}`);
       return null;

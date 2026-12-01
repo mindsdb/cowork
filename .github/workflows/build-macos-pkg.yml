@@ -143,6 +143,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --include=optional
 
+      - name: Test Slack sign-in after a macOS app update
+        run: npm exec -- vitest run src/main/mac-slack-upgrade.test.ts
+
       - name: Import Apple signing certificates
         env:
           APPLE_DEV_ID_APP_CERT_B64: ${{ secrets.APPLE_DEV_ID_APP_CERT_B64 }}
@@ -223,11 +226,12 @@ jobs:
               json.dump(creds, f)
           "
 
-      - name: Write build config (controls which cowork data home the app uses)
+      # This signed app also goes into the macOS update ZIP. Public ID only.
+      - name: Write macOS build config
         env:
           BUILD_KIND: ${{ inputs.build_kind }}
-        run: >-
-          node -e 'require("fs").writeFileSync("build-config.json", JSON.stringify({ buildKind: process.env.BUILD_KIND }))'
+          SLACK_CLIENT_ID: ${{ secrets.SLACK_CLIENT_ID }}
+        run: node scripts/write-macos-build-config.mjs
 
       # The precedence rule (explicit channel > feature server_ref selects git
       # > packaged kinds use PyPI) lives in scripts/resolve-server-channel.mjs,
@@ -357,6 +361,8 @@ jobs:
           ZIP=$(find release -maxdepth 1 -type f -name 'mindshub-cowork-update-*.zip' -print -quit)
           test -n "$ZIP"
           test -f release/latest-mac.yml
+          # Verify the published ZIP contains the same public config we tested.
+          unzip -p "$ZIP" '*.app/Contents/Resources/build-config.json' | cmp - build-config.json
           cp "$ZIP" out/updater/
           cp release/latest-mac.yml out/updater/
           if [ -f "${ZIP}.blockmap" ]; then

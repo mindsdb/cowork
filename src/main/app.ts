@@ -1,3 +1,4 @@
+import { fetchBuiltinOAuthCredentials } from './builtin-oauth-credentials';
 import { diagnostic } from '../shared/diagnostics';
 // MUST be first: sets the per-channel Electron app name (→ userData dir) before
 // any module that reads app.getPath('userData') at load time (e.g. token-store),
@@ -836,10 +837,7 @@ function setupIPC() {
       let clientId: string;
       let clientSecret: string;
       try {
-        const credsRes = await fetch(
-          `http://127.0.0.1:${getServerPort()}/api/v1/connectors/oauth/${engine}/credentials`,
-          { headers: authHeader() },
-        );
+        const credsRes = await fetchBuiltinOAuthCredentials(engine);
         if (!credsRes.ok) {
           const err = await credsRes.json().catch(() => ({})) as { detail?: string };
           return {
@@ -1109,10 +1107,7 @@ function setupIPC() {
             let clientId = '';
             let clientSecret = '';
             try {
-              const credsRes = await fetch(
-                `http://127.0.0.1:${getServerPort()}/api/v1/connectors/oauth/${engine}/credentials`,
-                { headers: authHeader() },
-              );
+              const credsRes = await fetchBuiltinOAuthCredentials(engine);
               if (credsRes.ok) {
                 const credsData = await credsRes.json() as { client_id?: string; client_secret?: string };
                 clientId = credsData.client_id || '';
