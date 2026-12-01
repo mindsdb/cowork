@@ -651,7 +651,7 @@ export default function Sidebar({
         <>
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={onOpenCodingProjects} active={activeCodeRoute === 'projects'} />
           <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
-          <RailButton icon={Ico.link(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
+          <RailButton icon={Ico.plug(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
           <RailMoreMenu
             notices={notices}
             active={activeCodeRoute === 'skills'}
@@ -666,7 +666,7 @@ export default function Sidebar({
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
           <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
           <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
-          <RailButton icon={Ico.link(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
+          <RailButton icon={Ico.plug(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
           <RailMoreMenu
             notices={notices}
             active={['memory', 'skills', 'compare'].includes(activeRoute)}
@@ -889,7 +889,7 @@ export default function Sidebar({
                 data source is connected; the badge then reads as a
                 live "you have N connections" indicator. */}
             <NavItem
-              icon={Ico.link(16)}
+              icon={Ico.plug(16)}
               label={connectorsLabel}
               onClick={() => onNavigate('customize')}
               active={activeRoute === 'customize'}
@@ -919,7 +919,7 @@ export default function Sidebar({
                 active={activeCodeRoute === 'tasks'}
               />
               <NavItem
-                icon={Ico.link(16)}
+                icon={Ico.plug(16)}
                 label={t('sidebar.nav.connectors')}
                 onClick={onOpenCodingConnectors}
                 active={activeCodeRoute === 'connectors'}
