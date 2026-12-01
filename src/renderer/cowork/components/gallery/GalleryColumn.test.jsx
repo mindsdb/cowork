@@ -136,6 +136,17 @@ describe('GalleryColumn list', () => {
     expect(onRetry).toHaveBeenCalled();
   });
 
+  it('does not pull focus back when the list arrives after the person moved on', async () => {
+    const user = userEvent.setup();
+    const props = { onHide: vi.fn(), onStart: vi.fn(), onRetry: vi.fn() };
+    const { rerender } = render(<><input aria-label="Composer" /><GalleryColumn manifest={null} failure="network" {...props} /></>);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn manifest={null} failure="network" {...props} /></>);
+    await user.click(screen.getByRole('textbox', { name: 'Composer' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn manifest={manifest} failure={null} {...props} /></>);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Composer' }));
+  });
+
   it('keeps focus in the column while Try again loads the list, then puts it in the search box', async () => {
     const user = userEvent.setup();
     const onHide = vi.fn();
@@ -317,6 +328,24 @@ describe('GalleryColumn example', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
     await user.keyboard('{Escape}');
     expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('stepping to the last example with the arrow key from the Next button keeps focus in the column', async () => {
+    const { user } = setup();
+    await user.click(rows()[2]);
+    screen.getByRole('button', { name: 'Next example' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+  });
+
+  it('going back from a Start here example returns to that row, not the same example further down', async () => {
+    const { user } = setup();
+    const startHere = rows()[0];
+    expect(startHere).toHaveTextContent('Plan a project rollout timeline');
+    await user.click(startHere);
+    await user.click(screen.getByRole('button', { name: 'All examples' }));
+    expect(document.activeElement).toBe(rows()[0]);
   });
 
   it('jumps to a category from the breadcrumb', async () => {

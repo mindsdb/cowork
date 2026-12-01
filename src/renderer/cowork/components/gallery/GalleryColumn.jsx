@@ -107,13 +107,6 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
   useEffect(() => {
     if (focusRequest) headingRef.current?.focus();
   }, [focusRequest]);
-  // Stepping onto the first or last example disables the button that was
-  // pressed, which drops focus to the page; the heading takes it instead.
-  const stepBy = (delta) => {
-    const landing = position + delta;
-    onStep(delta);
-    if (landing <= 1 || landing >= total) headingRef.current?.focus();
-  };
   const minutes = runMinutes(entry.seconds);
   const facts = [
     entry.model ? t('gallery.builtWith', { model: entry.model }) : null,
@@ -128,9 +121,9 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
           {Ico.chevLeft(14)} {query ? t('gallery.backToResults', { query }) : t('gallery.backToAll')}
         </Button>
         <div className="flex items-center gap-1.5">
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} disabled={position <= 1} onClick={() => stepBy(-1)}>{Ico.chevLeft(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} data-step={-1} disabled={position <= 1} onClick={() => onStep(-1)}>{Ico.chevLeft(14)}</Button>
           <span className="text-[12px] text-ink-3 min-w-[44px] text-center" aria-live="polite">{t('gallery.position', { current: position, total })}</span>
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} disabled={position >= total} onClick={() => stepBy(1)}>{Ico.chevRight(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} data-step={1} disabled={position >= total} onClick={() => onStep(1)}>{Ico.chevRight(14)}</Button>
           <Button icon size="sm" variant="subtle" className="ml-1" aria-label={t('gallery.hide')} onClick={onHide}>{Ico.close(14)}</Button>
         </div>
       </div>
@@ -206,7 +199,9 @@ export default function GalleryColumn({
   const [focusDetail, setFocusDetail] = useState(0);
   const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
+  const asideRef = useRef(null);
   const listRef = useRef(null);
+  const openedFromRef = useRef(null);
   const statusRef = useRef(null);
   const focusOnLoadRef = useRef(false);
 
@@ -222,20 +217,25 @@ export default function GalleryColumn({
 
   // Leaving an example removes the control that had focus. Put focus back on the
   // row of the example the person left, or the search box when that row is not
-  // in the list now, so Escape and Tab keep working inside the column.
+  // in the list now, so Escape and Tab keep working inside the column. A Start
+  // here example is listed twice; return to the copy the person opened.
   useEffect(() => {
     if (!focusList || openId) return;
-    const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])];
-    const row = rows.filter((el) => el.dataset.entryId === focusList.id).pop();
+    const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])]
+      .filter((el) => el.dataset.entryId === focusList.id);
+    const row = focusList.startHere ? rows[0] : rows[rows.length - 1];
     (row ?? searchRef.current)?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusList]);
 
   // Try again hides itself while the list loads, and the list replaces the
-  // loading message; focus follows to the message, then to the search box.
+  // loading message; focus follows to the message, then to the search box,
+  // unless the person has since moved focus out of the column.
   useEffect(() => {
     if (!manifest || !focusOnLoadRef.current) return;
     focusOnLoadRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body && !asideRef.current?.contains(active)) return;
     searchRef.current?.focus();
   }, [manifest]);
   const retry = () => {
@@ -266,17 +266,26 @@ export default function GalleryColumn({
 
   const open = (entry, from) => {
     setOpenId(entry.id);
+    openedFromRef.current = from;
     if (from !== 'step') setFocusDetail((n) => n + 1);
     trackGalleryExampleOpened(entry.id, from);
   };
   const leave = (patch = {}) => {
     const from = openId;
     update({ ...patch, openId: null });
-    setFocusList({ id: from });
+    setFocusList({ id: from, startHere: openedFromRef.current === 'start_here' });
   };
+  // Landing on the first or last example disables the step button that was
+  // pressed or focused, which drops focus to the page; the heading takes it.
+  // Safari doesn't focus a clicked button, so focus on the page counts too.
   const step = (delta) => {
-    const next = list[index + delta];
-    if (next) open(next, 'step');
+    const landing = index + delta;
+    const next = list[landing];
+    if (!next) return;
+    const active = document.activeElement;
+    const losesFocus = !active || active === document.body || Number(active.dataset?.step) === delta;
+    open(next, 'step');
+    if (losesFocus && (landing === 0 || landing === list.length - 1)) setFocusDetail((n) => n + 1);
   };
 
   const onKeyDown = (event) => {
@@ -295,6 +304,7 @@ export default function GalleryColumn({
 
   return (
     <aside
+      ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
       className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
