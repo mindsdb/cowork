@@ -41,6 +41,8 @@ export function useUsageGauge() {
 
 function useGaugeCopy() {
   const { t } = useTranslation('shell');
+  const user = useAccountUser();
+  const personal = user?.orgIsPersonal !== false;
   const left = (fraction) => (fraction <= 0 ? t('usageGauge.usedUp') : t('usageGauge.left', { percent: formatPercentShort(fraction) }));
   const windowName = (w) => t(`usageGauge.window.${w}`);
   // A balance figure is shown only where billing is (never in the mobile app)
@@ -58,7 +60,8 @@ function useGaugeCopy() {
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
       return {
-        title: usd ? t('usageGauge.payingFromBalance', { usd }) : t('usageGauge.payingFromOrgBalance'),
+        title: !usd ? t('usageGauge.payingFromOrgBalance')
+          : t(personal ? 'usageGauge.payingFromBalance' : 'usageGauge.payingFromOrgBalanceAmount', { usd }),
         sub: reasonLine(gauge),
       };
     }

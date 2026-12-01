@@ -556,6 +556,7 @@
     "moreAvailableAt": "Mehr verfügbar um {time}",
     "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
     "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",
+    "payingFromOrgBalanceAmount": "Zahlung aus dem Guthaben Ihrer Organisation · {usd} übrig",
     "balanceShort": "Guthaben · {usd}",
     "balanceShortPaying": "Guthaben · zahlt",
     "balanceEmpty": "Guthaben leer",

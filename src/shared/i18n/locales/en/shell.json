@@ -556,6 +556,7 @@
     "moreAvailableAt": "More available at {time}",
     "payingFromBalance": "Paying from your balance · {usd} left",
     "payingFromOrgBalance": "Paying from your organization's balance",
+    "payingFromOrgBalanceAmount": "Paying from your organization's balance · {usd} left",
     "balanceShort": "Balance · {usd}",
     "balanceShortPaying": "Balance · paying",
     "balanceEmpty": "Balance empty",

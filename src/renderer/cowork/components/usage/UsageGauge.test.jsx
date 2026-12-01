@@ -98,6 +98,15 @@ describe('UsageGaugeRail', () => {
     expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).toBeNull();
   });
+
+  it("names the organization's balance in the tooltip for a member, as the panel does", async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail(plusRead(10, 10, 10), { model: 'opus', coveredByTier: 'pro' });
+    const button = screen.getByRole('button', { name: /^Usage:/ });
+    expect(button).toHaveAccessibleName(/^Usage: Paying from your organization's balance · \$10\.00 left/);
+    await userEvent.click(button);
+    expect(await screen.findByText("Your organization's balance")).toBeInTheDocument();
+  });
 });
 
 describe('UsageGaugeRail: what it says when the figures are partial or missing', () => {

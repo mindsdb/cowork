@@ -199341,6 +199341,40 @@
       "text": "d2219e8a3128"
     }
   },
+  "shell:usageGauge.payingFromOrgBalanceAmount": {
+    "de": {
+      "from": "93f6e855339f",
+      "text": "e9ebc0b1283b"
+    },
+    "es": {
+      "from": "93f6e855339f",
+      "text": "4e992210eed6"
+    },
+    "fr": {
+      "from": "93f6e855339f",
+      "text": "c835af2ed28b"
+    },
+    "it": {
+      "from": "93f6e855339f",
+      "text": "0a54ed56c19b"
+    },
+    "ja": {
+      "from": "93f6e855339f",
+      "text": "6ef36a888732"
+    },
+    "ko": {
+      "from": "93f6e855339f",
+      "text": "d27d919f22bd"
+    },
+    "pt-BR": {
+      "from": "93f6e855339f",
+      "text": "ec7797ead59b"
+    },
+    "zh-CN": {
+      "from": "93f6e855339f",
+      "text": "e953b6bf8b04"
+    }
+  },
   "shell:usageGauge.reason.limitSpent": {
     "de": {
       "from": "24fc5888b174",

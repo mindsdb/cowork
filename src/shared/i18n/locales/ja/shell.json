@@ -556,6 +556,7 @@
     "moreAvailableAt": "{time}にさらに利用可能",
     "payingFromBalance": "残高から支払い中 · 残り{usd}",
     "payingFromOrgBalance": "組織の残高から支払い中",
+    "payingFromOrgBalanceAmount": "組織の残高から支払い中 · 残り{usd}",
     "balanceShort": "残高 · {usd}",
     "balanceShortPaying": "残高 · 支払い中",
     "balanceEmpty": "残高がありません",
