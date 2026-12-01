@@ -34,6 +34,7 @@ import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
+import { galleryOffered } from './components/gallery/galleryRules';
 import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
@@ -106,7 +107,7 @@ import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -2536,6 +2537,9 @@ function AppCore() {
   const gallery = useHomeGallery({
     onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
     wanted: route === 'artifacts',
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
     tasks,
     tasksStatus,
   });
@@ -7332,6 +7336,7 @@ function AppCore() {
     },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);

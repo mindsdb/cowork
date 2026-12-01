@@ -809,7 +809,10 @@
     "allowMicrophone": "请在浏览器中允许使用麦克风，以开始语音通话。",
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
-    "endedReason": "通话已结束（{reason}）。"
+    "endedReason": "通话已结束（{reason}）。",
+    "needsCredits": "你需要为账户添加额度才能使用语音模式。",
+    "needsCreditsMobile": "语音模式需要账户中有额度。",
+    "addCredits": "添加额度"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

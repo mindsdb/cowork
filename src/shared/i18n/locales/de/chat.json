@@ -809,7 +809,10 @@
     "allowMicrophone": "Erlauben Sie das Mikrofon in Ihrem Browser, um einen Sprachanruf zu starten.",
     "noMicrophone": "Kein Mikrofon gefunden.",
     "couldNotStart": "Der Sprachanruf konnte nicht gestartet werden.",
-    "endedReason": "Der Anruf wurde beendet ({reason})."
+    "endedReason": "Der Anruf wurde beendet ({reason}).",
+    "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
+    "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
+    "addCredits": "Guthaben aufladen"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",

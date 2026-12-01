@@ -809,7 +809,10 @@
     "allowMicrophone": "Permite el micrófono en tu navegador para iniciar una llamada de voz.",
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
-    "endedReason": "La llamada terminó ({reason})."
+    "endedReason": "La llamada terminó ({reason}).",
+    "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
+    "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
+    "addCredits": "Agregar créditos"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

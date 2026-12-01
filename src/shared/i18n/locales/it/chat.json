@@ -809,7 +809,10 @@
     "allowMicrophone": "Consenti il microfono nel browser per avviare una chiamata vocale.",
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
-    "endedReason": "La chiamata è terminata ({reason})."
+    "endedReason": "La chiamata è terminata ({reason}).",
+    "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
+    "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
+    "addCredits": "Aggiungi crediti"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

@@ -98,3 +98,25 @@ it('shows no "Desktop" pill on the Code row (ENG-4923)', () => {
   expect(codeRow()).not.toBeNull();
   expect(codeRow()).not.toHaveTextContent('Desktop');
 });
+
+describe('the round button (ENG-4923)', () => {
+  const call = { label: 'Call Anton', onClick: vi.fn() };
+
+  it('starts a voice call when the wallet can pay for one, and the top bar drops its own', () => {
+    render(<MobileShell {...baseProps} callShortcut={call} callPays>content</MobileShell>);
+    const buttons = screen.getAllByRole('button', { name: 'Call Anton' });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveClass('mshell__fab--call');
+    fireEvent.click(buttons[0]);
+    expect(call.onClick).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('button', { name: /create/i })).toBeNull();
+  });
+
+  it('stays New task without credits for voice', () => {
+    render(<MobileShell {...baseProps} callShortcut={call}>content</MobileShell>);
+    expect(screen.getByRole('button', { name: 'Call Anton' })).not.toHaveClass('mshell__fab--call');
+    expect(document.querySelector('.mshell__fab')).not.toBeNull();
+    expect(document.querySelector('.mshell__fab--call')).toBeNull();
+  });
+});
+

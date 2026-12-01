@@ -55623,6 +55623,40 @@
       "text": "331af79f34e7"
     }
   },
+  "chat:voiceCall.addCredits": {
+    "de": {
+      "from": "d22feb61298b",
+      "text": "330f792f9b94"
+    },
+    "es": {
+      "from": "d22feb61298b",
+      "text": "4d5d76e8b2f3"
+    },
+    "fr": {
+      "from": "d22feb61298b",
+      "text": "0929dfec47a1"
+    },
+    "it": {
+      "from": "d22feb61298b",
+      "text": "831fe64dd6ed"
+    },
+    "ja": {
+      "from": "d22feb61298b",
+      "text": "fa004f719b56"
+    },
+    "ko": {
+      "from": "d22feb61298b",
+      "text": "e29671a4f51e"
+    },
+    "pt-BR": {
+      "from": "d22feb61298b",
+      "text": "4a7bc8824ab1"
+    },
+    "zh-CN": {
+      "from": "d22feb61298b",
+      "text": "f56323a44242"
+    }
+  },
   "chat:voiceCall.allowMicrophone": {
     "de": {
       "from": "a7db883c1dec",
@@ -56131,6 +56165,74 @@
     "zh-CN": {
       "from": "47da1a1b76c0",
       "text": "0f148d5dd037"
+    }
+  },
+  "chat:voiceCall.needsCredits": {
+    "de": {
+      "from": "45406378cb92",
+      "text": "87581e33e728"
+    },
+    "es": {
+      "from": "45406378cb92",
+      "text": "3ff8add86ac0"
+    },
+    "fr": {
+      "from": "45406378cb92",
+      "text": "937ef76c41cf"
+    },
+    "it": {
+      "from": "45406378cb92",
+      "text": "8d112178c14f"
+    },
+    "ja": {
+      "from": "45406378cb92",
+      "text": "47605e0798bb"
+    },
+    "ko": {
+      "from": "45406378cb92",
+      "text": "0b3d8e10184a"
+    },
+    "pt-BR": {
+      "from": "45406378cb92",
+      "text": "771efc819e1f"
+    },
+    "zh-CN": {
+      "from": "45406378cb92",
+      "text": "06cc7e49757a"
+    }
+  },
+  "chat:voiceCall.needsCreditsMobile": {
+    "de": {
+      "from": "bdb5b01a89f6",
+      "text": "04ecae3a65ed"
+    },
+    "es": {
+      "from": "bdb5b01a89f6",
+      "text": "e4396f9334bf"
+    },
+    "fr": {
+      "from": "bdb5b01a89f6",
+      "text": "efa156a57c01"
+    },
+    "it": {
+      "from": "bdb5b01a89f6",
+      "text": "9e88563f1928"
+    },
+    "ja": {
+      "from": "bdb5b01a89f6",
+      "text": "d1403f8a461b"
+    },
+    "ko": {
+      "from": "bdb5b01a89f6",
+      "text": "3aad9fbd7836"
+    },
+    "pt-BR": {
+      "from": "bdb5b01a89f6",
+      "text": "7e6312280a52"
+    },
+    "zh-CN": {
+      "from": "bdb5b01a89f6",
+      "text": "e6a723e83074"
     }
   },
   "chat:voiceCall.noMicrophone": {
