@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useRef, useState, useCallback, useInsertionEffect } from 'react';
 import { diagnostic } from '../../../shared/diagnostics';
 
 // Which run endings the user hears about are account settings, so every
@@ -80,7 +80,9 @@ export function legacyPrefsPatch(legacy, settings) {
 // (an older server, or none yet), since a change would not be kept.
 export function useScheduleRunNotifications({ settings, settingsLoaded = false, saveSettings } = {}) {
   const saveRef = useRef(saveSettings);
-  saveRef.current = saveSettings;
+  useInsertionEffect(() => {
+    saveRef.current = saveSettings;
+  });
   // Choices being saved, shown until the save settles so the menu answers
   // the click straight away.
   const [pending, setPending] = useState({});

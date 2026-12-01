@@ -19,7 +19,7 @@
 //   <AccessChooser value={draft} onChange={setDraft} />
 //   // on confirm: publish(buildAccessPayload(draft))
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useInsertionEffect } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import Ico from '../../Icons';
 import { Tooltip } from '../../ui';
@@ -402,7 +402,9 @@ export function AccessChooser({
   // Several patches can land in one event, so each builds on the last rather
   // than on this render's draft.
   const latest = useRef(draft);
-  latest.current = draft;
+  useInsertionEffect(() => {
+    latest.current = draft;
+  });
   const set = (patch) => {
     latest.current = { ...latest.current, ...patch };
     onChange?.(latest.current);

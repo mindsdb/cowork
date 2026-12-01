@@ -8,7 +8,7 @@
 // the user can mix the axes freely or design their own Custom theme —
 // deliberately NOT on this screen, to keep onboarding one decision.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { ArcadeShell, PressPrompt } from './components';
 import { useTranslation } from '../../lib/i18n';
 
@@ -154,7 +154,9 @@ export default function ThemeSelect({
   const focused = isCustomSlot ? null : THEME_PRESETS[focus];
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const focusRef = useRef(0);
-  focusRef.current = focus;
+  useInsertionEffect(() => {
+    focusRef.current = focus;
+  });
 
   const moveFocus = (idx: number) => {
     focusRef.current = idx;

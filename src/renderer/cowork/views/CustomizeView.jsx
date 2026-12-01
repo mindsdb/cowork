@@ -8,7 +8,7 @@ import { diagnostic } from '../../../shared/diagnostics';
 // real, configured connections show up here. Empty state nudges the
 // user to wire something up.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import { Alert, Button, Select } from '../components/ui';
 import {
@@ -550,7 +550,9 @@ export default function CustomizeView({
   const [sharePointEditing, setSharePointEditing] = useState(null);
   const searchRef = useRef(null);
   const onConnectionsSyncedRef = useRef(onConnectionsSynced);
-  onConnectionsSyncedRef.current = onConnectionsSynced;
+  useInsertionEffect(() => {
+    onConnectionsSyncedRef.current = onConnectionsSynced;
+  });
 
   // Fetch fresh on every mount so connections made outside this view
   // (e.g. browser OAuth flow from the chat panel) are always visible.
@@ -569,24 +571,28 @@ export default function CustomizeView({
   const retryCodes = useRef(new Map());
   // Cloud only: the relay's routes answer 404 anywhere else by design.
   const refreshDatasources = useRef(() => {});
-  refreshDatasources.current = () => {
-    if (!orgMode) return Promise.resolve();
-    return listDatasourceConnections()
-      .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
-        const kept = retryCodes.current.get(row.datasourceId);
-        const applies = kept && row.status === 'failed'
-          && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
-        return applies ? { ...row, validationCode: kept.code } : row;
-      })))
-      .catch(() => {});
-  };
+  useInsertionEffect(() => {
+    refreshDatasources.current = () => {
+      if (!orgMode) return Promise.resolve();
+      return listDatasourceConnections()
+        .then((rows) => setDatasources(toDatasourceRows(rows).map((row) => {
+          const kept = retryCodes.current.get(row.datasourceId);
+          const applies = kept && row.status === 'failed'
+            && kept.revision === row.revision && kept.updatedAt === row.updatedAt;
+          return applies ? { ...row, validationCode: kept.code } : row;
+        })))
+        .catch(() => {});
+    };
+  });
   const refreshCustomConnections = useRef(() => {});
-  refreshCustomConnections.current = () => {
-    if (!orgMode) return Promise.resolve();
-    return listCustomConnections()
-      .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
-      .catch(() => {});
-  };
+  useInsertionEffect(() => {
+    refreshCustomConnections.current = () => {
+      if (!orgMode) return Promise.resolve();
+      return listCustomConnections()
+        .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
+        .catch(() => {});
+    };
+  });
   useEffect(() => {
     refreshDatasources.current();
     refreshCustomConnections.current();
@@ -671,7 +677,9 @@ export default function CustomizeView({
 
   // The card shows the mode too, so it changes with the panel without a re-fetch.
   const listRef = useRef(list);
-  listRef.current = list;
+  useInsertionEffect(() => {
+    listRef.current = list;
+  });
   const handleAccessModeChanged = (engine, name, accessMode) => {
     const next = listRef.current.map((c) => (c.engine === engine && c.name === name ? { ...c, access_mode: accessMode } : c));
     setList(next);

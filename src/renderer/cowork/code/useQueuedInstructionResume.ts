@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../lib/i18n';
 
 import { codingApi, type CodingSession } from './api';
@@ -18,7 +18,9 @@ export function useQueuedInstructionResume(
   const currentKey = useRef('');
   const [retryTick, setRetryTick] = useState(0);
   const queuedInstructionId = session?.queued_instructions?.[0]?.id;
-  currentKey.current = session && queuedInstructionId ? `${session.id}:${queuedInstructionId}` : '';
+  useInsertionEffect(() => {
+    currentKey.current = session && queuedInstructionId ? `${session.id}:${queuedInstructionId}` : '';
+  });
 
   useEffect(() => {
     const key = currentKey.current;

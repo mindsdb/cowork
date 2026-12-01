@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useInsertionEffect } from 'react';
 
 import { codingApi, type CodingSession } from './api';
 import {
@@ -86,8 +86,10 @@ export function DeliveryAutomationMonitor({
   const callbacksRef = useRef({ onSessionsChange, onError });
   const running = useRef(new Set<string>());
   const executed = useRef(new Map<string, Set<string>>());
-  sessionsRef.current = sessions;
-  callbacksRef.current = { onSessionsChange, onError };
+  useInsertionEffect(() => {
+    sessionsRef.current = sessions;
+    callbacksRef.current = { onSessionsChange, onError };
+  });
 
   const runSession = useCallback(async (session: CodingSession): Promise<boolean> => {
     if (running.current.has(session.id)) return false;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../Icons';
 import { BrowserNote } from './BrowserNote';
 import Button from '../ui/Button';
@@ -116,11 +116,17 @@ function WebBrowserStage({
 }) {
   const { t } = useTranslation('chat');
   const onControlRef = useRef(onControl);
-  onControlRef.current = onControl;
+  useInsertionEffect(() => {
+    onControlRef.current = onControl;
+  });
   const onDraftRef = useRef(onDraft);
-  onDraftRef.current = onDraft;
+  useInsertionEffect(() => {
+    onDraftRef.current = onDraft;
+  });
   const onPageUrlRef = useRef(onPageUrl);
-  onPageUrlRef.current = onPageUrl;
+  useInsertionEffect(() => {
+    onPageUrlRef.current = onPageUrl;
+  });
   const [viewUrl, setViewUrl] = useState(null);
   const [error, setError] = useState(/** @type {PaneStop | null} */ (null));
   const [hidden, setHidden] = useState(tabHidden);

@@ -20,7 +20,7 @@
 // the user's provider) the server would only answer `done{status:"agent"}`, so
 // the bar skips the request and sends every message straight to the chat.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import i18n from '../../../../lib/i18n';
 import { answerArtifactCheck } from '../../../lib/artifactCheck';
 import { streamQuickEdit, undoQuickEdit } from '../../../lib/artifactWorkspaceApi';
@@ -134,16 +134,20 @@ export function useQuickEdit(artifact, {
   const queueRef = useRef(queue);
   const controllerRef = useRef(null);
   const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  useInsertionEffect(() => {
+    messagesRef.current = messages;
+  });
   // The head this bar last saw land. The workspace reload that follows an
   // applied edit is async, and a quick follow-up must not be sent against the
   // revision before it.
   const headRef = useRef(headRevisionId || null);
   useEffect(() => { headRef.current = headRevisionId || null; }, [headRevisionId]);
   const depsRef = useRef({});
-  depsRef.current = {
-    resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
-  };
+  useInsertionEffect(() => {
+    depsRef.current = {
+      resolveConversation, continueInChat, countInChat, picks, onApplied, onStale, onThreadAddressed, onThreadReopened,
+    };
+  });
 
   // A closed viewer or another artifact ends the edit and the thread with it.
   // Aborting the request closes the stream; the server keeps or undoes the

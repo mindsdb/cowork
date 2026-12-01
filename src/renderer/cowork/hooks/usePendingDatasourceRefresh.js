@@ -11,7 +11,7 @@
 // the attempts below means validation did not run at all, and no amount of
 // further polling changes that.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 
 export const PENDING_POLL_INTERVAL_MS = 3000;
 export const PENDING_POLL_ATTEMPTS = 10;
@@ -29,7 +29,9 @@ function hasPending(rows) {
  */
 export function usePendingDatasourceRefresh(rows, refresh, enabled = true) {
   const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  useInsertionEffect(() => {
+    refreshRef.current = refresh;
+  });
   // The budget refills whenever nothing is pending, so the next capture polls
   // as freely as the first one did.
   const attemptsLeft = useRef(PENDING_POLL_ATTEMPTS);

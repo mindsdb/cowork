@@ -15,7 +15,7 @@ import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // popover, backed by the usePublish state machine — so this component is
 // just chrome + preview.
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import {
   allocateConversationId,
   sendablePicks,
@@ -245,7 +245,9 @@ export function ArtifactViewer({
   // The inbox controls keep their boolean interface. Opening the inbox
   // replaces Stats; closing it leaves Stats alone.
   const sidePanelRef = useRef(sidePanel);
-  sidePanelRef.current = sidePanel;
+  useInsertionEffect(() => {
+    sidePanelRef.current = sidePanel;
+  });
   const setLayerRef = useRef(null);
   const setInboxOpen = useCallback((next) => {
     const value = typeof next === 'function' ? next(sidePanelRef.current === 'comments') : next;
@@ -287,11 +289,17 @@ export function ArtifactViewer({
   // a late report would reopen a closed viewer or swap the one on screen
   // (ENG-3070). Refs are written during render so a close is seen immediately.
   const openRef = useRef(open);
-  openRef.current = open;
+  useInsertionEffect(() => {
+    openRef.current = open;
+  });
   const artifactRef = useRef(artifact);
-  artifactRef.current = artifact;
+  useInsertionEffect(() => {
+    artifactRef.current = artifact;
+  });
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useInsertionEffect(() => {
+    onChangeRef.current = onChange;
+  });
   const reportChange = useCallback((updated) => {
     if (!openRef.current || !isSameArtifact(updated, artifactRef.current)) return;
     onChangeRef.current?.(updated);
@@ -308,7 +316,9 @@ export function ArtifactViewer({
   // editor), Comments and Stats, each a tab on the panel rail with its own
   // side panel; Live edit and Comments are remembered on this device.
   const { layers, setLayer, restoreLayers } = useViewerLayers();
-  setLayerRef.current = setLayer;
+  useInsertionEffect(() => {
+    setLayerRef.current = setLayer;
+  });
   // Comments asked for from outside: on for this open only, not remembered.
   // Closing puts the remembered layers back for the next open.
   useEffect(() => {
@@ -372,7 +382,9 @@ export function ArtifactViewer({
   // slow connection — and swapping `src` then reloads the page the user is
   // looking at just to add an inert bridge (ENG-3070).
   const commentLayerRequestedRef = useRef(commentLayerRequested);
-  commentLayerRequestedRef.current = commentLayerRequested;
+  useInsertionEffect(() => {
+    commentLayerRequestedRef.current = commentLayerRequested;
+  });
   // Whether the mounted preview was loaded with the bridge.
   const commentLayerMountedRef = useRef(false);
   // Where the editor was when Live edit went off, for a comment-layer reload
@@ -416,9 +428,13 @@ export function ArtifactViewer({
   // diagnostics above. Its Submit goes to the chat (onInlineSubmit), and
   // the viewer closes so the reply is in sight.
   const onInlineSubmitRef = useRef(onInlineSubmit);
-  onInlineSubmitRef.current = onInlineSubmit;
+  useInsertionEffect(() => {
+    onInlineSubmitRef.current = onInlineSubmit;
+  });
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useInsertionEffect(() => {
+    onCloseRef.current = onClose;
+  });
   const submitFromViewer = useCallback((submission) => {
     if (!onInlineSubmitRef.current) return;
     onInlineSubmitRef.current(artifactRef.current, submission);
@@ -710,7 +726,9 @@ export function ArtifactViewer({
      (lib/voice/screenArtifacts.js): its title, its type and the text it
      shows, read when the operator asks. */
   const onScreenRef = useRef(null);
-  onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  useInsertionEffect(() => {
+    onScreenRef.current = { artifact, textPreview, previewDoc, textExt };
+  });
   useEffect(() => {
     if (!open || !artifact) return undefined;
     return showArtifactOnScreen(() => {
@@ -1088,11 +1106,15 @@ export function ArtifactViewer({
   const [agentChatId, setAgentChatId] = useState(null);
   useEffect(() => { setAgentChatId(null); }, [open, artifact?.id]);
   const agentChatIdRef = useRef(agentChatId);
-  agentChatIdRef.current = agentChatId;
+  useInsertionEffect(() => {
+    agentChatIdRef.current = agentChatId;
+  });
   const handedOffTranscript = useConversationTranscript(inChatTranscript ? null : agentChatId);
   const transcripts = useConversationTranscripts();
   const transcriptsRef = useRef(transcripts);
-  transcriptsRef.current = transcripts;
+  useInsertionEffect(() => {
+    transcriptsRef.current = transcripts;
+  });
   // Follow chat `id` from here on; the returned function puts back the one
   // followed before, for a send that did not start.
   const followAgentChat = (id) => {
@@ -1131,7 +1153,9 @@ export function ArtifactViewer({
   const handedOffRef = useRef(false);
   useEffect(() => { handedOffRef.current = false; }, [open, artifact?.id]);
   const latestRef = useRef({});
-  latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  useInsertionEffect(() => {
+    latestRef.current = { workspace, artifact, pub, reviewsPublish };
+  });
   useEffect(() => {
     const watch = turnWatchRef.current;
     if (!open) {
@@ -1364,7 +1388,9 @@ export function ArtifactViewer({
   const canSource = !!workspace.source && !workspace.source.binary && !documentType
     && workspace.capabilities?.canEdit !== false;
   const sourceOn = layers.source && canSource;
-  sourceOnRef.current = sourceOn;
+  useInsertionEffect(() => {
+    sourceOnRef.current = sourceOn;
+  });
   // Leaving Live edit for Comments, Stats or the plain preview (ENG-4455):
   // the preview goes to where the editor was, so the user stays on the slide
   // they were working on. The preview can only take a place as it loads, so

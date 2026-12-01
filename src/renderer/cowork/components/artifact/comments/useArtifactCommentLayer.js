@@ -17,7 +17,7 @@
 // shared useArtifactComments handlers, and returns imperative controls the
 // viewer/toolbar/inbox drive (comment-placement mode, go-to, hover highlight).
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { normalizeThreadForLayer } from '../../../lib/commentsReducer';
 import { threadImages } from '../../../lib/commentImages';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES } from '../../../lib/imageAttachments';
@@ -58,19 +58,29 @@ export function useArtifactCommentLayer(
 
   // Keep the latest values addressable from the (stable) message listener.
   const threadsRef = useRef(threads);
-  threadsRef.current = threads;
+  useInsertionEffect(() => {
+    threadsRef.current = threads;
+  });
   const viewerRef = useRef(viewer);
-  viewerRef.current = viewer;
+  useInsertionEffect(() => {
+    viewerRef.current = viewer;
+  });
   const markersRef = useRef(markersVisible);
-  markersRef.current = markersVisible;
+  useInsertionEffect(() => {
+    markersRef.current = markersVisible;
+  });
   const loadImageRef = useRef(loadImage);
-  loadImageRef.current = loadImage;
+  useInsertionEffect(() => {
+    loadImageRef.current = loadImage;
+  });
   // id -> Blob, or a Promise while it loads; kept for the viewer's life.
   const imagesRef = useRef(new Map());
   const handlersRef = useRef({});
-  handlersRef.current = {
-    onCreate, onReply, onStatus, onEditThread, onDeleteThread, onEditReply, onDeleteReply,
-  };
+  useInsertionEffect(() => {
+    handlersRef.current = {
+      onCreate, onReply, onStatus, onEditThread, onDeleteThread, onEditReply, onDeleteReply,
+    };
+  });
 
   const postToLayer = useCallback((msg) => {
     const win = iframeRef.current && iframeRef.current.contentWindow;

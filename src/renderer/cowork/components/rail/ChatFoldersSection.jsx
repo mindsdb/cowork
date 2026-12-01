@@ -4,7 +4,7 @@
 // chat id so a switch starts a fresh instance. File rows are display-only,
 // because no route serves a working-folder file's content.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import clsx from 'clsx';
 import Ico from '../Icons';
 import { Tooltip } from '../ui';
@@ -132,7 +132,9 @@ export function ChatFoldersSection({ conversationId, refreshKey = 0 }) {
   const listTicket = useRef(0);
   const fileTickets = useRef({});
   const expandedRef = useRef(expanded);
-  expandedRef.current = expanded;
+  useInsertionEffect(() => {
+    expandedRef.current = expanded;
+  });
 
   const reload = useCallback(() => {
     const ticket = ++listTicket.current;
