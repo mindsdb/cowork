@@ -1890,7 +1890,11 @@ async function enterDeferred(run: PassRun): Promise<void> {
 
 /* A Linux bind mount, including a mount of a single file, can report the same
  * device as its parent. Skip its path before the initial mode pass touches it.
- * mountinfo escapes whitespace and backslashes in its mount-point field. */
+ * mountinfo escapes whitespace and backslashes in its mount-point field.
+ * Where there is no /proc, no mount is listed, and the device number the
+ * pass compares is the only boundary (`directoryMountId`). Any other failure
+ * to read the table rejects, so the pass reports itself incomplete rather
+ * than enter a mount it could have listed. */
 async function nestedLinuxMounts(root: string, platform: NodeJS.Platform): Promise<ReadonlySet<string>> {
   const mounts = new Set<string>();
   if (platform !== 'linux') return mounts;
@@ -1898,7 +1902,7 @@ async function nestedLinuxMounts(root: string, platform: NodeJS.Platform): Promi
   try {
     table = await fs.promises.readFile('/proc/self/mountinfo', 'utf8');
   } catch (err) {
-    if (errorCode(err) === 'ENOENT' && process.platform !== 'linux') return mounts;
+    if (errorCode(err) === 'ENOENT') return mounts;
     throw err;
   }
   for (const line of table.split('\n')) {
@@ -1912,13 +1916,27 @@ async function nestedLinuxMounts(root: string, platform: NodeJS.Platform): Promi
 
 /* Unlike recursive rm, this removes only entries on the open home's mount.
  * Device numbers separate filesystems; Linux bind mounts of the same device
- * have distinct mount IDs in fdinfo. Refuse them before listing their contents. */
+ * have distinct mount IDs in fdinfo. Refuse them before listing their contents.
+ *
+ * Null off Linux, and where Linux gives no mount ID: there is no /proc, or
+ * fdinfo has no `mnt_id` line, as kernels before 3.15 and older gVisor
+ * sandboxes give. Such a kernel gives none for any descriptor, so both sides
+ * of each comparison are null, and the device number is the only boundary: a
+ * bind mount of the same filesystem below a removed folder is removed with
+ * it. Only root or the user can place a mount Cowork sees. Every other
+ * failure to read fdinfo, such as EMFILE, rejects: read as no ID on both
+ * sides, it would let a removal cross a mount the kernel could have named.
+ * anton's and cowork-server's `_mount_id` take the same narrow case. */
 async function directoryMountId(fd: number): Promise<string | null> {
   if (process.platform !== 'linux') return null;
-  const info = await fs.promises.readFile(`/proc/self/fdinfo/${fd}`, 'utf8');
-  const id = /^mnt_id:\s*(\d+)$/m.exec(info)?.[1];
-  if (!id) throw new Error('Could not identify the mount of an open directory');
-  return id;
+  let info: string;
+  try {
+    info = await fs.promises.readFile(`/proc/self/fdinfo/${fd}`, 'utf8');
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return null;
+    throw err;
+  }
+  return /^mnt_id:\s*(\d+)$/m.exec(info)?.[1] ?? null;
 }
 
 async function removeOnHomeMount(

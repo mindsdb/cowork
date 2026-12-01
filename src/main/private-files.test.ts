@@ -53,6 +53,12 @@ const control = vi.hoisted(() => ({
   protectedHardlinks: null as string | null,
   forbidWholeFileRead: null as string | null,
   mountInfo: null as string | null,
+  /* The errno each read of /proc/self/mountinfo fails with, or null to read it. */
+  mountInfoFails: null as string | null,
+  /* What each read of /proc/self/fdinfo/<fd> gives: its text, as a kernel
+   * with no mount IDs writes it, or the errno the read fails with; null to
+   * read the real file. */
+  fdInfo: null as string | { code: string } | null,
   renameFailCode: null as string | null,
   renameFailTimes: 0,
   lastWriteOpts: undefined as unknown,
@@ -210,7 +216,14 @@ vi.mock('fs', async (importOriginal) => {
     return seen;
   }) as typeof actual.promises.stat;
   const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
+    if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfoFails !== null) {
+      throw Object.assign(new Error(`${control.mountInfoFails}: forced by test, open '/proc/self/mountinfo'`), { code: control.mountInfoFails });
+    }
     if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfo !== null) return control.mountInfo;
+    if (String(args[0]).startsWith('/proc/self/fdinfo/') && control.fdInfo !== null) {
+      if (typeof control.fdInfo === 'string') return control.fdInfo;
+      throw Object.assign(new Error(`${control.fdInfo.code}: forced by test, open '${String(args[0])}'`), { code: control.fdInfo.code });
+    }
     if (String(args[0]) === '/etc/nsswitch.conf') {
       if (control.nsswitch === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
       return control.nsswitch;
@@ -388,6 +401,7 @@ import {
   readOwnTextFileSync,
   readWindowsOwners,
   refusalOfHome,
+  removeTreeOnParentMount,
   restrictHomeOutsideProfile,
   restrictToOwnerOnWindows,
   ownerOnlySddl,
@@ -440,6 +454,8 @@ beforeEach(() => {
     protectedHardlinks: null,
     forbidWholeFileRead: null,
     mountInfo: null,
+    mountInfoFails: null,
+    fdInfo: null,
     renameFailCode: null,
     renameFailTimes: 0,
     lastWriteOpts: undefined,
@@ -2023,6 +2039,68 @@ describe('tightenHomeOnce', () => {
         else fs.chmodSync(full, 0o644);
       }
     }
+  });
+
+  /* Kernels before 3.15 and older gVisor sandboxes write fdinfo with no
+   * `mnt_id` line, and a missing fdinfo reads as no mount ID too, so the
+   * device number alone keeps the removal on the home's filesystem. fdinfo is
+   * read only on Linux. */
+  it.runIf(process.platform === 'linux').each([
+    ['fdinfo has no mnt_id line', 'pos:\t0\nflags:\t02100000\n'],
+    ['fdinfo is missing', { code: 'ENOENT' }],
+  ])('removes the OTA UI cache, and records the marker, where %s', async (_case, fdInfo) => {
+    write(path.join(home, 'ui-cache', 'current', 'index.html'), 0o664, '<html>old</html>');
+    control.fdInfo = fdInfo;
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(fs.existsSync(path.join(home, 'ui-cache'))).toBe(false);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* Read as no mount ID, a failed read would let the removal cross a mount
+   * the kernel could have named. */
+  it.runIf(process.platform === 'linux')('keeps the OTA UI cache, and records no marker, when fdinfo can’t be read for another reason', async () => {
+    const bundle = write(path.join(home, 'ui-cache', 'current', 'index.html'), 0o664, '<html>old</html>');
+    control.fdInfo = { code: 'EMFILE' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+
+    expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>old</html>');
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  it.runIf(process.platform === 'linux').each([
+    ['fdinfo has no mnt_id line', true, 'pos:\t0\nflags:\t02100000\n'],
+    ['fdinfo is missing', true, { code: 'ENOENT' }],
+    ['fdinfo can’t be read for another reason', false, { code: 'EMFILE' }],
+  ])('removes a tree on its parent’s mount where %s: %s', async (_case, removed, fdInfo) => {
+    const tree = folder(path.join(root, 'tree'), 0o755);
+    write(path.join(tree, 'below', 'notes.md'), 0o644);
+    control.fdInfo = fdInfo;
+
+    const removal = removeTreeOnParentMount(tree);
+
+    if (removed) await expect(removal).resolves.toBeUndefined();
+    else await expect(removal).rejects.toMatchObject({ code: 'EMFILE' });
+    expect(fs.existsSync(tree)).toBe(!removed);
+  });
+
+  /* Where there is no /proc, no mount is listed, and the device number alone
+   * keeps the pass on the home's filesystem. Any other failure to read the
+   * table leaves the pass incomplete, so it never enters a mount it could
+   * have listed. */
+  it.each([
+    ['is missing', 'ENOENT', 'tightened'],
+    ['can’t be read for another reason', 'EACCES', 'incomplete'],
+  ])('passes a home on Linux whose mount table %s: %s', async (_case, code, kind) => {
+    const notes = write(path.join(home, 'notes.md'), 0o644);
+    control.mountInfoFails = code;
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind });
+
+    expect(modeOf(notes)).toBe(kind === 'tightened' ? 0o600 : 0o644);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(kind === 'tightened');
   });
 
   it('keeps a mounted folder and its contents during ui-cache cleanup', async () => {
