@@ -9,7 +9,7 @@
  */
 
 import { freeAllowanceState, isBalanceUsable } from './usageWarnings';
-import { FILE_STEPS, NEXT_STEP_PROMPTS, hasOpenQuestion, nextStepsFor, turnHasArtifact } from './nextSteps';
+import { FILE_STEPS, NEXT_STEP_PROMPTS, nextStepsFor, turnHasArtifact } from './nextSteps';
 
 /** A task last touched longer ago than this gets no card. */
 export const CONTINUE_MAX_AGE_DAYS = 14;
@@ -86,15 +86,17 @@ function messageText(content) {
   return '';
 }
 
-/** The start of an answer as one plain line: Markdown marks, links and code
- *  fences dropped, whitespace folded. The card clamps it to two lines. */
+/** The start of an answer as one plain line: Markdown marks, links, code
+ *  fences and table rows dropped, whitespace folded. A table read as a line
+ *  runs its cells together, so the excerpt is the prose around it. The card
+ *  clamps it to two lines. */
 export function answerExcerpt(content, max = 240) {
   const plain = messageText(content)
     .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^.*\|.*$/gm, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
-    .replace(/^\s*\|?[\s:|-]+\|[\s:|-]*$/gm, ' ')
     .replace(/[*_`|]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -107,9 +109,15 @@ function artifactTitleOf(answer) {
   return step?.data?.title || step?.label || '';
 }
 
+/* The question the person can still answer, by the chat's own rule
+   (lib/turnSegments): the turn's last question, unanswered, or one that timed
+   out (an `ask:` question keeps taking a reply after the turn ends). */
 function openQuestionOf(steps) {
-  const ask = [...(steps || [])].reverse().find((s) => s?.badge === 'AskUser' && !s.data?.answer);
-  return ask?.data?.prompt || '';
+  const last = [...(steps || [])].reverse().find((s) => s?.badge === 'AskUser');
+  if (!last) return null;
+  const answer = last.data?.answer;
+  const timedOut = answer?.status === 'timeout' && String(last.data?.question_id || '').startsWith('ask:');
+  return !answer || timedOut ? last : null;
 }
 
 /**
@@ -138,8 +146,9 @@ export function continueCardFor(task, { canRun = true } = {}) {
   const base = { resultKind: null, artifactTitle: '', excerpt: '', step: null };
   const runnable = (step) => (canRun ? step : null);
 
-  if (answer && hasOpenQuestion(answer.steps) && !failedAfter && !unanswered) {
-    return { ...base, state: CONTINUE_STATE.QUESTION, excerpt: openQuestionOf(answer.steps), step: CONTINUE_STEP.ANSWER };
+  const question = answer ? openQuestionOf(answer.steps) : null;
+  if (question && !failedAfter && !unanswered) {
+    return { ...base, state: CONTINUE_STATE.QUESTION, excerpt: question.data?.prompt || '', step: CONTINUE_STEP.ANSWER };
   }
   if (!answer || failedAfter || unanswered || (answer.incompleteReason && answer.incompleteReason !== 'user_stopped')) {
     return { ...base, state: CONTINUE_STATE.FAILED, step: runnable(CONTINUE_STEP.RETRY) };

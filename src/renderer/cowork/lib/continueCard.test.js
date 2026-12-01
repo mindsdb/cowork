@@ -108,6 +108,17 @@ describe('continueCardFor', () => {
     expect(card).toMatchObject({ state: CONTINUE_STATE.QUESTION, excerpt: 'What budget per person?', step: CONTINUE_STEP.ANSWER });
   });
 
+  it('shows a question that timed out as still waiting, since it can still be answered', () => {
+    const card = continueCardFor(loaded([
+      user('Plan a dinner'),
+      answer('I asked about the budget and stopped here.', {
+        incompleteReason: 'question_unanswered',
+        steps: [{ badge: 'AskUser', data: { question_id: 'ask:1', prompt: 'What budget?', answer: { status: 'timeout' } } }],
+      }),
+    ]));
+    expect(card).toMatchObject({ state: CONTINUE_STATE.QUESTION, excerpt: 'What budget?', step: CONTINUE_STEP.ANSWER });
+  });
+
   it('treats an answered question as a finished turn', () => {
     const card = continueCardFor(loaded([
       user('Plan an offsite'),
@@ -182,6 +193,11 @@ describe('canRunNextStep', () => {
 });
 
 describe('answerExcerpt', () => {
+  it('skips table rows, which read as cells run together', () => {
+    expect(answerExcerpt('| App | Price |\n| --- | --- |\n| A | Free |\n\nPick A for a simple setup.')).toBe('Pick A for a simple setup.');
+    expect(answerExcerpt('App | Price\n--- | ---\nA | Free')).toBe('');
+  });
+
   it('drops Markdown and code, and cuts long answers', () => {
     expect(answerExcerpt('See [the site](https://x.example) and `code`\n\n```js\nx\n```')).toBe('See the site and code');
     expect(answerExcerpt('a'.repeat(300)).endsWith('…')).toBe(true);
