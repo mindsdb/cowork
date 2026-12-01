@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, act } from '@testing-library/react';
+import { render, screen, within, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GalleryColumn from './GalleryColumn';
 import { readGalleryManifest } from './galleryManifest';
@@ -336,6 +336,14 @@ describe('GalleryColumn example', () => {
     screen.getByRole('button', { name: 'Next example' }).focus();
     await user.keyboard('{ArrowRight}');
     expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+  });
+
+  it('stepping onto the last example when the click did not focus the button (Safari) puts focus on the example', async () => {
+    const { user } = setup();
+    await user.click(rows()[2]);
+    document.activeElement.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Next example' }));
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
   });
 
