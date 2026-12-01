@@ -17,6 +17,9 @@ vi.mock('./server-process', () => ({
   // just run the wrapped fn so runUv still invokes execFile.
   withServerMaintenance: vi.fn(async (fn: () => Promise<unknown>) => fn()),
   forgetServerCapability: vi.fn(),
+  // The database restore and cleanup around the updater's start of a new build.
+  restoreMigrationBackupAfterStop: vi.fn(async () => null),
+  acceptMigrationBackup: vi.fn(async () => {}),
 }));
 // buildKind reaches electron's `app`; stub it so the PyPI stream gate resolves
 // without a packaged app (mirrors server-source.test.ts).
@@ -32,7 +35,14 @@ vi.mock('./server-release-install', () => ({
 vi.mock('http');
 vi.mock('https');
 
-import { forgetServerCapability, startServer, stopServer, isServerRunning } from './server-process';
+import {
+  acceptMigrationBackup,
+  forgetServerCapability,
+  isServerRunning,
+  restoreMigrationBackupAfterStop,
+  startServer,
+  stopServer,
+} from './server-process';
 import { buildKind } from './cowork-home';
 import { authHeader } from './server-auth';
 import { lockedServerInstallArgs } from './server-release-install';
@@ -41,6 +51,7 @@ import {
   repairServerInstall,
   checkForServerUpdate,
   recreateVenvIfUnsupportedPython,
+  setUpdateNotifier,
 } from './server-updater';
 
 /** Mock https.get to return a canned PyPI JSON body chosen by URL (cowork vs
@@ -59,6 +70,15 @@ function mockPypi(bodyFor: (url: string) => string | null) {
     const req = { on: () => req, destroy: () => {} };
     return req as never;
   }) as never);
+}
+
+/** The invocation order of each `uv tool install` the updater ran. */
+function installCallOrders(): number[] {
+  const { calls, invocationCallOrder } = vi.mocked(cp.execFile).mock;
+  return calls.flatMap((call, i) => {
+    const args = call[1];
+    return Array.isArray(args) && args[0] === 'tool' && args[1] === 'install' ? [invocationCallOrder[i]] : [];
+  });
 }
 
 /** Stub http.request for probeAuthMismatch's GET /conversations/ check. A
@@ -330,6 +350,100 @@ describe('maybeUpdateServer (orchestration)', () => {
       expect.objectContaining({ path: '/api/v1/conversations/', headers: launchHeaders }),
       expect.any(Function),
     );
+  });
+
+  it('stops a build that fails the auth probe before it puts the database back and reinstalls', async () => {
+    gitInstallBehindRemote();
+    vi.mocked(startServer).mockResolvedValue({ ok: true, port: 26866 } as never);
+    vi.mocked(restoreMigrationBackupAfterStop).mockResolvedValueOnce({ status: 'restored' });
+    mockAuthProbe(401);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe('rolled-back');
+    /* Without the stop, the reinstall ran under the live server and the
+       rollback's startServer() returned at once on the build it rejected. */
+    const [stop] = vi.mocked(stopServer).mock.invocationCallOrder;
+    const [restore] = vi.mocked(restoreMigrationBackupAfterStop).mock.invocationCallOrder;
+    const [, rollbackInstall] = installCallOrders();
+    const [newBuild, previousBuild] = vi.mocked(startServer).mock.invocationCallOrder;
+    expect(newBuild).toBeLessThan(stop);
+    expect(stop).toBeLessThan(restore);
+    expect(restore).toBeLessThan(rollbackInstall);
+    expect(rollbackInstall).toBeLessThan(previousBuild);
+    expect(vi.mocked(startServer).mock.calls).toEqual([[{ holdMigrationBackup: true }], []]);
+    expect(acceptMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it('starts the previous build after the failed start put the database back, with no second restore', async () => {
+    gitInstallBehindRemote();
+    vi.mocked(startServer)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited', databaseRestore: { status: 'restored' } } as never)
+      .mockResolvedValueOnce({ ok: true, port: 26866 } as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe('rolled-back');
+    expect(vi.mocked(startServer).mock.calls).toEqual([[{ holdMigrationBackup: true }], []]);
+    const [, rollbackInstall] = installCallOrders();
+    expect(vi.mocked(startServer).mock.invocationCallOrder[1]).toBeGreaterThan(rollbackInstall);
+    expect(restoreMigrationBackupAfterStop).not.toHaveBeenCalled();
+    expect(acceptMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { previousStarts: false, outcome: 'database-restore-failed' },
+    { previousStarts: true, outcome: 'rolled-back' },
+  ])('reports a database that could not be put back as $outcome when the previous build starts: $previousStarts', async ({ previousStarts, outcome }) => {
+    gitInstallBehindRemote();
+    const notify = vi.fn();
+    setUpdateNotifier(notify);
+    vi.mocked(startServer)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited', databaseRestore: { status: 'failed', reason: 'replace', error: 'EBUSY' } } as never)
+      .mockResolvedValueOnce((previousStarts
+        ? { ok: true, port: 26866 }
+        : { ok: false, reason: 'not started', databaseRestore: { status: 'failed', reason: 'backup-missing' } }) as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe(outcome);
+    const critical = notify.mock.calls.filter(([payload]) => payload?.critical === true);
+    expect(critical).toHaveLength(previousStarts ? 0 : 1);
+    if (!previousStarts) expect(critical[0][0].error).toContain('pre-migration backup');
+    setUpdateNotifier(() => {});
+  });
+
+  it('never puts a database back when the installation failed before any start', async () => {
+    gitInstallBehindRemote();
+    let installs = 0;
+    const plain = vi.mocked(cp.execFile).getMockImplementation()!;
+    vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      if (args[0] === 'tool' && args[1] === 'install' && (installs += 1) === 1) {
+        cb(new Error('verification failed'), '', 'Installed inventory differs');
+        return {} as never;
+      }
+      return plain(cmd, args, opts as never, cb as never);
+    }) as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe('rolled-back');
+    expect(restoreMigrationBackupAfterStop).not.toHaveBeenCalled();
+    expect(vi.mocked(startServer).mock.calls).toEqual([[]]);
+    expect(acceptMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it('deletes the backup only once the auth probe accepts the build', async () => {
+    gitInstallBehindRemote();
+    vi.mocked(startServer).mockResolvedValue({ ok: true, port: 26866 } as never);
+
+    expect((await maybeUpdateServer()).updated).toBe(true);
+
+    expect(vi.mocked(startServer).mock.calls).toEqual([[{ holdMigrationBackup: true }]]);
+    expect(acceptMigrationBackup).toHaveBeenCalledOnce();
+    const [probe] = vi.mocked(http.request).mock.invocationCallOrder;
+    expect(vi.mocked(acceptMigrationBackup).mock.invocationCallOrder[0]).toBeGreaterThan(probe);
+    expect(restoreMigrationBackupAfterStop).not.toHaveBeenCalled();
   });
 });
 
@@ -764,6 +878,79 @@ describe('stream repair — prod install stranded on a pre-release', () => {
     expect(installs).toHaveLength(2);
     expect(installs[1]).toContain(`cowork-server==${RC}`);
     expect(lockedServerInstallArgs).toHaveBeenCalledWith(expect.any(String), installs[1].slice(1));
+  });
+
+  it('stops a release that fails the auth probe before it puts the database back and reinstalls the previous one', async () => {
+    vi.mocked(buildKind).mockReturnValue('stable' as never);
+    installOnPypiChannel(RC);
+    mockUv(RC);
+    vi.mocked(startServer).mockResolvedValue({ ok: true, port: 26866 } as never);
+    vi.mocked(restoreMigrationBackupAfterStop).mockResolvedValueOnce({ status: 'restored' });
+    mockAuthProbe(401);
+
+    const result = await maybeUpdateServer();
+
+    expect(result).toMatchObject({ updated: false, outcome: 'rolled-back', previousVersion: RC, newVersion: NEWER_RC });
+    const [stop] = vi.mocked(stopServer).mock.invocationCallOrder;
+    const [restore] = vi.mocked(restoreMigrationBackupAfterStop).mock.invocationCallOrder;
+    const [, rollbackInstall] = installCallOrders();
+    const [newRelease, previousRelease] = vi.mocked(startServer).mock.invocationCallOrder;
+    expect(newRelease).toBeLessThan(stop);
+    expect(stop).toBeLessThan(restore);
+    expect(restore).toBeLessThan(rollbackInstall);
+    expect(rollbackInstall).toBeLessThan(previousRelease);
+    expect(vi.mocked(startServer).mock.calls).toEqual([[{ holdMigrationBackup: true }], []]);
+    expect(acceptMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it('never puts a database back when the release installation failed before any start', async () => {
+    installOnPypiChannel(RC);
+    let installs = 0;
+    vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string, args: string[], _opts: unknown,
+      cb: (err: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      if (args[0] === 'tool' && args[1] === 'list') cb(null, `cowork-server v${RC}\n`, '');
+      else if (args[0] === 'tool' && args[1] === 'install') {
+        installs += 1;
+        cb(installs === 1 ? new Error('verification failed') : null, '', installs === 1 ? 'Installed inventory differs' : '');
+      } else cb(null, '', '');
+      return {} as never;
+    }) as never);
+
+    expect((await maybeUpdateServer()).outcome).toBe('rolled-back');
+
+    expect(restoreMigrationBackupAfterStop).not.toHaveBeenCalled();
+    expect(stopServer).not.toHaveBeenCalled();
+    expect(vi.mocked(startServer).mock.calls).toEqual([[]]);
+  });
+
+  it('reports a release whose database could not be put back, with the critical banner', async () => {
+    installOnPypiChannel(RC);
+    mockUv(RC);
+    const notify = vi.fn();
+    setUpdateNotifier(notify);
+    vi.mocked(startServer)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited', databaseRestore: { status: 'failed', reason: 'server-not-stopped' } } as never)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited during startup' } as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe('database-restore-failed');
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ phase: 'error', critical: true }));
+    setUpdateNotifier(() => {});
+  });
+
+  it('deletes the backup only once the auth probe accepts the release', async () => {
+    installOnPypiChannel(RC);
+    mockUv(RC);
+
+    expect((await maybeUpdateServer()).updated).toBe(true);
+
+    expect(vi.mocked(startServer).mock.calls).toEqual([[{ holdMigrationBackup: true }]]);
+    expect(acceptMigrationBackup).toHaveBeenCalledOnce();
+    expect(vi.mocked(acceptMigrationBackup).mock.invocationCallOrder[0])
+      .toBeGreaterThan(vi.mocked(http.request).mock.invocationCallOrder[0]);
   });
 
   it('leaves a staging-ring build on the rc stream (rc to rc updates still apply)', async () => {

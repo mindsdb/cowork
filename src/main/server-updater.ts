@@ -28,7 +28,16 @@ import * as path from 'path';
 import { buildKind } from './cowork-home';
 import { authHeader } from './server-auth';
 import { lockedServerInstallArgs } from './server-release-install';
-import { forgetServerCapability, startServer, stopServer, isServerRunning, withServerMaintenance } from './server-process';
+import {
+  acceptMigrationBackup,
+  forgetServerCapability,
+  isServerRunning,
+  restoreMigrationBackupAfterStop,
+  startServer,
+  stopServer,
+  withServerMaintenance,
+} from './server-process';
+import type { MigrationRestoreResult } from './migration-backup';
 import {
   getInstallSpec,
   getCoworkRef,
@@ -68,8 +77,11 @@ export interface ServerUpdateResult {
   newVersion?: string;
   error?: string;
   /** What a failed health check led to. Absent when nothing was changed on
-   *  disk, so the caller can tell a rollback from an install that never ran. */
-  outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed';
+   *  disk, so the caller can tell a rollback from an install that never ran.
+   *  `restore-failed`: the previous build was reinstalled but did not start.
+   *  `database-restore-failed`: the same, after the store's database could
+   *  not be put back from its pre-migration backup. */
+  outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed' | 'database-restore-failed';
   /** The move was the stream repair (a deliberate downgrade), not an update. */
   repair?: boolean;
   /** The move was an anton-only release; the versions name anton-agent. */
@@ -618,6 +630,32 @@ function probeAuthMismatch(port: number, timeoutMs = 3000): Promise<boolean> {
   });
 }
 
+/*
+ * A build that answered /health but failed the auth probe is still running.
+ * Stop it before the rollback: otherwise the reinstall runs under the live
+ * server, and the rollback's startServer() returns at once because a server
+ * is already up, so the rejected build keeps serving. Then put back the
+ * database its start migrated.
+ *
+ * The start released the window's held requests before the probe ran, so the
+ * window may have sent requests to this build. They carried the same bearer
+ * token the probe sends (server-token-listener.ts reads getServerAuthToken,
+ * and authHeader() sends that value), and cowork-server's
+ * BearerTokenMiddleware answers 401 on that token alone. So a 401 on the probe
+ * means the server refused the window's writes too, and the restore discards
+ * none that it accepted.
+ */
+async function stopRejectedBuild(): Promise<MigrationRestoreResult | null> {
+  await stopServer();
+  return restoreMigrationBackupAfterStop();
+}
+
+/* Whether a store's database needed its pre-migration backup back and did not
+   get it: in the failed start, after the stop, or before the rollback's spawn. */
+function databaseRestoreFailed(...results: Array<MigrationRestoreResult | null | undefined>): boolean {
+  return results.some((result) => result?.status === 'failed');
+}
+
 // ---- git channel ----------------------------------------------------------
 
 async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateResult> {
@@ -654,6 +692,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
     _notify?.({ phase: 'downloading', to: (coworkRemote || prevCowork).slice(0, 7) }); // sidecar goes down (ENG-749)
     const upgrade = await installGit(uv, coworkRemote || prevCowork, antonVcs ? antonRemote || prevAnton : antonRef);
     let reason: string | undefined;
+    let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
         if (wasRunning) await startServer();
@@ -664,11 +703,12 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
       reason = `release installation failed: ${upgrade.stderr}`;
     } else {
       _notify?.({ phase: 'restarting' });
-      const result = await startServer();
+      const result = await startServer({ holdMigrationBackup: true });
       const authMismatch = result.ok && result.port !== undefined && await probeAuthMismatch(result.port);
       if (!result.ok || authMismatch) {
         reason = authMismatch ? 'answers /health but 401s on an authenticated route (auth mismatch)' : result.reason ?? 'health check failed';
       }
+      databaseRestore = authMismatch ? await stopRejectedBuild() : result.databaseRestore;
     }
     if (reason !== undefined) {
       diagnostic("main.server-updater", "ERROR", "server_updater_new_commit_failed_health_check_rolling_back", `[server-updater] new commit failed health check (${reason}), rolling back...`);
@@ -680,6 +720,9 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
         if (restored.ok) {
           outcome = 'rolled-back';
           diagnostic("main.server-updater", "INFO", "server_updater_rolled_back_to_cowork", `[server-updater] rolled back to cowork@${prevCowork.slice(0, 7)}`);
+        } else if (databaseRestoreFailed(databaseRestore, restored.databaseRestore)) {
+          outcome = 'database-restore-failed';
+          _notify?.({ phase: 'error', critical: true, error: `Server update failed; rolled back to cowork@${prevCowork.slice(0, 7)} but its database could not be restored from the pre-migration backup, so the server did not start. Restart the app to recover.` });
         } else {
           outcome = 'restore-failed';
           _notify?.({ phase: 'error', critical: true, error: `Server update failed; rolled back to cowork@${prevCowork.slice(0, 7)} but the restored server did not start (${restored.reason}). Restart the app to recover.` });
@@ -690,6 +733,7 @@ async function _gitUpdate(uv: string, coworkVcs: VcsInfo): Promise<ServerUpdateR
       return { updated: false, previousVersion: prevCowork, newVersion: (coworkRemote || prevCowork).slice(0, 7), error: `New commit failed to start: ${reason}`, outcome };
     }
 
+    await acceptMigrationBackup();
     diagnostic("main.server-updater", "INFO", "server_updater_git_update_applied_successfully", '[server-updater] git update applied successfully');
     return { updated: true, previousVersion: prevCowork.slice(0, 7), newVersion: (coworkRemote || prevCowork).slice(0, 7) };
   });
@@ -735,6 +779,7 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
       ['tool', 'install', '--force', '--reinstall', '--python', PYTHON_RANGE, `${PACKAGE_NAME}==${to}`],
     );
     let reason: string | undefined;
+    let databaseRestore: MigrationRestoreResult | null | undefined;
     if (!upgrade.ok) {
       if (upgrade.unchanged) {
         if (wasRunning) await startServer();
@@ -743,11 +788,12 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
       reason = `release installation failed: ${upgrade.stderr}`;
     } else {
       _notify?.({ phase: 'restarting' });
-      const result = await startServer();
+      const result = await startServer({ holdMigrationBackup: true });
       const authMismatch = result.ok && result.port !== undefined && await probeAuthMismatch(result.port);
       if (!result.ok || authMismatch) {
         reason = authMismatch ? 'answers /health but 401s on an authenticated route (auth mismatch)' : result.reason ?? 'health check failed';
       }
+      databaseRestore = authMismatch ? await stopRejectedBuild() : result.databaseRestore;
     }
     if (reason !== undefined) {
       diagnostic("main.server-updater", "ERROR", "server_updater_new_version_failed_health_check_rolling_back", `[server-updater] new version failed health check (${reason}), rolling back...`);
@@ -758,6 +804,9 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
         if (restored.ok) {
           outcome = 'rolled-back';
           diagnostic("main.server-updater", "INFO", "server_updater_rolled_back_to", `[server-updater] rolled back to ${from}`);
+        } else if (databaseRestoreFailed(databaseRestore, restored.databaseRestore)) {
+          outcome = 'database-restore-failed';
+          _notify?.({ phase: 'error', critical: true, error: `Server update to ${to} failed; rolled back to ${from} but its database could not be restored from the pre-migration backup, so the server did not start. Restart the app to recover.` });
         } else {
           outcome = 'restore-failed';
           _notify?.({ phase: 'error', critical: true, error: `Server update to ${to} failed; rolled back to ${from} but the restored server did not start (${restored.reason}). Restart the app to recover.` });
@@ -768,6 +817,7 @@ async function _pypiUpdate(uv: string): Promise<ServerUpdateResult> {
       return { updated: false, previousVersion: from, newVersion: to, error: `New version failed to start: ${reason}`, outcome, ...repairFlag };
     }
 
+    await acceptMigrationBackup();
     diagnostic("main.server-updater", "INFO", "server_updater_successfully_updated_to", `[server-updater] successfully updated to ${to}`);
     return { updated: true, previousVersion: from, newVersion: to, ...repairFlag };
   });

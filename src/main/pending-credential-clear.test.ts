@@ -22,6 +22,7 @@ import {
   installedServerClearsPendingCredentials,
   markStoresForCredentialClear,
   markStoresForSignOut,
+  pendingCredentialClearMarker,
   recordServerClearsPendingCredentials,
   settleUnconfirmedClears,
   storesToClearAtSignOut,
@@ -280,5 +281,40 @@ describe('forgetServerClearsPendingCredentials', () => {
     expect(installedServerClearsPendingCredentials(home)).toBeNull();
     expect(hasPendingCredentialClear(a)).toBe(true);
     expect(fs.existsSync(path.join(home, '.pending-credential-clear-unconfirmed'))).toBe(true);
+  });
+});
+
+describe('sign-out and the pre-migration backup', () => {
+  it('deletes the backup and its temp beside each marked store\'s database', () => {
+    const a = store('a');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration'), 'keys from before the sign-out');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration.tmp'), 'partial copy');
+
+    markStoresForCredentialClear([a], null);
+
+    expect(hasPendingCredentialClear(a)).toBe(true);
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration'))).toBe(false);
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration.tmp'))).toBe(false);
+    expect(fs.existsSync(path.join(a, 'cowork.db'))).toBe(true);
+  });
+
+  it('keeps a backup an unfinished restore needs, and the marker clears what it puts back', () => {
+    const a = store('a');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration'), 'keys from before the sign-out');
+    fs.writeFileSync(path.join(a, 'cowork.db.pre-migration.restoring'), 'intent');
+
+    markStoresForCredentialClear([a], null);
+
+    expect(fs.existsSync(path.join(a, 'cowork.db.pre-migration'))).toBe(true);
+    expect(hasPendingCredentialClear(a)).toBe(true);
+  });
+});
+
+describe('pendingCredentialClearMarker', () => {
+  it('names the marker only while a clear is pending', () => {
+    const a = store('a');
+    expect(pendingCredentialClearMarker(a)).toBeNull();
+    markStoresForCredentialClear([a], null);
+    expect(pendingCredentialClearMarker(a)).toBe(path.join(a, PENDING_CLEAR_MARKER));
   });
 });

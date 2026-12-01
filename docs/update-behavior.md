@@ -48,8 +48,7 @@ update. Server-only: the UI bundle never force-applies on a down server.
 
 Always the same sequence, whether triggered by the boot check or the user:
 
-1. **Server first** — update cowork-server; roll back if it fails its health
-   probe.
+1. **Server first**: update cowork-server; if the new build fails its health check or its auth probe, put back the database its start migrated, then roll back to the previous build ([The pre-migration database backup](#the-pre-migration-database-backup)).
 2. **UI second, only if the server landed cleanly** — a failed server update
    defers the UI bundle to the next pass (tandem coupling).
 3. **Window reload:**
@@ -240,8 +239,9 @@ When enabled, main owns one immutable shell-update snapshot:
     `not-applied` (the UI download, checksum, extraction or activation
     failed; the app log says which, and `to` is the version the apply
     downloaded, which can be newer than the one the check offered), `install` (the server reinstall
-    failed), `uv-missing`, `unknown-installed-version`, `rollback-failed` or
-    `restore-failed` (rolled back, but the restored server did not start).
+    failed), `uv-missing`, `unknown-installed-version`, `rollback-failed`,
+    `restore-failed` (rolled back, but the restored server did not start) or
+    `database-restore-failed` (rolled back, but the store's database could not be put back from its pre-migration backup, and the restored server did not start).
   - `repaired`: a reinstall that was not a version move: the server stream
     repair (`from` an rc, `to` the stable), or a venv rebuilt at boot
     (`error_code` `unsupported-python` or `broken-install`).
@@ -428,11 +428,9 @@ versions, and the verdict (`stream check: build=… — off stream, repairing
 to …` / `on stream, nothing to repair`). On a prod build holding a
 pre-release the check reports an available update, and the boot pass applies
 it: the latest stable is reinstalled (with whatever `anton-agent` its wheel
-resolves) and health-checked. If the stable server cannot boot — typically
-because the rc migrated the database ahead of it — the rc is restored, the
-app comes back up, and the repair retries on the next launch. Data under
-the cowork home is never touched; projects, conversations, and credentials
-all survive the repair.
+resolves) and health-checked.
+
+If the stable server cannot boot, the rc is reinstalled, the app comes back up, and the repair retries on the next launch. The usual cause is a database the rc migrated ahead of the stable server. The stable server refuses such a database before it migrates anything or takes a backup, so the repair has no fresh backup and puts no database back: projects, conversations and credentials stay as the rc left them.
 
 The repair is boot-only. Mid-session polls, the Settings check, and a manual
 "Restart now" never surface or apply it — a downgrade offer in the update
@@ -464,6 +462,35 @@ This matters in two ordinary situations, neither of which is an update failure:
 There is no in-app guard, because the build that would have to warn is the one
 that knows nothing about partitions. Treat it as a property of downgrading
 rather than a bug to be reported.
+
+## The pre-migration database backup
+
+A server build that migrates a store's database and then fails would leave the previous build facing a schema it refuses. So cowork-server copies the database before it runs a migration that is pending, and the desktop app puts that copy back when the start that took it fails.
+
+**The files.** Each store has its own SQLite file: `cowork.db` in the data home, in an account root, or in an organization's store under `orgs/<id>/`. Beside a database `<db>` the backup uses three names, which `src/main/migration-backup.ts` pins and cowork-server's `cowork/db/migration_backup.py` mirrors:
+
+- `<db>.pre-migration`: the backup, owner-only (`0600`). There is at most one per database file.
+- `<db>.pre-migration.tmp`: the server writes the backup here first and renames it into place.
+- `<db>.pre-migration.restoring`: the desktop app's restore in progress.
+
+**When the server takes it.** Only at a start with a migration pending, and only for the database that start opens. A start with nothing pending takes no backup. Other stores keep their old schema until a start on them migrates, and that start takes its own backup.
+
+**When the app puts it back.** A backup is restored only when it is a plain file the current user owns, written at or after the spawn of the start that failed, with both times rounded down to the whole second. A leftover from an older update is never restored, so it cannot overwrite newer data. Two moments restore it:
+
+- A start that fails, whoever started it: the updater, the boot start, a restart, or an account or organization switch. The restore runs after the failed server is reaped, and only once its exit was seen and nothing holds its port. On Windows it also waits for the `taskkill` of the server's process tree to finish.
+- The updater rejecting a build that answered `/health` but failed the auth probe. The updater stops that build first, then restores, then reinstalls and starts the previous build.
+
+The install failure and the stream repair restore nothing: the new build either never started or refused the database before it took a backup.
+
+**How it restores.** If the store had a pending credential clear when the server was spawned, the app writes that marker again, so a restore never brings back keys the user signed out of. It copies the backup to `<db>.pre-migration.restoring` and flushes it to disk. It deletes `<db>-journal`, `<db>-wal` and `<db>-shm`, because SQLite plays a leftover hot journal back onto the restored file and corrupts it. Then it renames the copy over the database. File locks on Windows get several seconds of retries. A start that finds `<db>.pre-migration.restoring` finishes the restore from the kept backup before it spawns, and refuses to spawn when it cannot, so no server opens a half-restored file.
+
+**When it is deleted.** A start that succeeds deletes it, unless the updater holds it across its start of a new build. The updater deletes it once it accepts the build, which is after the auth probe passes. A sign-out deletes it beside every store it marks, so a copy of the cleared keys does not survive. cowork-server deletes a backup older than its own process at a start with nothing pending. Nothing deletes a backup while `<db>.pre-migration.restoring` exists. A backup the app fails to delete costs disk space only, because no later start restores a backup older than its own spawn.
+
+**What it does not cover.**
+
+- The restore puts back `cowork.db` only. Files a newer build wrote after migrating, such as skills or memory layouts, stay as it left them.
+- A `DATABASE_URI` that only the server's own `.env` sets, and any non-SQLite database, are invisible to the app. Those starts get no restore.
+- The restore runs in the desktop shell's main process, which changes only with a new shell, while the server updates over the air. An older shell that takes a newer server release gets the backup but never restores it. So a server release whose start can fail after it migrates should reach users only after the shell that carries the restore has rolled out.
 
 ## The update coordinator (ENG-2296)
 
@@ -596,6 +623,7 @@ cannot contradict a pending shell update.
 | **Server only, found mid-session** (4h periodic) | No auto-apply. A sidebar "Update ready — Restart now" pill and the same Settings card ("Server → `<version>`"). Clicking either reloads the window and restarts the sidecar — *not* a full app relaunch. Restart asks first while tasks run. |
 | **Server only, server is down** | Force-applied immediately regardless of mode — recovery, not routine. Overlay + reload. |
 | **Server on the wrong stream** (prod build holding a pre-release) | Repaired like a boot server update: overlay + reload onto the latest stable. If the stable server can't boot against the rc-migrated database, the pre-release is restored and the app comes back up; the repair retries next launch. The boot log's "stream check" line records what happened. |
+| **Server update whose new build fails after migrating** | The app puts the database back from its pre-migration backup and brings the previous build back up, with conversations as they were before the update. The update stays offered as a "Try again" retry. If the database cannot be put back and the previous build does not start, the critical "Update failed" banner asks for a restart. |
 | **UI only, at boot** (`prod`) | Auto-applies. Overlay + health-checked reload (the new bundle has 15s to load or it rolls back and quarantines). |
 | **UI only, found mid-session** | Banner only ("Update ready — Restart now"); applies on the next relaunch or when the user clicks Restart. |
 | **Server + UI, at boot** | Both auto-apply, server first, in one pass → one overlay + one reload. If the server update fails, the UI is deferred to the next pass (tandem coupling). |
@@ -633,6 +661,7 @@ Notes:
 
 ## Related
 
-- Disable server auto-update entirely: `COWORK_SERVER_DISABLE_AUTOUPDATE=1`.
+- Disable server auto-update entirely: `COWORK_SERVER_DISABLE_AUTOUPDATE=1`. A failed start still puts back its database backup; only the updater's own restore, after it rejects a build, stops with the updates.
+- Database backup and restore: [The pre-migration database backup](#the-pre-migration-database-backup), `src/main/migration-backup.ts`, and the decisions `decideMigrationRestore` and `decideMigrationCleanup` in `src/main/update-logic.ts`.
 - Manifest: `https://mindsdb.github.io/antontron-releases/latest.json`,
   published by `.github/workflows/publish-ui.yml` on every push to `main`.

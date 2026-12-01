@@ -28,6 +28,10 @@ import {
   shellManualNoticeIsFallback,
   summarizeUpdateCheck,
   decideBootShellInstall,
+  decideMigrationRestore,
+  decideMigrationCleanup,
+  type MigrationBackupFile,
+  type MigrationRestoreMoment,
 } from './update-logic';
 
 describe('compareVersions', () => {
@@ -1003,5 +1007,92 @@ describe('decideBootShellInstall (ENG-2764)', () => {
     expect(decideBootShellInstall({ ...stranded, priorAttemptTarget: '25.9.1' })).toBe(true);
     expect(decideBootShellInstall({ ...stranded, priorAttemptTarget: '' })).toBe(true);
     expect(decideBootShellInstall({ ...stranded, targetVersion: undefined, priorAttemptTarget: '25.9.2' })).toBe(true);
+  });
+});
+
+describe('decideMigrationRestore', () => {
+  const SPAWNED = 1_700_000_012_700; // 12.7 s into a second
+  const owned = (mtimeMs: number): MigrationBackupFile => ({ kind: 'regular-file', ownedByUser: true, mtimeMs });
+  const fresh = owned(SPAWNED + 4_000);
+  const failed = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'start-failed', spawnedAtMs: SPAWNED, serverStopped });
+  const rejected = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'update-rejected', spawnedAtMs: SPAWNED, serverStopped });
+  const decide = (moment: MigrationRestoreMoment, backup: MigrationBackupFile, restoreIntentExists = false) =>
+    decideMigrationRestore({ moment, backup, restoreIntentExists });
+
+  it('restores a backup this start took, after a failed start or a rejected build', () => {
+    expect(decide(failed(), fresh)).toEqual({ action: 'restore' });
+    expect(decide(rejected(), fresh)).toEqual({ action: 'restore' });
+  });
+
+  it('counts the spawn second as fresh, for file systems with one-second mtimes', () => {
+    expect(decide(failed(), owned(1_700_000_012_000))).toEqual({ action: 'restore' });
+    expect(decide(failed(), owned(1_700_000_012_999))).toEqual({ action: 'restore' });
+  });
+
+  it('never restores a backup from before the spawn', () => {
+    expect(decide(failed(), owned(1_700_000_011_999))).toEqual({ action: 'keep', reason: 'stale' });
+    expect(decide(rejected(), owned(SPAWNED - 86_400_000))).toEqual({ action: 'keep', reason: 'stale' });
+    // A stale backup is not wanted, so an unconfirmed stop is not a refusal.
+    expect(decide(failed(false), owned(SPAWNED - 60_000))).toEqual({ action: 'keep', reason: 'stale' });
+  });
+
+  it('restores nothing that is missing, a link, or another account\'s file', () => {
+    expect(decide(failed(), { kind: 'missing' })).toEqual({ action: 'keep', reason: 'no-backup' });
+    expect(decide(failed(), { kind: 'not-regular-file' })).toEqual({ action: 'keep', reason: 'not-regular-file' });
+    expect(decide(failed(), { kind: 'regular-file', ownedByUser: false, mtimeMs: SPAWNED + 4_000 }))
+      .toEqual({ action: 'keep', reason: 'foreign-owner' });
+  });
+
+  it('refuses a wanted restore while the server may still hold the database', () => {
+    expect(decide(failed(false), fresh)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+    expect(decide(rejected(false), fresh)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+  });
+
+  it('leaves a spawn alone when no restore stopped part-way', () => {
+    expect(decide({ kind: 'before-spawn' }, fresh)).toEqual({ action: 'keep', reason: 'no-restore-intent' });
+  });
+
+  it('finishes a restore that stopped part-way, whatever the backup\'s age', () => {
+    const old = owned(SPAWNED - 86_400_000);
+    expect(decide({ kind: 'before-spawn' }, old, true)).toEqual({ action: 'finish-restore' });
+    expect(decide(failed(), old, true)).toEqual({ action: 'finish-restore' });
+    expect(decide(rejected(), fresh, true)).toEqual({ action: 'finish-restore' });
+  });
+
+  it('refuses to finish a restore without a usable backup or with the server alive', () => {
+    expect(decide({ kind: 'before-spawn' }, { kind: 'missing' }, true)).toEqual({ action: 'refuse', reason: 'backup-missing' });
+    expect(decide({ kind: 'before-spawn' }, { kind: 'not-regular-file' }, true))
+      .toEqual({ action: 'refuse', reason: 'backup-not-regular-file' });
+    expect(decide({ kind: 'before-spawn' }, { kind: 'regular-file', ownedByUser: false, mtimeMs: SPAWNED }, true))
+      .toEqual({ action: 'refuse', reason: 'backup-foreign-owner' });
+    expect(decide(failed(false), fresh, true)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+  });
+});
+
+describe('decideMigrationCleanup', () => {
+  it('deletes the backup after a start nothing holds, an accepted update, and a sign-out', () => {
+    for (const moment of [
+      { kind: 'start-succeeded', held: false },
+      { kind: 'update-accepted' },
+      { kind: 'signed-out' },
+    ] as const) {
+      expect(decideMigrationCleanup({ moment, restoreIntentExists: false })).toEqual({ action: 'discard' });
+    }
+  });
+
+  it('keeps the backup the updater holds across its start of a new build', () => {
+    expect(decideMigrationCleanup({ moment: { kind: 'start-succeeded', held: true }, restoreIntentExists: false }))
+      .toEqual({ action: 'keep', reason: 'held' });
+  });
+
+  it('never deletes a backup an unfinished restore still needs', () => {
+    for (const moment of [
+      { kind: 'start-succeeded', held: false },
+      { kind: 'start-succeeded', held: true },
+      { kind: 'update-accepted' },
+      { kind: 'signed-out' },
+    ] as const) {
+      expect(decideMigrationCleanup({ moment, restoreIntentExists: true })).toEqual({ action: 'keep', reason: 'restore-intent' });
+    }
   });
 });

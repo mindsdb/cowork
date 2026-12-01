@@ -254,6 +254,127 @@ export function looksLikeBrokenInstall(log: string | null | undefined): boolean 
 }
 
 // ---------------------------------------------------------------------------
+// Pre-migration database backup: restore, finish, discard or keep
+// ---------------------------------------------------------------------------
+
+/** What lstat found at a store's pre-migration backup path. */
+export type MigrationBackupFile =
+  | { readonly kind: 'missing' }
+  /* A link, a directory or anything else that is not a plain file. */
+  | { readonly kind: 'not-regular-file' }
+  /* `ownedByUser` is true on a platform with no uid to compare (Windows). */
+  | { readonly kind: 'regular-file'; readonly ownedByUser: boolean; readonly mtimeMs: number };
+
+/** When a restore of a store's database is considered. A start that failed
+ *  and an update that rejected a build it stopped carry that start's spawn
+ *  time, and whether its server is known to be gone. Before a spawn no server
+ *  of this app holds the store: the start that would have is the one about to
+ *  run. */
+export type MigrationRestoreMoment =
+  | { readonly kind: 'before-spawn' }
+  | { readonly kind: 'start-failed'; readonly spawnedAtMs: number; readonly serverStopped: boolean }
+  | { readonly kind: 'update-rejected'; readonly spawnedAtMs: number; readonly serverStopped: boolean };
+
+export interface MigrationRestoreFacts {
+  readonly moment: MigrationRestoreMoment;
+  readonly backup: MigrationBackupFile;
+  /** Whether `<db>.pre-migration.restoring` exists: a restore stopped part-way. */
+  readonly restoreIntentExists: boolean;
+}
+
+/** Why a restore decision writes nothing although nothing is wrong. */
+export type MigrationRestoreKeepReason =
+  | 'no-restore-intent'
+  | 'no-backup'
+  | 'not-regular-file'
+  | 'foreign-owner'
+  | 'stale';
+
+/** Why a restore the database needs cannot run safely. */
+export type MigrationRestoreRefusal =
+  | 'server-not-stopped'
+  | 'backup-missing'
+  | 'backup-not-regular-file'
+  | 'backup-foreign-owner';
+
+export type MigrationRestoreDecision =
+  | { readonly action: 'restore' }
+  | { readonly action: 'finish-restore' }
+  | { readonly action: 'keep'; readonly reason: MigrationRestoreKeepReason }
+  | { readonly action: 'refuse'; readonly reason: MigrationRestoreRefusal };
+
+/** Whole seconds, so a file system that keeps one-second mtimes still orders a
+ *  backup taken in the spawn's own second at or after the spawn. */
+function wholeSeconds(ms: number): number {
+  return Math.floor(ms / 1000);
+}
+
+/* A restore intent means the database may have lost its journal, so it is
+   finished from the kept backup, which must be a plain file this user owns. */
+function finishRestore(backup: MigrationBackupFile, serverStopped: boolean): MigrationRestoreDecision {
+  if (backup.kind === 'missing') return { action: 'refuse', reason: 'backup-missing' };
+  if (backup.kind === 'not-regular-file') return { action: 'refuse', reason: 'backup-not-regular-file' };
+  if (!backup.ownedByUser) return { action: 'refuse', reason: 'backup-foreign-owner' };
+  if (!serverStopped) return { action: 'refuse', reason: 'server-not-stopped' };
+  return { action: 'finish-restore' };
+}
+
+/* A backup is restored only when this start took it: a plain file this user
+   owns, written at or after this start's spawn. */
+function restoreFreshBackup(backup: MigrationBackupFile, spawnedAtMs: number, serverStopped: boolean): MigrationRestoreDecision {
+  if (backup.kind === 'missing') return { action: 'keep', reason: 'no-backup' };
+  if (backup.kind === 'not-regular-file') return { action: 'keep', reason: 'not-regular-file' };
+  if (!backup.ownedByUser) return { action: 'keep', reason: 'foreign-owner' };
+  if (wholeSeconds(backup.mtimeMs) < wholeSeconds(spawnedAtMs)) return { action: 'keep', reason: 'stale' };
+  if (!serverStopped) return { action: 'refuse', reason: 'server-not-stopped' };
+  return { action: 'restore' };
+}
+
+/** Whether to put a store's pre-migration backup back over its database.
+ *
+ *  A start that failed, or a build the updater rejected after stopping it,
+ *  restores the backup that start took. A backup from before the spawn is never
+ *  restored, so a leftover from an older update cannot overwrite newer data,
+ *  and nothing is written while the server may still hold the database. A
+ *  restore that stopped part-way is finished before any server opens the file,
+ *  and a spawn is refused when it cannot be. */
+export function decideMigrationRestore(facts: MigrationRestoreFacts): MigrationRestoreDecision {
+  const { moment, backup, restoreIntentExists } = facts;
+  if (moment.kind === 'before-spawn') {
+    return restoreIntentExists ? finishRestore(backup, true) : { action: 'keep', reason: 'no-restore-intent' };
+  }
+  return restoreIntentExists
+    ? finishRestore(backup, moment.serverStopped)
+    : restoreFreshBackup(backup, moment.spawnedAtMs, moment.serverStopped);
+}
+
+/** When a store's pre-migration backup may be deleted: a start that
+ *  succeeded, the updater accepting the build it started, or a sign-out. */
+export type MigrationCleanupMoment =
+  | { readonly kind: 'start-succeeded'; readonly held: boolean }
+  | { readonly kind: 'update-accepted' }
+  | { readonly kind: 'signed-out' };
+
+export type MigrationCleanupDecision =
+  | { readonly action: 'discard' }
+  | { readonly action: 'keep'; readonly reason: 'held' | 'restore-intent' };
+
+/** Whether to delete a store's pre-migration backup and any temp beside it.
+ *
+ *  A start that succeeded deletes it, unless an update holds it across its
+ *  start of a new build. The update deletes it once it accepts that build, and
+ *  a sign-out deletes it so a copy of the cleared keys does not survive.
+ *  Nothing deletes a backup an unfinished restore still needs. */
+export function decideMigrationCleanup(facts: {
+  moment: MigrationCleanupMoment;
+  restoreIntentExists: boolean;
+}): MigrationCleanupDecision {
+  if (facts.restoreIntentExists) return { action: 'keep', reason: 'restore-intent' };
+  if (facts.moment.kind === 'start-succeeded' && facts.moment.held) return { action: 'keep', reason: 'held' };
+  return { action: 'discard' };
+}
+
+// ---------------------------------------------------------------------------
 // Update-poll apply decision
 // ---------------------------------------------------------------------------
 

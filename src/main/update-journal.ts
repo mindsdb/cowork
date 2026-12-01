@@ -96,7 +96,7 @@ export interface ServerApplyResult {
   previousVersion?: string;
   newVersion?: string;
   error?: string;
-  outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed';
+  outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed' | 'database-restore-failed';
   repair?: boolean;
   component?: 'anton-agent';
 }

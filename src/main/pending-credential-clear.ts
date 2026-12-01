@@ -8,9 +8,10 @@ import { diagnostic } from '../shared/diagnostics';
 // at startup, before it binds, whenever it finds one
 // (`cowork/services/pending_credential_clear.py`, same marker name).
 //
-// Main only writes markers. It reads them for one decision: never adopting a
+// Main only writes markers. It reads them for two decisions: never adopting a
 // running sidecar for a marked store, since an adopted process never re-runs
-// its startup.
+// its startup, and writing a store's marker again when a database restore puts
+// back a copy taken before the server consumed it (migration-backup.ts).
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -24,6 +25,7 @@ import {
   recordedIncumbent,
   type ActiveAccount,
 } from './account-data';
+import { discardMigrationBackupAtSignOut } from './migration-backup';
 
 export const PENDING_CLEAR_MARKER = '.pending-credential-clear';
 
@@ -111,7 +113,8 @@ export function storesToClearAtSignOut(
  * Args: `stores` from `storesToClearAtSignOut`; `activeStore` is the only one
  * whose directory may be created, because its sidecar is about to create it
  * anyway. Creating any other would read as a new partition.
- * Side effects: writes the marker files.
+ * Side effects: writes the marker files, and deletes the pre-migration backup
+ * beside each store's database, which holds the keys from before the clear.
  */
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
@@ -121,12 +124,19 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
     } catch (err) {
       diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_mark_a_store_for_its_credential_clear_s", '[logout] could not mark a store for its credential clear: %s', root, err);
     }
+    discardMigrationBackupAtSignOut(root);
   }
 }
 
 /** Whether a store still has a clear pending. */
 export function hasPendingCredentialClear(storeRoot: string): boolean {
   return fs.existsSync(path.join(storeRoot, PENDING_CLEAR_MARKER));
+}
+
+/** The store's marker path while a clear is pending there, else null. A
+ *  database restore writes the marker again from this. */
+export function pendingCredentialClearMarker(storeRoot: string): string | null {
+  return hasPendingCredentialClear(storeRoot) ? path.join(storeRoot, PENDING_CLEAR_MARKER) : null;
 }
 
 /**
