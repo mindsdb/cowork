@@ -562,7 +562,12 @@
       "allAccess": "すべてのアクセスレベル"
     },
     "openComments": "{count, plural, other {未解決のコメント # 件}}",
-    "openCommentsHint": "コメントを表示してプレビューを開く"
+    "openCommentsHint": "コメントを表示してプレビューを開く",
+    "selectItem": "{title} を選択",
+    "bulkDeleteTitle": "{count, plural, other {#件のアーティファクトを削除しますか？}}",
+    "bulkDeleteMessage": "共有リンクが無効になった後、ファイルが削除されます。元に戻すことはできません。",
+    "bulkDeleted": "{count, plural, other {#件のアーティファクトを削除しました。}}",
+    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}"
   },
   "compare": {
     "refused": "この側は前のターンをまだ処理中だったため、メッセージを受け取っていません。メッセージは下の入力欄に戻してあります。",
@@ -604,7 +609,7 @@
     "search": "プロンプトとモデルを検索",
     "modelFilter": "モデル",
     "openComparison": "比較を開く：{title}",
-    "costTitle": "最後に取得した定価に基づく推定値",
+    "costTitle": "最後に取得した定価に基づく推定値です。プランの対象となった呼び出しは含まれていません。",
     "costAria": "推定コスト{cost}",
     "costUnread": "コストはまだ取得されていません",
     "noMatch": "一致する比較はありません。",
@@ -634,7 +639,7 @@
     "actions": "比較の操作",
     "deleteComparison": "比較を削除",
     "byline": "{a} vs {b} · {started}に開始",
-    "combinedCostTitle": "両側の合計を定価で推定した値です。回答の確認など、エージェントが自動で行う呼び出しも含まれます。",
+    "combinedCostTitle": "両側の合計を定価で推定した値です。プランの対象となった呼び出しは含まれていません。回答の確認など、エージェントが自動で行う呼び出しも含まれます。",
     "firstSendFailed": "タスクはどちらのモデルにも送信されませんでした。{error}",
     "diverged": "ターン{turn}で両側が分岐しました。それ以降は同じ内容を依頼していません。",
     "followUp": "フォローアップメッセージ",
@@ -664,8 +669,9 @@
     "sendTo": "送信先",
     "usageByTurn": "ターンごとの使用量",
     "usageSummary": "{count, plural, other {#ターン}} · {tokens}トークン",
+    "includedInPlan": "プランに含まれています",
     "sideUsage": "サイド{side}のターンごとの使用量",
-    "listPriceNote": "定価に基づく推定値です。回答の確認など、エージェントが自動で行う呼び出しも含まれます。",
+    "listPriceNote": "定価に基づく推定値です。プランの対象となった呼び出しは含まれていません。回答の確認など、エージェントが自動で行う呼び出しも含まれます。",
     "carryIncomplete": "{name}が作成したファイルの一部はこの比較に残っており、タスクに移されていません。",
     "copyRestFailed": "残りのファイルをコピーできませんでした。",
     "copyRest": "残りのファイルをコピー",

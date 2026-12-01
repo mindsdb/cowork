@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（任意）"
+    },
+    "selection": {
+      "toolbar": "選択",
+      "select": "選択",
+      "done": "完了",
+      "clear": "クリア",
+      "selectAll": "すべて選択",
+      "clearAll": "選択を解除",
+      "count": "{count, plural, other {#件を選択中}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "ワークスペース：{name}"
   },
   "workspaceMode": {
-    "code": "コード"
+    "code": "コード",
+    "switchToCowork": "Cowork に切り替え",
+    "switchToCode": "Code に切り替え",
+    "switchToCompare": "モデル比較に切り替え"
   },
   "search": {
     "label": "{product}を検索",
@@ -337,7 +349,9 @@
     "help": "ヘルプとフィードバック",
     "manageOrg": "組織を管理",
     "logout": "サインアウト",
-    "signingOut": "サインアウト中…"
+    "signingOut": "サインアウト中…",
+    "appearance": "外観",
+    "installApp": "デスクトップアプリを入手"
   },
   "sidebar": {
     "soon": "近日公開",
@@ -349,6 +363,7 @@
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
     "collapse": "サイドバーを折りたたむ",
+    "rail": "ナビゲーション",
     "newTask": "新しいタスク",
     "newCodeTask": "新しいコードタスク",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "エージェント",
     "pinned": "ピン留め",
-    "viewAllTasks": "すべてのタスクを表示",
+    "viewAllTasks": "すべてのタスクと会話を表示",
     "viewAll": "すべて表示 →",
     "loadingTasks": "タスクを読み込み中",
     "loadFailed": "タスクを読み込めませんでした。",
@@ -386,7 +401,8 @@
       "offline": "オフライン"
     },
     "settings": "設定",
-    "openSettings": "設定を開く"
+    "openSettings": "設定を開く",
+    "more": "その他"
   },
   "mobile": {
     "tasks": "タスク",
@@ -404,8 +420,8 @@
     "newProject": "新しいプロジェクト",
     "closeCreateMenu": "作成メニューを閉じる",
     "createNew": "新規作成",
-    "chat": "チャット",
-    "chatSubtitle": "会話を開始または続行",
+    "chat": "新しいチャット",
+    "chatSubtitle": "新しい会話を始める",
     "noProjects": "プロジェクトはまだありません。",
     "tapToStart": "タップしてチャットを開始",
     "taskCount": "{count, plural, other {#件のタスク}}",
@@ -525,6 +541,7 @@
     "tryIt": "この例を試す",
     "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
-    "ownFile": "自分のファイルを使う"
+    "ownFile": "自分のファイルを使う",
+    "makeSomethingNew": "新しく作る"
   }
 }

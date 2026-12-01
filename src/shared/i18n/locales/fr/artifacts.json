@@ -562,7 +562,12 @@
       "allAccess": "Tous les niveaux d’accès"
     },
     "openComments": "{count, plural, one {# commentaire ouvert} other {# commentaires ouverts}}",
-    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires"
+    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires",
+    "selectItem": "Sélectionner {title}",
+    "bulkDeleteTitle": "{count, plural, one {Supprimer # artefact ?} other {Supprimer # artefacts ?}}",
+    "bulkDeleteMessage": "Les liens partagés cessent d’abord de fonctionner, puis les fichiers sont supprimés. Cette action est irréversible.",
+    "bulkDeleted": "{count, plural, one {# artefact supprimé.} other {# artefacts supprimés.}}",
+    "bulkDeleteFailed": "Impossible de supprimer {failed} sur {total} : {message}"
   },
   "compare": {
     "refused": "Ce côté n’avait pas terminé son dernier tour : il n’a donc pas reçu votre message. Celui-ci a été remis dans la zone ci-dessous.",
@@ -604,7 +609,7 @@
     "search": "Rechercher des prompts et des modèles",
     "modelFilter": "Modèle",
     "openComparison": "Ouvrir la comparaison : {title}",
-    "costTitle": "Estimé au prix catalogue, selon la dernière lecture",
+    "costTitle": "Estimé au prix catalogue, selon la dernière lecture. Les appels couverts par votre forfait ne sont pas comptés.",
     "costAria": "Coût estimé : {cost}",
     "costUnread": "Coût pas encore lu",
     "noMatch": "Aucune comparaison ne correspond.",
@@ -634,7 +639,7 @@
     "actions": "Actions de la comparaison",
     "deleteComparison": "Supprimer la comparaison",
     "byline": "{a} vs {b} · Démarrée {started}",
-    "combinedCostTitle": "Les deux côtés réunis, estimation au prix catalogue. Inclut les appels que l’agent effectue de lui-même, par exemple pour vérifier sa réponse.",
+    "combinedCostTitle": "Les deux côtés réunis, estimation au prix catalogue. Les appels couverts par votre forfait ne sont pas comptés. Inclut les appels que l’agent effectue de lui-même, par exemple pour vérifier sa réponse.",
     "firstSendFailed": "La tâche n’a été envoyée à aucun des modèles. {error}",
     "diverged": "Les côtés ont divergé au tour {turn} : à partir de là, ils n’ont plus reçu les mêmes demandes.",
     "followUp": "Message de suivi",
@@ -664,8 +669,9 @@
     "sendTo": "Envoyer à",
     "usageByTurn": "Utilisation par tour",
     "usageSummary": "{count, plural, one {# tour} other {# tours}} · {tokens} jetons",
+    "includedInPlan": "Inclus dans votre forfait",
     "sideUsage": "Utilisation par tour du côté {side}",
-    "listPriceNote": "Estimation au prix catalogue. Inclut les appels que l’agent effectue de lui-même, par exemple pour vérifier sa réponse.",
+    "listPriceNote": "Estimation au prix catalogue. Les appels couverts par votre forfait ne sont pas comptés. Inclut les appels que l’agent effectue de lui-même, par exemple pour vérifier sa réponse.",
     "carryIncomplete": "Certains fichiers créés par {name} sont encore dans cette comparaison et n’ont pas été transférés dans la tâche.",
     "copyRestFailed": "Impossible de copier les fichiers restants.",
     "copyRest": "Copier les fichiers restants",

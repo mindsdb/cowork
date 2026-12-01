@@ -15,15 +15,15 @@ const VIEW_KEY = 'anton:scheduled-view-v2';
 const PROJECTS = [{ id: 'proj-metrics', name: 'metrics', display_name: 'Metrics', path: '/work/metrics' }];
 const SCHEDULED = [
   {
-    id: 's1', title: 'Weekly metrics', prompt: 'summarize KPIs', cadence: 'weekly', enabled: true,
+    id: 's1', title: 'Weekly metrics', prompt: 'summarize KPIs', cadence: 'weekly', enabled: true, state: 'active',
     projectId: 'proj-metrics', nextRunAt: '2026-10-09T09:00:00Z', createdAt: '2026-09-01T09:00:00Z',
   },
   {
-    id: 's2', title: 'Alpha sweep', prompt: 'sweep logs', cadence: 'hourly', enabled: true,
+    id: 's2', title: 'Alpha sweep', prompt: 'sweep logs', cadence: 'hourly', enabled: true, state: 'active',
     nextRunAt: '2026-10-03T09:00:00Z', createdAt: '2026-09-20T09:00:00Z', missedRuns: 2,
   },
   {
-    id: 's3', title: 'Paused digest', prompt: 'digest', cadence: 'daily', enabled: false,
+    id: 's3', title: 'Paused digest', prompt: 'digest', cadence: 'daily', enabled: false, state: 'paused',
     nextRunAt: '2026-10-05T09:00:00Z', createdAt: '2026-09-10T09:00:00Z',
   },
 ];
@@ -218,6 +218,39 @@ describe('ScheduledView — create and empty', () => {
     expect(screen.queryByRole('button', { name: 'Grid' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Schedule your first task' }));
     expect(await screen.findByText('Schedule a task')).toBeInTheDocument();
+  });
+});
+
+// ENG-4937: with no schedules yet, the page offers ideas to start from, as the
+// empty Artifacts page offers the gallery's examples.
+describe('ScheduledView — ideas to start from', () => {
+  it('offers the ideas while there are no schedules, and not once there are', () => {
+    const { unmount } = setup({ scheduled: [] });
+    const row = screen.getByRole('region', { name: 'Start from an idea' });
+    expect(within(row).getByRole('button', { name: 'Competitive & price intelligence' })).toHaveAccessibleDescription(/Product Hunt/);
+    expect(within(row).getByRole('button', { name: 'Personalized morning briefing' })).toBeInTheDocument();
+    expect(within(row).getByText('Every weekday at 9:00 AM')).toBeInTheDocument();
+    unmount();
+    setup();
+    expect(screen.queryByRole('region', { name: 'Start from an idea' })).not.toBeInTheDocument();
+  });
+
+  it('opens New schedule filled in from the idea picked', async () => {
+    const { user } = setup({ scheduled: [] });
+    await user.click(screen.getByRole('button', { name: 'Morning executive & inbox brief' }));
+    expect(await screen.findByText('Schedule a task')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Morning executive & inbox brief');
+    expect(screen.getByLabelText(/What should Anton do/).value).toMatch(/^Prepare my morning brief\./);
+    expect(screen.getByLabelText('Time')).toHaveValue('08:00');
+  });
+
+  it('opens a blank form from the empty card after an idea was picked', async () => {
+    const { user } = setup({ scheduled: [] });
+    await user.click(screen.getByRole('button', { name: 'Pipeline & SLA watchdog' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule your first task' }));
+    await screen.findByText('Schedule a task');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('');
   });
 });
 

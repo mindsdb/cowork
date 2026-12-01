@@ -562,7 +562,12 @@
       "allAccess": "All access levels"
     },
     "openComments": "{count, plural, one {# open comment} other {# open comments}}",
-    "openCommentsHint": "Open the preview on its comments"
+    "openCommentsHint": "Open the preview on its comments",
+    "selectItem": "Select {title}",
+    "bulkDeleteTitle": "{count, plural, one {Delete # artifact?} other {Delete # artifacts?}}",
+    "bulkDeleteMessage": "Shared links stop working first, then the files are removed. This can't be undone.",
+    "bulkDeleted": "{count, plural, one {Deleted # artifact.} other {Deleted # artifacts.}}",
+    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}"
   },
   "compare": {
     "refused": "This side was still working on its last turn, so it didn't get your message. It's back in the box below.",
@@ -604,7 +609,7 @@
     "search": "Search prompts and models",
     "modelFilter": "Model",
     "openComparison": "Open comparison: {title}",
-    "costTitle": "Estimated at list price, as last read",
+    "costTitle": "Estimated at list price, as last read. Calls your plan covered aren't counted.",
     "costAria": "Estimated cost {cost}",
     "costUnread": "Cost not read yet",
     "noMatch": "No comparisons match.",
@@ -634,7 +639,7 @@
     "actions": "Comparison actions",
     "deleteComparison": "Delete comparison",
     "byline": "{a} vs {b} · Started {started}",
-    "combinedCostTitle": "Both sides together, estimated at list price. Includes the calls the agent makes on its own, such as checking its answer.",
+    "combinedCostTitle": "Both sides together, estimated at list price. Calls your plan covered aren't counted. Includes the calls the agent makes on its own, such as checking its answer.",
     "firstSendFailed": "The task wasn't sent to either model. {error}",
     "diverged": "The sides diverged at turn {turn}: from there on they were not asked the same thing.",
     "followUp": "Follow-up message",
@@ -664,8 +669,9 @@
     "sendTo": "Send to",
     "usageByTurn": "Usage by turn",
     "usageSummary": "{count, plural, one {# turn} other {# turns}} · {tokens} tokens",
+    "includedInPlan": "Included in your plan",
     "sideUsage": "Side {side} usage by turn",
-    "listPriceNote": "Estimated at list price. Includes the calls the agent makes on its own, such as checking its answer.",
+    "listPriceNote": "Estimated at list price. Calls your plan covered aren't counted. Includes the calls the agent makes on its own, such as checking its answer.",
     "carryIncomplete": "Some of the files {name} made are still in this comparison and did not reach the task.",
     "copyRestFailed": "Could not copy the remaining files.",
     "copyRest": "Copy the remaining files",

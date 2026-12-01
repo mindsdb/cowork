@@ -278,6 +278,11 @@
       "fixed": "Il modello è fisso per questa attività",
       "model": "Modello",
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
+      "loading": "Caricamento dei modelli",
+      "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
+      "unavailable": "Impossibile caricare i modelli",
+      "unavailableTitle": "Fai clic per riprovare oppure controlla il provider in Impostazioni.",
+      "loaded": "Modelli caricati",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"
@@ -657,7 +662,8 @@
     "delete": "Elimina",
     "scheduledTask": "Attività pianificata",
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
-    "openLatestRun": "Apri l’ultima esecuzione"
+    "openLatestRun": "Apri l’ultima esecuzione",
+    "select": "Seleziona {title}"
   },
   "taskList": {
     "title": "Attività",
@@ -809,7 +815,10 @@
     "allowMicrophone": "Consenti il microfono nel browser per avviare una chiamata vocale.",
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
-    "endedReason": "La chiamata è terminata ({reason})."
+    "endedReason": "La chiamata è terminata ({reason}).",
+    "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
+    "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
+    "addCredits": "Aggiungi crediti"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

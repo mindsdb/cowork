@@ -5,13 +5,14 @@ import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { createWriteStream, existsSync, appendFileSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, copyFile, realpath } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { createServer } from 'node:net';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { channelIdentity } from './channel-identity.mjs';
 import { assertAppIdentity, assertSetupPassed, failureStep, packageIdentity, validateManifest, within, STEP_NAMES } from './macos-setup-contract.mjs';
+import { assertWindowsSignature, readWindowsSignatures } from './windows-signatures.mjs';
 import { checkFuses } from './release-fuses.mjs';
 import { makeInspectableCopy } from './inspectable-copy.mjs';
 import { appEnvironment as isolatedEnvironment, assertRemoved, assertTrimmed, installedExecutable, removalPlan, rootsToRemove, ON_DEMAND_ROOTS, ROOT_AUTO_UPDATE_BACKUP, ROOT_BACKUP, ROOT_STORES } from './windows-setup-contract.mjs';
@@ -125,16 +126,7 @@ ConvertTo-Json -Compress -InputObject @($keys | ForEach-Object { [pscustomobject
   return value ? JSON.parse(value) : [];
 }
 
-async function run() {
-  // Installing changes the runner's user profile and trimming changes its machine root stores.
-  // Only disposable hosted runners run this command.
-  if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
-    throw new Error('Run this smoke through Actions on a GitHub-hosted Windows runner.');
-  }
-  if (!['prod', 'stable'].includes(channel)) throw new Error('Select prod or stable.');
-  const productName = channelIdentity(channel)?.productName ?? 'MindsHub Cowork';
-  await rootStores('roots-runner.json');
-  if ((await registrations()).some((entry) => entry.displayName?.startsWith(productName))) throw new Error('Runner already has this app installed.');
+async function downloadInstaller() {
   const manifest = await downloadManifest();
   save('manifest.json', manifest);
   result.version = manifest.version;
@@ -148,25 +140,79 @@ async function run() {
   source.on('data', (chunk) => { hash.update(chunk); bytes += chunk.length; });
   await pipeline(source, createWriteStream(installer, { flags: 'wx' }));
   if (hash.digest('hex') !== manifest.sha256 || (manifest.size_bytes && bytes !== manifest.size_bytes)) throw new Error('Downloaded package checksum/size differs from the manifest.');
+  return installer;
+}
+
+async function run() {
+  // Installing changes the runner's user profile and trimming changes its machine root stores.
+  // Only disposable hosted runners run this command.
+  if (process.platform !== 'win32' || process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted') {
+    throw new Error('Run this smoke through Actions on a GitHub-hosted Windows runner.');
+  }
+  const localInstaller = process.env.WINDOWS_SETUP_LOCAL_INSTALLER ||
+    (channel === 'preview' && process.env.WINDOWS_SETUP_PREVIEW_INSTALLER);
+  if (localInstaller) {
+    if (!['preview', 'stable', 'prod'].includes(channel)) throw new Error('Select preview, stable, or prod for a local installer.');
+    result.artifact = basename(localInstaller);
+    const identity = /^mindshub-cowork-(.+)\.exe$/.exec(result.artifact);
+    if (identity) result.version = identity[1];
+  } else if (!['prod', 'stable'].includes(channel)) {
+    throw new Error('Select prod or stable for a published installer.');
+  }
+  const stockName = 'MindsHub Cowork';
+  const productName = channelIdentity(channel)?.productName ?? stockName;
+  await rootStores('roots-runner.json');
+  if ((await registrations()).some((entry) => entry.displayName?.startsWith(productName))) throw new Error('Runner already has this app installed.');
+  const installer = localInstaller || await downloadInstaller();
 
   result.failingStep = 'Install package';
-  const signature = JSON.parse(await powershell(`$s = Get-AuthenticodeSignature -LiteralPath $env:COWORK_INSTALLER
-ConvertTo-Json -Compress -InputObject @{ status = [string]$s.Status; signer = $s.SignerCertificate.Subject }`, { env: { ...process.env, COWORK_INSTALLER: installer } }));
-  save('signature.json', signature);
-  if (signature.status !== 'Valid') throw new Error(`Installer signature is ${signature.status}.`);
+  const [signature] = await readWindowsSignatures(installer);
+  save('signature.json', { ...signature, signer: signature.signerSubject });
+  assertWindowsSignature(signature);
   // The assisted NSIS installer installs for the current user, without a prompt, under /S.
   await command(installer, ['/S'], { timeout: 5 * 60_000 });
   const installed = installedExecutable(await registrations(), productName, join(process.env.LOCALAPPDATA, 'Programs'));
-  save('install.json', { installLocation: installed.installLocation, executablePath: installed.executable, signer: signature.signer });
+  save('install.json', { installLocation: installed.installLocation, executablePath: installed.executable, signer: signature.signerSubject });
   // A launch by the installer would set up the runner's real profile, not the fresh one.
   const stopped = await powershell(`Get-Process | Where-Object { try { $_.Path -and $_.Path.StartsWith($env:COWORK_INSTALL_DIR, [StringComparison]::OrdinalIgnoreCase) } catch { $false } } | Stop-Process -Force -PassThru | ForEach-Object { "$($_.Id) $($_.Path)" }`,
     { env: { ...process.env, COWORK_INSTALL_DIR: installed.installLocation } });
   if (stopped) save('stopped-after-install.txt', stopped);
 
+  result.failingStep = 'Verify installed signatures';
+  const signatures = await readWindowsSignatures(installed.executable, { installed: true });
+  save('installed-signatures.json', signatures);
+  for (const signature of signatures) assertWindowsSignature(signature);
+
   result.failingStep = 'Check release fuses';
   const fuses = await checkFuses(installed.executable);
   save('fuses-installed.json', fuses.states);
   if (fuses.mismatches.length) throw new Error(`Installed app does not carry the release fuses: ${fuses.mismatches.join('; ')}.`);
+
+  result.failingStep = 'Open signed app';
+  const launchProfile = await mkdtemp(join(process.env.RUNNER_TEMP, 'cowork-signed-'));
+  for (const folder of ['tmp', 'AppData/Roaming', 'AppData/Local']) await mkdir(join(launchProfile, folder), { recursive: true });
+  const window = await powershell(`
+$p = Start-Process -FilePath $env:COWORK_SIGNED_EXE -PassThru
+try {
+  $deadline = [DateTime]::UtcNow.AddSeconds(60)
+  do {
+    $p.Refresh()
+    if ($p.HasExited) { throw "Signed app exited before opening a window (exit $($p.ExitCode))." }
+    $ready = $p.MainWindowHandle -ne 0 -and $p.Responding -and $p.MainWindowTitle -in @($env:COWORK_STOCK_TITLE, $env:COWORK_PRODUCT_TITLE)
+    if ($ready) { break }
+    Start-Sleep -Milliseconds 250
+  } while ([DateTime]::UtcNow -lt $deadline)
+  if (!$ready) { throw "Signed app did not open its main window (observed title: $($p.MainWindowTitle))." }
+  $p.MainWindowTitle
+} finally {
+  if (!$p.HasExited) { taskkill.exe /pid $p.Id /t /f | Out-Null }
+}`, { env: { ...isolatedEnvironment(launchProfile, await freePort(), process.env), COWORK_SIGNED_EXE: installed.executable, COWORK_STOCK_TITLE: stockName, COWORK_PRODUCT_TITLE: productName } });
+  save('signed-window.json', { executable: installed.executable, title: window });
+  if (localInstaller) {
+    result.passed = true;
+    result.failingStep = '';
+    return;
+  }
 
   result.failingStep = 'Prepare inspectable copy';
   /* Playwright attaches through Node's inspector, which the release fuses off,
@@ -240,7 +286,7 @@ ConvertTo-Json -Compress -InputObject @{ status = [string]$s.Status; signer = $s
   await bounded(page.evaluate(() => window.antontron.awaitBootReady()), 60_000, 'App boot timed out.');
   const info = await bounded(page.evaluate(() => window.antontron.getUIVersion()), 10_000, 'App identity timed out.');
   save('app-identity.json', info);
-  assertAppIdentity(info, manifest.version, channel);
+  assertAppIdentity(info, result.version, channel);
   const initial = await bounded(page.evaluate(() => window.antontron.checkInstall()), 30_000, 'Initial installation probe timed out.');
   save('initial-install.json', initial);
   if (initial.antonInstalled !== false || initial.serverDepsReady !== false) throw new Error('Initial profile is already installed or its state is unknown.');
@@ -285,7 +331,7 @@ ConvertTo-Json -Compress -InputObject @{ status = [string]$s.Status; signer = $s
   const health = await healthResponse.json();
   save('health.json', health);
   if (!healthResponse.ok || !health.capabilities?.includes('coding')) throw new Error('Installed server health is incompatible.');
-  assertAppIdentity(await bounded(page.evaluate(() => window.antontron.getUIVersion()), 10_000, 'Final app identity timed out.'), manifest.version, channel);
+  assertAppIdentity(await bounded(page.evaluate(() => window.antontron.getUIVersion()), 10_000, 'Final app identity timed out.'), result.version, channel);
   result.passed = true;
   result.failingStep = '';
 }
@@ -334,7 +380,14 @@ try {
   result.steps = setup.steps;
   result.startCalls = setup.startCalls;
   save('result.json', result);
-  const summary = [`### Windows setup: ${channel}`, `Version: ${result.version ?? 'unresolved'}`, ...setup.steps.map((step) => `- ${STEP_NAMES[step.id] ?? step.id}: ${step.status}`), result.passed ? 'Result: passed' : `Result: failed at ${result.failingStep}: ${result.error}`, `Elapsed: ${result.elapsedSeconds}s`].join('\n');
+  const summary = [
+    `### Windows setup: ${channel}`,
+    `Version: ${result.version ?? 'unresolved'}`,
+    ...(result.artifact ? [`Artifact: ${result.artifact}`] : []),
+    ...setup.steps.map((step) => `- ${STEP_NAMES[step.id] ?? step.id}: ${step.status}`),
+    result.passed ? 'Result: passed' : `Result: failed at ${result.failingStep}: ${result.error}`,
+    `Elapsed: ${result.elapsedSeconds}s`,
+  ].join('\n');
   console.log(summary);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${summary}\n`);
 }

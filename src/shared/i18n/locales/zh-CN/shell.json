@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（可选）"
+    },
+    "selection": {
+      "toolbar": "选择",
+      "select": "选择",
+      "done": "完成",
+      "clear": "清除",
+      "selectAll": "全选",
+      "clearAll": "取消选择",
+      "count": "{count, plural, other {已选择 # 项}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "工作区：{name}"
   },
   "workspaceMode": {
-    "code": "代码"
+    "code": "代码",
+    "switchToCowork": "切换到 Cowork",
+    "switchToCode": "切换到 Code",
+    "switchToCompare": "切换到对比模型"
   },
   "search": {
     "label": "搜索 {product}",
@@ -337,7 +349,9 @@
     "help": "帮助与反馈",
     "manageOrg": "管理组织",
     "logout": "退出登录",
-    "signingOut": "正在退出登录…"
+    "signingOut": "正在退出登录…",
+    "appearance": "外观",
+    "installApp": "获取桌面应用"
   },
   "sidebar": {
     "soon": "即将推出",
@@ -349,6 +363,7 @@
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
     "collapse": "收起边栏",
+    "rail": "导航",
     "newTask": "新建任务",
     "newCodeTask": "新建代码任务",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "智能体",
     "pinned": "已置顶",
-    "viewAllTasks": "查看所有任务",
+    "viewAllTasks": "查看所有任务和对话",
     "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
@@ -386,7 +401,8 @@
       "offline": "离线"
     },
     "settings": "设置",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "more": "更多"
   },
   "mobile": {
     "tasks": "任务",
@@ -404,8 +420,8 @@
     "newProject": "新建项目",
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
-    "chat": "对话",
-    "chatSubtitle": "开始或继续对话",
+    "chat": "新聊天",
+    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",
@@ -525,6 +541,7 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
-    "ownFile": "使用我自己的文件"
+    "ownFile": "使用我自己的文件",
+    "makeSomethingNew": "创建新内容"
   }
 }
