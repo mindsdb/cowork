@@ -543,5 +543,38 @@
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
     "makeSomethingNew": "Etwas Neues erstellen"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5-Stunden-Limit",
+      "7d": "Wochenlimit",
+      "allowance": "Gratiskontingent"
+    },
+    "left": "{percent} übrig",
+    "usedUp": "Aufgebraucht",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Mehr verfügbar um {time}",
+    "payingFromBalance": "Zahlung aus deinem Guthaben · {usd} übrig",
+    "noLimits": "Keine Nutzungslimits",
+    "loading": "Nutzung wird geladen",
+    "ariaLabel": "Nutzung: {summary}",
+    "reason": {
+      "noAllowance": "Dieses Konto hat kein Gratiskontingent",
+      "outsidePlan": "Dieses Modell ist nicht in deinem Plan enthalten",
+      "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
+      "limitSpent": "Dein Kontingent ist vorerst aufgebraucht",
+      "limitSpentAt": "Dein Kontingent: mehr verfügbar um {time}"
+    },
+    "source": {
+      "label": "Nutzungsquelle",
+      "plan": "{tier, select, plus {Dein Plus-Plan} pro {Dein Pro-Plan} other {Dein Plan}}",
+      "free": "Dein Gratiskontingent",
+      "balance": "Dein Guthaben",
+      "orgBalance": "Das Guthaben deiner Organisation"
+    },
+    "balance": "Guthaben",
+    "askOwner": "Bitte eine Person mit Inhaberrechten in deiner Organisation, Guthaben aufzuladen.",
+    "manage": "Nutzung verwalten",
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}"
   }
 }

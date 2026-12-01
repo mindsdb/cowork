@@ -543,5 +543,38 @@
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Límite de 5 horas",
+      "7d": "Límite semanal",
+      "allowance": "Cupo gratuito"
+    },
+    "left": "Queda {percent}",
+    "usedUp": "Agotado",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Más disponible a las {time}",
+    "payingFromBalance": "Pagando con tu saldo · quedan {usd}",
+    "noLimits": "Sin límites de uso",
+    "loading": "Cargando el uso",
+    "ariaLabel": "Uso: {summary}",
+    "reason": {
+      "noAllowance": "Esta cuenta no tiene cupo gratuito",
+      "outsidePlan": "Este modelo no está en tu plan",
+      "outsideFree": "Este modelo no está en el cupo gratuito",
+      "limitSpent": "Tu cupo está agotado por ahora",
+      "limitSpentAt": "Tu cupo: más disponible a las {time}"
+    },
+    "source": {
+      "label": "Fuente de uso",
+      "plan": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}}",
+      "free": "Tu cupo gratuito",
+      "balance": "Tu saldo",
+      "orgBalance": "El saldo de tu organización"
+    },
+    "balance": "Saldo",
+    "askOwner": "Pide a un propietario de tu organización que añada fondos.",
+    "manage": "Gestionar el uso",
+    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar}}"
   }
 }

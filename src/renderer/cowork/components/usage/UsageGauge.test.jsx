@@ -1,0 +1,103 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+
+const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn() }, getAccessToken: vi.fn(async () => null) }));
+vi.mock('../../../platform/host', () => hostMock);
+const analyticsMock = vi.hoisted(() => ({
+  trackUpgradeClicked: vi.fn(),
+  trackUsagePanelOpened: vi.fn(),
+  trackUsagePanelAction: vi.fn(),
+}));
+vi.mock('../../lib/analytics', () => analyticsMock);
+const account = vi.hoisted(() => ({ current: { orgIsPersonal: true, orgId: 'org-1', sub: 'u-1' } }));
+vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => account.current }));
+
+import { UsageGaugeBar, UsageGaugeRail } from './UsageGauge';
+import { HubUsageContext } from '../../lib/hubUsageContext';
+
+const SOON = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+const plusRead = (fiveUsed, weekUsed, balanceUsd = 0) => ({
+  reachable: true,
+  freeTokens: null,
+  balance: { usd: balanceUsd, canConsume: balanceUsd > 0, alert: balanceUsd > 0 ? '' : 'depleted' },
+  autoTopUp: { enabled: false, status: 'ok' },
+  plan: {
+    tier: 'plus', status: 'active', renewsAt: null, cancelAtPeriodEnd: false,
+    windows: [
+      { window: '5h', percentUsed: fiveUsed, resetsAt: SOON },
+      { window: '7d', percentUsed: weekUsed, resetsAt: SOON },
+    ],
+  },
+});
+const renderRail = (usage, ctx = {}, onManage = vi.fn()) => {
+  render(
+    <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', ...ctx }}>
+      <UsageGaugeRail onManage={onManage} />
+    </HubUsageContext.Provider>,
+  );
+  return onManage;
+};
+
+beforeEach(() => {
+  account.current = { orgIsPersonal: true, orgId: 'org-1', sub: 'u-1' };
+  Object.values(analyticsMock).forEach((fn) => fn.mockClear());
+  hostMock.host.openExternal.mockClear();
+});
+
+describe('UsageGaugeRail', () => {
+  it('names the tighter limit and how much is left', () => {
+    renderRail(plusRead(30, 85));
+    expect(screen.getByRole('button', { name: /Usage: Weekly limit · 15% left\. More available at/ })).toBeInTheDocument();
+  });
+
+  it('says the balance is paying when the picked model is outside the plan', () => {
+    renderRail(plusRead(10, 10, 18.6), { model: 'opus', coveredByTier: 'pro' });
+    expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. This model isn't in your plan/ })).toBeInTheDocument();
+  });
+
+  it('draws nothing on an own model key', () => {
+    renderRail(plusRead(10, 10), { providerType: 'openai' });
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('opens the panel with both limits and the balance, and Manage usage leads to Settings', async () => {
+    const onManage = renderRail(plusRead(30, 85, 3.2));
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Your Plus plan')).toBeInTheDocument();
+    expect(screen.getByText('5-hour limit')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText('$3.20')).toBeInTheDocument();
+    expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith(expect.objectContaining({ tier: 'plus', from: 'rail', balancePays: false }));
+    await userEvent.click(screen.getByRole('button', { name: 'Manage usage' }));
+    expect(onManage).toHaveBeenCalledTimes(1);
+    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'plus');
+  });
+
+  it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
+    renderRail(plusRead(30, 85));
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Upgrade to Pro' }));
+    expect(analyticsMock.trackUpgradeClicked).toHaveBeenCalledWith('usage_panel', 'pro', 'plus');
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('upgrade')).toBe('pro');
+  });
+
+  it('offers no plan to a member of a shared organization, and asks an owner when a task would stop', async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail(plusRead(100, 40));
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).toBeNull();
+  });
+});
+
+describe('UsageGaugeBar', () => {
+  it('shows the same limit in words in the wide sidebar', () => {
+    render(
+      <HubUsageContext.Provider value={{ usage: plusRead(30, 85), providerType: 'minds-cloud' }}>
+        <UsageGaugeBar onManage={vi.fn()} />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText('Weekly limit · 15% left')).toBeInTheDocument();
+  });
+});

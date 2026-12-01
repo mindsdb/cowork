@@ -3997,11 +3997,17 @@ function AppCore() {
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  const gaugeModelId = typeof currentTaskModel === 'string' ? currentTaskModel : currentTaskModel?.id ?? null;
+  const gaugeCoveredByTier = gaugeModelId ? settings.modelCoveredByTier?.[gaugeModelId] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
+    model: gaugeModelId,
+    coveredByTier: gaugeCoveredByTier,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModelId, gaugeCoveredByTier]);
   const prevInFlightSize = useRef(inFlightSet.size);
   useEffect(() => {
     if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
