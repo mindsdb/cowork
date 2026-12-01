@@ -83,7 +83,7 @@ const fieldSelectStyle = {
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
-  initial = null,          // new schedule only: { prompt } to start from
+  initial = null,          // new schedule only: what to start from (startingForm)
   projects = [],
   models = [],
   modelMeta = {},
@@ -133,10 +133,9 @@ export default function ScheduleTaskModal({
         ...at,
       });
     } else {
-      const blank = emptyForm({ defaultProjectPath });
-      setForm(initial?.prompt ? { ...blank, prompt: initial.prompt } : blank);
+      setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
     }
-  }, [open, task?.id, defaultProjectPath, projects, initial?.prompt]);
+  }, [open, task?.id, defaultProjectPath, projects, initial]);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // Switching zone keeps the clock time and day the user picked, so "9:00"
@@ -513,6 +512,20 @@ function WeekdayToggles({ days, onChange, label }) {
       })}
     </div>
   );
+}
+
+// A new schedule's form, from what the caller started it with: a prompt (a
+// chat's "schedule this"), or a whole idea (the empty Scheduled Tasks page's
+// starters, ENG-4937) with a title, cadence, time and weekly days. Anything
+// not given keeps the blank form's value.
+export function startingForm(blank, initial) {
+  if (!initial) return blank;
+  const picked = {};
+  for (const key of ['title', 'prompt', 'cadence', 'time', 'weekday']) {
+    if (initial[key] != null && initial[key] !== '') picked[key] = initial[key];
+  }
+  if (Array.isArray(initial.days) && initial.days.length) picked.days = initial.days;
+  return { ...blank, ...picked };
 }
 
 function emptyForm({ defaultProjectPath }) {
