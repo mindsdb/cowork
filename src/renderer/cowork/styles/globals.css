@@ -2405,27 +2405,14 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
-/* The collapsed sidebar's Cowork | Code switch (ENG-4923): bottom-left,
-   level with the Display button at the bottom-right, and boxed the same way
-   (surface, hairline, shadow) so the two corners read as a pair. The switch
-   inside is the sidebar's own ToggleGroup, so themes and skins carry over. */
-.workspace-float {
-  position: fixed;
-  bottom: 16px;
-  z-index: 50;
-  padding: 2px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-8);
-  box-shadow: var(--sh-1);
-}
-.workspace-float .workspace-mode-switcher { padding: 0; }
-.workspace-float .workspace-mode-switch { width: auto; }
-.workspace-float .workspace-mode-switch > button {
-  flex: 0 0 auto;
-  min-height: 26px;
-  white-space: nowrap;
-}
+/* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
+.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+/* Switching mode fades the new view in rather than cutting to it. Opacity
+   only: a transform here would trap the views' fixed-position overlays. */
+@keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }
+.workspace-mode-panel:not([hidden]),
+.mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
+@media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
 
 .floating-toggle {
   width: 32px;

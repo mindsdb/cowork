@@ -94,6 +94,8 @@ export function fitTextarea(ta) {
 }
 
 export default function Composer({
+  // Drawn at the end of the row under the box, opposite the project picker.
+  metaEnd = null,
   onSend,
   project,
   onProjectChange,
@@ -1717,6 +1719,9 @@ export default function Composer({
               options={harnessPickerOptions}
             />
           )}
+          {/* Opposite the project picker: Home's Cowork | Compare | Code
+              switch while the sidebar is folded (ENG-4923). */}
+          {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}
         </div>
       )}
 

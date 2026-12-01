@@ -34,6 +34,9 @@ import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
 import { galleryOffered } from './components/gallery/galleryRules';
 import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
@@ -2534,6 +2537,11 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
+  // The mode switch's own state (ENG-4923): Compare reached from it opens a
+  // new comparison; Code chosen from it on the web offers the desktop app.
+  const [compareOpensNew, setCompareOpensNew] = useState(false);
+  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const gallery = useHomeGallery({
     onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
     wanted: route === 'artifacts',
@@ -7344,6 +7352,33 @@ function AppCore() {
     } : null,
   };
 
+  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
+  // each new-task screen under its box, opposite its project picker. Only
+  // folded: open, the sidebar has its own switch at the top. On the web,
+  // Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    if (next === 'compare') setCompareOpensNew(true);
+    navigate(next === 'compare' ? 'compare' : 'home');
+  };
+  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+    <WorkspaceModeSwitch
+      iconOnly
+      withCompare={showCompare}
+      codeOffersDesktop={codeOffered}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      onChange={switchToMode}
+    />
+  ) : null;
+
   // Desktop corner button. Each Appearance switch gates only its own control
   // (ENG-3201): both on opens Display settings, one on flips just that one.
   const displayToggle = (() => {
@@ -7524,12 +7559,6 @@ function AppCore() {
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
           railCall={railVoiceCall ? voiceCallShortcut : null}
-          // A new task is where Cowork or Code gets chosen, so only there
-          // does the folded sidebar float its switch, left of the Display
-          // button (18px from the edge, 32px wide, 8px apart) or in its place.
-          floatingSwitchRight={(effectiveWorkspaceMode === 'code' ? (codeNewTask && !codeManagementRoute) : route === 'home')
-            ? (displayToggle ? 18 + 32 + 8 : 18)
-            : null}
           callCard={dockVoiceCall ? (
             <>
               <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
@@ -7619,6 +7648,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -8061,6 +8091,8 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
+            modeSwitch={modeSwitch}
+            opensNew={compareOpensNew}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -8086,6 +8118,7 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
+              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -8292,6 +8325,13 @@ function AppCore() {
           setConnectorPickerOpen(false);
           sendFromApp(buildCustomConnectorRequest(query));
         }}
+      />
+
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
       />
 
       <ThemeModal

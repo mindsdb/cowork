@@ -196859,6 +196859,40 @@
       "text": "6ad69347a1bc"
     }
   },
+  "shell:workspaceMode.switchToCompare": {
+    "de": {
+      "from": "c70b7106b90f",
+      "text": "d970ca216601"
+    },
+    "es": {
+      "from": "c70b7106b90f",
+      "text": "5bd3e29b86c9"
+    },
+    "fr": {
+      "from": "c70b7106b90f",
+      "text": "5cf1bd453fcd"
+    },
+    "it": {
+      "from": "c70b7106b90f",
+      "text": "99501d816a6c"
+    },
+    "ja": {
+      "from": "c70b7106b90f",
+      "text": "459418fd5cd5"
+    },
+    "ko": {
+      "from": "c70b7106b90f",
+      "text": "7875d9648270"
+    },
+    "pt-BR": {
+      "from": "c70b7106b90f",
+      "text": "0e2d497bb7a9"
+    },
+    "zh-CN": {
+      "from": "c70b7106b90f",
+      "text": "0f4df9b830e1"
+    }
+  },
   "shell:workspaceMode.switchToCowork": {
     "de": {
       "from": "8cd6f92ca45b",

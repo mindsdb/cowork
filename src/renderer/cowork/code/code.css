@@ -620,8 +620,7 @@ button.code-step__head:focus-visible { outline: 2px solid var(--accent); outline
 @media (min-width: 900px) and (max-width: 1100px) {
   .code-composer-dock { padding-right: 54px; }
 }
-body:has(.code-review) .floating-toggle-row,
-body:has(.code-review) .workspace-float { opacity: 0; pointer-events: none; }
+body:has(.code-review) .floating-toggle-row { opacity: 0; pointer-events: none; }
 
 /* Responsive decisions follow the working pane, not only the window. A
    docked sidebar and an open review inspector can make the conversation

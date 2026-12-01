@@ -3,7 +3,7 @@ import { ToggleGroup } from './ui/ToggleGroup';
 import { useTranslation } from '../../lib/i18n';
 
 
-export type WorkspaceMode = 'cowork' | 'code';
+export type WorkspaceMode = 'cowork' | 'code' | 'compare';
 
 export function WorkspaceModeSwitch({
   value,
@@ -11,6 +11,7 @@ export function WorkspaceModeSwitch({
   codeTag,
   iconOnly = false,
   codeOffersDesktop = false,
+  withCompare = false,
 }: {
   value: WorkspaceMode;
   onChange: (value: WorkspaceMode) => void;
@@ -20,6 +21,8 @@ export function WorkspaceModeSwitch({
   iconOnly?: boolean;
   /** Code only offers the desktop app here (the web build): say so on hover. */
   codeOffersDesktop?: boolean;
+  /** A third option between them, Compare Models (ENG-4923; icon-only switch). */
+  withCompare?: boolean;
 }) {
   const { t } = useTranslation('shell');
   return (
@@ -27,7 +30,7 @@ export function WorkspaceModeSwitch({
       <ToggleGroup
         value={value}
         onValueChange={(next) => {
-          if (next === 'cowork' || next === 'code') onChange(next);
+          if (next === 'cowork' || next === 'code' || (withCompare && next === 'compare')) onChange(next);
         }}
         aria-label={t('workspace.label')}
         className={codeTag ? 'workspace-mode-switch workspace-mode-switch--tagged' : 'workspace-mode-switch'}
@@ -42,6 +45,13 @@ export function WorkspaceModeSwitch({
             'aria-label': 'Cowork',
             tooltip: value === 'cowork' ? 'Cowork' : t('workspaceMode.switchToCowork'),
           },
+          ...(withCompare ? [{
+            value: 'compare',
+            label: null,
+            icon: Ico.columns(16),
+            'aria-label': t('sidebar.nav.compare'),
+            tooltip: value === 'compare' ? t('sidebar.nav.compare') : t('workspaceMode.switchToCompare'),
+          }] : []),
           {
             value: 'code',
             label: null,

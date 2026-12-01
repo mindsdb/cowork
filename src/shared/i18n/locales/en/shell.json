@@ -258,7 +258,8 @@
   "workspaceMode": {
     "code": "Code",
     "switchToCowork": "Switch to Cowork",
-    "switchToCode": "Switch to Code"
+    "switchToCode": "Switch to Code",
+    "switchToCompare": "Switch to Compare Models"
   },
   "search": {
     "label": "Search {product}",

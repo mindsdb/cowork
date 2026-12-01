@@ -392,9 +392,6 @@ export default function Sidebar({
   callCard = null,
   // The voice call's button while folded to the icon rail (ENG-4923).
   railCall = null,
-  // Folded, on a new task: how far from the right edge the floating Cowork |
-  // Code switch sits (clear of the Display button). Null hides it.
-  floatingSwitchRight = null,
   onToggleCollapsed,
   onPinTask,
   onUnpinTask,
@@ -616,21 +613,6 @@ export default function Sidebar({
   // Collapsed, the sidebar is a slim rail of icons (ENG-4923) rather than
   // nothing: the same destinations as the full sidebar, one click away, with
   // the expand control at the top and the account at the bottom.
-  const showsDesktopSwitch = !host.isWeb && showWorkspaceSwitch;
-  const floatingSwitch = (floatingSwitchRight != null && (showsDesktopSwitch || desktopOfferAvailable())) ? (
-    <div
-      className="workspace-float [-webkit-app-region:no-drag]"
-      // Beside the Display button in the bottom-right corner (App measures).
-      style={{ right: floatingSwitchRight }}
-    >
-      {showsDesktopSwitch ? (
-        <WorkspaceModeSwitch iconOnly value={activeWorkspace} onChange={onWorkspaceChange} />
-      ) : (
-        // Web: Code stays unselected and only offers the desktop app.
-        <WorkspaceModeSwitch iconOnly codeOffersDesktop value="cowork" onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }} />
-      )}
-    </div>
-  ) : null;
   const railSearchItem = { icon: Ico.search(14), label: t('search.ariaLabel'), hint: shortcut('K'), onClick: onOpenSearch };
   const rail = (
     <nav className="sidebar-rail" aria-label={t('sidebar.rail')}>
@@ -1295,13 +1277,6 @@ export default function Sidebar({
       </>
       )}
 
-      {/* Collapsed, on a new task, the Cowork | Code switch floats in the
-          bottom-right corner, just left of the Display button (ENG-4923):
-          where work is about to start is the one place the choice matters.
-          It is the same switch as the full sidebar's, so every theme and
-          skin styles it the same way. Fixed-positioned: the aside sets no
-          transform or filter, so it escapes the rail's overflow clip. */}
-      {collapsed && floatingSwitch}
 
       <FirstArtifactTip
         // Hold the tip while the sidebar is collapsed — the anchor is

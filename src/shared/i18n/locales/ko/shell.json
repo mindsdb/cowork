@@ -258,7 +258,8 @@
   "workspaceMode": {
     "code": "코드",
     "switchToCowork": "Cowork로 전환",
-    "switchToCode": "Code로 전환"
+    "switchToCode": "Code로 전환",
+    "switchToCompare": "모델 비교로 전환"
   },
   "search": {
     "label": "{product} 검색",

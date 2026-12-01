@@ -258,7 +258,8 @@
   "workspaceMode": {
     "code": "代码",
     "switchToCowork": "切换到 Cowork",
-    "switchToCode": "切换到 Code"
+    "switchToCode": "切换到 Code",
+    "switchToCompare": "切换到对比模型"
   },
   "search": {
     "label": "搜索 {product}",
