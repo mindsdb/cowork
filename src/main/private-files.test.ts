@@ -3689,6 +3689,8 @@ describe('checkPrivateTreeOnce', () => {
     describe('a grant to another account placed on an entry below', () => {
       /* What an entry below inherits from the owner-only folder. */
       const INHERITED_BELOW = `(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;${USER})`;
+      /* What a folder below config inherits: the same grants, passed on to what it holds. */
+      const INHERITED_FOLDER = `(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${USER})`;
       /* Get-Acl's descriptor for an entry the user owns whose own list is `list`. */
       const descriptor = (list: string) => ({ sddl: `O:${USER}G:${USER}${list}` });
       const REMOVING = 'private_files_removes_grants_to_other_accounts_below_a_private_folder';
@@ -3755,7 +3757,7 @@ describe('checkPrivateTreeOnce', () => {
         const projects = folder(path.join(config, 'projects'), 0o700);
         const session = write(path.join(projects, 'p.jsonl'), 0o600);
         const removedSince = write(path.join(projects, 'q.jsonl'), 0o600);
-        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`;
+        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_FOLDER}`;
         const fileList = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;LS)${INHERITED_BELOW}`;
         ownerAnswers({
           owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList), [removedSince]: descriptor(fileList) },
@@ -3765,7 +3767,7 @@ describe('checkPrivateTreeOnce', () => {
         expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
 
         expect(restores).toEqual([
-          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` },
+          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_FOLDER}` },
           { parent: projects, name: '\ufeffp.jsonl', sddl: `D:AI${INHERITED_BELOW}` },
         ]);
       });
@@ -3780,14 +3782,14 @@ describe('checkPrivateTreeOnce', () => {
       it('removes a grant from the folder that passes it down, and changes nothing below that only inherits it', async () => {
         const projects = folder(path.join(config, 'projects'), 0o700);
         const session = write(path.join(projects, 'p.jsonl'), 0o600);
-        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`;
+        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_FOLDER}`;
         const fileList = `D:AI(A;ID;FA;;;LS)${INHERITED_BELOW}`;
         ownerAnswers({ owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList) }, lists: { [projects]: folderList, [session]: fileList } });
 
         expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
 
         expect(icaclsTargets()).toEqual([projects, config]);
-        expect(restores).toEqual([{ parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` }]);
+        expect(restores).toEqual([{ parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_FOLDER}` }]);
       });
 
       /* Windows writes an entry's inherited entries only from its folder's
@@ -3820,6 +3822,11 @@ describe('checkPrivateTreeOnce', () => {
         ['a folder whose protected list grants only Users, below it too', 'folder', 'D:PAI(A;OICI;FA;;;BU)', `D:PAI(A;OICI;FA;;;${USER})`],
         ['a file that inherits nothing for the user and grants Users itself', 'file', 'D:AI(A;;FA;;;BU)(A;ID;FA;;;SY)(A;ID;FA;;;BA)', `D:AI(A;;FA;;;${USER})(A;ID;FA;;;SY)(A;ID;FA;;;BA)`],
         ['a file that leaves the user only read', 'file', `D:PAI(A;;FR;;;${USER})(A;;FA;;;BU)`, `D:PAI(A;;FR;;;${USER})(A;;FA;;;${USER})`],
+        // A grant the folder only passes down gives the user nothing on the folder itself.
+        ['a folder whose protected list gives the user an inherit-only grant', 'folder', `D:PAI(A;OICIIO;FA;;;${USER})(A;OICI;FA;;;BU)`, `D:PAI(A;OICIIO;FA;;;${USER})(A;OICI;FA;;;${USER})`],
+        // A grant on the folder alone leaves each entry below that inherits its list admitting no one.
+        ['a folder whose protected list gives the user the folder alone', 'folder', `D:PAI(A;;FA;;;${USER})(A;OICI;FA;;;BU)`, `D:PAI(A;;FA;;;${USER})(A;OICI;FA;;;${USER})`],
+        ['a folder whose protected list gives the user a grant one level down', 'folder', `D:PAI(A;OICINP;FA;;;${USER})(A;OICI;FA;;;BU)`, `D:PAI(A;OICINP;FA;;;${USER})(A;OICI;FA;;;${USER})`],
       ])('gives the user full control of %s once the grant goes', async (_case, kind, list, kept) => {
         const entry = path.join(config, 'projects', 'p', 'session');
         if (kind === 'folder') folder(entry, 0o700);
@@ -3869,14 +3876,14 @@ describe('checkPrivateTreeOnce', () => {
       it('removes a grant marked inherited from a protected list below a folder that passes the same grant down, after the folder\u2019s', async () => {
         const projects = folder(path.join(config, 'projects'), 0o700);
         const session = write(path.join(projects, 'p.jsonl'), 0o600);
-        const folderList = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        const folderList = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})${INHERITED_FOLDER}`;
         const fileList = `D:PAI(A;ID;FA;;;${ANOTHER_ACCOUNT})(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})`;
         ownerAnswers({ owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList) }, lists: { [projects]: folderList, [session]: fileList } });
 
         expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
 
         expect(restores).toEqual([
-          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` },
+          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_FOLDER}` },
           { parent: projects, name: '\ufeffp.jsonl', sddl: `D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})` },
         ]);
       });

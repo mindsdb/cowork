@@ -5084,7 +5084,7 @@ function grantsOfList(sddl: string, userSid: string): ListGrants {
  * stays as it was: the list's flags, so a list protected from its folder's
  * stays protected, its deny entries this reads, and its grants to SYSTEM,
  * Administrators, the user and OWNER RIGHTS. When what stays gives the user's own SID no full
- * control (`userHasFullControl`), as a list that admitted the user only
+ * control (`userHasFullControl`), passed down below a folder, as a list that admitted the user only
  * through a group, such as Users or Authenticated Users, gives once that
  * group's grant goes, the user's own full control joins the list's own
  * entries, passed down below a folder (`OI` and `CI`). A protected list could
@@ -5098,7 +5098,7 @@ function withoutGrantsToOthers(saved: string, userSid: string, folder: boolean):
   const kept = list.entries.filter((entry): entry is SddlEntry => entry !== null && !allowsAnotherAccount(entry, userSid));
   if (kept.length === list.entries.length) return null;
   const texts = kept.map((entry) => entry.text);
-  if (!kept.some((entry) => userHasFullControl(entry, userSid))) {
+  if (!kept.some((entry) => userHasFullControl(entry, userSid, folder))) {
     // Windows orders a list's own entries before the ones it inherited.
     const inheritedFrom = kept.findIndex((entry) => entry.flags.has('ID'));
     texts.splice(inheritedFrom < 0 ? texts.length : inheritedFrom, 0, `(A;${folder ? 'OICI' : ''};FA;;;${userSid})`);
@@ -5108,9 +5108,13 @@ function withoutGrantsToOthers(saved: string, userSid: string, folder: boolean):
 
 /* Whether `entry` gives the user's own SID full control of the entry itself:
  * an allow entry with `FA`, the form Windows writes, that isn't inherit-only
- * (`IO`). */
-function userHasFullControl(entry: SddlEntry, userSid: string): boolean {
-  return entry.kind === 'A' && entry.rights === 'FA' && !entry.flags.has('IO') && sddlForms(userSid).includes(entry.sid);
+ * (`IO`), and, for a `folder`, one that every file and folder below inherits
+ * too (`OI` and `CI`, without `NP`), the shape `sddlIsOwnerOnly` requires.
+ * A folder grant that reaches only the folder would leave each entry below
+ * that inherits its list admitting no one once a group's grant goes. */
+function userHasFullControl(entry: SddlEntry, userSid: string, folder: boolean): boolean {
+  if (entry.kind !== 'A' || entry.rights !== 'FA' || entry.flags.has('IO') || !sddlForms(userSid).includes(entry.sid)) return false;
+  return !folder || (entry.flags.has('OI') && entry.flags.has('CI') && !entry.flags.has('NP'));
 }
 
 /* Give `entry`, a file `seen` shows with a second name, its own copy under the
