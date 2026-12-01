@@ -4164,9 +4164,13 @@ export function sddlIsOwnerOnly(sddl: string, userSid: string): boolean {
  *  callback entry, goes too, as in anton's `owner_only_sddl` and
  *  cowork-server's `_owner_only_entries`: it could take rights only from an
  *  account the list no longer grants any. `sddlIsOwnerOnly` accepts the
- *  result. */
+ *  result. Throws when `current` holds a list this can't read whole
+ *  (`readSddlList`), which may hold deny entries the result would drop; a
+ *  `current` with no list at all holds none. */
 export function ownerOnlySddl(current: string, userSid: string): string {
-  const denials = (readSddlList(current)?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
+  const list = readSddlList(current);
+  if (list === null && /^D:/m.test(current)) throw new Error('Windows saved an access list Cowork can’t read whole');
+  const denials = (list?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
   const grants = [...OWNER_ONLY_GRANTEES, userSid].map((sid) => `(A;OICI;FA;;;${sid})`);
   return `D:PAI${denials.map((entry) => entry.text).join('')}${grants.join('')}`;
 }
@@ -4180,8 +4184,9 @@ export function ownerOnlySddl(current: string, userSid: string): string {
  * and folder below. `/L` saves and sets a link's own list, never its
  * target's. A grant placed on an entry below stays: this replaces only the
  * folder's own list, as anton's and cowork-server's applies do. A list that
- * can't be saved rejects, and the caller refuses the folder: the list that
- * replaced it would drop its deny entries. */
+ * can't be saved, or read whole once saved (`ownerOnlySddl`), rejects, and the
+ * caller refuses the folder: the list that replaced it would drop its deny
+ * entries. */
 async function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-acl-'));
   try {

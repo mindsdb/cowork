@@ -4288,6 +4288,21 @@ describe('restrictToOwnerOnWindows', () => {
     expect(sddlIsOwnerOnly(restores[0].sddl, USER)).toBe(true);
   });
 
+  /* Such a list may hold the folder's own deny entries, which the
+   * replacement keeps only when it can read them. */
+  it.each([
+    ['ends inside an entry', `D:PAI(D;OICI;SD;;;${USER})(A;OICI;FA;;;SY`],
+    ['holds something other than entries', `D:PAI(D;OICI;SD;;;${USER})X(A;OICI;FA;;;SY)`],
+  ])('refuses a folder whose saved list %s, before it changes anything', async (_case, saved) => {
+    const dir = mindshub();
+    windowsTools({ saved, keepsAccessLists: true });
+
+    await expect(restrictToOwnerOnWindows(dir, WINDOWS)).rejects.toMatchObject({ refusal: 'access-list', entry: dir });
+
+    expect(applies()).toEqual([]);
+    expect(() => ownerOnlySddl(saved, USER)).toThrow('Windows saved an access list Cowork can’t read whole');
+  });
+
   it('refuses a folder whose list it can’t save before it changes anything', async () => {
     const dir = mindshub();
     windowsTools({ saved: null, keepsAccessLists: true });
