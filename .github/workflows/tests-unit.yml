@@ -171,7 +171,7 @@ jobs:
         with:
           command: npm ci
       - name: Verify the private folder pin and pass on macOS
-        run: npm exec -- vitest run --project main src/main/private-files.test.ts src/main/cowork-home.permissions.test.ts
+        run: npm exec -- vitest run --project main src/main/private-files.test.ts src/main/cowork-home.permissions.test.ts src/main/cowork-home.outside-homes.test.ts
 
   nginx-logging:
     runs-on: ubuntu-latest
