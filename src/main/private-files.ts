@@ -5210,8 +5210,11 @@ function sddlForms(sid: string): string[] {
 }
 
 /* `icacls /save` reads the folder's own list and walks nothing below it, into
- * a file only the user can change (`scratchParent`). False whenever the list
- * can't be read or parsed, so the caller applies it. */
+ * a file only the user can change (`scratchParent`). A folder whose path is
+ * long enough to need `\\?\` gets it (`ownerReadPath`), as every other icacls
+ * call does, or the save would fail and the list be applied again at every
+ * use. False whenever the list can't be read or parsed, so the caller applies
+ * it. */
 function aclIsOwnerOnly(dir: string, userSid: string): Promise<boolean> {
   let folder: string;
   try {
@@ -5221,7 +5224,7 @@ function aclIsOwnerOnly(dir: string, userSid: string): Promise<boolean> {
   }
   const saved = path.join(folder, 'acl');
   return new Promise((resolve) => {
-    execFile(icaclsPath(), [dir, '/save', saved, '/L', '/Q'], { windowsHide: true }, (err) => {
+    execFile(icaclsPath(), [ownerReadPath(dir), '/save', saved, '/L', '/Q'], { windowsHide: true }, (err) => {
       try {
         resolve(!err && sddlIsOwnerOnly(fs.readFileSync(saved).toString('utf16le'), userSid));
       } catch {

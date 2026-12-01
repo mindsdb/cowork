@@ -5564,6 +5564,23 @@ describe('restrictToOwnerOnWindows', () => {
     expect(applies()).toEqual([]);
   });
 
+  /* Win32 refuses a path of 260 characters or more, or one whose folder part
+   * has 248 or more, without `\\?\`; a read-back that failed would apply the
+   * list again at every use, and Windows would rewrite every checkout below. */
+  it('gives icacls `\\\\?\\` when it reads back the list of a folder whose path needs it', async () => {
+    const dir = folder(path.join(root, 'r'.repeat(250 - root.length - 1)), 0o755);
+    expect(dir.length).toBe(250);
+    namespacedPaths.asOnWindows = true;
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    execFile.mockClear();
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toMatchObject({ closedThisRun: false });
+
+    const saves = execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/save')).map(([, args]) => (args as string[])[0]);
+    expect(saves).toEqual([`\\\\?\\${dir}`]);
+  });
+
   /* A %TEMP% such as C:\Temp inherits Authenticated Users: Modify, so another
    * account could rewrite the owner read's list of paths, or the list `icacls
    * /save` writes, between Cowork's write and its read. */
