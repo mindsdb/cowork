@@ -710,6 +710,22 @@ export interface StartServerResult {
   refused?: boolean;
 }
 
+/* Whether the last start refused the home, or its `uv`, before it ran
+ * anything (`StartServerResult.refused`). */
+let lastStartRefused = false;
+
+/** Whether the sidecar must not start for the current Cowork home now: the
+ *  last start refused it (`StartServerResult.refused`), this process recorded
+ *  a refusal for the home (`recordedHomeRefusal`), or the verdict on its `uv`
+ *  refuses it (`toolEnvironmentRefusal`, which waits for that verdict, for at
+ *  most `HOME_PASS_WAIT_LIMIT_MS`). The updater runs no uv against that
+ *  environment while this holds: no server update, no rollback and no update
+ *  check (`maybeUpdateServer`, `checkForServerUpdate` in server-updater.ts). */
+export async function serverStartIsRefused(): Promise<boolean> {
+  if (lastStartRefused || recordedHomeRefusal() !== null) return true;
+  return (await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS })) !== null;
+}
+
 /* Why the sidecar must not run on the current Cowork home, from what this
  * process recorded, or null: on Windows a home outside the profile another
  * account owns (`refusalOfHome`), or what the home's one-time pass or Windows
@@ -822,6 +838,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
     homeRefused = recordedHomeRefusal();
   }
+  lastStartRefused = homeRefused !== null || toolsRefused !== null;
   if (homeRefused !== null) {
     lastStartError = `${homeRefused.message}.`;
     lastStartErrorKind = null;

@@ -27,7 +27,7 @@ vi.mock('./server-updater', () => ({
   checkForServerUpdate: vi.fn(async () => ({ updateAvailable: false })),
   maybeUpdateServer: vi.fn(),
 }));
-vi.mock('./server-process', () => ({ isServerRunning: () => true }));
+vi.mock('./server-process', () => ({ isServerRunning: () => true, serverStartIsRefused: async () => false }));
 vi.mock('./running-tasks', () => ({ countRunningTasks: vi.fn(async () => 0) }));
 vi.mock('./cowork-home', () => ({ buildKindStrict: () => 'prod' }));
 vi.mock('./server-source', () => ({ getAppDisplayVersion: () => '2.26.9.28.1' }));

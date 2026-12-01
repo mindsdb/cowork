@@ -124,6 +124,7 @@ import {
   activeAccountDataRoot,
   isServerStarting,
   runningServerPort,
+  serverStartIsRefused,
   forceReapServer,
   untilServerStartSettles,
 } from './server-process';
@@ -1465,6 +1466,19 @@ describe('the home’s one-time pass', () => {
     expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
     expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again.');
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  /* The updater reads it before it runs uv against the home's uv (server-updater.ts). */
+  it('reports the start as refused once a start refused the home, and not once a later start runs', async () => {
+    startRefusals.set('/tmp/cowork-test-home', new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/theirs'));
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).refused).toBe(true);
+    startRefusals.clear();
+    expect(await serverStartIsRefused()).toBe(true);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    expect(await serverStartIsRefused()).toBe(false);
   });
 
   it('refuses to start on a Windows home outside the profile another account owns, and spawns nothing', async () => {

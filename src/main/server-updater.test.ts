@@ -17,6 +17,8 @@ vi.mock('./server-process', () => ({
   // just run the wrapped fn so runUv still invokes execFile.
   withServerMaintenance: vi.fn(async (fn: () => Promise<unknown>) => fn()),
   forgetServerCapability: vi.fn(),
+  // Whether the sidecar's start refuses the home or its uv; server-process.test.ts covers it.
+  serverStartIsRefused: vi.fn(async () => false),
 }));
 // buildKind reaches electron's `app`; stub it so the PyPI stream gate resolves
 // without a packaged app (mirrors server-source.test.ts).
@@ -32,7 +34,7 @@ vi.mock('./server-release-install', () => ({
 vi.mock('http');
 vi.mock('https');
 
-import { forgetServerCapability, startServer, stopServer, isServerRunning } from './server-process';
+import { forgetServerCapability, serverStartIsRefused, startServer, stopServer, isServerRunning } from './server-process';
 import { buildKind } from './cowork-home';
 import { authHeader } from './server-auth';
 import { lockedServerInstallArgs } from './server-release-install';
@@ -363,6 +365,58 @@ describe('uv-unresolvable bails are loud', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await expect(recreateVenvIfUnsupportedPython()).resolves.toBe(false);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('uv not found'));
+  });
+});
+
+/* A start refused for the home, or for its uv, names what to do; the updater
+ * running uv against that environment would change, or run, what another
+ * account could write. */
+describe('while the sidecar’s start is refused', () => {
+  /* An installed 0.26.7.27.1, a newer 0.26.7.28.1 on PyPI, and uv answering every call. */
+  function newerRelease(): void {
+    process.env.UV_TOOL_DIR = '/fake/uv/tools';
+    vi.mocked(fs.existsSync).mockImplementation(((p: string) => !String(p).endsWith('direct_url.json')) as never);
+    vi.mocked(fs.readdirSync).mockReturnValue(['cowork_server-0.26.7.27.1.dist-info'] as never);
+    vi.mocked(fs.readFileSync).mockReturnValue('' as never);
+    mockPypi(() => JSON.stringify({ info: { version: '0.26.7.28.1' }, releases: { '0.26.7.27.1': [{}], '0.26.7.28.1': [{}] } }));
+    vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string, args: string[], _opts: unknown,
+      cb: (err: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      cb(null, args[0] === 'tool' && args[1] === 'list' ? 'cowork-server v0.26.7.27.1\n' : '', '');
+      return {} as never;
+    }) as never);
+  }
+  const uvCalls = () => vi.mocked(cp.execFile).mock.calls.filter(([, args]) => Array.isArray(args) && args[0] === 'tool');
+
+  it('runs no update check against the refused uv', async () => {
+    newerRelease();
+    vi.mocked(serverStartIsRefused).mockResolvedValueOnce(true);
+
+    await expect(checkForServerUpdate()).resolves.toEqual({ updateAvailable: false });
+    expect(uvCalls()).toEqual([]);
+  });
+
+  it('applies no server update to the refused uv', async () => {
+    newerRelease();
+    vi.mocked(serverStartIsRefused).mockResolvedValueOnce(true);
+
+    await expect(maybeUpdateServer()).resolves.toEqual({ updated: false });
+    expect(uvCalls()).toEqual([]);
+    expect(stopServer).not.toHaveBeenCalled();
+  });
+
+  it('runs no rollback when the restart after the update is refused', async () => {
+    newerRelease();
+    vi.mocked(startServer).mockResolvedValueOnce({ ok: false, reason: 'Cowork could not remove /home/u/.cowork/uv.', refused: true } as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result).toMatchObject({ updated: false, previousVersion: '0.26.7.27.1', newVersion: '0.26.7.28.1', error: "The sidecar's start was refused: Cowork could not remove /home/u/.cowork/uv." });
+    const installs = uvCalls().filter(([, args]) => (args as string[])[1] === 'install');
+    expect(installs).toHaveLength(1);
+    expect(installs[0][1]).toContain('cowork-server==0.26.7.28.1');
+    expect(startServer).toHaveBeenCalledTimes(1);
   });
 });
 
