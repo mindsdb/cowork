@@ -151,9 +151,13 @@ jobs:
       - run: npm run lint
       - run: node --test scripts/lint-suppressions.test.mjs
       - name: Check and summarize lint suppressions
+        # On a pull request HEAD is the merge commit, so its first parent is the
+        # base branch as it stood when the merge was computed: the one commit the
+        # depth-2 checkout holds. The event's `base.sha` is the base branch when
+        # the PR was opened, which drops out of the checkout once the base moves.
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node scripts/lint-suppressions.mjs "$BASE_SHA" >> "$GITHUB_STEP_SUMMARY"
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node scripts/lint-suppressions.mjs "$BASE" >> "$GITHUB_STEP_SUMMARY"
 
   test:
     runs-on: ubuntu-latest # unit/component only — no native/Electron dep
