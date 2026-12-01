@@ -1547,7 +1547,7 @@ function setupIPC() {
     return true;
   });
 
-  // The agent's anonymous usage events, the shared browser's included:
+  // The agent's usage events, the shared browser's included:
   // COWORK_USAGE_EVENTS in the account's dotenv, written only when off.
   // server-process.ts passes ANTON_ANALYTICS_ENABLED=false to the sidecar it
   // starts next, so a change applies from the next server start.

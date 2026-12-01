@@ -174251,36 +174251,36 @@
   },
   "settingsTools:browser.sendUsageEvents": {
     "de": {
-      "from": "e6ab4ae049ce",
-      "text": "d775e6952cb5"
+      "from": "ea3c61ea6b99",
+      "text": "a0e40ee3c38a"
     },
     "es": {
-      "from": "e6ab4ae049ce",
-      "text": "3485673c38cc"
+      "from": "ea3c61ea6b99",
+      "text": "1e514eb7e466"
     },
     "fr": {
-      "from": "e6ab4ae049ce",
-      "text": "fe83fdd3b7fd"
+      "from": "ea3c61ea6b99",
+      "text": "2bb3d570b1b8"
     },
     "it": {
-      "from": "e6ab4ae049ce",
-      "text": "26e4dfcd2dd4"
+      "from": "ea3c61ea6b99",
+      "text": "066eb614eca0"
     },
     "ja": {
-      "from": "e6ab4ae049ce",
-      "text": "3a579b16435a"
+      "from": "ea3c61ea6b99",
+      "text": "83cbeb5793f2"
     },
     "ko": {
-      "from": "e6ab4ae049ce",
-      "text": "2eac36675277"
+      "from": "ea3c61ea6b99",
+      "text": "f922dce46f79"
     },
     "pt-BR": {
-      "from": "e6ab4ae049ce",
-      "text": "cc387a193f34"
+      "from": "ea3c61ea6b99",
+      "text": "10bae0a42947"
     },
     "zh-CN": {
-      "from": "e6ab4ae049ce",
-      "text": "907275cbb048"
+      "from": "ea3c61ea6b99",
+      "text": "ab1cf6f27103"
     }
   },
   "settingsTools:browser.sharedBrowser": {
@@ -174523,36 +174523,36 @@
   },
   "settingsTools:browser.usageEventsHelp": {
     "de": {
-      "from": "b3e35c1c8790",
-      "text": "b275c56158d2"
+      "from": "ae8ecb3a2e5e",
+      "text": "d7a4ded3e487"
     },
     "es": {
-      "from": "b3e35c1c8790",
-      "text": "053b45344740"
+      "from": "ae8ecb3a2e5e",
+      "text": "6b4fd9354356"
     },
     "fr": {
-      "from": "b3e35c1c8790",
-      "text": "70fa0e967172"
+      "from": "ae8ecb3a2e5e",
+      "text": "1f87ae2e4b68"
     },
     "it": {
-      "from": "b3e35c1c8790",
-      "text": "9661d74824f8"
+      "from": "ae8ecb3a2e5e",
+      "text": "845ec91b637f"
     },
     "ja": {
-      "from": "b3e35c1c8790",
-      "text": "468d4f2acad1"
+      "from": "ae8ecb3a2e5e",
+      "text": "e6bf702f31f1"
     },
     "ko": {
-      "from": "b3e35c1c8790",
-      "text": "1cfbddef29a4"
+      "from": "ae8ecb3a2e5e",
+      "text": "30d793971423"
     },
     "pt-BR": {
-      "from": "b3e35c1c8790",
-      "text": "92c89abcd0c7"
+      "from": "ae8ecb3a2e5e",
+      "text": "04c8b453e058"
     },
     "zh-CN": {
-      "from": "b3e35c1c8790",
-      "text": "c915039cf805"
+      "from": "ae8ecb3a2e5e",
+      "text": "8abca5f07cca"
     }
   },
   "settingsTools:browser.usageEventsTitle": {
