@@ -5605,7 +5605,7 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
       walk.failure ??= below.kind === 'failed' ? below.err : new PrivateFolderError(below.refusal, below.entry);
       continue;
     }
-    if (!(await judgeOnWindows(walk, below.entries, below.unchecked, below.onAnotherVolume))) break;
+    if (!(await judgeOnWindows(walk, below.entries, below.unchecked, below.onAnotherVolume, { inCheckouts: true }))) break;
   }
   if (walk.foreign.length > 0) refuseHomeOnWindows(walk);
   if (walk.failure !== null) return homeWalkIncomplete(walk.failure);
@@ -5655,12 +5655,17 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * is removed (`removeGrantsToOthers`); an entry whose list can't be changed
  * is the walk's failure, so the walk writes no marker and runs again at the
  * next launch, unless SYSTEM or Administrators own it, which is passed over
- * with a warning. Resolves false when Windows can't report the owners, with the
+ * with a warning. Below a checkouts folder (`inCheckouts`) no grant is
+ * removed once the walk has a failure: the read there takes the checkouts
+ * folder's own list as one the first read left passing no grant to another
+ * account down (`grantingOthersOf`), which a failure may have kept from being
+ * true, so every entry below would be rewritten for nothing, and Windows would
+ * pass the grant back down, at every launch. Resolves false when Windows can't report the owners, with the
  * failure in `walk.failure`, so the walk writes no marker: having named
  * nothing when the owner read fails, and, when only the link owner read
  * fails, having named what the owner read found and left the links
  * unjudged. */
-async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>): Promise<boolean> {
+async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>, { inCheckouts = false }: { inCheckouts?: boolean } = {}): Promise<boolean> {
   let owners: WindowsSecurity | null;
   let verdicts: (OwnerVerdict | 'gone')[];
   try {
@@ -5708,7 +5713,7 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   for (const entry of named) {
     if (!walk.foreign.some((above) => isInsideFolder(above, entry))) walk.foreign.push(entry);
   }
-  if (owners !== null) {
+  if (owners !== null && !(inCheckouts && walk.failure !== null)) {
     const granting = entries.filter((entry, index) => verdicts[index] === 'accepted' && owners.grantingOthers.has(entry) && !onAnotherVolume.has(entry) && !walk.foreign.some((above) => isInsideFolder(above, entry)));
     const unchanged = await removeGrantsToOthers(granting, entries, owners);
     if (unchanged !== null) walk.failure ??= unchanged.err;

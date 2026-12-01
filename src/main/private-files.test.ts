@@ -6881,6 +6881,30 @@ describe('restrictToOwnerOnWindows', () => {
      * protected list that grants Users and gives the user no right to change
      * it. Only an administrator can fix it, so refusing would walk again,
      * and fail again, at every launch. */
+    /* The read below coding takes coding's own list as one the first read
+     * cleaned, so after a failure there it would rewrite every checkout for
+     * nothing, and Windows would pass the grant back down, at every launch. */
+    it('rewrites nothing below coding once it could not remove a grant from coding itself, and walks again at the next launch', async () => {
+      const coding = folder(path.join(real, 'coding'), 0o700);
+      const checkout = folder(path.join(coding, 'proj0'), 0o700);
+      write(path.join(checkout, 'README.md'), 0o600);
+      const codingList = `D:AI(A;OICI;FA;;;LS)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${USER})`;
+      const checkoutList = `D:AI(A;OICIID;FA;;;LS)(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${USER})`;
+      windowsTools({
+        owners: { [coding]: { sddl: `O:${USER}G:${USER}${codingList}` }, [checkout]: { sddl: `O:${USER}G:${USER}${checkoutList}` } },
+        lists: { [coding]: codingList, [checkout]: checkoutList },
+        restoreFailsFor: coding,
+      });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      const rewritten = restores.map(({ name }) => name.replace(/^\ufeff/, ''));
+      expect(rewritten).toContain('coding');
+      expect(rewritten).not.toContain('proj0');
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
     it('passes over an entry Administrators own whose list grants another account and that it can’t change, with a warning that names it, and records the marker', async () => {
       const installed = write(path.join(real, 'x.json'), 0o644, '{}');
       const list = 'D:PAI(A;;FA;;;BA)(A;;FR;;;BU)';
