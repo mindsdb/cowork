@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveUsageGauge, GAUGE_LOW_FRACTION } from './usageGauge';
+import { deriveUsageGauge, gaugeModelId, GAUGE_LOW_FRACTION } from './usageGauge';
 
 const NOW = new Date('2026-12-01T12:00:00Z');
 const IN_1H = '2026-12-01T13:00:00Z';
@@ -163,5 +163,23 @@ describe('deriveUsageGauge: the balance paying', () => {
   it('a model outside the plan with no money to pay for it would stop', () => {
     const g = gauge(read({ plan: plan('plus', 10, 10), balance: balance(0, { alert: 'depleted', canConsume: false }) }), { model: 'opus', coveredByTier: 'pro' });
     expect(g).toMatchObject({ balancePays: false, willStop: true, reason: 'outside_plan', tone: 'danger' });
+  });
+});
+
+describe('gaugeModelId: the model the screen on show will send with', () => {
+  const base = { codeDefaultModel: 'gpt-terra', route: 'home', taskModel: { id: 'opus' }, composerModel: { id: 'mindshub_air' } };
+
+  it('reads the open Code task while it is on screen', () => {
+    expect(gaugeModelId({ ...base, code: true, codeTaskOnScreen: true, codeTaskModel: 'fable' })).toBe('fable');
+  });
+
+  it('reads the default on the Code new-task screen, not the last task', () => {
+    expect(gaugeModelId({ ...base, code: true, codeTaskOnScreen: false, codeTaskModel: 'fable' })).toBe('gpt-terra');
+  });
+
+  it('reads the open chat task on a task, and the composer pick on Home and Projects', () => {
+    expect(gaugeModelId({ ...base, code: false, route: 'task' })).toBe('opus');
+    expect(gaugeModelId({ ...base, code: false, route: 'home' })).toBe('mindshub_air');
+    expect(gaugeModelId({ ...base, code: false, route: 'projects' })).toBe('mindshub_air');
   });
 });

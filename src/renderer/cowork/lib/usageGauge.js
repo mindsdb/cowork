@@ -136,3 +136,17 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     balance: usage.balance ? { usd: Number(usage.balance.usd) || 0, empty: isBalanceEmpty(usage.balance) } : null,
   };
 }
+
+/**
+ * The model the gauge reads: what the screen on show will send with.
+ *
+ * In Code, the open Code task's model, but only while that task is on screen:
+ * the new-task and management screens keep the last task selected, and read
+ * the default instead. In chat, the open task's model on a task, and the
+ * composer's own pick everywhere else (Home, Projects).
+ */
+export function gaugeModelId({ code, codeTaskOnScreen, codeTaskModel, codeDefaultModel, route, taskModel, composerModel }) {
+  const id = (m) => (typeof m === 'string' ? m : m?.id ?? null);
+  if (code) return (codeTaskOnScreen && codeTaskModel) || codeDefaultModel || null;
+  return id(route === 'task' ? taskModel : composerModel);
+}
