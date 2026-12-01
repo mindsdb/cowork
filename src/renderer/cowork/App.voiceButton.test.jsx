@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -139,10 +140,6 @@ async function openHomeComposer(user) {
     if (!ta) throw new Error('composer not mounted');
     return ta;
   });
-}
-
-function pane() {
-  return screen.queryByRole('complementary', { name: 'Browser mode' });
 }
 
 // In Send's place while the box is empty (ENG-5106).

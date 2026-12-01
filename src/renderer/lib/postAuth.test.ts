@@ -16,7 +16,7 @@ describe('runPostAuthHandshake', () => {
   // Settings saves memory prefs to the DB only, so the .env still holds the
   // first onboarding's defaults. Signing in must not write those back.
   it('a stale .env memory mode does not overwrite the stored one on sign-in', async () => {
-    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({ ok: true }) as Response);
+    const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => ({ ok: true }) as Response);
     vi.stubGlobal('fetch', fetchMock);
     try {
       const deps = makeDeps({

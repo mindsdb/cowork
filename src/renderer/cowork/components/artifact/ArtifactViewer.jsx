@@ -1309,7 +1309,7 @@ export function ArtifactViewer({
       const handedOff = handedOffRef.current;
       handedOffRef.current = false;
       void (async () => {
-        let head = null;
+        let head;
         try {
           const { workspace: ws, artifact: card } = latestRef.current;
           const data = await loadArtifactRevisions(card, ws.source?.path || null);

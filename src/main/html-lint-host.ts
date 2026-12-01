@@ -103,6 +103,7 @@ export function runHtmlLint({ packaged }: HtmlLintHostOptions): void {
       app.exit(1);
     });
   } else {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- runs a runner script whose path is only known at runtime
     require(runner.path);
   }
 }
