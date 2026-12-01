@@ -196,6 +196,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  // Quiet text beside the fixed project pill, such as the project page's
+  // "· Created by you · <date>". Only the read-only pill takes it.
+  metaTrailing = null,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -1760,9 +1763,12 @@ export default function Composer({
         <div className="meta-row">
           {metaReadOnly ? (
             <>
-              <span className="meta-pill" title={t('composer.project.fixed')}>
-                {Ico.folder(14)}
-                <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1">
+                <span className="meta-pill" title={t('composer.project.fixed')}>
+                  {Ico.folder(14)}
+                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                </span>
+                {metaTrailing}
               </span>
             </>
           ) : (
