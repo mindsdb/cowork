@@ -3542,6 +3542,22 @@ describe('checkPrivateTreeOnce', () => {
 
         expect(restores).toEqual([{ parent: `\\\\?\\${path.dirname(deep)}`, name: '\ufeffsession.jsonl', sddl: `D:AI${INHERITED_BELOW}` }]);
       });
+
+      /* `/restore` reaches the entry by its folder's path and the name, which
+       * together are as long as the entry's own path. */
+      it('gives icacls `\\\\?\\` on the folder of an entry whose path needs it, though the folder\u2019s own path doesn\u2019t', async () => {
+        const projects = path.join(config, 'projects');
+        const below = path.join(projects, 'p'.repeat(246 - projects.length));
+        const entry = write(path.join(below, 'session.jsonl'), 0o600);
+        expect([below.length, entry.length]).toEqual([247, 261]);
+        const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        namespacedPaths.asOnWindows = true;
+        ownerAnswers({ owners: { [`\\\\?\\${entry}`]: descriptor(list) }, lists: { [`\\\\?\\${entry}`]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(icaclsTargets()).toEqual([`\\\\?\\${entry}`, `\\\\?\\${below}`]);
+      });
     });
   });
 });

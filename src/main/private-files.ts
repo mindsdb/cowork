@@ -4282,20 +4282,24 @@ function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
  * file changes: the name stays as icacls wrote it. `icacls /restore`, run on
  * the folder that holds the entry, then sets the list from the file, and
  * Windows passes what it grants to every file and folder below. `/L` saves
- * and sets a link's own list, never its target's. A path long enough to need
- * `\\?\` gets it, as the owner read's do (`ownerReadPath`). */
+ * and sets a link's own list, never its target's. An entry whose path is long
+ * enough to need `\\?\` gets it, as the owner read's do (`ownerReadPath`),
+ * and so does its folder, since `/restore` reaches the entry by the folder's
+ * path and the name. */
 async function replaceOwnList(entry: string, rewrite: (saved: string) => string | null): Promise<void> {
+  const namespaced = entry.length >= NAMESPACED_FROM_CHARS;
+  const asIcaclsReads = (target: string) => (namespaced ? path.toNamespacedPath(target) : target);
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-acl-'));
   try {
     const file = path.join(folder, 'acl');
-    await runIcacls([ownerReadPath(entry), '/save', file, '/L', '/Q']);
+    await runIcacls([asIcaclsReads(entry), '/save', file, '/L', '/Q']);
     const saved = fs.readFileSync(file).toString('utf16le');
     const nameEnds = saved.indexOf('\r\n');
     if (nameEnds < 0) throw new Error('icacls saved no access list');
     const list = rewrite(saved.slice(nameEnds + 2));
     if (list === null) return;
     fs.writeFileSync(file, Buffer.from(`${saved.slice(0, nameEnds)}\r\n${list}\r\n`, 'utf16le'));
-    await runIcacls([ownerReadPath(path.dirname(entry)), '/restore', file, '/L', '/Q']);
+    await runIcacls([asIcaclsReads(path.dirname(entry)), '/restore', file, '/L', '/Q']);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }

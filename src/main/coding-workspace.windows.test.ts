@@ -172,6 +172,15 @@ function setListAsGiven(entry: string, sddl: string): void {
   });
 }
 
+/* `entry`'s security descriptor as Get-Acl's Sddl writes it, read by `\\?\`,
+ * which reaches a path past 260 characters, in Full Language mode. */
+function descriptorOf(entry: string): string {
+  const command = ["$ErrorActionPreference = 'Stop'", '(Get-Acl -LiteralPath $env:COWORK_TEST_ACL_PATH).Sddl'].join('; ');
+  return execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], {
+    env: { ...windowsPowerShellEnv(), COWORK_TEST_ACL_PATH: path.toNamespacedPath(entry) }, encoding: 'utf8',
+  }).trim();
+}
+
 /* An allow entry for LOCAL SERVICE marked inherited, as `icacls /save` writes it. */
 const INHERITED_GRANT_TO_ANOTHER_ACCOUNT = /\(A;[A-Z]*ID[A-Z]*;[A-Za-z0-9]+;;;(LS|S-1-5-19)\)/;
 
@@ -722,6 +731,28 @@ describe.skipIf(!onWindows).each([
 
       await ensureTaskWorktree(repo, 'example');
 
+      expect(fs.existsSync(path.join(repo, '.claude-mindshub', 'config', '.hard-links-cut'))).toBe(true);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  /* icacls gets `\\?\` on the file and on its folder, since both paths pass
+   * the length Win32 takes without it. */
+  it('removes a grant to another account placed on a file whose path passes 260 characters, before the first task', async () => {
+    const repo = makeRepo();
+    try {
+      const deep = longFolderBelowConfig(repo);
+      const session = path.join(deep, 'session.jsonl');
+      fs.writeFileSync(session, '{}');
+      const { user } = await readWindowsOwners([deep]);
+      setListAsGiven(session, `D:AI(A;;FA;;;LS)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;${user})`);
+      expect(descriptorOf(session)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      expect(descriptorOf(session)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(fs.readFileSync(session, 'utf8')).toBe('{}');
       expect(fs.existsSync(path.join(repo, '.claude-mindshub', 'config', '.hard-links-cut'))).toBe(true);
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
