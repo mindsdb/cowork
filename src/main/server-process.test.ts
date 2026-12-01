@@ -84,6 +84,9 @@ vi.mock('fs');
 /* What the home's one-time pass refused, by home, as the boot step records it
  * (recordRefusedHome); the fake fs has no real paths to key it by. */
 const homeRefusals = vi.hoisted(() => new Map<string, Error>());
+/* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
+ * by home; private-files.test.ts covers it on a real filesystem. */
+const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const fakeFs = await import('fs');
@@ -92,6 +95,7 @@ vi.mock('./private-files', async (importOriginal) => {
     readOwnTextFileSync: (file: string) => (fakeFs.existsSync(file) ? String(fakeFs.readFileSync(file, 'utf-8')) : null),
     writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
+    toolEnvironmentRefusal: (home: string) => toolRefusals.get(home) ?? Promise.resolve(null),
   };
 });
 vi.mock('child_process');
@@ -1414,6 +1418,7 @@ describe('the home’s one-time pass', () => {
   afterEach(async () => {
     holdForHomePass(Promise.resolve());
     homeRefusals.clear();
+    toolRefusals.clear();
     if (isServerRunning()) await stopServer();
   });
 
@@ -1453,6 +1458,28 @@ describe('the home’s one-time pass', () => {
     expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
     expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again.');
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+  it('spawns no sidecar until the verdict on the home’s uv is made, and refuses, naming uv, when that verdict refuses it', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    const refusal = new PrivateFolderError('cannot-remove-shared-folder', '/tmp/cowork-test-home/uv');
+    decide(refusal);
+    const result = await start;
+
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(result.reason).toContain('/tmp/cowork-test-home/uv');
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    toolRefusals.set('/tmp/cowork-test-home', Promise.resolve(null));
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
   });
 });
 

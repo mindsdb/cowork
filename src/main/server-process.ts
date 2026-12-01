@@ -30,8 +30,8 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
-import { untilHomePassFinishes } from './home-pass-gate';
-import { refusalOfHome } from './private-files';
+import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
+import { refusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -799,6 +799,17 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     lastStartErrorKind = null;
     lastPortHolderPid = null;
     diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found entries another account owns', homeRefused);
+    return { ok: false, reason: lastStartError };
+  }
+  /* Nor does it start from the home's `uv` before the pass, or the start
+   * itself when the pass is slow, has judged it, or from one another account
+   * could write that the pass could not move out of the way. */
+  const toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
+  if (toolsRefused !== null) {
+    lastStartError = `${toolsRefused.message}.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = null;
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_from_a_tool_environment_its_pass_refused", '[server] refused to start from a tool environment the home pass has not cleared', toolsRefused);
     return { ok: false, reason: lastStartError };
   }
 

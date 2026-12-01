@@ -243,6 +243,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     // Refusals of a Cowork home, which already say what to do.
     case 'another-owner-in-home':
     case 'cannot-remove-shared-folder':
+    case 'tool-environment-unchecked':
       return `${err.message}.`;
   }
 }

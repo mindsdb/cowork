@@ -75,7 +75,9 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  `writable-outside-checkout`: a link in a task's checkout reaches a folder
  *  outside the checkout that the group or others can write.
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
- *  that other accounts could write, which Cowork could not remove. */
+ *  that other accounts could write, which Cowork could not remove.
+ *  `tool-environment-unchecked`: a folder that holds code the user runs, which
+ *  Cowork has not finished checking, or could not check. */
 export type PrivateFolderRefusal =
   | 'link'
   | 'foreign-link'
@@ -89,7 +91,8 @@ export type PrivateFolderRefusal =
   | 'another-owner-in-home'
   | 'shared-settings-file'
   | 'writable-outside-checkout'
-  | 'cannot-remove-shared-folder';
+  | 'cannot-remove-shared-folder'
+  | 'tool-environment-unchecked';
 
 /** The entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and
  *  how many it found in all. */
@@ -126,6 +129,7 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
   'cannot-remove-shared-folder': (entry) => `Cowork could not remove ${entry}, which other accounts could write, and which holds code that runs as you. Remove it, then start Cowork again`,
+  'tool-environment-unchecked': (entry) => `Cowork has not finished checking whether another account could change ${entry}, which holds code that runs as you, so it won't start from it yet. Start Cowork again in a few minutes. If this keeps happening, remove that folder, and Cowork installs it again`,
 };
 
 /** A refusal, with the entry it names, so the caller can tell the user which
@@ -1321,14 +1325,19 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * as the user's, and leave one the user can't read (`rootMade`). The home pass
  * names an entry another account owns on the home's device
  * (`PassRun.foreign`), leaves one on another device or at a mount top as it
- * is, never enters the home's `.moved-aside`, leaves the home's `uv` to its
- * own judgment (`judgeToolEnvironment`), and, while `run.deferring`, leaves
+ * is, never enters the home's `.moved-aside` or a `uv` it moved out of the
+ * way, leaves the home's `uv` to its own judgment (`walkToolEnvironment`),
+ * and, while `run.deferring`, leaves
  * the checkouts folders to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
-    // Judged on its own, before anything in it changes (`judgeToolEnvironment`).
-    if (run.home && logical === run.root && name === TOOLS_DIR) continue;
+    if (run.home && logical === run.root) {
+      // Judged on its own, before anything in it changes (`judgeToolEnvironment`).
+      if (name === TOOLS_DIR) continue;
+      // Being removed (`removeDiscardedToolEnvironments`), and never read.
+      if (name.startsWith(DISCARDED_TOOLS_PREFIX)) continue;
+    }
     await visitEntry(anchor, logical, name, role, run);
   }
 }
@@ -1712,6 +1721,8 @@ async function runOncePass(
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
     run.mountPoints = await nestedLinuxMounts(root, platform);
     run.hardLinksProtected = await hardLinksAreProtected();
+    // This pass judges the home's `uv` afresh, unless the start is judging it now.
+    if (pass.home && toolEnvironmentJudgments.get(root)?.made) toolEnvironmentJudgments.delete(root);
     // No pin closes this root, as `pinPrivateDir` closes a home.
     if (pass.role === 'private-tree') await closeFolder(rootHandle, root, rootStat, run);
     if (pass.role === 'legacy-anton') {
@@ -1770,8 +1781,8 @@ async function runOncePass(
  * entries another account owns there, it records the home as refused at once
  * (`recordRefusedHome`), so the sidecar's start refuses it even when the start
  * stops waiting before the pass ends (`HOME_PASS_WAIT_LIMIT_MS` in
- * home-pass-gate.ts). Then it judges `uv` and removes or walks it
- * (`judgeToolEnvironment`), and, when it has found no such entry, removes the
+ * home-pass-gate.ts). Then it judges `uv` and moves it away or walks it
+ * (`walkToolEnvironment`), and, when it has found no such entry, removes the
  * OTA UI cache (`discardUiCache`), and enters the checkouts folders last. */
 async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pass: OncePass, run: PassRun): Promise<void> {
   run.deferring = run.home;
@@ -1779,7 +1790,7 @@ async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pa
   run.deferring = false;
   if (!run.home) return;
   if (run.foreign.length > 0) recordRefusedHome(root, foreignEntriesRefusal(run.foreign));
-  await judgeToolEnvironment(rootHandle, root, run);
+  await walkToolEnvironment(rootHandle, root, run);
   if (run.foreign.length === 0) await discardUiCache(rootHandle, root, run);
   await enterDeferred(run);
 }
@@ -1880,52 +1891,184 @@ export async function removeTreeOnParentMount(entry: string): Promise<void> {
   }
 }
 
+/** What the home pass decided about a home's `uv`, the sidecar's tool
+ *  environment and its commands (`toolEnvironmentVerdict`). `kept`: no
+ *  proven exposure, or nothing there. `discarded`: another account could
+ *  write it, so it was moved out of the way to be removed, and the installer
+ *  builds it again. `refused`: the sidecar must not start from it, for
+ *  `refusal`: another account could write it and it could not be moved
+ *  (`cannot-remove-shared-folder`), or it could not be judged
+ *  (`tool-environment-unchecked`). */
+export type ToolEnvironmentVerdict =
+  | { kind: 'kept' }
+  | { kind: 'discarded' }
+  | { kind: 'refused'; refusal: PrivateFolderError };
+
+/* The verdict on each home's `uv` in this process, by the home's real path,
+ * and whether it is made: the home pass's, or the sidecar start's when it
+ * judged first (`toolEnvironmentRefusal`). Each home pass forgets a verdict
+ * that is made, and judges `uv` afresh. */
+interface ToolEnvironmentJudgment {
+  verdict: Promise<ToolEnvironmentVerdict>;
+  made: boolean;
+}
+
+const toolEnvironmentJudgments = new Map<string, ToolEnvironmentJudgment>();
+
+/* The verdict on `<home>/uv`, `home` a real path, made once for both the home
+ * pass and the sidecar's start, whichever asks first. Never rejects. */
+function toolEnvironmentVerdict(home: string, platform: NodeJS.Platform): Promise<ToolEnvironmentVerdict> {
+  let judgment = toolEnvironmentJudgments.get(home);
+  if (judgment === undefined) {
+    const started: ToolEnvironmentJudgment = { verdict: Promise.resolve({ kind: 'kept' }), made: false };
+    started.verdict = judgeToolEnvironment(home, platform).finally(() => {
+      started.made = true;
+    });
+    toolEnvironmentJudgments.set(home, started);
+    judgment = started;
+  }
+  return judgment.verdict;
+}
+
+/* Where the home pass moves an exposed `uv` before it removes it: a folder in
+ * the home named this, then the instant the move ran. Nothing reads it, and
+ * the pass never enters it. */
+const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
+
 /* Judges the home's `uv`, the sidecar's tool environment and its commands,
  * before anything in it changes: uv writes that environment with the process
  * umask and no mode of its own, so under a umask of 002 an older build left it
  * group-writable, and another account could then have changed its Python
- * files in place, which no owner or mode shows later. On proven exposure
- * (`provenExposure`) it removes the folder (`discardToolEnvironment`), and
- * Cowork's installer builds it again. A group-writable `uv` in a group only
- * the user is in is no exposure, and is kept. One it could not read all of is
- * kept with a warning, and so is one on a filesystem that keeps no modes. A
- * `uv` it keeps is then walked as any other entry of the home. A judgment
- * that fails counts as a failure of the pass, and leaves every mode in `uv`
- * as it is. */
-async function judgeToolEnvironment(rootHandle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
-  const anchor = openDirectoryPath(rootHandle.fd, root);
-  const logical = path.join(root, TOOLS_DIR);
-  let exposure: ProvenExposure;
+ * files in place, which no owner or mode shows later. A group-writable `uv`
+ * in a group only the user is in is no exposure (`provenExposure`), and is
+ * kept; so is one it could not read all of, or one on a filesystem that keeps
+ * no modes, each with a warning, and one at a mount top, which only the user
+ * or an administrator can make. On proven exposure, it moves `uv` out of the
+ * way in one rename through the open home, to a new name in the home
+ * (`DISCARDED_TOOLS_PREFIX`): the parent stays the same, so the rename needs
+ * no write access on `uv`, and what `uv` holds, such as a folder another
+ * account owns or a mount, does not matter. Then it removes that folder as
+ * far as it can, and a later pass removes what is left
+ * (`removeDiscardedToolEnvironments`). When the rename fails, as for a mount
+ * top or on EIO, every mode in `uv` stays as it was, so the next launch
+ * judges it again, and the verdict refuses the sidecar's start from it. A
+ * judgment that fails refuses the start too. It changes no mode. */
+async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Promise<ToolEnvironmentVerdict> {
+  const logical = path.join(home, TOOLS_DIR);
+  let handle: fs.promises.FileHandle | undefined;
   try {
+    handle = await fs.promises.open(home, openNoFollowFlags(fs.constants.O_DIRECTORY));
+    const homeStat = await handle.stat({ bigint: true });
+    const anchor = openDirectoryPath(handle.fd, home);
     throwIfPastPathMax(anchor, TOOLS_DIR);
-    exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform: run.platform, named: logical, mountPoints: run.mountPoints });
+    const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
+    const mountPoints = await nestedLinuxMounts(home, platform);
+    if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
+    const exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints });
+    if (exposure.kind === 'not-proven') {
+      diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, exposure.entry) });
+    }
+    if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
+    if (exposure.kind !== 'exposed') return { kind: 'kept' };
+    const discarded = `${DISCARDED_TOOLS_PREFIX}${new Date().toISOString().replace(/[-:]/g, '')}`;
+    try {
+      throwIfPastPathMax(anchor, discarded);
+      await fs.promises.rename(path.join(anchor, TOOLS_DIR), path.join(anchor, discarded));
+    } catch (err) {
+      diagnostic(LOGGER, 'WARNING', 'private_files_could_not_move_a_tool_environment_another_account_could_write', '[private-files] could not move the sidecar’s tool environment, which another account could write, out of the way; it stays as it is, and the sidecar won’t start from it', { entry: path.relative(home, exposure.entry), reason: exposure.reason }, err);
+      return { kind: 'refused', refusal: new PrivateFolderError('cannot-remove-shared-folder', logical, { cause: err }) };
+    }
+    diagnostic(LOGGER, 'WARNING', 'private_files_discarded_a_tool_environment_another_account_could_write', '[private-files] removed the sidecar’s tool environment, which another account could write under an older build; the installer builds it again', { entry: path.relative(home, exposure.entry), reason: exposure.reason });
+    await removeDiscardedToolEnvironment(handle, home, discarded, homeStat.dev);
+    return { kind: 'discarded' };
   } catch (err) {
-    recordFailure(run, err, logical);
-    return;
+    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_check_a_tool_environment', '[private-files] could not check whether another account could write the sidecar’s tool environment; the sidecar won’t start from it until it can', err);
+    return { kind: 'refused', refusal: new PrivateFolderError('tool-environment-unchecked', logical, { cause: err }) };
+  } finally {
+    await handle?.close();
   }
-  if (exposure.kind === 'absent') return;
-  if (exposure.kind === 'exposed') {
-    await discardToolEnvironment(rootHandle, root, run, exposure);
-    return;
-  }
-  if (exposure.kind === 'not-proven') {
-    diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(root, exposure.entry) });
-  }
-  if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
-  await visitEntry(anchor, root, TOOLS_DIR, 'store-root', run);
 }
 
-/* Removes the home's `uv`, which another account could write (`exposure`).
- * Cowork's install check then finds no cowork-server, and its installer builds
- * the environment again. A removal that fails, as on a folder another account
- * owns there that the user can't empty, counts as a failure of the pass,
- * which then runs again at the next launch. */
-async function discardToolEnvironment(handle: fs.promises.FileHandle, root: string, run: PassRun, exposure: Extract<ProvenExposure, { kind: 'exposed' }>): Promise<void> {
+/* Removes `name`, a `uv` the home pass moved out of the way, from the home
+ * open at `handle`, without crossing a mount (`removeOnHomeMount`). What it
+ * can't remove, such as a folder another account owns that the user can't
+ * empty, stays, with a warning, and a later pass tries again. */
+async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, home: string, name: string, dev: bigint): Promise<void> {
   try {
-    await removeOnHomeMount(handle, root, TOOLS_DIR, run.dev, await directoryMountId(handle.fd));
-    diagnostic(LOGGER, 'WARNING', 'private_files_discarded_a_tool_environment_another_account_could_write', '[private-files] removed the sidecar’s tool environment, which another account could write under an older build; the installer builds it again', { entry: path.relative(root, exposure.entry), reason: exposure.reason });
+    await removeOnHomeMount(handle, home, name, dev, await directoryMountId(handle.fd));
   } catch (err) {
-    recordFailure(run, err, path.join(root, TOOLS_DIR));
+    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and the next launch tries again', { entry: name }, err);
+  }
+}
+
+/* Removes, as far as it can, each `uv` an earlier pass moved out of the way in
+ * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, whether or
+ * not the home pass runs. Never rejects. */
+async function removeDiscardedToolEnvironments(home: string): Promise<void> {
+  let handle: fs.promises.FileHandle;
+  let real: string;
+  try {
+    real = await fs.promises.realpath(home);
+    handle = await fs.promises.open(real, openNoFollowFlags(fs.constants.O_DIRECTORY));
+  } catch {
+    return;
+  }
+  try {
+    const seen = await handle.stat({ bigint: true });
+    const names = await fs.promises.readdir(openDirectoryPath(handle.fd, real));
+    for (const name of names.filter((entry) => entry.startsWith(DISCARDED_TOOLS_PREFIX))) {
+      await removeDiscardedToolEnvironment(handle, real, name, seen.dev);
+    }
+  } catch (err) {
+    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and the next launch tries again', err);
+  } finally {
+    await handle.close();
+  }
+}
+
+/* The home pass's step for the home's `uv`, once the store roots are done:
+ * the verdict (`toolEnvironmentVerdict`), and a walk of a `uv` it keeps, as
+ * any other entry of the home. A refused verdict counts as a failure of the
+ * pass, so it writes no marker and runs again at the next launch, and changes
+ * no mode in `uv`. */
+async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
+  const verdict = await toolEnvironmentVerdict(root, run.platform);
+  if (verdict.kind === 'refused') return recordFailure(run, verdict.refusal, path.join(root, TOOLS_DIR));
+  if (verdict.kind === 'kept') await visitEntry(openDirectoryPath(rootHandle.fd, root), root, TOOLS_DIR, 'store-root', run);
+}
+
+/**
+ * Why the sidecar's start must not run from the tool environment in `home`,
+ * its `uv`, or null. On a launch whose home pass has not finished
+ * (`homePassIsDone`), the start waits for the verdict on `uv`
+ * (`toolEnvironmentVerdict`), and when the pass has not reached `uv` yet, as
+ * when the start stopped waiting for a slow pass (`HOME_PASS_WAIT_LIMIT_MS` in
+ * home-pass-gate.ts), it makes that verdict itself, so a sidecar never starts
+ * from a `uv` no one has judged. Past `limitMs` it refuses with
+ * `tool-environment-unchecked`, as when an lstat in `uv` blocks on a dead
+ * mount. A refused verdict refuses the start, for this launch only: it never
+ * refuses the home (`recordRefusedHome`), so Cowork itself goes on. Nothing on
+ * Windows, whose home walk removes `uv` before anything waits on it.
+ */
+export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
+  if (platform === 'win32' || (await homePassIsDone(home, { platform }))) return null;
+  let real: string;
+  try {
+    real = await fs.promises.realpath(home);
+  } catch {
+    return null;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const pastLimit = new Promise<'past-limit'>((resolve) => {
+    timer = setTimeout(() => resolve('past-limit'), limitMs);
+    timer.unref?.();
+  });
+  try {
+    const verdict = await Promise.race([toolEnvironmentVerdict(real, platform), pastLimit]);
+    if (verdict === 'past-limit') return new PrivateFolderError('tool-environment-unchecked', path.join(real, TOOLS_DIR));
+    return verdict.kind === 'refused' ? verdict.refusal : null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -2409,6 +2552,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
  */
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
+  await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
 }
 

@@ -304,8 +304,9 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * sidecar's start, the install check and the OTA UI cache wait for that home's
  * pass (`untilHomePassFinishes`), which refuses the home when another account
  * left an entry there, and removes the OTA UI cache in the home, and the
- * home's `uv` when another account could write it, for at most three minutes.
- * A later launch
+ * home's `uv` when another account could write it, for at most three minutes;
+ * the start then also waits for the verdict on that `uv`
+ * (`toolEnvironmentRefusal` in private-files.ts). A later launch
  * holds nothing there. `profile` is an option only so tests can name one.
  */
 export async function makeHomesPrivateAtBoot(

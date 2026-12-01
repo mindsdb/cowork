@@ -373,6 +373,7 @@ import {
   restrictToOwnerOnWindows,
   sddlIsOwnerOnly,
   tightenHomeOnce,
+  toolEnvironmentRefusal,
   tightenLegacyHome,
   volumeKeepsAccessLists,
   writeEnvFileAtomic,
@@ -1587,8 +1588,136 @@ describe('tightenHomeOnce', () => {
     });
   });
 
-  it.each(['ui-cache', 'uv'])('keeps a mounted folder and its contents during %s cleanup', async (name) => {
-    const cache = folder(path.join(home, name), 0o775);
+  /* A failed removal must leave the evidence of an open uv for the next
+   * launch, and the sidecar must never start from a uv no one has judged. */
+  describe('the verdict on the tool environment', () => {
+    let site: string;
+    beforeEach(() => {
+      write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+      site = write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o664, 'import os');
+    });
+    const discardedIn = (dir: string) => fs.readdirSync(dir).filter((name) => name.startsWith('.cowork-discarded-uv-'));
+
+    it('moves an exposed uv out of the way in one rename, changing no mode in it, and removes what a failed removal left at a later launch', async () => {
+      const rmdir = vi.spyOn(fs.promises, 'rmdir').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied, rmdir'), { code: 'EACCES' }));
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      } finally {
+        rmdir.mockRestore();
+      }
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      const [discarded] = discardedIn(home);
+      expect(modeOf(path.join(home, discarded, 'tools', 'cowork-server', 'lib', 'site.py'))).toBe(0o664);
+      expect(warnings('private_files_could_not_remove_a_discarded_tool_environment')).toHaveLength(1);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+      expect(discardedIn(home)).toEqual([]);
+    });
+
+    it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
+      const tools = path.join(home, 'uv');
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: tools, code: null } });
+
+      expect(modeOf(site)).toBe(0o664);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      const refusal = await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 });
+      expect(refusal).toEqual(new PrivateFolderError('cannot-remove-shared-folder', tools));
+      // The home itself is not refused, so Cowork goes on.
+      expect(refusalOfHome(home)).toBeNull();
+      expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { entry: tools } });
+      expect(modeOf(site)).toBe(0o664);
+
+      control.renameFails = new Map();
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(fs.existsSync(tools)).toBe(false);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+    });
+
+    /* The start stops waiting for the pass after three minutes, and the pass
+     * reaches uv only after the store roots. */
+    it('makes the verdict itself for a start that comes before the pass reaches uv, and the pass then takes that same verdict', async () => {
+      const files = folder(path.join(home, 'files'), 0o755);
+      const readdir = fs.promises.readdir;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reached!: () => void;
+      const atFiles = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      vi.spyOn(fs.promises, 'readdir').mockImplementation((async (...args: Parameters<typeof fs.promises.readdir>) => {
+        if (fs.statSync(String(args[0])).ino === fs.statSync(files).ino) {
+          reached();
+          await held;
+        }
+        return readdir(...args);
+      }) as typeof fs.promises.readdir);
+
+      const pass = tightenHomeOnce(home, LINUX);
+      await atFiles;
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+
+      release();
+      expect(await pass).toMatchObject({ kind: 'tightened' });
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toHaveLength(1);
+    });
+
+    it('refuses the start as not yet checked once its limit passes while the verdict is still being made', async () => {
+      const readdir = fs.promises.readdir;
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      vi.spyOn(fs.promises, 'readdir').mockImplementation((async (...args: Parameters<typeof fs.promises.readdir>) => {
+        if (fs.statSync(String(args[0])).ino === fs.statSync(path.join(home, 'uv')).ino) await held;
+        return readdir(...args);
+      }) as typeof fs.promises.readdir);
+
+      const refusal = await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 50 });
+
+      expect(refusal).toEqual(new PrivateFolderError('tool-environment-unchecked', path.join(home, 'uv')));
+      expect(refusal?.message).toBe(`Cowork has not finished checking whether another account could change ${path.join(home, 'uv')}, which holds code that runs as you, so it won't start from it yet. Start Cowork again in a few minutes. If this keeps happening, remove that folder, and Cowork installs it again`);
+      release();
+      // The verdict it waited for goes on, and the next ask takes it.
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+    });
+
+    it('judges nothing for the start once the home pass has written its marker, or on Windows', async () => {
+      chmodTree(path.join(home, 'uv'));
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      fs.chmodSync(site, 0o666);
+      const lstats = control.lstatCalls.length;
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+      expect(await toolEnvironmentRefusal(home, { ...WINDOWS, limitMs: 5_000 })).toBeNull();
+
+      expect(control.lstatCalls.slice(lstats).filter((entry) => entry.startsWith(path.join(home, 'uv')))).toEqual([]);
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+    });
+
+    /* 0755 folders and 0644 files: nothing another account could write. */
+    function chmodTree(dir: string): void {
+      fs.chmodSync(dir, 0o755);
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) chmodTree(full);
+        else fs.chmodSync(full, 0o644);
+      }
+    }
+  });
+
+  it('keeps a mounted folder and its contents during ui-cache cleanup', async () => {
+    const cache = folder(path.join(home, 'ui-cache'), 0o775);
     const mount = folder(path.join(cache, 'volume'), 0o755);
     const note = write(path.join(mount, 'notes.md'), 0o644, 'user data');
     control.onAnotherDevice.add(mount);
@@ -1597,6 +1726,28 @@ describe('tightenHomeOnce', () => {
     expect(fs.readFileSync(note, 'utf8')).toBe('user data');
     expect(control.lstatCalls).not.toContain(note);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  /* The rename takes the mount with its folder, and the removal after it
+   * stops at the mount. */
+  it('keeps a mounted folder and its contents when it moves an exposed uv out of the way', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-28T12:00:00.000Z') });
+    try {
+      const tools = folder(path.join(home, 'uv'), 0o775);
+      const mount = folder(path.join(tools, 'volume'), 0o755);
+      write(path.join(mount, 'notes.md'), 0o644, 'user data');
+      const discarded = path.join(home, '.cowork-discarded-uv-20261128T120000.000Z');
+      control.onAnotherDevice = new Set([mount, path.join(discarded, 'volume')]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.readFileSync(path.join(discarded, 'volume', 'notes.md'), 'utf8')).toBe('user data');
+      expect(control.lstatCalls).not.toContain(path.join(mount, 'notes.md'));
+      expect(fs.existsSync(tools)).toBe(false);
+      expect(warnings('private_files_could_not_remove_a_discarded_tool_environment')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('preserves modes in same-device Linux mounts of a file and a directory during the initial check', async () => {
