@@ -1,7 +1,10 @@
 /* What the boot step, the installer and a repair change outside the Cowork
  * home, on a real filesystem. The boot step pins the homes and runs the home's
  * one-time pass, and the installer and a repair each reinstall the sidecar
- * with uv. The fake home stands for ~ and is 0700, as a home normally is.
+ * with uv. The fake home stands for ~. The first two cases pin it at 0700, so
+ * that a check that refuses a ~ the group or others can write cannot end the
+ * run early, and a case fails only on what the run changes; the last case runs
+ * with a group-writable ~ and pins that ~ keeps that mode too.
  * Outside the Cowork home it holds what uv keeps for prod's sidecar, laid out
  * as an older build under a umask of 002 left it: group-writable folders from
  * ~/.local down, and the sidecar's environment and its command among them.
@@ -197,5 +200,23 @@ exit 1
     // The install went through its check of the result and the sidecar's start.
     expect(installed).toBe(true);
     expect(process.umask(0o002)).toBe(0o002);
+  });
+
+  /* A ~ the group can write, as a umask of 002 can leave it. Cowork pins its
+   * own homes at boot, never ~ itself. */
+  it('leaves a group-writable ~ at its mode, with every other mode outside the homes, when boot and a repair run', async () => {
+    fs.chmodSync(fakeHome.dir, 0o775);
+    olderProdLayout();
+    const home = folder(path.join(fakeHome.dir, HOME_NAME), 0o755);
+    const before = modesOutsideHomes();
+    expect(before['.']).toBe('775');
+
+    await makeHomesPrivateAtBoot(null);
+    await untilHomePassFinishes();
+    await expect(repairServerInstall(BROKEN)).resolves.toBe(true);
+
+    expect((fs.statSync(home).mode & 0o777).toString(8)).toBe('700');
+    expect(modesOutsideHomes()).toEqual(before);
+    expect(installs().map(({ umask, interpreterFolder }) => ({ umask, interpreterFolder }))).toEqual([{ umask: '2', interpreterFolder: '' }]);
   });
 });

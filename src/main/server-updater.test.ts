@@ -614,6 +614,30 @@ describe('repairServerInstall (orchestration)', () => {
     expect(toolDirCalls.length).toBeGreaterThan(0);
     for (const args of toolDirCalls) expect(args).toEqual(['tool', 'dir', '--color', 'never']);
   });
+
+  /* By default uv builds on a system interpreter when it has no managed one
+   * installed. Every install the updater runs (`runUv`), a repair among them,
+   * asks uv for its managed interpreters only. */
+  it('reinstalls only on an interpreter uv manages', async () => {
+    process.env.UV_TOOL_DIR = '/fake/uv/tools';
+    vi.mocked(fs.existsSync).mockReturnValue(true);
+    vi.mocked(fs.readdirSync).mockReturnValue([] as never);
+    const installEnvs: (NodeJS.ProcessEnv | undefined)[] = [];
+    vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string,
+      args: string[],
+      opts: { env?: NodeJS.ProcessEnv } | undefined,
+      cb: (err: Error | null, stdout: string, stderr: string) => void,
+    ) => {
+      if (args[0] === 'tool' && args[1] === 'install') installEnvs.push(opts?.env);
+      cb(null, args[0] === 'tool' && args[1] === 'dir' ? '/fake/uv/tools\n' : '', '');
+      return {} as never;
+    }) as never);
+
+    await expect(repairServerInstall(BROKEN)).resolves.toBe(true);
+
+    expect(installEnvs.map((env) => env?.UV_PYTHON_PREFERENCE)).toEqual(['only-managed']);
+  });
 });
 
 describe('stream repair — prod install stranded on a pre-release', () => {
