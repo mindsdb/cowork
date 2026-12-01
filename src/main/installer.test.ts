@@ -42,6 +42,13 @@ vi.mock('./server-process', () => ({
 vi.mock('./server-updater', () => ({
   resolvePypiInstallTarget: vi.fn(async () => ({ version: '0.26.8.2.1', withArgs: [] })),
 }));
+/* The verdict on the home's uv the install check waits for
+ * (toolEnvironmentRefusal); private-files.test.ts covers it on a real
+ * filesystem. */
+const toolVerdict = vi.hoisted(() => ({ refusal: Promise.resolve(null) as Promise<Error | null> }));
+vi.mock('./private-files', () => ({
+  toolEnvironmentRefusal: vi.fn(() => toolVerdict.refusal),
+}));
 
 import { IPC } from '../shared/ipc-channels';
 import { forgetServerCapability } from './server-process';
@@ -451,7 +458,10 @@ describe('inspectCoworkServerInstall — binary candidate resolution', () => {
  * `uv`, and removes that folder when another account could write it, so the
  * install check looks for cowork-server only after that pass. */
 describe('installer startup gate', () => {
-  afterEach(() => holdForHomePass(Promise.resolve()));
+  afterEach(() => {
+    holdForHomePass(Promise.resolve());
+    toolVerdict.refusal = Promise.resolve(null);
+  });
 
   it('looks for cowork-server only once the home’s pass the boot step holds it for has finished', async () => {
     let finishPass!: () => void;
@@ -471,5 +481,35 @@ describe('installer startup gate', () => {
     finishPass();
     await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
     expect(fs.existsSync).toHaveBeenCalled();
+  });
+
+  /* The look runs uv against the home's uv, which a slow pass may not have
+   * judged yet. */
+  it('looks for cowork-server only once the verdict on the home’s uv is made', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolVerdict.refusal = new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    });
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    vi.mocked(cp.execFile).mockImplementation(((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      cb(new Error('not found'), '', '');
+      return {} as never;
+    }) as never);
+
+    const status = checkInstallStatus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fs.existsSync).not.toHaveBeenCalled();
+
+    decide(null);
+    await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
+    expect(fs.existsSync).toHaveBeenCalled();
+  });
+
+  it('never looks at a uv the verdict refuses, and reports it installed, so the sidecar’s start says why it won’t start', async () => {
+    toolVerdict.refusal = Promise.resolve(new Error('Another account could change /home/u/.cowork/uv'));
+
+    await expect(checkInstallStatus()).resolves.toEqual({ antonInstalled: true, serverDepsReady: true });
+    expect(fs.existsSync).not.toHaveBeenCalled();
+    expect(cp.execFile).not.toHaveBeenCalled();
   });
 });

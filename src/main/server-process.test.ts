@@ -1482,6 +1482,26 @@ describe('the home’s one-time pass', () => {
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
   });
 
+  /* The start's own verdict can move an exposed uv out of the way, and the
+   * cowork-server it would run with it. */
+  it('reports cowork-server as not installed, and spawns nothing, once the verdict on uv has moved uv away', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The binary went with uv.
+    vi.mocked(fs.existsSync).mockImplementation((p) => String(p) === OWNER_FILE);
+    decide(null);
+
+    expect(await start).toEqual({ ok: false, reason: 'cowork-server not installed. Run the installer to set up the backend.' });
+    expect(getServerDiagnostics()).toMatchObject({ lastErrorKind: 'not-installed' });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
   /* The start stops waiting for a slow pass and waits for the verdict on uv,
    * and the pass may find another account's entry meanwhile. */
   it('refuses to start on a home the pass refused while the start waited for the verdict on uv, and spawns nothing', async () => {

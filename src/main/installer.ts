@@ -8,7 +8,9 @@ import { sendEvent } from './analytics';
 import { getChannel, getInstallSpec, getMinServerVersion } from './server-source';
 import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
-import { untilHomePassFinishes } from './home-pass-gate';
+import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
+import { coworkHome } from './cowork-home';
+import { toolEnvironmentRefusal } from './private-files';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
@@ -268,10 +270,15 @@ export async function checkInstallStatus(): Promise<{
   antonInstalled: boolean;
   serverDepsReady: boolean;
 }> {
-  /* The home's first pass removes the home's `uv` when another account could
-   * write it or owns an entry there (`tightenHomeOnce` in private-files.ts),
-   * so cowork-server is looked for only once that pass has run. */
+  /* The home's first pass removes the home's `uv` on proven exposure, when
+   * another account could write it (`tightenHomeOnce` in private-files.ts),
+   * and the look for cowork-server runs uv against that environment, so it
+   * runs only once that pass has run and the verdict on `uv` is made, by the
+   * pass or by this wait when the pass is slow (`toolEnvironmentRefusal`). A
+   * `uv` that verdict refuses is never looked at, and counts as installed, so
+   * the sidecar's start, which refuses it, says why and what to do. */
   await untilHomePassFinishes();
+  if ((await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS })) !== null) return { antonInstalled: true, serverDepsReady: true };
   const installed = await checkCoworkServerInstalled();
   // Both fields report the same value — cowork-server is a single
   // package that includes all server dependencies. The two-field
