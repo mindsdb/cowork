@@ -468,6 +468,20 @@ describe('makeHomesPrivateAtBoot', () => {
       expect(logged('WARNING', 'cowork_home_could_not_restrict_a_home_outside_the_profile')).toHaveLength(1);
     });
 
+    /* The start, the install check and the OTA UI cache await the wait for
+     * the lists and the walk without a catch, so a home whose list can't be
+     * applied must resolve that wait too, not only the boot step. */
+    it('never rejects the wait when a home’s list can’t be applied, and lets the start go on', async () => {
+      owners[real] = 'S-1-5-21-9-9-9-1002';
+
+      await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+
+      await expect(untilHomePassFinishes()).resolves.toBeUndefined();
+      expect(homePassIsHeld()).toBe(false);
+      expect(applies()).toEqual([]);
+      expect(logged('WARNING', 'cowork_home_could_not_restrict_a_home_outside_the_profile')).toHaveLength(1);
+    });
+
     /* POSIX's pin refuses a home another account owns at every write after
      * boot (ensureAccountDataRoot), so Windows' pin refuses one by the boot
      * step's verdict. */

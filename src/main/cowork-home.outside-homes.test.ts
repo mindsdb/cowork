@@ -1,13 +1,18 @@
-/* No mode outside the Cowork homes changes: the boot step pins the homes and
- * runs the home's one-time pass, and a repair reinstalls the sidecar with uv,
- * on a real filesystem. The fake home stands for ~ and is 0700, as a home
- * normally is. What uv keeps for prod's sidecar outside the home is laid out
+/* What the boot step, the installer and a repair change outside the Cowork
+ * home, on a real filesystem. The boot step pins the homes and runs the home's
+ * one-time pass, and the installer and a repair each reinstall the sidecar
+ * with uv. The fake home stands for ~ and is 0700, as a home normally is.
+ * Outside the Cowork home it holds what uv keeps for prod's sidecar, laid out
  * as an older build under a umask of 002 left it: group-writable folders from
  * ~/.local down, and the sidecar's environment and its command among them.
+ * Every mode in that layout stays as it was. The layout links no file into
+ * the home, so a hard-linked file, which the home pass may tighten at every
+ * name (`isOwnHardLink` in private-files.ts), is not part of what this pins.
  * The fake uv at ~/.local/bin/uv, where the installer and the updater find
  * it, logs the umask each call runs under and the interpreter folder it was
  * given. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { BrowserWindow } from 'electron';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -33,13 +38,30 @@ vi.mock('./server-process', () => ({
 // The release installer's wrapper is the installer's own concern; uv runs the install as given.
 vi.mock('./server-release-install', () => ({ lockedServerInstallArgs: vi.fn((_uv: string, args: string[]) => args) }));
 vi.mock('./server-auth', () => ({ authHeader: vi.fn(() => ({})) }));
+vi.mock('./analytics', () => ({ sendEvent: vi.fn() }));
 
 import { makeHomesPrivateAtBoot } from './cowork-home';
 import { untilHomePassFinishes } from './home-pass-gate';
+import { runInstaller } from './installer';
 import { repairServerInstall } from './server-updater';
 
 const BROKEN = "ModuleNotFoundError: No module named 'fastapi'";
 const KEY = 'cpython-3.12.8-macos-aarch64-none';
+/* Prod's Cowork home, the only home this test makes. */
+const HOME_NAME = '.cowork';
+
+/* One `uv tool install` the fake uv logged: what it was asked, the umask it
+ * ran under, and the interpreter folder it was given. */
+interface UvInstallCall {
+  args: string;
+  umask: string;
+  interpreterFolder: string;
+}
+
+/* A window that takes the installer's progress and log messages. */
+function fakeWindow(): BrowserWindow {
+  return { isDestroyed: () => false, webContents: { isDestroyed: () => false, send: vi.fn() } } as unknown as BrowserWindow;
+}
 
 function folder(dir: string, mode: number): string {
   fs.mkdirSync(dir, { recursive: true });
@@ -54,7 +76,7 @@ function file(name: string, mode: number, content: string): string {
   return name;
 }
 
-describe.skipIf(process.platform === 'win32')('what boot and a repair change outside the Cowork homes', () => {
+describe.skipIf(process.platform === 'win32')('what boot, the installer and a repair change outside the Cowork homes', () => {
   const VARIABLES = ['XDG_DATA_HOME', 'XDG_BIN_HOME', 'UV_TOOL_DIR', 'UV_TOOL_BIN_DIR', 'UV_PYTHON_INSTALL_DIR', 'UV_PYTHON_INSTALL_BIN', 'VIRTUAL_ENV', 'CONDA_PREFIX', 'COWORK_BUILD_KIND', 'COWORK_DEV_HOME', 'COWORK_HOME', 'COWORK_SERVER_PACKAGE'] as const;
   let saved: Record<string, string | undefined>;
   let umask: number;
@@ -82,6 +104,13 @@ describe.skipIf(process.platform === 'win32')('what boot and a repair change out
 
   const callLog = () => path.join(logDir, 'uv-calls.log');
   const calls = () => (fs.existsSync(callLog()) ? fs.readFileSync(callLog(), 'utf8').split('\n').filter(Boolean) : []);
+  const installs = (): UvInstallCall[] =>
+    calls()
+      .filter((call) => call.startsWith('tool install '))
+      .map((call) => {
+        const [args, ranUnder, interpreterFolder] = call.split('|');
+        return { args, umask: parseInt(ranUnder, 8).toString(8), interpreterFolder };
+      });
 
   /* Prod's sidecar environment where uv keeps tools by default, on uv's shared
    * interpreter, its command in ~/.local/bin, and the fake uv beside it. */
@@ -110,12 +139,13 @@ exit 1
   }
 
   /* Every entry under the fake home, the home itself included, with its mode,
-   * except what the Cowork homes hold. */
+   * except what the Cowork home holds. Any other name in ~, as a journal a
+   * pass might leave there, counts as added. */
   function modesOutsideHomes(): Record<string, string> {
     const modes: Record<string, string> = { '.': (fs.lstatSync(fakeHome.dir).mode & 0o7777).toString(8) };
     const walk = (dir: string) => {
       for (const name of fs.readdirSync(dir)) {
-        if (dir === fakeHome.dir && name.startsWith('.cowork')) continue;
+        if (dir === fakeHome.dir && name === HOME_NAME) continue;
         const entry = path.join(dir, name);
         const seen = fs.lstatSync(entry);
         modes[path.relative(fakeHome.dir, entry)] = (seen.mode & 0o7777).toString(8);
@@ -128,7 +158,7 @@ exit 1
 
   it('leaves every mode outside the homes as it was, adds nothing there, and runs uv under the app’s own umask', async () => {
     olderProdLayout();
-    const home = folder(path.join(fakeHome.dir, '.cowork'), 0o755);
+    const home = folder(path.join(fakeHome.dir, HOME_NAME), 0o755);
     file(path.join(home, '.env'), 0o644, 'ANTON_TERMS_CONSENT=true\n');
     const before = modesOutsideHomes();
 
@@ -140,13 +170,32 @@ exit 1
     expect((fs.statSync(home).mode & 0o777).toString(8)).toBe('700');
     expect((fs.statSync(path.join(home, '.env')).mode & 0o777).toString(8)).toBe('600');
     // And the repair reinstalled the release the environment held, once.
-    const installs = calls().filter((call) => call.startsWith('tool install '));
-    expect(installs).toHaveLength(1);
-    expect(installs[0].split('|')[0]).toContain('cowork-server==1.2.3');
+    expect(installs()).toHaveLength(1);
+    expect(installs()[0].args).toContain('cowork-server==1.2.3');
 
     expect(modesOutsideHomes()).toEqual(before);
-    const [, ranUnder, interpreterFolder] = installs[0].split('|');
-    expect({ umask: parseInt(ranUnder, 8).toString(8), interpreterFolder }).toEqual({ umask: '2', interpreterFolder: '' });
+    expect(installs().map(({ umask, interpreterFolder }) => ({ umask, interpreterFolder }))).toEqual([{ umask: '2', interpreterFolder: '' }]);
+    expect(process.umask(0o002)).toBe(0o002);
+  });
+
+  /* The installer's own run over the same layout, as the install screen
+   * starts it once the install check finds no usable sidecar (`INSTALL_START`
+   * in app.ts). */
+  it('leaves every mode outside the homes as it was when the installer runs, adds nothing there, and runs uv under the app’s own umask', async () => {
+    olderProdLayout();
+    const home = folder(path.join(fakeHome.dir, HOME_NAME), 0o755);
+    const before = modesOutsideHomes();
+    // The exact release, so the install looks nothing up on PyPI.
+    process.env.COWORK_SERVER_PACKAGE = 'cowork-server==1.2.3';
+
+    await makeHomesPrivateAtBoot(null);
+    const installed = await runInstaller(fakeWindow());
+
+    expect((fs.statSync(home).mode & 0o777).toString(8)).toBe('700');
+    expect(modesOutsideHomes()).toEqual(before);
+    expect(installs()).toEqual([{ args: expect.stringContaining('cowork-server==1.2.3'), umask: '2', interpreterFolder: '' }]);
+    // The install went through its check of the result and the sidecar's start.
+    expect(installed).toBe(true);
     expect(process.umask(0o002)).toBe(0o002);
   });
 });

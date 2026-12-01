@@ -374,11 +374,12 @@ describe('runInstaller — failure and fallback scenarios', () => {
   });
 });
 
-/* The install changes no mode outside the Cowork homes and sets no process
- * umask: each step runs under the app's own umask, and uv builds the
- * environment on the interpreters it manages, in no folder Cowork makes for
- * them. */
-describe.skipIf(process.platform === 'win32')('runInstaller — what it changes outside the homes', () => {
+/* The install sets no process umask: each step runs under the app's own
+ * umask, and uv builds the environment on the interpreters it manages, in no
+ * folder Cowork makes for them. fs is mocked here; the modes the install
+ * leaves outside the homes on a real filesystem are checked in
+ * cowork-home.outside-homes.test.ts. */
+describe.skipIf(process.platform === 'win32')('runInstaller: what it changes outside the homes', () => {
   it('starts each step under the app’s own umask, and names uv no interpreter folder of its own', async () => {
     const before = process.umask(0o002);
     try {
