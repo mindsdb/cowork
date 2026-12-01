@@ -1698,8 +1698,11 @@ export function BalanceEmptyCard({
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
+  /* `token_limit` also carries an own-key provider's out-of-quota refusal,
+     which no MindsHub plan lifts: only a MindsHub turn is offered one. */
+  const onMindsHub = (useHubUsageContext()?.providerType ?? 'minds-cloud') === 'minds-cloud';
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
-  if (latest && subscribed && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
+  if (latest && subscribed && onMindsHub && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
   }
   const free = freeAllowanceState(usage);
@@ -1729,7 +1732,7 @@ export function BalanceEmptyCard({
      into this 402 instead of the spent-allowance card, so without this a
      person who once saved a card never saw a plan again. Not once the wallet
      can pay: the stop no longer applies then. */
-  const offerTier = walletPaysNow ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
+  const offerTier = walletPaysNow || !onMindsHub ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
   const plan = offerTier && upgrade.canOffer(offerTier) ? {
     label: upgradeAction(offerTier).label,
     onClick: () => upgrade.open(offerTier, 'balance_card'),

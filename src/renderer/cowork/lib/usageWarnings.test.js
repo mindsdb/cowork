@@ -1006,6 +1006,17 @@ describe('deriveComposerWarning: a plan for a Free organization out of allowance
     }
   });
 
+  it('offers Plus first beside Add funds with auto top up on', () => {
+    const read = planRead('free', [], {
+      freeTokens: at(0),
+      balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' },
+    });
+    const w = deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+    expect(w.kind).toBe('balance_empty');
+    expect(labels(w)).toEqual(['Get Plus', 'Add funds']);
+  });
+
   it('offers Pro for a pick only Pro covers, and Plus for the router or an unknown coverage', () => {
     const read = planRead('free', [], { freeTokens: at(0), ...EMPTY_WALLET });
     expect(upgrades(deriveComposerWarning(read, { model: 'claude-opus-5-5', coveredByTier: 'pro' }))).toEqual(['pro']);

@@ -260,6 +260,60 @@ describe('a plan bought with more than one stop in the task', () => {
   });
 });
 
+describe('the drained-wallet card (402) after a plan is bought in the task', () => {
+  const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
+  const free = usageWith(FREE, { balance: CARD_ON_FILE });
+  const plus = usageWith(PLUS, { balance: CARD_ON_FILE });
+
+  it('turns only the latest stop into Try again', () => {
+    const messages = [
+      { role: 'user', content: 'old question from last week' },
+      { role: 'error', content: 'server text', code: 'token_limit' },
+      { role: 'user', content: 'draw me a chart' },
+      { role: 'error', content: 'server text', code: 'token_limit' },
+    ];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(free));
+    rerender(ui(plus));
+    expect(screen.getAllByText("You're on Plus now. Send the task again to keep going.")).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  });
+
+  it('holds Try again back while the server still runs the task', () => {
+    const ui = (usage) => withUsage(usage, (
+      <ChatView task={taskWith(failedTurn('token_limit'))} onSend={vi.fn()} inFlightSet={new Set(['conv-a'])} />
+    ));
+    const { rerender } = render(ui(free));
+    rerender(ui(plus));
+    expect(screen.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('offers no plan, and no plan-bought swap, on an own-key provider out of quota', () => {
+    const ui = (usage) => (
+      <HubUsageContext.Provider value={{ usage, providerType: 'openai', refresh: () => {} }}>
+        <BalanceEmptyCard usage={usage} coveredByTier="plus" onTryAgain={() => {}} isBillingOwner />
+      </HubUsageContext.Provider>
+    );
+    const { rerender } = render(ui(free));
+    expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    expect(screen.queryByText(/Or get Plus/)).toBeNull();
+    rerender(ui(plus));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+  });
+});
+
+describe('the spent-allowance card (429) inside the mobile app', () => {
+  it('stays as it was when the plan turns from Free into Plus', () => {
+    mobile.current = true;
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(failedTurn('included_allowance_exhausted'))} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
+
 describe('window_allowance_exhausted card', () => {
   it('says the task is paused until the window frees up, with funds and Pro on Plus', async () => {
     const resetAt = inHours(2);
