@@ -523,6 +523,21 @@ export default function Sidebar({
       {notices && <NoticeBell {...notices} />}
     </>
   );
+  const showsDesktopSwitch = !host.isWeb && showWorkspaceSwitch;
+  const floatingSwitch = (showsDesktopSwitch || desktopOfferAvailable()) ? (
+    <div
+      className="workspace-float [-webkit-app-region:no-drag]"
+      // Clear of the rail: the shell's 9px padding, the rail, then a gap.
+      style={{ left: 9 + (hasTrafficLights ? 78 : 60) + 10 }}
+    >
+      {showsDesktopSwitch ? (
+        <WorkspaceModeSwitch value={activeWorkspace} onChange={onWorkspaceChange} />
+      ) : (
+        // Web: Code stays unselected and only offers the desktop app.
+        <WorkspaceModeSwitch value="cowork" onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }} />
+      )}
+    </div>
+  ) : null;
   const rail = (
     <nav className="sidebar-rail" aria-label={t('sidebar.rail')}>
       {/* The macOS traffic lights sit over the rail's top; keep them clear
@@ -536,9 +551,6 @@ export default function Sidebar({
         disabled={typeof onToggleCollapsed !== 'function'}
       />
       <div className="sidebar-rail__divider" aria-hidden="true" />
-      {desktopOfferAvailable() && (
-        <RailButton icon={Ico.code(16)} label={t('workspaceMode.code')} onClick={() => setCodeOfferOpen(true)} />
-      )}
       <RailButton
         icon={Ico.plus(16)}
         label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
@@ -584,15 +596,6 @@ export default function Sidebar({
           icon={<span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />}
           label={t('sidebar.status.details')}
           onClick={onShowServerHelp}
-        />
-      )}
-      {/* Desktop: switching between Cowork and Code sits just above
-          Settings, apart from the destinations within either. */}
-      {!host.isWeb && showWorkspaceSwitch && (
-        <RailButton
-          icon={codeRoute ? Ico.mindsdb(16) : Ico.code(16)}
-          label={codeRoute ? 'Cowork' : t('workspaceMode.code')}
-          onClick={() => onWorkspaceChange(codeRoute ? 'cowork' : 'code')}
         />
       )}
       <RailButton
@@ -1183,6 +1186,13 @@ export default function Sidebar({
       </div>
       </>
       )}
+
+      {/* Collapsed, the Cowork | Code switch floats at the bottom-left,
+          opposite the Display button at the bottom-right (ENG-4923). It is
+          the same switch as the full sidebar's, so every theme and skin
+          styles it the same way. Fixed-positioned: the aside sets no
+          transform or filter, so it escapes the rail's overflow clip. */}
+      {collapsed && floatingSwitch}
 
       <FirstArtifactTip
         // Hold the tip while the sidebar is collapsed — the anchor is

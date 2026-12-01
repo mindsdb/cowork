@@ -177,17 +177,34 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onNavigate).toHaveBeenCalledWith('projects');
   });
 
-  it('puts search beside Skills and the desktop Code switch just above Settings in the rail (ENG-4923)', () => {
+  it('puts search beside Skills in the rail, and floats the Cowork | Code switch outside it (ENG-4923)', () => {
     hostMock.isWeb = false;
     const onWorkspaceChange = vi.fn();
-    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} />);
-    const buttons = within(screen.getByRole('navigation', { name: 'Navigation' })).getAllByRole('button');
-    const names = buttons.map((b) => b.getAttribute('aria-label') || b.textContent);
-    const at = (name) => names.findIndex((n) => n === name);
-    expect(at('Search')).toBe(at('Skills library') + 1);
-    expect(at('Code')).toBe(at('Settings') - 1);
-    fireEvent.click(buttons[at('Code')]);
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent);
+    expect(names.indexOf('Search')).toBe(names.indexOf('Skills library') + 1);
+    expect(within(rail).queryByRole('button', { name: 'Code' })).toBeNull();
+
+    const float = container.querySelector('.workspace-float');
+    expect(within(float).getByRole('button', { name: 'Cowork' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(within(float).getByRole('button', { name: 'Code' }));
     expect(onWorkspaceChange).toHaveBeenCalledWith('code');
+  });
+
+  it('floats no switch while the sidebar is expanded (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const { container } = render(<Sidebar {...baseProps} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
+    expect(container.querySelector('.workspace-float')).toBeNull();
+  });
+
+  it('on the web, the floating Code only offers the desktop app (ENG-4923)', () => {
+    hostMock.isWeb = true;
+    const onWorkspaceChange = vi.fn();
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
+    fireEvent.click(within(container.querySelector('.workspace-float')).getByRole('button', { name: 'Code' }));
+    expect(screen.getByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
+    expect(onWorkspaceChange).not.toHaveBeenCalled();
   });
 
   it('shows Code on the hosted web shell, where choosing it offers the desktop app and never switches', async () => {
