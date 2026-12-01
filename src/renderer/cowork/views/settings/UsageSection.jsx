@@ -86,9 +86,11 @@ function WindowMeter({ w }) {
       <div className="flex items-baseline justify-between mb-1.5 gap-3">
         <div className="text-[13px] text-ink-2">{t('usage.plan.windowName', { window: w.window })}</div>
         <div className="text-[12px] text-ink-3 tabular-nums">
-          {more
-            ? t('usage.plan.windowLeftMore', { percent: `${pct}%`, time: more })
-            : t('usage.plan.windowLeft', { percent: `${pct}%` })}
+          {full
+            ? (more ? t('usage.plan.windowUsedUpMore', { time: more }) : t('usage.plan.windowUsedUp'))
+            : more
+              ? t('usage.plan.windowLeftMore', { percent: `${pct}%`, time: more })
+              : t('usage.plan.windowLeft', { percent: `${pct}%` })}
         </div>
       </div>
       <Meter

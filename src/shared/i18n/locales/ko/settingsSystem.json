@@ -234,6 +234,8 @@
       "windowName": "{window, select, 7d {주간 한도} other {5시간 한도}}",
       "windowLeft": "{percent} 남음",
       "windowLeftMore": "{percent} 남음 · {time}에 더 사용 가능",
+      "windowUsedUp": "모두 사용함",
+      "windowUsedUpMore": "모두 사용함 · {time}에 더 사용 가능",
       "windowMeterLabel": "{window, select, 7d {남은 주간 한도} other {남은 5시간 한도}}",
       "afterCap": "어느 한도든 넘으면 작업은 API 요금으로 잔액에서 계속되거나, 더 사용할 수 있을 때까지 일시 중지됩니다.",
       "refresh": "두 한도 모두 계속 회복됩니다. 사용량은 5시간 또는 7일이 지나면 더 이상 계산되지 않습니다.",

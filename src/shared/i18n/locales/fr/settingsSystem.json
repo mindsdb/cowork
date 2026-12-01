@@ -234,6 +234,8 @@
       "windowName": "{window, select, 7d {Limite hebdomadaire} other {Limite sur 5 heures}}",
       "windowLeft": "{percent} restant",
       "windowLeftMore": "{percent} restant · Plus disponible à {time}",
+      "windowUsedUp": "Épuisé",
+      "windowUsedUpMore": "Épuisé · Plus disponible à {time}",
       "windowMeterLabel": "{window, select, 7d {Limite hebdomadaire restante} other {Limite sur 5 heures restante}}",
       "afterCap": "Au-delà de l'une ou l'autre limite, les tâches continuent sur votre solde au tarif API, ou se mettent en pause jusqu'à ce que plus soit disponible.",
       "refresh": "Les deux limites se renouvellent en continu : l'utilisation cesse de compter 5 heures, ou 7 jours, après avoir eu lieu.",

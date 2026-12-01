@@ -234,6 +234,8 @@
       "windowName": "{window, select, 7d {週間の上限} other {5時間の上限}}",
       "windowLeft": "残り{percent}",
       "windowLeftMore": "残り{percent} · {time}にさらに利用可能",
+      "windowUsedUp": "使い切りました",
+      "windowUsedUpMore": "使い切りました · {time}にさらに利用可能",
       "windowMeterLabel": "{window, select, 7d {週間の上限の残り} other {5時間の上限の残り}}",
       "afterCap": "いずれかの上限を超えると、タスクは API 料金で残高から続行するか、さらに利用可能になるまで一時停止します。",
       "refresh": "どちらの上限も継続的に回復します。利用分は5時間後、または7日後にカウントされなくなります。",

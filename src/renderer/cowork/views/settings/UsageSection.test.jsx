@@ -263,6 +263,16 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('90% left')).toBeInTheDocument();
   });
 
+  it('says a used-up limit is used up, as the gauge does, never "0% left"', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 100, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 40, resetsAt: null },
+    ] }) }));
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+    expect(screen.queryByText(/^0% left/)).toBeNull();
+  });
+
   it('on Free, shows its two limits when auth sends them', () => {
     personal();
     renderWith(usage({ plan: plan('free', { windows: [
