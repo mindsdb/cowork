@@ -824,6 +824,30 @@ describe('tightenHomeOnce', () => {
     expect(fs.readFileSync(db.outside, 'utf8')).toBe('rows');
   });
 
+  /* The pass copies on the main process's event loop, so it reads the file
+   * through a descriptor it checks against what lstat saw, and a swap in
+   * between, such as the sidecar's own temp-and-rename write, stops it. */
+  it('refuses to copy a hard-linked file swapped between its lstat and its open, and leaves no temp file', async () => {
+    const db = hardLink(0o644, path.join(home, 'cowork.db'));
+    control.replaceBeforeOpen = { entry: db.inside, by: 'file' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { kind: 'entry', entry: db.inside } });
+
+    expect(fs.readdirSync(home).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    expect(fs.readFileSync(db.inside, 'utf8')).toBe('replaced');
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  it('removes its temp copy when the rename over the name fails, and leaves both names on the file', async () => {
+    const db = hardLink(0o644, path.join(home, 'cowork.db'));
+    vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked, rename'), { code: 'EBUSY' }));
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+
+    expect(fs.readdirSync(home).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+    expect(fs.lstatSync(db.inside).nlink).toBe(2);
+  });
+
   /* Ubuntu's umask of 002 makes uv's cache files 0664, and a staging build's
    * uv/tools holds hard links to them. Ubuntu's user-private group has only
    * the user in it, so the tool environment is kept and tightened, and the
@@ -3192,8 +3216,7 @@ describe('checkPrivateTreeOnce', () => {
     const transcript = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o664);
     fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
     // The cut's rename of the transcript's private copy over its name.
-    control.renameFailCode = 'EIO';
-    control.renameFailTimes = 1;
+    vi.spyOn(fs.promises, 'rename').mockRejectedValueOnce(Object.assign(new Error('EIO: forced by test, rename'), { code: 'EIO' }));
 
     // The two 0755 folders above the transcript were closed before the cut failed.
     expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({

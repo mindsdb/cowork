@@ -1899,7 +1899,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     }
     if (seen.isSymbolicLink()) return;
     if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
-      rewriteAsSingleName(entry, seen);
+      await rewriteAsSingleNameAsync(entry, seen);
       run.changed += 1;
       return;
     }
@@ -1911,7 +1911,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
        * a FIFO, a socket or a device, or a file its owner can't read, has no
        * bytes to copy, and stays as it is. */
       if (seen.isFile() && (mode & OWNER_READ) !== 0) {
-        rewriteAsSingleName(entry, seen, wanted);
+        await rewriteAsSingleNameAsync(entry, seen, wanted);
         run.changed += 1;
       } else {
         run.skipped += 1;
@@ -3778,6 +3778,46 @@ function rewriteAsSingleName(entry: string, seen: fs.BigIntStats, mode?: number)
   } finally {
     fs.closeSync(source);
     if (created) fs.rmSync(temporary, { force: true });
+  }
+}
+
+/* `rewriteAsSingleName` for the one-time passes, which run on the main
+ * process's event loop while the window and the sidecar's start go on: the
+ * same identity recheck of the opened file against `seen`, the same temp
+ * name, mode and cleanup, with the copy through a FileHandle read and write
+ * loop, so other work runs between its 64 KiB chunks. uv's cache hard-links a
+ * whole tool environment into the home's `uv`, so the first pass after an
+ * upgrade can copy hundreds of megabytes. The synchronous form stays for
+ * the readers that must answer at once (`tightenLegacyHome`,
+ * `rewroteSharedEnv`). */
+async function rewriteAsSingleNameAsync(entry: string, seen: fs.BigIntStats, mode?: number): Promise<void> {
+  const temporary = `${entry}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  throwIfPastPathMax(path.dirname(temporary), path.basename(temporary));
+  const source = await fs.promises.open(entry, openNoFollowFlags(0));
+  let created = false;
+  try {
+    const opened = await source.stat({ bigint: true });
+    if (opened.dev !== seen.dev || opened.ino !== seen.ino) throw new ChangedWhileChecked(entry);
+    const target = await fs.promises.open(temporary, 'wx', mode ?? (Number(opened.mode) & OWNER_BITS) | OWNER_READ_WRITE);
+    created = true;
+    try {
+      const chunk = Buffer.allocUnsafe(64 * 1024);
+      for (let read = await source.read(chunk, 0, chunk.length, null); read.bytesRead > 0; read = await source.read(chunk, 0, chunk.length, null)) {
+        let written = 0;
+        while (written < read.bytesRead) {
+          const { bytesWritten } = await target.write(chunk, written, read.bytesRead - written);
+          if (bytesWritten === 0) throw new Error(`Could not finish copying ${entry}`);
+          written += bytesWritten;
+        }
+      }
+    } finally {
+      await target.close();
+    }
+    await fs.promises.rename(temporary, entry);
+    created = false;
+  } finally {
+    await source.close();
+    if (created) await fs.promises.rm(temporary, { force: true });
   }
 }
 
