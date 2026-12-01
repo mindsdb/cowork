@@ -60,6 +60,7 @@ import CompareView from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
+import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
@@ -4119,6 +4120,14 @@ function AppCore() {
     if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
     prevInFlightSize.current = inFlightSet.size;
   }, [inFlightSet.size, refreshHubUsage]);
+  // A Code turn spends the same allowance and balance, so its end refreshes
+  // usage too: the count of running Code tasks dropping is a turn ending.
+  const runningCodingCount = codingSessions.filter((s) => isActiveStatus(s.status)).length;
+  const prevRunningCodingCount = useRef(runningCodingCount);
+  useEffect(() => {
+    if (runningCodingCount < prevRunningCodingCount.current) refreshHubUsage();
+    prevRunningCodingCount.current = runningCodingCount;
+  }, [runningCodingCount, refreshHubUsage]);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
@@ -8256,6 +8265,7 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+              onOpenUsage={() => openSettings('usage')}
               models={mindsModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
