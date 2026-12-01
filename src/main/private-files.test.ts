@@ -2985,6 +2985,22 @@ describe('tightenLegacyHome', () => {
     expect(modeOf(memory)).toBe(0o644);
   });
 
+  /* Its other name can sit outside ~/.anton, so a chmod there would change
+   * that name's mode too; the hard-link cut gives the .env its own inode. */
+  it('changes no mode at another name of the .env, and the hard-link cut then gives the .env its own private inode', async () => {
+    folder(legacy, 0o755);
+    const env = write(path.join(legacy, '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+    const elsewhere = path.join(folder(path.join(root, 'dotfiles'), 0o755), 'anton.env');
+    fs.linkSync(env, elsewhere);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: legacy, envOwnedByAnotherAccount: false });
+    expect([modeOf(legacy), modeOf(elsewhere)]).toEqual([0o700, 0o644]);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect([modeOf(env), fs.lstatSync(env).nlink, fs.readFileSync(env, 'utf8')]).toEqual([0o600, 1, 'ANTON_MINDS_URL=prod']);
+    expect(modeOf(elsewhere)).toBe(0o644);
+  });
+
   it('follows a link to a folder the user owns, and tightens that folder and its .env', () => {
     const realFolder = folder(path.join(root, 'dotfiles', 'anton'), 0o755);
     const env = write(path.join(realFolder, '.env'), 0o644);

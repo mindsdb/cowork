@@ -519,8 +519,8 @@ export function createPrivateAccountRoot(home: string, name: string): void {
 
 /**
  * Strip the group and other bits from the legacy `~/.anton` folder and its
- * `.env`, under the pass's rules: only what this user owns, and never through a
- * link at the `.env`. A `~/.anton` that links to a folder this user owns is
+ * `.env`, under the pass's rules: only what this user owns, never through a
+ * link at the `.env`, and never in place for a `.env` with another name. A `~/.anton` that links to a folder this user owns is
  * followed, as anton follows it, and that folder is tightened. A link to
  * another account's folder, or a folder another account owns, is left alone
  * with a warning. Runs before the migration copies that `.env`, so a copy of a
@@ -567,7 +567,10 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
   const ownership = tighten(folder, fs.constants.O_DIRECTORY, (seen) => seen.isDirectory());
   if (ownership === 'another-owner') return leaveForeign();
   if (ownership !== 'owned') return nothing;
-  if (tighten(path.join(folder, '.env'), 0, (seen) => seen.isFile()) !== 'another-owner') return { folder, envOwnedByAnotherAccount: false };
+  /* A `.env` with another name shares its mode with that name, which can sit
+   * outside `~/.anton`, so it keeps its mode here, and the hard-link cut gives
+   * it its own inode later in the launch (`cutForeignHardLinksOnce`). */
+  if (tighten(path.join(folder, '.env'), 0, (seen) => seen.isFile() && seen.nlink === 1) !== 'another-owner') return { folder, envOwnedByAnotherAccount: false };
   diagnostic(LOGGER, 'WARNING', 'private_files_left_a_legacy_env_another_account_owns', '[private-files] left a legacy .env another account owns as it is; it is not imported');
   return { folder, envOwnedByAnotherAccount: true };
 }
