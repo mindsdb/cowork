@@ -2110,6 +2110,10 @@ function AppCore() {
           id,
           role: 'assistant',
           streamStatus: 'error',
+          // History may still contain only the question. The failure frame
+          // already tells us when the server stopped the partial answer.
+          ...(event?.type === 'response.failed' && Number.isFinite(event.at_ms)
+            ? { endedAt: event.at_ms } : {}),
           ...(dropped && !id ? { _dropped: true, _userMessageId: event?.user_message_id ?? null } : {}),
         }];
       })));
