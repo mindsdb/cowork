@@ -618,6 +618,36 @@ describe.skipIf(!onWindows).each([
     }
   }, 120_000);
 
+  /* Windows refuses a rename over a read-only file, and CopyFile copies the
+   * attribute, so config's name goes aside before its copy takes its place.
+   * The team's name keeps the file, its read-only attribute and its grant. */
+  it('gives a read-only file with a second name outside config its own copy, and the other name keeps its attribute and its grant', async () => {
+    const repo = makeRepo();
+    try {
+      const config = path.join(repo, '.claude-mindshub', 'config');
+      fs.mkdirSync(config, { recursive: true });
+      const shared = path.join(repo, 'notes.md');
+      const notes = path.join(config, 'notes.md');
+      fs.writeFileSync(shared, 'team notes\n');
+      fs.linkSync(shared, notes);
+      execFileSync(ICACLS, [shared, '/grant', `${ANOTHER_ACCOUNT}:R`]);
+      fs.chmodSync(shared, 0o444);
+      const sharedList = listOf(shared);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      expect(listOf(notes)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(listOf(shared)).toBe(sharedList);
+      expect(fs.statSync(shared).mode & 0o222).toBe(0);
+      expect([fs.lstatSync(notes).nlink, fs.lstatSync(shared).nlink]).toEqual([1, 1]);
+      expect(fs.readFileSync(notes, 'utf8')).toBe('team notes\n');
+      expect(fs.readdirSync(config).filter((name) => name.endsWith('.tmp') || name.endsWith('.old'))).toEqual([]);
+    } finally {
+      fs.chmodSync(path.join(repo, 'notes.md'), 0o666);
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   /* Windows writes an entry's inherited entries only from its folder's list,
    * but the `ID` mark is a bit of the entry, and under an older build an
    * account with full control of config could write a grant of its own with

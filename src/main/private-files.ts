@@ -5122,21 +5122,36 @@ function userHasFullControl(entry: SddlEntry, userSid: string, folder: boolean):
  * list would reach every other name, and one can sit outside the private
  * folder, as a file the user shares from a team folder and hard-linked here
  * does. The copy is made beside it with CopyFile, which gives a new file only
- * what its folder's list passes down, and then renamed over the name; every
- * other name keeps the file and its list. Nothing holds the file open at the
- * rename, which Windows refuses over an open file. Throws when the name no
- * longer holds that file, and removes the copy. */
+ * what its folder's list passes down. The name is then renamed aside, the
+ * copy renamed into its place, and the aside name removed: Windows refuses a
+ * rename over a read-only file, which CopyFile copies the attribute of, but
+ * renames the read-only file itself. Every other name keeps the file, its
+ * list and its attributes. Nothing holds the file open at a rename, which
+ * Windows refuses over an open file. Throws when the name no longer holds
+ * that file, when a rename fails, and then the name holds the file it held,
+ * and when the aside name can't be removed, and then the name holds the copy;
+ * the copy is removed whenever the name doesn't hold it. */
 function giveOwnCopyOnWindows(entry: string, seen: fs.BigIntStats): void {
-  const copy = `${entry}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  const suffix = crypto.randomBytes(6).toString('hex');
+  const copy = `${entry}.${suffix}.tmp`;
+  const aside = `${entry}.${suffix}.old`;
   fs.copyFileSync(entry, copy, fs.constants.COPYFILE_EXCL);
   try {
     const now = fs.lstatSync(entry, { bigint: true });
     if (now.dev !== seen.dev || now.ino !== seen.ino) throw new ChangedWhileChecked(entry);
-    fs.renameSync(copy, entry);
+    fs.renameSync(entry, aside);
   } catch (err) {
     fs.rmSync(copy, { force: true });
     throw err;
   }
+  try {
+    fs.renameSync(copy, entry);
+  } catch (err) {
+    fs.renameSync(aside, entry);
+    fs.rmSync(copy, { force: true });
+    throw err;
+  }
+  fs.rmSync(aside);
 }
 
 /* What kept `removeGrantsToOthers` from changing an entry's list. */

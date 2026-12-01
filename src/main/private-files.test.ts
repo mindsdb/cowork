@@ -62,6 +62,10 @@ const control = vi.hoisted(() => ({
   fdInfo: null as string | { code: string } | null,
   renameFailCode: null as string | null,
   renameFailTimes: 0,
+  /* How many renames go through before `renameFailTimes` starts to fail them. */
+  renameFailSkip: 0,
+  /* The removal of a path that ends so fails with EPERM, as Windows refuses one. */
+  rmFailSuffix: null as string | null,
   lastWriteOpts: undefined as unknown,
   /* A folder chmod the filesystem ignores, or refuses with this errno. */
   folderChmod: null as 'ignore' | string | null,
@@ -251,6 +255,9 @@ vi.mock('fs', async (importOriginal) => {
   };
   const rmSync = (...args: Parameters<typeof actual.rmSync>) => {
     refuseHeld(args[0]);
+    if (control.rmFailSuffix !== null && String(args[0]).endsWith(control.rmFailSuffix)) {
+      throw Object.assign(new Error(`EPERM: forced by test, unlink '${String(args[0])}'`), { code: 'EPERM' });
+    }
     return actual.rmSync(...args);
   };
   const closeSync = (fd: number) => {
@@ -259,6 +266,10 @@ vi.mock('fs', async (importOriginal) => {
   };
   const renameSync = (...args: Parameters<typeof actual.renameSync>) => {
     refuseHeld(args[0], args[1]);
+    if (control.renameFailSkip > 0) {
+      control.renameFailSkip -= 1;
+      return actual.renameSync(...args);
+    }
     if (control.renameFailTimes > 0) {
       control.renameFailTimes -= 1;
       throw Object.assign(new Error(`${control.renameFailCode}: forced by test`), { code: control.renameFailCode });
@@ -488,6 +499,8 @@ beforeEach(() => {
     fdInfo: null,
     renameFailCode: null,
     renameFailTimes: 0,
+    renameFailSkip: 0,
+    rmFailSuffix: null,
     lastWriteOpts: undefined,
     folderChmod: null,
     volumeIdsResolve: true,
@@ -3836,6 +3849,54 @@ describe('checkPrivateTreeOnce', () => {
         expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
 
         expect(restores).toEqual([{ parent: path.dirname(entry), name: '﻿session', sddl: kept }]);
+      });
+
+      /* Windows refuses a rename over a read-only file, so the name goes
+       * aside first; each step that fails leaves the name holding a whole
+       * file, and no copy behind. */
+      describe('the copy of a file with a second name', () => {
+        let shared: string;
+        let notes: string;
+        beforeEach(() => {
+          shared = write(path.join(root, 'team', 'notes.md'), 0o644, 'team notes\n');
+          notes = path.join(config, 'notes.md');
+          fs.linkSync(shared, notes);
+          const list = `D:AI(A;;FR;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+          ownerAnswers({ owners: { [notes]: descriptor(list) }, lists: { [notes]: list } });
+        });
+        const leftovers = () => fs.readdirSync(config).filter((name) => name.endsWith('.tmp') || name.endsWith('.old'));
+
+        it('leaves the name as it was, and no copy, when the name can’t be renamed aside', async () => {
+          control.renameFailCode = 'EPERM';
+          control.renameFailTimes = 1;
+
+          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+
+          expect([fs.lstatSync(notes).ino, fs.lstatSync(notes).nlink]).toEqual([fs.lstatSync(shared).ino, 2]);
+          expect(leftovers()).toEqual([]);
+        });
+
+        it('puts the name back, and leaves no copy, when the copy can’t be renamed into its place', async () => {
+          control.renameFailCode = 'EBUSY';
+          control.renameFailSkip = 1;
+          control.renameFailTimes = 1;
+
+          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+
+          expect([fs.lstatSync(notes).ino, fs.lstatSync(notes).nlink]).toEqual([fs.lstatSync(shared).ino, 2]);
+          expect(fs.readFileSync(notes, 'utf8')).toBe('team notes\n');
+          expect(leftovers()).toEqual([]);
+        });
+
+        it('refuses the entry, with the copy in its place, when the name it renamed aside can’t be removed', async () => {
+          control.rmFailSuffix = '.old';
+
+          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+
+          expect(fs.lstatSync(notes).ino).not.toBe(fs.lstatSync(shared).ino);
+          expect(fs.readFileSync(notes, 'utf8')).toBe('team notes\n');
+          expect(leftovers().filter((name) => name.endsWith('.tmp'))).toEqual([]);
+        });
       });
 
       /* NTFS keeps one list per file, so a change of the list at config's name
