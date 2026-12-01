@@ -705,9 +705,11 @@ export interface TightenedLegacyHome {
   envOwnedByAnotherAccount: boolean;
 }
 
-/** What `readOwnFile` found: the file's bytes, no file at that name, a file
- *  root made in the user's `~/.anton` that the user can't read
- *  (`roots-unreadable`), or why it was not read. */
+/** What `readOwnFile` found: the file's bytes, no file at that name, a
+ *  leftover of root's in the user's `~/.anton` that it passed over
+ *  (`roots-unreadable`): a file root made that the user can't read or that
+ *  its group or others can write, or root's or an administrator's link whose
+ *  resolution it passed over (`resolveRootsLink`); or why it was not read. */
 export type OwnFileRead =
   | { kind: 'read'; data: Buffer }
   | { kind: 'absent' }
@@ -727,9 +729,18 @@ export type OwnFileRead =
  * `readOwnTextFileSync` and cowork-server's `env_file_may_be_read` compare
  * none. With `inAntonHome`, for a file directly in the legacy `~/.anton`, a
  * file root owns there counts as the user's when root made it, as running
- * anton with sudo leaves one, and the user can read it, as anton and
+ * anton with sudo leaves one, and the user can read it, by the bits and the
+ * kernel, and neither its group nor others can write it, as anton and
  * cowork-server take it (`rootsFileInAntonHome`). One root made that the user
- * can't read is `roots-unreadable`: nothing from it is read.
+ * can't read, or that its group or others can write, is `roots-unreadable`:
+ * nothing from it is read. A link there is read only when it has one name, in
+ * the user's own folder: the user's own link when it leads to the user's own
+ * regular file, as anton and cowork-server read it, and root's or an
+ * administrator's link by its resolution (`resolveRootsLink`): kept, it is
+ * opened, following the link, and read only when the descriptor is the entry
+ * the resolution reached; passed over, it is `roots-unreadable`; refused, it
+ * is `another-owner`, with a warning that gives the chown command and says to
+ * delete the link (`warnRootsLeftover`).
  *
  * On Windows, where Node's open follows a link, the name must lstat as a
  * regular file. Inside the profile, whose list admits only the user, SYSTEM
@@ -755,7 +766,7 @@ export async function readOwnFile(
     fd = fs.openSync(file, openNoFollowFlags(0));
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return { kind: 'absent' };
-    if (errorCode(err) === 'ELOOP') return { kind: 'refused', refusal: 'link' };
+    if (errorCode(err) === 'ELOOP') return inAntonHome ? readLinkInAntonHome(file, platform) : { kind: 'refused', refusal: 'link' };
     // The kernel keeps the user out, whatever root's modes say.
     if (errorCode(err) === 'EACCES' && inAntonHome) {
       const seen = fs.lstatSync(file, { bigint: true });
@@ -777,14 +788,78 @@ export async function readOwnFile(
   }
 }
 
+/* `readOwnFile` of the link at `file`, directly in the legacy `~/.anton`,
+ * which its no-follow open found (ELOOP), as `readOwnFile` says: only a link
+ * with one name in a folder the user owns is read, the user's own when it
+ * leads to the user's own regular file, and root's or an administrator's by
+ * its resolution (`resolveRootsLink`). `platform` picks how the account
+ * directory is read, when the resolution needs it. */
+async function readLinkInAntonHome(file: string, platform: NodeJS.Platform): Promise<OwnFileRead> {
+  const uid = BigInt(currentUid());
+  const named = fs.lstatSync(file, { bigint: true });
+  if (!named.isSymbolicLink()) throw new ChangedWhileChecked(file);
+  const folder = fs.realpathSync(path.dirname(file));
+  if (named.nlink !== 1n || fs.statSync(folder, { bigint: true }).uid !== uid) return { kind: 'refused', refusal: 'link' };
+  if (named.uid === uid) return readThroughLink(file, (opened) => (opened.uid === uid ? 'read' : { kind: 'refused', refusal: 'another-owner' }));
+  const directory = directoryOnce(platform);
+  if (named.uid !== ROOT_UID && !countsLikeRoot(named.uid, await directory())) return { kind: 'refused', refusal: 'link' };
+  const taken = await resolveRootsLink(file, folder, uid, directory);
+  if (taken.kind === 'passed-over') return { kind: 'roots-unreadable' };
+  if (taken.kind === 'refused') {
+    warnRootsLeftover(file, 'roots-link-refused');
+    return { kind: 'refused', refusal: 'another-owner' };
+  }
+  return readThroughLink(file, (opened) => {
+    if (opened.dev !== taken.seen.dev || opened.ino !== taken.seen.ino) throw new ChangedWhileChecked(file);
+    return 'read';
+  });
+}
+
+/* Open `file`, following a link at its name, and read it when `judge` says
+ * `read` of what the descriptor shows, or return what `judge` returns. A name
+ * that leads to anything but a regular file throws, as a read of it would. */
+function readThroughLink(file: string, judge: (opened: fs.BigIntStats) => 'read' | OwnFileRead): OwnFileRead {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  try {
+    const opened = fs.fstatSync(fd, { bigint: true });
+    const judged = judge(opened);
+    if (judged !== 'read') return judged;
+    if (!opened.isFile()) throw new Error(`${file} is not a regular file`);
+    return { kind: 'read', data: fs.readFileSync(fd) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/* The command that makes everything in `~/.anton` the user's, wherever a
+ * warning or a refusal names it. The trailing slash makes chown follow a
+ * `~/.anton` that is a link, which `chown -R` would otherwise change alone.
+ * anton and cowork-server print the same command. */
+const CHOWN_ANTON_HOME = 'sudo chown -R "$USER" ~/.anton/';
+
+/* The warning for root's leftover at `file`, directly in the legacy
+ * `~/.anton`, that a reader did not read: one it passed over, which the user
+ * can't read or another account could write (`roots-unread`), and root's or
+ * an administrator's link it refused (`roots-link-refused`), which the user
+ * can delete once the chown has made the folder that holds it theirs. */
+function warnRootsLeftover(file: string, taken: 'roots-unread' | 'roots-link-refused'): void {
+  if (taken === 'roots-unread') {
+    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home', `[private-files] did not read an entry in ~/.anton that root owns, as running anton with sudo can leave one, since you can’t read it or another account could write it; ${CHOWN_ANTON_HOME} makes it yours`, { entry: path.basename(file) });
+  } else {
+    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_link_root_owns_in_the_legacy_home', `[private-files] did not read a link in ~/.anton that root or an administrator owns, since it leads through a folder another account can write, or to another account’s entry; run ${CHOWN_ANTON_HOME}, then delete the link`, { entry: path.basename(file) });
+  }
+}
+
 /* How `readOwnFile` takes `file`, a file directly in the legacy `~/.anton`
  * that another account owns, by `seen`, the descriptor it opened without
  * following a link, or the file's own lstat where the kernel refused that
  * open. Running anton with sudo leaves files root owns there, and root can
  * already read every file, so a regular file root owns with one name, or with
  * a second name only the user can have made (`isOwnHardLink`), in a folder the
- * user owns, counts as the user's when the user can read it (`the-users`),
- * and is `roots-unreadable` when not (`rootMade`). Anything else is another
+ * user owns, counts as the user's when the user can read it and neither its
+ * group nor others can write it (`the-users`), and is `roots-unreadable`
+ * when not (`rootMade`, R5 in README). A caller that opened it has the
+ * kernel's answer too. Anything else is another
  * account's: a file root owns with another name, which any account can give
  * root's file on macOS, anything but a regular file, and any file in a folder
  * that isn't the user's. anton's `_root_made` and cowork-server's
@@ -891,20 +966,56 @@ function judgedNotTheUsersOnWindows(file: string): boolean {
   return judged !== undefined && judged === entryIdentity(named);
 }
 
-/* Whether the file open at `fd`, or the link at `file` it was reached by, is
- * another account's, where the folder records owners. With `inAntonHome`, a
- * file directly in the legacy `~/.anton`, root's regular file at `file`
- * itself, never one a link leads to, is the user's when root made it and the
- * user can read it (`rootsFileInAntonHome`), as `readOwnFile` takes it: the
- * open has shown that the kernel lets the user read it too. */
-function notTheUsersOnPosix(file: string, fd: number, inAntonHome: boolean): boolean {
+/* Whose file `readOwnFileSync` takes the file open at `fd`, reached at
+ * `file`, for: the user's (`the-users`), or another account's
+ * (`another-accounts`), by the descriptor's owner and the owner of a link at
+ * `file`, where the folder records owners. With `inAntonHome`, for a file
+ * directly in the legacy `~/.anton`, root's leftover there is taken as
+ * `rootsLeftoverInAntonHomeSync` takes it: the user's, passed over
+ * (`roots-unread`) or refused (`roots-link-refused`). `platform` picks how
+ * the account directory is read, when a root link's resolution needs it. */
+function posixOwnerOf(file: string, fd: number, inAntonHome: boolean, platform: NodeJS.Platform): 'the-users' | 'another-accounts' | RootsLeftover {
   const uid = BigInt(currentUid());
   const named = fs.lstatSync(file, { bigint: true });
   const opened = fs.fstatSync(fd, { bigint: true });
-  if (opened.uid === uid && (!named.isSymbolicLink() || named.uid === uid)) return false;
-  const rootMadeHere = inAntonHome && !named.isSymbolicLink() && named.dev === opened.dev && named.ino === opened.ino;
-  if (rootMadeHere && rootsFileInAntonHome(file, opened, hardLinksAreProtectedSync()) === 'the-users') return false;
-  return folderRecordsOwners(path.dirname(file));
+  if (opened.uid === uid && (!named.isSymbolicLink() || named.uid === uid)) return 'the-users';
+  const leftover = inAntonHome ? rootsLeftoverInAntonHomeSync(file, named, opened, platform) : null;
+  if (leftover !== null) return leftover;
+  return folderRecordsOwners(path.dirname(file)) ? 'another-accounts' : 'the-users';
+}
+
+/* What a reader that must answer at once does with root's leftover in the
+ * legacy `~/.anton` (`rootsLeftoverInAntonHomeSync`): read it as the user's,
+ * pass it over (`roots-unread`), or refuse root's or an administrator's link
+ * (`roots-link-refused`). */
+type RootsLeftover = 'the-users' | 'roots-unread' | 'roots-link-refused';
+
+/* How a reader that must answer at once takes root's leftover at `file`,
+ * directly in the legacy `~/.anton`, by `named`, its own lstat, or null for
+ * anything else: root's regular file there by R5 (`rootsFileInAntonHome`),
+ * and a link with one name that root or an administrator owns, in a folder
+ * the user owns, by its resolution (`resolveRootsLinkSync`, R4). `opened` is
+ * what the open that followed the name found, which must be the entry the
+ * rule took, or null where the kernel refused that open, so nothing is read.
+ * The account directory, read only when an administrator's link or a
+ * resolution needs it, is read as `platform` reads it. */
+function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opened: fs.BigIntStats | null, platform: NodeJS.Platform): RootsLeftover | null {
+  const uid = BigInt(currentUid());
+  if (!named.isSymbolicLink()) {
+    if (named.uid !== ROOT_UID || (opened !== null && (opened.dev !== named.dev || opened.ino !== named.ino))) return null;
+    const made = rootsFileInAntonHome(file, opened ?? named, hardLinksAreProtectedSync());
+    if (made === 'another-owner') return null;
+    return made === 'the-users' && opened !== null ? 'the-users' : 'roots-unread';
+  }
+  const folder = fs.realpathSync(path.dirname(file));
+  if (named.nlink !== 1n || named.uid === uid || fs.statSync(folder, { bigint: true }).uid !== uid) return null;
+  const directory = directoryOnceSync(platform);
+  if (named.uid !== ROOT_UID && !countsLikeRoot(named.uid, directory())) return null;
+  const taken = resolveRootsLinkSync(file, folder, uid, directory);
+  if (taken.kind === 'refused') return 'roots-link-refused';
+  if (taken.kind === 'passed-over' || opened === null) return 'roots-unread';
+  if (opened.dev !== taken.seen.dev || opened.ino !== taken.seen.ino) throw new ChangedWhileChecked(file);
+  return 'the-users';
 }
 
 /**
@@ -918,8 +1029,12 @@ function notTheUsersOnPosix(file: string, fd: number, inAntonHome: boolean): boo
  * descriptor read. Where the folder records no owner (`folderOwnership`'s
  * probe), every file reports the same foreign one, so no owner is compared.
  * With `inAntonHome`, for the legacy `~/.anton/.env`, root's file there counts
- * as the user's when root made it and the user can read it, as anton and
- * cowork-server read it (`notTheUsersOnPosix`).
+ * as the user's when root made it, the user can read it and neither its group
+ * nor others can write it, and root's or an administrator's link with one
+ * name counts by its resolution, as anton and cowork-server read them
+ * (`rootsLeftoverInAntonHomeSync`). A leftover of root's it doesn't take,
+ * the kernel's refusal to open it included, reads as none, with a warning
+ * that gives the chown command (`warnRootsLeftover`).
  *
  * On Windows the profile's list keeps other accounts out of a home inside it,
  * so a file there is read as it is. A home outside it gets the owner-only list
@@ -951,12 +1066,29 @@ export function readOwnFileSync(file: string, { platform = process.platform, pro
   try {
     fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return null;
+    const code = errorCode(err);
+    if (code !== 'ENOENT' && code !== 'EACCES') throw err;
+    /* The kernel keeps the user out of root's leftover, or of what root's
+     * link leads to, or that link leads to nothing. */
+    if (platform !== 'win32' && inAntonHome) {
+      const named = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+      const leftover = named === undefined ? null : rootsLeftoverInAntonHomeSync(file, named, null, platform);
+      if (leftover === 'roots-unread' || leftover === 'roots-link-refused') {
+        warnRootsLeftover(file, leftover);
+        return null;
+      }
+    }
+    if (code === 'ENOENT') return null;
     throw err;
   }
   try {
-    if (platform === 'win32' ? judgedNotTheUsersOnWindows(file) : notTheUsersOnPosix(file, fd, inAntonHome)) {
+    const owner = platform === 'win32' ? (judgedNotTheUsersOnWindows(file) ? 'another-accounts' : 'the-users') : posixOwnerOf(file, fd, inAntonHome, platform);
+    if (owner === 'another-accounts') {
       warnSkippedInHome();
+      return null;
+    }
+    if (owner !== 'the-users') {
+      warnRootsLeftover(file, owner);
       return null;
     }
     return fs.readFileSync(fd);
@@ -1350,9 +1482,12 @@ interface PassRun {
   /* The home pass (`OncePass.home`). */
   home: boolean;
   takesRootsEntries: boolean;
-  /* The entries root owns that the user can't read, which the pass left
-   * (`rootMade`). */
+  /* The entries root owns that the pass passed over, which nothing reads
+   * (`rootMade`, `resolveRootsLink`). */
   rootsUnread: string[];
+  /* The account directory, read at most once, when a root link's resolution
+   * or an administrator's link needs it (`directoryOnce`). */
+  directory: DirectoryOnce;
   uncheckedEntries: UncheckedEntries;
   unchecked: number;
   firstUnchecked: RefusedEntry | null;
@@ -1405,71 +1540,250 @@ function usersAccess(seen: fs.BigIntStats): number {
  * root can have made a folder at its name in the user's folder, or a link or
  * a file with one name there; on macOS any account can give root's file or
  * link another name in a folder it can write, as an older build left the
- * homes. So:
- * - `kept`: a folder the user can list and search, a link with one name, or a
- *   file with one name, or a hard link only the user can have made
- *   (`isOwnHardLink`), that the user can read. It counts as the user's, a
- *   link only by what it leads to (`rootMadeAt`).
- * - `passed-over`: a folder the user can't both list and search, or a file
- *   with one name the user can't read. The pass can't look below such a
- *   folder or read such a file, so it leaves it, as anton's `_root_made`
- *   does, and names it in a warning that says how to make it the user's.
+ * homes. So, by the mode bits (R5 in README):
+ * - `kept`: a folder the user can list and search; a link with one name, which
+ *   counts only by its resolution (`resolveRootsLink`); or a file with one
+ *   name, or with a second name only the user can have made
+ *   (`isOwnHardLink`), that the user can read and that neither its group nor
+ *   others can write. A caller then asks the kernel too (`kernelLetsRead`).
+ * - `passed-over`: a folder the user can't both list and search, or such a
+ *   file the user can't read, or that its group or others can write (`sudo`
+ *   makes 0644 or 0600 files, so this costs nothing legitimate). The pass
+ *   reads nothing from such an entry, so it leaves it, as anton's
+ *   `_root_made` does, and names it in a warning that gives the chown
+ *   command.
  * - `not-root-made`: anything else, such as root's file or link with another
  *   name, or a socket or device. It counts as another account's. */
 function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry {
   if (seen.isSymbolicLink()) return seen.nlink === 1n ? 'kept' : 'not-root-made';
   let need: number;
   if (seen.isDirectory()) need = 0o5;
-  else if (seen.isFile() && (seen.nlink === 1n || isOwnHardLink(seen, hardLinksProtected))) need = 0o4;
-  else return 'not-root-made';
+  else if (seen.isFile() && (seen.nlink === 1n || isOwnHardLink(seen, hardLinksProtected))) {
+    if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return 'passed-over';
+    need = 0o4;
+  } else return 'not-root-made';
   return (usersAccess(seen) & need) === need ? 'kept' : 'passed-over';
 }
 
-/* How the pass takes root's link with one name at `entry`, a path through its
- * open folder, by what it leads to. A reader that follows the link reads
- * that, so that decides, as anton takes root's link in `~/.anton` only while
- * it leads to the user's own entry (`_leads_to_users_own` in
- * anton/utils/private_dir.py); this pass also takes root's link to root's own
- * entry that no one else can write, which exposes nothing. stat follows the
- * link and opens nothing.
- * - `kept`: it leads to the user's own entry, or to root's that neither the
- *   group nor others can write and the user can read, as root's `lib64 ->
- *   lib` in an environment a sudo run made does.
- * - `passed-over`: it leads to root's entry that neither the group nor others
- *   can write and the user can't read, so nothing reaches the user through it.
- * - `not-root-made`: it leads to an entry another account owns, to root's
- *   that the group or others can write, as /tmp, to nothing, since another
- *   account may make what it names, or where the user can't look. It counts
- *   as another account's. */
-async function rootsLinkLeadsTo(entry: string, uid: bigint): Promise<RootEntry> {
-  let target: fs.BigIntStats;
+/* Whether the kernel lets the user read the entry at `entry`, and search it
+ * when it is a folder (call 3): the mode bits `usersAccess` reads miss an
+ * access list, such as macOS's, or a mount option. A denial is an answer;
+ * any other error, such as EIO, rejects. */
+async function kernelLetsRead(entry: string, folder: boolean): Promise<boolean> {
   try {
-    target = await fs.promises.stat(entry, { bigint: true });
+    await fs.promises.access(entry, fs.constants.R_OK | (folder ? fs.constants.X_OK : 0));
+    return true;
   } catch (err) {
-    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES'].includes(errorCode(err) ?? '')) return 'not-root-made';
+    if (['EACCES', 'EPERM'].includes(errorCode(err) ?? '')) return false;
     throw err;
   }
-  if (target.uid === uid) return 'kept';
-  if (target.uid !== ROOT_UID || (Number(target.mode) & GROUP_AND_OTHER_WRITE) !== 0) return 'not-root-made';
-  const need = target.isDirectory() ? 0o5 : 0o4;
-  return (usersAccess(target) & need) === need ? 'kept' : 'passed-over';
+}
+
+/* `kernelLetsRead`, for a reader that must answer at once. */
+function kernelLetsReadSync(entry: string, folder: boolean): boolean {
+  try {
+    fs.accessSync(entry, fs.constants.R_OK | (folder ? fs.constants.X_OK : 0));
+    return true;
+  } catch (err) {
+    if (['EACCES', 'EPERM'].includes(errorCode(err) ?? '')) return false;
+    throw err;
+  }
+}
+
+/* How a link with one name that root or an administrator owns is taken, by
+ * its resolution (R4 in README, `resolveRootsLink`):
+ * - `kept`: it counts as the user's. `seen` is the lstat of the entry it
+ *   resolves to, which a reader that opens the link compares with what it
+ *   opened.
+ * - `passed-over`: nothing is read through it, and it is named with the chown
+ *   command. `reason` says why: the entry it resolves to is root's or an
+ *   administrator's and its group or others can write it (`writable`, with
+ *   that entry's lstat in `seen`), the user can't read it (`unreadable`), it
+ *   is neither a regular file nor a folder (`not-a-file-or-folder`), or the
+ *   resolution stopped at a folder that passed, with ENOENT, ENOTDIR or
+ *   EACCES, or past `MAX_LINKS_FOLLOWED` links (`unresolved`).
+ * - `refused`: it counts as another account's: a folder on the way is one
+ *   another account can write, or another account owns the entry it resolves
+ *   to. */
+type RootsLink =
+  | { kind: 'kept'; seen: fs.BigIntStats }
+  | { kind: 'passed-over'; reason: 'writable'; seen: fs.BigIntStats }
+  | { kind: 'passed-over'; reason: 'unreadable' | 'not-a-file-or-folder' | 'unresolved' }
+  | { kind: 'refused' };
+
+const REFUSED_LINK: RootsLink = { kind: 'refused' };
+const UNRESOLVED_LINK: RootsLink = { kind: 'passed-over', reason: 'unresolved' };
+
+/* As Linux's MAXSYMLINKS: the most links one resolution follows, the first
+ * one included. */
+const MAX_LINKS_FOLLOWED = 40;
+
+/* The errors that stop a resolution at a folder that passed, which pass the
+ * link over: nothing is there, a name is no folder, the user can't look, or
+ * too many links. */
+const UNRESOLVED_CODES = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'ELOOP']);
+
+/* Where a link's text `target` starts, `from` for a relative one and `/` for
+ * an absolute one, and its names in order. */
+function linkSteps(target: string, from: string): { at: string; names: string[] } {
+  return { at: path.isAbsolute(target) ? path.sep : from, names: target.split(path.sep).filter((name) => name !== '' && name !== '.') };
+}
+
+/* Whether the resolution may look the next name up in the folder `here`,
+ * which `exposure` says another account can write (R3), now that it found
+ * `next` there: only in a sticky folder, such as /tmp, exposed through its
+ * write bits alone, and only when `next` is root's or the user's, which no
+ * other account can rename or remove there. */
+function passesExposedFolder(here: fs.BigIntStats, exposure: ExposureReason, next: fs.BigIntStats, uid: bigint): boolean {
+  return exposure !== 'another-owner' && (Number(here.mode) & 0o1000) !== 0 && (next.uid === ROOT_UID || next.uid === uid);
+}
+
+/* How the entry `seen` a link resolves to is taken, once every folder on the
+ * way passed, by its owner and its mode bits, or `kernel` when only the
+ * kernel's answer is left to ask (`kernelLetsRead`). */
+function finalOfLink(seen: fs.BigIntStats, uid: bigint, directory: AccountDirectory | null): RootsLink | 'kernel' {
+  if (seen.uid === uid) return { kind: 'kept', seen };
+  if (!countsLikeRoot(seen.uid, directory)) return REFUSED_LINK;
+  if (!seen.isFile() && !seen.isDirectory()) return { kind: 'passed-over', reason: 'not-a-file-or-folder' };
+  if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return { kind: 'passed-over', reason: 'writable', seen };
+  const need = seen.isDirectory() ? 0o5 : 0o4;
+  return (usersAccess(seen) & need) === need ? 'kernel' : { kind: 'passed-over', reason: 'unreadable' };
+}
+
+/* How the link with one name at `link`, which root or an administrator owns,
+ * is taken (`RootsLink`), by its resolution (R4 in README; anton's and
+ * cowork-server's resolvers follow the same rule). `folder` is the real path
+ * of the folder that holds the link, where a relative target starts; `link`
+ * may be a path through that folder's descriptor (`openDirectoryPath`). It
+ * resolves one name at a time, from `folder` or from `/`, follows each link
+ * by its text (readlink), at most `MAX_LINKS_FOLLOWED` of them, and judges
+ * every folder it looks a name up in by decision 3's test (`exposureBy`),
+ * reading the account directory once, only when an owner or a group-write bit
+ * needs it (`directory`). Then the entry it resolves to decides
+ * (`finalOfLink`): the user's own, or root's or an administrator's regular
+ * file or folder no other account can write that the user can read, by the
+ * bits and the kernel, is kept. Rejects on any other error, such as EIO, and
+ * the caller's check stops, to run again. */
+async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce): Promise<RootsLink> {
+  try {
+    let followed = 1;
+    let { at, names } = linkSteps(await fs.promises.readlink(link), folder);
+    let final: { entry: string; seen: fs.BigIntStats } | null = null;
+    while (names.length > 0) {
+      const name = names.shift()!;
+      if (name === '..') {
+        at = path.dirname(at);
+        continue;
+      }
+      const here = await fs.promises.lstat(at, { bigint: true });
+      const exposure = exposureBy(here, uid, needsDirectory(here, uid) ? await directory() : null);
+      const entry = path.join(at, name);
+      let seen: fs.BigIntStats;
+      try {
+        seen = await fs.promises.lstat(entry, { bigint: true });
+      } catch (err) {
+        // Another account that can write the folder could make what is missing.
+        if (exposure !== null) return REFUSED_LINK;
+        throw err;
+      }
+      if (exposure !== null && !passesExposedFolder(here, exposure, seen, uid)) return REFUSED_LINK;
+      if (seen.isSymbolicLink()) {
+        if (++followed > MAX_LINKS_FOLLOWED) return UNRESOLVED_LINK;
+        const next = linkSteps(await fs.promises.readlink(entry), at);
+        at = next.at;
+        names = [...next.names, ...names];
+      } else if (names.length === 0) {
+        final = { entry, seen };
+      } else if (seen.isDirectory()) {
+        at = entry;
+      } else {
+        return UNRESOLVED_LINK;
+      }
+    }
+    final ??= { entry: at, seen: await fs.promises.lstat(at, { bigint: true }) };
+    const taken = finalOfLink(final.seen, uid, needsDirectory(final.seen, uid) ? await directory() : null);
+    if (taken !== 'kernel') return taken;
+    return (await kernelLetsRead(final.entry, final.seen.isDirectory())) ? { kind: 'kept', seen: final.seen } : { kind: 'passed-over', reason: 'unreadable' };
+  } catch (err) {
+    if (UNRESOLVED_CODES.has(errorCode(err) ?? '')) return UNRESOLVED_LINK;
+    throw err;
+  }
+}
+
+/* `resolveRootsLink`, for a reader that must answer at once
+ * (`readOwnFileSync`), step for step the same. */
+function resolveRootsLinkSync(link: string, folder: string, uid: bigint, directory: () => AccountDirectory | null): RootsLink {
+  try {
+    let followed = 1;
+    let { at, names } = linkSteps(fs.readlinkSync(link), folder);
+    let final: { entry: string; seen: fs.BigIntStats } | null = null;
+    while (names.length > 0) {
+      const name = names.shift()!;
+      if (name === '..') {
+        at = path.dirname(at);
+        continue;
+      }
+      const here = fs.lstatSync(at, { bigint: true });
+      const exposure = exposureBy(here, uid, needsDirectory(here, uid) ? directory() : null);
+      const entry = path.join(at, name);
+      let seen: fs.BigIntStats;
+      try {
+        seen = fs.lstatSync(entry, { bigint: true });
+      } catch (err) {
+        if (exposure !== null) return REFUSED_LINK;
+        throw err;
+      }
+      if (exposure !== null && !passesExposedFolder(here, exposure, seen, uid)) return REFUSED_LINK;
+      if (seen.isSymbolicLink()) {
+        if (++followed > MAX_LINKS_FOLLOWED) return UNRESOLVED_LINK;
+        const next = linkSteps(fs.readlinkSync(entry), at);
+        at = next.at;
+        names = [...next.names, ...names];
+      } else if (names.length === 0) {
+        final = { entry, seen };
+      } else if (seen.isDirectory()) {
+        at = entry;
+      } else {
+        return UNRESOLVED_LINK;
+      }
+    }
+    final ??= { entry: at, seen: fs.lstatSync(at, { bigint: true }) };
+    const taken = finalOfLink(final.seen, uid, needsDirectory(final.seen, uid) ? directory() : null);
+    if (taken !== 'kernel') return taken;
+    return kernelLetsReadSync(final.entry, final.seen.isDirectory()) ? { kind: 'kept', seen: final.seen } : { kind: 'passed-over', reason: 'unreadable' };
+  } catch (err) {
+    if (UNRESOLVED_CODES.has(errorCode(err) ?? '')) return UNRESOLVED_LINK;
+    throw err;
+  }
 }
 
 /* `rootMade` for root's entry at `entry`, a path through its open folder, by
- * its lstat `seen`, with root's link with one name taken by what it leads to
- * (`rootsLinkLeadsTo`). */
-async function rootMadeAt(entry: string, seen: fs.BigIntStats, uid: bigint, hardLinksProtected: boolean): Promise<RootEntry> {
-  const made = rootMade(seen, hardLinksProtected);
-  return made === 'kept' && seen.isSymbolicLink() ? rootsLinkLeadsTo(entry, uid) : made;
+ * its lstat `seen`, in the folder whose real path is `folder`: root's link
+ * with one name is taken by its resolution (`resolveRootsLink`), and an
+ * entry the bits keep must pass the kernel's answer too (`kernelLetsRead`). */
+async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, run: PassRun): Promise<RootEntry> {
+  const made = rootMade(seen, run.hardLinksProtected);
+  if (made !== 'kept') return made;
+  if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
+  const taken = await resolveRootsLink(entry, folder, run.uid, run.directory);
+  if (taken.kind === 'refused') return 'not-root-made';
+  return taken.kind;
 }
 
 /* Whose entry a pass takes the entry at `entry`, which it lstat'ed as `seen`, for. */
 type WhoseEntry = 'the-users' | 'roots-unread' | 'another-accounts';
 
-async function ownerOfEntry(run: PassRun, entry: string, seen: fs.BigIntStats): Promise<WhoseEntry> {
+/* Whose entry the pass takes the entry at `entry`, a path through its open
+ * folder whose real path is `folder`, which it lstat'ed as `seen`, for. Where
+ * the pass takes root's entries (`OncePass.takesRootsEntries`), root's entry
+ * is taken by `rootMadeAt`, and so is a link with one name an administrator
+ * owns (R1, R4 in README); any other entry of an administrator's counts as
+ * another account's, as root's files keep the uid-0 rule. */
+async function ownerOfEntry(run: PassRun, entry: string, folder: string, seen: fs.BigIntStats): Promise<WhoseEntry> {
   if (!run.compareOwners || seen.uid === run.uid) return 'the-users';
-  if (!run.takesRootsEntries || seen.uid !== ROOT_UID) return 'another-accounts';
-  const made = await rootMadeAt(entry, seen, run.uid, run.hardLinksProtected);
+  if (!run.takesRootsEntries) return 'another-accounts';
+  if (seen.uid !== ROOT_UID && !(seen.isSymbolicLink() && seen.nlink === 1n && countsLikeRoot(seen.uid, await run.directory()))) return 'another-accounts';
+  const made = await rootMadeAt(entry, folder, seen, run);
   if (made === 'kept') return 'the-users';
   return made === 'passed-over' ? 'roots-unread' : 'another-accounts';
 }
@@ -1539,7 +1853,8 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * its device, so the top of a mount another account owns counts as that
  * account's entry, as anton's walk counts it; the walk still never enters
  * another device. The home pass takes an entry root made as the user's, and
- * leaves one the user can't read (`rootMade`); the legacy pass leaves every
+ * a link of root's or an administrator's by its resolution, and passes over
+ * what it reads nothing from (`ownerOfEntry`); the legacy pass leaves every
  * entry root owns to anton's walk (`LEGACY_ANTON_CUT`). The home pass
  * names an entry another account owns on the home's device
  * (`PassRun.foreign`), leaves one on another device or at a mount top as it
@@ -1564,7 +1879,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   try {
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
-    const owner = await ownerOfEntry(run, entry, seen);
+    const owner = await ownerOfEntry(run, entry, logical, seen);
     if (owner === 'roots-unread') {
       run.rootsUnread.push(logicalEntry);
       run.skipped += 1;
@@ -1880,7 +2195,8 @@ async function writeMarker(anchor: string, marker: string, owner: MarkerOwner): 
  * and the home's `uv` for last (`walkPassTree`), removes the tool environment
  * there when others could write it and the OTA UI cache, and never enters
  * `.moved-aside`. `takesRootsEntries`: the pass takes an entry root made as
- * the user's, and leaves one the user can't read (`rootMade`). */
+ * the user's, and a link of root's or an administrator's by its resolution,
+ * and passes over what it reads nothing from (`ownerOfEntry`). */
 interface OncePass {
   marker: string;
   role: FolderRole;
@@ -1916,6 +2232,7 @@ async function runOncePass(
     home: pass.home,
     takesRootsEntries: pass.takesRootsEntries,
     rootsUnread: [],
+    directory: directoryOnce(platform),
     uncheckedEntries: pass.uncheckedEntries,
     unchecked: 0,
     firstUnchecked: null,
@@ -1984,9 +2301,11 @@ async function runOncePass(
       diagnostic(LOGGER, 'WARNING', pass.skippedEvent, '[private-files] left some entries as they are; the folders above them are private', { count: run.skipped });
     }
     if (run.rootsUnread.length > 0) {
-      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root owns that you can’t read as they are, and nothing reads them; sudo chown -R "$USER" on the folder makes them yours', {
+      // The command names the home's own folder, with a trailing slash, so chown follows a home that is a link.
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root owns that you can’t read, or that another account could write, as they are, and nothing reads them; the command in this entry makes them yours', {
         count: run.rootsUnread.length,
         entries: run.rootsUnread.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(root, entry)),
+        command: `sudo chown -R "$USER" "${dir}${path.sep}"`,
       });
     }
     if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'unmarked') {
@@ -2403,8 +2722,10 @@ export type ProvenExposure =
  *  what `rootMade` takes as made by root in a folder of the user's, which
  *  fits a folder the user owns, such as the home's `uv`: there root's file or
  *  link with another name, which on macOS any account can make in a folder it
- *  can write, and root's link that leads to what another account owns or can
- *  write, or to nothing (`rootsLinkLeadsTo`), count as another account's. */
+ *  can write, and root's link whose resolution passes through a folder another
+ *  account can write or leads to another account's entry
+ *  (`resolveRootsLink`), count as another account's. `named` must then be a
+ *  real path, since a link's relative target starts from its folder's. */
 export interface ExposureOptions extends PlatformOption {
   named?: string;
   mountPoints?: ReadonlySet<string>;
@@ -2415,11 +2736,16 @@ export interface ExposureOptions extends PlatformOption {
  * `readAccountDirectory` read them. `members` holds each group's listed
  * members and every account whose primary group it is, by name, or null for a
  * group whose members can't all be named, as one with nested groups on macOS.
- * A group missing from `members` could not be listed. */
+ * A group missing from `members` could not be listed. `administrators` holds
+ * the accounts that count like root (R1 in README): every account with uid 0
+ * and every member of the platform's administrator groups
+ * (`ADMINISTRATOR_GROUPS`), listed or by primary group, by name, and
+ * `administratorUids` holds their uids, 0 among them. */
 interface AccountDirectory {
   user: string;
   members: ReadonlyMap<number, ReadonlySet<string> | null>;
   administrators: ReadonlySet<string>;
+  administratorUids: ReadonlySet<number>;
 }
 
 /* The groups whose members can already act as root: macOS's `admin`, and on
@@ -2450,20 +2776,12 @@ const ACCOUNT_READ_LIMITS = { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
 const NSSWITCH_CONF = '/etc/nsswitch.conf';
 const LISTED_NAME_SERVICES = new Set(['files', 'compat', 'systemd', 'altfiles', 'extrausers', 'db']);
 
-/* Whether /etc/nsswitch.conf reads accounts or groups from a service that
- * `getent` may not list whole, as sssd with `enumerate = false`, its default,
- * does on a Linux host joined to Active Directory or LDAP: a local group may
- * then be the primary group of accounts `getent passwd` doesn't show. Without
- * the file, glibc reads the local files, and musl, which has no name
- * services, reads only those. True when the file can't be read, as the
- * cautious answer. */
-async function namesAccountsGetentMayNotList(): Promise<boolean> {
-  let conf: string;
-  try {
-    conf = await fs.promises.readFile(NSSWITCH_CONF, 'utf8');
-  } catch (err) {
-    return errorCode(err) !== 'ENOENT';
-  }
+/* Whether /etc/nsswitch.conf, as `conf`, reads accounts or groups from a
+ * service that `getent` may not list whole, as sssd with
+ * `enumerate = false`, its default, does on a Linux host joined to Active
+ * Directory or LDAP: a local group may then be the primary group of accounts
+ * `getent passwd` doesn't show. */
+function namesServiceGetentMayNotList(conf: string): boolean {
   for (const line of conf.split('\n')) {
     const database = /^\s*(passwd|group)\s*:(.*)$/.exec(line.replace(/#.*/, ''));
     // A bracketed action, such as [NOTFOUND=return], names no service.
@@ -2471,6 +2789,26 @@ async function namesAccountsGetentMayNotList(): Promise<boolean> {
     if (services.some((service) => !LISTED_NAME_SERVICES.has(service))) return true;
   }
   return false;
+}
+
+/* `namesServiceGetentMayNotList` of /etc/nsswitch.conf. Without the file,
+ * glibc reads the local files, and musl, which has no name services, reads
+ * only those. True when the file can't be read, as the cautious answer. */
+async function namesAccountsGetentMayNotList(): Promise<boolean> {
+  try {
+    return namesServiceGetentMayNotList(await fs.promises.readFile(NSSWITCH_CONF, 'utf8'));
+  } catch (err) {
+    return errorCode(err) !== 'ENOENT';
+  }
+}
+
+/* `namesAccountsGetentMayNotList`, for a reader that must answer at once. */
+function namesAccountsGetentMayNotListSync(): boolean {
+  try {
+    return namesServiceGetentMayNotList(fs.readFileSync(NSSWITCH_CONF, 'utf8'));
+  } catch (err) {
+    return errorCode(err) !== 'ENOENT';
+  }
 }
 
 /* The standard output of a tool, by its full path, or null when it fails to
@@ -2481,47 +2819,68 @@ function toolOutput(tool: string, args: readonly string[]): Promise<string | nul
   });
 }
 
+/* `toolOutput`, blocking until the tool exits. */
+function toolOutputSync(tool: string, args: readonly string[]): string | null {
+  try {
+    return String(execFileSync(tool, [...args], { ...ACCOUNT_READ_LIMITS, encoding: 'utf8' }) ?? '');
+  } catch {
+    return null;
+  }
+}
+
 /* `getent`, which reads the groups and accounts through the system's name
  * services, by the first of its full paths that answers. */
+const GETENT_PATHS = ['/usr/bin/getent', '/bin/getent'];
+
 async function getent(database: 'group' | 'passwd'): Promise<string | null> {
-  for (const tool of ['/usr/bin/getent', '/bin/getent']) {
+  for (const tool of GETENT_PATHS) {
     const output = await toolOutput(tool, [database]);
     if (output !== null) return output;
   }
   return null;
 }
 
-/* `dscl . -list <path> <key>`'s lines on macOS: a record's name, then the
- * key's values, split on blanks. */
-async function dsclList(recordPath: string, key: string): Promise<string[][] | null> {
-  const output = await toolOutput('/usr/bin/dscl', ['.', '-list', recordPath, key]);
-  return output === null ? null : output.split('\n').map((line) => line.trim().split(/\s+/)).filter((fields) => fields[0] !== '');
+function getentSync(database: 'group' | 'passwd'): string | null {
+  for (const tool of GETENT_PATHS) {
+    const output = toolOutputSync(tool, [database]);
+    if (output !== null) return output;
+  }
+  return null;
 }
 
-/* The groups and the accounts that are in them, read once per judgment: on
- * Linux from `getent group` and `getent passwd`, on macOS from the local
- * directory by `dscl`, where a group whose members the system computes
- * (`COMPUTED_GROUPS_ON_MACOS`) can't be listed. Null where they can't be
- * read, on a Mac that searches another directory, whose accounts the local
- * one doesn't list, or on a Linux host that reads them from a service
- * `getent` may not list whole (`namesAccountsGetentMayNotList`), so every
- * group-writable entry then counts as exposed. */
-async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
-  const user = os.userInfo().username;
+/* What `dscl` reads on macOS, by the arguments it runs with: each
+ * `dscl . -list <path> <key>`, then the search path. */
+const DSCL_LISTS = [['/Groups', 'PrimaryGroupID'], ['/Groups', 'GroupMembership'], ['/Groups', 'NestedGroups'], ['/Users', 'PrimaryGroupID'], ['/Users', 'UniqueID']] as const;
+const DSCL_SEARCH_PATH = ['/Search', '-read', '/', 'CSPSearchPath'] as const;
+
+/* `dscl . -list <path> <key>`'s lines: a record's name, then the key's
+ * values, split on blanks. */
+function dsclLines(output: string): string[][] {
+  return output.split('\n').map((line) => line.trim().split(/\s+/)).filter((fields) => fields[0] !== '');
+}
+
+/* What the account directory is read from: on macOS, `dscl`'s answers, in
+ * the order of `DSCL_LISTS` and then the search path; elsewhere, `getent
+ * group` and `getent passwd`, and whether /etc/nsswitch.conf names a service
+ * `getent` may not list whole. A null answer is one that could not be read. */
+type AccountListings =
+  | { kind: 'dscl'; lists: (string | null)[]; searchPath: string | null }
+  | { kind: 'getent'; unlisted: boolean; groups: string | null; accounts: string | null };
+
+/* The account directory `listings` describe for `user` on `platform`, or null
+ * where they can't be read, on a Mac that searches another directory, whose
+ * accounts the local one doesn't list, or on a Linux host that reads them
+ * from a service `getent` may not list whole. */
+function accountDirectoryOf(platform: NodeJS.Platform, user: string, listings: AccountListings): AccountDirectory | null {
   const listed = new Map<number, Set<string> | null>();
   const nameToGid = new Map<string, number>();
+  const nameToUid = new Map<string, number>();
   const primary: [string, number][] = [];
   const rootNames = new Set(['root']);
-  if (platform === 'darwin') {
-    const [gids, memberships, nested, users, searchPath] = await Promise.all([
-      dsclList('/Groups', 'PrimaryGroupID'),
-      dsclList('/Groups', 'GroupMembership'),
-      dsclList('/Groups', 'NestedGroups'),
-      dsclList('/Users', 'PrimaryGroupID'),
-      toolOutput('/usr/bin/dscl', ['/Search', '-read', '/', 'CSPSearchPath']),
-    ]);
-    if (gids === null || memberships === null || nested === null || users === null || searchPath === null) return null;
-    if (searchesAnotherDirectory(searchPath)) return null;
+  if (listings.kind === 'dscl') {
+    const [gids, memberships, nested, users, uids] = listings.lists.map((output) => (output === null ? null : dsclLines(output)));
+    if (gids === null || memberships === null || nested === null || users === null || uids === null || listings.searchPath === null) return null;
+    if (searchesAnotherDirectory(listings.searchPath)) return null;
     for (const [name, gid] of gids) {
       const id = Number(gid);
       if (!Number.isInteger(id)) continue;
@@ -2537,21 +2896,27 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
       if (id !== undefined) listed.set(id, null);
     }
     for (const [name, gid] of users) primary.push([name, Number(gid)]);
+    for (const [name, uid] of uids) {
+      const id = Number(uid);
+      if (!Number.isInteger(id)) continue;
+      nameToUid.set(name, id);
+      if (id === 0) rootNames.add(name);
+    }
   } else {
-    if (await namesAccountsGetentMayNotList()) return null;
-    const [groups, accounts] = await Promise.all([getent('group'), getent('passwd')]);
-    if (groups === null || accounts === null) return null;
-    for (const line of groups.split('\n')) {
+    if (listings.unlisted || listings.groups === null || listings.accounts === null) return null;
+    for (const line of listings.groups.split('\n')) {
       const [name, , gid, members] = line.split(':');
       const id = Number(gid);
       if (!name || gid === undefined || !Number.isInteger(id)) continue;
       nameToGid.set(name, id);
       listed.set(id, new Set([...(listed.get(id) ?? []), ...(members ?? '').split(',').filter(Boolean)]));
     }
-    for (const line of accounts.split('\n')) {
+    for (const line of listings.accounts.split('\n')) {
       const [name, , uid, gid] = line.split(':');
       if (!name || gid === undefined) continue;
       primary.push([name, Number(gid)]);
+      const id = Number(uid);
+      if (uid !== '' && Number.isInteger(id)) nameToUid.set(name, id);
       if (uid === '0') rootNames.add(name);
     }
   }
@@ -2565,7 +2930,56 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
     const id = nameToGid.get(group);
     for (const name of id === undefined ? [] : members.get(id) ?? []) administrators.add(name);
   }
-  return { user, members, administrators };
+  const administratorUids = new Set([0]);
+  for (const name of administrators) {
+    const uid = nameToUid.get(name);
+    if (uid !== undefined) administratorUids.add(uid);
+  }
+  return { user, members, administrators, administratorUids };
+}
+
+/* The groups and the accounts that are in them, read once per judgment: on
+ * Linux from `getent group` and `getent passwd`, on macOS from the local
+ * directory by `dscl`, where a group whose members the system computes
+ * (`COMPUTED_GROUPS_ON_MACOS`) can't be listed. Null where they can't be
+ * read (`accountDirectoryOf`), so every group-writable entry then counts as
+ * exposed, and only uid 0 counts like root. */
+async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
+  const user = os.userInfo().username;
+  if (platform === 'darwin') {
+    const [searchPath, ...lists] = await Promise.all([toolOutput('/usr/bin/dscl', DSCL_SEARCH_PATH), ...DSCL_LISTS.map(([recordPath, key]) => toolOutput('/usr/bin/dscl', ['.', '-list', recordPath, key]))]);
+    return accountDirectoryOf(platform, user, { kind: 'dscl', lists, searchPath });
+  }
+  if (await namesAccountsGetentMayNotList()) return null;
+  const [groups, accounts] = await Promise.all([getent('group'), getent('passwd')]);
+  return accountDirectoryOf(platform, user, { kind: 'getent', unlisted: false, groups, accounts });
+}
+
+/* `readAccountDirectory`, blocking until the tools exit, for a reader that
+ * must answer at once (`readOwnFileSync`). */
+function readAccountDirectorySync(platform: NodeJS.Platform): AccountDirectory | null {
+  const user = os.userInfo().username;
+  if (platform === 'darwin') {
+    const lists = DSCL_LISTS.map(([recordPath, key]) => toolOutputSync('/usr/bin/dscl', ['.', '-list', recordPath, key]));
+    return accountDirectoryOf(platform, user, { kind: 'dscl', lists, searchPath: toolOutputSync('/usr/bin/dscl', DSCL_SEARCH_PATH) });
+  }
+  if (namesAccountsGetentMayNotListSync()) return null;
+  return accountDirectoryOf(platform, user, { kind: 'getent', unlisted: false, groups: getentSync('group'), accounts: getentSync('passwd') });
+}
+
+/* The account directory for one pass or judgment, read at most once, and only
+ * when an owner other than the user and root, or a group-writable entry, needs
+ * it (R2 in README). */
+type DirectoryOnce = () => Promise<AccountDirectory | null>;
+
+function directoryOnce(platform: NodeJS.Platform): DirectoryOnce {
+  let read: Promise<AccountDirectory | null> | null = null;
+  return () => (read ??= readAccountDirectory(platform));
+}
+
+function directoryOnceSync(platform: NodeJS.Platform): () => AccountDirectory | null {
+  let read: { directory: AccountDirectory | null } | null = null;
+  return () => (read ??= { directory: readAccountDirectorySync(platform) }).directory;
 }
 
 /* Whether a group has a member other than the user and the accounts that can
@@ -2579,35 +2993,71 @@ function otherMembers(directory: AccountDirectory | null, gid: number): 'none' |
   return 'none';
 }
 
-/* One `provenExposure` judgment: the user, the device it stays on, the mount
- * points it never enters, the accounts it reads once, at the first
- * group-writable entry, and the first entry it could not read. */
-interface ExposureJudgment {
-  uid: bigint;
-  platform: NodeJS.Platform;
-  rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
-  dev: bigint;
-  mountPoints: ReadonlySet<string>;
-  hardLinksProtected: boolean;
-  directory: Promise<AccountDirectory | null> | null;
-  notProven: string | null;
+/* Whether the account with uid `owner` counts like root (R1 in README): uid
+ * 0, or an administrator in `directory`. Where the directory can't be read,
+ * only uid 0 does. */
+function countsLikeRoot(owner: bigint, directory: AccountDirectory | null): boolean {
+  return owner === ROOT_UID || (directory?.administratorUids.has(Number(owner)) ?? false);
 }
 
-/* Why another account can write the entry at `entry`, which lstat read as
- * `seen`, or null. Root's entry is root's as `judgment.rootsEntries` says
- * (`ExposureOptions`). A link's own mode means nothing. */
-async function exposureOf(entry: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
-  const rootsOwn = seen.uid === ROOT_UID
-    && (judgment.rootsEntries === 'every-entry' || (await rootMadeAt(entry, seen, judgment.uid, judgment.hardLinksProtected)) !== 'not-root-made');
-  if (seen.uid !== judgment.uid && !rootsOwn) return 'another-owner';
+/* Whether `exposureBy` needs the account directory to judge `seen` for the
+ * user `uid`: its owner is neither the user nor root, or only its group-write
+ * bit can let another account write it. */
+function needsDirectory(seen: fs.BigIntStats, uid: bigint): boolean {
+  if (seen.uid !== uid && seen.uid !== ROOT_UID) return true;
+  const mode = Number(seen.mode);
+  return !seen.isSymbolicLink() && (mode & 0o002) === 0 && (mode & 0o020) !== 0;
+}
+
+/* Why another account can write the entry `seen` (decision 3, R3 in README),
+ * or null: another account, neither the user `uid` nor one that counts like
+ * root, owns it; it has the other-write bit; or it has the group-write bit
+ * and its group has a member other than the user and the administrators, or
+ * members that can't be read. A link's own mode means nothing. `directory`
+ * must be read when `needsDirectory` says so. */
+function exposureBy(seen: fs.BigIntStats, uid: bigint, directory: AccountDirectory | null): ExposureReason | null {
+  if (seen.uid !== uid && !countsLikeRoot(seen.uid, directory)) return 'another-owner';
   if (seen.isSymbolicLink()) return null;
   const mode = Number(seen.mode);
   if ((mode & 0o002) !== 0) return 'other-write';
   if ((mode & 0o020) === 0) return null;
-  judgment.directory ??= readAccountDirectory(judgment.platform);
-  const others = otherMembers(await judgment.directory, Number(seen.gid));
+  const others = otherMembers(directory, Number(seen.gid));
   if (others === 'none') return null;
   return others === 'some' ? 'group-write' : 'group-unknown';
+}
+
+/* One `provenExposure` judgment: the user, the device it stays on, the mount
+ * points it never enters, the accounts it reads once, when an owner or a
+ * group-writable entry first needs them, and the first entry it could not
+ * read. */
+interface ExposureJudgment {
+  uid: bigint;
+  rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
+  dev: bigint;
+  mountPoints: ReadonlySet<string>;
+  hardLinksProtected: boolean;
+  directory: DirectoryOnce;
+  notProven: string | null;
+}
+
+/* Whether root's entry at `entry`, named `named`, which lstat read as `seen`,
+ * counts as root's under `root-made` (`ExposureOptions.rootsEntries`): a
+ * link with one name whose resolution `resolveRootsLink` doesn't refuse, or a
+ * file or folder `rootMade` takes as made by root. */
+async function rootMadeInUsersFolder(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<boolean> {
+  if (rootMade(seen, judgment.hardLinksProtected) === 'not-root-made') return false;
+  if (!seen.isSymbolicLink()) return true;
+  return (await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory)).kind !== 'refused';
+}
+
+/* Why another account can write the entry at `entry`, named `named`, which
+ * lstat read as `seen`, or null (`exposureBy`). Root's entry is root's as
+ * `judgment.rootsEntries` says (`ExposureOptions`). A link's own mode means
+ * nothing. */
+async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
+  if (seen.uid !== judgment.uid && seen.uid !== ROOT_UID) return 'another-owner';
+  if (seen.uid === ROOT_UID && judgment.rootsEntries === 'root-made' && !(await rootMadeInUsersFolder(entry, named, seen, judgment))) return 'another-owner';
+  return exposureBy(seen, judgment.uid, needsDirectory(seen, judgment.uid) ? await judgment.directory() : null);
 }
 
 /* The first entry at or below `entry`, which lstat read as `seen`, that
@@ -2617,7 +3067,7 @@ async function exposureOf(entry: string, seen: fs.BigIntStats, judgment: Exposur
  * (`openDirectoryPath`). An entry it can't read is noted in
  * `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
-  const reason = await exposureOf(entry, seen, judgment);
+  const reason = await exposureOf(entry, named, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
   if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
   const unread = () => {
@@ -2704,12 +3154,11 @@ export async function provenExposure(entry: string, { platform = process.platfor
   }
   const judgment: ExposureJudgment = {
     uid: BigInt(currentUid()),
-    platform,
     rootsEntries,
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
-    directory: null,
+    directory: directoryOnce(platform),
     notProven: null,
   };
   const exposed = await exposedBelow(entry, named, seen, judgment);
@@ -2876,11 +3325,19 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts). A
  * pin of the home, and so sign-in and a settings write, still succeed.
  * One root made is left where it is, and walked as the user's, and one the
- * user can't read, or a folder of root's the user can't both list and search,
- * is left as it is and named in a warning; root's file or link that has a
- * second name, which another account can make on macOS, counts as another
- * account's (`rootMade`), and so does root's link that leads to an entry
- * another account owns or can write, or to nothing (`rootsLinkLeadsTo`).
+ * user can't read, by the bits or the kernel, root's file its group or others
+ * can write, or a folder of root's the user can't both list and search, is
+ * left as it is and named in a warning that gives the chown command for the
+ * home's folder; root's file or link that has a second name, which another
+ * account can make on macOS, counts as another account's (`rootMade`). A link
+ * with one name that root or an administrator owns counts by its resolution
+ * (`resolveRootsLink`, R4 in README): kept when every folder on the way passes
+ * decision 3's test and it leads to the user's own entry, or to root's or an
+ * administrator's file or folder no other account can write that the user can
+ * read; refused, as another account's entry, when a folder on the way is one
+ * another account can write, or another account owns what it leads to; and
+ * passed over, with that warning, otherwise, as a link to nothing behind a
+ * folder that passed.
  * One on another device, or at a mount top on the home's own device, which
  * only the user or an administrator can make, is left as it is. The home's
  * `.moved-aside`, where an earlier build moved such entries, is never

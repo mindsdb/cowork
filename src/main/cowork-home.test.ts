@@ -397,7 +397,8 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
 
   /* A link can lead to a file another account controls, so the import reads
    * only a regular file the user owns. */
-  it('prod: imports no legacy .env that is a link, says so, and leaves the link target as it is', async () => {
+  /* anton and cowork-server read the user's own link at ~/.anton/.env. */
+  it('prod: imports a legacy .env that is the user’s own link to the user’s own file, and leaves the link target as it is', async () => {
     fs.mkdirSync(path.join(legacyHome, 'cowork'), { recursive: true });
     fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{"from":"legacy"}');
     const target = path.join(root, 'real.env');
@@ -407,10 +408,27 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
 
     await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
 
-    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
-    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+    expect(modeOf(path.join(home, '.env'))).toBe(0o600);
+    expect(diagnostics.events).not.toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
     expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
     expect(modeOf(target)).toBe(0o644);
+  });
+
+  /* Linux's link() makes a second name of a link itself; macOS's of what the link leads to. */
+  it.runIf(process.platform === 'linux')('prod: imports no legacy .env that is a link with a second name, says so', async () => {
+    fs.mkdirSync(path.join(legacyHome, 'cowork'), { recursive: true });
+    fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{"from":"legacy"}');
+    const target = path.join(root, 'real.env');
+    fs.writeFileSync(target, 'ANTON_MINDS_URL=prod');
+    const original = path.join(root, 'link');
+    fs.symlinkSync(target, original);
+    fs.linkSync(original, path.join(legacyHome, '.env'));
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
   });
 
   /* Another account could write a 0775 ~/.anton under an older build, and
@@ -477,10 +495,16 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(diagnostics.events).not.toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
   });
 
-  it('prod: imports no legacy .env root made that the user can’t read, says how to make it the user’s, and still imports the user’s state.json', async () => {
+  /* `sudo` makes files 0644 or 0600, so one its group or others can write is
+   * passed over too, as another account may have written it. */
+  it.each([
+    ['the user can’t read', 0o000],
+    ['others can write', 0o666],
+    ['its group can write', 0o664],
+  ])('prod: imports no legacy .env root made that %s, says how to make it the user’s, and still imports the user’s state.json', async (_case, mode) => {
     seedLegacy();
     const env = path.join(legacyHome, '.env');
-    fs.chmodSync(env, 0o000);
+    fs.chmodSync(env, mode);
     fsControl.rootOwns = new Set([env]);
 
     expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
@@ -490,7 +514,7 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(modeOf(legacyHome)).toBe(0o700);
     // It names the file, and gives the command that makes ~/.anton the user's.
     expect(diagnostics.calls.filter(([, , event]) => event === 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read')).toEqual([
-      ['main.cowork-home', 'WARNING', 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read', expect.stringContaining('sudo chown -R "$USER" ~/.anton'), { entry: '.env' }],
+      ['main.cowork-home', 'WARNING', 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read', expect.stringContaining('sudo chown -R "$USER" ~/.anton/ makes it yours'), { entry: '.env' }],
     ]);
     expect(diagnostics.events).not.toContain('cowork_home_could_not_tighten_the_legacy_home');
   });

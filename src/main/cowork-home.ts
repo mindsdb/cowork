@@ -554,11 +554,13 @@ interface LegacyImport {
  *  Another account could write the legacy folder under an older build, so the
  *  source is read only when it is a regular file the user owns
  *  (`readOwnFile`), or, for the legacy `.env`, one root made in the user's
- *  `~/.anton` that the user can read, as running anton with sudo leaves it. A
- *  link, or a file another account owns, is left out, with a warning that
- *  names it, and the launch goes on. So is a `.env` root made that the user
- *  can't read, with a warning that gives the command that makes it the
- *  user's. The copy is written in a
+ *  `~/.anton` that the user can read and that neither its group nor others
+ *  can write, as running anton with sudo leaves it, the user's own link to
+ *  the user's own file, or root's or an administrator's link that its
+ *  resolution keeps (R4 in README). A link it refuses, or a file another
+ *  account owns, is left out, with a warning, and the launch goes on. So is a
+ *  `.env` of root's it passes over, with a warning that gives the command that
+ *  makes it the user's. The copy is written in a
  *  staging folder and linked into place, so the destination never holds half
  *  a file. On a filesystem without hard links, a no-clobber move publishes
  *  the same completed file without exposing a partial write. */
@@ -576,7 +578,7 @@ async function copyLegacyFile({ source, target, notImportedEvent, inAntonHome }:
   }
   if (read.kind === 'absent') return;
   if (read.kind === 'roots-unreadable') {
-    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read", '[cowork-home] did not import a legacy file in ~/.anton that root owns and you can’t read, as running anton with sudo can leave one; sudo chown -R "$USER" ~/.anton makes it yours', { entry: path.basename(source) });
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read", '[cowork-home] did not import a legacy file in ~/.anton that root owns, as running anton with sudo can leave one, since you can’t read it or another account could write it; sudo chown -R "$USER" ~/.anton/ makes it yours', { entry: path.basename(source) });
     return;
   }
   if (read.kind === 'refused') {

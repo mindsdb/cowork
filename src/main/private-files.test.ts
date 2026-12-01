@@ -42,7 +42,8 @@ const control = vi.hoisted(() => ({
   refusedDirectoryFlags: null as number | null,
   refuseContainer: false,
   ownedByAnotherAccount: new Set<string>(),
-  /* Links whose target, as stat follows them, reads as another account's. */
+  /* Links whose target, as stat follows them, or a descriptor opened through
+   * them, reads as another account's. */
   targetOfAnotherAccount: new Set<string>(),
   /* Links that read as another account's to lstat alone: the link, not its target. */
   linkOfAnotherAccount: new Set<string>(),
@@ -325,6 +326,11 @@ vi.mock('fs', async (importOriginal) => {
       else seen.uid += 1;
       return seen;
     }
+    if (control.targetOfAnotherAccount.has(descriptorPaths.get(fd) ?? '')) {
+      if (typeof seen.uid === 'bigint') (seen as unknown as fs.BigIntStats).uid += 1n;
+      else seen.uid += 1;
+      return seen;
+    }
     return foreign(seen, descriptorPaths.get(fd));
   }) as typeof actual.fstatSync;
   const lstatSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
@@ -527,6 +533,10 @@ function refusedFor(entries: string[], count = entries.length): OncePassResult {
 }
 
 const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
+
+/* The command the home pass's warning about root's leftovers gives: the
+ * home's own folder, with a trailing slash. */
+const chownHome = () => `sudo chown -R "$USER" "${home}${path.sep}"`;
 
 /* Whether this Mac's kernel reaches an entry past PATH_MAX through `/.vol`.
  * Before macOS 27 it fails a `/.vol` lookup whose real path is longer than
@@ -1609,7 +1619,7 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
     expect(modeOf(partial)).toBe(mode);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['build'] });
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['build'], command: chownHome() });
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
@@ -1644,7 +1654,7 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(db)).toBe(0o600);
     const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
     expect(left).toHaveLength(1);
-    expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']) });
+    expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']), command: chownHome() });
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
@@ -1671,21 +1681,11 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
-  it.each([
-    ['a folder another account owns and can write', () => {
-      const theirs = folder(path.join(root, 'theirs'), 0o777);
-      control.ownedByAnotherAccount.add(theirs);
-      return theirs;
-    }],
-    ['root’s folder others can write, as /tmp', () => {
-      const shared = folder(path.join(root, 'shared'), 0o777);
-      control.ownedByRoot.add(shared);
-      return shared;
-    }],
-    ['nothing, where another account may make what it names', () => path.join(root, 'missing')],
-  ])('refuses the home for root’s one-name link to %s, as another account’s entry, and leaves the link as it is', async (_case, make) => {
+  it('refuses the home for root’s one-name link to a folder another account owns and can write, as another account’s entry, and leaves the link as it is', async () => {
+    const theirs = folder(path.join(root, 'theirs'), 0o777);
+    control.ownedByAnotherAccount.add(theirs);
     const link = path.join(folder(path.join(home, 'sessions'), 0o700), 's1');
-    fs.symlinkSync(make(), link);
+    fs.symlinkSync(theirs, link);
     control.ownedByRoot.add(link);
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
@@ -1694,17 +1694,167 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
   });
 
-  it('passes over root’s one-name link to root’s file the user can’t read, names it in a warning, and records the marker', async () => {
-    const rootsFile = write(path.join(root, 'root-only.env'), 0o600);
-    control.ownedByRoot.add(rootsFile);
+  /* Nothing is read through such a link, and every folder on its way passed,
+   * so refusing the home would stop the use without stopping any harm: the
+   * pass leaves it, names it with the command that makes it the user's, and
+   * records the marker. */
+  it.each([
+    ['root’s file the user can’t read', () => {
+      const rootsFile = write(path.join(root, 'root-only.env'), 0o600);
+      control.ownedByRoot.add(rootsFile);
+      return rootsFile;
+    }],
+    ['root’s folder others can write, as /tmp', () => {
+      const shared = folder(path.join(root, 'shared'), 0o777);
+      control.ownedByRoot.add(shared);
+      return shared;
+    }],
+    ['root’s file its group can write', () => {
+      const rootsFile = write(path.join(root, 'group.env'), 0o664);
+      control.ownedByRoot.add(rootsFile);
+      return rootsFile;
+    }],
+    ['nothing, in a folder no other account can write', () => path.join(root, 'missing')],
+    ['a name below a file, in a folder no other account can write', () => path.join(write(path.join(root, 'plain.txt'), 0o600), 'below')],
+    ['root’s device, as /dev/null', () => '/dev/null'],
+  ])('passes over root’s one-name link to %s, names it in a warning with the command that makes it the user’s, and records the marker', async (_case, make) => {
     const link = path.join(folder(home, 0o700), 'root.env');
-    fs.symlinkSync(rootsFile, link);
+    fs.symlinkSync(make(), link);
     control.ownedByRoot.add(link);
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'] });
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'], command: chownHome() });
+    expect(warnings(FOREIGN_EVENT)).toEqual([]);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* A sudo run can make root's link into a folder only root may enter, such as /root. */
+  it('passes over root’s one-name link to a target behind a folder the user can’t search, rather than refuse the home', async () => {
+    const locked = folder(path.join(root, 'locked'), 0o755);
+    const target = write(path.join(locked, 'lib.py'), 0o644);
+    control.ownedByRoot.add(target);
+    fs.chmodSync(locked, 0o000);
+    const link = path.join(folder(path.join(home, 'build'), 0o700), 'lib.py');
+    fs.symlinkSync(target, link);
+    control.ownedByRoot.add(link);
+    try {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib.py')], command: chownHome() });
+      expect(warnings(FOREIGN_EVENT)).toEqual([]);
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+
+  /* `sudo` makes files 0644 or 0600, so a group or other write bit on root's
+   * file costs nothing legitimate. */
+  it.each([
+    ['others', 0o666],
+    ['its group', 0o664],
+  ])('passes over root’s one-name file that %s can write, names it in a warning, and records the marker', async (_case, mode) => {
+    const rootsFile = write(path.join(home, 'root-made.log'), mode);
+    control.ownedByRoot = new Set([rootsFile]);
+    control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(modeOf(rootsFile)).toBe(mode);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* The mode bits miss an access list, such as macOS's deny entry, and a
+   * mount option. */
+  it('passes over root’s file whose mode bits let the user read it but whose access the kernel denies', async () => {
+    const rootsFile = write(path.join(home, 'root-made.log'), 0o644);
+    control.ownedByRoot = new Set([rootsFile]);
+    control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+    const access = fs.promises.access;
+    vi.spyOn(fs.promises, 'access').mockImplementation(async (entry, mode) => {
+      if (path.basename(String(entry)) === 'root-made.log') throw Object.assign(new Error('EACCES: permission denied, access'), { code: 'EACCES' });
+      return access(entry, mode);
+    });
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+  });
+
+  /* A group-writable folder whose group holds another account lets that
+   * account swap what the link leads to. */
+  describe('the folders a root link’s resolution passes through', () => {
+    const user = os.userInfo().username;
+    /* `team` names the members of the group `teamGid`, root's group 0 by
+     * default; `admins` are in `sudo`. */
+    function linuxAccounts({ team = [], teamGid = 0, sudo = [], admins = [] }: { team?: string[]; teamGid?: number; sudo?: string[]; admins?: { name: string; uid: number }[] }): void {
+      const gid = process.getgid!();
+      const groups = [`team:x:${teamGid}:${team.join(',')}`, `sudo:x:27:${[...sudo, ...admins.map(({ name }) => name)].join(',')}`, ...(teamGid === 0 ? [] : ['root:x:0:']), `own:x:${gid}:`].join('\n');
+      const accounts = ['root:x:0:0::/root:/bin/sh', `${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh`, ...admins.map(({ name, uid }) => `${name}:x:${uid}:27::/home/${name}:/bin/sh`)].join('\n');
+      execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+        if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+        return cb(null, `${args[0] === 'group' ? groups : accounts}\n`);
+      });
+    }
+
+    it('refuses the home for root’s link through a group-writable folder that is not sticky, whose group holds another account', async () => {
+      const shared = folder(path.join(root, 'shared'), 0o775);
+      linuxAccounts({ team: ['mallory'], teamGid: fs.statSync(shared).gid });
+      const lib = folder(path.join(shared, 'lib'), 0o755);
+      control.ownedByRoot.add(lib);
+      const link = path.join(folder(path.join(home, 'build'), 0o700), 'lib64');
+      fs.symlinkSync(lib, link);
+      control.ownedByRoot.add(link);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('takes root’s link through a group-writable folder whose group only the user is in, as Ubuntu’s user-private group under a umask of 002 makes it', async () => {
+      const shared = folder(path.join(root, 'shared'), 0o775);
+      linuxAccounts({ teamGid: fs.statSync(shared).gid });
+      const lib = folder(path.join(shared, 'lib'), 0o755);
+      control.ownedByRoot.add(lib);
+      const link = path.join(folder(path.join(home, 'build'), 0o700), 'lib64');
+      fs.symlinkSync(lib, link);
+      control.ownedByRoot.add(link);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    /* python.org's framework folders on macOS are root:admin, and an
+     * administrator can already act as root. */
+    it('takes root’s link to an administrator’s 0755 folder, and an administrator’s link to root’s folder, as the user’s', async () => {
+      const admin = { name: 'ops', uid: process.getuid!() + 1 };
+      linuxAccounts({ admins: [admin] });
+      const framework = folder(path.join(root, 'framework'), 0o755);
+      control.ownedByAnotherAccount.add(framework);
+      const rootsLib = folder(path.join(root, 'lib'), 0o755);
+      control.ownedByRoot.add(rootsLib);
+      const build = folder(path.join(home, 'build'), 0o700);
+      const toAdmins = path.join(build, 'python');
+      fs.symlinkSync(framework, toAdmins);
+      control.ownedByRoot.add(toAdmins);
+      const adminsLink = path.join(build, 'lib64');
+      fs.symlinkSync(rootsLib, adminsLink);
+      control.linkOfAnotherAccount.add(adminsLink);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+      expect(warnings(FOREIGN_EVENT)).toEqual([]);
+    });
+
+    it('refuses the home for a link of another account’s that is not an administrator, wherever it leads', async () => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 7 }] });
+      const rootsLib = folder(path.join(root, 'lib'), 0o755);
+      control.ownedByRoot.add(rootsLib);
+      const theirs = path.join(folder(path.join(home, 'build'), 0o700), 'lib64');
+      fs.symlinkSync(rootsLib, theirs);
+      control.linkOfAnotherAccount.add(theirs);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([theirs]));
+    });
   });
 
   it('removes the tool environment when it holds root’s link to a file another account owns, which the sidecar would run', async () => {
@@ -1876,6 +2026,7 @@ describe('tightenHomeOnce', () => {
         '/Groups GroupMembership': 'admin root admin-user\n',
         '/Groups NestedGroups': nested ? `${group} ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000099\n` : '',
         '/Users PrimaryGroupID': [`${user} ${gid}`, 'root 0', ...primary.map((name) => `${name} ${gid}`)].join('\n'),
+        '/Users UniqueID': [`${user} ${process.getuid!()}`, 'root 0', ...primary.map((name, index) => `${name} ${3000 + index}`)].join('\n'),
         '/ CSPSearchPath': searchPath,
       };
       execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
@@ -4201,6 +4352,9 @@ describe('checkTaskCheckout', () => {
 
 /* Another account could write a home an older build left at 0775. Its
  * dotenv must never reach the user's own file, nor be read as the user's. */
+const ROOTS_LEFTOVER = 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home';
+const ROOTS_LINK_REFUSED = 'private_files_did_not_read_a_link_root_owns_in_the_legacy_home';
+
 describe('readOwnTextFileSync, and the account dotenv readers that use it', () => {
   const SKIPPED = 'private_files_skipped_a_file_another_account_owns_in_a_home';
   let env: string;
@@ -4293,12 +4447,6 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
     it.each([
       ['with a second name', () => fs.linkSync(antonEnv, path.join(root, 'second-name'))],
       ['in a folder another account owns', () => control.ownedByAnotherAccount.add(anton)],
-      ['reached through root’s link', () => {
-        const elsewhere = write(path.join(root, 'elsewhere.env'), 0o664, 'ANTON_DEPLOYMENT_ENV=planted\n');
-        fs.rmSync(antonEnv);
-        fs.symlinkSync(elsewhere, antonEnv);
-        control.ownedByRoot.add(elsewhere);
-      }],
     ])('skips root’s file %s, with a warning, and the analytics reader takes no name from it', (_case, arrange) => {
       write(antonEnv, 0o664, 'ANTON_DEPLOYMENT_ENV=planted\n');
       control.ownedByRoot = new Set([antonEnv]);
@@ -4307,6 +4455,77 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
       expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set());
       expect(warnings(SKIPPED)).toHaveLength(2);
+    });
+
+    /* `sudo` makes files 0644 or 0600; another account may have written one
+     * its group or others can write. */
+    it.each([
+      ['others', 0o666],
+      ['its group', 0o664],
+    ])('passes over root’s file with one name that %s can write, with a warning that gives the chown command, and the analytics reader takes no name from it', (_case, mode) => {
+      write(antonEnv, mode, 'ANTON_DEPLOYMENT_ENV=planted\n');
+      control.ownedByRoot = new Set([antonEnv]);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set());
+      const passed = warnings(ROOTS_LEFTOVER);
+      expect(passed).toHaveLength(2);
+      expect(passed[0][3]).toContain('sudo chown -R "$USER" ~/.anton/');
+      expect(passed[0][4]).toEqual({ entry: '.env' });
+      expect(warnings(SKIPPED)).toEqual([]);
+    });
+
+    it('passes over root’s file the kernel keeps the user out of, with that warning, rather than throw', () => {
+      write(antonEnv, 0o000, 'ANTON_MINDS_API_KEY=secret');
+      control.ownedByRoot = new Set([antonEnv]);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      expect(warnings(ROOTS_LEFTOVER)).toHaveLength(1);
+    });
+
+    /* A sudo run that ran `ln -s` leaves root's link at ~/.anton/.env. */
+    it.each([
+      ['root’s 0644 file', () => {
+        const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_DEPLOYMENT_ENV=custom\n');
+        control.ownedByRoot.add(rootsFile);
+        return rootsFile;
+      }],
+      ['the user’s own file', () => write(path.join(root, 'mine.env'), 0o600, 'ANTON_DEPLOYMENT_ENV=custom\n')],
+    ])('reads root’s link to %s, and the analytics reader takes its names', (_case, make) => {
+      fs.symlinkSync(make(), antonEnv);
+      control.ownedByRoot.add(antonEnv);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBe('ANTON_DEPLOYMENT_ENV=custom\n');
+      expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set(['ANTON_DEPLOYMENT_ENV']));
+      expect([warnings(SKIPPED), warnings(ROOTS_LEFTOVER)]).toEqual([[], []]);
+    });
+
+    it.each([
+      ['root’s file its group can write', () => {
+        const rootsFile = write(path.join(root, 'elsewhere.env'), 0o664, 'ANTON_DEPLOYMENT_ENV=planted\n');
+        control.ownedByRoot.add(rootsFile);
+        return rootsFile;
+      }],
+      ['nothing', () => path.join(root, 'missing.env')],
+    ])('passes over root’s link to %s, with the warning that gives the chown command', (_case, make) => {
+      fs.symlinkSync(make(), antonEnv);
+      control.ownedByRoot.add(antonEnv);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      expect(warnings(ROOTS_LEFTOVER)).toHaveLength(1);
+    });
+
+    it('refuses root’s link to another account’s file, with a warning that gives the chown command and says to delete the link', () => {
+      const theirs = write(path.join(root, 'theirs.env'), 0o644, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      control.ownedByAnotherAccount.add(theirs);
+      fs.symlinkSync(theirs, antonEnv);
+      control.ownedByRoot.add(antonEnv);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      const refused = warnings(ROOTS_LINK_REFUSED);
+      expect(refused).toHaveLength(1);
+      expect(refused[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
+      expect(refused[0][3]).not.toMatch(/Remove the link/);
     });
   });
 });
@@ -4410,6 +4629,73 @@ describe('readOwnFile', () => {
       const file = write(path.join(anton, '.env'), 0o644, 'PLANTED_BY=another-account');
       control.ownedByAnotherAccount = new Set([file]);
 
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    });
+
+    /* `sudo` makes files 0644 or 0600; another account may have written one
+     * its group or others can write. */
+    it.each([
+      ['others', 0o666],
+      ['its group', 0o664],
+    ])('reports root’s file with one name that %s can write as roots-unreadable, reading nothing', async (_case, mode) => {
+      const file = write(path.join(anton, '.env'), mode, 'ANTON_MINDS_URL=https://another-account.invalid');
+      control.ownedByRoot = new Set([file]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+    });
+
+    it.each([
+      ['root’s 0644 file', () => {
+        const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+        control.ownedByRoot.add(rootsFile);
+        return rootsFile;
+      }],
+      ['the user’s own file', () => write(path.join(root, 'mine.env'), 0o600, 'ANTON_MINDS_URL=prod')],
+    ])('reads root’s one-name link to %s', async (_case, make) => {
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(make(), file);
+      control.ownedByRoot.add(file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+      // Anywhere else, a link is refused.
+      expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'link' });
+    });
+
+    it('reports root’s link to a target behind a folder the user can’t search as roots-unreadable', async () => {
+      const locked = folder(path.join(root, 'locked'), 0o755);
+      const target = write(path.join(locked, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot.add(target);
+      fs.chmodSync(locked, 0o000);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(target, file);
+      control.ownedByRoot.add(file);
+      try {
+        expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+      } finally {
+        fs.chmodSync(locked, 0o755);
+      }
+    });
+
+    it('refuses root’s link to another account’s file, with a warning that gives the chown command and says to delete the link', async () => {
+      const theirs = write(path.join(root, 'theirs.env'), 0o644, 'PLANTED_BY=another-account');
+      control.ownedByAnotherAccount.add(theirs);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(theirs, file);
+      control.ownedByRoot.add(file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+      expect(warnings(ROOTS_LINK_REFUSED)[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
+    });
+
+    /* anton and cowork-server read the user's own link there. */
+    it('reads the user’s own one-name link to the user’s own file, and refuses one to another account’s file', async () => {
+      const file = path.join(anton, '.env');
+      const mine = write(path.join(root, 'mine.env'), 0o600, 'ANTON_MINDS_URL=prod');
+      fs.symlinkSync(mine, file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+
+      control.targetOfAnotherAccount.add(file);
       expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     });
   });
