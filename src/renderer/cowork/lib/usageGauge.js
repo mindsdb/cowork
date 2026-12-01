@@ -42,7 +42,17 @@ function limitsOf(usage, plan) {
   const free = usage.freeTokens;
   if (!free || !(free.limit > 0)) return [];
   const remaining = Math.max(0, Number(free.remaining) || 0);
-  return [{ window: 'allowance', fractionLeft: Math.min(1, remaining / free.limit), resetsAt: free.resetsAt || null }];
+  return [{ window: 'allowance', fractionLeft: shownFraction(Math.min(1, remaining / free.limit)), resetsAt: free.resetsAt || null }];
+}
+
+/* The share as the label shows it (`formatPercentShort`: whole percents, with
+   a tenth kept only below 1% and above 99%), so the colour and the time are
+   decided on the same number the person reads: 20.4% left reads "20%" and is
+   amber, never "20%" and calm. */
+function shownFraction(fraction) {
+  const pct = fraction * 100;
+  if ((pct > 0 && pct < 1) || (pct > 99 && pct < 100)) return Math.round(pct * 10) / 1000;
+  return Math.round(pct) / 100;
 }
 
 /* The limit that runs out first. A tie goes to the one that frees up later,
@@ -87,9 +97,10 @@ function balanceToneOf(usage) {
  * @returns null for no gauge, `{ state: 'loading' }`, or the gauge's state
  */
 export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = null, coveredByTier = null, now = new Date() } = {}) {
+  // An own model key spends no MindsHub usage: no gauge, not even a loading one.
+  if (providerType && providerType !== 'minds-cloud') return null;
   if (usage === null || usage === undefined) return { state: 'loading' };
   if (!usage.reachable) return null;
-  if (providerType && providerType !== 'minds-cloud') return null;
 
   const plan = planOf(usage);
   const paid = isPaidPlan(plan);
@@ -108,7 +119,10 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const balancePays = reason !== null && canPay;
   const willStop = reason !== null && !canPay;
   // Running out only stops a task when the balance can't take over.
-  const carried = covered && balanceCarriesNextTask(usage.balance, usage.autoTopUp);
+  // A member who may not read the wallet gets auth's yes or no without a
+  // figure: a yes means the balance takes over, the same as a figure would.
+  const carried = covered && (balanceCarriesNextTask(usage.balance, usage.autoTopUp)
+    || (!usage.balance && usage.walletCanConsume === true));
   // A limit the next task does not draw on (a model outside the plan) is never
   // the warning, and nor is a used-up one the balance carries on past.
   const limitTone = !tightest ? 'ok'

@@ -554,8 +554,8 @@
     "usedUp": "Aufgebraucht",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
-    "payingFromBalance": "Zahlung aus deinem Guthaben · {usd} übrig",
-    "payingFromOrgBalance": "Zahlung aus dem Guthaben deiner Organisation",
+    "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
+    "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",
     "balanceShort": "Guthaben · {usd}",
     "balanceShortPaying": "Guthaben · zahlt",
     "balanceEmpty": "Guthaben leer",
@@ -564,22 +564,22 @@
     "ariaLabel": "Nutzung: {summary}",
     "reason": {
       "noAllowance": "Dieses Konto hat kein Gratiskontingent",
-      "outsidePlan": "Dieses Modell ist nicht in deinem Plan enthalten",
+      "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
       "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
-      "limitSpent": "Dein Kontingent ist vorerst aufgebraucht",
-      "limitSpentAt": "Dein Kontingent: mehr verfügbar um {time}"
+      "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
+      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
     },
     "pausedUntil": "Aufgaben pausieren bis {time}.",
     "paused": "Aufgaben sind vorerst pausiert.",
     "source": {
       "label": "Nutzungsquelle",
-      "plan": "{tier, select, plus {Dein Plus-Plan} pro {Dein Pro-Plan} other {Dein Plan}}",
-      "free": "Dein Gratiskontingent",
-      "balance": "Dein Guthaben",
-      "orgBalance": "Das Guthaben deiner Organisation"
+      "plan": "{tier, select, plus {Ihr Plus-Plan} pro {Ihr Pro-Plan} other {Ihr Plan}}",
+      "free": "Ihr Gratiskontingent",
+      "balance": "Ihr Guthaben",
+      "orgBalance": "Das Guthaben Ihrer Organisation"
     },
     "balance": "Guthaben",
-    "askOwner": "Bitte eine Person mit Inhaberrechten in deiner Organisation, Guthaben aufzuladen.",
+    "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
     "manage": "Nutzung verwalten",
     "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
     "error": {

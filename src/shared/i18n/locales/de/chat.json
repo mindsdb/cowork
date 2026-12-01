@@ -133,11 +133,11 @@
     },
     "usageAlert": {
       "freeLow": "Gratiskontingent: noch {percent}",
-      "freeLowRefills": "Gratiskontingent: noch {percent} · wird um {time} zurückgesetzt",
+      "freeLowRefills": "Gratiskontingent: {percent} übrig · mehr verfügbar um {time}",
       "freeUsed": "Gratiskontingent aufgebraucht · Ihr Guthaben wird jetzt verwendet",
       "freeUsedUntil": "Gratiskontingent aufgebraucht · Ihr Guthaben wird bis {time} verwendet",
-      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} verbraucht",
-      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} verbraucht · wird um {time} zurückgesetzt",
+      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
+      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig · mehr verfügbar um {time}",
       "windowUsed": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
       "windowUsedUntil": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · pausiert bis {time}",
       "windowOnWallet": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet"

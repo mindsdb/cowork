@@ -32,6 +32,39 @@ describe('deriveUsageGauge: when there is no gauge', () => {
   });
 });
 
+describe('deriveUsageGauge: an own model key at boot', () => {
+  it('shows no loading ring for an own model key, before the first read', () => {
+    expect(gauge(null, { providerType: 'openai' })).toBeNull();
+  });
+});
+
+describe('deriveUsageGauge: the one-figure path decides on the number it shows', () => {
+  it('20.4% left reads 20% and is amber when nothing would take over', () => {
+    const g = gauge(read({ freeTokens: { limit: 100, remaining: 20.4, resetsAt: IN_1H }, balance: balance(0) }));
+    expect(g.tightest.fractionLeft).toBe(0.2);
+    expect(g.tone).toBe('warn');
+    expect(g.showTime).toBe(true);
+  });
+
+  it('10.4% left reads 10% and is red', () => {
+    const g = gauge(read({ freeTokens: { limit: 100, remaining: 10.4, resetsAt: IN_1H }, balance: balance(0) }));
+    expect(g.tone).toBe('danger');
+  });
+});
+
+describe('deriveUsageGauge: a member who may not read the wallet', () => {
+  it("trusts auth's yes: a low limit is not red when the balance would carry on", () => {
+    const g = gauge(read({ plan: plan('plus', 95, 10), balance: null, walletCanConsume: true }));
+    expect(g.tone).toBe('ok');
+    expect(g.willStop).toBe(false);
+  });
+
+  it("and auth's no still turns it red", () => {
+    const g = gauge(read({ plan: plan('plus', 95, 10), balance: null, walletCanConsume: false }));
+    expect(g.tone).toBe('danger');
+  });
+});
+
 describe('deriveUsageGauge: which limit the ring shows', () => {
   it('shows the tighter of the plan limits, naming it', () => {
     const g = gauge(read({ plan: plan('plus', 25, 85), balance: balance(0) }));

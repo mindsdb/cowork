@@ -173,11 +173,11 @@
       "badge": "Nur kostenlose Modelle",
       "resetsAt": "Mehr verfügbar um {time}",
       "unlimited": "Unbegrenzt für dieses Konto.",
-      "leftOfAllowance": "{percent} deines Kontingents übrig",
+      "leftOfAllowance": "{percent} Ihres Kontingents übrig",
       "meterLabel": "Verbleibendes Gratiskontingent",
-      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle nutzen jetzt dein Guthaben, bis um {time} wieder mehr verfügbar ist.",
-      "usedUp": "Aufgebraucht. Kostenlose Modelle nutzen jetzt dein Guthaben, bis wieder mehr verfügbar ist.",
-      "afterUntil": "Danach nutzen kostenlose Modelle dein Guthaben, bis um {time} wieder mehr verfügbar ist.",
+      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
+      "usedUp": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis wieder mehr verfügbar ist.",
+      "afterUntil": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
       "after": "Danach nutzen kostenlose Modelle Ihr Guthaben."
     },
     "autoTopUp": {
@@ -235,7 +235,7 @@
       "windowLeft": "{percent} übrig",
       "windowLeftMore": "{percent} übrig · Mehr verfügbar um {time}",
       "windowMeterLabel": "{window, select, 7d {Verbleibendes Wochenlimit} other {Verbleibendes 5-Stunden-Limit}}",
-      "afterCap": "Nach einem der beiden Limits laufen Aufgaben zu API-Preisen über dein Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
+      "afterCap": "Nach einem der beiden Limits laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
       "refresh": "Beide Limits erneuern sich laufend: Nutzung zählt 5 Stunden bzw. 7 Tage, nachdem sie angefallen ist, nicht mehr mit.",
       "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
       "manage": "Verwalten"

@@ -133,11 +133,11 @@
     },
     "usageAlert": {
       "freeLow": "無料枠：残り{percent}",
-      "freeLowRefills": "無料枠：残り{percent} · {time}にリセット",
+      "freeLowRefills": "無料枠の残り {percent} · {time}にさらに利用可能",
       "freeUsed": "無料枠を使い切りました · 現在は残高から支払っています",
       "freeUsedUntil": "無料枠を使い切りました · {time}まで残高から支払います",
-      "windowLow": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み",
-      "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み · {time}にリセット",
+      "windowLow": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+      "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent} · {time}にさらに利用可能",
       "windowUsed": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
       "windowUsedUntil": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · {time}まで一時停止",
       "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中"

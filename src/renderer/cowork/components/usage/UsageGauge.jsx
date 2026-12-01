@@ -29,7 +29,8 @@ export function useUsageGauge() {
   if (!ctx) return null;
   const provider = ctx.gaugeProviderType ?? ctx.providerType;
   if (PLATFORM_UI && ctx.usage && !ctx.usage.reachable && (!provider || provider === 'minds-cloud')) {
-    return { state: 'error' };
+    // No account read asked for yet is still loading; only an answered read is a failure.
+    return ctx.usage.noAccount ? { state: 'loading' } : { state: 'error' };
   }
   return deriveUsageGauge(ctx.usage, {
     providerType: ctx.gaugeProviderType ?? ctx.providerType,
@@ -154,6 +155,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   const upgrade = useUpgradeOffer();
   const user = useAccountUser(false);
   const personal = user?.orgIsPersonal !== false;
+  // Only someone who can't add funds is asked to have an owner do it: a
+  // team organization's billing owner can add them.
+  const billingOwner = useHubUsageContext()?.usage?.isBillingOwner === true;
   const offerTier = upgrade.tier && upgrade.canOffer(upgrade.tier) ? upgrade.tier : null;
 
   let source;
@@ -189,7 +193,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           ))}
         </div>
       )}
-      {gauge.willStop && !personal && copy.showsMoney && (
+      {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
           {t('usageGauge.askOwner')}
         </div>
@@ -222,7 +226,16 @@ function GaugeError({ Title = 'div' }) {
       <div className="text-[12px] text-ink-3">{t('usageGauge.error.body')}</div>
       {ctx?.refresh && (
         <div className="flex justify-end">
-          <Button size="sm" variant="default" onClick={() => ctx.refresh()}>{t('usageGauge.error.tryAgain')}</Button>
+          <Button
+            size="sm"
+            variant="default"
+            onClick={() => {
+              trackUsagePanelAction('retry', null);
+              ctx.refresh();
+            }}
+          >
+            {t('usageGauge.error.tryAgain')}
+          </Button>
         </div>
       )}
     </div>
@@ -244,6 +257,8 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
     setOpen(next);
     if (next && ready) {
       trackUsagePanelOpened({ mode: gauge.mode, tier: gauge.tier, tone: gauge.tone, balancePays: gauge.balancePays, reason: gauge.reason, from });
+    } else if (next) {
+      trackUsagePanelOpened({ mode: 'error', from });
     }
   };
   const tooltip = (

@@ -631,7 +631,8 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
   }
   if (warning) {
     const time = formatResetTime(warning.resetsAt);
-    const vars = { window: windowName(warning.window), percent: `${Math.round(warning.percentUsed)}%`, time: time || '' };
+    // The share left, as every usage surface says it; auth's percent_used is whole and rounded down.
+    const vars = { window: windowName(warning.window), percent: `${Math.max(0, 100 - Math.round(warning.percentUsed))}%`, time: time || '' };
     let body;
     if (!balanceUsable) body = time ? tr('window.lowThenPauseWithTime', vars) : tr('window.lowThenPause', vars);
     else if (sells) body = time ? tr('window.lowThenWalletWithTime', vars) : tr('window.lowThenWallet', vars);

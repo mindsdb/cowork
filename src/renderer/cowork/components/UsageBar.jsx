@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { Icon } from './ui/Icon';
 import { host } from '../../platform/host';
-import { trackBillingOpened } from '../lib/analytics';
+import { trackBillingOpened, trackUsagePanelAction } from '../lib/analytics';
+import { planOf } from '../lib/subscriptionPlan';
 import { usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { billingActions } from '../lib/billingLinks';
@@ -44,7 +45,8 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
   // the account hook resolves after the first paint and would read the shared
   // key for a moment, flashing a warning already closed in this organization.
   const accountOrg = useAccountUser(false)?.orgId ?? null;
-  const organizationId = useHubUsageContext()?.organizationId ?? accountOrg;
+  const hubUsage = useHubUsageContext();
+  const organizationId = hubUsage?.organizationId ?? accountOrg;
   const [dismissed, dismiss] = useUsageBarDismiss({
     scope: organizationId,
     // Closed warnings are forgotten once the bar is empty. Not while a warning
@@ -92,6 +94,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                     return;
                   }
                   if (a.key === 'viewUsage' && onViewUsage) {
+                    trackUsagePanelAction('view_usage', planOf(hubUsage?.usage)?.tier ?? null, 'composer_banner');
                     onViewUsage();
                     return;
                   }

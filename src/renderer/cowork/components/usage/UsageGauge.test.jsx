@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false }, getAccessToken: vi.fn(async () => null) }));
+const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false, onWindowVisibility: vi.fn(() => () => {}) }, getAccessToken: vi.fn(async () => null) }));
 vi.mock('../../../platform/host', () => hostMock);
 const analyticsMock = vi.hoisted(() => ({
   trackUpgradeClicked: vi.fn(),
@@ -12,9 +12,12 @@ const analyticsMock = vi.hoisted(() => ({
 vi.mock('../../lib/analytics', () => analyticsMock);
 const account = vi.hoisted(() => ({ current: { orgIsPersonal: true, orgId: 'org-1', sub: 'u-1' } }));
 vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => account.current }));
+const apiMock = vi.hoisted(() => ({ fetchHubUsage: vi.fn() }));
+vi.mock('../../api', () => apiMock);
 
 import { UsageGaugeBar, UsageGaugeRail } from './UsageGauge';
 import { HubUsageContext } from '../../lib/hubUsageContext';
+import { useHubUsage } from '../../hooks/useHubUsage';
 
 const SOON = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
 const plusRead = (fiveUsed, weekUsed, balanceUsd = 0) => ({
@@ -147,6 +150,42 @@ describe('UsageGaugeRail: what it says when the figures are partial or missing',
     await userEvent.click(button);
     await screen.findByText('Your balance');
     expect(screen.queryByText('$18.60')).toBeNull();
+  });
+});
+
+describe('UsageGaugeRail: boot and team billing owners', () => {
+  it('shows loading, not a failure, while the account resolves and the first read is on its way', async () => {
+    apiMock.fetchHubUsage.mockReturnValue(new Promise(() => {}));
+    function Harness({ user }) {
+      const { usage, refresh } = useHubUsage(user, { pollMs: 0 });
+      return (
+        <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh }}>
+          <UsageGaugeRail onManage={vi.fn()} />
+        </HubUsageContext.Provider>
+      );
+    }
+    const { rerender } = render(<Harness user={null} />);
+    expect(await screen.findByRole('button', { name: /Loading usage/ })).toBeInTheDocument();
+    rerender(<Harness user={{ sub: 'u-1' }} />);
+    expect(screen.getByRole('button', { name: /Loading usage/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Couldn't load usage/ })).toBeNull();
+  });
+
+  it("does not ask a team organization's billing owner to have an owner add funds", async () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
+    renderRail({ ...plusRead(100, 40), isBillingOwner: true });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByText('Your Plus plan');
+    expect(screen.queryByText('Ask an owner of your organization to add funds.')).toBeNull();
+  });
+
+  it('counts opens of the failed state and its retries', async () => {
+    const refresh = vi.fn();
+    renderRail({ reachable: false }, { refresh });
+    await userEvent.click(screen.getByRole('button', { name: /Couldn't load usage/ }));
+    expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith({ mode: 'error', from: 'rail' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('retry', null);
   });
 });
 

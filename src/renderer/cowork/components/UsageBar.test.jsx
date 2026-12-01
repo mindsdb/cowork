@@ -6,7 +6,7 @@ const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn() } }));
 vi.mock('../../platform/host', () => hostMock);
 const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
-const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn() }));
+const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn(), trackUsagePanelAction: vi.fn() }));
 vi.mock('../lib/analytics', () => analyticsMock);
 
 import UsageBar from './UsageBar';
@@ -127,6 +127,8 @@ describe('UsageBar', () => {
     await user.click(screen.getByRole('button', { name: 'View usage' }));
     expect(onViewUsage).toHaveBeenCalledTimes(1);
     expect(hostMock.host.openExternal).not.toHaveBeenCalled();
+    // Counted, now that it no longer opens the console as a billing_opened.
+    expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('view_usage', null, 'composer_banner');
     await user.click(screen.getByRole('button', { name: 'Add funds' }));
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
   });
@@ -214,7 +216,7 @@ describe('mobile usage copy from real account states', () => {
     ['low wallet', { balance: { usd: 8.42, canConsume: true, alert: 'low' } }, /\$8.42/],
     ['failed auto top up', { autoTopUp: { enabled: true, status: 'payment_failed' } }, /couldn't charge your card/i],
     ['capped auto top up', { balance: { usd: 8.42, canConsume: true, alert: 'low' }, autoTopUp: { enabled: true, status: 'cap_reached' } }, /monthly cap/i],
-    ['exhausted allowance', { balance: { usd: 0, canConsume: false }, freeTokens: { limit: 100, remaining: 0, resetsAt: '2099-09-11T12:00:00Z' } }, /Resets at/],
+    ['exhausted allowance', { balance: { usd: 0, canConsume: false }, freeTokens: { limit: 100, remaining: 0, resetsAt: '2099-09-11T12:00:00Z' } }, /More available at/],
   ])('%s exposes only allowance information on mobile', (_name, overrides, fact) => {
     hostMock.host.isMobileShell = true;
     try {
