@@ -764,6 +764,32 @@ describe.skipIf(!onWindows).each([
     }
   }, 120_000);
 
+  /* A list that admits everyone (`D:NO_ACCESS_CONTROL`) becomes an empty list
+   * that takes what its folder passes down, so the user keeps full control
+   * through config's list and no other account keeps any. */
+  it('gives a file below config that admits everyone the list its folder passes down, before the first task', async () => {
+    const repo = makeRepo();
+    try {
+      const config = path.join(repo, '.claude-mindshub', 'config');
+      const settings = path.join(config, 'settings.json');
+      fs.mkdirSync(config, { recursive: true });
+      fs.writeFileSync(settings, '{}');
+      setListAsGiven(settings, 'D:NO_ACCESS_CONTROL');
+      expect(listOf(settings)).toMatch(/^D:NO_ACCESS_CONTROL/m);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      const { user } = await readWindowsOwners([config]);
+      const sddl = listOf(settings);
+      expect(sddl).not.toContain('NO_ACCESS_CONTROL');
+      expect(sddl).toMatch(new RegExp(`\\(A;ID;FA;;;(${escaped(user)}|LA)\\)`));
+      expect(sddl).not.toMatch(/\(A;[^()]*;;;(WD|S-1-1-0)\)/);
+      expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   /* icacls gets `\\?\` on the file and on its folder, since both paths pass
    * the length Win32 takes without it. */
   it('removes a grant to another account placed on a file whose path passes 260 characters, before the first task', async () => {
