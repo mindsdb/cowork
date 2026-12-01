@@ -414,6 +414,7 @@ import {
   ownerOnlySddl,
   startRefusalOfHome,
   sddlIsOwnerOnly,
+  setHomeRefusedHook,
   tightenHomeOnce,
   toolEnvironmentRefusal,
   tightenLegacyHome,
@@ -1451,6 +1452,23 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(planted)).toBe(true);
     expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>old</html>');
     expect(startRefusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
+  });
+
+  /* server-process registers the hook, and stops a sidecar that started
+   * before the pass found the entry. */
+  it('tells the hook server-process registers as soon as it records another account’s entry, so a sidecar already running on the home stops', async () => {
+    const planted = write(path.join(home, 'projects', 'p', 'notes.md'), 0o644);
+    control.ownedByAnotherAccount = new Set([planted]);
+    const refusedThen: (PrivateFolderError | null)[] = [];
+    setHomeRefusedHook(() => refusedThen.push(startRefusalOfHome(home)));
+    try {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([planted]));
+    } finally {
+      setHomeRefusedHook(null);
+    }
+
+    expect(refusedThen).toHaveLength(1);
+    expect(refusedThen[0]).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
   });
 
   it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {

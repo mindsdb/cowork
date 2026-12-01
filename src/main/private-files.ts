@@ -337,14 +337,36 @@ function holdHome(home: string, change: (hold: HomeHold) => void): void {
   homeHolds.set(real, hold);
 }
 
+/* Called each time the pass or the Windows walk records a refusal of the
+ * sidecar's start for a home (`recordStartRefusal`). server-process registers
+ * it (`setHomeRefusedHook`), so a refusal recorded after the sidecar started,
+ * as by a pass still walking the store roots once the start stopped waiting,
+ * stops the sidecar; this module imports nothing of server-process's. */
+let homeRefusedHook: (() => void) | null = null;
+
+/** Register what runs each time a refusal of the sidecar's start is recorded
+ *  for a home (`startRefusalOfHome`), or null for nothing. server-process
+ *  stops the sidecar when the refusal is for the current home. */
+export function setHomeRefusedHook(hook: (() => void) | null): void {
+  homeRefusedHook = hook;
+}
+
+/* Record a refusal of the sidecar's start for the home at `home`, by
+ * `change`, and tell the hook (`setHomeRefusedHook`). */
+function recordStartRefusal(home: string, change: (hold: HomeHold) => void): void {
+  holdHome(home, change);
+  homeRefusedHook?.();
+}
+
 /** Record that the pass or the Windows walk of the home at `home` found
  *  entries another account owns, named in `refusal`
  *  (`another-owner-in-home`), so the sidecar's start, the install check, the
  *  updater and the OTA UI cache refuse the home for the rest of this process
- *  (`startRefusalOfHome`). A pin of the home still succeeds, so sign-in and
+ *  (`startRefusalOfHome`), and a sidecar already running on it stops
+ *  (`setHomeRefusedHook`). A pin of the home still succeeds, so sign-in and
  *  settings writes go on: nothing reads those entries. */
 export function recordForeignEntries(home: string, refusal: PrivateFolderError): void {
-  holdHome(home, (hold) => { hold.foreignEntries = refusal; });
+  recordStartRefusal(home, (hold) => { hold.foreignEntries = refusal; });
 }
 
 /** The refusal of the sidecar's start that the pass or the Windows walk of the
@@ -4934,7 +4956,7 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
     } catch (err) {
       walk.failure ??= err;
       // The sidecar must not start from that `uv`, nor the window serve that cache, for the rest of this launch.
-      if (path.basename(dir) === TOOLS_DIR) holdHome(home, (hold) => { hold.toolEnvironment = new PrivateFolderError('cannot-remove-shared-folder', dir, { cause: err }); });
+      if (path.basename(dir) === TOOLS_DIR) recordStartRefusal(home, (hold) => { hold.toolEnvironment = new PrivateFolderError('cannot-remove-shared-folder', dir, { cause: err }); });
       else holdHome(home, (hold) => { hold.uiCacheHeld = true; });
     }
   }

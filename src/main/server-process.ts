@@ -31,7 +31,7 @@ import {
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
-import { type PrivateFolderError, refusalOfHome, startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
+import { type PrivateFolderError, refusalOfHome, setHomeRefusedHook, startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -736,6 +736,36 @@ function recordedHomeRefusal(): PrivateFolderError | null {
   return refusalOfHome(home) ?? startRefusalOfHome(home);
 }
 
+/* The home's one-time pass can record a refusal of the current home after
+ * the sidecar has started: the start stops waiting for a slow pass, and that
+ * pass may still be walking the store roots. Each refusal the pass or the
+ * Windows walk records reaches this hook (`setHomeRefusedHook` in
+ * private-files.ts), which stops a running sidecar when the current home is
+ * refused, and leaves the refusal's message as the start error, so the panel
+ * says what to do. In the lifecycle queue, so a start in flight finishes
+ * first and is then stopped. Never rejects. */
+async function stopOnLateHomeRefusal(): Promise<void> {
+  try {
+    await withServerLifecycle(async () => {
+      const refusal = recordedHomeRefusal();
+      if (refusal === null || !serverStarted) return;
+      diagnostic("main.server-process", "ERROR", "server_stopped_on_a_home_refused_after_it_started", '[server] stopped the sidecar on a home the one-time pass refused after it started', refusal);
+      await stopServerUnlocked();
+      lastStartError = `${refusal.message}.`;
+      lastStartErrorKind = null;
+      lastPortHolderPid = null;
+      lastStopIntentional = false;
+      lastStartRefused = true;
+    });
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_could_not_stop_on_a_home_refused_after_it_started", '[server] could not stop the sidecar on a home refused after it started', err);
+  }
+}
+
+setHomeRefusedHook(() => {
+  void stopOnLateHomeRefusal();
+});
+
 /**
  * Run after every successful start, before `startServer` resolves.
  *
@@ -828,7 +858,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * not move out of the way, or, on Windows, one the walk could not remove.
    * The refusal of the home is read again once that verdict is made, since
    * the pass may have recorded it meanwhile; a pass still walking the store
-   * roots after both waits can record it only after the sidecar has started.
+   * roots after both waits can record it only after the sidecar has started,
+   * and then stops it (`stopOnLateHomeRefusal`).
    * Only the start is refused: the home's pins, and so sign-in and settings
    * writes, go on (`startRefusalOfHome`). */
   await untilHomePassFinishes();

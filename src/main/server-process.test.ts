@@ -89,6 +89,8 @@ const homeRefusals = vi.hoisted(() => new Map<string, Error>());
  * sidecar's start, by home (startRefusalOfHome), such as entries another
  * account owns there. */
 const startRefusals = vi.hoisted(() => new Map<string, Error>());
+/* What server-process registers to hear of a refusal recorded after the start (setHomeRefusedHook). */
+const lateRefusal = vi.hoisted(() => ({ hook: null as (() => void) | null }));
 /* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
  * by home; private-files.test.ts covers it on a real filesystem. */
 const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
@@ -101,6 +103,9 @@ vi.mock('./private-files', async (importOriginal) => {
     writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
     startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
+    setHomeRefusedHook: (hook: (() => void) | null) => {
+      lateRefusal.hook = hook;
+    },
     toolEnvironmentRefusal: (home: string) => toolRefusals.get(home) ?? Promise.resolve(null),
   };
 });
@@ -1479,6 +1484,33 @@ describe('the home’s one-time pass', () => {
 
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
     expect(await serverStartIsRefused()).toBe(false);
+  });
+
+  /* The start stops waiting for a slow pass, which may find another
+   * account's entry once the sidecar runs. */
+  it('stops the sidecar when the pass records a refusal of the home after the start, and names the entries in the start error', async () => {
+    spawnHealthy();
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    expect(isServerRunning()).toBe(true);
+
+    const refusal = new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/p/skills/x/SKILL.md');
+    startRefusals.set('/tmp/cowork-test-home', refusal);
+    lateRefusal.hook!();
+
+    await vi.waitFor(() => expect(isServerRunning()).toBe(false));
+    expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null, lastStopIntentional: false });
+    expect(await serverStartIsRefused()).toBe(true);
+  });
+
+  it('leaves a running sidecar alone when a refusal is recorded for another home', async () => {
+    spawnHealthy();
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    startRefusals.set('/tmp/another-cowork-home', new PrivateFolderError('another-owner-in-home', '/tmp/another-cowork-home/theirs'));
+    lateRefusal.hook!();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(isServerRunning()).toBe(true);
   });
 
   it('refuses to start on a Windows home outside the profile another account owns, and spawns nothing', async () => {
