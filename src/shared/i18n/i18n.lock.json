@@ -184993,6 +184993,40 @@
       "text": "fc749c22e104"
     }
   },
+  "shell:gallery.makeSomethingNew": {
+    "de": {
+      "from": "7c5164a8c4e1",
+      "text": "b0e92543e2ed"
+    },
+    "es": {
+      "from": "7c5164a8c4e1",
+      "text": "b1e89f24bad3"
+    },
+    "fr": {
+      "from": "7c5164a8c4e1",
+      "text": "e4d293db0e6d"
+    },
+    "it": {
+      "from": "7c5164a8c4e1",
+      "text": "15b9cc5efddf"
+    },
+    "ja": {
+      "from": "7c5164a8c4e1",
+      "text": "44b3a97c1345"
+    },
+    "ko": {
+      "from": "7c5164a8c4e1",
+      "text": "61cbfb012ecb"
+    },
+    "pt-BR": {
+      "from": "7c5164a8c4e1",
+      "text": "d060413a970a"
+    },
+    "zh-CN": {
+      "from": "7c5164a8c4e1",
+      "text": "b8f47022eb92"
+    }
+  },
   "shell:gallery.minutes": {
     "de": {
       "from": "b87925ed2ba1",

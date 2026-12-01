@@ -28,7 +28,11 @@ const PREVIEW = typeof window !== 'undefined'
  * passed over for a task of the person's own.
  */
 export function useHomeGallery({
-  onHome, tasks, tasksStatus, consoleUrl = MINDS_CONSOLE_URL, offered = OFFERED, preview = PREVIEW, surface = SURFACE,
+  onHome, tasks, tasksStatus,
+  // Another page shows the examples (the empty Live Artifacts page): read
+  // the list there too. Only Home opens the column by itself.
+  wanted = false,
+  consoleUrl = MINDS_CONSOLE_URL, offered = OFFERED, preview = PREVIEW, surface = SURFACE,
 }) {
   // `attempt` counts reads, so each failed one is recorded at most once.
   const [list, setList] = useState({ manifest: null, failure: null, attempt: 0 });
@@ -64,10 +68,10 @@ export function useHomeGallery({
   }, [needed, list]);
 
   useEffect(() => {
-    if (!offered || !onHome || requestedRef.current) return;
+    if (!offered || !(onHome || wanted) || requestedRef.current) return;
     requestedRef.current = true;
     load();
-  }, [offered, onHome, load]);
+  }, [offered, onHome, wanted, load]);
 
   useEffect(() => {
     if (offered && onHome && (preview || (tasksStatus === 'ready' && tasks.length === 0 && !readGallerySettled()))) setNeeded(true);

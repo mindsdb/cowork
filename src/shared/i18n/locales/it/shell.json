@@ -531,6 +531,7 @@
     "tryIt": "Prova questo esempio",
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
-    "ownFile": "Usa il mio file"
+    "ownFile": "Usa il mio file",
+    "makeSomethingNew": "Crea qualcosa di nuovo"
   }
 }

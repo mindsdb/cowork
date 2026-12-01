@@ -531,6 +531,7 @@
     "tryIt": "Essayer cet exemple",
     "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
-    "ownFile": "Utiliser mon propre fichier"
+    "ownFile": "Utiliser mon propre fichier",
+    "makeSomethingNew": "Créer quelque chose de nouveau"
   }
 }

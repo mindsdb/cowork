@@ -531,6 +531,7 @@
     "tryIt": "Try this example",
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
-    "ownFile": "Use my own file"
+    "ownFile": "Use my own file",
+    "makeSomethingNew": "Make something new"
   }
 }
