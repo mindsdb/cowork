@@ -67,7 +67,7 @@ vi.mock('./account-data', async (importOriginal) => ({
     ? { kind: 'claimed', orgId: accountState.orgClaim }
     : { kind: 'unclaimed' }),
 }));
-vi.mock('./minds-urls', () => ({ MINDS_ENV_SLUG: '' }));
+vi.mock('./minds-urls', () => ({ MINDS_ENV_SLUG: '', MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai' }));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
 vi.mock('./uv-paths', () => ({
@@ -616,6 +616,63 @@ describe('startServer failure diagnostics', () => {
     expect(checkpoint.mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(cp.execFile).mock.invocationCallOrder[reapIndex],
     );
+  });
+
+  it('has the sidecar revoke its turn keys before a Windows quit kills the tree', async () => {
+    // taskkill /F ends python with no shutdown, so its own revoke never runs.
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthOwner = spawnedOwner(); }, 0);
+      return child as never;
+    }) as never);
+    execHandler = (cmd) => {
+      if (cmd === 'taskkill') {
+        setTimeout(() => { child.exitCode = 0; child.emit('exit', 0); }, 0);
+        return { err: null, stdout: '' };
+      }
+      return { err: new Error('nothing found'), stdout: '' };
+    };
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    vi.mocked(fetch).mockClear();
+    vi.mocked(cp.execFile).mockClear();
+    execCalls = [];
+
+    await stopServer();
+
+    const calls = vi.mocked(fetch).mock.calls;
+    const revoke = calls.findIndex(([url]) => url === `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`);
+    expect(revoke).toBeGreaterThanOrEqual(0);
+    expect((calls[revoke][1] as RequestInit).headers).toHaveProperty('Authorization');
+    const taskkill = execCalls.findIndex((c) => c.cmd === 'taskkill');
+    expect(taskkill).toBeGreaterThanOrEqual(0);
+    expect(vi.mocked(fetch).mock.invocationCallOrder[revoke]).toBeLessThan(
+      vi.mocked(cp.execFile).mock.invocationCallOrder[taskkill],
+    );
+  });
+
+  it('stops the sidecar even when it cannot revoke its turn keys first', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      return child as never;
+    }) as never);
+    vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string) => {
+      signals.push([pid, String(signal)]);
+      child.exitCode = 0;
+      setTimeout(() => child.emit('exit', 0), 0);
+      return true;
+    }) as never);
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    vi.mocked(fetch).mockImplementation((async (url: string) => {
+      if (url === `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`) throw new Error('connection refused');
+      return { ok: true, status: 200 };
+    }) as never);
+
+    await stopServer();
+
+    expect(signals.length).toBeGreaterThan(0);
+    expect(isServerRunning()).toBe(false);
   });
 
   it('says the backend was still starting when the cap runs out on a live child', async () => {
@@ -1353,6 +1410,66 @@ describe('the sidecar organization stores', () => {
     } finally {
       output.mockRestore();
     }
+  });
+
+  it('a stopped child that exits late after its replacement crashed leaves the crash on record', async () => {
+    const old = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthOwner = spawnedOwner(); }, 0);
+      return old as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    // The old child ignores both signals, so the stop gives up on it and clears the slot.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const stopping = stopServer();
+      await vi.advanceTimersByTimeAsync(SERVER_STOP_CEILING_MS);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const replacement = makeChild();
+      vi.mocked(cp.spawn).mockImplementation((() => {
+        setTimeout(() => { healthOwner = spawnedOwner(); }, 0);
+        return replacement as never;
+      }) as never);
+      await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+      replacement.emit('exit', 3, null);
+      old.emit('exit', null, 'SIGKILL');
+
+      expect(getServerDiagnostics().lastStopIntentional).toBe(false);
+      expect(getServerDiagnostics().lastExitCode).toBe(3);
+      expect(isServerRunning()).toBe(false);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it('names the auth it signs in against, so a PR environment mints its own keys', async () => {
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-auth-1.dev.mindshub.ai');
+  });
+
+  it('has the sidecar revoke its turn keys before an organization switch restarts it', async () => {
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    vi.mocked(fetch).mockClear();
+
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    spawnHealthy();
+    await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`,
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('reads as foreign after an organization switch, so it is restarted', async () => {

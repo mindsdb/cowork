@@ -31,7 +31,7 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { loadBundledServerCredentials } from './credential-provisioning';
-import { MINDS_ENV_SLUG } from './minds-urls';
+import { MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, serverTrust, setServerTrust } from './app-secret';
@@ -60,9 +60,12 @@ const DEFAULT_PORT = 26866; // legacy port (ANTON on T9 keypad)
 // drain in app.ts, the shell install in shell-auto-update-runtime.ts) cannot
 // drift below what a slow but clean stop needs.
 const PREPARE_SHUTDOWN_TIMEOUT_MS = 1_000;
+// The sidecar's revoke is bounded at about 3.5s; it runs beside the checkpoint.
+const REVOKE_TURN_KEYS_TIMEOUT_MS = 4_000;
+const PRE_STOP_TIMEOUT_MS = Math.max(PREPARE_SHUTDOWN_TIMEOUT_MS, REVOKE_TURN_KEYS_TIMEOUT_MS);
 const SIGTERM_GRACE_MS = 6_000;
 const SIGKILL_GRACE_MS = 1_500;
-export const SERVER_STOP_CEILING_MS = PREPARE_SHUTDOWN_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
+export const SERVER_STOP_CEILING_MS = PRE_STOP_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
 const SERVER_HOST = '127.0.0.1';
 const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
 // The staging-ring build kinds (rolling staging and per-PR preview installers).
@@ -382,6 +385,8 @@ let lastExitCode: number | null = null;
 let lastStopIntentional: boolean | null = null;
 // Children a stop or reap has signalled, so a late exit after the stop gave up isn't read as a crash.
 const _signalledChildren = new WeakSet<object>();
+// The latest launch, kept after it exits: only its exit may set the exit state.
+let _latestChild: object | null = null;
 // Set true while stopServer() is running so the child's exit event
 // can attribute the death correctly. Reset to false in the exit
 // handler.
@@ -1051,6 +1056,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // build points at. Only set when the build is baked for a non-prod env
       // and the caller hasn't already pinned ENV explicitly.
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
+      // The auth this build signs in against. A PR environment shares ENV=dev with dev itself,
+      // so without it the sidecar would mint and revoke turn keys at dev's auth.
+      ...(MINDS_AUTH_HOST ? { COWORK_MINDS_AUTH_ORIGIN: MINDS_AUTH_HOST } : {}),
       // Slack's In-Browser Connect uses a Slack app that works only in our
       // own workspace for now, so only staging builds offer it. A local dev
       // run leaves it to cowork-server's .env. Prod builds leave it unset on
@@ -1128,8 +1136,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     child.on('exit', (code, signal) => {
       childExited = true;
       childExitCode = code;
-      // A replaced child can exit after its replacement spawned; it must not touch the new one's state.
-      if (serverProcess !== child && (serverProcess !== null || _adoptedExternal)) return;
+      // A replaced child can exit after its replacement spawned, or after that one crashed too.
+      if (child !== _latestChild) return;
       const wasCurrent = serverProcess === child;
       _runningOrgId = null;
       serverStarted = false;
@@ -1167,6 +1175,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     });
 
     serverProcess = child;
+    _latestChild = child;
     // Also set after /health. No hand-over reads it before then: pushMindsCredentialNow
     // returns early until isServerRunning(), which needs that /health answer.
     _runningOrgId = orgIdAtSpawn;
@@ -1355,6 +1364,29 @@ async function prepareCodingTasksForShutdown(): Promise<void> {
   }
 }
 
+// Windows ends the tree with taskkill /F, so Python never reaches its own revoke; ask for it first.
+async function revokeTurnKeysBeforeStop(): Promise<void> {
+  if (!serverStarted) return;
+  try {
+    const response = await fetch(`${getServerOrigin()}/api/v1/runtime-credential/minds/prepare-shutdown`, {
+      method: 'POST',
+      headers: authHeader(),
+      signal: AbortSignal.timeout(REVOKE_TURN_KEYS_TIMEOUT_MS),
+    });
+    // 404: a server from before this route, which revokes in its own shutdown.
+    if (!response.ok && response.status !== 404) {
+      diagnostic("main.server-process", "WARNING", "turn_key_revoke_before_stop_returned_http", { status: response.status });
+    }
+  } catch (error) {
+    diagnostic("main.server-process", "WARNING", "turn_key_revoke_before_stop_failed", '[server] could not revoke turn keys before stopping', error);
+  }
+}
+
+// Both authenticate, so they run before the credentials are dropped.
+async function prepareServerForStop(): Promise<void> {
+  await Promise.all([prepareCodingTasksForShutdown(), revokeTurnKeysBeforeStop()]);
+}
+
 async function stopServerUnlocked(): Promise<void> {
   // Allow the next start to re-resolve the port (re-derive the per-user port
   // and re-check whether anything is running there). ENG-439.
@@ -1362,7 +1394,7 @@ async function stopServerUnlocked(): Promise<void> {
   clearAppSecret();
   const proc = serverProcess;
   if (!proc) {
-    if (_adoptedExternal) await prepareCodingTasksForShutdown();
+    if (_adoptedExternal) await prepareServerForStop();
     clearServerCredentials();
     serverStarted = false;
     _runningOrgId = null;
@@ -1389,7 +1421,7 @@ async function stopServerUnlocked(): Promise<void> {
   // actually verify exit so a racing startServer can't double-spawn.
   // The checkpoint request authenticates, so the bearer token and the window
   // proof are dropped only after it.
-  await prepareCodingTasksForShutdown();
+  await prepareServerForStop();
   clearServerCredentials();
   serverStarted = false;
   _runningAccountRoot = undefined;
