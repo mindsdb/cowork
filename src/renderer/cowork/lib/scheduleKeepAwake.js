@@ -10,9 +10,6 @@
 // to run: between its runs the next one is up to a full interval away, and a
 // release there would let the machine sleep through it. So its window is its
 // whole interval, and it holds the machine awake for as long as it's active.
-// A server without M0 sends no `state`; its paused and finished tasks are
-// the ones with `enabled` off.
-const runsOnItsOwn = (s) => (s.state ? s.state === 'active' : !!s.enabled);
 
 const SHORT_CADENCE_MS = {
   every_15_minutes: 15 * 60 * 1000,
@@ -27,7 +24,7 @@ export function shouldKeepAwake(schedules, { now = Date.now(), windowMs, enabled
   };
   return (schedules || []).some((s) => {
     if (s.running) return true;
-    if (!runsOnItsOwn(s)) return false;
+    if (s.state !== 'active') return false;
     return soon(s.nextRunAt, Math.max(windowMs, SHORT_CADENCE_MS[s.cadence] ?? 0));
   });
 }

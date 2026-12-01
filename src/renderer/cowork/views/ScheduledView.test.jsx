@@ -15,15 +15,15 @@ const VIEW_KEY = 'anton:scheduled-view-v2';
 const PROJECTS = [{ id: 'proj-metrics', name: 'metrics', display_name: 'Metrics', path: '/work/metrics' }];
 const SCHEDULED = [
   {
-    id: 's1', title: 'Weekly metrics', prompt: 'summarize KPIs', cadence: 'weekly', enabled: true,
+    id: 's1', title: 'Weekly metrics', prompt: 'summarize KPIs', cadence: 'weekly', enabled: true, state: 'active',
     projectId: 'proj-metrics', nextRunAt: '2026-10-09T09:00:00Z', createdAt: '2026-09-01T09:00:00Z',
   },
   {
-    id: 's2', title: 'Alpha sweep', prompt: 'sweep logs', cadence: 'hourly', enabled: true,
+    id: 's2', title: 'Alpha sweep', prompt: 'sweep logs', cadence: 'hourly', enabled: true, state: 'active',
     nextRunAt: '2026-10-03T09:00:00Z', createdAt: '2026-09-20T09:00:00Z', missedRuns: 2,
   },
   {
-    id: 's3', title: 'Paused digest', prompt: 'digest', cadence: 'daily', enabled: false,
+    id: 's3', title: 'Paused digest', prompt: 'digest', cadence: 'daily', enabled: false, state: 'paused',
     nextRunAt: '2026-10-05T09:00:00Z', createdAt: '2026-09-10T09:00:00Z',
   },
 ];

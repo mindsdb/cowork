@@ -60,12 +60,15 @@
         "availableHint": "업데이트를 다운로드할 수 있습니다.",
         "workingHint": "{product}이(가) 업데이트를 준비하는 동안 계속 작업할 수 있습니다.",
         "download": "업데이트 다운로드",
-        "retry": "다시 시도"
+        "retry": "다시 시도",
+        "readyHintWith": "다운로드한 업데이트 설치를 마치려면 {product}을(를) 다시 시작하세요({changes}).",
+        "checkFailedPassive": "마지막 앱 업데이트 확인에 실패했습니다{hasMessage, select, yes {({message})} other {}}. 자동으로 다시 시도합니다."
       },
       "newAppVersion": "새 앱 버전 {version}",
       "downloadAgain": "다시 다운로드",
       "downloadInstaller": "설치 프로그램 다운로드",
-      "applyFailed": "업데이트를 적용하지 못했습니다. 다시 시도하세요."
+      "applyFailed": "업데이트를 적용하지 못했습니다. 다시 시도하세요.",
+      "applyFailedRetry": "업데이트를 적용하지 못했습니다. 다시 시도하여 다시 시작하세요."
     }
   },
   "backend": {

@@ -278,6 +278,11 @@
       "fixed": "이 작업의 모델은 고정되어 있습니다",
       "model": "모델",
       "connectProvider": "모델을 선택하려면 설정에서 공급자를 연결하세요",
+      "loading": "모델을 불러오는 중",
+      "loadingTitle": "모델을 불러오는 중… 클릭하여 다시 시도",
+      "unavailable": "모델을 불러오지 못했습니다",
+      "unavailableTitle": "클릭하여 다시 시도하거나 설정에서 공급자를 확인하세요",
+      "loaded": "모델을 불러왔습니다",
       "choose": "모델 선택",
       "select": "모델 선택",
       "effort": "추론 수준"

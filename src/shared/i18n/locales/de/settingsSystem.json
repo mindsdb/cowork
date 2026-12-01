@@ -60,12 +60,15 @@
         "availableHint": "Das Update kann heruntergeladen werden.",
         "workingHint": "Sie können weiterarbeiten, während {product} das Update vorbereitet.",
         "download": "Update herunterladen",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "readyHintWith": "Starten Sie {product} neu, um die Installation des heruntergeladenen Updates abzuschließen ({changes}).",
+        "checkFailedPassive": "Die letzte Suche nach einem App-Update ist fehlgeschlagen{hasMessage, select, yes { ({message})} other {}}. Sie wird automatisch wiederholt."
       },
       "newAppVersion": "Neue App-Version {version}",
       "downloadAgain": "Erneut herunterladen",
       "downloadInstaller": "Installationsprogramm herunterladen",
-      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut."
+      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut.",
+      "applyFailedRetry": "Das Update konnte nicht übernommen werden. Versuchen Sie es erneut, um neu zu starten."
     }
   },
   "backend": {

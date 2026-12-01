@@ -60,12 +60,15 @@
         "availableHint": "La actualización está lista para descargarse.",
         "workingHint": "Puedes seguir trabajando mientras {product} prepara la actualización.",
         "download": "Descargar actualización",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "readyHintWith": "Reinicia {product} para terminar de instalar la actualización descargada ({changes}).",
+        "checkFailedPassive": "Falló la última búsqueda de actualizaciones de la app{hasMessage, select, yes { ({message})} other {}}. Lo volverá a intentar por su cuenta."
       },
       "newAppVersion": "Nueva versión de la app {version}",
       "downloadAgain": "Descargar de nuevo",
       "downloadInstaller": "Descargar instalador",
-      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo."
+      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo.",
+      "applyFailedRetry": "No se pudo aplicar la actualización. Inténtalo de nuevo para reiniciar."
     }
   },
   "backend": {

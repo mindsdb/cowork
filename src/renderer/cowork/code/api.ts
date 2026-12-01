@@ -894,8 +894,8 @@ const liveCodingApi = {
     const suffix = query.size ? `?${query.toString()}` : '';
     return requestJson<WorkspaceModeOptions>(`/workspace-modes${suffix}`);
   },
-  initializeGit: (path: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
-    method: 'POST', body: JSON.stringify({ path }),
+  initializeGit: (path: string | undefined, projectId?: string) => requestJson<WorkspaceModeOptions>('/workspace/initialize-git', {
+    method: 'POST', body: JSON.stringify(projectId ? { project_id: projectId } : { path }),
   }),
   computerRegistrationToken: () => requestJson<RuntimeRegistrationToken>('/runtime/registration-token', {
     method: 'POST',

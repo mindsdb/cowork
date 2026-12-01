@@ -278,6 +278,11 @@
       "fixed": "Le modèle est fixé pour cette tâche",
       "model": "Modèle",
       "connectProvider": "Connectez un fournisseur dans les paramètres pour choisir un modèle",
+      "loading": "Chargement des modèles",
+      "loadingTitle": "Chargement des modèles… Cliquez pour réessayer.",
+      "unavailable": "Impossible de charger les modèles",
+      "unavailableTitle": "Cliquez pour réessayer, ou vérifiez votre fournisseur dans les paramètres.",
+      "loaded": "Modèles chargés",
       "choose": "Choisir un modèle",
       "select": "Sélectionner un modèle",
       "effort": "Niveau de raisonnement"

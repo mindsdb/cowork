@@ -169,9 +169,11 @@
     "newVersion": "Nouvelle version disponible{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "La dernière tentative de redémarrage a échoué. La mise à jour est toujours téléchargée. Réessayez pour redémarrer.",
     "abortedHintReason": "Échec de la dernière tentative de redémarrage : {reason}. La mise à jour est toujours téléchargée. Réessayez pour redémarrer.",
+    "abortedHintAuthDeclined": "macOS a demandé l’autorisation d’un administrateur pour remplacer l’app, et la demande a été refusée. La mise à jour est toujours téléchargée. Réessayez et approuvez la demande pour redémarrer.",
     "debInstallStep": "exécutez {command} depuis le dossier où vous l’avez téléchargé",
     "otaHint": "Recharge l’application pour terminer la mise à jour{hasVersion, select, yes { vers {version}} other {}}. Elle s’appliquera aussi automatiquement la prochaine fois que vous ouvrirez l’application.",
-    "otaFailed": "Échec de la mise à jour{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Échec de la mise à jour{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Le serveur n’a pas pu démarrer après la mise à jour. Redémarrez l’application pour le récupérer."
   },
   "shellSupport": {
     "tooOld": {
