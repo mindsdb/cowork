@@ -560,7 +560,12 @@
       "allAccess": "Tutti i livelli di accesso"
     },
     "openComments": "{count, plural, one {# commento aperto} other {# commenti aperti}}",
-    "openCommentsHint": "Apri l’anteprima sui commenti"
+    "openCommentsHint": "Apri l’anteprima sui commenti",
+    "selectItem": "Seleziona {title}",
+    "bulkDeleteTitle": "{count, plural, one {Eliminare # artefatto?} other {Eliminare # artefatti?}}",
+    "bulkDeleteMessage": "Prima i link condivisi smettono di funzionare, poi i file vengono rimossi. L'operazione non può essere annullata.",
+    "bulkDeleted": "{count, plural, one {# artefatto eliminato.} other {# artefatti eliminati.}}",
+    "bulkDeleteFailed": "Impossibile eliminare {failed} su {total}: {message}"
   },
   "compare": {
     "refused": "Questo lato stava ancora completando il turno precedente, quindi non ha ricevuto il tuo messaggio. Lo trovi di nuovo nella casella qui sotto.",

@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Selection",
+      "select": "Select",
+      "done": "Done",
+      "clear": "Clear",
+      "selectAll": "Select all",
+      "clearAll": "Clear selection",
+      "count": "{count, plural, one {# selected} other {# selected}}"
     }
   },
   "rail": {
@@ -372,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Pinned",
-    "viewAllTasks": "View all tasks",
+    "viewAllTasks": "View all tasks and conversations",
     "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
@@ -411,8 +420,8 @@
     "newProject": "New project",
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
-    "chat": "Chat",
-    "chatSubtitle": "Start or continue a conversation",
+    "chat": "New Chat",
+    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",

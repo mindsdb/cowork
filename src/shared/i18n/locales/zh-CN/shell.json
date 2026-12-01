@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（可选）"
+    },
+    "selection": {
+      "toolbar": "选择",
+      "select": "选择",
+      "done": "完成",
+      "clear": "清除",
+      "selectAll": "全选",
+      "clearAll": "取消选择",
+      "count": "{count, plural, other {已选择 # 项}}"
     }
   },
   "rail": {
@@ -372,7 +381,7 @@
     },
     "agent": "智能体",
     "pinned": "已置顶",
-    "viewAllTasks": "查看所有任务",
+    "viewAllTasks": "查看所有任务和对话",
     "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
@@ -411,8 +420,8 @@
     "newProject": "新建项目",
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
-    "chat": "对话",
-    "chatSubtitle": "开始或继续对话",
+    "chat": "新聊天",
+    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",

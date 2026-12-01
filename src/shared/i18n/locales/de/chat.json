@@ -662,7 +662,8 @@
     "delete": "Löschen",
     "scheduledTask": "Geplante Aufgabe",
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
-    "openLatestRun": "Letzte Ausführung öffnen"
+    "openLatestRun": "Letzte Ausführung öffnen",
+    "select": "{title} auswählen"
   },
   "taskList": {
     "title": "Aufgaben",

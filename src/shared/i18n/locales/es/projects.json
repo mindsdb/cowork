@@ -921,7 +921,9 @@
     "cancel": "Cancelar",
     "moving": "Moviendo…",
     "moveTo": "Mover a {name}",
-    "move": "Mover"
+    "move": "Mover",
+    "subtitleMany": "{count, plural, one {Mover # tarea y su trabajo} other {Mover # tareas y su trabajo}}",
+    "alreadyInMany": "Estas tareas ya están en «{name}»."
   },
   "projectsView": {
     "newProject": "Nuevo proyecto",
@@ -966,6 +968,54 @@
       "title": "Aún no hay proyectos",
       "description": "Crea tu primer proyecto para empezar a agrupar conversaciones y resultados.",
       "action": "Crear tu primer proyecto"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Empieza con una idea",
+    "competitiveIntel": {
+      "title": "Inteligencia competitiva y de precios",
+      "description": "Revisa sitios web de la competencia, páginas de precios, ofertas de empleo y lanzamientos en Product Hunt, compara con la ejecución anterior y señala solo los cambios relevantes.",
+      "prompt": "Revisa los sitios web de mis competidores, sus páginas de precios, sus ofertas de empleo y sus lanzamientos recientes en Product Hunt. Compara lo que encuentres con la ejecución anterior de esta tarea e informa solo de los cambios relevantes: precios o planes nuevos o modificados, productos o funciones nuevas, contrataciones o puestos destacados y lanzamientos. Para cada cambio, indica qué cambió, cuándo y por qué importa. Si no hubo cambios relevantes, dilo en una línea. Si aún no sabes quiénes son mis competidores, pregúntamelo una vez y recuérdalo."
+    },
+    "morningBriefing": {
+      "title": "Resumen matutino personalizado",
+      "description": "Un resumen diario a la hora que elijas: noticias del sector, movimientos del mercado, presentaciones ante la SEC, el tiempo y resultados deportivos.",
+      "prompt": "Prepara mi resumen matutino. Incluye las noticias más importantes del sector, los movimientos bursátiles de las empresas e índices que sigo, las nuevas presentaciones ante la SEC que valga la pena conocer, el tiempo de hoy donde estoy y los resultados de anoche de mis equipos. Limita cada sección a unos pocos puntos, lo más importante primero, con enlaces a las fuentes. Si aún no conoces mi sector, mis valores, mi ubicación o mis equipos, pregúntamelo una vez y recuérdalo."
+    },
+    "pipelineWatchdog": {
+      "title": "Vigilancia de pipeline y SLA",
+      "description": "Revisa Salesforce, Linear o GitHub en busca de oportunidades estancadas y avisa al equipo si se retrasa un despliegue o una fecha límite.",
+      "prompt": "Revisa mis herramientas conectadas (Salesforce, Linear, GitHub) en busca de cualquier cosa estancada o en riesgo: oportunidades sin actividad desde hace más de una semana, incidencias vencidas o bloqueadas, pull requests que esperan revisión desde hace más de dos días y despliegues o fechas límite programados que no se cumplieron. Enumera cada elemento con su responsable, cuánto tiempo lleva atascado y un siguiente paso sugerido. Empieza por lo más urgente."
+    },
+    "priceTracking": {
+      "title": "Seguimiento de precios y suministros",
+      "description": "Vigila precios que cambian a lo largo del día, como las tarifas eléctricas locales para cargar el coche eléctrico de noche, y avisa por correo o Slack.",
+      "prompt": "Consulta las tarifas eléctricas locales de hoy en mi zona y dime cuál es la franja más barata esta noche para cargar mi coche eléctrico, con el precio previsto frente a la tarifa habitual. Avísame por correo o Slack si los precios están inusualmente altos o bajos. Si aún no conoces mi zona o mi compañía eléctrica, pregúntamelo una vez y recuérdalo."
+    },
+    "inboxBrief": {
+      "title": "Resumen ejecutivo y de la bandeja de entrada",
+      "description": "Un resumen a las 8:00 que cruza tu calendario, marca los correos prioritarios y enumera lo que vence hoy.",
+      "prompt": "Prepara mi resumen de la mañana. Revisa el calendario de hoy y mi correo sin leer. Enumera las reuniones de hoy con una línea de contexto cada una, marca los correos que requieren mi atención hoy y por qué, y enumera las tareas que vencen hoy. Que se pueda leer en dos minutos."
+    },
+    "fileOrganization": {
+      "title": "Limpieza de archivos y carpetas locales",
+      "description": "Una limpieza semanal que ordena tu carpeta de Descargas, renombra recibos y archiva notas sueltas en carpetas.",
+      "prompt": "Ordena mi carpeta de Descargas. Clasifica los archivos en carpetas por tipo y propósito, renombra recibos y facturas con la fecha, el proveedor y el importe, y mueve las notas sueltas a una carpeta de Notas por tema. No borres nada. Cuando termines, enumera lo que moviste y cualquier cosa de la que no estuvieras seguro."
+    },
+    "crmHygiene": {
+      "title": "Higiene del CRM y del pipeline de ventas",
+      "description": "Clasifica los leads nuevos cada día, redacta seguimientos para leads inactivos o pagos fallidos y envía un resumen del pipeline los lunes.",
+      "prompt": "Clasifica los leads entrantes de ayer en mi CRM: puntúalos, marca los mejores y anota los datos que falten. Redacta correos de seguimiento para los leads sin respuesta desde hace más de una semana y para los clientes con pagos fallidos, para que los revise antes de enviarlos. Los lunes, añade un resumen del pipeline por etapa con los cambios respecto a la semana anterior."
+    },
+    "financialRollup": {
+      "title": "Resumen semanal de negocio y finanzas",
+      "description": "Un informe de los viernes que lleva las transacciones de Stripe o de los extractos bancarios a tus hojas de seguimiento y contabilidad.",
+      "prompt": "Prepara mi resumen financiero semanal. Obtén las transacciones de esta semana de Stripe y de mi banco o extractos conectados, y actualiza mi hoja de ingresos, el registro de suscripciones y la hoja de contabilidad mensual. Resume ingresos, reembolsos, suscripciones nuevas y canceladas y gastos destacados frente a la semana anterior, y señala cualquier cosa inusual."
+    },
+    "teamStatus": {
+      "title": "Estado del equipo y preparación de reuniones",
+      "description": "Un informe de estado los lunes elaborado a partir de Slack y tus herramientas de proyectos, más las tareas extraídas de las transcripciones de reuniones.",
+      "prompt": "Redacta el informe de estado del equipo de esta semana. Reúne las novedades de Slack y de mis herramientas de seguimiento de proyectos: qué se entregó la semana pasada, qué está en curso, qué está bloqueado y quién es responsable. Añade las tareas pendientes de las transcripciones de las reuniones de la semana pasada, con responsables y fechas. Dale un formato que pueda pegar en Slack."
     }
   }
 }

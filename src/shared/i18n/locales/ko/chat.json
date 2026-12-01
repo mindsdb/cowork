@@ -662,7 +662,8 @@
     "delete": "삭제",
     "scheduledTask": "예약된 작업",
     "runs": "{count, plural, other {#회 실행}}",
-    "openLatestRun": "최근 실행 열기"
+    "openLatestRun": "최근 실행 열기",
+    "select": "{title} 선택"
   },
   "taskList": {
     "title": "작업",

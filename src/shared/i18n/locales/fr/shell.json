@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facultatif)"
+    },
+    "selection": {
+      "toolbar": "Sélection",
+      "select": "Sélectionner",
+      "done": "Terminé",
+      "clear": "Effacer",
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Effacer la sélection",
+      "count": "{count, plural, one {# sélectionné} other {# sélectionnés}}"
     }
   },
   "rail": {
@@ -372,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Épinglées",
-    "viewAllTasks": "Voir toutes les tâches",
+    "viewAllTasks": "Voir toutes les tâches et conversations",
     "viewAll": "Tout voir →",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
@@ -411,8 +420,8 @@
     "newProject": "Nouveau projet",
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
-    "chat": "Discussion",
-    "chatSubtitle": "Démarrer ou reprendre une conversation",
+    "chat": "Nouveau chat",
+    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",

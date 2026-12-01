@@ -662,7 +662,8 @@
     "delete": "Elimina",
     "scheduledTask": "Attività pianificata",
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
-    "openLatestRun": "Apri l’ultima esecuzione"
+    "openLatestRun": "Apri l’ultima esecuzione",
+    "select": "Seleziona {title}"
   },
   "taskList": {
     "title": "Attività",

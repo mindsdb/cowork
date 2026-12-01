@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Auswahl",
+      "select": "Auswählen",
+      "done": "Fertig",
+      "clear": "Aufheben",
+      "selectAll": "Alle auswählen",
+      "clearAll": "Auswahl aufheben",
+      "count": "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
     }
   },
   "rail": {
@@ -372,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Angeheftet",
-    "viewAllTasks": "Alle Aufgaben anzeigen",
+    "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
     "viewAll": "Alle anzeigen →",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
@@ -411,8 +420,8 @@
     "newProject": "Neues Projekt",
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
-    "chat": "Chat",
-    "chatSubtitle": "Unterhaltung beginnen oder fortsetzen",
+    "chat": "Neuer Chat",
+    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
