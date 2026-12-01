@@ -2175,6 +2175,24 @@ describe('tightenHomeOnce', () => {
       expect([fs.existsSync(below), fs.existsSync(theirFile), fs.existsSync(path.dirname(path.dirname(mine)))]).toEqual([true, true, false]);
     });
 
+    /* fusermount lets any account that can write a folder mount its own
+     * filesystem there, and the kernel can't move a mount top. */
+    it('refuses the sidecar’s start from a uv that is the top of a FUSE mount another account made, and keeps one the user made', async () => {
+      const tools = path.join(home, 'uv');
+      const mountedBy = (uid: number) => `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${uid},group_id=${uid},allow_other\n`;
+      control.mountInfo = mountedBy(process.getuid!() + 1);
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { kind: 'entry', entry: tools } });
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(new PrivateFolderError('cannot-remove-shared-folder', tools));
+      expect(warnings('private_files_could_not_move_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: 'uv', reason: 'another-owner' });
+
+      control.mountInfo = mountedBy(process.getuid!());
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+    });
+
     it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
       const tools = path.join(home, 'uv');
       control.renameFails = new Map([[tools, 'EBUSY']]);

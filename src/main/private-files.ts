@@ -2370,21 +2370,54 @@ async function enterDeferred(run: PassRun): Promise<void> {
  * than enter a mount it could have listed. */
 async function nestedLinuxMounts(root: string, platform: NodeJS.Platform): Promise<ReadonlySet<string>> {
   const mounts = new Set<string>();
-  if (platform !== 'linux') return mounts;
+  for (const { mountPoint } of await linuxMountTable(platform)) {
+    if (mountPoint.startsWith(root + path.sep)) mounts.add(mountPoint);
+  }
+  return mounts;
+}
+
+/* One line of /proc/self/mountinfo: where the mount is, its filesystem type,
+ * and its superblock options, which follow the `-` that ends the optional
+ * fields. */
+interface MountInfoLine {
+  mountPoint: string;
+  fsType: string;
+  superOptions: readonly string[];
+}
+
+/* The lines of /proc/self/mountinfo on Linux, in its order; none off Linux
+ * or where there is no /proc. Any other failure to read it rejects. */
+async function linuxMountTable(platform: NodeJS.Platform): Promise<MountInfoLine[]> {
+  if (platform !== 'linux') return [];
   let table: string;
   try {
     table = await fs.promises.readFile('/proc/self/mountinfo', 'utf8');
   } catch (err) {
-    if (errorCode(err) === 'ENOENT') return mounts;
+    if (errorCode(err) === 'ENOENT') return [];
     throw err;
   }
-  for (const line of table.split('\n')) {
-    const field = line.split(' ', 5)[4];
-    if (!field) continue;
-    const mounted = field.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
-    if (mounted.startsWith(root + path.sep)) mounts.add(mounted);
-  }
-  return mounts;
+  const unescape = (field: string) => field.replace(/\\([0-7]{3})/g, (_, octal: string) => String.fromCharCode(parseInt(octal, 8)));
+  return table.split('\n').flatMap((line): MountInfoLine[] => {
+    const fields = line.split(' ');
+    if (!fields[4]) return [];
+    const separator = fields.indexOf('-', 6);
+    return [{ mountPoint: unescape(fields[4]), fsType: separator < 0 ? '' : fields[separator + 1] ?? '', superOptions: separator < 0 ? [] : (fields[separator + 3] ?? '').split(',') }];
+  });
+}
+
+/* Whether the mount at `mountPoint` is a FUSE mount another account made. On
+ * Linux, fusermount lets any account that can write a folder mount its own
+ * filesystem there, and the kernel records that account as the mount's
+ * `user_id`; with `user_allow_other`, the user's processes then read what
+ * that account serves. Root's mount and the user's own are no other
+ * account's. The last line for a mount point is the mount on top. False off
+ * Linux, where there is no /proc, and for any other filesystem, which only
+ * root, or the user through an fstab entry an administrator wrote, can mount. */
+async function fuseMountOfAnotherAccount(mountPoint: string, platform: NodeJS.Platform): Promise<boolean> {
+  const mount = (await linuxMountTable(platform)).filter((line) => line.mountPoint === mountPoint).at(-1);
+  if (mount === undefined || !(mount.fsType === 'fuse' || mount.fsType === 'fuseblk' || mount.fsType.startsWith('fuse.'))) return false;
+  const owner = mount.superOptions.find((option) => option.startsWith('user_id='))?.slice('user_id='.length);
+  return owner !== undefined && owner !== '0' && owner !== String(currentUid());
 }
 
 /* Unlike recursive rm, this removes only entries on the open home's mount.
@@ -2512,8 +2545,12 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * files in place, which no owner or mode shows later. A group-writable `uv`
  * in a group only the user is in is no exposure (`provenExposure`), and is
  * kept; so is one it could not read all of, or one on a filesystem that keeps
- * no modes, each with a warning, and one at a mount top, which only the user
- * or an administrator can make. On proven exposure, it moves `uv` out of the
+ * no modes, each with a warning. A `uv` at a mount top is kept as it is, and
+ * not entered, unless it is a FUSE mount another account made
+ * (`fuseMountOfAnotherAccount`): fusermount lets any account that can write
+ * a folder mount there, so that counts as another account's, and takes the
+ * path below. Any other mount there only root, or the user through an fstab
+ * entry an administrator wrote, can make. On proven exposure, it moves `uv` out of the
  * way in one rename through the open home, to a new name in the home
  * (`DISCARDED_TOOLS_PREFIX`): the parent stays the same, so the rename needs
  * no write access on `uv`, and what `uv` holds, such as a folder another
@@ -2533,8 +2570,12 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     throwIfPastPathMax(anchor, TOOLS_DIR);
     const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
     const mountPoints = await nestedLinuxMounts(home, platform);
-    if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
-    const exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made' });
+    if (tools === undefined) return { kind: 'kept' };
+    const mountTop = tools.dev !== homeStat.dev || mountPoints.has(logical);
+    if (mountTop && !(await fuseMountOfAnotherAccount(logical, platform))) return { kind: 'kept' };
+    const exposure: ProvenExposure = mountTop
+      ? { kind: 'exposed', entry: logical, reason: 'another-owner' }
+      : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made' });
     if (exposure.kind === 'not-proven') {
       diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, exposure.entry) });
     }
