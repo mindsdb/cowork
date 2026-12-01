@@ -4013,7 +4013,10 @@ function AppCore() {
     refresh: refreshHubUsage,
     model: gaugeModelId,
     coveredByTier: gaugeCoveredByTier,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModelId, gaugeCoveredByTier]);
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModelId, gaugeCoveredByTier, effectiveWorkspaceMode]);
   const prevInFlightSize = useRef(inFlightSet.size);
   useEffect(() => {
     if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();

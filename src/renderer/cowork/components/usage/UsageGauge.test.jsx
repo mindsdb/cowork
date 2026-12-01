@@ -61,6 +61,11 @@ describe('UsageGaugeRail', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('still shows in Code, which always runs on MindsHub, when chat uses an own key', () => {
+    renderRail(plusRead(30, 85), { providerType: 'openai', gaugeProviderType: 'minds-cloud' });
+    expect(screen.getByRole('button', { name: /Usage: Weekly limit · 15% left/ })).toBeInTheDocument();
+  });
+
   it('opens the panel with both limits and the balance, and Manage usage leads to Settings', async () => {
     const onManage = renderRail(plusRead(30, 85, 3.2));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));

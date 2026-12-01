@@ -24,7 +24,7 @@ export function useUsageGauge() {
   const ctx = useHubUsageContext();
   if (!ctx) return null;
   return deriveUsageGauge(ctx.usage, {
-    providerType: ctx.providerType,
+    providerType: ctx.gaugeProviderType ?? ctx.providerType,
     model: ctx.model ?? null,
     coveredByTier: ctx.coveredByTier ?? null,
   });
