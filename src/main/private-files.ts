@@ -2251,6 +2251,35 @@ function searchesAnotherDirectory(searchPath: string): boolean {
 
 const ACCOUNT_READ_LIMITS = { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
 
+/* The name services that `getent passwd` and `getent group` list whole: the
+ * local files and systemd's own accounts. A directory service such as sss,
+ * ldap or winbind lists only what it has cached, or nothing, by default. */
+const NSSWITCH_CONF = '/etc/nsswitch.conf';
+const LISTED_NAME_SERVICES = new Set(['files', 'compat', 'systemd', 'altfiles', 'extrausers', 'db']);
+
+/* Whether /etc/nsswitch.conf reads accounts or groups from a service that
+ * `getent` may not list whole, as sssd with `enumerate = false`, its default,
+ * does on a Linux host joined to Active Directory or LDAP: a local group may
+ * then be the primary group of accounts `getent passwd` doesn't show. Without
+ * the file, glibc reads the local files, and musl, which has no name
+ * services, reads only those. True when the file can't be read, as the
+ * cautious answer. */
+async function namesAccountsGetentMayNotList(): Promise<boolean> {
+  let conf: string;
+  try {
+    conf = await fs.promises.readFile(NSSWITCH_CONF, 'utf8');
+  } catch (err) {
+    return errorCode(err) !== 'ENOENT';
+  }
+  for (const line of conf.split('\n')) {
+    const database = /^\s*(passwd|group)\s*:(.*)$/.exec(line.replace(/#.*/, ''));
+    // A bracketed action, such as [NOTFOUND=return], names no service.
+    const services = database?.[2].replace(/\[[^\]]*\]/g, ' ').split(/\s+/).filter(Boolean) ?? [];
+    if (services.some((service) => !LISTED_NAME_SERVICES.has(service))) return true;
+  }
+  return false;
+}
+
 /* The standard output of a tool, by its full path, or null when it fails to
  * run or exits with an error. */
 function toolOutput(tool: string, args: readonly string[]): Promise<string | null> {
@@ -2280,8 +2309,10 @@ async function dsclList(recordPath: string, key: string): Promise<string[][] | n
  * Linux from `getent group` and `getent passwd`, on macOS from the local
  * directory by `dscl`, where a group whose members the system computes
  * (`COMPUTED_GROUPS_ON_MACOS`) can't be listed. Null where they can't be
- * read, or on a Mac that searches another directory, whose accounts the local
- * one doesn't list, so every group-writable entry then counts as exposed. */
+ * read, on a Mac that searches another directory, whose accounts the local
+ * one doesn't list, or on a Linux host that reads them from a service
+ * `getent` may not list whole (`namesAccountsGetentMayNotList`), so every
+ * group-writable entry then counts as exposed. */
 async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
   const user = os.userInfo().username;
   const listed = new Map<number, Set<string> | null>();
@@ -2314,6 +2345,7 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
     }
     for (const [name, gid] of users) primary.push([name, Number(gid)]);
   } else {
+    if (await namesAccountsGetentMayNotList()) return null;
     const [groups, accounts] = await Promise.all([getent('group'), getent('passwd')]);
     if (groups === null || accounts === null) return null;
     for (const line of groups.split('\n')) {

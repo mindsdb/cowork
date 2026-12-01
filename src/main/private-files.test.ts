@@ -96,6 +96,8 @@ const control = vi.hoisted(() => ({
   /* Entries that read as root's to the pass's lstat and to a descriptor
    * opened on them, as a Docker bind mount or a sudo run leaves them. */
   ownedByRoot: new Set<string>(),
+  /* /etc/nsswitch.conf, or null where there is none, as on macOS. */
+  nsswitch: null as string | null,
 }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -209,6 +211,10 @@ vi.mock('fs', async (importOriginal) => {
   }) as typeof actual.promises.stat;
   const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
     if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfo !== null) return control.mountInfo;
+    if (String(args[0]) === '/etc/nsswitch.conf') {
+      if (control.nsswitch === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+      return control.nsswitch;
+    }
     if (String(args[0]) !== '/proc/sys/fs/protected_hardlinks') return actual.promises.readFile(...args);
     if (control.protectedHardlinks === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
     return control.protectedHardlinks;
@@ -451,6 +457,7 @@ beforeEach(() => {
     chmodIgnoredFor: new Set<string>(),
     renameFails: new Map<string, string>(),
     ownedByRoot: new Set<string>(),
+    nsswitch: null,
   });
   namespacedPaths.asOnWindows = false;
   // Real path: the pass resolves the home, and macOS's tmpdir sits behind /var.
@@ -1751,6 +1758,23 @@ describe('tightenHomeOnce', () => {
 
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
       expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
+    });
+
+    /* sssd lists a domain's accounts only when one is asked for by name, by
+     * default, so on a host joined to a domain `getent passwd` shows none of
+     * the domain accounts whose primary group is a local group. */
+    it.each([
+      ['removes', 'sss for accounts, as on a host joined to a domain', 'passwd: files sss systemd\ngroup: files sss systemd\n', true],
+      ['removes', 'ldap for groups', 'passwd: files\ngroup: files [SUCCESS=merge] ldap\n', true],
+      ['keeps', 'only the local files and systemd', '# sss is off\npasswd: files systemd\ngroup: files [SUCCESS=merge] systemd\nhosts: files dns\n', false],
+    ])('on Linux, %s a group-writable tool environment whose group only the user is in, when the name services name %s', async (_verb, _case, conf, removed) => {
+      control.nsswitch = conf;
+      linuxAccounts({});
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(!removed);
+      if (removed) expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
     });
 
     /* `group` names the group the file below uv/tools has. opendirectoryd
