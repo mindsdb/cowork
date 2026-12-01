@@ -1470,11 +1470,20 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(second)).toBe(0o644);
   });
 
-  it('refuses the home for a folder of root’s the user can search but not list, as another account’s entry', async () => {
-    const searchOnly = folder(path.join(home, 'build'), 0o711);
-    control.ownedByRoot = new Set([searchOnly]);
+  /* As anton's check of `~/.anton` passes such a folder over: a `sudo` run
+   * can leave one at 0751. */
+  it.each([
+    ['search but not list', 0o711],
+    ['list but not search', 0o744],
+  ])('passes over a folder of root’s the user can %s, names it in a warning, and records the marker', async (_case, mode) => {
+    const partial = folder(path.join(home, 'build'), mode);
+    control.ownedByRoot = new Set([partial]);
 
-    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([searchOnly]));
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(modeOf(partial)).toBe(mode);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['build'] });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
   /* A link of root's with a second name, which Linux makes from a link
@@ -1913,6 +1922,16 @@ describe('cutForeignHardLinksOnce', () => {
 
     expect(fs.existsSync(marker())).toBe(true);
     expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('data_vault', 'key')] });
+  });
+
+  it('records its marker over a folder of root’s the user can search but not list, naming it in a warning, as anton passes it over', async () => {
+    const searchOnly = folder(path.join(legacy, 'data_vault'), 0o751);
+    control.ownedByRoot = new Set([searchOnly]);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(fs.existsSync(marker())).toBe(true);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['data_vault'] });
   });
 
   it('records no marker while root’s file with a second name is there, as anton refuses it', async () => {

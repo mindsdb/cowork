@@ -1233,22 +1233,19 @@ function usersAccess(seen: fs.BigIntStats): number {
  *   file with one name, or a hard link only the user can have made
  *   (`isOwnHardLink`), that the user can read. It counts as the user's. The
  *   pass never follows the link; each reader judges what it leads to.
- * - `passed-over`: a folder the user can neither list nor search, or a file
- *   with one name the user can't read. Nothing reads it, so the pass leaves
- *   it, and names it in a warning that says how to make it the user's.
+ * - `passed-over`: a folder the user can't both list and search, or a file
+ *   with one name the user can't read. The pass can't look below such a
+ *   folder or read such a file, so it leaves it, as anton's `_root_made`
+ *   does, and names it in a warning that says how to make it the user's.
  * - `not-root-made`: anything else, such as root's file or link with another
- *   name, a folder the user can search but not list, or a socket or device.
- *   It counts as another account's. */
+ *   name, or a socket or device. It counts as another account's. */
 function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry {
   if (seen.isSymbolicLink()) return seen.nlink === 1n ? 'kept' : 'not-root-made';
   let need: number;
   if (seen.isDirectory()) need = 0o5;
   else if (seen.isFile() && (seen.nlink === 1n || isOwnHardLink(seen, hardLinksProtected))) need = 0o4;
   else return 'not-root-made';
-  const granted = usersAccess(seen) & need;
-  if (granted === need) return 'kept';
-  if (granted === 0) return 'passed-over';
-  return 'not-root-made';
+  return (usersAccess(seen) & need) === need ? 'kept' : 'passed-over';
 }
 
 /* Whose entry a pass takes the entry it lstat'ed as `seen` for. */
