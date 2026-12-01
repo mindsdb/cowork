@@ -1273,10 +1273,12 @@ function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry 
 }
 
 /* How the pass takes root's link with one name at `entry`, a path through its
- * open folder, by what it leads to, as anton takes root's link in `~/.anton`
- * only while it leads to the user's own entry (`_leads_to_users_own` in
- * anton/utils/private_dir.py). A reader that follows the link reads what it
- * leads to, so that decides. stat follows it and opens nothing.
+ * open folder, by what it leads to. A reader that follows the link reads
+ * that, so that decides, as anton takes root's link in `~/.anton` only while
+ * it leads to the user's own entry (`_leads_to_users_own` in
+ * anton/utils/private_dir.py); this pass also takes root's link to root's own
+ * entry that no one else can write, which exposes nothing. stat follows the
+ * link and opens nothing.
  * - `kept`: it leads to the user's own entry, or to root's that neither the
  *   group nor others can write and the user can read, as root's `lib64 ->
  *   lib` in an environment a sudo run made does.
