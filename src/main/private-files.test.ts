@@ -2061,31 +2061,41 @@ describe('cutForeignHardLinksOnce', () => {
     legacy = folder(path.join(root, '.anton'), 0o755);
   });
 
-  /* anton takes root's entries in `~/.anton` as the user's when root made
-   * them and the user can read them, passes over the ones the user can't
-   * read, and refuses root's file with a second name, so the marker this cut
-   * writes, which anton trusts, means the same (anton's `_root_made`). */
-  it('records its marker over root’s one-name readable file and folder and root’s file the user can’t read, naming the last in a warning', async () => {
-    const rootsEnv = write(path.join(legacy, '.env'), 0o644, 'ANTON_MINDS_URL=prod');
-    const rootsFolder = folder(path.join(legacy, 'memory'), 0o755);
-    const unread = write(path.join(legacy, 'data_vault', 'key'), 0o600);
-    control.ownedByRoot = new Set([rootsEnv, rootsFolder, unread]);
-
-    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
-
-    expect(fs.existsSync(marker())).toBe(true);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('data_vault', 'key')] });
-  });
-
-  it('records its marker over a folder of root’s the user can search but not list, naming it in a warning, as anton passes it over', async () => {
+  /* anton's walk of `~/.anton` takes root's entries by its own rule: it
+   * follows root's link to see whose entry it leads to, gives the user a copy
+   * of root's readable file, and writes no marker while it passes over one
+   * the user can't read. The cut writes the marker anton trusts, so it leaves
+   * every entry root owns to that walk, as an older build left a `~/.anton`
+   * at 0775 in a shared group, where a sudo run or another account can leave
+   * root's link that leads to another account's folder. */
+  it.each([
+    ['one-name readable file', () => write(path.join(legacy, '.env'), 0o644, 'ANTON_MINDS_URL=prod')],
+    ['folder the user can list and search', () => folder(path.join(legacy, 'memory'), 0o755)],
+    ['file the user can’t read', () => write(path.join(legacy, 'data_vault', 'key'), 0o600)],
     // The same bits for its group and others, whichever the user is in.
-    const searchOnly = folder(path.join(legacy, 'data_vault'), 0o711);
-    control.ownedByRoot = new Set([searchOnly]);
+    ['folder the user can search but not list', () => folder(path.join(legacy, 'artifacts'), 0o711)],
+    ['one-name link to a folder another account owns and can write', () => {
+      const theirs = folder(path.join(root, 'theirs'), 0o777);
+      control.ownedByAnotherAccount.add(theirs);
+      const link = path.join(folder(path.join(legacy, 'sessions'), 0o755), 's1');
+      fs.symlinkSync(theirs, link);
+      return link;
+    }],
+    ['one-name link to the user’s own folder', () => {
+      const link = path.join(folder(path.join(legacy, 'sessions'), 0o755), 's1');
+      fs.symlinkSync(folder(path.join(root, 'mine'), 0o700), link);
+      return link;
+    }],
+  ])('records no marker over root’s %s, and leaves it as it is to anton’s walk', async (_case, make) => {
+    const rootsEntry = make();
+    const mode = modeOf(rootsEntry);
+    control.ownedByRoot = new Set([rootsEntry]);
 
-    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 0, skipped: 0, unchecked: 1 });
 
-    expect(fs.existsSync(marker())).toBe(true);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['data_vault'] });
+    expect(fs.existsSync(marker())).toBe(false);
+    expect(modeOf(rootsEntry)).toBe(mode);
+    expect(warnings('private_files_left_entries_it_could_not_check_in_the_legacy_home')).toHaveLength(1);
   });
 
   it('records no marker while root’s file with a second name is there, as anton refuses it', async () => {

@@ -1226,10 +1226,10 @@ interface DeferredFolder {
   role: FolderRole;
 }
 
-/* An entry root made is one the home pass and the legacy pass take as the
- * user's (`rootMade`), as Windows accepts Administrators: only root can make
- * it, and root can already read the folder. A Docker bind mount or an earlier
- * sudo run leaves such entries. */
+/* An entry root made is one the home pass takes as the user's (`rootMade`),
+ * as Windows accepts Administrators: only root can make it, and root can
+ * already read the folder. A Docker bind mount or an earlier sudo run leaves
+ * such entries. */
 const ROOT_UID = 0n;
 
 /* How a pass that takes root's entries as the user's
@@ -1347,8 +1347,9 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * runs again next launch. An entry's owner is compared before
  * its device, so the top of a mount another account owns counts as that
  * account's entry, as anton's walk counts it; the walk still never enters
- * another device. The home pass and the legacy pass take an entry root made
- * as the user's, and leave one the user can't read (`rootMade`). The home pass
+ * another device. The home pass takes an entry root made as the user's, and
+ * leaves one the user can't read (`rootMade`); the legacy pass leaves every
+ * entry root owns to anton's walk (`LEGACY_ANTON_CUT`). The home pass
  * names an entry another account owns on the home's device
  * (`PassRun.foreign`), leaves one on another device or at a mount top as it
  * is, never enters the home's `.moved-aside` or a `uv` it moved out of the
@@ -2556,14 +2557,19 @@ async function lstatIfPresent(entry: string): Promise<fs.BigIntStats | undefined
 
 /* anton walks `~/.anton` behind the same marker, and refuses an entry another
  * account owns or one it can't read. So a marker here must mean that no such
- * entry was found, or anton would never look. Before its walk, the pass
- * removes the scratchpad's folders when other accounts could write them
- * (`removeOpenScratchpadFolders`), as anton's check does. */
+ * entry was found, or anton would never look. The same holds for an entry
+ * root owns, which this pass leaves to anton's walk, unchecked: that walk
+ * judges root's link by what it leads to, gives root's readable file in the
+ * user's folder the user's own copy, and writes no marker while it passes
+ * over one of root's entries the user can't read, so that it names it again
+ * at each start. Before its walk, the pass removes the scratchpad's folders
+ * when other accounts could write them (`removeOpenScratchpadFolders`), as
+ * anton's check does. */
 const LEGACY_ANTON_CUT: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'legacy-anton',
   home: false,
-  takesRootsEntries: true,
+  takesRootsEntries: false,
   uncheckedEntries: { kind: 'unmarked', event: 'private_files_left_entries_it_could_not_check_in_the_legacy_home' },
   skippedEvent: 'private_files_left_some_hard_linked_files_as_they_are',
   incompleteEvent: 'private_files_could_not_cut_every_hard_link_in_a_folder',
@@ -2677,9 +2683,10 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * found nothing to refuse. So an entry another account owns, or a folder the
  * user can't open, is left as it is, and the pass then records no marker and
  * returns `left-unchecked`: it runs again at the next launch, and anton's walk
- * refuses that entry by name. An entry root made counts as the user's, and
- * one the user can't read is left with a warning, as anton's walk takes them
- * (`rootMade`). It never rejects.
+ * refuses that entry by name. An entry root owns is left the same way, never
+ * entered, since anton's walk takes root's entries by a rule this pass does
+ * not apply in full (`LEGACY_ANTON_CUT`): anton's walk then runs and decides,
+ * and once it writes the marker, this pass stops too. It never rejects.
  */
 export async function cutForeignHardLinksOnce(dir: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
