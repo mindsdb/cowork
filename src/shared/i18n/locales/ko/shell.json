@@ -256,7 +256,9 @@
     "triggerAriaLabel": "워크스페이스: {name}"
   },
   "workspaceMode": {
-    "code": "코드"
+    "code": "코드",
+    "switchToCowork": "Cowork로 전환",
+    "switchToCode": "Code로 전환"
   },
   "search": {
     "label": "{product} 검색",

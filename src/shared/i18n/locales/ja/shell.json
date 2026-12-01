@@ -256,7 +256,9 @@
     "triggerAriaLabel": "ワークスペース：{name}"
   },
   "workspaceMode": {
-    "code": "コード"
+    "code": "コード",
+    "switchToCowork": "Cowork に切り替え",
+    "switchToCode": "Code に切り替え"
   },
   "search": {
     "label": "{product}を検索",

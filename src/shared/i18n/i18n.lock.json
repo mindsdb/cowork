@@ -196586,5 +196586,73 @@
       "from": "340f463033e0",
       "text": "e6f04ffbaa42"
     }
+  },
+  "shell:workspaceMode.switchToCode": {
+    "de": {
+      "from": "dce8e3ffc82d",
+      "text": "44281725fabf"
+    },
+    "es": {
+      "from": "dce8e3ffc82d",
+      "text": "b3bea2b8cfe5"
+    },
+    "fr": {
+      "from": "dce8e3ffc82d",
+      "text": "f1e2acc00e13"
+    },
+    "it": {
+      "from": "dce8e3ffc82d",
+      "text": "c907f447d4ba"
+    },
+    "ja": {
+      "from": "dce8e3ffc82d",
+      "text": "4692fb8345f0"
+    },
+    "ko": {
+      "from": "dce8e3ffc82d",
+      "text": "f2edbba02f65"
+    },
+    "pt-BR": {
+      "from": "dce8e3ffc82d",
+      "text": "dcadf576dce4"
+    },
+    "zh-CN": {
+      "from": "dce8e3ffc82d",
+      "text": "6ad69347a1bc"
+    }
+  },
+  "shell:workspaceMode.switchToCowork": {
+    "de": {
+      "from": "8cd6f92ca45b",
+      "text": "00f8e2743db7"
+    },
+    "es": {
+      "from": "8cd6f92ca45b",
+      "text": "0c970cab2227"
+    },
+    "fr": {
+      "from": "8cd6f92ca45b",
+      "text": "9a11addf83a3"
+    },
+    "it": {
+      "from": "8cd6f92ca45b",
+      "text": "5f9df159a1a9"
+    },
+    "ja": {
+      "from": "8cd6f92ca45b",
+      "text": "c06a8f836078"
+    },
+    "ko": {
+      "from": "8cd6f92ca45b",
+      "text": "f5e2303ef5bc"
+    },
+    "pt-BR": {
+      "from": "8cd6f92ca45b",
+      "text": "4d3848c44ecb"
+    },
+    "zh-CN": {
+      "from": "8cd6f92ca45b",
+      "text": "3df3cb2bc9bc"
+    }
   }
 }

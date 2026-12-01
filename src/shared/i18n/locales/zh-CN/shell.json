@@ -256,7 +256,9 @@
     "triggerAriaLabel": "工作区：{name}"
   },
   "workspaceMode": {
-    "code": "代码"
+    "code": "代码",
+    "switchToCowork": "切换到 Cowork",
+    "switchToCode": "切换到 Code"
   },
   "search": {
     "label": "搜索 {product}",

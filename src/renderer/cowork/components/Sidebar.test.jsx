@@ -192,17 +192,30 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onWorkspaceChange).toHaveBeenCalledWith('code');
   });
 
+  it('shows only icons in the floating switch, each named on hover (ENG-4923)', async () => {
+    hostMock.isWeb = false;
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
+    const float = container.querySelector('.workspace-float');
+    const code = within(float).getByRole('button', { name: 'Code' });
+    expect(float).toHaveTextContent(/^$/);
+    await userEvent.hover(code);
+    expect(await screen.findByText('Switch to Code')).toBeInTheDocument();
+  });
+
   it('floats no switch while the sidebar is expanded (ENG-4923)', () => {
     hostMock.isWeb = false;
     const { container } = render(<Sidebar {...baseProps} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
     expect(container.querySelector('.workspace-float')).toBeNull();
   });
 
-  it('on the web, the floating Code only offers the desktop app (ENG-4923)', () => {
+  it('on the web, the floating Code only offers the desktop app (ENG-4923)', async () => {
     hostMock.isWeb = true;
     const onWorkspaceChange = vi.fn();
     const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
-    fireEvent.click(within(container.querySelector('.workspace-float')).getByRole('button', { name: 'Code' }));
+    const code = within(container.querySelector('.workspace-float')).getByRole('button', { name: 'Code' });
+    await userEvent.hover(code);
+    expect(await screen.findByText('Code mode runs in the Desktop app')).toBeInTheDocument();
+    fireEvent.click(code);
     expect(screen.getByRole('dialog', { name: 'Code mode runs in the Desktop app' })).toBeInTheDocument();
     expect(onWorkspaceChange).not.toHaveBeenCalled();
   });

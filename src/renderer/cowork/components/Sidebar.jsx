@@ -531,10 +531,10 @@ export default function Sidebar({
       style={{ left: 9 + (hasTrafficLights ? 78 : 60) + 10 }}
     >
       {showsDesktopSwitch ? (
-        <WorkspaceModeSwitch value={activeWorkspace} onChange={onWorkspaceChange} />
+        <WorkspaceModeSwitch iconOnly value={activeWorkspace} onChange={onWorkspaceChange} />
       ) : (
         // Web: Code stays unselected and only offers the desktop app.
-        <WorkspaceModeSwitch value="cowork" onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }} />
+        <WorkspaceModeSwitch iconOnly codeOffersDesktop value="cowork" onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }} />
       )}
     </div>
   ) : null;

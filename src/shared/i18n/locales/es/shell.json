@@ -256,7 +256,9 @@
     "triggerAriaLabel": "Espacio de trabajo: {name}"
   },
   "workspaceMode": {
-    "code": "Código"
+    "code": "Código",
+    "switchToCowork": "Cambiar a Cowork",
+    "switchToCode": "Cambiar a Code"
   },
   "search": {
     "label": "Buscar en {product}",
