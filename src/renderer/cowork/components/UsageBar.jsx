@@ -33,8 +33,9 @@ const keyOf = (d) => d.dismissKey ?? d.kind;
 
 // `usageKnown`: the poll has answered and nothing, for any pick, is worth
 // warning about. Only then is an empty bar "healthy", which is when closed
-// warnings are forgotten.
-export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice' }) {
+// warnings are forgotten. `onViewUsage`: where the surface can open Settings →
+// Usage, View usage goes there instead of to the console.
+export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice', onViewUsage = null }) {
   const { t } = useTranslation('shell');
   const consoleLink = useConsoleLink();
   const [dismissed, dismiss] = useUsageBarDismiss({
@@ -80,6 +81,10 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                 onClick={() => {
                   if (usageActions.isUpgrade(a)) {
                     usageActions.openUpgrade(a, 'usage_bar');
+                    return;
+                  }
+                  if (a.key === 'viewUsage' && onViewUsage) {
+                    onViewUsage();
                     return;
                   }
                   trackBillingOpened(trigger);

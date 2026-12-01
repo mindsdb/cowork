@@ -171,14 +171,13 @@
     "free": {
       "title": "Cota gratuita",
       "badge": "Somente modelos gratuitos",
-      "resetsAt": "Renova às {time}",
+      "resetsAt": "Mais disponível às {time}",
       "unlimited": "Ilimitado nesta conta.",
-      "used": "{percent} da sua cota usados",
-      "left": "Restam {percent}",
-      "meterLabel": "Cota gratuita usada",
-      "usedUpUntil": "Esgotada. Os modelos gratuitos agora usam seu saldo até a renovação às {time}.",
-      "usedUp": "Esgotada. Os modelos gratuitos agora usam seu saldo até a renovação.",
-      "afterUntil": "Depois disso, os modelos gratuitos usam seu saldo até a renovação às {time}.",
+      "leftOfAllowance": "Resta {percent} da sua cota",
+      "meterLabel": "Cota gratuita restante",
+      "usedUpUntil": "Esgotada. Os modelos gratuitos agora usam seu saldo até haver mais disponível às {time}.",
+      "usedUp": "Esgotada. Os modelos gratuitos agora usam seu saldo até haver mais disponível.",
+      "afterUntil": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
       "after": "Depois disso, os modelos gratuitos usam seu saldo."
     },
     "autoTopUp": {
@@ -232,11 +231,12 @@
       "ending": "Terminando",
       "pastDue": "Falha no pagamento",
       "pastDueBody": "Não foi possível renovar seu plano. Atualize seu cartão em Gerenciar para mantê-lo.",
-      "windowName": "{window, select, 7d {Cota semanal} other {Cota de 5 horas}}",
-      "windowUsed": "{percent} usados",
-      "windowUsedResets": "{percent} usados · renova às {time}",
-      "windowMeterLabel": "{window, select, 7d {Cota semanal usada} other {Cota de 5 horas usada}}",
-      "afterCap": "Ao esgotar qualquer uma das cotas, as tarefas usam seu saldo a preços de API ou ficam pausadas até a renovação.",
+      "windowName": "{window, select, 7d {Limite semanal} other {Limite de 5 horas}}",
+      "windowLeft": "Resta {percent}",
+      "windowLeftMore": "Resta {percent} · Mais disponível às {time}",
+      "windowMeterLabel": "{window, select, 7d {Limite semanal restante} other {Limite de 5 horas restante}}",
+      "afterCap": "Depois de qualquer um dos limites, as tarefas continuam com seu saldo a preços de API, ou pausam até haver mais disponível.",
+      "refresh": "Os dois limites se renovam continuamente: o uso deixa de contar 5 horas, ou 7 dias, depois de acontecer.",
       "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
       "manage": "Gerenciar"
     }

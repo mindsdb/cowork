@@ -171,14 +171,13 @@
     "free": {
       "title": "Quota gratuit",
       "badge": "Modèles gratuits uniquement",
-      "resetsAt": "Réinitialisation : {time}",
+      "resetsAt": "Plus disponible à {time}",
       "unlimited": "Illimité sur ce compte.",
-      "used": "{percent} de votre quota utilisé",
-      "left": "{percent} restant",
-      "meterLabel": "Quota gratuit utilisé",
-      "usedUpUntil": "Épuisé. Les modèles gratuits utilisent désormais votre solde jusqu’à la réinitialisation du quota à {time}.",
-      "usedUp": "Épuisé. Les modèles gratuits utilisent désormais votre solde jusqu’à la réinitialisation du quota.",
-      "afterUntil": "Ensuite, les modèles gratuits utilisent votre solde jusqu’à la réinitialisation du quota à {time}.",
+      "leftOfAllowance": "{percent} de votre quota restant",
+      "meterLabel": "Quota gratuit restant",
+      "usedUpUntil": "Épuisé. Les modèles gratuits utilisent désormais votre solde jusqu'à ce que plus soit disponible à {time}.",
+      "usedUp": "Épuisé. Les modèles gratuits utilisent désormais votre solde jusqu'à ce que plus soit disponible.",
+      "afterUntil": "Ensuite, les modèles gratuits utilisent votre solde jusqu'à ce que plus soit disponible à {time}.",
       "after": "Ensuite, les modèles gratuits utilisent votre solde."
     },
     "autoTopUp": {
@@ -232,11 +231,12 @@
       "ending": "Se termine",
       "pastDue": "Échec du paiement",
       "pastDueBody": "Nous n’avons pas pu renouveler votre forfait. Mettez à jour votre carte dans Gérer pour le conserver.",
-      "windowName": "{window, select, 7d {Quota hebdomadaire} other {Quota de 5 heures}}",
-      "windowUsed": "{percent} utilisé",
-      "windowUsedResets": "{percent} utilisé · réinitialisation à {time}",
-      "windowMeterLabel": "{window, select, 7d {Quota hebdomadaire utilisé} other {Quota de 5 heures utilisé}}",
-      "afterCap": "Au-delà de l’un ou l’autre quota, les tâches utilisent votre solde aux tarifs API ou sont en pause jusqu’à la réinitialisation.",
+      "windowName": "{window, select, 7d {Limite hebdomadaire} other {Limite sur 5 heures}}",
+      "windowLeft": "{percent} restant",
+      "windowLeftMore": "{percent} restant · Plus disponible à {time}",
+      "windowMeterLabel": "{window, select, 7d {Limite hebdomadaire restante} other {Limite sur 5 heures restante}}",
+      "afterCap": "Au-delà de l'une ou l'autre limite, les tâches continuent sur votre solde au tarif API, ou se mettent en pause jusqu'à ce que plus soit disponible.",
+      "refresh": "Les deux limites se renouvellent en continu : l'utilisation cesse de compter 5 heures, ou 7 jours, après avoir eu lieu.",
       "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
       "manage": "Gérer"
     }

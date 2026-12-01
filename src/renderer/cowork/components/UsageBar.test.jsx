@@ -118,6 +118,25 @@ describe('UsageBar', () => {
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_AUTO_TOP_UP_URL));
   });
 
+  it('opens Settings → Usage from View usage where the surface can, and keeps money actions on the console', async () => {
+    const user = userEvent.setup();
+    const onViewUsage = vi.fn();
+    const warning = { ...freeLow, actions: [USAGE_ACTIONS.viewUsage, USAGE_ACTIONS.addFunds] };
+    render(<UsageBar warning={warning} isBillingOwner onViewUsage={onViewUsage} />);
+    await user.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(onViewUsage).toHaveBeenCalledTimes(1);
+    expect(hostMock.host.openExternal).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Add funds' }));
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
+  });
+
+  it('keeps View usage on the console where the surface cannot open Settings', async () => {
+    const user = userEvent.setup();
+    render(<UsageBar warning={freeLow} isBillingOwner />);
+    await user.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
+  });
+
   it('forgets dismissals once usage is known to be healthy', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<UsageBar warning={freeLow} usageKnown />);

@@ -171,14 +171,13 @@
     "free": {
       "title": "無料枠",
       "badge": "無料モデルのみ",
-      "resetsAt": "{time}にリセット",
+      "resetsAt": "{time}にさらに利用可能",
       "unlimited": "このアカウントは無制限です。",
-      "used": "無料枠の{percent}を使用済み",
-      "left": "残り{percent}",
-      "meterLabel": "無料枠の使用量",
-      "usedUpUntil": "使い切りました。{time}にリセットされるまで、無料モデルは残高を使用します。",
-      "usedUp": "使い切りました。リセットされるまで、無料モデルは残高を使用します。",
-      "afterUntil": "使い切った後は、{time}にリセットされるまで無料モデルは残高を使用します。",
+      "leftOfAllowance": "利用枠の残り {percent}",
+      "meterLabel": "無料枠の残り",
+      "usedUpUntil": "使い切りました。{time}にさらに利用可能になるまで、無料モデルは残高を使用します。",
+      "usedUp": "使い切りました。さらに利用可能になるまで、無料モデルは残高を使用します。",
+      "afterUntil": "その後、{time}にさらに利用可能になるまで、無料モデルは残高を使用します。",
       "after": "使い切った後は、無料モデルは残高を使用します。"
     },
     "autoTopUp": {
@@ -232,11 +231,12 @@
       "ending": "終了予定",
       "pastDue": "支払いに失敗しました",
       "pastDueBody": "プランを更新できませんでした。プランを維持するには、「管理」でカードを更新してください。",
-      "windowName": "{window, select, 7d {週間の利用枠} other {5時間の利用枠}}",
-      "windowUsed": "{percent}を使用済み",
-      "windowUsedResets": "{percent}を使用済み · {time}にリセット",
-      "windowMeterLabel": "{window, select, 7d {週間の利用枠の使用量} other {5時間の利用枠の使用量}}",
-      "afterCap": "いずれかの利用枠を超えると、タスクは残高からAPI料金で支払うか、リセットされるまで一時停止します。",
+      "windowName": "{window, select, 7d {週間の上限} other {5時間の上限}}",
+      "windowLeft": "残り{percent}",
+      "windowLeftMore": "残り{percent} · {time}にさらに利用可能",
+      "windowMeterLabel": "{window, select, 7d {週間の上限の残り} other {5時間の上限の残り}}",
+      "afterCap": "いずれかの上限を超えると、タスクは API 料金で残高から続行するか、さらに利用可能になるまで一時停止します。",
+      "refresh": "どちらの上限も継続的に回復します。利用分は5時間後、または7日後にカウントされなくなります。",
       "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
       "manage": "管理"
     }
