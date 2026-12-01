@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Altro disponibile alle {time}",
     "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
     "noLimits": "Nessun limite di utilizzo",
     "loading": "Caricamento dell'utilizzo",
     "ariaLabel": "Utilizzo: {summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "La tua quota è esaurita per ora",
       "limitSpentAt": "La tua quota: altro disponibile alle {time}"
     },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
     "source": {
       "label": "Fonte di utilizzo",
       "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",

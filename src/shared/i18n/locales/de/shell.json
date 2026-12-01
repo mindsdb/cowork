@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
     "payingFromBalance": "Zahlung aus deinem Guthaben · {usd} übrig",
+    "balanceShort": "Guthaben · {usd}",
     "noLimits": "Keine Nutzungslimits",
     "loading": "Nutzung wird geladen",
     "ariaLabel": "Nutzung: {summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "Dein Kontingent ist vorerst aufgebraucht",
       "limitSpentAt": "Dein Kontingent: mehr verfügbar um {time}"
     },
+    "pausedUntil": "Aufgaben pausieren bis {time}.",
+    "paused": "Aufgaben sind vorerst pausiert.",
     "source": {
       "label": "Nutzungsquelle",
       "plan": "{tier, select, plus {Dein Plus-Plan} pro {Dein Pro-Plan} other {Dein Plan}}",

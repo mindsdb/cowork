@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
     "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "balanceShort": "余额 · {usd}",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
     "ariaLabel": "用量：{summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "你的额度暂时已用完",
       "limitSpentAt": "你的额度：{time} 有更多可用"
     },
+    "pausedUntil": "任务将暂停到 {time}。",
+    "paused": "任务暂时已暂停。",
     "source": {
       "label": "用量来源",
       "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",

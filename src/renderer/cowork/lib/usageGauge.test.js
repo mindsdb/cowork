@@ -88,6 +88,8 @@ describe('deriveUsageGauge: colour and time follow "would the next task stop"', 
     expect(g.tone).toBe('danger');
     expect(g.willStop).toBe(true);
     expect(g.balancePays).toBe(false);
+    // Still the plan's limit that stopped it, not a balance that isn't paying.
+    expect(g.source).toBe('plan');
   });
 
   it('stays calm while low when the balance would carry on past the limit', () => {

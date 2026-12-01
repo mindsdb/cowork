@@ -119,7 +119,9 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
     state: 'ready',
     mode: noAllowance ? 'balance' : 'limits',
     tier: plan?.tier ?? 'free',
-    source: reason !== null ? 'balance' : paid ? 'plan' : 'free',
+    // The balance is the source only while it actually pays; a task that will
+    // stop is still on the allowance it ran out of.
+    source: balancePays || noAllowance ? 'balance' : paid ? 'plan' : 'free',
     limits,
     tightest,
     reason,

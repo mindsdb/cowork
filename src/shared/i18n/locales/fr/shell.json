@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Plus disponible à {time}",
     "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
+    "balanceShort": "Solde · {usd}",
     "noLimits": "Aucune limite d'utilisation",
     "loading": "Chargement de l'utilisation",
     "ariaLabel": "Utilisation : {summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "Votre quota est épuisé pour le moment",
       "limitSpentAt": "Votre quota : plus disponible à {time}"
     },
+    "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
+    "paused": "Les tâches sont en pause pour le moment.",
     "source": {
       "label": "Source d'utilisation",
       "plan": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}}",

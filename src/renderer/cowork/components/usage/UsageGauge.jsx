@@ -78,7 +78,14 @@ function GaugeIcon({ gauge }) {
   return (
     <span className="usage-gauge__icon" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 20 20" className="usage-gauge__ring">
-        <circle cx="10" cy="10" r={RING_R} fill="none" stroke="var(--line-2)" strokeWidth="2.4" />
+        <circle
+          cx="10"
+          cy="10"
+          r={RING_R}
+          fill="none"
+          stroke={fraction <= 0 && gauge.willStop ? 'var(--danger)' : 'var(--line-2)'}
+          strokeWidth="2.4"
+        />
         <circle
           cx="10"
           cy="10"
@@ -117,8 +124,9 @@ function LimitRow({ limit, gauge, copy }) {
   );
 }
 
-/** The panel the gauge opens: what pays, both limits, the balance, and the way to Settings → Usage. */
-export function UsagePanel({ gauge, onManage }) {
+/** The panel the gauge opens: what pays, both limits, the balance, and the way to Settings → Usage.
+ *  `Title` is the popover's title part inside the popover, a plain element outside it. */
+export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   const copy = useGaugeCopy();
   const { t } = copy;
   const upgrade = useUpgradeOffer();
@@ -130,7 +138,11 @@ export function UsagePanel({ gauge, onManage }) {
   if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
   else if (gauge.source === 'plan') source = t('usageGauge.source.plan', { tier: gauge.tier });
   else source = t('usageGauge.source.free');
-  const sourceSub = gauge.reason ? copy.reasonLine(gauge) : '';
+  let sourceSub = '';
+  if (gauge.balancePays || gauge.mode === 'balance') sourceSub = copy.reasonLine(gauge);
+  else if (gauge.willStop && gauge.reason === 'limit_spent') {
+    sourceSub = gauge.time ? t('usageGauge.pausedUntil', { time: gauge.time }) : t('usageGauge.paused');
+  } else if (gauge.willStop) sourceSub = copy.reasonLine(gauge);
 
   const manage = () => {
     trackUsagePanelAction('manage_usage', gauge.tier);
@@ -145,7 +157,7 @@ export function UsagePanel({ gauge, onManage }) {
     <div className="flex flex-col">
       <div className="px-4 pt-3 pb-2.5 border-b border-t-0 border-x-0 border-solid border-line">
         <div className="text-[11px] font-medium text-ink-3">{t('usageGauge.source.label')}</div>
-        <Popover.Title className="m-0 mt-0.5 text-[13.5px] font-semibold text-ink">{source}</Popover.Title>
+        <Title className="m-0 mt-0.5 text-[13.5px] font-semibold text-ink">{source}</Title>
         {sourceSub && <div className="mt-0.5 text-[12px] text-ink-3">{sourceSub}</div>}
       </div>
       {gauge.limits.length > 0 && (
@@ -211,6 +223,7 @@ function GaugePopover({ gauge, from, onManage, side, align, renderTrigger }) {
             {ready && (
               <UsagePanel
                 gauge={gauge}
+                Title={Popover.Title}
                 onManage={() => {
                   setOpen(false);
                   onManage?.();
@@ -253,7 +266,11 @@ export function UsageGaugeBar({ onManage }) {
   const gauge = useUsageGauge();
   const copy = useGaugeCopy();
   if (!gauge) return null;
-  const { title, sub } = copy.summary(gauge);
+  const { title: fullTitle, sub } = copy.summary(gauge);
+  // The bar is narrow: while the balance pays it names the balance and the badge says the rest.
+  const title = gauge.state === 'ready' && (gauge.balancePays || gauge.mode === 'balance')
+    ? copy.t('usageGauge.balanceShort', { usd: formatUsd(gauge.balance?.usd ?? 0) })
+    : fullTitle;
   const showMeter = gauge.state === 'ready' && gauge.mode === 'limits' && !!gauge.tightest;
   const tone = gauge.balancePays ? gauge.limitTone : gauge.tone;
   return (

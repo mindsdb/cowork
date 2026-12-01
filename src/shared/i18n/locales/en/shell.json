@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
     "payingFromBalance": "Paying from your balance · {usd} left",
+    "balanceShort": "Balance · {usd}",
     "noLimits": "No usage limits",
     "loading": "Loading usage",
     "ariaLabel": "Usage: {summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "Your allowance is used up for now",
       "limitSpentAt": "Your allowance: more available at {time}"
     },
+    "pausedUntil": "Tasks pause until {time}.",
+    "paused": "Tasks are paused for now.",
     "source": {
       "label": "Usage source",
       "plan": "{tier, select, plus {Your Plus plan} pro {Your Pro plan} other {Your plan}}",

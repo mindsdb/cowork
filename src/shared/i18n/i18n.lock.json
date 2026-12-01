@@ -198797,6 +198797,40 @@
       "text": "dc569f3d8dfd"
     }
   },
+  "shell:usageGauge.balanceShort": {
+    "de": {
+      "from": "8f0f30149a97",
+      "text": "2bee6469459f"
+    },
+    "es": {
+      "from": "8f0f30149a97",
+      "text": "472e0e8440a3"
+    },
+    "fr": {
+      "from": "8f0f30149a97",
+      "text": "123317af7b6e"
+    },
+    "it": {
+      "from": "8f0f30149a97",
+      "text": "472e0e8440a3"
+    },
+    "ja": {
+      "from": "8f0f30149a97",
+      "text": "47fb920cd47b"
+    },
+    "ko": {
+      "from": "8f0f30149a97",
+      "text": "e9a4c97fdfff"
+    },
+    "pt-BR": {
+      "from": "8f0f30149a97",
+      "text": "472e0e8440a3"
+    },
+    "zh-CN": {
+      "from": "8f0f30149a97",
+      "text": "432cc3c8d38f"
+    }
+  },
   "shell:usageGauge.left": {
     "de": {
       "from": "417d164b3e84",
@@ -198999,6 +199033,74 @@
     "zh-CN": {
       "from": "2695d9348ef8",
       "text": "0aa52f86a04e"
+    }
+  },
+  "shell:usageGauge.paused": {
+    "de": {
+      "from": "2647670d535a",
+      "text": "63dd8cafe5cb"
+    },
+    "es": {
+      "from": "2647670d535a",
+      "text": "4cd4e1bf7051"
+    },
+    "fr": {
+      "from": "2647670d535a",
+      "text": "bf1ba0c68599"
+    },
+    "it": {
+      "from": "2647670d535a",
+      "text": "f4408d1a2abd"
+    },
+    "ja": {
+      "from": "2647670d535a",
+      "text": "292e79635b5e"
+    },
+    "ko": {
+      "from": "2647670d535a",
+      "text": "2ffd950655d6"
+    },
+    "pt-BR": {
+      "from": "2647670d535a",
+      "text": "5acd2f3b86ef"
+    },
+    "zh-CN": {
+      "from": "2647670d535a",
+      "text": "f5eb35796717"
+    }
+  },
+  "shell:usageGauge.pausedUntil": {
+    "de": {
+      "from": "9189e7b22a3f",
+      "text": "b1008af83727"
+    },
+    "es": {
+      "from": "9189e7b22a3f",
+      "text": "4718b3ca8e9c"
+    },
+    "fr": {
+      "from": "9189e7b22a3f",
+      "text": "6e16ff155572"
+    },
+    "it": {
+      "from": "9189e7b22a3f",
+      "text": "3701a6c5cd01"
+    },
+    "ja": {
+      "from": "9189e7b22a3f",
+      "text": "303829655158"
+    },
+    "ko": {
+      "from": "9189e7b22a3f",
+      "text": "75e152f48c4a"
+    },
+    "pt-BR": {
+      "from": "9189e7b22a3f",
+      "text": "53a563d539ee"
+    },
+    "zh-CN": {
+      "from": "9189e7b22a3f",
+      "text": "add5262b46db"
     }
   },
   "shell:usageGauge.payingFromBalance": {

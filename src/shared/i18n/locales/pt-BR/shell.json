@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mais disponível às {time}",
     "payingFromBalance": "Pagando com seu saldo · restam {usd}",
+    "balanceShort": "Saldo · {usd}",
     "noLimits": "Sem limites de uso",
     "loading": "Carregando o uso",
     "ariaLabel": "Uso: {summary}",
@@ -565,6 +566,8 @@
       "limitSpent": "Sua cota está esgotada por enquanto",
       "limitSpentAt": "Sua cota: mais disponível às {time}"
     },
+    "pausedUntil": "As tarefas ficam pausadas até às {time}.",
+    "paused": "As tarefas estão pausadas por enquanto.",
     "source": {
       "label": "Fonte de uso",
       "plan": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}}",
