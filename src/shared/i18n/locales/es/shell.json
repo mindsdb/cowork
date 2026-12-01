@@ -481,7 +481,27 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar."
+    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar.",
+    "continue": {
+      "label": "Retoma donde lo dejaste",
+      "dismiss": "Descartar",
+      "open": "Abrir tarea",
+      "allTasks": "Todas las tareas ({count})",
+      "waiting": "Esperando tu respuesta",
+      "stopped": "Detuviste esta tarea antes de que terminara.",
+      "failed": "Esta tarea no terminó.",
+      "noAllowance": "Tu cupo gratuito se agotó, así que por ahora no hay un siguiente paso que ejecutar. Tu tarea sigue aquí.",
+      "step": {
+        "ownData": "Hacer esto con mis propios datos",
+        "anotherFile": "Hacer lo mismo con otro archivo",
+        "makePage": "Convertirlo en una página",
+        "share": "Compartirlo",
+        "keepGoing": "Continuar",
+        "answer": "Responder",
+        "resume": "Retomar donde se detuvo",
+        "retry": "Intentar de nuevo"
+      }
+    }
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",

@@ -2499,6 +2499,10 @@ export default function ChatView({
   // re-firing on a later remount.
   composerRedirects,
   onComposerRedirectConsumed,
+  // Home's Continue card asked to share this task's latest artifact
+  // ({ taskId, bump }); consumed once the transcript is here to find it in.
+  shareRequest = null,
+  onShareRequestConsumed,
   // Lets App.jsx release a dead question's grip on the composer (see
   // handleSendInTask's pendingQuestionFor check) as soon as the card
   // itself learns the question is gone.
@@ -2708,6 +2712,24 @@ export default function ChatView({
   const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
+  useEffect(() => {
+    if (!shareRequest || shareRequest.taskId !== task?.id || task?.messagesStatus === 'loading') return;
+    onShareRequestConsumed?.();
+    for (let i = visibleMessages.length - 1; i >= 0; i -= 1) {
+      const m = visibleMessages[i];
+      if (m.role !== 'assistant') continue;
+      const step = [...(m.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
+      if (step) {
+        handleArtifactShare(artifactStepToCard(step, artifactProjectPath));
+        return;
+      }
+      if (m.artifact) {
+        handleArtifactShare(normalizeArtifactRecord(m.artifact, artifactProjectPath));
+        return;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareRequest, task?.id, task?.messagesStatus]);
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
   // addresses its files route and is never shown. Memoised so the turn

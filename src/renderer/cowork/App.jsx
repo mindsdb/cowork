@@ -32,6 +32,8 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
+import ContinueCard from './components/ContinueCard';
+import { CONTINUE_STEP, canRunNextStep, continueCardFor, continuePromptFor, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -3936,6 +3938,48 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
+  // Home's Continue card (lib/continueCard): the last task, read from the list
+  // and the transcripts the app already warms.
+  const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
+  const continueTask = useMemo(
+    () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
+    [tasks, inFlightSet, continueDismissedId],
+  );
+  const continueCanRun = canRunNextStep(hubUsage);
+  const continueInfo = useMemo(
+    () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
+    [continueTask, continueCanRun],
+  );
+  // A Share step opens the task with its artifact's share dialog, which the
+  // task's own view owns (ChatView consumes this for the task on screen).
+  const [shareRequest, setShareRequest] = useState(null);
+  const openContinueTask = (taskId) => {
+    selectTask(taskId);
+  };
+  // The step's text (and any files picked for it) wait in that task's
+  // composer for the person to send: nothing is sent from Home.
+  const runContinueStep = (taskId, step, attachments = []) => {
+    if (step === CONTINUE_STEP.SHARE) {
+      setShareRequest({ taskId, bump: Date.now() });
+    } else {
+      const text = continuePromptFor(step);
+      if (text || attachments.length) {
+        composerRedirectBumpRef.current += 1;
+        setComposerRedirects((prev) => ({
+          ...prev,
+          [taskId]: { text, attachments, bump: composerRedirectBumpRef.current },
+        }));
+      }
+    }
+    selectTask(taskId);
+  };
+  const dismissContinue = (taskId) => {
+    writeDismissedContinueId(taskId);
+    setContinueDismissedId(String(taskId));
+  };
+  const continueMoreCount = continueTask
+    ? tasks.filter((t) => t.id !== continueTask.id && !t.scheduledId && t.harness !== 'claude-code').length
+    : 0;
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -7675,6 +7719,18 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            continueCard={continueTask && continueInfo ? (
+              <ContinueCard
+                task={continueTask}
+                card={continueInfo}
+                canRun={continueCanRun}
+                moreCount={continueMoreCount}
+                onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
+                onOpen={openContinueTask}
+                onAllTasks={() => navigate('tasks')}
+                onDismiss={dismissContinue}
+              />
+            ) : null}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -7838,6 +7894,8 @@ function AppCore() {
             agentLabel={agentLabel}
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
+            shareRequest={shareRequest}
+            onShareRequestConsumed={() => setShareRequest(null)}
             onComposerRedirectConsumed={(taskId, attachments) => {
               // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];

@@ -299,6 +299,10 @@ export default function HomeView({
   active = true,
   // Opens the Use Case Gallery column; null while it is open or not offered.
   onOpenGallery = null,
+  // The Continue card for the person's last task (components/ContinueCard),
+  // or null. It shows only on a plain Home: no task mode picked, no own-work
+  // start, nothing blocking a send.
+  continueCard = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -942,6 +946,7 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
+            {continueCard && !blocked && !codingModeEnabled && !ownWork && !taskMode && continueCard}
             {galleryHint && taskMode && (
               <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
