@@ -2122,7 +2122,6 @@ describe('tightenHomeOnce', () => {
   });
 });
 
-/* The legacy `~/.anton`, whose marker anton's own walk of that folder shares. */
 /* The exported judgment the home pass makes of its `uv`, on its own: what it
  * returns for each kind of entry, and that it changes no mode. */
 describe('provenExposure', () => {
@@ -2211,6 +2210,7 @@ describe('provenExposure', () => {
   });
 });
 
+/* The legacy `~/.anton`, whose marker anton's own walk of that folder shares. */
 describe('cutForeignHardLinksOnce', () => {
   let legacy: string;
   const marker = () => path.join(legacy, HARD_LINKS_CUT_MARKER);
