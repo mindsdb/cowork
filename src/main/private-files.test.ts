@@ -1514,6 +1514,27 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(second)).toBe(0o644);
   });
 
+  /* Where Linux protects hard links (`fs.protected_hardlinks=1`), no other
+   * account can link a file it can't write, so a second name of root's file
+   * no one else can write is one only root can have made, and is root's; one
+   * of a file others can write is still another account's. */
+  it.each([
+    ['takes as root’s', 'no one else can write', 0o644, false],
+    ['refuses the home for', 'others can write', 0o666, true],
+  ])('%s a second name of root’s file %s where Linux protects hard links', async (_verb, _case, mode, refused) => {
+    control.protectedHardlinks = '1';
+    const second = hardLink(mode, path.join(home, 'projects', 'p', 'notes.md')).inside;
+    control.ownedByRoot = new Set([second]);
+    // As root's file refuses the user's chmod.
+    control.failChmodFor = { entry: second, code: 'EPERM' };
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    if (refused) expect(result).toEqual(refusedFor([second]));
+    else expect(result).toMatchObject({ kind: 'tightened' });
+    expect([modeOf(second), fs.lstatSync(second).nlink]).toEqual([mode, 2]);
+  });
+
   /* As anton's check of `~/.anton` passes such a folder over: a `sudo` run
    * can leave one at 0751. */
   it.each([
