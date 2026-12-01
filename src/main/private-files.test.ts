@@ -1638,15 +1638,20 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(!removed);
     });
 
+    /* A folder the user can't open, which the walk then passes over as one
+     * its owner can't list. */
     it('keeps a tool environment it can’t read all of, with a warning, since whether another account can write it is not proven', async () => {
-      const unread = folder(path.join(home, 'uv', 'tools', 'cowork-server', 'share'), 0o755);
+      const unread = folder(path.join(home, 'uv', 'tools', 'cowork-server', 'share'), 0o000);
       fs.chmodSync(site, 0o644);
-      control.openDenied = new Set([unread]);
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 1 });
 
-      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
-
-      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
-      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'share') });
+        expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+        expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'share') });
+      } finally {
+        // The shared cleanup can't remove a folder it can't list.
+        fs.chmodSync(unread, 0o755);
+      }
     });
 
     it('keeps a tool environment on a filesystem that keeps no modes, where every entry reads as others could write it, with a warning', async () => {
