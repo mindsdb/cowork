@@ -416,6 +416,7 @@ import {
   tightenHomeOnce,
   toolEnvironmentRefusal,
   tightenLegacyHome,
+  uiCacheIsHeld,
   volumeKeepsAccessLists,
   writeEnvFileAtomic,
   writePrivateFileSync,
@@ -6194,8 +6195,11 @@ describe('restrictToOwnerOnWindows', () => {
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
-    it('writes no marker when it can’t remove the tool environment, and walks again at the next launch', async () => {
-      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
+    /* A handle another account still holds on a file in uv, which the list
+     * doesn't revoke, keeps Windows from removing it, and the files it left
+     * may be ones that account changed. */
+    it('writes no marker when it can’t remove the tool environment, walks again at the next launch, and refuses the sidecar’s start from that uv for this launch, naming it', async () => {
+      const site = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
       windowsTools();
       const rm = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
 
@@ -6207,6 +6211,31 @@ describe('restrictToOwnerOnWindows', () => {
 
       expect(warnings(INCOMPLETE)).toHaveLength(1);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+      const refused = await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 1_000 });
+      expect(refused).toEqual(new PrivateFolderError('cannot-remove-shared-folder', path.join(real, 'uv')));
+      expect(refused?.refusal).toBe('cannot-remove-shared-folder');
+      // The home itself is not refused: a pin of it, and so a sign-in or a settings write, goes on.
+      expect(refusalOfHome(linked)).toBeNull();
+      expect(uiCacheIsHeld(linked)).toBe(false);
+    });
+
+    it('writes no marker when it can’t remove the OTA UI cache, and keeps the cache held for this launch, so the window serves its bundled renderer', async () => {
+      const bundle = write(path.join(real, 'ui-cache', 'current', 'index.html'), 0o666, '<html></html>');
+      windowsTools();
+      const rm = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
+
+      try {
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      } finally {
+        rm.mockRestore();
+      }
+
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(fs.readFileSync(bundle, 'utf8')).toBe('<html></html>');
+      expect(uiCacheIsHeld(linked)).toBe(true);
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 1_000 })).toBeNull();
     });
 
     /* As POSIX's pin refuses an account root another account owns. */

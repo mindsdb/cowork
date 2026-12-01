@@ -284,6 +284,29 @@ describe('a cache in a Cowork home, while the home’s pass runs', () => {
     expect(fs.existsSync(slotDir('current'))).toBe(true);
   });
 
+  /* A descriptor another account still holds on a bundle file can keep the
+   * pass from removing it, and that account may have changed what is left. */
+  it('serves the bundled renderer, and downloads nothing into the cache, once a pass that could not remove the cache has settled', async () => {
+    h.kind = 'stable';
+    process.env.OTA_UI = 'on';
+    seedSlot('current', '2.26.7.13.1');
+    const ui = await loadUpdater();
+    const files = await import('./private-files');
+    const unlink = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
+    try {
+      expect(await files.tightenHomeOnce(h.userData, { platform: 'linux' })).toMatchObject({ kind: 'incomplete' });
+    } finally {
+      unlink.mockRestore();
+    }
+    expect(fs.existsSync(path.join(slotDir('current'), 'index.html'))).toBe(true);
+    stageRelease('2.26.7.14.1');
+    h.writes = [];
+
+    expect(ui.resolveRendererLoad()).toEqual({ kind: 'bundled', path: bundledIndex() });
+    await expect(ui.applyUIUpdate()).resolves.toBe(false);
+    expect(h.writes).toEqual([]);
+  });
+
   it('serves prod’s cache, which sits in userData, outside the home, while the pass runs', async () => {
     seedSlot('current', '2.26.7.13.1');
     const ui = await loadUpdater();

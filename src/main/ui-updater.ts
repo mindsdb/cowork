@@ -25,7 +25,7 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
-import { readOwnTextFileSync, refusalOfHome, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, refusalOfHome, uiCacheIsHeld, writePrivateFileSync } from './private-files';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
@@ -181,9 +181,21 @@ function homeIsRefused(): boolean {
   }
 }
 
+/* Whether the home pass, or the Windows walk, could not remove the cache in
+   the Cowork home (uiCacheIsHeld in private-files.ts). What is left of it stays
+   held for the rest of the launch, and the next launch's pass removes it
+   again. A hold that can't be read counts as one. */
+function cacheRemovalFailed(): boolean {
+  try {
+    return uiCacheIsHeld(coworkHome());
+  } catch {
+    return true;
+  }
+}
+
 /* Whether the cache in the Cowork home must not be served or written now. */
 function cacheIsHeldForHome(): boolean {
-  return cacheWaitsForHomePass() && (homePassIsHeld() || homeIsRefused());
+  return cacheWaitsForHomePass() && (homePassIsHeld() || homeIsRefused() || cacheRemovalFailed());
 }
 
 function getCurrentDir(): string {

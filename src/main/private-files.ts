@@ -307,6 +307,51 @@ function refuseRecordedHome(home: string): void {
   if (refused !== null) throw refused;
 }
 
+/* What a Cowork home's one-time pass, or its Windows walk, found in this
+ * process that holds the sidecar's start, or the OTA UI cache, back for the
+ * rest of the launch, by the home's real path. Nothing else is held: a pin of
+ * the home, and so sign-in and every settings write, go on.
+ * - `toolEnvironment`: on Windows, a `uv` the walk found another account could
+ *   write and could not remove (`cannot-remove-shared-folder`), which
+ *   `toolEnvironmentRefusal` returns there, as POSIX's verdict refuses one.
+ * - `uiCacheHeld`: an OTA UI cache the pass or the walk could not remove, which
+ *   the window does not serve and the updater does not write into
+ *   (`cacheIsHeldForHome` in ui-updater.ts). */
+interface HomeHold {
+  toolEnvironment: PrivateFolderError | null;
+  uiCacheHeld: boolean;
+}
+
+const homeHolds = new Map<string, HomeHold>();
+
+/* Change what `homeHolds` holds for the home at `home`. */
+function holdHome(home: string, change: (hold: HomeHold) => void): void {
+  const real = fs.realpathSync.native(home);
+  const hold = homeHolds.get(real) ?? { toolEnvironment: null, uiCacheHeld: false };
+  change(hold);
+  homeHolds.set(real, hold);
+}
+
+/* What `homeHolds` holds for the home at `home`, or null. A home that is gone
+ * holds nothing. */
+function holdOfHome(home: string): HomeHold | null {
+  if (homeHolds.size === 0) return null;
+  try {
+    return homeHolds.get(fs.realpathSync.native(home)) ?? null;
+  } catch (err) {
+    if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return null;
+    throw err;
+  }
+}
+
+/** Whether the pass or the Windows walk of the home at `home` could not remove
+ *  its OTA UI cache in this process, so the window serves its bundled renderer
+ *  and the updater writes nothing there for the rest of the launch. The next
+ *  launch's pass, which finds no marker, removes the cache again. */
+export function uiCacheIsHeld(home: string): boolean {
+  return holdOfHome(home)?.uiCacheHeld ?? false;
+}
+
 /* mkdir reports EEXIST for a file at `dir`, or a link to one, and ENOENT for a
  * link that leads nowhere. Either names what holds the name: a link, where no
  * link is followed, or something that is not a folder. */
@@ -2210,11 +2255,15 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * from a `uv` no one has judged. Past `limitMs` it refuses with
  * `tool-environment-unchecked`, as when an lstat in `uv` blocks on a dead
  * mount. A refused verdict refuses the start, for this launch only: it never
- * refuses the home (`recordRefusedHome`), so Cowork itself goes on. Nothing on
- * Windows, whose home walk removes `uv` before anything waits on it.
+ * refuses the home (`recordRefusedHome`), so Cowork itself goes on. On
+ * Windows, whose home walk removes an exposed `uv` before anything waits on
+ * it, this is the refusal that walk recorded when it could not remove `uv`
+ * (`cannot-remove-shared-folder`, `HomeHold`), for this launch only too, or
+ * null.
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
-  if (platform === 'win32' || (await homePassIsDone(home, { platform }))) return null;
+  if (platform === 'win32') return holdOfHome(home)?.toolEnvironment ?? null;
+  if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
     real = await fs.promises.realpath(home);
@@ -2252,14 +2301,18 @@ export const UI_CACHE_DIR = 'ui-cache';
  * keeps every such entry where it is; the home is then refused for that entry,
  * and the window serves its bundled renderer while the home is refused
  * (`checkServableSlot` in ui-updater.ts). A removal that fails counts as a
- * failure of the pass. */
+ * failure of the pass, so it writes no marker and the next launch removes the
+ * cache again, and it keeps what is left of the cache held for the rest of
+ * this launch (`uiCacheIsHeld`), so the window serves its bundled renderer
+ * once the pass has settled too. */
 async function discardUiCache(handle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
   const cache = path.join(root, UI_CACHE_DIR);
   if (run.foreign.some((entry) => entry === cache || entry.startsWith(cache + path.sep))) return;
   try {
     await removeOnHomeMount(handle, root, UI_CACHE_DIR, run.dev, await directoryMountId(handle.fd));
   } catch (err) {
-    recordFailure(run, err, path.join(root, UI_CACHE_DIR));
+    recordFailure(run, err, cache);
+    if (errorCode(err) !== 'ENOENT') holdHome(root, (hold) => { hold.uiCacheHeld = true; });
   }
 }
 
@@ -4796,7 +4849,12 @@ function homeWalkIncomplete(err: unknown): void {
  * environment outside prod, and its OTA UI cache are removed, and the
  * installer and the next update check build them again (`discardOnWindows`):
  * under an older build the drive's inherited list let other accounts change
- * those files in place, which no owner shows. The sidecar's start, the install
+ * those files in place, which no owner shows. A removal that fails leaves the
+ * walk incomplete, so the next launch walks again, and holds what is left for
+ * the rest of this launch (`HomeHold`): the sidecar's start refuses a `uv` it
+ * could not remove, naming it (`toolEnvironmentRefusal`), and the window
+ * serves its bundled renderer instead of a UI cache it could not remove
+ * (`uiCacheIsHeld`). The sidecar's start, the install
  * check and the UI cache wait for this walk (`holdForHomePass`) for at most
  * three minutes, so the removals land while they still wait. Then one
  * PowerShell run reads the owner of every other entry listed, CLM-safe, with a
@@ -4846,6 +4904,9 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
       await discardOnWindows(dir, listing);
     } catch (err) {
       walk.failure ??= err;
+      // The sidecar must not start from that `uv`, nor the window serve that cache, for the rest of this launch.
+      if (path.basename(dir) === TOOLS_DIR) holdHome(home, (hold) => { hold.toolEnvironment = new PrivateFolderError('cannot-remove-shared-folder', dir, { cause: err }); });
+      else holdHome(home, (hold) => { hold.uiCacheHeld = true; });
     }
   }
   // What a removal that failed left is judged with the rest.
