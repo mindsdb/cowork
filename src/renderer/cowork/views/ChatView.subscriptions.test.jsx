@@ -220,6 +220,33 @@ describe('a stop the person subscribed from', () => {
   });
 });
 
+describe('a plan bought with more than one stop in the task', () => {
+  it('turns only the latest stop into Try again, so an older one never resends an old message', () => {
+    const messages = [
+      { role: 'user', content: 'old question from last week' },
+      { role: 'error', content: 'server text', code: 'included_allowance_exhausted' },
+      { role: 'user', content: 'a newer question' },
+      { role: 'assistant', content: 'an answer' },
+      { role: 'user', content: 'draw me a chart' },
+      { role: 'error', content: 'server text', code: 'included_allowance_exhausted' },
+    ];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.getAllByText("You're on Plus now. Send the task again to keep going.")).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  });
+
+  it('holds Try again back while a turn is still running', () => {
+    const messages = [...failedTurn('included_allowance_exhausted'), { role: '_streaming', content: '' }];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
+
 describe('window_allowance_exhausted card', () => {
   it('says the task is paused until the window frees up, with funds and Pro on Plus', async () => {
     const resetAt = inHours(2);

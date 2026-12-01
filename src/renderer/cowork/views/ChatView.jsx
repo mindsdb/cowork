@@ -1522,7 +1522,7 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 // users.
 
 export function AllowanceExhaustedCard({
-  time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, deleting = false,
+  time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
@@ -1533,7 +1533,7 @@ export function AllowanceExhaustedCard({
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
   const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
-  if (subscribed && offersBilling()) {
+  if (latest && subscribed && offersBilling()) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
   }
   /* A desktop or hosted turn carries the gate's reset_at. A hosted turn from a
@@ -1692,14 +1692,14 @@ function switchToAirButtons(onSwitchToAir) {
  * `usage` is the `/hub/usage/` view (null outside the provider).
  */
 export function BalanceEmptyCard({
-  time, agentLabel, usage, isBillingOwner, onSwitchToAir, coveredByTier = null, onTryAgain, deleting = false,
+  time, agentLabel, usage, isBillingOwner, onSwitchToAir, coveredByTier = null, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const subscribed = usePaidPlanSinceMount(upgrade.plan);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
-  if (subscribed && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
+  if (latest && subscribed && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
     return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
   }
   const free = freeAllowanceState(usage);
@@ -2371,6 +2371,13 @@ function ProviderOverloadedCard({
    own list, [] when it had none: a resend passes it to onSend so the files and
    Drive references go with the question again, and an empty list keeps the
    composer's staged files out of the resend. */
+/* Whether the stop at `i` is still the task's open one: nothing was sent after
+   it. A plan bought mid-chat turns only that card into "send it again", so an
+   older stop never offers to resend a message the person has moved on from. */
+function isLatestStop(visibleMessages, i) {
+  return !visibleMessages.slice(i + 1).some((m) => m?.role === 'user');
+}
+
 function lastUserMessageBefore(visibleMessages, i) {
   for (let j = i - 1; j >= 0; j--) {
     const m = visibleMessages[j];
@@ -3871,6 +3878,7 @@ export default function ChatView({
                   const balanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <BalanceEmptyCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
@@ -4242,6 +4250,7 @@ export default function ChatView({
                   const allowanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <AllowanceExhaustedCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
