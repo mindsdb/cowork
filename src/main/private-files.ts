@@ -4356,21 +4356,40 @@ function grantsOfList(sddl: string, userSid: string): ListGrants {
   };
 }
 
-/* `saved`, a list `icacls /save` wrote, without each entry that allows
- * anything to another account (`allowsAnotherAccount`), inherited or not, or
- * that this can't read, such as a grant with a condition; null when it holds
- * none. The rest stays as it was: the list's flags, so a list protected from
- * its folder's stays protected, its deny entries, and its grants to SYSTEM,
- * Administrators, the user and OWNER RIGHTS. A list that admits everyone
- * (`NO_ACCESS_CONTROL`), or no list at all, becomes an empty list that takes
- * what its folder passes down. Throws when the list can't be read whole
- * (`readSavedList`). */
-function withoutGrantsToOthers(saved: string, userSid: string): string | null {
+/* `saved`, a list `icacls /save` wrote for a folder (`folder`) or a file,
+ * without each entry that allows anything to another account
+ * (`allowsAnotherAccount`), inherited or not, or that this can't read, such
+ * as a grant with a condition; null when it holds none. The rest stays as it
+ * was: the list's flags, so a list protected from its folder's stays
+ * protected, its deny entries, and its grants to SYSTEM, Administrators, the
+ * user and OWNER RIGHTS. When what stays gives the user's own SID no full
+ * control (`userHasFullControl`), as a list that admitted the user only
+ * through a group, such as Users or Authenticated Users, gives once that
+ * group's grant goes, the user's own full control joins the list's own
+ * entries, passed down below a folder (`OI` and `CI`). A protected list could
+ * otherwise admit no one, and the user would lose their own entry. A list
+ * that admits everyone (`NO_ACCESS_CONTROL`), or no list at all, becomes an
+ * empty list that takes what its folder passes down. Throws when the list
+ * can't be read whole (`readSavedList`). */
+function withoutGrantsToOthers(saved: string, userSid: string, folder: boolean): string | null {
   const list = readSavedList(saved);
   if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return 'D:';
   const kept = list.entries.filter((entry): entry is SddlEntry => entry !== null && !allowsAnotherAccount(entry, userSid));
   if (kept.length === list.entries.length) return null;
-  return `D:${list.flags.join('')}${kept.map((entry) => entry.text).join('')}`;
+  const texts = kept.map((entry) => entry.text);
+  if (!kept.some((entry) => userHasFullControl(entry, userSid))) {
+    // Windows orders a list's own entries before the ones it inherited.
+    const inheritedFrom = kept.findIndex((entry) => entry.flags.has('ID'));
+    texts.splice(inheritedFrom < 0 ? texts.length : inheritedFrom, 0, `(A;${folder ? 'OICI' : ''};FA;;;${userSid})`);
+  }
+  return `D:${list.flags.join('')}${texts.join('')}`;
+}
+
+/* Whether `entry` gives the user's own SID full control of the entry itself:
+ * an allow entry with `FA`, the form Windows writes, that isn't inherit-only
+ * (`IO`). */
+function userHasFullControl(entry: SddlEntry, userSid: string): boolean {
+  return entry.kind === 'A' && entry.rights === 'FA' && !entry.flags.has('IO') && sddlForms(userSid).includes(entry.sid);
 }
 
 /* What kept `removeGrantsToOthers` from changing an entry's list. */
@@ -4395,7 +4414,8 @@ async function removeGrantsToOthers(entries: readonly string[], userSid: string)
   diagnostic(LOGGER, 'WARNING', 'private_files_removes_grants_to_other_accounts_below_a_private_folder', '[private-files] removing grants to other accounts from entries below a private folder', { count: entries.length });
   for (const entry of entries) {
     try {
-      await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid));
+      const folder = fs.lstatSync(entry).isDirectory();
+      await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid, folder));
     } catch (err) {
       diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_grant_to_another_account', '[private-files] could not remove a grant to another account from an entry below a private folder', err);
       return { entry, err };

@@ -3449,6 +3449,28 @@ describe('checkPrivateTreeOnce', () => {
         expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(true);
       });
 
+      /* A list that admits the user only through a group, as `icacls
+       * /inheritance:r /grant Users:F` or a copy that keeps a list leaves,
+       * would admit no one, or only SYSTEM and Administrators, once the
+       * group's grant goes, so the user gets full control of their own entry,
+       * on a folder passed down below it, among the list's own entries. */
+      it.each([
+        ['a file whose protected list grants only Users', 'file', 'D:PAI(A;;FA;;;BU)', `D:PAI(A;;FA;;;${USER})`],
+        ['a file whose protected list grants Authenticated Users beside SYSTEM and Administrators', 'file', 'D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;0x1301bf;;;AU)', `D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})`],
+        ['a folder whose protected list grants only Users, below it too', 'folder', 'D:PAI(A;OICI;FA;;;BU)', `D:PAI(A;OICI;FA;;;${USER})`],
+        ['a file that inherits nothing for the user and grants Users itself', 'file', 'D:AI(A;;FA;;;BU)(A;ID;FA;;;SY)(A;ID;FA;;;BA)', `D:AI(A;;FA;;;${USER})(A;ID;FA;;;SY)(A;ID;FA;;;BA)`],
+        ['a file that leaves the user only read', 'file', `D:PAI(A;;FR;;;${USER})(A;;FA;;;BU)`, `D:PAI(A;;FR;;;${USER})(A;;FA;;;${USER})`],
+      ])('gives the user full control of %s once the grant goes', async (_case, kind, list, kept) => {
+        const entry = path.join(config, 'projects', 'p', 'session');
+        if (kind === 'folder') folder(entry, 0o700);
+        else write(entry, 0o600);
+        ownerAnswers({ owners: { [entry]: descriptor(list) }, lists: { [entry]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: path.dirname(entry), name: '﻿session', sddl: kept }]);
+      });
+
       /* config's own list was set before this check runs
        * (`restrictToOwnerOnWindows`), so it passes no grant down. */
       it('removes a grant marked inherited from an entry directly in config, whose list the check doesn\u2019t read', async () => {
