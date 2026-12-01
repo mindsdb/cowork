@@ -15,7 +15,7 @@ import * as http from 'http';
 import * as net from 'net';
 import * as os from 'os';
 import * as path from 'path';
-import { app } from 'electron';
+import { app, session } from 'electron';
 import {
   readActiveAccount,
   resolveAccountRoot,
@@ -29,11 +29,30 @@ import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
-import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, setServerTrust } from './app-secret';
+import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
 import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, type LaunchHandoff } from '../shared/server-launch';
 import { withServerLifecycle } from './server-lifecycle';
-import { listenerPids, listenersBelongTo, portIsHeld } from './server-os';
-import { clearServerRecord, stopRecordedServer, writeServerRecord } from './server-record';
+import {
+  endGroup,
+  judgeListeners,
+  listenerPids,
+  portIsHeld,
+  processIdentity,
+  processStartedAt,
+  signalGroup,
+  sleep,
+  stopProcessTree,
+  type ListenerVerdict,
+} from './server-os';
+import {
+  clearServerRecord,
+  readServerRecord,
+  serverRecordFile,
+  stopRecordedServer,
+  writeServerRecord,
+  type RecordedServer,
+  type ServerCommand,
+} from './server-record';
 import { decideStartWait, serverStartRefusal, startFailureMessage } from './update-logic';
 import {
   hasPendingCredentialClear,
@@ -65,12 +84,12 @@ const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
 // The staging-ring build kinds (rolling staging and per-PR preview installers).
 const SLACK_CONNECTOR_BUILD_KINDS: ReadonlySet<string> = new Set(['stable', 'preview']);
 
-// The sidecar binds a loopback port, which is machine-global, not
-// per-OS-user. A per-OS-user, per-build-kind port keeps two users' apps, and
-// two build kinds, off one port. Whatever else holds that port, another user's
-// server or a cowork-server started from a terminal included, is never
-// touched: main spawns its own server on a free port instead.
-// Per-user port band: 26866..(26866+PORT_SPAN-1), clear of common dev ports.
+/* The sidecar binds a loopback port, which is machine-global, not
+   per-OS-user. A per-OS-user, per-build-kind port keeps two users' apps, and
+   two build kinds, off one port. Whatever else holds that port, another user's
+   server or a cowork-server started from a terminal included, is never
+   touched: main spawns its own server on a free port instead.
+   Per-user port band: 26866..(26866+PORT_SPAN-1), clear of common dev ports. */
 const PORT_SPAN = 2000;
 
 // Which account's stores this session uses, or null for the default root. Read
@@ -351,41 +370,36 @@ function writeLog(text: string): void {
   logStream?.write(text);
 }
 
-// Kill a child process and its entire process tree. When we spawn with
-// detached:true (POSIX) the child leads its own group, so process.kill(-pid)
-// reaches grandchildren (e.g. python spawned by uv).
-//
-// Windows has no process groups to signal, and the thing we spawn is a
-// launcher that runs python as a child — so proc.kill() terminates the
-// launcher and leaves python importing, unsupervised. It then binds our port
-// behind the app's back: the app has no handle on it, its own
-// isServerRunning() says nothing is up, and only a fresh app launch recovers
-// by reaping it. `taskkill /T` walks the tree, which is the whole point.
-//
-// /F (force) is used for the graceful phase too, because on Windows there is
-// no polite form to try. Not because the sidecar can't answer one — uvicorn
-// installs a SIGBREAK handler on win32 — but because nothing can deliver it as
-// the child is spawned: `detached` is false on Windows so it never gets
-// CREATE_NEW_PROCESS_GROUP, Electron main is a GUI process with no console to
-// raise the event from, and the packaged target is a shim that would have to
-// re-raise it into python anyway. Attempting it would cost a stall on every
-// Stop and change nothing. The pre-existing behaviour here (TerminateProcess
-// on the launcher) was never graceful either; this only widens it to the tree.
-//
-// What that costs, honestly: the DB is fine either way (SQLite runs its default
-// rollback journal, and a TerminateProcess is gentler than the power cut it is
-// already safe against). What is lost is the work the sidecar does in Python on
-// the way down — an in-flight turn is written by a single persist() reached
-// only from its own terminal handlers, so a hard kill mid-turn drops it. That
-// gap is not specific to Windows and not created here: POSIX runs uvicorn with
-// no graceful-shutdown timeout, so it waits unbounded on the open stream and
-// takes the SIGKILL below instead. Closing it needs a cancel-then-stop
-// handshake over loopback, which is its own change.
-function killTree(proc: ChildProcess, signal: NodeJS.Signals): void {
+/*
+ * Signal a server process this app spawned, with its children.
+ *
+ * macOS and Linux: the child leads its own process group (spawned detached),
+ * which holds python under uv in development and whatever the server starts.
+ * SIGTERM goes to the leader alone, beside a SIGCONT to the group so a paused
+ * process can act on it: the server's own shutdown then stops its children and
+ * marks its tasks interrupted, which a signal to the whole group would race.
+ * endChild ends what outlives the leader. SIGKILL goes to the group.
+ *
+ * Windows has no process groups to signal, and the thing we spawn is a
+ * launcher that runs python as a child, so proc.kill() would end the launcher
+ * and leave python importing, unsupervised, on our port. `taskkill /T` walks
+ * the tree, which is the whole point.
+ *
+ * /F (force) is used for the graceful phase too, because on Windows there is
+ * no polite form to try. Not because the sidecar can't answer one (uvicorn
+ * installs a SIGBREAK handler on win32), but because nothing can deliver it as
+ * the child is spawned: `detached` is false on Windows so it never gets
+ * CREATE_NEW_PROCESS_GROUP, Electron main is a GUI process with no console to
+ * raise the event from, and the packaged target is a shim that would have to
+ * re-raise it into python anyway. What a forced stop loses is the work the
+ * server does on the way down, such as marking a running turn interrupted;
+ * the server's next start reconciles it.
+ */
+function killTree(proc: ChildProcess, signal: 'SIGTERM' | 'SIGKILL'): void {
+  const pid = proc.pid;
   if (process.platform === 'win32') {
-    const pid = proc.pid;
     if (pid) {
-      // Numeric PID via execFile — no shell, nothing interpolated.
+      // Numeric PID via execFile, no shell, nothing interpolated.
       execFile('taskkill', ['/F', '/T', '/PID', String(pid)], { timeout: 4000 }, (err) => {
         // taskkill also errors when the tree is already gone; the fallback is
         // a no-op then. Only reached when taskkill itself is unusable.
@@ -393,10 +407,32 @@ function killTree(proc: ChildProcess, signal: NodeJS.Signals): void {
       });
       return;
     }
-  } else if (proc.pid) {
-    try { process.kill(-proc.pid, signal); return; } catch {}
+  } else if (pid) {
+    if (signal === 'SIGKILL') { signalGroup(pid, 'SIGKILL'); return; }
+    signalGroup(pid, 'SIGCONT');
+    try { process.kill(pid, 'SIGTERM'); return; } catch {}
   }
   try { proc.kill(signal); } catch {}
+}
+
+/* Stop a server process this app spawned and wait for it: SIGTERM, then
+   SIGKILL once `graceMs` passes, waiting `killGraceMs` more. On macOS and
+   Linux, what is left of its group once it exited gets the same two steps
+   within `killGraceMs`, so no member outlives a stop whose record is gone. */
+async function endChild(proc: ChildProcess, graceMs: number, killGraceMs: number): Promise<void> {
+  const running = () => proc.exitCode === null && proc.signalCode === null;
+  const exited = new Promise<void>((resolve) => {
+    if (!running()) { resolve(); return; }
+    proc.once('exit', () => resolve());
+  });
+  killTree(proc, 'SIGTERM');
+  await Promise.race([exited, sleep(graceMs)]);
+  if (running()) {
+    killTree(proc, 'SIGKILL');
+    await Promise.race([exited, sleep(killGraceMs)]);
+  } else if (process.platform !== 'win32' && proc.pid) {
+    await endGroup(proc.pid, killGraceMs);
+  }
 }
 
 export function getServerPort(): number {
@@ -436,9 +472,12 @@ function getCoworkServerBin(): string | null {
 const HEALTH_POLL_INTERVAL_MS = 250;
 const HEALTH_PROBE_TIMEOUT_MS = 1000;
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+/* A server that lists this capability at /health moves the launch pipe off
+   its stdin and exits when the pipe closes (`stdin_held_open`). An older one
+   leaves descriptor 0 on the pipe, where its children would read a stdin that
+   never ends, so main closes the pipe once such a server answers.
+   cowork-server's cowork/app_secret.py mirrors it as STDIN_WATCH_CAPABILITY. */
+const STDIN_WATCH_CAPABILITY = 'stdin-watch';
 
 // Single-shot /health probe that also reads the runtime capabilities. HTTP health alone is not compatibility: an older published
 // sidecar can answer this endpoint while returning 404 for every Code Mode
@@ -449,46 +488,75 @@ function sleep(ms: number): Promise<void> {
 type HealthProbe = {
   state: 'unreachable' | 'compatible' | 'incompatible';
   clearsPendingCredentials: boolean;
+  /** Whether /health listed STDIN_WATCH_CAPABILITY. */
+  watchesStdin: boolean;
   /** `app_secret_protocol` and `app_secret_proof` as /health sent them. */
   appSecretProtocol?: unknown;
   appSecretProof?: unknown;
+  /** `server_pid` and `app_secret_pid_proof` as /health sent them. */
+  serverPid?: unknown;
+  appSecretPidProof?: unknown;
   /** `custom_mcp` as /health sent it, beside the proof. */
   customMcp?: unknown;
 };
 
+const UNREACHABLE: HealthProbe = { state: 'unreachable', clearsPendingCredentials: false, watchesStdin: false };
+
+/** The /health fields a start reads, as the server sent them. */
+interface HealthBody {
+  readonly capabilities?: unknown;
+  readonly app_secret_protocol?: unknown;
+  readonly app_secret_proof?: unknown;
+  readonly server_pid?: unknown;
+  readonly app_secret_pid_proof?: unknown;
+  readonly custom_mcp?: unknown;
+}
+
+function parseHealthBody(body: string): HealthBody | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return parsed !== null && typeof parsed === 'object' ? parsed as HealthBody : null;
+  } catch {
+    return null; // non-JSON
+  }
+}
+
+/* Every request main makes to the server's port opens its own connection
+   (`agent: false`). A pooled one could lead to a process that held the port
+   before the server bound it and kept the socket open after it closed its
+   listener; that process could relay the challenge to the real server and
+   collect whatever main sent next. */
 function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): Promise<HealthProbe> {
   return new Promise((resolve) => {
     const req = http.get(
       {
-        hostname: SERVER_HOST, port, path: '/api/v1/health/', timeout: timeoutMs,
+        hostname: SERVER_HOST, port, path: '/api/v1/health/', timeout: timeoutMs, agent: false,
         ...(challenge ? { headers: { [APP_CHALLENGE_HEADER]: challenge } } : {}),
       },
       (res) => {
-        if (res.statusCode !== 200) { res.resume(); resolve({ state: 'unreachable', clearsPendingCredentials: false }); return; }
+        if (res.statusCode !== 200) { res.resume(); resolve(UNREACHABLE); return; }
         let body = '';
         res.on('data', (c) => { body += c; });
         res.on('end', () => {
-          let supportsCoding = false;
-          let clearsPendingCredentials = false;
-          let appSecretProtocol: unknown;
-          let appSecretProof: unknown;
-          let customMcp: unknown;
-          try {
-            const payload = JSON.parse(body) as { capabilities?: unknown; app_secret_protocol?: unknown; app_secret_proof?: unknown; custom_mcp?: unknown } | null;
-            supportsCoding = Array.isArray(payload?.capabilities) && payload.capabilities.includes('coding');
-            clearsPendingCredentials = Array.isArray(payload?.capabilities)
-              && payload.capabilities.includes(PENDING_CLEAR_CAPABILITY);
-            appSecretProtocol = payload?.app_secret_protocol;
-            appSecretProof = payload?.app_secret_proof;
-            customMcp = payload?.custom_mcp;
-          } catch { /* non-JSON */ }
-          const compatible = supportsCoding && appSecretProtocol === HANDOFF_PROTOCOL;
-          resolve({ state: compatible ? 'compatible' : 'incompatible', clearsPendingCredentials, appSecretProtocol, appSecretProof, customMcp });
+          const payload = parseHealthBody(body);
+          const capabilities = Array.isArray(payload?.capabilities) ? payload.capabilities : [];
+          const appSecretProtocol = payload?.app_secret_protocol;
+          const compatible = capabilities.includes('coding') && appSecretProtocol === HANDOFF_PROTOCOL;
+          resolve({
+            state: compatible ? 'compatible' : 'incompatible',
+            clearsPendingCredentials: capabilities.includes(PENDING_CLEAR_CAPABILITY),
+            watchesStdin: capabilities.includes(STDIN_WATCH_CAPABILITY),
+            appSecretProtocol,
+            appSecretProof: payload?.app_secret_proof,
+            serverPid: payload?.server_pid,
+            appSecretPidProof: payload?.app_secret_pid_proof,
+            customMcp: payload?.custom_mcp,
+          });
         });
       },
     );
-    req.on('error', () => resolve({ state: 'unreachable', clearsPendingCredentials: false }));
-    req.on('timeout', () => { req.destroy(); resolve({ state: 'unreachable', clearsPendingCredentials: false }); });
+    req.on('error', () => resolve(UNREACHABLE));
+    req.on('timeout', () => { req.destroy(); resolve(UNREACHABLE); });
   });
 }
 
@@ -497,7 +565,7 @@ function probeHealthOnce(port: number, timeoutMs: number, challenge?: string): P
 function fetchHealth(timeoutMs = 800): Promise<{ server_version?: string; anton_version?: string } | null> {
   return new Promise((resolve) => {
     const req = http.get(
-      { hostname: SERVER_HOST, port: serverPort, path: '/api/v1/health/', timeout: timeoutMs },
+      { hostname: SERVER_HOST, port: serverPort, path: '/api/v1/health/', timeout: timeoutMs, agent: false },
       (res) => {
         if (res.statusCode !== 200) { res.resume(); resolve(null); return; }
         let body = '';
@@ -524,32 +592,95 @@ export function fetchServerVersions(timeoutMs = 800): Promise<{ server: string |
   }));
 }
 
+/* Set once the first start (or boot, before the window) picks the port. The
+   window learns the port once, at boot (preload.ts), so every later start in
+   this app process keeps it. */
 let _portResolved = false;
 
-// The pid of the server an earlier launch recorded, when it still ran after
-// resolveServerPort tried to stop it. A start fails while it runs, since it may
-// still hold its store's keys in memory.
+/* The pid of the server an earlier launch recorded, when it still ran after
+   resolveServerPort tried to stop it. A start fails while it runs, since it may
+   still hold its store's keys in memory. */
 let _recordedSurvivor: number | null = null;
 
-// Decide the port BEFORE the window is created, so the resolved port can be
-// handed to the renderer. First stop the server an earlier launch of this
-// build recorded (server-record.ts), if it still runs this build's command.
-// Then keep the preferred port unless something else holds it, and use a free
-// one if it does: main never stops a process it did not start. Bounded and
-// best-effort: any failure falls back to the preferred port, so this can never
-// block boot. Idempotent.
+/* A process main did not start holds the port this start must use, and main
+   can't move: a development build reaches its server through Vite's proxy on a
+   fixed port ('fixed'), and a later start keeps the port the window already
+   has ('window'). The start then fails before the spawn and names the holder. */
+let _portHolder: { readonly port: number; readonly pid: number | null; readonly why: 'fixed' | 'window' } | null = null;
+
+/** Forget the resolved port, as a new app process starts with none. Tests only. */
+export function __resetServerPortForTests(): void {
+  _portResolved = false;
+  _portHolder = null;
+  _recordedSurvivor = null;
+  serverPort = DEFAULT_PORT;
+}
+
+/* The record of the server this app instance spawns (server-record.ts). */
+function recordFile(): string {
+  return serverRecordFile(coworkHome(), app.getPath('userData'));
+}
+
+type SpawnCommand = { readonly cmd: string; readonly args: string[]; readonly cwd: string | undefined };
+
+/* How this build spawns its server:
+     Dev:       `uv run cowork-server` from the sibling source dir, so local
+                edits are picked up
+     Packaged:  the installed cowork-server binary */
+async function serverSpawnCommand(): Promise<SpawnCommand | { readonly error: string }> {
+  const devDir = getDevServerDir();
+  if (devDir && fs.existsSync(path.join(devDir, 'pyproject.toml'))) {
+    const uvCmd = await resolveUv();
+    if (!uvCmd) return { error: 'uv not found. Install uv first: https://docs.astral.sh/uv/getting-started/installation/' };
+    return { cmd: uvCmd, args: ['run', 'cowork-server'], cwd: devDir };
+  }
+  const bin = getCoworkServerBin();
+  if (!bin) return { error: 'cowork-server not installed. Run the installer to set up the backend.' };
+  return { cmd: bin, args: [], cwd: undefined };
+}
+
+async function expectedServerCommand(): Promise<ServerCommand | null> {
+  const spawnCommand = await serverSpawnCommand();
+  return 'error' in spawnCommand ? null : { command: spawnCommand.cmd, args: spawnCommand.args };
+}
+
+/* Whether anything holds `port`, at any address: a listener on [::1] or a LAN
+   address at the port would otherwise read as free on 127.0.0.1, and the
+   listener check would then refuse this app's own server. A lookup that can't
+   answer reads as held. */
+async function portHolder(port: number): Promise<{ held: boolean; pid: number | null }> {
+  const pids = await listenerPids(port);
+  if (pids === null) return { held: true, pid: null };
+  if (pids.length > 0) return { held: true, pid: pids[0] };
+  return { held: await portIsHeld(port, SERVER_HOST), pid: null };
+}
+
+/* Decide the port BEFORE the window is created, so the resolved port can be
+   handed to the renderer. First stop the server an earlier launch of this
+   app instance recorded (server-record.ts), if it is still the one main
+   spawned. Then keep the preferred port unless something else holds it, and
+   use a free one if it does: main never stops a process it did not start.
+   Bounded and best-effort: any failure falls back to the preferred port, so
+   this can never block boot. Idempotent. */
 export async function resolveServerPort(): Promise<number> {
   if (_portResolved || serverStarted) return serverPort;
   try {
-    _recordedSurvivor = await stopRecordedServer(coworkHome());
+    const expected = await expectedServerCommand();
+    const recorded = fs.existsSync(recordFile());
+    _recordedSurvivor = await stopRecordedServer(recordFile(), expected);
 
     // A dev/web/test override pins the port (and matches the Vite proxy).
     const explicit = Number(process.env.COWORK_SERVER_PORT) || Number(process.env.ANTON_SERVER_PORT) || 0;
-    if (explicit) { serverPort = explicit; return serverPort; }
-
-    const preferred = app.isPackaged ? preferredServerPort() : DEFAULT_PORT;
+    const preferred = explicit || (app.isPackaged ? preferredServerPort() : DEFAULT_PORT);
     serverPort = preferred;
-    if (await portIsHeld(preferred, SERVER_HOST)) {
+    if (!explicit && expected && !recorded) await stopServerOfOlderDesktop(preferred, expected);
+    const holder = await portHolder(preferred);
+    if (holder.held && (explicit || !app.isPackaged)) {
+      /* Vite's /api proxy targets this port, fixed when Vite started, so a
+         server on another port would leave the window's requests, with the
+         bearer token and the window proof, going to the holder. */
+      _portHolder = { port: preferred, pid: holder.pid, why: 'fixed' };
+    } else if (holder.held) {
       const free = await findFreePort();
       if (free) serverPort = free;
       diagnostic("main.server-process", "INFO", "server_port_held_using_instead", `[server] port ${preferred} is held by a process this app did not start; using ${serverPort} instead`);
@@ -562,7 +693,118 @@ export async function resolveServerPort(): Promise<number> {
   return serverPort;
 }
 
-const UNTRUSTED_SERVER_ERROR = 'The backend did not prove it was started by this app, so it was stopped.';
+/* A start after the first keeps the window's port. It stops the server an
+   earlier launch recorded, as the first start does, and fails while another
+   process holds that port rather than moving off it. */
+async function checkResolvedPort(): Promise<void> {
+  _recordedSurvivor = await stopRecordedServer(recordFile(), await expectedServerCommand());
+  const holder = await portHolder(serverPort);
+  _portHolder = holder.held ? { port: serverPort, pid: holder.pid, why: 'window' } : null;
+}
+
+/*
+ * For one release: a desktop from before ENG-4325 that crashed left its server
+ * running, with no record and no pipe watch, and that server keeps the
+ * MindsHub credential and runs schedules until logout. Such a desktop stamped
+ * its server with the owner token in <Cowork home>/.server_owner (owner-only),
+ * which the server echoes at /health. Only when the launch found no record and
+ * that file exists, main stops the preferred port's listener when /health
+ * names that owner and the listener runs this build's server command. The file
+ * goes either way, so this runs once.
+ */
+async function stopServerOfOlderDesktop(port: number, expected: ServerCommand): Promise<void> {
+  const ownerFile = path.join(coworkHome(), '.server_owner');
+  if (!fs.existsSync(ownerFile)) return;
+  try {
+    const owner = fs.readFileSync(ownerFile, 'utf-8').trim();
+    const health = owner ? await fetchHealthOn(port) : null;
+    if (!health || health.owner !== owner) return;
+    for (const pid of (await listenerPids(port)) ?? []) {
+      const identity = await processIdentity(pid);
+      if (!identity?.commandLine.includes(expected.command)) continue;
+      diagnostic("main.server-process", "INFO", "server_stopping_older_desktops_server", `[server] stopping the server an older Cowork left running (pid ${pid})`);
+      await stopProcessTree(pid);
+    }
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_older_desktops_server_stop_failed", err);
+  } finally {
+    try { fs.rmSync(ownerFile, { force: true }); } catch { /* gone */ }
+  }
+}
+
+function fetchHealthOn(port: number, timeoutMs = 800): Promise<{ owner?: unknown } | null> {
+  return new Promise((resolve) => {
+    const req = http.get(
+      { hostname: SERVER_HOST, port, path: '/api/v1/health/', timeout: timeoutMs, agent: false },
+      (res) => {
+        if (res.statusCode !== 200) { res.resume(); resolve(null); return; }
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => {
+          try { resolve(JSON.parse(body)); } catch { resolve(null); }
+        });
+      },
+    );
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { req.destroy(); resolve(null); });
+  });
+}
+
+/* Why main stopped a server that answered /health compatibly, in words that
+   say what main found. */
+function untrustedStartMessage(proven: boolean, listeners: ListenerVerdict | null): string {
+  if (!proven || listeners === null) return 'The backend did not prove it was started by this app, so Cowork stopped it.';
+  if (listeners.verdict === 'unknown') {
+    return `Cowork could not check which process listens on port ${serverPort} (${listeners.tool} did not answer), so it stopped its own backend.`;
+  }
+  if (listeners.verdict === 'foreign' && listeners.pid !== null) {
+    return `Another process (pid ${listeners.pid}) also listens on port ${serverPort}, so Cowork stopped its own backend there.`;
+  }
+  return `Cowork could not confirm that only its own backend listens on port ${serverPort}, so it stopped it.`;
+}
+
+/* A lookup that can't answer gets two more tries within the start: a cold
+   first launch can be slow to run netstat, lsof or ps. */
+async function judgeListenersWithRetry(port: number, server: { rootPid: number; provenPid: number | null }): Promise<ListenerVerdict> {
+  let verdict = await judgeListeners(port, server);
+  for (let attempt = 1; attempt < 3 && verdict.verdict === 'unknown'; attempt += 1) {
+    await sleep(500);
+    verdict = await judgeListeners(port, server);
+  }
+  return verdict;
+}
+
+/* Node's fetch keeps its connections in undici's global dispatcher, which
+   every copy of undici, Node's own included, keeps under this symbol. */
+const UNDICI_GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1');
+
+/*
+ * Drops every connection main and the window keep open for reuse, once the
+ * server has proved itself and before its credentials go out. A connection
+ * opened before the server bound its port may lead to a process that held the
+ * port then; reusing it would hand that process the credentials. Requests in
+ * flight finish on the dispatcher they started on; new ones open fresh
+ * connections. The window's requests to the server are held at this point
+ * (holdRequestsForStart), so none of them fails.
+ */
+async function dropPooledConnections(): Promise<void> {
+  const holder = globalThis as unknown as Record<symbol, { close?: () => Promise<void> } | undefined>;
+  const current = holder[UNDICI_GLOBAL_DISPATCHER];
+  if (current) {
+    try {
+      const Dispatcher = current.constructor as new () => { close?: () => Promise<void> };
+      holder[UNDICI_GLOBAL_DISPATCHER] = new Dispatcher();
+      void current.close?.().catch(() => { /* already closed */ });
+    } catch (err) {
+      diagnostic("main.server-process", "WARNING", "server_fetch_connections_not_dropped", err);
+    }
+  }
+  try {
+    await session.defaultSession.closeAllConnections();
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_window_connections_not_dropped", err);
+  }
+}
 
 export interface StartServerResult {
   ok: boolean;
@@ -634,19 +876,21 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
   // Before the port lookups and the stop of a recorded server.
   holdRequestsForStart(holdLimitMs);
 
-  // Resolve the port unless a caller pins one. resolveServerPort stops the
-  // server an earlier launch recorded and picks a per-OS-user port, or a free
-  // one when something else holds it. Idempotent: a no-op if boot already
-  // resolved it before creating the window.
+  /* Resolve the port unless a caller pins one. The first start (or boot, before
+     the window) stops the server an earlier launch recorded and picks a
+     per-OS-user port, or a free one when something else holds it. A later
+     start keeps that port, which the window already has. */
   if (opts.port) {
     serverPort = opts.port;
-  } else {
+  } else if (!_portResolved) {
     await resolveServerPort();
+  } else {
+    await checkResolvedPort();
   }
 
-  // The server an earlier launch recorded would not stop. It may still hold
-  // its store's keys, so start nothing beside it; the next start tries the
-  // stop again.
+  /* The server an earlier launch recorded would not stop. It may still hold
+     its store's keys, so start nothing beside it; the next start tries the
+     stop again. */
   const survivor = _recordedSurvivor;
   if (survivor !== null) {
     const clearing = hasPendingCredentialClear(currentOrgStoreRoot());
@@ -655,9 +899,23 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       : `The previous Cowork server (pid ${survivor}) could not be stopped.`;
     lastStartErrorKind = clearing ? 'credential-clear' : null;
     lastPortHolderPid = survivor;
-    _portResolved = false;
     _recordedSurvivor = null;
     diagnostic("main.server-process", "ERROR", "server_pid", `[server] ${lastStartError}`);
+    return { ok: false, reason: lastStartError, port: serverPort };
+  }
+
+  /* Another process holds the one port this start may use. Main never stops
+     it, and spawns nothing beside it; the next start checks again. */
+  const holder = _portHolder;
+  if (holder !== null) {
+    _portHolder = null;
+    const who = holder.pid !== null ? `another process (pid ${holder.pid})` : 'another process';
+    lastStartError = holder.why === 'fixed'
+      ? `Port ${holder.port} is held by ${who}. A development build reaches its backend through that port, so Cowork started nothing. Stop that process, or set COWORK_SERVER_PORT to a free port for the app and Vite.`
+      : `Port ${holder.port} is held by ${who}, and this window reaches the backend on that port. Stop that process, or quit and reopen Cowork to use another port.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = holder.pid;
+    diagnostic("main.server-process", "ERROR", "server_port_held_start_refused", `[server] ${lastStartError}`);
     return { ok: false, reason: lastStartError, port: serverPort };
   }
 
@@ -666,8 +924,6 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
   // and still starting. One cap for every build: a dev-only allowance would
   // mean a start that passes locally can still be killed in a packaged build,
   // so the failure would only ever reproduce on a customer's machine.
-  const devServerDir = getDevServerDir();
-  const isDevSource = Boolean(devServerDir && fs.existsSync(path.join(devServerDir, 'pyproject.toml')));
   const startCapMs = opts.readyTimeoutMs ?? SERVER_START_CAP_MS;
 
   lastStartAt = Date.now();
@@ -684,37 +940,13 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
   lastStopIntentional = null;
   _stopRequested = false;
 
-  // Determine how to spawn the server:
-  //   Dev mode:  `uv run cowork-server` from the sibling source dir
-  //   Packaged:  run the installed `cowork-server` binary directly
-  const devDir = devServerDir;
-  let spawnCmd: string;
-  let spawnArgs: string[];
-  let spawnCwd: string | undefined;
-
-  if (isDevSource && devDir) {
-    // Dev: use uv to run from source so local edits are picked up
-    const uvCmd = await resolveUv();
-    if (!uvCmd) {
-      lastStartError = 'uv not found. Install uv first: https://docs.astral.sh/uv/getting-started/installation/';
-      lastStartErrorKind = 'not-installed';
-      return { ok: false, reason: lastStartError };
-    }
-    spawnCmd = uvCmd;
-    spawnArgs = ['run', 'cowork-server'];
-    spawnCwd = devDir;
-  } else {
-    // Packaged: use the installed cowork-server binary
-    const bin = getCoworkServerBin();
-    if (!bin) {
-      lastStartError = 'cowork-server not installed. Run the installer to set up the backend.';
-      lastStartErrorKind = 'not-installed';
-      return { ok: false, reason: lastStartError };
-    }
-    spawnCmd = bin;
-    spawnArgs = [];
-    spawnCwd = undefined;
+  const spawnCommand = await serverSpawnCommand();
+  if ('error' in spawnCommand) {
+    lastStartError = spawnCommand.error;
+    lastStartErrorKind = 'not-installed';
+    return { ok: false, reason: lastStartError };
   }
+  const { cmd: spawnCmd, args: spawnArgs, cwd: spawnCwd } = spawnCommand;
 
   pendingStart = (async (): Promise<StartServerResult> => {
     // Hand the server the same config home the desktop app uses so both sides
@@ -753,8 +985,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
        else, so a COWORK_AUTH_TOKEN this app inherited stays out of the
        server's environment, which cell code inherits. cowork-server echoes
        an owner value at /health from COWORK_SERVER_OWNER or OWNER; this app
-       stamps none, so inherited ones stay out too and its server's /health
-       names no owner. */
+       stamps none, so inherited ones stay out too, and the empty OWNER below
+       outranks an OWNER line in a .env file the server reads. Its /health
+       then names no owner. */
     const {
       COWORK_AUTH_TOKEN: _inheritedToken,
       COWORK_SERVER_OWNER: _inheritedServerOwner,
@@ -794,6 +1027,12 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
       COWORK_SERVER_HOST: SERVER_HOST,
+      /* cowork-server turns its auth default off for a launch that looks
+         like a desktop from before the bearer token: host 127.0.0.1 and no
+         owner value, which is every launch from this app now. This app
+         always hands over the token, so it says so. */
+      COWORK_REQUIRE_AUTH: 'true',
+      OWNER: '',
       // The server builds OAuth redirect URIs from server_origin, which
       // otherwise defaults to the fixed :26866. Since ENG-439 the packaged
       // server listens on a per-user derived port, so without this the
@@ -862,8 +1101,22 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     });
     child.stdin?.write(launchStdinLine(handoff));
     /* The next launch stops this process if it is still running then, and
-       only this one (server-record.ts). */
-    if (child.pid) writeServerRecord(dataHome, { pid: child.pid, command: spawnCmd, args: spawnArgs, port: serverPort });
+       only this one (server-record.ts). Written before the wait for /health,
+       so a crash during the start still leaves it. The start time follows
+       once the lookup answers; on Windows that runs PowerShell, which the
+       start never waits on. */
+    const record = recordFile();
+    let childExited = false;
+    if (child.pid) {
+      const spawned: RecordedServer = { pid: child.pid, command: spawnCmd, args: spawnArgs, port: serverPort, startedAt: null };
+      writeServerRecord(record, spawned);
+      void processStartedAt(child.pid).then((startedAt) => {
+        // Only while the record is still this child's: a later spawn's stays.
+        if (startedAt && !childExited && readServerRecord(record)?.pid === spawned.pid) {
+          writeServerRecord(record, { ...spawned, startedAt });
+        }
+      });
+    }
 
     child.stdout.on('data', (d) => {
       const text = d.toString();
@@ -881,9 +1134,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       writeLog(text);
       process.stderr.write(text);
     });
-    // Whether this attempt's child is done, and why. Local to the attempt so a
-    // late event from a previous child can't decide this one's outcome.
-    let childExited = false;
+    // Whether this attempt's child is done (childExited, above), and why. Local
+    // to the attempt so a late event from a previous child can't decide this
+    // one's outcome.
     let childExitCode: number | null = null;
     let spawnError: string | null = null;
 
@@ -906,7 +1159,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       childExited = true;
       childExitCode = code;
       child.stdin?.destroy();
-      if (child.pid) clearServerRecord(dataHome, child.pid);
+      if (child.pid) clearServerRecord(record, child.pid);
       // A late exit of an earlier child, one a failed start or a forced reap
       // already let go of, says nothing about the server running now.
       if (!wasCurrent) return;
@@ -953,12 +1206,20 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     let clearsPendingCredentials = false;
     let lastProbe: HealthProbe | null = null;
     let lastChallenge = '';
+    let stdinEnded = false;
     while (step.action === 'poll') {
       await sleep(HEALTH_POLL_INTERVAL_MS);
       lastChallenge = newAppChallenge();
       const probe = await probeHealthOnce(serverPort, HEALTH_PROBE_TIMEOUT_MS, lastChallenge);
       lastProbe = probe;
       clearsPendingCredentials = probe.clearsPendingCredentials;
+      /* A server without the stdin watch keeps the pipe on its stdin, so its
+         children would inherit a stdin that never ends; such a server gets
+         the end of the pipe, as before the watch existed. */
+      if (probe.state !== 'unreachable' && !probe.watchesStdin && !stdinEnded) {
+        stdinEnded = true;
+        child.stdin?.end();
+      }
       /* A compatible answer makes the start ready, and the checks below decide
          whether it is this child's. Only a server that passes them gets the
          bearer token and the window proof, which the start publishes to the
@@ -976,30 +1237,35 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     }
 
     /* The answer that made the start ready must prove this launch's secret,
-       and every process listening on the port must belong to the process tree
-       this start spawned (and so run as this OS user). Anything else gets
-       nothing, and the child is stopped. */
-    let untrusted = false;
+       and the server main spawned must be the only process listening on the
+       port. A server that binds its pid into the proof (`server_pid`) is
+       checked against that pid alone; an older one, against the process tree
+       this start spawned. Anything else gets nothing, and the child is
+       stopped. */
+    let untrustedReason: string | null = null;
     if (step.action !== 'fail' && lastProbe) {
       const proven = judgeServer(lastProbe, lastChallenge) === 'protected';
-      const listenerIsOurs = proven && child.pid !== undefined && await listenersBelongTo(serverPort, child.pid);
-      if (proven && !listenerIsOurs) {
-        diagnostic("main.server-process", "WARNING", "server_listener_not_spawned_by_this_start", `[server] a process outside this start's process tree listens on port ${serverPort}`);
+      const listeners = proven && child.pid !== undefined
+        ? await judgeListenersWithRetry(serverPort, { rootPid: child.pid, provenPid: provenServerPid(lastProbe, lastChallenge) })
+        : null;
+      const verdict = listeners?.verdict === 'ours' ? 'protected' : 'untrusted';
+      if (proven && verdict === 'untrusted') {
+        diagnostic("main.server-process", "WARNING", "server_listener_not_spawned_by_this_start", `[server] the listeners on port ${serverPort} are not only this start's server: ${JSON.stringify(listeners)}`);
       }
-      const verdict = proven && listenerIsOurs ? 'protected' : 'untrusted';
+      if (verdict === 'protected') await dropPooledConnections();
       setServerTrust(verdict, lastProbe);
-      untrusted = verdict === 'untrusted';
+      untrustedReason = verdict === 'untrusted' ? untrustedStartMessage(proven, listeners) : null;
     }
     /* The process main spawned is the server, so a start whose child has
        exited failed, even if something still answers the port. Checked after
        the lookups above, which the child can outlive by only a moment. */
     if (step.action === 'ready' && childExited) {
       step = { action: 'fail', kind: 'exited' };
-      untrusted = false;
+      untrustedReason = null;
       setServerTrust('none');
     }
 
-    if (step.action === 'fail' || untrusted) {
+    if (step.action === 'fail' || untrustedReason !== null) {
       if (step.action === 'fail') {
         const elapsedMs = Date.now() - waitStartedAt;
         // The one boot death with its own remedy: a sign-out's credential clear
@@ -1018,9 +1284,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
         });
       } else {
         lastStartErrorKind = null;
-        lastStartError = UNTRUSTED_SERVER_ERROR;
+        lastStartError = untrustedReason ?? untrustedStartMessage(false, null);
       }
-      diagnostic("main.server-process", "ERROR", "server_start_failed_on_port", `[server] start failed on port ${serverPort}: ${lastStartError}`);
       // Reap the spawned child instead of leaving it as a zombie
       // pinning the port. If we don't, every failed restart leaks a
       // python that still owns the port, so subsequent restart attempts
@@ -1032,23 +1297,20 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // Node never emits 'exit' for one that never existed, so the wait below
       // would spend its full 2s on an event that cannot arrive — on the one
       // failure path whose entire point is that it reports immediately.
-      if (!childExited && !spawnError) {
-        killTree(child, 'SIGTERM');
-        const exited = new Promise<void>((resolve) => {
-          child.once('exit', () => resolve());
-        });
-        await Promise.race([exited, sleep(2_000)]);
-        if (child.exitCode === null && !child.killed) {
-          killTree(child, 'SIGKILL');
-          await Promise.race([exited, sleep(1_000)]);
-        }
-      }
+      if (!childExited && !spawnError) await endChild(child, 2_000, 1_000);
       // Closing the pipe ends this child through its own watch too.
       child.stdin?.destroy();
       // Whatever still holds the port is a real, nameable cause the user can
       // act on. Main never stops it: it may be another user's or a
       // cowork-server started from a terminal.
       lastPortHolderPid = (await listenerPids(serverPort))?.[0] ?? null;
+      /* An answer without the protocol from a process other than this start's
+         server is that process speaking, not an old server of this app's. */
+      if (lastStartErrorKind === 'incompatible' && lastPortHolderPid !== null) {
+        lastStartErrorKind = null;
+        lastStartError = `Another process (pid ${lastPortHolderPid}) answers on port ${serverPort}, so Cowork stopped its own backend.`;
+      }
+      diagnostic("main.server-process", "ERROR", "server_start_failed_on_port", `[server] start failed on port ${serverPort}: ${lastStartError}`);
       if (serverProcess === child) serverProcess = null;
       // Whatever holds the port now gets no bearer token or window proof.
       clearServerCredentials();
@@ -1129,9 +1391,8 @@ async function prepareCodingTasksForShutdown(): Promise<void> {
 }
 
 async function stopServerUnlocked(): Promise<void> {
-  // Allow the next start to re-resolve the port (re-derive the per-user port
-  // and re-check whether anything is running there). ENG-439.
-  _portResolved = false;
+  /* The next start keeps this port, which the window already has, and checks
+     whether anything else took it meanwhile (checkResolvedPort). */
   clearAppSecret();
   const proc = serverProcess;
   if (!proc) {
@@ -1158,31 +1419,11 @@ async function stopServerUnlocked(): Promise<void> {
   _runningAccountDataRoot = undefined;
   _runningOrgStoreRoot = undefined;
 
-  const exited = new Promise<void>((resolve) => {
-    proc.once('exit', () => resolve());
-    // 'close' fires after exit + stdio close; 'exit' is enough for
-    // port release on POSIX. If we ever lose 'exit' (very rare), the
-    // race-with-timeout below covers us.
-  });
-
-  killTree(proc, 'SIGTERM');
-  // The server also exits on its own once the pipe closes.
+  await endChild(proc, SIGTERM_GRACE_MS, SIGKILL_GRACE_MS);
+  /* Only now: a pipe that closes while the server shuts down on SIGTERM would
+     cut its drain to the closed-pipe path's 1 s. A server that outlived the
+     stop exits on its own once the pipe closes. */
   proc.stdin?.destroy();
-
-  await Promise.race([
-    exited,
-    new Promise<void>((resolve) => setTimeout(resolve, SIGTERM_GRACE_MS)),
-  ]);
-
-  // Still alive? Force-kill. `proc.exitCode === null` means the child
-  // hasn't reported an exit code yet → still running.
-  if (proc.exitCode === null && !proc.killed) {
-    killTree(proc, 'SIGKILL');
-    await Promise.race([
-      exited,
-      new Promise<void>((resolve) => setTimeout(resolve, SIGKILL_GRACE_MS)),
-    ]);
-  }
 
   // Clear the slot only if it still points at the same child — a
   // concurrent startServer() may have replaced it (shouldn't happen

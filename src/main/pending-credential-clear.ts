@@ -8,9 +8,9 @@ import { diagnostic } from '../shared/diagnostics';
 // at startup, before it binds, whenever it finds one
 // (`cowork/services/pending_credential_clear.py`, same marker name).
 //
-// Main only writes markers. It reads them for one decision: never adopting a
-// running sidecar for a marked store, since an adopted process never re-runs
-// its startup.
+// Main only writes markers. It reads them for one message: when a start
+// can't stop the server an earlier launch left running, it says the store's
+// saved keys could not be cleared.
 
 import * as fs from 'fs';
 import * as path from 'path';

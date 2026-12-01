@@ -18,8 +18,11 @@ import * as os from 'os';
 import * as path from 'path';
 import type { BeforeSendResponse } from 'electron';
 
+/** The window session's connection drop (B5), called before credentials go out. */
+const electronState = vi.hoisted(() => ({ closeAllConnections: vi.fn(async () => {}) }));
 vi.mock('electron', () => ({
   app: { isPackaged: true, getPath: () => '/tmp/cowork-test-logs' },
+  session: { defaultSession: { closeAllConnections: electronState.closeAllConnections } },
 }));
 /** The account's dotenv. Empty for every test but the account-root one, which
  *  needs the value to CHANGE to see whether the cached token was re-read, and
@@ -40,8 +43,8 @@ vi.mock('./cowork-home', () => ({
     ...envState.accountVars,
   }),
 }));
-/** Only the root resolution is faked; the rest of account-data stays real so
- *  the owner token every other test in this file depends on is unchanged. */
+/** Only the root and organization resolution is faked; the rest of
+ *  account-data stays real. */
 const accountState = vi.hoisted(() => ({
   root: null as string | null,
   /** Where the organization store resolution runs. A real directory, so
@@ -79,14 +82,18 @@ vi.mock('./credential-provisioning', () => ({
 }));
 /** What the operating system answers about processes and ports. The
  *  lookups run for real in server-os.test.ts and against real processes in
- *  server-process.listeners.test.ts; here each test sets the answer. */
+ *  server-process.real-listeners.test.ts; here each test sets the answer. */
 const osState = vi.hoisted(() => ({
   /** Whether something else holds the preferred port at resolve time. */
   portHeld: false,
-  /** Whether every listener on the port belongs to the spawned child's tree. */
+  /** Whether the spawned server is the only listener on the port. */
   listenersOurs: true,
+  /** The listener verdict to answer instead, when a test needs another. */
+  listenerVerdict: null as import('./server-os').ListenerVerdict | null,
   /** The command line a recorded pid runs, or null when it can't be read. */
   commandLine: null as string | null,
+  /** When a pid started, as the OS reports it, or null when it can't be read. */
+  startedAt: null as string | null,
   /** Whether a recorded pid is still alive. */
   alive: false,
   /** Whether stopping a recorded process tree ends it. */
@@ -95,8 +102,12 @@ const osState = vi.hoisted(() => ({
 vi.mock('./server-os', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./server-os')>()),
   portIsHeld: vi.fn(async () => osState.portHeld),
-  listenersBelongTo: vi.fn(async () => osState.listenersOurs),
-  commandLineOf: vi.fn(async () => osState.commandLine),
+  judgeListeners: vi.fn(async () => osState.listenerVerdict
+    ?? (osState.listenersOurs ? { verdict: 'ours' } : { verdict: 'foreign', pid: 999 })),
+  processIdentity: vi.fn(async () => osState.commandLine === null
+    ? null
+    : { commandLine: osState.commandLine, startedAt: osState.startedAt }),
+  processStartedAt: vi.fn(async () => osState.startedAt),
   isAlive: vi.fn(() => osState.alive),
   stopProcessTree: vi.fn(async () => osState.stopWorks),
 }));
@@ -107,6 +118,7 @@ vi.mock('net');
 
 import { app } from 'electron';
 import {
+  __resetServerPortForTests,
   startServer,
   getServerDiagnostics,
   isServerRunning,
@@ -130,14 +142,20 @@ import { holdWhileServerStarts, serverTokenListener } from './server-token-liste
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
 import { HANDOFF_PROTOCOL, WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import * as serverOs from './server-os';
+import { serverRecordFile } from './server-record';
 import * as crypto from 'crypto';
 
 const PORT = 27903;
 /** What the OS hands back when resolveServerPort asks for a free port. Outside
  *  the per-user band so a test can tell a relocation from the preferred port. */
 const FREE_PORT = 41999;
-/** Where main records the server it spawned, under the test home. */
-const RECORD_FILE = path.join('/tmp/cowork-test-home', '.server_process.json');
+/** Where main records the server it spawned, under the test home, keyed on
+ *  the userData folder the electron mock reports. */
+const RECORD_FILE = serverRecordFile('/tmp/cowork-test-home', '/tmp/cowork-test-logs');
+/** A record of the server an earlier launch spawned. */
+function recordOf(pid: number, startedAt: string | null = null): string {
+  return JSON.stringify({ pid, command: '/fake/bin/cowork-server', args: [], port: PORT, startedAt });
+}
 /** The record file's text, or null when there is none. */
 let recordText: string | null = null;
 
@@ -149,7 +167,7 @@ let fakeChildren: Array<ReturnType<typeof makeChild>> = [];
  *  so, so each test drives its own failure mode, except that the default
  *  process.kill stub ends it when a stop signals its process group, as the
  *  real sidecar exits on SIGTERM. */
-function makeChild(): EventEmitter & { pid: number; stdin: FakeStdin; stdout: EventEmitter; stderr: EventEmitter; exitCode: number | null; killed: boolean; kill: (s?: unknown) => boolean } {
+function makeChild(): EventEmitter & { pid: number; stdin: FakeStdin; stdout: EventEmitter; stderr: EventEmitter; exitCode: number | null; signalCode: string | null; killed: boolean; kill: (s?: unknown) => boolean } {
   const child = new EventEmitter() as ReturnType<typeof makeChild>;
   fakeChildren.push(child);
   child.pid = 4242;
@@ -157,6 +175,7 @@ function makeChild(): EventEmitter & { pid: number; stdin: FakeStdin; stdout: Ev
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
   child.exitCode = null;
+  child.signalCode = null;
   child.killed = false;
   child.kill = () => { child.killed = true; return true; };
   return child;
@@ -190,14 +209,10 @@ function makeLogStream(): EventEmitter & { write: () => boolean; end: () => void
   return s;
 }
 
-/** A /health answer with no owner field at all, as a server from before the
- *  owner echo sends. Not the same as '', an owner field left empty. */
-const NO_OWNER_FIELD = Symbol('no owner field');
-/** Owner token /health answers with, NO_OWNER_FIELD to leave the field out,
- *  or null to make every probe fail. */
-let healthOwner: string | typeof NO_OWNER_FIELD | null = null;
-/** Capabilities advertised by /health. Code Mode must not adopt a sidecar
- *  merely because it is healthy when the coding routes are absent. */
+/** Whether /health answers at all; false makes every probe fail. */
+let healthUp = false;
+/** Capabilities advertised by /health. A healthy server without the coding
+ *  routes is not compatible with Code Mode. */
 let healthCapabilities: string[] = ['coding'];
 /** Extra /health fields. The default is what a server this build pairs with
  *  reports: the launch hand-off protocol. */
@@ -208,6 +223,23 @@ let healthExtra: Record<string, unknown> = PAIRED_HEALTH;
 let healthProof: 'valid' | 'wrong' | 'none' = 'valid';
 /** Every challenge a /health probe sent. */
 let challengesSeen: string[] = [];
+/** The pid /health binds into `app_secret_pid_proof`, or null to send
+ *  neither field, as a server before the pid proof. */
+let healthPid: number | null = null;
+let healthPidProof: 'valid' | 'wrong' = 'valid';
+
+function spawnedSecret(): string {
+  const child = vi.mocked(cp.spawn).mock.results.at(-1)?.value as { stdin?: { written: string } } | undefined;
+  return child?.stdin?.written ? handoffOf({ stdin: child.stdin }).app_secret : 'none';
+}
+
+function pidProofFields(challenge: string): Record<string, unknown> {
+  if (healthPid === null) return {};
+  const proof = healthPidProof === 'wrong'
+    ? 'cd'.repeat(32)
+    : crypto.createHmac('sha256', spawnedSecret()).update(`${challenge}:${healthPid}`).digest('hex');
+  return { server_pid: healthPid, app_secret_pid_proof: proof };
+}
 
 function proofFor(challenge: string): string | undefined {
   if (healthProof === 'none') return undefined;
@@ -231,6 +263,7 @@ function setPlatform(value: string): void {
 let signals: Array<[number, string]> = [];
 
 beforeEach(() => {
+  __resetServerPortForTests();
   envState.authToken = null;
   envState.accountVars = {};
   accountState.root = null;
@@ -239,12 +272,17 @@ beforeEach(() => {
   accountState.orgEnv = {};
   osState.portHeld = false;
   osState.listenersOurs = true;
+  osState.listenerVerdict = null;
   osState.commandLine = null;
+  osState.startedAt = null;
   osState.alive = false;
   osState.stopWorks = true;
   recordText = null;
   execCalls = [];
-  execHandler = () => ({ err: new Error('nothing found'), stdout: '' });
+  // lsof exits 1 when nothing listens on the port.
+  execHandler = (cmd) => (cmd === 'lsof'
+    ? { err: Object.assign(new Error('exit 1'), { code: 1 }), stdout: '' }
+    : { err: new Error('nothing found'), stdout: '' });
   uvState.resolveUv = '/usr/bin/uv';
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
 
@@ -255,7 +293,13 @@ beforeEach(() => {
   // group-kill path instead of falling through to child.kill().
   signals = [];
   fakeChildren = [];
-  vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string) => {
+  vi.spyOn(process, 'kill').mockImplementation(((pid: number, signal?: string | number) => {
+    // A probe for a live process or group: only a fake child that has not
+    // exited is there.
+    if (signal === 0) {
+      if (fakeChildren.some((child) => child.pid === Math.abs(pid) && child.exitCode === null)) return true;
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+    }
     signals.push([pid, String(signal)]);
     if (signal === 'SIGTERM' || signal === 'SIGKILL') {
       // Only a child a spawn returned: every fake shares one pid, and a test
@@ -308,33 +352,33 @@ beforeEach(() => {
   }) as never);
 
   // Health probes fail by default: most of these tests are about failed
-  // starts. A test opts into a healthy backend by flipping `healthOwner`.
-  healthOwner = null;
-  healthCapabilities = ['coding'];
+  // starts. A test opts into a healthy backend by flipping `healthUp`.
+  healthUp = false;
+  healthCapabilities = ['coding', 'stdin-watch'];
   healthExtra = PAIRED_HEALTH;
   healthProof = 'valid';
   challengesSeen = [];
+  healthPid = null;
+  healthPidProof = 'valid';
   vi.mocked(http.get).mockImplementation(((opts: { headers?: Record<string, string> }, cb: unknown) => {
-    const owner = healthOwner;
+    const up = healthUp;
     const challenge = opts?.headers?.['X-Cowork-App-Challenge'];
     if (challenge) challengesSeen.push(challenge);
     const proof = challenge && healthExtra.app_secret_protocol === HANDOFF_PROTOCOL ? proofFor(challenge) : undefined;
-    const extra = { ...healthExtra, ...(proof ? { app_secret_proof: proof } : {}) };
-    if (owner !== null && typeof cb === 'function') {
+    const extra = { ...healthExtra, ...(proof && challenge ? { app_secret_proof: proof, ...pidProofFields(challenge) } : {}) };
+    if (up && typeof cb === 'function') {
       const res = new EventEmitter() as EventEmitter & { statusCode: number; resume: () => void };
       res.statusCode = 200;
       res.resume = () => {};
       setTimeout(() => {
         (cb as (r: unknown) => void)(res);
-        res.emit('data', JSON.stringify(owner === NO_OWNER_FIELD
-          ? { capabilities: healthCapabilities, ...extra }
-          : { owner, capabilities: healthCapabilities, ...extra }));
+        res.emit('data', JSON.stringify({ capabilities: healthCapabilities, ...extra }));
         res.emit('end');
       }, 0);
     }
     const req = {
       on: (event: string, handler: () => void) => {
-        if (event === 'error' && owner === null) setTimeout(handler, 0);
+        if (event === 'error' && !up) setTimeout(handler, 0);
         return req;
       },
       destroy: () => {},
@@ -357,7 +401,7 @@ describe('startServer failure diagnostics', () => {
     vi.mocked(fs.createWriteStream).mockReturnValue(stream as never);
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     const output = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -383,7 +427,7 @@ describe('startServer failure diagnostics', () => {
     vi.mocked(fs.createWriteStream).mockReturnValue(stream as never);
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     vi.mocked(process.kill).mockImplementation((() => {
@@ -442,7 +486,7 @@ describe('startServer failure diagnostics', () => {
     vi.mocked(cp.spawn).mockImplementation((() => {
       // Health is the authority; the launcher exiting lets stopServer() below
       // resolve without a real reap (see the healthy-backend test).
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
 
@@ -471,7 +515,7 @@ describe('startServer failure diagnostics', () => {
       vi.mocked(cp.spawn).mockImplementation((() => {
         setTimeout(() => {
           child.stderr.emit('data', Buffer.from(line));
-          healthOwner = 'owner-token';
+          healthUp = true;
         }, 0);
         return child as never;
       }) as never);
@@ -481,7 +525,7 @@ describe('startServer failure diagnostics', () => {
     spawnRun('first run: inference 404\n');
     expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
     await stopServer();
-    healthOwner = null;
+    healthUp = false;
     spawnRun('second run: booted\n');
     expect((await startServer({ port: PORT, readyTimeoutMs: 60_000 })).ok).toBe(true);
 
@@ -497,7 +541,7 @@ describe('startServer failure diagnostics', () => {
     }) as never);
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
 
@@ -531,7 +575,7 @@ describe('startServer failure diagnostics', () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
       setTimeout(() => {
-        healthOwner = 'owner-token';
+        healthUp = true;
         child.exitCode = 0;
         child.emit('exit', 0);
       }, 0);
@@ -548,7 +592,7 @@ describe('startServer failure diagnostics', () => {
   });
 
   it('reports a freshly spawned incompatible backend immediately', async () => {
-    healthOwner = 'owner-token';
+    healthUp = true;
     healthCapabilities = [];
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => child as never) as never);
@@ -567,7 +611,7 @@ describe('startServer failure diagnostics', () => {
   it('checkpoints active coding tasks before terminating the sidecar tree', async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string) => {
@@ -593,22 +637,17 @@ describe('startServer failure diagnostics', () => {
   it('stops only the process tree it spawned, never whatever holds the port', async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
-    }) as never);
-    vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string) => {
-      signals.push([pid, String(signal)]);
-      child.exitCode = 0;
-      setTimeout(() => child.emit('exit', 0), 0);
-      return true;
     }) as never);
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
     execCalls = [];
 
     await stopServer();
 
-    expect(signals).toContainEqual([-4242, 'SIGTERM']);
-    expect(signals.every(([pid]) => pid === -4242 || pid === 4242)).toBe(true);
+    // The server alone gets SIGTERM, beside a SIGCONT to its group, so its own
+    // shutdown ends its children; its group had nothing left after it.
+    expect(signals).toEqual([[-4242, 'SIGCONT'], [4242, 'SIGTERM']]);
     expect(execCalls.filter((c) => c.cmd === 'lsof' || c.cmd === 'taskkill' || c.cmd === 'netstat')).toEqual([]);
     expect(child.stdin.ended).toBe(true);
   });
@@ -624,10 +663,10 @@ describe('startServer failure diagnostics', () => {
     const diag = getServerDiagnostics();
     expect(diag.lastErrorKind).toBe('timeout');
     expect(diag.lastError).toContain('still starting');
-    // A live child gets reaped by process GROUP, not by pid: the packaged
-    // binary can have a python of its own, and killing only the leader is
-    // what left an orphan holding the port.
-    expect(signals).toContainEqual([-4242, 'SIGTERM']);
+    // The leader gets SIGTERM alone, and its group what outlives it: the
+    // packaged binary can have a python of its own, and stopping only the
+    // leader is what left an orphan holding the port.
+    expect(signals.slice(0, 2)).toEqual([[-4242, 'SIGCONT'], [4242, 'SIGTERM']]);
   });
 
   it('does not spend the reap timeout on an exit event that can never arrive', async () => {
@@ -796,7 +835,7 @@ describe('dev-mode uv resolution', () => {
 });
 
 describe('resolveServerPort', () => {
-  // stopServer clears the resolved-port memo so each case probes afresh.
+  // The global beforeEach forgets the resolved port, so each case probes afresh.
   afterEach(async () => { await stopServer(); });
 
   it('keeps the preferred port when nothing else holds it', async () => {
@@ -818,7 +857,7 @@ describe('resolveServerPort', () => {
   });
 
   it("stops the server an earlier launch recorded while it still runs that launch's command", async () => {
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = '/usr/bin/python3 /fake/bin/cowork-server';
 
@@ -829,7 +868,7 @@ describe('resolveServerPort', () => {
   });
 
   it('leaves a recorded pid alone once it runs another command, and forgets the record', async () => {
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = '/Applications/Something Else.app/Contents/MacOS/else';
 
@@ -840,7 +879,7 @@ describe('resolveServerPort', () => {
   });
 
   it('leaves a recorded pid alone when its command cannot be read', async () => {
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = null;
 
@@ -850,7 +889,7 @@ describe('resolveServerPort', () => {
   });
 
   it('fails the next start, without spawning, while the recorded server will not stop', async () => {
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = '/fake/bin/cowork-server';
     osState.stopWorks = false;
@@ -861,6 +900,242 @@ describe('resolveServerPort', () => {
     expect(result.reason).toContain('pid 777');
     expect(cp.spawn).not.toHaveBeenCalled();
     expect(getServerDiagnostics().portHolderPid).toBe(777);
+  });
+
+  it('moves off the preferred port when a listener holds it at another address only', async () => {
+    // A listener on [::1] or a LAN address at the port lets a bind on
+    // 127.0.0.1 through, so only the listener lookup sees it.
+    setPlatform('darwin');
+    execHandler = (cmd) => (cmd === 'lsof' ? { err: null, stdout: '5555\n' } : { err: new Error('nothing found'), stdout: '' });
+
+    const port = await resolveServerPort();
+
+    expect(port).toBe(FREE_PORT);
+    expect(serverOs.portIsHeld).not.toHaveBeenCalled();
+  });
+
+  it('leaves a recorded pid alone when it started after the recorded server', async () => {
+    // The OS gave the id to a later process that runs the same command.
+    recordText = recordOf(777, 'Mon Dec  1 09:00:00 2026');
+    osState.alive = true;
+    osState.commandLine = '/usr/bin/python3 /fake/bin/cowork-server';
+    osState.startedAt = 'Mon Dec  1 10:30:00 2026';
+
+    await resolveServerPort();
+
+    expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+    expect(recordText).toBeNull();
+  });
+
+  it('stops a recorded server whose start time matches the record', async () => {
+    recordText = recordOf(777, 'Mon Dec  1 09:00:00 2026');
+    osState.alive = true;
+    osState.commandLine = '/usr/bin/python3 /fake/bin/cowork-server';
+    osState.startedAt = 'Mon Dec  1 09:00:00 2026';
+
+    await resolveServerPort();
+
+    expect(serverOs.stopProcessTree).toHaveBeenCalledWith(777);
+  });
+
+  it('leaves a recorded pid alone when the record names another server command than this build runs', async () => {
+    recordText = JSON.stringify({ pid: 777, command: '/old/bin/cowork-server', args: [], port: PORT, startedAt: null });
+    osState.alive = true;
+    osState.commandLine = '/usr/bin/python3 /old/bin/cowork-server';
+
+    await resolveServerPort();
+
+    expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+  });
+
+  describe('a server an older desktop left running', () => {
+    const OWNER_FILE = path.join('/tmp/cowork-test-home', '.server_owner');
+    let ownerFile: string | null;
+
+    beforeEach(() => {
+      ownerFile = 'older-desktops-owner-token\n';
+      vi.mocked(fs.existsSync).mockImplementation((p) => String(p) === '/fake/bin/cowork-server'
+        || (String(p) === OWNER_FILE && ownerFile !== null)
+        || (String(p) === RECORD_FILE && recordText !== null));
+      const readRecord = vi.mocked(fs.readFileSync).getMockImplementation();
+      vi.mocked(fs.readFileSync).mockImplementation(((p: unknown, ...rest: unknown[]) => {
+        if (String(p) === OWNER_FILE && ownerFile !== null) return ownerFile as never;
+        return (readRecord as (...a: unknown[]) => unknown)(p, ...rest) as never;
+      }) as never);
+      vi.mocked(fs.rmSync).mockImplementation(((p: unknown) => {
+        if (String(p) === OWNER_FILE) ownerFile = null;
+        if (String(p) === RECORD_FILE) recordText = null;
+      }) as never);
+      setPlatform('darwin');
+      execHandler = (cmd) => (cmd === 'lsof' ? { err: null, stdout: '8080\n' } : { err: new Error('nothing found'), stdout: '' });
+      osState.commandLine = '/usr/bin/python3 /fake/bin/cowork-server';
+      healthUp = true;
+    });
+
+    it('stops it once when its /health names the owner that desktop stamped, and forgets the owner file', async () => {
+      healthExtra = { owner: 'older-desktops-owner-token' };
+
+      await resolveServerPort();
+
+      expect(serverOs.stopProcessTree).toHaveBeenCalledWith(8080);
+      expect(ownerFile).toBeNull();
+    });
+
+    it('leaves a holder alone whose /health names another owner', async () => {
+      healthExtra = { owner: 'someone-elses-token' };
+
+      await resolveServerPort();
+
+      expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+      expect(ownerFile).toBeNull();
+    });
+
+    it('leaves a holder alone that runs another command', async () => {
+      healthExtra = { owner: 'older-desktops-owner-token' };
+      osState.commandLine = '/usr/local/bin/something-else';
+
+      await resolveServerPort();
+
+      expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+    });
+
+    it('does nothing once a record exists', async () => {
+      healthExtra = { owner: 'older-desktops-owner-token' };
+      recordText = recordOf(777);
+
+      await resolveServerPort();
+
+      expect(serverOs.stopProcessTree).not.toHaveBeenCalledWith(8080);
+      expect(ownerFile).not.toBeNull();
+    });
+  });
+});
+
+describe('the port across starts', () => {
+  afterEach(async () => {
+    (app as { isPackaged: boolean }).isPackaged = true;
+    if (isServerRunning()) await stopServer();
+  });
+
+  function spawnHealthy(): ReturnType<typeof makeChild> {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    return child;
+  }
+
+  it('keeps the moved port across a restart, where the window reaches the server', async () => {
+    osState.portHeld = true;
+    spawnHealthy();
+    expect((await startServer({ readyTimeoutMs: 5_000 })).port).toBe(FREE_PORT);
+    await stopServer();
+
+    osState.portHeld = false;
+    spawnHealthy();
+    const restart = await startServer({ readyTimeoutMs: 5_000 });
+
+    expect(restart.ok).toBe(true);
+    expect(restart.port).toBe(FREE_PORT);
+  });
+
+  it("fails a restart, without spawning, while another process holds the window's port", async () => {
+    spawnHealthy();
+    const first = await startServer({ readyTimeoutMs: 5_000 });
+    expect(first.ok).toBe(true);
+    await stopServer();
+    vi.mocked(cp.spawn).mockClear();
+
+    osState.portHeld = true;
+    const restart = await startServer({ readyTimeoutMs: 5_000 });
+
+    expect(restart.ok).toBe(false);
+    expect(restart.port).toBe(first.port);
+    expect(restart.reason).toContain('this window reaches the backend on that port');
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
+  it('fails a development start, without spawning or moving, while another process holds the fixed port', async () => {
+    // Vite's /api proxy targets that port, so a server elsewhere would leave
+    // the window's requests, with the bearer token, going to the holder.
+    (app as { isPackaged: boolean }).isPackaged = false;
+    osState.portHeld = true;
+    spawnHealthy();
+
+    const result = await startServer({ readyTimeoutMs: 5_000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.port).toBe(26866);
+    expect(result.reason).toContain('A development build reaches its backend through that port');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    expect(authHeader()).toEqual({});
+  });
+
+  it('names the holder of the port when the answer that failed the start came from it', async () => {
+    setPlatform('darwin');
+    healthCapabilities = [];
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    execHandler = (cmd) => (cmd === 'lsof' ? { err: null, stdout: '9911\n' } : { err: new Error('nothing found'), stdout: '' });
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`Another process (pid 9911) answers on port ${PORT}, so Cowork stopped its own backend.`);
+    expect(getServerDiagnostics().lastErrorKind).toBeNull();
+  });
+});
+
+describe('the connections the credentials travel over', () => {
+  afterEach(async () => { if (isServerRunning()) await stopServer(); });
+
+  it('opens a fresh connection for every /health probe', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    const probes = vi.mocked(http.get).mock.calls.map((call) => call[0] as { agent?: unknown });
+    expect(probes.length).toBeGreaterThan(0);
+    expect(probes.every((opts) => opts.agent === false)).toBe(true);
+  });
+
+  it("drops the window's pooled connections after the checks and before the credentials and the hook", async () => {
+    const order: string[] = [];
+    electronState.closeAllConnections.mockImplementation(async () => { order.push('drop'); });
+    setServerStartedHook(async () => { order.push('hook'); });
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    expect(order).toEqual(['drop', 'hook']);
+    expect(vi.mocked(serverOs.judgeListeners).mock.invocationCallOrder[0])
+      .toBeLessThan(electronState.closeAllConnections.mock.invocationCallOrder[0]);
+    setServerStartedHook(null);
+  });
+
+  it("keeps the window's connections when the start is not trusted", async () => {
+    osState.listenersOurs = false;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(false);
+
+    expect(electronState.closeAllConnections).not.toHaveBeenCalled();
   });
 });
 
@@ -882,7 +1157,7 @@ describe('post-start credential hook', () => {
   function spawnHealthy(): void {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
   }
@@ -983,7 +1258,7 @@ describe('an answer this start cannot tie to its own child', () => {
   function spawnLosingBind(): ReturnType<typeof makeChild> {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       setTimeout(() => { child.exitCode = 1; child.emit('exit', 1); }, 700);
       return child as never;
     }) as never);
@@ -1020,9 +1295,48 @@ describe('an answer this start cannot tie to its own child', () => {
     const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
 
     expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`Another process (pid 999) also listens on port ${PORT}, so Cowork stopped its own backend there.`);
     expect(hook).not.toHaveBeenCalled();
     expect(authHeader()).toEqual({});
-    expect(serverOs.listenersBelongTo).toHaveBeenCalledWith(PORT, 4242);
+    expect(serverOs.judgeListeners).toHaveBeenCalledWith(PORT, { rootPid: 4242, provenPid: null });
+  });
+
+  it('retries a listener lookup that cannot answer, then fails the start naming the tool', async () => {
+    osState.listenerVerdict = { verdict: 'unknown', tool: 'PowerShell' };
+    const hook = vi.fn();
+    setServerStartedHook(hook);
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return makeChild() as never;
+    }) as never);
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe(`Cowork could not check which process listens on port ${PORT} (PowerShell did not answer), so it stopped its own backend.`);
+    expect(serverOs.judgeListeners).toHaveBeenCalledTimes(3);
+    expect(hook).not.toHaveBeenCalled();
+  });
+
+  it('checks the listeners against the pid a server binds into its proof', async () => {
+    healthPid = 5151;
+    spawnLosingBind();
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(result.ok).toBe(true);
+    expect(serverOs.judgeListeners).toHaveBeenCalledWith(PORT, { rootPid: 4242, provenPid: 5151 });
+  });
+
+  it('falls back to the process tree when the pid proof does not match', async () => {
+    healthPid = 5151;
+    healthPidProof = 'wrong';
+    spawnLosingBind();
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(result.ok).toBe(true);
+    expect(serverOs.judgeListeners).toHaveBeenCalledWith(PORT, { rootPid: 4242, provenPid: null });
   });
 
   it('calls the start too old at once on an answer with no coding capability, and runs no hook', async () => {
@@ -1050,7 +1364,7 @@ describe('the owner value', () => {
     vi.stubEnv('COWORK_SERVER_OWNER', 'from-the-shell-too');
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
 
@@ -1058,7 +1372,8 @@ describe('the owner value', () => {
 
     expect(result.ok).toBe(true);
     const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as cp.SpawnOptions).env ?? {};
-    expect(env).not.toHaveProperty('OWNER');
+    // Empty, so it outranks an OWNER line in a .env file the server reads.
+    expect(env.OWNER).toBe('');
     expect(env).not.toHaveProperty('COWORK_SERVER_OWNER');
     vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string) => {
       signals.push([pid, String(signal)]);
@@ -1078,7 +1393,7 @@ describe('runningServerPort', () => {
     const child = makeChild();
     let comeUp: () => void = () => {};
     vi.mocked(cp.spawn).mockImplementation((() => {
-      comeUp = () => { healthOwner = 'owner-token'; };
+      comeUp = () => { healthUp = true; };
       return child as never;
     }) as never);
 
@@ -1108,7 +1423,7 @@ describe('the sidecar account root', () => {
   function spawnHealthy(): ReturnType<typeof makeChild> {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     return child;
@@ -1189,7 +1504,7 @@ describe('the sidecar account root', () => {
     const child = makeChild();
     let comeUp: () => void = () => {};
     vi.mocked(cp.spawn).mockImplementation((() => {
-      comeUp = () => { healthOwner = 'owner-token'; };
+      comeUp = () => { healthUp = true; };
       return child as never;
     }) as never);
     expect(activeAccountDataRoot()).toBeNull();
@@ -1224,7 +1539,7 @@ describe('the sidecar organization stores', () => {
   function spawnHealthy(): void {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
   }
@@ -1280,7 +1595,7 @@ describe('the Slack connector switch', () => {
     envState.kind = kind;
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
@@ -1305,7 +1620,7 @@ describe('the sidecar analytics destination', () => {
   function spawnHealthy(): void {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
   }
@@ -1382,7 +1697,7 @@ describe('a store with a pending credential clear', () => {
   /** Leaves the record of a server an earlier launch spawned, still running
    *  that launch's command. */
   function leaveRecordedServerRunning(): void {
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = '/fake/bin/cowork-server';
   }
@@ -1395,7 +1710,7 @@ describe('a store with a pending credential clear', () => {
   function spawnFresh(): void {
     const fresh = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return fresh as never;
     }) as never);
   }
@@ -1469,7 +1784,7 @@ describe('a store with a pending credential clear', () => {
   function spawnHealthyServer(): void {
     vi.mocked(cp.spawn).mockImplementation((() => {
       const child = makeChild();
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
   }
@@ -1480,7 +1795,7 @@ describe('a store with a pending credential clear', () => {
     expect(serverClearsPendingCredentials()).toBe(false);
     await stopServer();
 
-    healthOwner = null;
+    healthUp = false;
     healthCapabilities = ['coding', 'pending-credential-clear'];
     spawnHealthyServer();
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
@@ -1511,7 +1826,7 @@ describe('a store with a pending credential clear', () => {
     expect(fs.writeFileSync).toHaveBeenCalledWith(recordPath, '', expect.anything());
     await stopServer();
 
-    healthOwner = null;
+    healthUp = false;
     healthCapabilities = ['coding'];
     spawnHealthyServer();
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
@@ -1562,7 +1877,7 @@ describe('a store with a pending credential clear', () => {
 
   it('settles the held markers when it replaces a server an earlier launch left running', async () => {
     await stopServer(); // a stop clears the resolved-port memo, so the start resolves afresh
-    recordText = JSON.stringify({ pid: 777, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    recordText = recordOf(777);
     osState.alive = true;
     osState.commandLine = '/fake/bin/cowork-server';
     holdOneStore();
@@ -1617,7 +1932,7 @@ describe('app secret handoff', () => {
   function spawnAnswering(extra: Record<string, unknown>): ReturnType<typeof makeChild> {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthExtra = extra; healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthExtra = extra; healthUp = true; }, 0);
       return child as never;
     }) as never);
     return child;
@@ -1648,12 +1963,46 @@ describe('app secret handoff', () => {
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });
   });
 
+  it('ends the pipe once a server without the stdin watch answers, so its children never inherit it', async () => {
+    healthCapabilities = ['coding'];
+    const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    expect(child.stdin.ended).toBe(true);
+    expect(handoffOf(child).stdin_held_open).toBe(true);
+  });
+
+  it('says auth is required, since every launch from this app hands over the token', async () => {
+    spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as cp.SpawnOptions).env ?? {};
+    expect(env.COWORK_REQUIRE_AUTH).toBe('true');
+  });
+
+  it('writes the record before it waits for /health, so a crash during the start leaves it', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => child as never) as never);
+    let recordAtFirstProbe: string | null = 'unread';
+    const probe = vi.mocked(http.get).getMockImplementation();
+    vi.mocked(http.get).mockImplementation(((...args: unknown[]) => {
+      if (recordAtFirstProbe === 'unread') recordAtFirstProbe = recordText;
+      return (probe as (...a: unknown[]) => unknown)(...args);
+    }) as never);
+
+    await startServer({ port: PORT, readyTimeoutMs: 600 });
+
+    expect(JSON.parse(recordAtFirstProbe ?? 'null')).toMatchObject({ pid: 4242, command: '/fake/bin/cowork-server' });
+  });
+
   it('records the spawned process for the next launch, and forgets it once the process exits', async () => {
     const child = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
 
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
 
-    expect(JSON.parse(recordText ?? 'null')).toEqual({ pid: 4242, command: '/fake/bin/cowork-server', args: [], port: PORT });
+    expect(JSON.parse(recordText ?? 'null')).toEqual({ pid: 4242, command: '/fake/bin/cowork-server', args: [], port: PORT, startedAt: null });
     child.exitCode = 1;
     child.emit('exit', 1);
     expect(recordText).toBeNull();
@@ -1714,7 +2063,7 @@ describe('app secret handoff', () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
       setTimeout(() => {
-        healthOwner = 'owner-token';
+        healthUp = true;
       }, 0);
       return child as never;
     }) as never);
@@ -1738,7 +2087,7 @@ describe('app secret handoff', () => {
     const first = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
     await startServer({ port: PORT, readyTimeoutMs: 5_000 });
     await stopServer();
-    healthOwner = null;
+    healthUp = false;
     const second = spawnAnswering({ app_secret_protocol: HANDOFF_PROTOCOL });
     await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
@@ -1821,7 +2170,7 @@ describe('health proof', () => {
     vi.mocked(cp.spawn).mockImplementation((() => {
       setTimeout(() => {
         healthExtra = extra;
-        healthOwner = 'owner-token';
+        healthUp = true;
       }, 0);
       return child as never;
     }) as never);
@@ -1857,7 +2206,7 @@ describe('health proof', () => {
     const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
     expect(result.ok).toBe(false);
-    expect(getServerDiagnostics().lastError).toBe('The backend did not prove it was started by this app, so it was stopped.');
+    expect(getServerDiagnostics().lastError).toBe('The backend did not prove it was started by this app, so Cowork stopped it.');
     expect(signals).toContainEqual([-4242, 'SIGTERM']);
     // Only the child is stopped; whatever else holds the port stays.
     expect(signals.every(([pid]) => Math.abs(pid) === 4242)).toBe(true);
@@ -1892,7 +2241,7 @@ describe('health proof per store, and after a crash', () => {
   it('sends no tokens after the server crashes, until a new one proves the secret', async () => {
     const crashed = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthExtra = { app_secret_protocol: HANDOFF_PROTOCOL }; healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthExtra = { app_secret_protocol: HANDOFF_PROTOCOL }; healthUp = true; }, 0);
       return crashed as never;
     }) as never);
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
@@ -1938,6 +2287,7 @@ describe("the window's requests to the server across a start and an exit", () =>
       windowProof: getWindowProof,
       mainWindow: () => ({ id: 1, mainFrame: { frameTreeNodeId: 7 } }),
       viteDevPort: null,
+      viteProxyPort: null,
       gate: holdWhileServerStarts(() => PORT, untilServerStartSettles),
     });
     let isSent = false;
@@ -1995,7 +2345,7 @@ describe("the window's requests to the server across a start and an exit", () =>
     const held = windowFetch();
     const before = { held: !held.isSent(), main: authHeader() };
 
-    healthOwner = 'owner-token';
+    healthUp = true;
     expect((await start).ok).toBe(true);
 
     expect(before).toEqual({ held: true, main: {} });
@@ -2025,7 +2375,7 @@ describe("the window's requests to the server across a start and an exit", () =>
   it("holds nothing after the server exits on its own, and sends the next launch's values once it proves the secret", async () => {
     const crashed = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return crashed as never;
     }) as never);
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);

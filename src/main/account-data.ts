@@ -497,8 +497,8 @@ export function clearActiveAccountRecord(home: string): void {
  * Which account's stores this session uses. `null` means the default root and
  * therefore no override at all.
  *
- * A pure read, so the probe paths that decide whether to adopt a running server
- * reach the same answer as the spawn path without either writing a claim.
+ * A pure read, so the restart check and the spawn path reach the same answer
+ * without either writing a claim.
  *
  * | claim                    | signed in        | signed out        | never signed in |
  * |--------------------------|------------------|-------------------|-----------------|

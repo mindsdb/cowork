@@ -1,25 +1,29 @@
-// The record of the server main spawned, on a real filesystem, and the stop
-// of a recorded server against real processes.
+/* The record of the server main spawned, on a real filesystem, and the stop
+   of a recorded server against real processes. */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { processStartedAt } from './server-os';
 import {
   clearServerRecord,
   readServerRecord,
   runsRecordedCommand,
+  serverRecordFile,
   stopRecordedServer,
   writeServerRecord,
   type RecordedServer,
 } from './server-record';
 
-const RECORD: RecordedServer = { pid: 4242, command: '/Users/me/.cowork/bin/cowork-server', args: [], port: 27903 };
+const RECORD: RecordedServer = { pid: 4242, command: '/Users/me/.cowork/bin/cowork-server', args: [], port: 27903, startedAt: null };
 
 let home: string;
+let file: string;
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-server-record-'));
+  file = serverRecordFile(home, '/Users/me/Library/Application Support/MindsHub Cowork');
 });
 
 afterEach(() => {
@@ -32,30 +36,48 @@ function alive(pid: number): boolean {
 
 describe('the server record', () => {
   it('reads back what was written, owner-only', () => {
-    writeServerRecord(home, RECORD);
+    writeServerRecord(file, { ...RECORD, startedAt: 'Mon Dec  1 09:00:00 2026' });
 
-    expect(readServerRecord(home)).toEqual(RECORD);
+    expect(readServerRecord(file)).toEqual({ ...RECORD, startedAt: 'Mon Dec  1 09:00:00 2026' });
     if (process.platform !== 'win32') {
-      expect(fs.statSync(path.join(home, '.server_process.json')).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     }
   });
 
+  it('keeps one file per app instance, keyed on its userData folder', () => {
+    // A second instance with its own --user-data-dir passes the
+    // single-instance lock and must never read the first instance's record.
+    const second = serverRecordFile(home, '/tmp/second-checkout-user-data');
+
+    expect(second).not.toBe(file);
+    expect(serverRecordFile(home, '/Users/me/Library/Application Support/MindsHub Cowork')).toBe(file);
+    expect(path.dirname(file)).toBe(home);
+    expect(path.basename(file)).toMatch(/^\.server_process\.[0-9a-f]{12}\.json$/);
+  });
+
   it('reads as none when there is no record, or one that is not a record', () => {
-    expect(readServerRecord(home)).toBeNull();
-    fs.writeFileSync(path.join(home, '.server_process.json'), '{"pid":"4242"}');
-    expect(readServerRecord(home)).toBeNull();
-    fs.writeFileSync(path.join(home, '.server_process.json'), 'not json');
-    expect(readServerRecord(home)).toBeNull();
+    expect(readServerRecord(file)).toBeNull();
+    fs.writeFileSync(file, '{"pid":"4242"}');
+    expect(readServerRecord(file)).toBeNull();
+    fs.writeFileSync(file, 'not json');
+    expect(readServerRecord(file)).toBeNull();
+  });
+
+  it('reads a record that names pid 1 or below as none', () => {
+    fs.writeFileSync(file, JSON.stringify({ ...RECORD, pid: 1 }));
+    expect(readServerRecord(file)).toBeNull();
+    fs.writeFileSync(file, JSON.stringify({ ...RECORD, pid: 0 }));
+    expect(readServerRecord(file)).toBeNull();
   });
 
   it("is cleared only by its own pid's exit, so a later spawn's record stays", () => {
-    writeServerRecord(home, RECORD);
+    writeServerRecord(file, RECORD);
 
-    clearServerRecord(home, 1111);
-    expect(readServerRecord(home)).toEqual(RECORD);
+    clearServerRecord(file, 1111);
+    expect(readServerRecord(file)).toEqual(RECORD);
 
-    clearServerRecord(home, RECORD.pid);
-    expect(readServerRecord(home)).toBeNull();
+    clearServerRecord(file, RECORD.pid);
+    expect(readServerRecord(file)).toBeNull();
   });
 });
 
@@ -80,35 +102,68 @@ describe.skipIf(process.platform === 'win32')('stopRecordedServer against real p
     return child.pid as number;
   }
 
+  /** This build's server command, as the test's processes run it. */
+  const NODE = { command: process.execPath, args: ['-e'] };
+
+  async function recordOf(pid: number): Promise<RecordedServer> {
+    return { pid, ...NODE, port: 0, startedAt: await processStartedAt(pid) };
+  }
+
   it('stops a recorded server that still runs its command, even while paused', async () => {
     const pid = startDetached('setInterval(() => {}, 1000)');
     process.kill(pid, 'SIGSTOP');
-    writeServerRecord(home, { pid, command: process.execPath, args: ['-e'], port: 0 });
+    writeServerRecord(file, await recordOf(pid));
 
-    const survivor = await stopRecordedServer(home);
+    const survivor = await stopRecordedServer(file, NODE);
 
     expect(survivor).toBeNull();
     expect(alive(pid)).toBe(false);
-    expect(readServerRecord(home)).toBeNull();
+    expect(readServerRecord(file)).toBeNull();
   });
 
   it('leaves a recorded pid alone when it runs another command', async () => {
     const pid = startDetached('setInterval(() => {}, 1000)');
     try {
-      writeServerRecord(home, { pid, command: '/nowhere/cowork-server', args: [], port: 0 });
+      writeServerRecord(file, { pid, command: '/nowhere/cowork-server', args: [], port: 0, startedAt: null });
 
-      expect(await stopRecordedServer(home)).toBeNull();
+      expect(await stopRecordedServer(file, { command: '/nowhere/cowork-server', args: [] })).toBeNull();
       expect(alive(pid)).toBe(true);
-      expect(readServerRecord(home)).toBeNull();
+      expect(readServerRecord(file)).toBeNull();
+    } finally {
+      process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  it('leaves a recorded pid alone when the OS gave its id to a later process with the same command', async () => {
+    // The record's start time is the earlier server's; this process started later.
+    const pid = startDetached('setInterval(() => {}, 1000)');
+    try {
+      writeServerRecord(file, { ...(await recordOf(pid)), startedAt: 'Thu Jan  1 00:00:00 1970' });
+
+      expect(await stopRecordedServer(file, NODE)).toBeNull();
+      expect(alive(pid)).toBe(true);
+    } finally {
+      process.kill(pid, 'SIGKILL');
+    }
+  });
+
+  it("leaves a recorded pid alone when the record names another command than this build's", async () => {
+    const pid = startDetached('setInterval(() => {}, 1000)');
+    try {
+      writeServerRecord(file, await recordOf(pid));
+
+      expect(await stopRecordedServer(file, { command: '/Users/me/.local/bin/cowork-server', args: [] })).toBeNull();
+      expect(await stopRecordedServer(file, null)).toBeNull();
+      expect(alive(pid)).toBe(true);
     } finally {
       process.kill(pid, 'SIGKILL');
     }
   });
 
   it('forgets a record whose process is gone', async () => {
-    writeServerRecord(home, { ...RECORD, pid: 2 ** 22 + 12345 });
+    writeServerRecord(file, { ...RECORD, pid: 2 ** 22 + 12345 });
 
-    expect(await stopRecordedServer(home)).toBeNull();
-    expect(readServerRecord(home)).toBeNull();
+    expect(await stopRecordedServer(file, NODE)).toBeNull();
+    expect(readServerRecord(file)).toBeNull();
   });
 });

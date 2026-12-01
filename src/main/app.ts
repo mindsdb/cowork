@@ -88,6 +88,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
+import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -123,7 +124,7 @@ if (!app.requestSingleInstanceLock()) {
   diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
   app.exit(0);
 }
-app.on('second-instance', () => focusMainWindow());
+app.on('second-instance', () => handOverToFirstWindow());
 
 installMainErrorDialog();
 
@@ -419,6 +420,28 @@ function focusMainWindow() {
   } catch {}
 }
 
+/* A second launch (the lock at the top of this module) hands over here.
+   During the quit drain no window may be left to focus (Windows and Linux quit
+   with the last window) and this process is about to exit, so the app
+   relaunches once it has quit: once, and not while a shell update is staged,
+   since that installs as the app exits. Otherwise the first window comes
+   forward by the Dock's rule: a window that closing hid comes back, and one
+   that has not shown yet shows itself once it has painted (ready-to-show). */
+let relaunchQueued = false;
+function handOverToFirstWindow(): void {
+  if (_quitDrained) {
+    const phase = getShellAutoUpdateSnapshot().phase;
+    if (!relaunchQueued && phase !== 'ready-to-install' && phase !== 'installing') {
+      relaunchQueued = true;
+      app.relaunch();
+    }
+    return;
+  }
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (!reopenMainWindow?.() && !mainWindow.isVisible() && !mainWindow.isMinimized()) return;
+  focusMainWindow();
+}
+
 // One-shot self-heal for the boot OTA load: if the activated bundle's main
 // frame fails to load (missing/corrupt assets), roll it back and fall to the
 // app-bundled renderer. Uses `.on()` (not `.once()`) so benign subframe /
@@ -464,6 +487,8 @@ function createWindow() {
   // used below so the loopback-token webRequest hook can also cover API calls
   // proxied through Vite's own port, not just direct calls to the sidecar port.
   const viteDevPort = devMode === 'live' || isDev ? process.env.VITE_RENDERER_PORT || '5173' : null;
+  // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
+  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -524,6 +549,7 @@ function createWindow() {
       windowProof: getWindowProof,
       mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),
       viteDevPort,
+      viteProxyPort,
       gate: gatesInOrder(
         holdWhileServerStarts(getServerPort, untilServerStartSettles),
         (details, settle) => gateMindsResponseCreationRequest(
@@ -811,10 +837,10 @@ function setupIPC() {
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
   ipcMain.handle('server:start', async () => {
-    // startServer is also the health-aware ensure path. Do not short-circuit on
-    // isServerRunning(): an adopted sidecar can disappear without an exit
-    // event, leaving that synchronous flag stale until startServer re-probes
-    // it. If a start is already in progress, startServer awaits it.
+    // Call startServer even when the server runs: a start that finds it
+    // running still runs the post-start hook, which hands the server the
+    // MindsHub credential and the in-app browser's key again. If a start is
+    // already in progress, startServer awaits it.
     const result = await startServer();
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
