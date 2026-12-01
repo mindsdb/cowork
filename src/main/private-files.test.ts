@@ -1666,16 +1666,23 @@ describe('tightenHomeOnce', () => {
       expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
     });
 
+    /* `group` names the group the file below uv/tools has. opendirectoryd
+     * computes who is in `everyone`, every local account included, and
+     * `dscl` lists none of them. A Mac bound to a directory has accounts the
+     * local node doesn't list. */
     it.each([
-      ['keeps', 'the user and an administrator', ['admin-user'], false, false],
-      ['removes', 'another account', ['mallory'], false, true],
-      ['removes', 'only the user, but nests another group', [], true, true],
-    ] as const)('on macOS, %s a group-writable tool environment whose group holds %s', async (_verb, _case, primary, nested, removed) => {
+      ['keeps', 'the user and an administrator', { primary: ['admin-user'] }, false],
+      ['removes', 'another account', { primary: ['mallory'] }, true],
+      ['removes', 'only the user, but nests another group', { nested: true }, true],
+      ['removes', 'every account, as everyone does, which it can’t list', { group: 'everyone' }, true],
+      ['removes', 'only the user it can list, on a Mac bound to a directory', { searchPath: 'CSPSearchPath:\n /Local/Default\n /Active Directory/EXAMPLE/All Domains\n' }, true],
+    ] as const)('on macOS, %s a group-writable tool environment whose group holds %s', async (_verb, _case, { primary = [], nested = false, group = 'team', searchPath = 'CSPSearchPath: /Local/Default\n' }: { primary?: readonly string[]; nested?: boolean; group?: string; searchPath?: string }, removed) => {
       const answers: Record<string, string> = {
-        '/Groups PrimaryGroupID': `team ${gid}\nadmin 80\n`,
+        '/Groups PrimaryGroupID': `${group} ${gid}\nadmin 80\n`,
         '/Groups GroupMembership': 'admin root admin-user\n',
-        '/Groups NestedGroups': nested ? `team ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000099\n` : '',
+        '/Groups NestedGroups': nested ? `${group} ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000099\n` : '',
         '/Users PrimaryGroupID': [`${user} ${gid}`, 'root 0', ...primary.map((name) => `${name} ${gid}`)].join('\n'),
+        '/ CSPSearchPath': searchPath,
       };
       execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
         const answer = cmd === '/usr/bin/dscl' ? answers[`${args[2]} ${args[3]}`] : undefined;
@@ -1685,6 +1692,7 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, { platform: 'darwin' })).toMatchObject({ kind: 'tightened' });
 
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(!removed);
+      if (removed) expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe(primary.length > 0 ? 'group-write' : 'group-unknown');
     });
 
     /* A folder the user can't open, which the walk then passes over as one

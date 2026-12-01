@@ -2195,6 +2195,18 @@ const ADMINISTRATOR_GROUPS: Partial<Record<NodeJS.Platform, readonly string[]>> 
   linux: ['sudo', 'wheel', 'admin'],
 };
 
+/* macOS's groups whose members opendirectoryd computes rather than lists, so
+ * `dscl` names none of them, though every local account is in `everyone` and
+ * `localaccounts`. */
+const COMPUTED_GROUPS_ON_MACOS = ['everyone', 'localaccounts', 'netaccounts', 'authedusers', 'interactusers', 'netusers', 'consoleusers'] as const;
+
+/* Whether `dscl /Search -read / CSPSearchPath` names a directory node beyond
+ * the local ones, as on a Mac bound to Active Directory or LDAP, whose
+ * accounts the local node doesn't list. */
+function searchesAnotherDirectory(searchPath: string): boolean {
+  return searchPath.split(/\s+/).some((node) => node.startsWith('/') && !node.startsWith('/Local/') && !node.startsWith('/BSD/'));
+}
+
 const ACCOUNT_READ_LIMITS = { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
 
 /* The standard output of a tool, by its full path, or null when it fails to
@@ -2224,8 +2236,10 @@ async function dsclList(recordPath: string, key: string): Promise<string[][] | n
 
 /* The groups and the accounts that are in them, read once per judgment: on
  * Linux from `getent group` and `getent passwd`, on macOS from the local
- * directory by `dscl`. Null where they can't be read, so every group-writable
- * entry then counts as exposed. */
+ * directory by `dscl`, where a group whose members the system computes
+ * (`COMPUTED_GROUPS_ON_MACOS`) can't be listed. Null where they can't be
+ * read, or on a Mac that searches another directory, whose accounts the local
+ * one doesn't list, so every group-writable entry then counts as exposed. */
 async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
   const user = os.userInfo().username;
   const listed = new Map<number, Set<string> | null>();
@@ -2233,13 +2247,15 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
   const primary: [string, number][] = [];
   const rootNames = new Set(['root']);
   if (platform === 'darwin') {
-    const [gids, memberships, nested, users] = await Promise.all([
+    const [gids, memberships, nested, users, searchPath] = await Promise.all([
       dsclList('/Groups', 'PrimaryGroupID'),
       dsclList('/Groups', 'GroupMembership'),
       dsclList('/Groups', 'NestedGroups'),
       dsclList('/Users', 'PrimaryGroupID'),
+      toolOutput('/usr/bin/dscl', ['/Search', '-read', '/', 'CSPSearchPath']),
     ]);
-    if (gids === null || memberships === null || nested === null || users === null) return null;
+    if (gids === null || memberships === null || nested === null || users === null || searchPath === null) return null;
+    if (searchesAnotherDirectory(searchPath)) return null;
     for (const [name, gid] of gids) {
       const id = Number(gid);
       if (!Number.isInteger(id)) continue;
@@ -2250,7 +2266,7 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
       const id = nameToGid.get(name);
       if (id !== undefined) listed.set(id, new Set([...(listed.get(id) ?? []), ...members]));
     }
-    for (const [name] of nested) {
+    for (const name of [...nested.map(([group]) => group), ...COMPUTED_GROUPS_ON_MACOS]) {
       const id = nameToGid.get(name);
       if (id !== undefined) listed.set(id, null);
     }
