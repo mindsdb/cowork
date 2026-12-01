@@ -1175,27 +1175,22 @@ interface PassRun {
   skipped: number;
   failures: number;
   firstFailure: { err: unknown; entry: string } | null;
-  /* Whether an entry at or below the home's `uv`, the sidecar's tool
-   * environment and its commands, was writable by others or another
-   * account's (`noteToolsEntry`). */
-  toolsOpenToOthers: boolean;
   /* While the home pass visits every entry outside the checkouts folders and
-   * the home's `uv`, it leaves those folders in `deferred`, and enters them
-   * once that is done (`walkPassTree`). */
+   * the home's `uv`, it leaves the checkouts folders in `deferred`, and enters
+   * them once it has judged `uv` (`walkPassTree`). */
   deferring: boolean;
   deferred: DeferredFolder[];
 }
 
-/* A folder the home pass enters only once it has visited every other entry:
- * `coding` under a store root (`tools` false), or the home's `uv` (`tools`
- * true). `logical` is its path under the pass's real root; `seen` is what the
- * pass's lstat read, and `mode` the mode the pass left it at. */
+/* A folder the home pass enters only once it has visited every other entry
+ * and judged the home's `uv`: `coding` under a store root. `logical` is its
+ * path under the pass's real root; `seen` is what the pass's lstat read, and
+ * `mode` the mode the pass left it at. */
 interface DeferredFolder {
   logical: string;
   seen: fs.BigIntStats;
   mode: number;
   role: FolderRole;
-  tools: boolean;
 }
 
 /* An entry root made is one the home pass and the legacy pass take as the
@@ -1299,26 +1294,6 @@ function logForeignEntries(foreign: readonly string[], home: string): void {
  * (`coworkUvToolDir` in uv-paths.ts). */
 const TOOLS_DIR = 'uv';
 
-/* Whether `logicalEntry` is the home's `uv` or an entry below it. */
-function atOrBelowTools(run: PassRun, logicalEntry: string): boolean {
-  if (!run.home) return false;
-  const relative = path.relative(run.root, logicalEntry);
-  return relative === TOOLS_DIR || relative.startsWith(`${TOOLS_DIR}${path.sep}`);
-}
-
-/* Notes whether an entry at or below the home's `uv` was writable by the group
- * or others before the pass, or is another account's. uv writes that
- * environment with the process umask and no mode of its own, so under a umask
- * of 002 an older build left it group-writable, and another account could
- * then have changed its Python files in place, which no owner or mode shows
- * later. A link's own mode means nothing. */
-function noteToolsEntry(run: PassRun, logicalEntry: string, seen: fs.BigIntStats, owner: WhoseEntry): void {
-  if (!atOrBelowTools(run, logicalEntry)) return;
-  const theirs = owner === 'another-accounts';
-  const writableByOthers = !seen.isSymbolicLink() && (Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0;
-  if (theirs || writableByOthers) run.toolsOpenToOthers = true;
-}
-
 function recordFailure(run: PassRun, err: unknown, entry: string): void {
   // An entry removed while the pass ran has nothing left to tighten.
   if (errorCode(err) === 'ENOENT') return;
@@ -1343,60 +1318,65 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * its device, so the top of a mount another account owns counts as that
  * account's entry, as anton's walk counts it; the walk still never enters
  * another device. The home pass and the legacy pass take an entry root made
- * as the user's, and leave one the user can't read (`rootMade`). The home pass names an entry another account owns on the
- * home's device (`PassRun.foreign`), except at or below the home's `uv`, which
- * goes whole (`noteToolsEntry`), leaves one on another device or at a mount
- * top as it is, never enters
- * the home's `.moved-aside`, and, while `run.deferring`, leaves the checkouts
- * folders and the home's `uv` to be entered later (`DeferredFolder`). */
+ * as the user's, and leave one the user can't read (`rootMade`). The home pass
+ * names an entry another account owns on the home's device
+ * (`PassRun.foreign`), leaves one on another device or at a mount top as it
+ * is, never enters the home's `.moved-aside`, leaves the home's `uv` to its
+ * own judgment (`judgeToolEnvironment`), and, while `run.deferring`, leaves
+ * the checkouts folders to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
-    const entry = path.join(anchor, name);
-    const logicalEntry = path.join(logical, name);
-    try {
-      throwIfPastPathMax(anchor, name);
-      const seen = await fs.promises.lstat(entry, { bigint: true });
-      const owner = ownerOfEntry(run, seen);
-      noteToolsEntry(run, logicalEntry, seen, owner);
-      if (owner === 'roots-unread') {
-        run.rootsUnread.push(logicalEntry);
-        run.skipped += 1;
-        continue;
-      }
-      if (owner === 'another-accounts') {
-        if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
-        else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry) && !atOrBelowTools(run, logicalEntry)) run.foreign.push(logicalEntry);
-        continue;
-      }
-      if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) continue;
-      // What an earlier build's pass moved there stays as it is.
-      if (run.home && logical === run.root && name === MOVED_ASIDE_DIR) continue;
-      if (seen.isSymbolicLink()) continue;
-      if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
-        rewriteAsSingleName(entry, seen);
-        run.changed += 1;
-        continue;
-      }
-      let mode = Number(seen.mode) & MODE_BITS;
-      const wanted = wantedMode(role, name, seen, run.hardLinksProtected);
-      if (wanted !== null && wanted !== mode) {
-        const outcome = await chmodSeenEntry(entry, seen, wanted);
-        if (outcome === 'replaced') continue;
-        if (outcome === 'not-kept') run.skipped += 1;
-        else {
-          run.changed += 1;
-          mode = wanted;
-        }
-      }
-      if (seen.isDirectory() && !(role === 'mindshub' && name === 'tasks')) {
-        const tools = run.home && logical === run.root && name === TOOLS_DIR;
-        if (run.deferring && (tools || (role === 'store-root' && name === CODING_DIR))) run.deferred.push({ logical: logicalEntry, seen, mode, role: childRole(role, name), tools });
-        else await enterFolder(entry, logicalEntry, seen, mode, childRole(role, name), run);
-      }
-    } catch (err) {
-      recordFailure(run, err, path.join(logical, name));
+    // Judged on its own, before anything in it changes (`judgeToolEnvironment`).
+    if (run.home && logical === run.root && name === TOOLS_DIR) continue;
+    await visitEntry(anchor, logical, name, role, run);
+  }
+}
+
+/* One entry of the folder open at `anchor`, as `walkFolder` says. */
+async function visitEntry(anchor: string, logical: string, name: string, role: FolderRole, run: PassRun): Promise<void> {
+  const entry = path.join(anchor, name);
+  const logicalEntry = path.join(logical, name);
+  try {
+    throwIfPastPathMax(anchor, name);
+    const seen = await fs.promises.lstat(entry, { bigint: true });
+    const owner = ownerOfEntry(run, seen);
+    if (owner === 'roots-unread') {
+      run.rootsUnread.push(logicalEntry);
+      run.skipped += 1;
+      return;
     }
+    if (owner === 'another-accounts') {
+      if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
+      else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry)) run.foreign.push(logicalEntry);
+      return;
+    }
+    if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) return;
+    // What an earlier build's pass moved there stays as it is.
+    if (run.home && logical === run.root && name === MOVED_ASIDE_DIR) return;
+    if (seen.isSymbolicLink()) return;
+    if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
+      rewriteAsSingleName(entry, seen);
+      run.changed += 1;
+      return;
+    }
+    let mode = Number(seen.mode) & MODE_BITS;
+    const wanted = wantedMode(role, name, seen, run.hardLinksProtected);
+    if (wanted !== null && wanted !== mode) {
+      const outcome = await chmodSeenEntry(entry, seen, wanted);
+      if (outcome === 'replaced') return;
+      if (outcome === 'not-kept') run.skipped += 1;
+      else {
+        run.changed += 1;
+        mode = wanted;
+      }
+    }
+    if (seen.isDirectory() && !(role === 'mindshub' && name === 'tasks')) {
+      if (run.deferring && role === 'store-root' && name === CODING_DIR) run.deferred.push({ logical: logicalEntry, seen, mode, role: childRole(role, name) });
+      else await enterFolder(entry, logicalEntry, seen, mode, childRole(role, name), run);
+    }
+  } catch (err) {
+    recordFailure(run, err, logicalEntry);
   }
 }
 
@@ -1488,15 +1468,11 @@ function isMarkerBody(text: string): boolean {
   return Object.keys(parsed).length === 1 && typeof tightenedAt === 'string' && MARKER_INSTANT.test(tightenedAt);
 }
 
-/* Whether files made in `folder` keep the mode they are made with. A
- * filesystem that keeps no modes, such as exFAT or FAT on macOS, WSL's /mnt/c
- * or vfat mounted with fmask 0022, reports group or other bits on every file,
- * a new 0600 one included. Where modes are kept, no other account can make the
- * user's new file report such bits: only its owner can chmod it. True when no
- * probe can be made, as where the kernel would cut its name short
- * (`throwIfPastPathMax`), so a marker with such bits then doesn't count, and
- * the legacy pass removes scratchpad folders others could write. */
-async function filesKeepModes(folder: string): Promise<boolean> {
+/* What a new 0600 file this process makes in `folder`, never through a link,
+ * reports for its owner and mode, or null when no probe can be made, as where
+ * the kernel would cut its name short (`throwIfPastPathMax`). The probe is
+ * removed again. */
+async function newFileProbe(folder: string): Promise<{ uid: number; mode: number } | null> {
   const name = `.cowork-mode-probe-${crypto.randomBytes(6).toString('hex')}`;
   const probe = path.join(folder, name);
   let handle: fs.promises.FileHandle;
@@ -1504,16 +1480,29 @@ async function filesKeepModes(folder: string): Promise<boolean> {
     throwIfPastPathMax(folder, name);
     handle = await fs.promises.open(probe, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600);
   } catch {
-    return true;
+    return null;
   }
   try {
-    return (Number((await handle.stat()).mode) & GROUP_AND_OTHER) === 0;
+    const seen = await handle.stat();
+    return { uid: seen.uid, mode: seen.mode };
   } catch {
-    return true;
+    return null;
   } finally {
     await handle.close();
     await fs.promises.rm(probe, { force: true });
   }
+}
+
+/* Whether files made in `folder` keep the mode they are made with. A
+ * filesystem that keeps no modes, such as exFAT or FAT on macOS, WSL's /mnt/c
+ * or vfat mounted with fmask 0022, reports group or other bits on every file,
+ * a new 0600 one included. Where modes are kept, no other account can make the
+ * user's new file report such bits: only its owner can chmod it. True when no
+ * probe can be made (`newFileProbe`), so a marker with such bits then doesn't
+ * count, and the legacy pass removes scratchpad folders others could write. */
+async function filesKeepModes(folder: string): Promise<boolean> {
+  const probe = await newFileProbe(folder);
+  return probe === null || (probe.mode & GROUP_AND_OTHER) === 0;
 }
 
 /* Whether `file` is the user's marker. All of these must hold:
@@ -1694,7 +1683,6 @@ async function runOncePass(
     skipped: 0,
     failures: 0,
     firstFailure: null,
-    toolsOpenToOthers: false,
     deferring: false,
     deferred: [],
   };
@@ -1782,30 +1770,26 @@ async function runOncePass(
  * entries another account owns there, it records the home as refused at once
  * (`recordRefusedHome`), so the sidecar's start refuses it even when the start
  * stops waiting before the pass ends (`HOME_PASS_WAIT_LIMIT_MS` in
- * home-pass-gate.ts). Then it enters `uv`, and, when it has found no such
- * entry, removes the tool environment there when it was writable by others
- * (`discardToolEnvironment`) and the OTA UI cache (`discardUiCache`), and
- * enters the checkouts folders last. */
+ * home-pass-gate.ts). Then it judges `uv` and removes or walks it
+ * (`judgeToolEnvironment`), and, when it has found no such entry, removes the
+ * OTA UI cache (`discardUiCache`), and enters the checkouts folders last. */
 async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pass: OncePass, run: PassRun): Promise<void> {
   run.deferring = run.home;
   await walkFolder(rootHandle, root, pass.role, run);
   run.deferring = false;
   if (!run.home) return;
   if (run.foreign.length > 0) recordRefusedHome(root, foreignEntriesRefusal(run.foreign));
-  await enterDeferred(run, true);
-  if (run.foreign.length === 0) {
-    if (run.toolsOpenToOthers) await discardToolEnvironment(rootHandle, root, run);
-    await discardUiCache(rootHandle, root, run);
-  }
-  await enterDeferred(run, false);
+  await judgeToolEnvironment(rootHandle, root, run);
+  if (run.foreign.length === 0) await discardUiCache(rootHandle, root, run);
+  await enterDeferred(run);
 }
 
-/* Enters each folder the home pass left (`DeferredFolder`) whose `tools` is
- * `tools`, by its path under the real root. The open never follows a link at
- * its name and must find the folder the pass's lstat saw (`enterFolder`), so a
- * folder swapped since counts as a failure of the pass. */
-async function enterDeferred(run: PassRun, tools: boolean): Promise<void> {
-  for (const folder of run.deferred.filter((deferred) => deferred.tools === tools)) {
+/* Enters each folder the home pass left (`DeferredFolder`), by its path under
+ * the real root. The open never follows a link at its name and must find the
+ * folder the pass's lstat saw (`enterFolder`), so a folder swapped since
+ * counts as a failure of the pass. */
+async function enterDeferred(run: PassRun): Promise<void> {
+  for (const folder of run.deferred) {
     try {
       await enterFolder(folder.logical, folder.logical, folder.seen, folder.mode, folder.role, run);
     } catch (err) {
@@ -1896,17 +1880,50 @@ export async function removeTreeOnParentMount(entry: string): Promise<void> {
   }
 }
 
-/* Removes the home's `uv`, the sidecar's tool environment and its commands,
- * once, when the pass found an entry there that was writable by others or is
- * another account's (`noteToolsEntry`). Cowork's install check then finds no
- * cowork-server, and its installer builds the environment again. A removal
- * that fails, as on a folder another account owns there that the user can't
- * empty, counts as a failure of the pass, which then runs again at the next
- * launch. */
-async function discardToolEnvironment(handle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
+/* Judges the home's `uv`, the sidecar's tool environment and its commands,
+ * before anything in it changes: uv writes that environment with the process
+ * umask and no mode of its own, so under a umask of 002 an older build left it
+ * group-writable, and another account could then have changed its Python
+ * files in place, which no owner or mode shows later. On proven exposure
+ * (`provenExposure`) it removes the folder (`discardToolEnvironment`), and
+ * Cowork's installer builds it again. A group-writable `uv` in a group only
+ * the user is in is no exposure, and is kept. One it could not read all of is
+ * kept with a warning, and so is one on a filesystem that keeps no modes. A
+ * `uv` it keeps is then walked as any other entry of the home. A judgment
+ * that fails counts as a failure of the pass, and leaves every mode in `uv`
+ * as it is. */
+async function judgeToolEnvironment(rootHandle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
+  const anchor = openDirectoryPath(rootHandle.fd, root);
+  const logical = path.join(root, TOOLS_DIR);
+  let exposure: ProvenExposure;
+  try {
+    throwIfPastPathMax(anchor, TOOLS_DIR);
+    exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform: run.platform, named: logical, mountPoints: run.mountPoints });
+  } catch (err) {
+    recordFailure(run, err, logical);
+    return;
+  }
+  if (exposure.kind === 'absent') return;
+  if (exposure.kind === 'exposed') {
+    await discardToolEnvironment(rootHandle, root, run, exposure);
+    return;
+  }
+  if (exposure.kind === 'not-proven') {
+    diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(root, exposure.entry) });
+  }
+  if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
+  await visitEntry(anchor, root, TOOLS_DIR, 'store-root', run);
+}
+
+/* Removes the home's `uv`, which another account could write (`exposure`).
+ * Cowork's install check then finds no cowork-server, and its installer builds
+ * the environment again. A removal that fails, as on a folder another account
+ * owns there that the user can't empty, counts as a failure of the pass,
+ * which then runs again at the next launch. */
+async function discardToolEnvironment(handle: fs.promises.FileHandle, root: string, run: PassRun, exposure: Extract<ProvenExposure, { kind: 'exposed' }>): Promise<void> {
   try {
     await removeOnHomeMount(handle, root, TOOLS_DIR, run.dev, await directoryMountId(handle.fd));
-    diagnostic(LOGGER, 'WARNING', 'private_files_discarded_a_tool_environment_another_account_could_write', '[private-files] removed the sidecar’s tool environment, which another account could write under an older build; the installer builds it again');
+    diagnostic(LOGGER, 'WARNING', 'private_files_discarded_a_tool_environment_another_account_could_write', '[private-files] removed the sidecar’s tool environment, which another account could write under an older build; the installer builds it again', { entry: path.relative(root, exposure.entry), reason: exposure.reason });
   } catch (err) {
     recordFailure(run, err, path.join(root, TOOLS_DIR));
   }
@@ -1932,6 +1949,291 @@ async function discardUiCache(handle: fs.promises.FileHandle, root: string, run:
   } catch (err) {
     recordFailure(run, err, path.join(root, UI_CACHE_DIR));
   }
+}
+
+/** Why another account can write an entry (`provenExposure`): another account
+ *  owns it (`another-owner`); it has the other-write bit (`other-write`); or
+ *  it has the group-write bit and its group has a member other than the user,
+ *  root and the administrators (`group-write`), or a group whose members can't
+ *  be listed (`group-unknown`). */
+export type ExposureReason = 'another-owner' | 'other-write' | 'group-write' | 'group-unknown';
+
+/** What `provenExposure` found at and below an entry:
+ *  - `absent`: nothing is at its name.
+ *  - `not-exposed`: no other account can write anything there.
+ *  - `exposed`: another account can write `entry`, for `reason`.
+ *  - `not-proven`: nothing it could read is exposed, but it could not read
+ *    `entry`, the first such entry, so whether another account can write
+ *    what is below it is not proven. The caller warns and keeps it.
+ *  - `modes-not-kept`: it found an entry that reads as exposed, but the
+ *    filesystem keeps no modes or records no owner, as exFAT, WSL's /mnt/c or
+ *    an SMB share, where every entry reads that way. The caller uses it as it
+ *    is, with a warning. */
+export type ProvenExposure =
+  | { kind: 'absent' }
+  | { kind: 'not-exposed' }
+  | { kind: 'exposed'; entry: string; reason: ExposureReason }
+  | { kind: 'not-proven'; entry: string }
+  | { kind: 'modes-not-kept' };
+
+/** `provenExposure`'s options. `named`: the path the result names the entry
+ *  by, and each entry below it, when `entry` is a path through an open folder
+ *  (`openDirectoryPath`); `entry` itself by default. `mountPoints`: the mount
+ *  points below it, by those names, which it never enters, as
+ *  /proc/self/mountinfo lists them on Linux (`nestedLinuxMounts`). */
+export interface ExposureOptions extends PlatformOption {
+  named?: string;
+  mountPoints?: ReadonlySet<string>;
+}
+
+/* The members of each group, and who counts as an administrator, as
+ * `readAccountDirectory` read them. `members` holds each group's listed
+ * members and every account whose primary group it is, by name, or null for a
+ * group whose members can't all be named, as one with nested groups on macOS.
+ * A group missing from `members` could not be listed. */
+interface AccountDirectory {
+  user: string;
+  members: ReadonlyMap<number, ReadonlySet<string> | null>;
+  administrators: ReadonlySet<string>;
+}
+
+/* The groups whose members can already act as root: macOS's `admin`, and on
+ * Linux `sudo` (Debian, Ubuntu), `wheel` (Fedora, Arch) and `admin` (older
+ * Ubuntu). */
+const ADMINISTRATOR_GROUPS: Partial<Record<NodeJS.Platform, readonly string[]>> = {
+  darwin: ['admin'],
+  linux: ['sudo', 'wheel', 'admin'],
+};
+
+const ACCOUNT_READ_LIMITS = { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
+
+/* The standard output of a tool, by its full path, or null when it fails to
+ * run or exits with an error. */
+function toolOutput(tool: string, args: readonly string[]): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(tool, [...args], ACCOUNT_READ_LIMITS, (err, stdout) => resolve(err ? null : String(stdout ?? '')));
+  });
+}
+
+/* `getent`, which reads the groups and accounts through the system's name
+ * services, by the first of its full paths that answers. */
+async function getent(database: 'group' | 'passwd'): Promise<string | null> {
+  for (const tool of ['/usr/bin/getent', '/bin/getent']) {
+    const output = await toolOutput(tool, [database]);
+    if (output !== null) return output;
+  }
+  return null;
+}
+
+/* `dscl . -list <path> <key>`'s lines on macOS: a record's name, then the
+ * key's values, split on blanks. */
+async function dsclList(recordPath: string, key: string): Promise<string[][] | null> {
+  const output = await toolOutput('/usr/bin/dscl', ['.', '-list', recordPath, key]);
+  return output === null ? null : output.split('\n').map((line) => line.trim().split(/\s+/)).filter((fields) => fields[0] !== '');
+}
+
+/* The groups and the accounts that are in them, read once per judgment: on
+ * Linux from `getent group` and `getent passwd`, on macOS from the local
+ * directory by `dscl`. Null where they can't be read, so every group-writable
+ * entry then counts as exposed. */
+async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
+  const user = os.userInfo().username;
+  const listed = new Map<number, Set<string> | null>();
+  const nameToGid = new Map<string, number>();
+  const primary: [string, number][] = [];
+  const rootNames = new Set(['root']);
+  if (platform === 'darwin') {
+    const [gids, memberships, nested, users] = await Promise.all([
+      dsclList('/Groups', 'PrimaryGroupID'),
+      dsclList('/Groups', 'GroupMembership'),
+      dsclList('/Groups', 'NestedGroups'),
+      dsclList('/Users', 'PrimaryGroupID'),
+    ]);
+    if (gids === null || memberships === null || nested === null || users === null) return null;
+    for (const [name, gid] of gids) {
+      const id = Number(gid);
+      if (!Number.isInteger(id)) continue;
+      nameToGid.set(name, id);
+      listed.set(id, new Set());
+    }
+    for (const [name, ...members] of memberships) {
+      const id = nameToGid.get(name);
+      if (id !== undefined) listed.set(id, new Set([...(listed.get(id) ?? []), ...members]));
+    }
+    for (const [name] of nested) {
+      const id = nameToGid.get(name);
+      if (id !== undefined) listed.set(id, null);
+    }
+    for (const [name, gid] of users) primary.push([name, Number(gid)]);
+  } else {
+    const [groups, accounts] = await Promise.all([getent('group'), getent('passwd')]);
+    if (groups === null || accounts === null) return null;
+    for (const line of groups.split('\n')) {
+      const [name, , gid, members] = line.split(':');
+      const id = Number(gid);
+      if (!name || gid === undefined || !Number.isInteger(id)) continue;
+      nameToGid.set(name, id);
+      listed.set(id, new Set([...(listed.get(id) ?? []), ...(members ?? '').split(',').filter(Boolean)]));
+    }
+    for (const line of accounts.split('\n')) {
+      const [name, , uid, gid] = line.split(':');
+      if (!name || gid === undefined) continue;
+      primary.push([name, Number(gid)]);
+      if (uid === '0') rootNames.add(name);
+    }
+  }
+  const members = new Map<number, Set<string> | null>(listed);
+  for (const [name, gid] of primary) {
+    const known = members.get(gid);
+    if (known !== null && known !== undefined) known.add(name);
+  }
+  const administrators = new Set(rootNames);
+  for (const group of ADMINISTRATOR_GROUPS[platform] ?? []) {
+    const id = nameToGid.get(group);
+    for (const name of id === undefined ? [] : members.get(id) ?? []) administrators.add(name);
+  }
+  return { user, members, administrators };
+}
+
+/* Whether a group has a member other than the user and the accounts that can
+ * already act as root (`AccountDirectory.administrators`). */
+function otherMembers(directory: AccountDirectory | null, gid: number): 'none' | 'some' | 'unknown' {
+  const members = directory?.members.get(gid);
+  if (directory === null || members === undefined || members === null) return 'unknown';
+  for (const name of members) {
+    if (name !== directory.user && !directory.administrators.has(name)) return 'some';
+  }
+  return 'none';
+}
+
+/* One `provenExposure` judgment: the user, the device it stays on, the mount
+ * points it never enters, the accounts it reads once, at the first
+ * group-writable entry, and the first entry it could not read. */
+interface ExposureJudgment {
+  uid: bigint;
+  platform: NodeJS.Platform;
+  dev: bigint;
+  mountPoints: ReadonlySet<string>;
+  hardLinksProtected: boolean;
+  directory: Promise<AccountDirectory | null> | null;
+  notProven: string | null;
+}
+
+/* Why another account can write the entry `seen`, or null. An entry root made
+ * is root's (`rootMade`); root's file or link with another name counts as
+ * another account's. A link's own mode means nothing. */
+async function exposureOf(seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
+  const rootsOwn = seen.uid === ROOT_UID && rootMade(seen, judgment.hardLinksProtected) !== 'not-root-made';
+  if (seen.uid !== judgment.uid && !rootsOwn) return 'another-owner';
+  if (seen.isSymbolicLink()) return null;
+  const mode = Number(seen.mode);
+  if ((mode & 0o002) !== 0) return 'other-write';
+  if ((mode & 0o020) === 0) return null;
+  judgment.directory ??= readAccountDirectory(judgment.platform);
+  const others = otherMembers(await judgment.directory, Number(seen.gid));
+  if (others === 'none') return null;
+  return others === 'some' ? 'group-write' : 'group-unknown';
+}
+
+/* The first entry at or below `entry`, which lstat read as `seen`, that
+ * another account can write, by its name under `named`, or null. It never
+ * follows a link, stays on the device it started on, never enters a mount
+ * point, and reaches each child through its open folder
+ * (`openDirectoryPath`). An entry it can't read is noted in
+ * `judgment.notProven`, and the walk goes on. */
+async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
+  const reason = await exposureOf(seen, judgment);
+  if (reason !== null) return { kind: 'exposed', entry: named, reason };
+  if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
+  const unread = () => {
+    judgment.notProven ??= named;
+    return null;
+  };
+  let handle: fs.promises.FileHandle;
+  try {
+    handle = await fs.promises.open(entry, openNoFollowFlags(fs.constants.O_DIRECTORY));
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === 'ELOOP' || code === 'ENOTDIR' || code === 'ENOENT') return null;
+    if (code === 'EACCES') return unread();
+    throw err;
+  }
+  try {
+    const opened = await handle.stat({ bigint: true });
+    if (opened.dev !== seen.dev || opened.ino !== seen.ino) throw new ChangedWhileChecked(named);
+    const anchor = openDirectoryPath(handle.fd, named);
+    let names: string[];
+    try {
+      names = await fs.promises.readdir(anchor);
+    } catch (err) {
+      if (errorCode(err) === 'EACCES') return unread();
+      throw err;
+    }
+    for (const name of names) {
+      throwIfPastPathMax(anchor, name);
+      const child = path.join(anchor, name);
+      let childSeen: fs.BigIntStats;
+      try {
+        childSeen = await fs.promises.lstat(child, { bigint: true });
+      } catch (err) {
+        if (errorCode(err) === 'ENOENT') continue;
+        if (errorCode(err) === 'EACCES') {
+          judgment.notProven ??= path.join(named, name);
+          continue;
+        }
+        throw err;
+      }
+      const found = await exposedBelow(child, path.join(named, name), childSeen, judgment);
+      if (found !== null) return found;
+    }
+    return null;
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Whether another account can write `entry`, or anything below it, as an
+ * interpreter, a tool environment or anything else the user runs: proven
+ * exposure. An entry is exposed when another account owns it (root's own
+ * entries excepted, `rootMade`); when it has the other-write bit; or when it
+ * has the group-write bit and its group has a member other than the user,
+ * counting the group's listed members and every account whose primary group
+ * it is, where the administrators (macOS's `admin`; Linux's `sudo`, `wheel`
+ * and `admin`) count like root and are not others, and a group whose members
+ * can't be listed counts as exposed. So a group-writable entry in a group only
+ * the user is in, as Ubuntu's user-private group under a umask of 002 makes
+ * one, is not exposed. A link's own mode means nothing, and it is never
+ * followed. The walk stays on the device `entry` is on and never enters a
+ * mount point (`ExposureOptions.mountPoints`). An entry it can't read is not
+ * proven either way (`not-proven`), and an exposure found on a filesystem
+ * that keeps no modes or records no owner, which a probe file shows, is
+ * `modes-not-kept`. It changes no mode. Rejects on any other error, such as
+ * EIO, or an entry swapped while it is read (`ChangedWhileChecked`).
+ */
+export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set() }: ExposureOptions = {}): Promise<ProvenExposure> {
+  let seen: fs.BigIntStats;
+  try {
+    seen = await fs.promises.lstat(entry, { bigint: true });
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return { kind: 'absent' };
+    if (errorCode(err) === 'EACCES') return { kind: 'not-proven', entry: named };
+    throw err;
+  }
+  const judgment: ExposureJudgment = {
+    uid: BigInt(currentUid()),
+    platform,
+    dev: seen.dev,
+    mountPoints,
+    hardLinksProtected: await hardLinksAreProtected(),
+    directory: null,
+    notProven: null,
+  };
+  const exposed = await exposedBelow(entry, named, seen, judgment);
+  if (exposed === null) return judgment.notProven === null ? { kind: 'not-exposed' } : { kind: 'not-proven', entry: judgment.notProven };
+  const probe = await newFileProbe(seen.isDirectory() ? entry : path.dirname(entry));
+  if (probe !== null && (probe.uid !== currentUid() || (probe.mode & GROUP_AND_OTHER) !== 0)) return { kind: 'modes-not-kept' };
+  return exposed;
 }
 
 const HOME_PASS: OncePass = {
@@ -2086,17 +2388,16 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * device, or at a mount top on the home's own device, which only the user or
  * an administrator can make, is left as it is. The home's `.moved-aside`,
  * where an earlier build moved such entries, is never entered
- * (`MOVED_ASIDE_DIR`). An entry another account owns at or below `uv` refuses
- * nothing: when an entry there was writable by others or is another
- * account's, the sidecar's tool environment there is removed, so the
- * installer builds it again (`discardToolEnvironment`). The OTA UI cache in
- * the home is removed too (`discardUiCache`), on the pass that first runs
- * over each home.
+ * (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
+ * changes, and removed on proven exposure, so the installer builds it again;
+ * an entry another account owns there refuses nothing, since it is such an
+ * exposure (`judgeToolEnvironment`). The OTA UI cache in the home is removed
+ * too (`discardUiCache`), on the pass that first runs over each home.
  *
  * The pass visits every entry outside the checkouts folders (`coding/` under
- * each store root) and `uv` first, then `uv`, then makes those removals, and
- * enters the checkouts folders last (`walkPassTree`), which hold the most
- * entries.
+ * each store root) and `uv` first, then judges and removes or walks `uv`, then
+ * removes the UI cache, and enters the checkouts folders last
+ * (`walkPassTree`), which hold the most entries.
  *
  * The pass does not touch `home` itself: `pinPrivateDir` owns that.
  *

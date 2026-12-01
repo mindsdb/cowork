@@ -1354,7 +1354,8 @@ describe('tightenHomeOnce', () => {
     release();
 
     expect(await pass).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { count: 2 } });
-    expect(listed).toEqual(['store-root', 'store-root', 'store-root', 'deferred', 'deferred', 'deferred']);
+    // uv is listed twice, once to judge it and once to walk it.
+    expect(listed).toEqual(['store-root', 'store-root', 'store-root', 'deferred', 'deferred', 'deferred', 'deferred']);
     expect(planted.map((entry) => fs.readFileSync(entry, 'utf8'))).toEqual(['planted', 'planted']);
     expect(modeOf(path.join(home, 'coding', 'task-1', 'README.md'))).toBe(0o644);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
@@ -1479,6 +1480,111 @@ describe('tightenHomeOnce', () => {
 
     expect(modeOf(tool)).toBe(0o700);
     expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
+  });
+
+  /* The tools that list a group's members answer here: getent on Linux,
+   * dscl on macOS. `group` and `primary` name the members of the group a
+   * file below uv/tools has, listed and by primary group. */
+  describe('the tool environment, on proven exposure only', () => {
+    const user = os.userInfo().username;
+    let site: string;
+    let gid: number;
+    beforeEach(() => {
+      write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+      site = write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o664);
+      gid = fs.statSync(site).gid;
+    });
+
+    function linuxAccounts({ listed = [], primary = [], sudo = [], fails = false }: { listed?: string[]; primary?: string[]; sudo?: string[]; fails?: boolean }): void {
+      const groups = [`team:x:${gid}:${listed.join(',')}`, `sudo:x:27:${sudo.join(',')}`, 'root:x:0:'].join('\n');
+      const accounts = [`root:x:0:0::/root:/bin/sh`, `${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh`, ...primary.map((name, index) => `${name}:x:${2000 + index}:${gid}::/home/${name}:/bin/sh`)].join('\n');
+      execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+        if (fails || !cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+        return cb(null, `${args[0] === 'group' ? groups : accounts}\n`);
+      });
+    }
+
+    const DISCARDED = 'private_files_discarded_a_tool_environment_another_account_could_write';
+
+    it('keeps a group-writable tool environment whose group only the user is in, as Ubuntu’s user-private group under a umask of 002 makes it, and walks it', async () => {
+      linuxAccounts({});
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(modeOf(site)).toBe(0o600);
+      expect(warnings(DISCARDED)).toEqual([]);
+    });
+
+    it.each([
+      ['a listed member', { listed: ['mallory'] }],
+      ['an account whose primary group it is', { primary: ['mallory'] }],
+    ])('removes a group-writable tool environment whose group has another member, %s', async (_case, accounts) => {
+      linuxAccounts(accounts);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(warnings(DISCARDED)[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'lib', 'site.py'), reason: 'group-write' });
+    });
+
+    it('counts an administrator in the group like root, and keeps the tool environment', async () => {
+      linuxAccounts({ listed: ['ops'], sudo: ['ops'] });
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect([fs.existsSync(path.join(home, 'uv')), modeOf(site)]).toEqual([true, 0o600]);
+    });
+
+    it('removes a group-writable tool environment whose group it can’t list', async () => {
+      linuxAccounts({ fails: true });
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
+    });
+
+    it.each([
+      ['keeps', 'the user and an administrator', ['admin-user'], false, false],
+      ['removes', 'another account', ['mallory'], false, true],
+      ['removes', 'only the user, but nests another group', [], true, true],
+    ] as const)('on macOS, %s a group-writable tool environment whose group holds %s', async (_verb, _case, primary, nested, removed) => {
+      const answers: Record<string, string> = {
+        '/Groups PrimaryGroupID': `team ${gid}\nadmin 80\n`,
+        '/Groups GroupMembership': 'admin root admin-user\n',
+        '/Groups NestedGroups': nested ? `team ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000099\n` : '',
+        '/Users PrimaryGroupID': [`${user} ${gid}`, 'root 0', ...primary.map((name) => `${name} ${gid}`)].join('\n'),
+      };
+      execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+        const answer = cmd === '/usr/bin/dscl' ? answers[`${args[2]} ${args[3]}`] : undefined;
+        return answer === undefined ? cb(new Error(`not found: ${cmd}`)) : cb(null, answer);
+      });
+
+      expect(await tightenHomeOnce(home, { platform: 'darwin' })).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(!removed);
+    });
+
+    it('keeps a tool environment it can’t read all of, with a warning, since whether another account can write it is not proven', async () => {
+      const unread = folder(path.join(home, 'uv', 'tools', 'cowork-server', 'share'), 0o755);
+      fs.chmodSync(site, 0o644);
+      control.openDenied = new Set([unread]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'share') });
+    });
+
+    it('keeps a tool environment on a filesystem that keeps no modes, where every entry reads as others could write it, with a warning', async () => {
+      control.widenModes = true;
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+      expect(warnings(DISCARDED)).toEqual([]);
+      expect(warnings(KEEPS_NO_MODES).length).toBeGreaterThan(0);
+    });
   });
 
   it.each(['ui-cache', 'uv'])('keeps a mounted folder and its contents during %s cleanup', async (name) => {
