@@ -4396,6 +4396,28 @@ function userHasFullControl(entry: SddlEntry, userSid: string): boolean {
   return entry.kind === 'A' && entry.rights === 'FA' && !entry.flags.has('IO') && sddlForms(userSid).includes(entry.sid);
 }
 
+/* Give `entry`, a file `seen` shows with a second name, its own copy under the
+ * same name. NTFS keeps one list per file, not per name, so a change of its
+ * list would reach every other name, and one can sit outside the private
+ * folder, as a file the user shares from a team folder and hard-linked here
+ * does. The copy is made beside it with CopyFile, which gives a new file only
+ * what its folder's list passes down, and then renamed over the name; every
+ * other name keeps the file and its list. Nothing holds the file open at the
+ * rename, which Windows refuses over an open file. Throws when the name no
+ * longer holds that file, and removes the copy. */
+function giveOwnCopyOnWindows(entry: string, seen: fs.BigIntStats): void {
+  const copy = `${entry}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+  fs.copyFileSync(entry, copy, fs.constants.COPYFILE_EXCL);
+  try {
+    const now = fs.lstatSync(entry, { bigint: true });
+    if (now.dev !== seen.dev || now.ino !== seen.ino) throw new ChangedWhileChecked(entry);
+    fs.renameSync(copy, entry);
+  } catch (err) {
+    fs.rmSync(copy, { force: true });
+    throw err;
+  }
+}
+
 /* What kept `removeGrantsToOthers` from changing an entry's list. */
 interface ListNotChanged {
   entry: string;
@@ -4411,15 +4433,18 @@ interface ListNotChanged {
  * checking would let that account open the entry by its full path. One entry
  * at a time, in the order given, which puts a folder before what it holds: a
  * folder's new list reaches what is below it too, so an entry whose saved
- * list no longer holds such a grant is left as it is. Stops at the first
- * entry whose list it can't change, and returns it. */
+ * list no longer holds such a grant is left as it is. A file with a second
+ * name gets its own copy under the same name instead, and its list stays
+ * with its other names (`giveOwnCopyOnWindows`). Stops at the first entry
+ * whose list it can't change, and returns it. */
 async function removeGrantsToOthers(entries: readonly string[], userSid: string): Promise<ListNotChanged | null> {
   if (entries.length === 0) return null;
   diagnostic(LOGGER, 'WARNING', 'private_files_removes_grants_to_other_accounts_below_a_private_folder', '[private-files] removing grants to other accounts from entries below a private folder', { count: entries.length });
   for (const entry of entries) {
     try {
-      const folder = fs.lstatSync(entry).isDirectory();
-      await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid, folder));
+      const seen = fs.lstatSync(entry, { bigint: true });
+      if (seen.isFile() && seen.nlink > 1n) giveOwnCopyOnWindows(entry, seen);
+      else await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid, seen.isDirectory()));
     } catch (err) {
       diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_grant_to_another_account', '[private-files] could not remove a grant to another account from an entry below a private folder', err);
       return { entry, err };

@@ -3471,6 +3471,26 @@ describe('checkPrivateTreeOnce', () => {
         expect(restores).toEqual([{ parent: path.dirname(entry), name: '﻿session', sddl: kept }]);
       });
 
+      /* NTFS keeps one list per file, so a change of the list at config's name
+       * would reach the team folder's name too. config's name gets its own
+       * copy, which takes only what its folder passes down. */
+      it('gives a file with a second name outside config its own copy there, and changes no list, so the other name keeps its grant', async () => {
+        const shared = write(path.join(root, 'team', 'notes.md'), 0o644, 'team notes\n');
+        const notes = path.join(config, 'notes.md');
+        fs.linkSync(shared, notes);
+        const list = `D:AI(A;;FR;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [notes]: descriptor(list) }, lists: { [notes]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS)).toEqual([]);
+        const [mine, theirs] = [fs.lstatSync(notes), fs.lstatSync(shared)];
+        expect([mine.ino === theirs.ino, mine.nlink, theirs.nlink]).toEqual([false, 1, 1]);
+        expect([fs.readFileSync(notes, 'utf8'), fs.readFileSync(shared, 'utf8')]).toEqual(['team notes\n', 'team notes\n']);
+        expect(fs.readdirSync(config).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+        expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(true);
+      });
+
       /* config's own list was set before this check runs
        * (`restrictToOwnerOnWindows`), so it passes no grant down. */
       it('removes a grant marked inherited from an entry directly in config, whose list the check doesn\u2019t read', async () => {

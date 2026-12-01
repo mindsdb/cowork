@@ -570,6 +570,33 @@ describe.skipIf(!onWindows).each([
     }
   }, 60_000);
 
+  /* NTFS keeps one list per file, not per name, so removing the grant from the
+   * list at config's name would take it from the team's name too. config's
+   * name gets its own copy instead, which CopyFile gives only what config
+   * passes down, and the team's name keeps the file and its grant. */
+  it('gives a file with a second name outside config its own copy when it removes a grant there, and the other name keeps the grant', async () => {
+    const repo = makeRepo();
+    try {
+      const config = path.join(repo, '.claude-mindshub', 'config');
+      fs.mkdirSync(config, { recursive: true });
+      const shared = path.join(repo, 'notes.md');
+      const notes = path.join(config, 'notes.md');
+      fs.writeFileSync(shared, 'team notes\n');
+      fs.linkSync(shared, notes);
+      execFileSync(ICACLS, [shared, '/grant', `${ANOTHER_ACCOUNT}:R`]);
+      expect(listOf(notes)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      expect(listOf(notes)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(listOf(shared)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect([fs.lstatSync(notes).nlink, fs.lstatSync(shared).nlink]).toEqual([1, 1]);
+      expect(fs.readFileSync(notes, 'utf8')).toBe('team notes\n');
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   /* Windows writes an entry's inherited entries only from its folder's list,
    * but the `ID` mark is a bit of the entry, and under an older build an
    * account with full control of config could write a grant of its own with
