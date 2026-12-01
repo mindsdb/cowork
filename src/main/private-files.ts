@@ -3542,7 +3542,8 @@ export interface PrivateTreeOptions extends PlatformOption {
  * (`readWindowsOwners`), with a time limit that grows with the number of
  * entries. That read also shows each entry's own list, and a grant to another
  * account placed on an entry is removed from it (`removeGrantsToOthers`); an
- * entry whose list can't be changed is refused as `access-list`. A link is
+ * entry whose list can't be changed is refused as `access-list`, unless
+ * SYSTEM or Administrators own it, which is passed over with a warning. A link is
  * refused, since Get-Acl would read its target's owner.
  * That includes a junction that leads to a volume name, which Node's lstat
  * follows as a folder. An entry another account owns is refused too, and so is
@@ -3585,7 +3586,7 @@ export async function checkPrivateTreeOnce(
     }
     const refused = firstRefused(listing.entries, verdictsOf(owners));
     if (refused !== null) return { kind: 'refused', ...refused };
-    const unchanged = await removeGrantsToOthers(listing.entries.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+    const unchanged = await removeGrantsToOthers(listing.entries.filter((entry) => owners.grantingOthers.has(entry)), listing.entries, owners);
     if (unchanged !== null) return { kind: 'refused', refusal: 'access-list', entry: unchanged.entry };
   }
   try {
@@ -4128,7 +4129,7 @@ async function checkTaskCheckoutOnWindows(checkout: string, ownershipRecorded: b
   const refused = firstRefused(entries, verdictsOf(owners));
   if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
   if (projectItself) return 'reusable';
-  const unchanged = await removeGrantsToOthers(entries.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+  const unchanged = await removeGrantsToOthers(entries.filter((entry) => owners.grantingOthers.has(entry)), entries, owners);
   if (unchanged !== null) throw new PrivateFolderError('access-list', unchanged.entry, { cause: unchanged.err });
   return 'reusable';
 }
@@ -5151,17 +5152,30 @@ interface ListNotChanged {
  * folder's new list reaches what is below it too, so an entry whose saved
  * list no longer holds such a grant is left as it is. A file with a second
  * name gets its own copy under the same name instead, and its list stays
- * with its other names (`giveOwnCopyOnWindows`). Stops at the first entry
- * whose list it can't change, and returns it. */
-async function removeGrantsToOthers(entries: readonly string[], userSid: string): Promise<ListNotChanged | null> {
+ * with its other names (`giveOwnCopyOnWindows`). Each owner comes from
+ * `security`, the owner read of `paths`. An entry SYSTEM or Administrators
+ * own whose list it can't change, as one an elevated installer left with a
+ * protected list that gives the user no right to change it, is passed over,
+ * with a warning that names it and says what to do: only the user can't
+ * change it, and an administrator could already read what it holds, so
+ * refusing it would stop the use at every launch without stopping any harm.
+ * Otherwise it stops at the first entry whose list it can't change, the
+ * user's own included, and returns it. */
+async function removeGrantsToOthers(entries: readonly string[], paths: readonly string[], security: WindowsSecurity): Promise<ListNotChanged | null> {
   if (entries.length === 0) return null;
   diagnostic(LOGGER, 'WARNING', 'private_files_removes_grants_to_other_accounts_below_a_private_folder', '[private-files] removing grants to other accounts from entries below a private folder', { count: entries.length });
+  const owners = new Map(paths.map((entry, index) => [entry, security.owners[index]]));
   for (const entry of entries) {
     try {
       const seen = fs.lstatSync(entry, { bigint: true });
       if (seen.isFile() && seen.nlink > 1n) giveOwnCopyOnWindows(entry, seen);
-      else await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid, seen.isDirectory()));
+      else await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, security.user, seen.isDirectory()));
     } catch (err) {
+      const owner = owners.get(entry);
+      if (owner?.kind === 'owner' && (owner.sid === SYSTEM_SID || owner.sid === ADMINISTRATORS_SID)) {
+        diagnostic(LOGGER, 'WARNING', 'private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns', '[private-files] could not remove a grant to another account from an entry SYSTEM or Administrators own below a private folder, since Windows does not let you change its access list; delete the entry, or ask an administrator to remove that access', { entry }, err);
+        continue;
+      }
       diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_grant_to_another_account', '[private-files] could not remove a grant to another account from an entry below a private folder', err);
       return { entry, err };
     }
@@ -5360,7 +5374,7 @@ async function checkEntriesAfterList(dir: string, entries: readonly string[], al
     const verdicts = verdictsOf(owners);
     const refused = firstRefused(present, verdicts.slice(0, present.length));
     if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
-    const unchanged = await removeGrantsToOthers(present.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+    const unchanged = await removeGrantsToOthers(present.filter((entry) => owners.grantingOthers.has(entry)), [...present, ...files], owners);
     if (unchanged !== null) throw new PrivateFolderError('access-list', unchanged.entry, { cause: unchanged.err });
     files.forEach((file, index) => {
       const verdict = verdicts[present.length + index];
@@ -5636,7 +5650,8 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * grant to another account placed on any other entry, on the home's volume,
  * is removed (`removeGrantsToOthers`); an entry whose list can't be changed
  * is the walk's failure, so the walk writes no marker and runs again at the
- * next launch. Resolves false when Windows can't report the owners, with the
+ * next launch, unless SYSTEM or Administrators own it, which is passed over
+ * with a warning. Resolves false when Windows can't report the owners, with the
  * failure in `walk.failure`, so the walk writes no marker: having named
  * nothing when the owner read fails, and, when only the link owner read
  * fails, having named what the owner read found and left the links
@@ -5691,7 +5706,7 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   }
   if (owners !== null) {
     const granting = entries.filter((entry, index) => verdicts[index] === 'accepted' && owners.grantingOthers.has(entry) && !onAnotherVolume.has(entry) && !walk.foreign.some((above) => isInsideFolder(above, entry)));
-    const unchanged = await removeGrantsToOthers(granting, owners.user);
+    const unchanged = await removeGrantsToOthers(granting, entries, owners);
     if (unchanged !== null) walk.failure ??= unchanged.err;
   }
   return linkVerdicts !== null;

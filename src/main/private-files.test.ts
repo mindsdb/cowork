@@ -6870,6 +6870,37 @@ describe('restrictToOwnerOnWindows', () => {
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
     });
 
+    /* An elevated installer can leave an entry Administrators own with a
+     * protected list that grants Users and gives the user no right to change
+     * it. Only an administrator can fix it, so refusing would walk again,
+     * and fail again, at every launch. */
+    it('passes over an entry Administrators own whose list grants another account and that it can’t change, with a warning that names it, and records the marker', async () => {
+      const installed = write(path.join(real, 'x.json'), 0o644, '{}');
+      const list = 'D:PAI(A;;FA;;;BA)(A;;FR;;;BU)';
+      windowsTools({ owners: { [installed]: { sddl: `O:BAG:SY${list}` } }, lists: { [installed]: list }, restoreFailsFor: installed });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      const left = warnings('private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns');
+      expect(left).toHaveLength(1);
+      expect(left[0][3]).toContain('delete the entry, or ask an administrator to remove that access');
+      expect(left[0][4]).toEqual({ entry: installed });
+      expect(warnings(INCOMPLETE)).toEqual([]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it('writes no marker, and walks again at the next launch, when it can’t change the list of the user’s own entry that grants another account', async () => {
+      const mine = write(path.join(real, 'x.json'), 0o644, '{}');
+      const list = `D:PAI(A;;FA;;;${USER})(A;;FR;;;BU)`;
+      windowsTools({ owners: { [mine]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [mine]: list }, restoreFailsFor: mine });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(warnings('private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns')).toEqual([]);
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
     /* Under an older build the drive's inherited full-control grant let
      * another account add a grant of its own to an entry in the home, and the
      * home's own list doesn't replace it, so that account could still open
