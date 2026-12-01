@@ -18,7 +18,7 @@ import {
    applies at once: the app re-renders in the new language with no reload.
    Each language is listed by its own name, so a
    person who can't read the current UI language can still find theirs. */
-function useLanguagePicker() {
+export function useLanguagePicker() {
   const { t } = useTranslation('settings');
   const preference = useLanguagePreference();
   const systemLocale = resolveLocale(SYSTEM_PREFERENCE, systemLanguages());

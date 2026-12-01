@@ -278,6 +278,11 @@
       "fixed": "O modelo é fixo para esta tarefa",
       "model": "Modelo",
       "connectProvider": "Conecte um provedor em Configurações para escolher um modelo",
+      "loading": "Carregando modelos",
+      "loadingTitle": "Carregando modelos… Clique para tentar novamente.",
+      "unavailable": "Não foi possível carregar os modelos",
+      "unavailableTitle": "Clique para tentar novamente ou verifique seu provedor em Configurações.",
+      "loaded": "Modelos carregados",
       "choose": "Escolher modelo",
       "select": "Selecionar modelo",
       "effort": "Esforço de raciocínio"
@@ -809,7 +814,10 @@
     "allowMicrophone": "Permita o microfone no seu navegador para iniciar uma chamada de voz.",
     "noMicrophone": "Nenhum microfone encontrado.",
     "couldNotStart": "Não foi possível iniciar a chamada de voz.",
-    "endedReason": "A chamada terminou ({reason})."
+    "endedReason": "A chamada terminou ({reason}).",
+    "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
+    "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
+    "addCredits": "Adicionar créditos"
   },
   "connectorDraft": {
     "notSaved": "Modelo de conector · não salvo",

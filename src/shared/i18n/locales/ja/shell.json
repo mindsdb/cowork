@@ -256,7 +256,10 @@
     "triggerAriaLabel": "ワークスペース：{name}"
   },
   "workspaceMode": {
-    "code": "コード"
+    "code": "コード",
+    "switchToCowork": "Cowork に切り替え",
+    "switchToCode": "Code に切り替え",
+    "switchToCompare": "モデル比較に切り替え"
   },
   "search": {
     "label": "{product}を検索",
@@ -337,7 +340,9 @@
     "help": "ヘルプとフィードバック",
     "manageOrg": "組織を管理",
     "logout": "サインアウト",
-    "signingOut": "サインアウト中…"
+    "signingOut": "サインアウト中…",
+    "appearance": "外観",
+    "installApp": "デスクトップアプリを入手"
   },
   "sidebar": {
     "soon": "近日公開",
@@ -349,6 +354,7 @@
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
     "collapse": "サイドバーを折りたたむ",
+    "rail": "ナビゲーション",
     "newTask": "新しいタスク",
     "newCodeTask": "新しいコードタスク",
     "nav": {
@@ -386,7 +392,8 @@
       "offline": "オフライン"
     },
     "settings": "設定",
-    "openSettings": "設定を開く"
+    "openSettings": "設定を開く",
+    "more": "その他"
   },
   "mobile": {
     "tasks": "タスク",
@@ -525,6 +532,7 @@
     "tryIt": "この例を試す",
     "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
-    "ownFile": "自分のファイルを使う"
+    "ownFile": "自分のファイルを使う",
+    "makeSomethingNew": "新しく作る"
   }
 }

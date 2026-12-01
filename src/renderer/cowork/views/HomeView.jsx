@@ -254,6 +254,8 @@ function ActiveList({ tasks, onSelect, onClear }) {
 export default function HomeView({
   greeting, showDots, onComposeTask,
   activeTasks, onSelectTask, onClearActive,
+  // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
+  modeSwitch = null,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
   onAddGoogleDriveFiles,
@@ -725,7 +727,7 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -892,6 +894,7 @@ export default function HomeView({
             </div>
           ) : (
             <Composer
+              metaEnd={modeSwitch}
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}

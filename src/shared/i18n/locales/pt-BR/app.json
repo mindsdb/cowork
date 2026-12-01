@@ -169,9 +169,11 @@
     "newVersion": "Nova versão disponível{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "A última tentativa de reinício falhou. A atualização continua baixada. Tente novamente para reiniciar.",
     "abortedHintReason": "A última tentativa de reinício falhou: {reason}. A atualização continua baixada. Tente novamente para reiniciar.",
+    "abortedHintAuthDeclined": "O macOS pediu permissão de administrador para substituir o app, e a solicitação foi recusada. A atualização continua baixada. Tente novamente e aprove a solicitação para reiniciar.",
     "debInstallStep": "execute {command} na pasta onde você o baixou",
     "otaHint": "Recarrega o app para concluir a atualização{hasVersion, select, yes { para {version}} other {}}. Ela também é aplicada sozinha na próxima vez que você abrir o app.",
-    "otaFailed": "Falha na atualização{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Falha na atualização{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "O servidor não conseguiu iniciar após a atualização. Reinicie o app para recuperá-lo."
   },
   "shellSupport": {
     "tooOld": {

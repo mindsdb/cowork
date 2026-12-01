@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { UpdateAction } from '../shared/update-coordinator';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -299,6 +300,13 @@ contextBridge.exposeInMainWorld('antontron', {
   drainUpdateJournal: () => ipcRenderer.invoke(IPC.UPDATE_JOURNAL_DRAIN),
   ackUpdateJournal: (ids: string[]) => ipcRenderer.invoke(IPC.UPDATE_JOURNAL_ACK, ids),
   setScheduleKeepAwake: (active: boolean) => ipcRenderer.invoke(IPC.SCHEDULE_KEEP_AWAKE, active),
+  getUpdateState: () => ipcRenderer.invoke(IPC.UPDATE_STATE_GET),
+  onUpdateState: (cb: (state: Record<string, unknown>) => void) => {
+    const listener = (_: any, state: Record<string, unknown>) => cb(state);
+    ipcRenderer.on(IPC.UPDATE_STATE, listener);
+    return () => ipcRenderer.removeListener(IPC.UPDATE_STATE, listener);
+  },
+  applyUpdates: (options?: { force?: boolean; action?: UpdateAction }) => ipcRenderer.invoke(IPC.UPDATE_APPLY, options),
 
   // Resolves once the boot sequence settles; the renderer awaits this before
   // leaving the loading screen so a boot update can't flash the UI (ENG-749).

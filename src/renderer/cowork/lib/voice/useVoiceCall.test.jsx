@@ -332,6 +332,16 @@ describe('a voice call', () => {
     expect(result.current.notice).toBe("Voice calls aren't available on this deployment.");
     expect(voiceStartFailure(Object.assign(new Error('x'), { name: 'NotAllowedError' }))).toMatch(/Allow the microphone/);
   });
+
+  it('says credits are needed, in its own words, when MindsHub refuses for want of them (ENG-4923)', async () => {
+    startVoiceSession.mockRejectedValueOnce(Object.assign(new Error("Your wallet has no balance to cover the model 'gpt-live-1'."), { status: 402 }));
+    const { result } = await started({ onAsk: vi.fn(), context: () => '' });
+    expect(result.current.phase).toBe('ended');
+    expect(result.current.notice).toBe('You need to add credits to your account to use voice mode.');
+    expect(result.current.needsCredits).toBe(true);
+    act(() => result.current.dismiss());
+    expect(result.current.needsCredits).toBe(false);
+  });
 });
 
 describe('a quiet call', () => {

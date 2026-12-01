@@ -256,7 +256,10 @@
     "triggerAriaLabel": "Espaço de trabalho: {name}"
   },
   "workspaceMode": {
-    "code": "Código"
+    "code": "Código",
+    "switchToCowork": "Mudar para o Cowork",
+    "switchToCode": "Mudar para o Code",
+    "switchToCompare": "Mudar para Comparar modelos"
   },
   "search": {
     "label": "Pesquisar no {product}",
@@ -337,7 +340,9 @@
     "help": "Ajuda e feedback",
     "manageOrg": "Gerenciar organização",
     "logout": "Sair",
-    "signingOut": "Saindo…"
+    "signingOut": "Saindo…",
+    "appearance": "Aparência",
+    "installApp": "Baixar o app para desktop"
   },
   "sidebar": {
     "soon": "Em breve",
@@ -349,6 +354,7 @@
     "scheduledTask": "Tarefa agendada",
     "expand": "Expandir barra lateral",
     "collapse": "Recolher barra lateral",
+    "rail": "Navegação",
     "newTask": "Nova tarefa",
     "newCodeTask": "Nova tarefa de código",
     "nav": {
@@ -386,7 +392,8 @@
       "offline": "offline"
     },
     "settings": "Configurações",
-    "openSettings": "Abrir configurações"
+    "openSettings": "Abrir configurações",
+    "more": "Mais"
   },
   "mobile": {
     "tasks": "Tarefas",
@@ -525,6 +532,7 @@
     "tryIt": "Testar este exemplo",
     "startNote": "Coloca a mensagem na caixa. Nada é executado até você clicar em Enviar.",
     "tryItNote": "Executa agora com dados de exemplo, como uma nova tarefa.",
-    "ownFile": "Usar meu próprio arquivo"
+    "ownFile": "Usar meu próprio arquivo",
+    "makeSomethingNew": "Crie algo novo"
   }
 }
