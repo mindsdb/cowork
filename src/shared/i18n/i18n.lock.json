@@ -152149,6 +152149,142 @@
       "text": "a5574109f020"
     }
   },
+  "projects:scheduleTaskModal.connectionsAll": {
+    "de": {
+      "from": "2ede472f77bd",
+      "text": "e78e08579104"
+    },
+    "es": {
+      "from": "2ede472f77bd",
+      "text": "e83136318ef2"
+    },
+    "fr": {
+      "from": "2ede472f77bd",
+      "text": "381cab3e2ff6"
+    },
+    "it": {
+      "from": "2ede472f77bd",
+      "text": "1e1cfcb321fe"
+    },
+    "ja": {
+      "from": "2ede472f77bd",
+      "text": "be2a3b7f8a3a"
+    },
+    "ko": {
+      "from": "2ede472f77bd",
+      "text": "eb668e3dd9bd"
+    },
+    "pt-BR": {
+      "from": "2ede472f77bd",
+      "text": "38bb469e4f13"
+    },
+    "zh-CN": {
+      "from": "2ede472f77bd",
+      "text": "d123c8604084"
+    }
+  },
+  "projects:scheduleTaskModal.connectionsChange": {
+    "de": {
+      "from": "c0bf75bd78bf",
+      "text": "ea5e3417aabc"
+    },
+    "es": {
+      "from": "c0bf75bd78bf",
+      "text": "b32216792412"
+    },
+    "fr": {
+      "from": "c0bf75bd78bf",
+      "text": "42e37604b638"
+    },
+    "it": {
+      "from": "c0bf75bd78bf",
+      "text": "49e493ba9d9c"
+    },
+    "ja": {
+      "from": "c0bf75bd78bf",
+      "text": "856252cfcbd3"
+    },
+    "ko": {
+      "from": "c0bf75bd78bf",
+      "text": "16f64fe47b16"
+    },
+    "pt-BR": {
+      "from": "c0bf75bd78bf",
+      "text": "ded212a14c2c"
+    },
+    "zh-CN": {
+      "from": "c0bf75bd78bf",
+      "text": "6b01fce4dbea"
+    }
+  },
+  "projects:scheduleTaskModal.connectionsDone": {
+    "de": {
+      "from": "11a6767d5674",
+      "text": "25d52d7e8665"
+    },
+    "es": {
+      "from": "11a6767d5674",
+      "text": "b5fa51d564a9"
+    },
+    "fr": {
+      "from": "11a6767d5674",
+      "text": "f28acc85bfcb"
+    },
+    "it": {
+      "from": "11a6767d5674",
+      "text": "05981f391fe5"
+    },
+    "ja": {
+      "from": "11a6767d5674",
+      "text": "103163945403"
+    },
+    "ko": {
+      "from": "11a6767d5674",
+      "text": "727333ab0740"
+    },
+    "pt-BR": {
+      "from": "11a6767d5674",
+      "text": "2801cb53f1fa"
+    },
+    "zh-CN": {
+      "from": "11a6767d5674",
+      "text": "c0b3fbff51cc"
+    }
+  },
+  "projects:scheduleTaskModal.connectionsSome": {
+    "de": {
+      "from": "bf4687b05a2d",
+      "text": "c2b0cf4a8886"
+    },
+    "es": {
+      "from": "bf4687b05a2d",
+      "text": "b301187e9873"
+    },
+    "fr": {
+      "from": "bf4687b05a2d",
+      "text": "8ccb14b8b6ed"
+    },
+    "it": {
+      "from": "bf4687b05a2d",
+      "text": "b25fea4e5fc7"
+    },
+    "ja": {
+      "from": "bf4687b05a2d",
+      "text": "287098774de6"
+    },
+    "ko": {
+      "from": "bf4687b05a2d",
+      "text": "ef778c7c436b"
+    },
+    "pt-BR": {
+      "from": "bf4687b05a2d",
+      "text": "af644ef34227"
+    },
+    "zh-CN": {
+      "from": "bf4687b05a2d",
+      "text": "b6793c1a1ceb"
+    }
+  },
   "projects:scheduleTaskModal.createSubtitleDesktop": {
     "de": {
       "from": "efcae1bf41b4",
