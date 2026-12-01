@@ -128,7 +128,7 @@
       "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
       "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
       "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
-      "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mensual en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mensual en lugar de pagar por uso.}}",
+      "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
       "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
     },
     "usageAlert": {

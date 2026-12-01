@@ -125,7 +125,7 @@ describe('BalanceEmptyCard: the plan for a Free organization with a saved card',
   it('leads with Get Plus on the stop, says a plan is an option, and records the card as its start', async () => {
     render(withUsage(saved(FREE), <ChatView task={taskWith(failedTurn('token_limit'))} />));
     const stop = card('Task stopped');
-    expect(stop.getByText(/Or get Plus for a monthly allowance instead of paying as you go\./)).toBeInTheDocument();
+    expect(stop.getByText(/Or get Plus for a larger allowance instead of paying as you go\./)).toBeInTheDocument();
     // The plan is the primary way on; Add funds stays beside it.
     expect(stop.getByRole('button', { name: 'Get Plus' }).className).toMatch(/\bprimary\b/);
     expect(stop.getByRole('button', { name: 'Add funds' }).className).not.toMatch(/\bprimary\b/);

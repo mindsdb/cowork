@@ -128,7 +128,7 @@
       "windowPaused": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。リセットされるまで一時停止します。続けるには残高を追加してください。",
       "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。{time}まで一時停止します。",
       "windowPausedMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。",
-      "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく毎月の利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく毎月の利用枠を使えます。}}",
+      "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
       "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
     },
     "usageAlert": {
