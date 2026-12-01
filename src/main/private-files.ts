@@ -1163,6 +1163,10 @@ interface PassRun {
   hardLinksProtected: boolean;
   /* The home pass (`OncePass.home`). */
   home: boolean;
+  takesRootsEntries: boolean;
+  /* The entries root owns that the user can't read, which the pass left
+   * (`rootMade`). */
+  rootsUnread: string[];
   uncheckedEntries: UncheckedEntries;
   unchecked: number;
   firstUnchecked: RefusedEntry | null;
@@ -1194,10 +1198,65 @@ interface DeferredFolder {
   tools: boolean;
 }
 
-/* An entry root owns is one the home pass leaves where it is, as Windows
- * accepts Administrators: only root can make it, and root can already read
- * the home. A Docker bind mount or an earlier sudo run leaves such entries. */
+/* An entry root made is one the home pass and the legacy pass take as the
+ * user's (`rootMade`), as Windows accepts Administrators: only root can make
+ * it, and root can already read the folder. A Docker bind mount or an earlier
+ * sudo run leaves such entries. */
 const ROOT_UID = 0n;
+
+/* How a pass that takes root's entries as the user's
+ * (`OncePass.takesRootsEntries`) takes one root owns (`rootMade`). */
+type RootEntry = 'kept' | 'passed-over' | 'not-root-made';
+
+/* The read, write and search bits the user gets on an entry another account
+ * owns, as POSIX grants them: the group's when the user is in the entry's
+ * group, and the other bits when not. Access lists, such as macOS's, are not
+ * read. */
+function usersAccess(seen: fs.BigIntStats): number {
+  const gid = Number(seen.gid);
+  const inGroup = gid === process.getgid?.() || (process.getgroups?.() ?? []).includes(gid);
+  const mode = Number(seen.mode);
+  return inGroup ? (mode >> 3) & 0o7 : mode & 0o7;
+}
+
+/* How the pass takes an entry root owns, by its own lstat `seen`, never as a
+ * link's target, as anton's `_root_made` takes one in `~/.anton`
+ * (anton/utils/private_dir.py). Only root can have made a folder at its name
+ * in the user's folder, or a link or a file with one name there; on macOS any
+ * account can give root's file or link another name in a folder it can write,
+ * as an older build left the homes. So:
+ * - `kept`: a folder the user can list and search, a link with one name, or a
+ *   file with one name, or a hard link only the user can have made
+ *   (`isOwnHardLink`), that the user can read. It counts as the user's. The
+ *   pass never follows the link; each reader judges what it leads to.
+ * - `passed-over`: a folder the user can neither list nor search, or a file
+ *   with one name the user can't read. Nothing reads it, so the pass leaves
+ *   it, and names it in a warning that says how to make it the user's.
+ * - `not-root-made`: anything else, such as root's file or link with another
+ *   name, a folder the user can search but not list, or a socket or device.
+ *   It counts as another account's. */
+function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry {
+  if (seen.isSymbolicLink()) return seen.nlink === 1n ? 'kept' : 'not-root-made';
+  let need: number;
+  if (seen.isDirectory()) need = 0o5;
+  else if (seen.isFile() && (seen.nlink === 1n || isOwnHardLink(seen, hardLinksProtected))) need = 0o4;
+  else return 'not-root-made';
+  const granted = usersAccess(seen) & need;
+  if (granted === need) return 'kept';
+  if (granted === 0) return 'passed-over';
+  return 'not-root-made';
+}
+
+/* Whose entry a pass takes the entry it lstat'ed as `seen` for. */
+type WhoseEntry = 'the-users' | 'roots-unread' | 'another-accounts';
+
+function ownerOfEntry(run: PassRun, seen: fs.BigIntStats): WhoseEntry {
+  if (!run.compareOwners || seen.uid === run.uid) return 'the-users';
+  if (!run.takesRootsEntries || seen.uid !== ROOT_UID) return 'another-accounts';
+  const made = rootMade(seen, run.hardLinksProtected);
+  if (made === 'kept') return 'the-users';
+  return made === 'passed-over' ? 'roots-unread' : 'another-accounts';
+}
 
 /** Where an earlier build's home pass moved what another account owned in a
  *  home. The pass never enters it, so what it holds stays as it is, and
@@ -1253,9 +1312,9 @@ function atOrBelowTools(run: PassRun, logicalEntry: string): boolean {
  * of 002 an older build left it group-writable, and another account could
  * then have changed its Python files in place, which no owner or mode shows
  * later. A link's own mode means nothing. */
-function noteToolsEntry(run: PassRun, logicalEntry: string, seen: fs.BigIntStats): void {
+function noteToolsEntry(run: PassRun, logicalEntry: string, seen: fs.BigIntStats, owner: WhoseEntry): void {
   if (!atOrBelowTools(run, logicalEntry)) return;
-  const theirs = run.compareOwners && seen.uid !== run.uid && seen.uid !== ROOT_UID;
+  const theirs = owner === 'another-accounts';
   const writableByOthers = !seen.isSymbolicLink() && (Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0;
   if (theirs || writableByOthers) run.toolsOpenToOthers = true;
 }
@@ -1283,10 +1342,11 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * runs again next launch. An entry's owner is compared before
  * its device, so the top of a mount another account owns counts as that
  * account's entry, as anton's walk counts it; the walk still never enters
- * another device. The home pass names an entry another account owns on the
+ * another device. The home pass and the legacy pass take an entry root made
+ * as the user's, and leave one the user can't read (`rootMade`). The home pass names an entry another account owns on the
  * home's device (`PassRun.foreign`), except at or below the home's `uv`, which
  * goes whole (`noteToolsEntry`), leaves one on another device or at a mount
- * top as it is, takes one root owns as the user's (`ROOT_UID`), never enters
+ * top as it is, never enters
  * the home's `.moved-aside`, and, while `run.deferring`, leaves the checkouts
  * folders and the home's `uv` to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
@@ -1297,8 +1357,14 @@ async function walkFolder(handle: fs.promises.FileHandle, logical: string, role:
     try {
       throwIfPastPathMax(anchor, name);
       const seen = await fs.promises.lstat(entry, { bigint: true });
-      noteToolsEntry(run, logicalEntry, seen);
-      if (run.compareOwners && seen.uid !== run.uid && !(run.home && seen.uid === ROOT_UID)) {
+      const owner = ownerOfEntry(run, seen);
+      noteToolsEntry(run, logicalEntry, seen, owner);
+      if (owner === 'roots-unread') {
+        run.rootsUnread.push(logicalEntry);
+        run.skipped += 1;
+        continue;
+      }
+      if (owner === 'another-accounts') {
         if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
         else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry) && !atOrBelowTools(run, logicalEntry)) run.foreign.push(logicalEntry);
         continue;
@@ -1582,12 +1648,14 @@ async function writeMarker(anchor: string, marker: string, owner: MarkerOwner): 
 
 /* A one-time pass. `home`: the home pass, which leaves the checkouts folders
  * and the home's `uv` for last (`walkPassTree`), removes the tool environment
- * there when others could write it and the OTA UI cache, takes an entry root
- * owns as the user's (`ROOT_UID`), and never enters `.moved-aside`. */
+ * there when others could write it and the OTA UI cache, and never enters
+ * `.moved-aside`. `takesRootsEntries`: the pass takes an entry root made as
+ * the user's, and leaves one the user can't read (`rootMade`). */
 interface OncePass {
   marker: string;
   role: FolderRole;
   home: boolean;
+  takesRootsEntries: boolean;
   uncheckedEntries: UncheckedEntries;
   skippedEvent: string;
   incompleteEvent: string;
@@ -1616,6 +1684,8 @@ async function runOncePass(
     compareOwners,
     hardLinksProtected: false,
     home: pass.home,
+    takesRootsEntries: pass.takesRootsEntries,
+    rootsUnread: [],
     uncheckedEntries: pass.uncheckedEntries,
     unchecked: 0,
     firstUnchecked: null,
@@ -1681,6 +1751,12 @@ async function runOncePass(
     }
     if (run.skipped > 0) {
       diagnostic(LOGGER, 'WARNING', pass.skippedEvent, '[private-files] left some entries as they are; the folders above them are private', { count: run.skipped });
+    }
+    if (run.rootsUnread.length > 0) {
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root owns that you can’t read as they are, and nothing reads them; sudo chown -R "$USER" on the folder makes them yours', {
+        count: run.rootsUnread.length,
+        entries: run.rootsUnread.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(root, entry)),
+      });
     }
     if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'unmarked') {
       diagnostic(LOGGER, 'WARNING', pass.uncheckedEntries.event, '[private-files] left entries a one-time pass could not check and recorded no marker; it runs again next launch', { count: run.unchecked });
@@ -1862,6 +1938,7 @@ const HOME_PASS: OncePass = {
   marker: PRIVATE_MODES_MARKER,
   role: 'store-root',
   home: true,
+  takesRootsEntries: true,
   uncheckedEntries: { kind: 'name-and-refuse' },
   skippedEvent: 'private_files_left_some_entries_in_a_home_as_they_are',
   incompleteEvent: 'private_files_could_not_tighten_every_entry_in_a_home',
@@ -1968,6 +2045,7 @@ const LEGACY_ANTON_CUT: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'legacy-anton',
   home: false,
+  takesRootsEntries: true,
   uncheckedEntries: { kind: 'unmarked', event: 'private_files_left_entries_it_could_not_check_in_the_legacy_home' },
   skippedEvent: 'private_files_left_some_hard_linked_files_as_they_are',
   incompleteEvent: 'private_files_could_not_cut_every_hard_link_in_a_folder',
@@ -1977,6 +2055,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'private-tree',
   home: false,
+  takesRootsEntries: false,
   uncheckedEntries: { kind: 'refuse' },
   skippedEvent: 'private_files_left_some_entries_below_a_private_folder_as_they_are',
   incompleteEvent: 'private_files_could_not_check_every_entry_below_a_private_folder',
@@ -1999,8 +2078,11 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * `NAMED_ENTRIES_CAP`, with their count, and records no marker. It also
  * records the home as refused itself as soon as the store roots are done
  * (`recordRefusedHome`), so the sidecar's start refuses the home, with that
- * message, even when it stops waiting before the pass ends. One root owns is
- * left where it is, and walked as the user's (`ROOT_UID`). One on another
+ * message, even when it stops waiting before the pass ends. One root made is
+ * left where it is, and walked as the user's, and one the user can't read is
+ * left as it is and named in a warning; root's file or link that has a second
+ * name, which another account can make on macOS, counts as another account's
+ * (`rootMade`). One on another
  * device, or at a mount top on the home's own device, which only the user or
  * an administrator can make, is left as it is. The home's `.moved-aside`,
  * where an earlier build moved such entries, is never entered
@@ -2071,7 +2153,9 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * found nothing to refuse. So an entry another account owns, or a folder the
  * user can't open, is left as it is, and the pass then records no marker and
  * returns `left-unchecked`: it runs again at the next launch, and anton's walk
- * refuses that entry by name. It never rejects.
+ * refuses that entry by name. An entry root made counts as the user's, and
+ * one the user can't read is left with a warning, as anton's walk takes them
+ * (`rootMade`). It never rejects.
  */
 export async function cutForeignHardLinksOnce(dir: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };

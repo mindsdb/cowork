@@ -1382,6 +1382,73 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
+  /* On macOS any account can give root's file a second name in a folder it
+   * can write, as an older build left the home, so only one name shows that
+   * root made it. The file read through that name would be root's bytes,
+   * which another account picked. */
+  it('refuses the home for root’s file with a second name, as another account’s entry, and walks root’s one-name file and folder as the user’s', async () => {
+    const second = hardLink(0o644, path.join(home, 'projects', 'p', 'skills', 'x', 'SKILL.md')).inside;
+    const rootsFile = write(path.join(home, 'root-made.log'), 0o644);
+    const rootsFolder = folder(path.join(home, 'build'), 0o755);
+    control.ownedByRoot = new Set([second, rootsFile, rootsFolder]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([second]));
+    expect(modeOf(second)).toBe(0o644);
+  });
+
+  it('refuses the home for a folder of root’s the user can search but not list, as another account’s entry', async () => {
+    const searchOnly = folder(path.join(home, 'build'), 0o711);
+    control.ownedByRoot = new Set([searchOnly]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([searchOnly]));
+  });
+
+  /* A link of root's with a second name, which Linux makes from a link
+   * itself. macOS's link() makes a second name of what the link leads to. */
+  it.runIf(process.platform === 'linux')('refuses the home for root’s link with a second name, and takes root’s one-name link as the user’s without following it', async () => {
+    const target = write(path.join(root, 'outside.txt'), 0o644);
+    const oneName = path.join(home, 'one-name');
+    fs.symlinkSync(target, oneName);
+    const original = path.join(root, 'link');
+    fs.symlinkSync(target, original);
+    const second = path.join(home, 'second-name');
+    fs.linkSync(original, second);
+    expect([fs.lstatSync(second).isSymbolicLink(), fs.lstatSync(second).nlink]).toEqual([true, 2]);
+    control.ownedByRoot = new Set([oneName, second]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([second]));
+    expect(modeOf(target)).toBe(0o644);
+  });
+
+  /* `sudo` can leave a 0600 file of root's in the home. The user can't read
+   * it, so nothing reaches Cowork from it: the pass leaves it, names it in a
+   * warning, and the home stays usable. */
+  it('leaves a file and a folder of root’s the user can’t read as they are, names them in a warning, and records the marker', async () => {
+    const unread = write(path.join(home, 'root-only.env'), 0o600, 'ROOT=1');
+    const unlisted = folder(path.join(home, 'data-vault'), 0o700);
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    control.ownedByRoot = new Set([unread, unlisted]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 2 });
+
+    expect(modeOf(db)).toBe(0o600);
+    const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
+    expect(left).toHaveLength(1);
+    expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']) });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  it('removes the tool environment when it holds root’s file with a second name, which another account can make', async () => {
+    write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    const second = hardLink(0o644, path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted.pth')).inside;
+    for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin']) fs.chmodSync(path.join(home, dir), 0o755);
+    control.ownedByRoot = new Set([second]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+  });
+
   /* uv writes the sidecar's environment with the process umask, so under 002
    * an older build left it group-writable, and another account could change
    * its Python files in place. */
@@ -1496,6 +1563,32 @@ describe('cutForeignHardLinksOnce', () => {
   const marker = () => path.join(legacy, HARD_LINKS_CUT_MARKER);
   beforeEach(() => {
     legacy = folder(path.join(root, '.anton'), 0o755);
+  });
+
+  /* anton takes root's entries in `~/.anton` as the user's when root made
+   * them and the user can read them, passes over the ones the user can't
+   * read, and refuses root's file with a second name, so the marker this cut
+   * writes, which anton trusts, means the same (anton's `_root_made`). */
+  it('records its marker over root’s one-name readable file and folder and root’s file the user can’t read, naming the last in a warning', async () => {
+    const rootsEnv = write(path.join(legacy, '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+    const rootsFolder = folder(path.join(legacy, 'memory'), 0o755);
+    const unread = write(path.join(legacy, 'data_vault', 'key'), 0o600);
+    control.ownedByRoot = new Set([rootsEnv, rootsFolder, unread]);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(fs.existsSync(marker())).toBe(true);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('data_vault', 'key')] });
+  });
+
+  it('records no marker while root’s file with a second name is there, as anton refuses it', async () => {
+    const second = path.join(legacy, 'memory', 'lessons.md');
+    fs.mkdirSync(path.dirname(second), { recursive: true });
+    fs.linkSync(write(path.join(root, 'elsewhere.md'), 0o644), second);
+    control.ownedByRoot = new Set([second]);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 0, skipped: 0, unchecked: 1 });
+    expect(fs.existsSync(marker())).toBe(false);
   });
 
   it('gives each file with a second name its own 0600 inode, once, behind its marker, so the other name sees nothing the user writes', async () => {

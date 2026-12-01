@@ -172,6 +172,25 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
   });
 
+  /* What an earlier `sudo` run leaves: root's own files, one the user can
+   * read and one the user can't, which the pass takes as the user's and
+   * passes over, and a second name of root's file, which counts as another
+   * account's entry, as anton's check of `~/.anton` counts it. */
+  it('takes root’s one-name entries as the user’s, passes over root’s file the user can’t read, and refuses the home for a second name of root’s file', async () => {
+    const home = folder(path.join(fixture, '.cowork'), 0o700);
+    const readable = path.join(home, 'root-made.log');
+    const unread = path.join(home, 'root-only.env');
+    sudo('sh', '-c', 'printf x > "$1" && chmod 644 "$1" && printf y > "$2" && chmod 600 "$2"', 'sh', readable, unread);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(diagnostics.events).toContain('private_files_left_entries_root_owns_that_the_user_cannot_read');
+
+    const second = path.join(home, 'notes.md');
+    sudo('sh', '-c', 'printf z > "$1" && chmod 644 "$1" && ln "$1" "$2"', 'sh', path.join(fixture, 'roots-file'), second);
+    fs.rmSync(path.join(home, PRIVATE_MODES_MARKER));
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: second, named: { entries: [second], count: 1 } });
+  });
+
   it('refuses an accounts folder on another filesystem, and pins no account root in it', () => {
     const home = folder(path.join(fixture, '.cowork'), 0o700);
     const accounts = path.join(home, 'accounts');
