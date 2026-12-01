@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Conectar o Notion?",
     "connectMessage": "Você precisa conectar seu workspace do Notion para adicionar páginas do Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Excluir # tarefa?} other {Excluir # tarefas?}}",
+    "message": "O histórico de conversa e as células de rascunho de cada tarefa serão removidos. Isso não pode ser desfeito."
   }
 }

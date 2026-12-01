@@ -921,7 +921,9 @@
     "cancel": "취소",
     "moving": "이동 중…",
     "moveTo": "{name}(으)로 이동",
-    "move": "이동"
+    "move": "이동",
+    "subtitleMany": "{count, plural, other {작업 #개와 결과물 이동}}",
+    "alreadyInMany": "이 작업들은 이미 “{name}”에 있습니다."
   },
   "projectsView": {
     "newProject": "새 프로젝트",

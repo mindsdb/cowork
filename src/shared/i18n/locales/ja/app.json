@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Notionを接続しますか？",
     "connectMessage": "Notionからページを追加するには、Notionワークスペースを接続する必要があります。"
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {#件のタスクを削除しますか？}}",
+    "message": "会話履歴と各タスクのスクラッチパッドのセルが削除されます。元に戻すことはできません。"
   }
 }

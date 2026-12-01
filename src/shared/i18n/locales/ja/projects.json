@@ -921,7 +921,9 @@
     "cancel": "キャンセル",
     "moving": "移動中…",
     "moveTo": "{name}に移動",
-    "move": "移動"
+    "move": "移動",
+    "subtitleMany": "{count, plural, other {#件のタスクとその成果物を移動}}",
+    "alreadyInMany": "これらのタスクはすでに「{name}」にあります。"
   },
   "projectsView": {
     "newProject": "新規プロジェクト",

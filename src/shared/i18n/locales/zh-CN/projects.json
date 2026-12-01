@@ -921,7 +921,9 @@
     "cancel": "取消",
     "moving": "正在移动…",
     "moveTo": "移至 {name}",
-    "move": "移动"
+    "move": "移动",
+    "subtitleMany": "{count, plural, other {移动 # 个任务及其成果}}",
+    "alreadyInMany": "这些任务已在“{name}”中。"
   },
   "projectsView": {
     "newProject": "新建项目",

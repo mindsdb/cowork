@@ -662,7 +662,8 @@
     "delete": "删除",
     "scheduledTask": "定时任务",
     "runs": "{count, plural, other {# 次运行}}",
-    "openLatestRun": "打开最近一次运行"
+    "openLatestRun": "打开最近一次运行",
+    "select": "选择 {title}"
   },
   "taskList": {
     "title": "任务",

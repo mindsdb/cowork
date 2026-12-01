@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "¿Conectar Notion?",
     "connectMessage": "Necesitas conectar tu espacio de trabajo de Notion para añadir páginas de Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
+    "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
   }
 }

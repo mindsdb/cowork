@@ -921,7 +921,9 @@
     "cancel": "Abbrechen",
     "moving": "Wird verschoben…",
     "moveTo": "Nach {name} verschieben",
-    "move": "Verschieben"
+    "move": "Verschieben",
+    "subtitleMany": "{count, plural, one {# Aufgabe samt Arbeit verschieben} other {# Aufgaben samt Arbeit verschieben}}",
+    "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“."
   },
   "projectsView": {
     "newProject": "Neues Projekt",

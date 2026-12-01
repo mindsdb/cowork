@@ -921,7 +921,9 @@
     "cancel": "Cancel",
     "moving": "Moving…",
     "moveTo": "Move to {name}",
-    "move": "Move"
+    "move": "Move",
+    "subtitleMany": "{count, plural, one {Move # task and its work} other {Move # tasks and their work}}",
+    "alreadyInMany": "These tasks are already in “{name}”."
   },
   "projectsView": {
     "newProject": "New project",

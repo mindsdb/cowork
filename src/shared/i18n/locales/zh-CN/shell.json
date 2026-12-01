@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（可选）"
+    },
+    "selection": {
+      "toolbar": "选择",
+      "select": "选择",
+      "done": "完成",
+      "clear": "清除",
+      "selectAll": "全选",
+      "clearAll": "取消选择",
+      "count": "{count, plural, other {已选择 # 项}}"
     }
   },
   "rail": {

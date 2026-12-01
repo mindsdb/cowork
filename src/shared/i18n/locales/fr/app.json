@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Connecter Notion ?",
     "connectMessage": "Vous devez connecter votre espace de travail Notion pour ajouter des pages depuis Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Supprimer # tâche ?} other {Supprimer # tâches ?}}",
+    "message": "Leur historique de conversation et les cellules de brouillon de chaque tâche seront supprimés. Cette action est irréversible."
   }
 }

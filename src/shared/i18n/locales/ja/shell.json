@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（任意）"
+    },
+    "selection": {
+      "toolbar": "選択",
+      "select": "選択",
+      "done": "完了",
+      "clear": "クリア",
+      "selectAll": "すべて選択",
+      "clearAll": "選択を解除",
+      "count": "{count, plural, other {#件を選択中}}"
     }
   },
   "rail": {

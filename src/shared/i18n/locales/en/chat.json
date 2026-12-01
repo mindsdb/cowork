@@ -662,7 +662,8 @@
     "delete": "Delete",
     "scheduledTask": "Scheduled task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "openLatestRun": "Open latest run"
+    "openLatestRun": "Open latest run",
+    "select": "Select {title}"
   },
   "taskList": {
     "title": "Tasks",

@@ -17,6 +17,7 @@ import { Card } from '../components/ui/Card';
 import OverflowMenu from '../components/OverflowMenu';
 import { useToastManager } from '../components/ui/Toast';
 import { Button, Tooltip } from '../components/ui';
+import { Checkbox } from '../components/ui/Checkbox';
 import { badgeVariants } from '../components/ui/Badge';
 import { cn } from '../lib/cn';
 import {
@@ -83,7 +84,11 @@ import {
   ItemActions,
   useCollectionShortcut,
   useCollectionView,
+  useSelection,
+  SelectionBar,
+  SelectToggle,
 } from '../components/collection';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
 import { surfaceCopy } from '../lib/surface';
 import { PLATFORM_UI } from '../../lib/deployment';
@@ -287,7 +292,7 @@ function OpenCommentsCounter({ count, onOpen }) {
   );
 }
 
-function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments, openComments = null, onMenuOpen, isMenuOpen, phase, onOpenProject, liveLines = null, liveAppCard = false, liveAppAddress = '' }) {
+function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments, openComments = null, onMenuOpen, isMenuOpen, phase, onOpenProject, liveLines = null, liveAppCard = false, liveAppAddress = '', select }) {
   /* Same open rules as the list row: the body opens the best destination, and
      ↗ opens the artifact outside the app. */
   const { target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
@@ -345,12 +350,20 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       interactive
       padding="none"
       className="railed cw-artifact-card flex flex-col"
+      selected={!!select?.checked}
       {...hoverProps}
-      onActivate={openBest}
+      // In select mode a click ticks the card (ENG-4937).
+      onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
       <div className="flex flex-col gap-3 py-[14px] px-4 flex-1">
         <div className="flex items-center gap-[10px] min-w-0">
+          {select && (
+            // Above the card's own click, which also ticks it.
+            <span className="relative z-10 inline-flex shrink-0 self-start mt-0.5" onClick={(e) => e.stopPropagation()}>
+              <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
+            </span>
+          )}
           <span className="inline-flex shrink-0 self-start mt-0.5">
             <ArtifactIcon artifact={artifact} size={18} />
           </span>
@@ -378,8 +391,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               )}
             </div>
           </div>
-          {/* Actions — open-in-browser + ⋯ menu. */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          {/* Actions — open-in-browser + ⋯ menu; hidden in select mode. */}
+          <div className={cn('flex items-center gap-0.5 shrink-0', select && 'hidden')}>
             {canOpenOutside && (
               <Tooltip content={t('documentPreview.open')}>
                 <CardIconButton ariaLabel={t('documentPreview.open')} onClick={onOpenExternal}>{Ico.externalLink(16)}</CardIconButton>
@@ -728,7 +741,7 @@ function rowMenuItems({ artifact, orgMode, liveApps = false, onOpen, onOpenShare
     }));
 }
 
-function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openComments = null, onPublish: doPublish, onUnpublish: doUnpublish, onUpdate: doUpdate, onShareLiveApp: doShareLiveApp, onLaunchLiveApp: doLaunchLiveApp, onDelete: doDelete, onOpenProject, phase, isMacPlatform, liveLines = null, liveAppCard = false, liveAppAddress = '' }) {
+function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openComments = null, onPublish: doPublish, onUnpublish: doUnpublish, onUpdate: doUpdate, onShareLiveApp: doShareLiveApp, onLaunchLiveApp: doLaunchLiveApp, onDelete: doDelete, onOpenProject, phase, isMacPlatform, liveLines = null, liveAppCard = false, liveAppAddress = '', select }) {
   const { orgMode, toastManager, published, target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
   const liveApps = useLiveApps();
   const menuItems = rowMenuItems({
@@ -763,8 +776,12 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
       leading={<ArtifactIcon artifact={artifact} size={16} />}
       title={<ArtifactTitle artifact={artifact} />}
       description={<ArtifactFileName artifact={artifact} liveLines={liveLines} />}
-      onActivate={openBest}
-      actions={<ArtifactActions onOpen={openOutside} showOpen={canOpenOutside} menuItems={menuItems} />}
+      // In select mode a click ticks the row, and the selection bar holds
+      // the actions.
+      onActivate={select ? select.onChange : openBest}
+      select={select}
+      selected={!!select?.checked}
+      actions={select ? undefined : <ArtifactActions onOpen={openOutside} showOpen={canOpenOutside} menuItems={menuItems} />}
       meta={(
         <>
           <ArtifactStatusSlot
@@ -992,7 +1009,22 @@ export default function ArtifactsView({
       showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
       return;
     }
-    if (!artifact?.path || busyPaths.has(artifact.path)) return;
+    const outcome = await trashOne(artifact);
+    if (!outcome) return;
+    if (outcome.error) {
+      showToast({ kind: 'error', message: t('artifactsView.deleteFailed', { message: String(outcome.error?.message || outcome.error) }) });
+    } else {
+      showToast(outcome.leftLive ? { kind: 'warning', message: outcome.leftLive } : { kind: 'ok', message: t('artifactsView.deleted') });
+    }
+  };
+
+  // Deletes one artifact and says how it went, without a toast of its own, so
+  // a bulk delete can sum several up in one: `{ leftLive }` when deleted
+  // (naming a shared link left live, if any), `{ error }` when not, null when
+  // there was nothing to do.
+  const trashOne = async (artifact) => {
+    if (artifact?.capabilities?.canEdit === false) return null;
+    if (!artifact?.path || busyPaths.has(artifact.path)) return null;
     setBusy(artifact.path, true);
     // Delete is the slowest action on the card — it unpublishes remotely before
     // it removes anything, and in org mode it also mints a turn key first — so
@@ -1016,14 +1048,31 @@ export default function ArtifactsView({
       if (!clientUnpublishes && artifact.publishedUrl) {
         reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact) });
       }
-      showToast(leftLive ? { kind: 'warning', message: leftLive } : { kind: 'ok', message: t('artifactsView.deleted') });
+      return { leftLive };
     } catch (e) {
-      showToast({ kind: 'error', message: t('artifactsView.deleteFailed', { message: String(e?.message || e) }) });
       // Only on failure: on success the row is already gone, and clearing the
       // phase of a removed path would just leave a dead entry in statusByPath.
       setPhase(artifact.path, null);
+      return { error: e };
     } finally {
       setBusy(artifact.path, false);
+    }
+  };
+
+  // Bulk delete (ENG-4937): one confirm for the selection, then each artifact
+  // goes the way a single delete does, and one toast sums it up. A shared
+  // link a delete left live still gets its own warning.
+  const [pendingBulkDelete, setPendingBulkDelete] = useState([]);
+  const deleteSelected = async (paths) => {
+    const chosen = paths.map((path) => (list || []).find((a) => a.path === path)).filter(Boolean);
+    const outcomes = await Promise.all(chosen.map((a) => trashOne(a)));
+    const done = outcomes.filter((o) => o && !o.error);
+    const failed = outcomes.filter((o) => o?.error);
+    for (const o of done) if (o.leftLive) showToast({ kind: 'warning', message: o.leftLive });
+    if (failed.length) {
+      showToast({ kind: 'error', message: t('artifactsView.bulkDeleteFailed', { failed: failed.length, total: chosen.length, message: String(failed[0].error?.message || failed[0].error) }) });
+    } else if (done.length) {
+      showToast({ kind: 'ok', message: t('artifactsView.bulkDeleted', { count: done.length }) });
     }
   };
 
@@ -1149,6 +1198,30 @@ export default function ArtifactsView({
     // audienceChoiceOf reads orgMode and teams.
   }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
 
+  // Select mode (ENG-4937): only artifacts the person can delete take part,
+  // since delete is the one bulk action here. Moving an artifact to another
+  // project needs a server endpoint first (it moves with its task today).
+  const selectableIds = useMemo(
+    () => visible.filter((a) => a.path && a.capabilities?.canEdit !== false).map((a) => a.path),
+    [visible],
+  );
+  const selection = useSelection(selectableIds);
+  const selectProps = (a) => {
+    if (!selection.active || !a.path || a.capabilities?.canEdit === false) return undefined;
+    return {
+      checked: selection.isSelected(a.path),
+      onChange: () => selection.toggle(a.path),
+      label: t('artifactsView.selectItem', { title: displayTitle(a) || a.path }),
+    };
+  };
+  const bulkActions = [{
+    id: 'delete',
+    icon: Ico.trash(14),
+    label: t('common.delete'),
+    tone: 'danger',
+    onClick: (paths) => setPendingBulkDelete(paths),
+  }];
+
   // Open comments on the caller's own artifacts the page shows, read after it
   // paints (useOpenCommentCounts).
   const openCommentsOf = useOpenCommentCounts(visible, { refresh: commentsRefresh });
@@ -1196,6 +1269,7 @@ export default function ArtifactsView({
       liveLines={linesOf(a)}
       liveAppCard={isLiveAppCard(a, liveApps)}
       liveAppAddress={liveAddressOf(a)}
+      select={selectProps(a)}
     />
   );
   const renderRow = (a) => (
@@ -1218,6 +1292,7 @@ export default function ArtifactsView({
       liveLines={linesOf(a)}
       liveAppCard={isLiveAppCard(a, liveApps)}
       liveAppAddress={liveAddressOf(a)}
+      select={selectProps(a)}
     />
   );
 
@@ -1272,9 +1347,14 @@ export default function ArtifactsView({
           }
           filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
           chips={filters.length > 0 ? <FilterChips filters={filters} onClear={clearFilters} /> : undefined}
+          right={selectableIds.length > 0 || selection.active ? <SelectToggle selection={selection} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
         />
+      )}
+
+      {selection.active && bodyReady && (
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 mb-3" />
       )}
 
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
@@ -1380,6 +1460,20 @@ export default function ArtifactsView({
           } : undefined}
         />
       )}
+      <ConfirmModal
+        open={pendingBulkDelete.length > 0}
+        title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
+        message={t('artifactsView.bulkDeleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onClose={() => setPendingBulkDelete([])}
+        onConfirm={async () => {
+          const paths = pendingBulkDelete;
+          setPendingBulkDelete([]);
+          await deleteSelected(paths);
+        }}
+      />
       <ArtifactViewer
         open={!!viewer && !isDocArtifact(viewer)}
         artifact={viewer}

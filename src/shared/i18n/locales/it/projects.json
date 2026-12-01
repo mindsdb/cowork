@@ -921,7 +921,9 @@
     "cancel": "Annulla",
     "moving": "Spostamento…",
     "moveTo": "Sposta in {name}",
-    "move": "Sposta"
+    "move": "Sposta",
+    "subtitleMany": "{count, plural, one {Sposta # attività e il suo lavoro} other {Sposta # attività e il loro lavoro}}",
+    "alreadyInMany": "Queste attività sono già in “{name}”."
   },
   "projectsView": {
     "newProject": "Nuovo progetto",

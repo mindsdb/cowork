@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(선택 사항)"
+    },
+    "selection": {
+      "toolbar": "선택",
+      "select": "선택",
+      "done": "완료",
+      "clear": "선택 해제",
+      "selectAll": "모두 선택",
+      "clearAll": "선택 해제",
+      "count": "{count, plural, other {#개 선택됨}}"
     }
   },
   "rail": {

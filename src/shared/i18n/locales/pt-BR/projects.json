@@ -921,7 +921,9 @@
     "cancel": "Cancelar",
     "moving": "Movendo…",
     "moveTo": "Mover para {name}",
-    "move": "Mover"
+    "move": "Mover",
+    "subtitleMany": "{count, plural, one {Mover # tarefa e seu trabalho} other {Mover # tarefas e seu trabalho}}",
+    "alreadyInMany": "Estas tarefas já estão em “{name}”."
   },
   "projectsView": {
     "newProject": "Novo projeto",

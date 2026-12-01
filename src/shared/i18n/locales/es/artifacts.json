@@ -560,7 +560,12 @@
       "allAccess": "Todos los niveles de acceso"
     },
     "openComments": "{count, plural, one {# comentario abierto} other {# comentarios abiertos}}",
-    "openCommentsHint": "Abrir la vista previa en sus comentarios"
+    "openCommentsHint": "Abrir la vista previa en sus comentarios",
+    "selectItem": "Seleccionar {title}",
+    "bulkDeleteTitle": "{count, plural, one {¿Eliminar # artefacto?} other {¿Eliminar # artefactos?}}",
+    "bulkDeleteMessage": "Primero dejan de funcionar los enlaces compartidos y después se eliminan los archivos. No se puede deshacer.",
+    "bulkDeleted": "{count, plural, one {Se eliminó # artefacto.} other {Se eliminaron # artefactos.}}",
+    "bulkDeleteFailed": "No se pudieron eliminar {failed} de {total}: {message}"
   },
   "compare": {
     "refused": "Este lado aún trabajaba en su último turno, así que no recibió tu mensaje. Lo dejamos de nuevo en el cuadro de abajo.",

@@ -662,7 +662,8 @@
     "delete": "削除",
     "scheduledTask": "スケジュール済みタスク",
     "runs": "{count, plural, other {#回実行}}",
-    "openLatestRun": "最新の実行を開く"
+    "openLatestRun": "最新の実行を開く",
+    "select": "{title} を選択"
   },
   "taskList": {
     "title": "タスク",

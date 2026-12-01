@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(opcional)"
+    },
+    "selection": {
+      "toolbar": "Selección",
+      "select": "Seleccionar",
+      "done": "Listo",
+      "clear": "Borrar selección",
+      "selectAll": "Seleccionar todo",
+      "clearAll": "Borrar selección",
+      "count": "{count, plural, one {# seleccionado} other {# seleccionados}}"
     }
   },
   "rail": {

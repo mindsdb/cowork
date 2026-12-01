@@ -662,7 +662,8 @@
     "delete": "Excluir",
     "scheduledTask": "Tarefa agendada",
     "runs": "{count, plural, one {# execução} other {# execuções}}",
-    "openLatestRun": "Abrir a última execução"
+    "openLatestRun": "Abrir a última execução",
+    "select": "Selecionar {title}"
   },
   "taskList": {
     "title": "Tarefas",
