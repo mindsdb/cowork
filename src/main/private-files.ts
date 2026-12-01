@@ -4417,8 +4417,8 @@ const USED_AS_IT_IS: WindowsListedFolder = { ownershipRecorded: false, closedThi
  *  again, and the owners of `alsoRead` are read in that same run
  *  (`checkEntriesAfterList`). The list replaces the folder's own list whole
  *  (`applyOwnerOnlyList`): every grant to another account goes, OWNER RIGHTS
- *  included, whoever added it, and only the folder's explicit deny entries
- *  stay. Runs on every use: inheritance can come back, or a grant be added,
+ *  included, whoever added it, and only the folder's own plain deny entries
+ *  stay (`ownerOnlySddl`). Runs on every use: inheritance can come back, or a grant be added,
  *  between tasks. A list that already is owner-only, on a folder whose marker
  *  shows that a whole apply finished, is left alone: applying it again makes
  *  Windows rewrite every entry below, every task checkout included. The
