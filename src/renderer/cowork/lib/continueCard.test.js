@@ -7,6 +7,7 @@ import {
   canRunNextStep,
   continueCardFor,
   continuePromptFor,
+  continueTextToAdd,
   pickContinueTask,
   readDismissedContinueId,
   writeDismissedContinueId,
@@ -182,6 +183,21 @@ describe('continuePromptFor', () => {
     expect(continuePromptFor(CONTINUE_STEP.KEEP_GOING)).toBe('');
     expect(continuePromptFor(CONTINUE_STEP.ANSWER)).toBe('');
     expect(continuePromptFor(CONTINUE_STEP.SHARE)).toBe('');
+  });
+});
+
+describe('continueTextToAdd', () => {
+  const page = NEXT_STEP_PROMPTS[NEXT_STEP.MAKE_PAGE];
+
+  it('adds the step once, however often it is clicked', () => {
+    expect(continueTextToAdd(NEXT_STEP.MAKE_PAGE, '')).toBe(page);
+    expect(continueTextToAdd(NEXT_STEP.MAKE_PAGE, page)).toBe('');
+    expect(continueTextToAdd(NEXT_STEP.MAKE_PAGE, `my notes\n${page}`)).toBe('');
+  });
+
+  it('adds it after a draft that holds something else, and nothing for steps without text', () => {
+    expect(continueTextToAdd(NEXT_STEP.MAKE_PAGE, 'my notes')).toBe(page);
+    expect(continueTextToAdd(CONTINUE_STEP.KEEP_GOING, '')).toBe('');
   });
 });
 

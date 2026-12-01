@@ -47,6 +47,14 @@ export function continuePromptFor(step) {
   return STEP_PROMPTS[step] || '';
 }
 
+/** The text a step adds to the task's draft: none when the draft already
+ *  holds it, so clicking the step again on a later visit to Home doesn't
+ *  stack a second copy (the hand-off appends to the draft). */
+export function continueTextToAdd(step, draft = '') {
+  const prompt = continuePromptFor(step);
+  return prompt && !String(draft || '').includes(prompt) ? prompt : '';
+}
+
 export const continueStepTakesFiles = (step) => FILE_STEPS.has(step);
 
 function timeOf(task) {

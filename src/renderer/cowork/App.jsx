@@ -33,7 +33,7 @@ import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import ContinueCard from './components/ContinueCard';
-import { CONTINUE_STEP, canRunNextStep, continueCardFor, continuePromptFor, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
+import { CONTINUE_STEP, canRunNextStep, continueCardFor, continueTextToAdd, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -89,7 +89,7 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, getDraft, moveDraft } from './lib/draftStore';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -3962,7 +3962,7 @@ function AppCore() {
     if (step === CONTINUE_STEP.SHARE) {
       setShareRequest({ taskId, bump: Date.now() });
     } else {
-      const text = continuePromptFor(step);
+      const text = continueTextToAdd(step, getDraft(taskId));
       if (text || attachments.length) {
         composerRedirectBumpRef.current += 1;
         setComposerRedirects((prev) => ({
