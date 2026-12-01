@@ -521,11 +521,13 @@ export function createPrivateAccountRoot(home: string, name: string): void {
 /**
  * Strip the group and other bits from the legacy `~/.anton` folder and its
  * `.env`, under the pass's rules: only what this user owns, never through a
- * link at the `.env`, and never in place for a `.env` with another name. A `~/.anton` that links to a folder this user owns is
- * followed, as anton follows it, and that folder is tightened. A link to
- * another account's folder, or a folder another account owns, is left alone
- * with a warning. Runs before the migration copies that `.env`, so a copy of a
- * 0644 file never starts out readable by others. Nothing on Windows.
+ * link at the `.env`, and never in place for a `.env` with another name, which
+ * gets its own copy instead (`rewroteSharedEnv`). A `~/.anton` that links to a
+ * folder this user owns is followed, as anton follows it, and that folder is
+ * tightened. A link to another account's folder, or a folder another account
+ * owns, is left alone with a warning. Runs before the migration copies that
+ * `.env`, so a copy of a 0644 file never starts out readable by others.
+ * Nothing on Windows.
  *
  * Returns the folder it tightened, which gets the one-time hard-link cut. A
  * `.env` another account owns is left as it is too, with a warning, and the
@@ -568,12 +570,33 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
   const ownership = tighten(folder, fs.constants.O_DIRECTORY, (seen) => seen.isDirectory());
   if (ownership === 'another-owner') return leaveForeign();
   if (ownership !== 'owned') return nothing;
-  /* A `.env` with another name shares its mode with that name, which can sit
-   * outside `~/.anton`, so it keeps its mode here, and the hard-link cut gives
-   * it its own inode later in the launch (`cutForeignHardLinksOnce`). */
-  if (tighten(path.join(folder, '.env'), 0, (seen) => seen.isFile() && seen.nlink === 1) !== 'another-owner') return { folder, envOwnedByAnotherAccount: false };
+  const env = path.join(folder, '.env');
+  if (rewroteSharedEnv(env)) return { folder, envOwnedByAnotherAccount: false };
+  if (tighten(env, 0, (seen) => seen.isFile() && seen.nlink === 1) !== 'another-owner') return { folder, envOwnedByAnotherAccount: false };
   diagnostic(LOGGER, 'WARNING', 'private_files_left_a_legacy_env_another_account_owns', '[private-files] left a legacy .env another account owns as it is; it is not imported');
   return { folder, envOwnedByAnotherAccount: true };
+}
+
+/* A legacy `.env` of the user's with another name shares its mode with that
+ * name, which can sit outside `~/.anton`, so when it grants group or other
+ * bits it gets its own copy of the same bytes, without them, renamed over it
+ * (`rewriteAsSingleName`), and that name keeps the old file and its mode.
+ * Where Linux protects hard links, the hard-link cut leaves such a file, as
+ * only the user can have linked it, so this runs whatever the setting. One
+ * its owner can't read stays as it is. Returns whether it rewrote it. */
+function rewroteSharedEnv(env: string): boolean {
+  let seen: fs.BigIntStats;
+  try {
+    seen = fs.lstatSync(env, { bigint: true });
+  } catch (err) {
+    if (errorCode(err) === 'ENOENT') return false;
+    throw err;
+  }
+  const mode = Number(seen.mode) & MODE_BITS;
+  if (!seen.isFile() || seen.nlink === 1n || seen.uid !== BigInt(currentUid())) return false;
+  if ((mode & GROUP_AND_OTHER) === 0 || (mode & OWNER_READ) === 0) return false;
+  rewriteAsSingleName(env, seen, stripGroupAndOther(mode));
+  return true;
 }
 
 /** What `tightenLegacyHome` found. */

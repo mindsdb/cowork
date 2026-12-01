@@ -3066,19 +3066,25 @@ describe('tightenLegacyHome', () => {
   });
 
   /* Its other name can sit outside ~/.anton, so a chmod there would change
-   * that name's mode too; the hard-link cut gives the .env its own inode. */
-  it('changes no mode at another name of the .env, and the hard-link cut then gives the .env its own private inode', async () => {
+   * that name's mode too. Where Linux protects hard links, the hard-link cut
+   * leaves a 0644 file with another name, as only the user can have linked
+   * it, so the tightening itself gives the .env its own inode. */
+  it.each([
+    ['there is no hard-link setting, as on macOS', null],
+    ['Linux protects hard links', '1'],
+  ])('gives a .env with another name its own private inode when %s, and changes no mode at that name', async (_case, setting) => {
+    control.protectedHardlinks = setting;
     folder(legacy, 0o755);
     const env = write(path.join(legacy, '.env'), 0o644, 'ANTON_MINDS_URL=prod');
     const elsewhere = path.join(folder(path.join(root, 'dotfiles'), 0o755), 'anton.env');
     fs.linkSync(env, elsewhere);
 
     expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: legacy, envOwnedByAnotherAccount: false });
-    expect([modeOf(legacy), modeOf(elsewhere)]).toEqual([0o700, 0o644]);
+    expect([modeOf(legacy), modeOf(env), fs.lstatSync(env).nlink, fs.readFileSync(env, 'utf8')]).toEqual([0o700, 0o600, 1, 'ANTON_MINDS_URL=prod']);
+    expect([modeOf(elsewhere), fs.lstatSync(elsewhere).nlink]).toEqual([0o644, 1]);
 
     expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'tightened' });
-    expect([modeOf(env), fs.lstatSync(env).nlink, fs.readFileSync(env, 'utf8')]).toEqual([0o600, 1, 'ANTON_MINDS_URL=prod']);
-    expect(modeOf(elsewhere)).toBe(0o644);
+    expect(modeOf(env)).toBe(0o600);
   });
 
   it('follows a link to a folder the user owns, and tightens that folder and its .env', () => {
