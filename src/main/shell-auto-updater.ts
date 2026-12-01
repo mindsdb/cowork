@@ -5,6 +5,7 @@ import {
   type ProgressInfo,
   type UpdateInfo,
 } from 'electron-updater';
+import type { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor';
 import {
   transitionShellUpdate,
   type ShellInstallSource,
@@ -480,7 +481,7 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
       // untyped `error` could be its fault or the installer's. The check's
       // own promise tells them apart: a failed check also rejects it (and
       // fail() reports that), while an installer fault leaves it to resolve.
-      // So decide when the check settles, which its socket timeout bounds
+      // So decide when the check settles, which the feed request timeout bounds
       // well inside the launch window: a refresh fault keeps the install
       // frozen for the quit signal, an installer fault aborts at once.
       const flight = checkToken;
@@ -606,6 +607,31 @@ export function adaptElectronUpdater(
   native: NativeMacUpdater | null = defaultNativeMacUpdater(),
   checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): ShellUpdaterAdapter {
+  // GenericProvider reads feed metadata with request(); artifact downloads use
+  // separate executor methods. Cancelling here aborts the request (including
+  // redirects) and lets AppUpdater settle its own check before callers retry.
+  // The executor is an instance property omitted from AppUpdater's public types.
+  const { httpExecutor } = updater as unknown as { httpExecutor: ElectronHttpExecutor };
+  const request = httpExecutor.request.bind(httpExecutor);
+  httpExecutor.request = async (options, parent, data) => {
+    const token = new CancellationToken(parent);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      token.cancel();
+    }, checkTimeoutMs);
+    timer.unref?.();
+    try {
+      return await request(options, token, data);
+    } catch (error) {
+      if (timedOut) throw new Error(`shell update check timed out after ${checkTimeoutMs}ms`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      token.dispose();
+    }
+  };
+
   // On macOS electron-updater only downloads the zip; Squirrel.Mac then
   // fetches it over a loopback proxy and stages it, and only a staged update
   // can be installed. In auto mode that staging starts right after the
@@ -662,22 +688,7 @@ export function adaptElectronUpdater(
       electron.autoUpdater?.on?.('before-quit-for-update', listener);
       electron.app?.once?.('before-quit', listener);
     },
-    checkForUpdates: () => {
-      const pending = updater.checkForUpdates();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timedOut = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          // Every later check would get this same hung promise back from the
-          // library, so drop it there too and let the next check send a new
-          // request. Only when it is still the library's pending check.
-          const library = updater as unknown as { checkForUpdatesPromise?: Promise<unknown> | null };
-          if (library.checkForUpdatesPromise === pending) library.checkForUpdatesPromise = null;
-          reject(new Error(`shell update check timed out after ${checkTimeoutMs}ms`));
-        }, checkTimeoutMs);
-        timer.unref?.();
-      });
-      return Promise.race([pending, timedOut]).finally(() => clearTimeout(timer));
-    },
+    checkForUpdates: () => updater.checkForUpdates(),
     downloadUpdate: () => {
       const token = createToken();
       activeDownloadToken = token;
