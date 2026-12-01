@@ -557,7 +557,7 @@ interface LegacyImport {
  *  `~/.anton` that the user can read and that neither its group nor others
  *  can write, as running anton with sudo leaves it, the user's own link to
  *  the user's own file, or root's or an administrator's link that its
- *  resolution keeps (R4 in README). A link it refuses, or a file another
+ *  resolution keeps. A link it refuses, or a file another
  *  account owns, is left out, with a warning, and the launch goes on. So is a
  *  `.env` of root's it passes over, with a warning that gives the command that
  *  makes it the user's. The copy is written in a

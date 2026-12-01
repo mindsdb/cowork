@@ -858,7 +858,7 @@ function warnRootsLeftover(file: string, taken: 'roots-unread' | 'roots-link-ref
  * a second name only the user can have made (`isOwnHardLink`), in a folder the
  * user owns, counts as the user's when the user can read it and neither its
  * group nor others can write it (`the-users`), and is `roots-unreadable`
- * when not (`rootMade`, R5 in README). A caller that opened it has the
+ * when not (`rootMade`). A caller that opened it has the
  * kernel's answer too. Anything else is another
  * account's: a file root owns with another name, which any account can give
  * root's file on macOS, anything but a regular file, and any file in a folder
@@ -992,9 +992,9 @@ type RootsLeftover = 'the-users' | 'roots-unread' | 'roots-link-refused';
 
 /* How a reader that must answer at once takes root's leftover at `file`,
  * directly in the legacy `~/.anton`, by `named`, its own lstat, or null for
- * anything else: root's regular file there by R5 (`rootsFileInAntonHome`),
+ * anything else: root's regular file there (`rootsFileInAntonHome`),
  * and a link with one name that root or an administrator owns, in a folder
- * the user owns, by its resolution (`resolveRootsLinkSync`, R4). `opened` is
+ * the user owns, by its resolution (`resolveRootsLinkSync`). `opened` is
  * what the open that followed the name found, which must be the entry the
  * rule took, or null where the kernel refused that open, so nothing is read.
  * The account directory, read only when an administrator's link or a
@@ -1540,7 +1540,7 @@ function usersAccess(seen: fs.BigIntStats): number {
  * root can have made a folder at its name in the user's folder, or a link or
  * a file with one name there; on macOS any account can give root's file or
  * link another name in a folder it can write, as an older build left the
- * homes. So, by the mode bits (R5 in README):
+ * homes. So, by the mode bits:
  * - `kept`: a folder the user can list and search; a link with one name, which
  *   counts only by its resolution (`resolveRootsLink`); or a file with one
  *   name, or with a second name only the user can have made
@@ -1566,7 +1566,7 @@ function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry 
 }
 
 /* Whether the kernel lets the user read the entry at `entry`, and search it
- * when it is a folder (call 3): the mode bits `usersAccess` reads miss an
+ * when it is a folder: the mode bits `usersAccess` reads miss an
  * access list, such as macOS's, or a mount option. A denial is an answer;
  * any other error, such as EIO, rejects. */
 async function kernelLetsRead(entry: string, folder: boolean): Promise<boolean> {
@@ -1591,7 +1591,7 @@ function kernelLetsReadSync(entry: string, folder: boolean): boolean {
 }
 
 /* How a link with one name that root or an administrator owns is taken, by
- * its resolution (R4 in README, `resolveRootsLink`):
+ * its resolution (`resolveRootsLink`):
  * - `kept`: it counts as the user's. `seen` is the lstat of the entry it
  *   resolves to, which a reader that opens the link compares with what it
  *   opened.
@@ -1630,7 +1630,7 @@ function linkSteps(target: string, from: string): { at: string; names: string[] 
 }
 
 /* Whether the resolution may look the next name up in the folder `here`,
- * which `exposure` says another account can write (R3), now that it found
+ * which `exposure` says another account can write (`exposureBy`), now that it found
  * `next` there: only in a sticky folder, such as /tmp, exposed through its
  * write bits alone, and only when `next` is root's or the user's, which no
  * other account can rename or remove there. */
@@ -1651,7 +1651,7 @@ function finalOfLink(seen: fs.BigIntStats, uid: bigint, directory: AccountDirect
 }
 
 /* How the link with one name at `link`, which root or an administrator owns,
- * is taken (`RootsLink`), by its resolution (R4 in README; anton's and
+ * is taken (`RootsLink`), by its resolution (anton's and
  * cowork-server's resolvers follow the same rule). `folder` is the real path
  * of the folder that holds the link, where a relative target starts; `link`
  * may be a path through that folder's descriptor (`openDirectoryPath`). It
@@ -1777,7 +1777,7 @@ type WhoseEntry = 'the-users' | 'roots-unread' | 'another-accounts';
  * folder whose real path is `folder`, which it lstat'ed as `seen`, for. Where
  * the pass takes root's entries (`OncePass.takesRootsEntries`), root's entry
  * is taken by `rootMadeAt`, and so is a link with one name an administrator
- * owns (R1, R4 in README); any other entry of an administrator's counts as
+ * owns, as root's; any other entry of an administrator's counts as
  * another account's, as root's files keep the uid-0 rule. */
 async function ownerOfEntry(run: PassRun, entry: string, folder: string, seen: fs.BigIntStats): Promise<WhoseEntry> {
   if (!run.compareOwners || seen.uid === run.uid) return 'the-users';
@@ -2685,8 +2685,9 @@ async function discardUiCache(handle: fs.promises.FileHandle, root: string, run:
 }
 
 /** Why another account can write an entry (`provenExposure`): another account
- *  owns it, or root owns it in a way root alone can't have made it
- *  (`another-owner`); it has the other-write bit (`other-write`); or
+ *  owns it, one that neither is the user nor counts like root (root and the
+ *  administrators), or, under `root-made`, root owns it in a way root alone
+ *  can't have made it (`another-owner`); it has the other-write bit (`other-write`); or
  *  it has the group-write bit and its group has a member other than the user,
  *  root and the administrators (`group-write`), or a group whose members can't
  *  be listed (`group-unknown`). */
@@ -2737,7 +2738,7 @@ export interface ExposureOptions extends PlatformOption {
  * members and every account whose primary group it is, by name, or null for a
  * group whose members can't all be named, as one with nested groups on macOS.
  * A group missing from `members` could not be listed. `administrators` holds
- * the accounts that count like root (R1 in README): every account with uid 0
+ * the accounts that count like root: every account with uid 0
  * and every member of the platform's administrator groups
  * (`ADMINISTRATOR_GROUPS`), listed or by primary group, by name, and
  * `administratorUids` holds their uids, 0 among them. */
@@ -2969,7 +2970,7 @@ function readAccountDirectorySync(platform: NodeJS.Platform): AccountDirectory |
 
 /* The account directory for one pass or judgment, read at most once, and only
  * when an owner other than the user and root, or a group-writable entry, needs
- * it (R2 in README). */
+ * it. */
 type DirectoryOnce = () => Promise<AccountDirectory | null>;
 
 function directoryOnce(platform: NodeJS.Platform): DirectoryOnce {
@@ -2993,7 +2994,7 @@ function otherMembers(directory: AccountDirectory | null, gid: number): 'none' |
   return 'none';
 }
 
-/* Whether the account with uid `owner` counts like root (R1 in README): uid
+/* Whether the account with uid `owner` counts like root: uid
  * 0, or an administrator in `directory`. Where the directory can't be read,
  * only uid 0 does. */
 function countsLikeRoot(owner: bigint, directory: AccountDirectory | null): boolean {
@@ -3009,7 +3010,7 @@ function needsDirectory(seen: fs.BigIntStats, uid: bigint): boolean {
   return !seen.isSymbolicLink() && (mode & 0o002) === 0 && (mode & 0o020) !== 0;
 }
 
-/* Why another account can write the entry `seen` (decision 3, R3 in README),
+/* Why another account can write the entry `seen` (decision 3),
  * or null: another account, neither the user `uid` nor one that counts like
  * root, owns it; it has the other-write bit; or it has the group-write bit
  * and its group has a member other than the user and the administrators, or
@@ -3040,23 +3041,40 @@ interface ExposureJudgment {
   notProven: string | null;
 }
 
-/* Whether root's entry at `entry`, named `named`, which lstat read as `seen`,
- * counts as root's under `root-made` (`ExposureOptions.rootsEntries`): a
- * link with one name whose resolution `resolveRootsLink` doesn't refuse, or a
- * file or folder `rootMade` takes as made by root. */
-async function rootMadeInUsersFolder(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<boolean> {
-  if (rootMade(seen, judgment.hardLinksProtected) === 'not-root-made') return false;
-  if (!seen.isSymbolicLink()) return true;
-  return (await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory)).kind !== 'refused';
+/* Why another account can write what the link with one name at `entry`,
+ * named `named`, which root or an administrator owns, leads to, under
+ * `root-made` (`ExposureOptions.rootsEntries`), by its resolution
+ * (`resolveRootsLink`): nothing when it is kept; `another-owner` when it is
+ * refused; and, when it is passed over, decision 3's test of the entry it
+ * reached for root's or an administrator's entry its group or others can
+ * write (`exposureBy`), or else not proven: the judgment notes it
+ * (`ExposureJudgment.notProven`), and the caller warns and keeps the
+ * folder, since nothing shows whether another account can write what it
+ * could not reach or read. */
+async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
+  const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory);
+  if (taken.kind === 'kept') return null;
+  if (taken.kind === 'refused') return 'another-owner';
+  if (taken.reason === 'writable') return exposureBy(taken.seen, judgment.uid, needsDirectory(taken.seen, judgment.uid) ? await judgment.directory() : null);
+  judgment.notProven ??= named;
+  return null;
 }
 
 /* Why another account can write the entry at `entry`, named `named`, which
- * lstat read as `seen`, or null (`exposureBy`). Root's entry is root's as
- * `judgment.rootsEntries` says (`ExposureOptions`). A link's own mode means
- * nothing. */
+ * lstat read as `seen`, or null (`exposureBy`). An entry root or an
+ * administrator owns counts as theirs, not another account's, as
+ * `judgment.rootsEntries` says (`ExposureOptions`): every one under
+ * `every-entry`; under `root-made`, root's file or folder that `rootMade`
+ * takes as made by root, and root's or an administrator's link with one name
+ * by its resolution (`exposureOfRootsLink`), while any other entry of an
+ * administrator's counts as another account's, as root's files keep the uid-0
+ * rule. A link's own mode means nothing. */
 async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
-  if (seen.uid !== judgment.uid && seen.uid !== ROOT_UID) return 'another-owner';
-  if (seen.uid === ROOT_UID && judgment.rootsEntries === 'root-made' && !(await rootMadeInUsersFolder(entry, named, seen, judgment))) return 'another-owner';
+  if (seen.uid !== judgment.uid && judgment.rootsEntries === 'root-made') {
+    const oneNameLink = seen.isSymbolicLink() && seen.nlink === 1n;
+    if (seen.uid === ROOT_UID ? rootMade(seen, judgment.hardLinksProtected) === 'not-root-made' : !(oneNameLink && countsLikeRoot(seen.uid, await judgment.directory()))) return 'another-owner';
+    if (oneNameLink) return exposureOfRootsLink(entry, named, judgment);
+  }
   return exposureBy(seen, judgment.uid, needsDirectory(seen, judgment.uid) ? await judgment.directory() : null);
 }
 
@@ -3138,10 +3156,12 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * error, such as EIO, or an entry swapped while it is read
  * (`ChangedWhileChecked`).
  *
- * Root's entry counts as root's, not another account's, as
- * `ExposureOptions.rootsEntries` says: every one by default, and only what
- * root made in a folder of the user's under `root-made`, as the home pass
- * asks of the home's `uv`.
+ * Root's entry, and an administrator's, counts as theirs, not another
+ * account's, as `ExposureOptions.rootsEntries` says: every one by default,
+ * and only what root made in a folder of the user's under `root-made`, as the
+ * home pass asks of the home's `uv`, with a link of root's or an
+ * administrator's taken by its resolution. One whose resolution reaches
+ * nothing it can judge is not proven (`exposureOfRootsLink`).
  */
 export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), rootsEntries = 'every-entry' }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
@@ -3331,7 +3351,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * home's folder; root's file or link that has a second name, which another
  * account can make on macOS, counts as another account's (`rootMade`). A link
  * with one name that root or an administrator owns counts by its resolution
- * (`resolveRootsLink`, R4 in README): kept when every folder on the way passes
+ * (`resolveRootsLink`): kept when every folder on the way passes
  * decision 3's test and it leads to the user's own entry, or to root's or an
  * administrator's file or folder no other account can write that the user can
  * read; refused, as another account's entry, when a folder on the way is one

@@ -1873,6 +1873,31 @@ describe('tightenHomeOnce', () => {
     expect(fs.readFileSync(theirs, 'utf8')).toBe('x');
   });
 
+  /* A sudo run can make root's link into a folder only root may enter, such
+   * as /root: what it leads to may be anything, so whether another account
+   * can write it is not proven. */
+  it('keeps a tool environment that holds root’s link to a target behind a folder the user can’t search, with the not-proven warning, and passes the link over', async () => {
+    write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin']) fs.chmodSync(path.join(home, dir), 0o755);
+    const locked = folder(path.join(root, 'locked'), 0o755);
+    const behind = write(path.join(locked, 'site.pth'), 0o644);
+    control.ownedByRoot.add(behind);
+    fs.chmodSync(locked, 0o000);
+    const link = path.join(home, 'uv', 'tools', 'cowork-server', 'zz_root.pth');
+    fs.symlinkSync(behind, link);
+    control.ownedByRoot.add(link);
+    try {
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 1 });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'zz_root.pth') });
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toMatchObject({ entries: [path.join('uv', 'tools', 'cowork-server', 'zz_root.pth')] });
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+
   it('removes the tool environment when it holds root’s file with a second name, which another account can make', async () => {
     write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
     const second = hardLink(0o644, path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted.pth')).inside;
@@ -2451,6 +2476,44 @@ describe('provenExposure', () => {
     expect(await provenExposure(toTheirs, rootMade)).toEqual({ kind: 'exposed', entry: toTheirs, reason: 'another-owner' });
     // By default root's link is root's, and its own mode means nothing.
     expect(await provenExposure(toTheirs, LINUX)).toEqual({ kind: 'not-exposed' });
+  });
+
+  /* Nothing shows whether another account can write what such a link leads
+   * to, so the caller warns and keeps the folder; a target root's or an
+   * administrator's that others can write is exposure. */
+  it('finds root’s one-name link under root-made not proven when its target can’t be reached, and exposed when others can write root’s target', async () => {
+    const locked = folder(path.join(root, 'locked'), 0o755);
+    const behind = write(path.join(locked, 'site.py'), 0o644);
+    const open = write(path.join(root, 'open.py'), 0o666);
+    control.ownedByRoot = new Set([behind, open]);
+    fs.chmodSync(locked, 0o000);
+    const toBehind = path.join(dir, 'to-behind');
+    const toOpen = path.join(dir, 'to-open');
+    fs.symlinkSync(behind, toBehind);
+    fs.symlinkSync(open, toOpen);
+    control.ownedByRoot.add(toBehind).add(toOpen);
+    const rootMade = { ...LINUX, rootsEntries: 'root-made' } as const;
+    try {
+      expect(await provenExposure(toBehind, rootMade)).toEqual({ kind: 'not-proven', entry: toBehind });
+      expect(await provenExposure(toOpen, rootMade)).toEqual({ kind: 'exposed', entry: toOpen, reason: 'other-write' });
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+
+  /* An administrator can already act as root. */
+  it('counts an administrator’s entry like root’s, by default, and another account’s under root-made unless it is a link with one name', async () => {
+    const user = os.userInfo().username;
+    execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+      if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+      const answer = args[0] === 'group' ? `sudo:x:27:ops\nown:x:${process.getgid!()}:\n` : `root:x:0:0::/root:/bin/sh\n${user}:x:${process.getuid!()}:${process.getgid!()}::/home/${user}:/bin/sh\nops:x:${process.getuid!() + 1}:27::/home/ops:/bin/sh\n`;
+      return cb(null, answer);
+    });
+    const admins = write(path.join(dir, 'admins.py'), 0o644);
+    control.ownedByAnotherAccount = new Set([admins]);
+
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-exposed' });
+    expect(await provenExposure(dir, { ...LINUX, rootsEntries: 'root-made' })).toEqual({ kind: 'exposed', entry: admins, reason: 'another-owner' });
   });
 
   it('never enters a mount point it is told of', async () => {
