@@ -2138,6 +2138,7 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 .usage-gauge__badge.is-danger { background: var(--danger); }
 .usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
 .usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
+.usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
 .usage-gauge__bar {
   display: flex;
   flex-direction: column;

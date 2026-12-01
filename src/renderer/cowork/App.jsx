@@ -3999,13 +3999,17 @@ function AppCore() {
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
-  // In Code that is the open Code task's model, or the default for a new one.
-  const gaugeCodingSession = effectiveWorkspaceMode === 'code' && activeCodingSessionId
+  // In Code that is the open Code task's model, or the default on the new-task
+  // and management screens, which keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  const gaugeCodingSession = effectiveWorkspaceMode === 'code' && activeCodingSessionId && !codeNewTask && !codeManagementRoute
     ? codingSessions.find((s) => s.id === activeCodingSessionId) ?? null
     : null;
+  const gaugeChatModel = route === 'task' ? currentTaskModel : selectedModel;
   const gaugeModelId = effectiveWorkspaceMode === 'code'
     ? gaugeCodingSession?.model || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL
-    : typeof currentTaskModel === 'string' ? currentTaskModel : currentTaskModel?.id ?? null;
+    : typeof gaugeChatModel === 'string' ? gaugeChatModel : gaugeChatModel?.id ?? null;
   const gaugeCoveredByTier = gaugeModelId ? settings.modelCoveredByTier?.[gaugeModelId] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
@@ -4016,7 +4020,10 @@ function AppCore() {
     // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
     // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
     gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModelId, gaugeCoveredByTier, effectiveWorkspaceMode]);
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModelId, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   const prevInFlightSize = useRef(inFlightSet.size);
   useEffect(() => {
     if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();

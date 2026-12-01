@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn() }, getAccessToken: vi.fn(async () => null) }));
+const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false }, getAccessToken: vi.fn(async () => null) }));
 vi.mock('../../../platform/host', () => hostMock);
 const analyticsMock = vi.hoisted(() => ({
   trackUpgradeClicked: vi.fn(),
@@ -43,6 +43,7 @@ beforeEach(() => {
   account.current = { orgIsPersonal: true, orgId: 'org-1', sub: 'u-1' };
   Object.values(analyticsMock).forEach((fn) => fn.mockClear());
   hostMock.host.openExternal.mockClear();
+  hostMock.host.isMobileShell = false;
 });
 
 describe('UsageGaugeRail', () => {
@@ -93,6 +94,59 @@ describe('UsageGaugeRail', () => {
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Upgrade to Pro' })).toBeNull();
+  });
+});
+
+describe('UsageGaugeRail: what it says when the figures are partial or missing', () => {
+  const noWalletRead = (canConsume) => ({ ...plusRead(10, 10), balance: null, walletCanConsume: canConsume });
+
+  it('names no amount for a member who may not read the wallet', () => {
+    renderRail(noWalletRead(true), { model: 'opus', coveredByTier: 'pro' });
+    const button = screen.getByRole('button', { name: /^Usage:/ });
+    expect(button).toHaveAccessibleName(/Paying from your organization's balance/);
+    expect(button).not.toHaveAccessibleName(/\$0\.00/);
+  });
+
+  it('says the balance is empty, not that it is paying, when nothing can pay for the next task', () => {
+    const empty = { reachable: true, plan: { tier: 'free', status: 'active', windows: [] }, freeTokens: { limit: 0, remaining: 0 }, balance: { usd: 0, canConsume: false, alert: 'depleted' }, autoTopUp: { enabled: false, status: 'ok' } };
+    renderRail(empty);
+    const button = screen.getByRole('button', { name: /^Usage:/ });
+    expect(button).toHaveAccessibleName(/Balance empty\. This account has no free allowance/);
+    expect(button).not.toHaveAccessibleName(/Paying from/);
+  });
+
+  it('shows a failed state with a retry when usage could not be read', async () => {
+    const refresh = vi.fn();
+    renderRail({ reachable: false }, { refresh });
+    await userEvent.click(screen.getByRole('button', { name: /Couldn't load usage/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores a click while usage is loading, instead of opening on its own later', async () => {
+    const { rerender } = render(
+      <HubUsageContext.Provider value={{ usage: null, providerType: 'minds-cloud' }}>
+        <UsageGaugeRail onManage={vi.fn()} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: /Loading usage/ }));
+    rerender(
+      <HubUsageContext.Provider value={{ usage: plusRead(10, 10), providerType: 'minds-cloud' }}>
+        <UsageGaugeRail onManage={vi.fn()} />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.queryByText('Your Plus plan')).toBeNull();
+    expect(analyticsMock.trackUsagePanelOpened).not.toHaveBeenCalled();
+  });
+
+  it('shows no dollars inside the mobile app', async () => {
+    hostMock.host.isMobileShell = true;
+    renderRail(plusRead(10, 10, 18.6), { model: 'opus', coveredByTier: 'pro' });
+    const button = screen.getByRole('button', { name: /^Usage:/ });
+    expect(button).not.toHaveAccessibleName(/\$/);
+    await userEvent.click(button);
+    await screen.findByText('Your balance');
+    expect(screen.queryByText('$18.60')).toBeNull();
   });
 });
 

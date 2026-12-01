@@ -10,6 +10,7 @@ import { useUsageBarDismiss } from '../lib/usageBarDismiss';
 import { useTranslation } from '../../lib/i18n';
 import { useUsageActions } from '../hooks/useUpgradeOffer';
 import { useAccountUser } from '../hooks/useAccountUser';
+import { useHubUsageContext } from '../lib/hubUsageContext';
 
 // The usage bar above the chat input (ENG-1782): a tab tucked behind the
 // composer's top edge, so it reads as part of the input rather than a system
@@ -39,7 +40,11 @@ const keyOf = (d) => d.dismissKey ?? d.kind;
 export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice', onViewUsage = null }) {
   const { t } = useTranslation('shell');
   const consoleLink = useConsoleLink();
-  const organizationId = useAccountUser(false)?.orgId ?? null;
+  // The usage context's organization is known before any warning can show;
+  // the account hook resolves after the first paint and would read the shared
+  // key for a moment, flashing a warning already closed in this organization.
+  const accountOrg = useAccountUser(false)?.orgId ?? null;
+  const organizationId = useHubUsageContext()?.organizationId ?? accountOrg;
   const [dismissed, dismiss] = useUsageBarDismiss({
     scope: organizationId,
     // Closed warnings are forgotten once the bar is empty. Not while a warning

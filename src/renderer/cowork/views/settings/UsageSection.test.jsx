@@ -61,7 +61,9 @@ describe('UsageSection', () => {
     expect(screen.getByText(/of your allowance left/)).toBeInTheDocument();
     // Plenty left, so the header names no time; the line below still does.
     expect(screen.queryByText(/^More available at/)).toBeNull();
-    expect(screen.getByText(/^After that, free models use your balance until more is available at Sep 1[12], 12:00 PM\.$/)).toBeInTheDocument();
+    // Plenty left: no time yet, and the limits are explained.
+    expect(screen.getByText('After that, free models use your balance.')).toBeInTheDocument();
+    expect(screen.getByText(/^Both limits refresh continuously/)).toBeInTheDocument();
     expect(screen.getByText('$99.63')).toBeInTheDocument();
     expect(screen.getByText('$0.37')).toBeInTheDocument();
     expect(screen.getByText(/credit spent Aug 1 to Sep 1/)).toBeInTheDocument();

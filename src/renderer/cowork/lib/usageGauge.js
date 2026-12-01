@@ -109,9 +109,11 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const willStop = reason !== null && !canPay;
   // Running out only stops a task when the balance can't take over.
   const carried = covered && balanceCarriesNextTask(usage.balance, usage.autoTopUp);
-  const limitTone = tightest
-    ? (balancePays && spent ? 'quiet' : limitToneOf(tightest.fractionLeft, { carried }))
-    : 'ok';
+  // A limit the next task does not draw on (a model outside the plan) is never
+  // the warning, and nor is a used-up one the balance carries on past.
+  const limitTone = !tightest ? 'ok'
+    : reason === 'outside_plan' || (balancePays && spent) ? 'quiet'
+      : limitToneOf(tightest.fractionLeft, { carried });
   const tone = reason !== null ? balanceToneOf(usage) : limitTone;
   const time = tightest && tightest.fractionLeft <= GAUGE_LOW_FRACTION ? formatResetTime(tightest.resetsAt, now) : null;
 

@@ -555,7 +555,10 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
     "payingFromBalance": "Paying from your balance · {usd} left",
+    "payingFromOrgBalance": "Paying from your organization's balance",
     "balanceShort": "Balance · {usd}",
+    "balanceShortPaying": "Balance · paying",
+    "balanceEmpty": "Balance empty",
     "noLimits": "No usage limits",
     "loading": "Loading usage",
     "ariaLabel": "Usage: {summary}",
@@ -578,6 +581,11 @@
     "balance": "Balance",
     "askOwner": "Ask an owner of your organization to add funds.",
     "manage": "Manage usage",
-    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}"
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "error": {
+      "title": "Couldn't load usage",
+      "body": "Usage shows again once it can be read.",
+      "tryAgain": "Try again"
+    }
   }
 }

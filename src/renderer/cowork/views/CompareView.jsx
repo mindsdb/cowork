@@ -161,7 +161,8 @@ const NOTICE_VARIANT = { danger: 'danger', warning: 'warning', info: 'info' };
 function CreditNotice({ notice, isBillingOwner, trigger }) {
   const { t } = useTranslation('artifacts');
   const consoleLink = useConsoleLink();
-  const organizationId = useAccountUser(false)?.orgId ?? null;
+  const accountOrg = useAccountUser(false)?.orgId ?? null;
+  const organizationId = useHubUsageContext()?.organizationId ?? accountOrg;
   const [dismissed, dismiss] = useUsageBarDismiss({ scope: organizationId });
   const usageActions = useUsageActions();
   if (!notice) return null;

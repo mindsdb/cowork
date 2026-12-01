@@ -105,6 +105,12 @@ describe('deriveUsageGauge: colour and time follow "would the next task stop"', 
 });
 
 describe('deriveUsageGauge: the balance paying', () => {
+  it('never paints a plan limit as the warning when the picked model does not draw on it', () => {
+    const g = gauge(read({ plan: plan('plus', 95, 10), balance: balance(18.6) }), { model: 'opus', coveredByTier: 'pro' });
+    expect(g.balancePays).toBe(true);
+    expect(g.limitTone).toBe('quiet');
+  });
+
   it('flags the balance when the picked model is outside the plan', () => {
     const g = gauge(read({ plan: plan('plus', 10, 10), balance: balance(18.6) }), { model: 'opus', coveredByTier: 'pro' });
     expect(g).toMatchObject({ balancePays: true, reason: 'outside_plan', source: 'balance', tone: 'ok' });

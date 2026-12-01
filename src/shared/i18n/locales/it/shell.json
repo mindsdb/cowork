@@ -555,7 +555,10 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Altro disponibile alle {time}",
     "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
     "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
     "noLimits": "Nessun limite di utilizzo",
     "loading": "Caricamento dell'utilizzo",
     "ariaLabel": "Utilizzo: {summary}",
@@ -578,6 +581,11 @@
     "balance": "Saldo",
     "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
     "manage": "Gestisci l'utilizzo",
-    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}"
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }

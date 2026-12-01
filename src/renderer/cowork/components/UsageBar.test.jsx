@@ -10,6 +10,7 @@ const analyticsMock = vi.hoisted(() => ({ trackBillingOpened: vi.fn() }));
 vi.mock('../lib/analytics', () => analyticsMock);
 
 import UsageBar from './UsageBar';
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { USAGE_ACTIONS, deriveComposerWarning } from '../lib/usageWarnings';
 import { resetUsageBarDismissForTests } from '../lib/usageBarDismiss';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, consoleUrlFor } from '../../lib/mindsUrls';
@@ -152,6 +153,18 @@ describe('UsageBar', () => {
 
     accountMock.user = { orgId: 'org-a', sub: 'u1' };
     render(<UsageBar warning={freeLow} />);
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    accountMock.user = { orgId: 'org-1', sub: 'u1' };
+  });
+
+  it('keeps a closed warning closed on mount, before the account has loaded', () => {
+    window.localStorage.setItem('anton.usageBar.dismissed:org-a', JSON.stringify(['free_low']));
+    accountMock.user = null;
+    render(
+      <HubUsageContext.Provider value={{ usage: null, providerType: 'minds-cloud', organizationId: 'org-a' }}>
+        <UsageBar warning={freeLow} />
+      </HubUsageContext.Provider>,
+    );
     expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
     accountMock.user = { orgId: 'org-1', sub: 'u1' };
   });

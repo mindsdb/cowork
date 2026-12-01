@@ -555,7 +555,10 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Plus disponible à {time}",
     "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
+    "payingFromOrgBalance": "Paiement depuis le solde de votre organisation",
     "balanceShort": "Solde · {usd}",
+    "balanceShortPaying": "Solde · en cours",
+    "balanceEmpty": "Solde épuisé",
     "noLimits": "Aucune limite d'utilisation",
     "loading": "Chargement de l'utilisation",
     "ariaLabel": "Utilisation : {summary}",
@@ -578,6 +581,11 @@
     "balance": "Solde",
     "askOwner": "Demandez à un propriétaire de votre organisation d'ajouter des fonds.",
     "manage": "Gérer l'utilisation",
-    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Mettre à niveau}}"
+    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Mettre à niveau}}",
+    "error": {
+      "title": "Impossible de charger l'utilisation",
+      "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
+      "tryAgain": "Réessayer"
+    }
   }
 }

@@ -555,7 +555,10 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
     "payingFromBalance": "Zahlung aus deinem Guthaben · {usd} übrig",
+    "payingFromOrgBalance": "Zahlung aus dem Guthaben deiner Organisation",
     "balanceShort": "Guthaben · {usd}",
+    "balanceShortPaying": "Guthaben · zahlt",
+    "balanceEmpty": "Guthaben leer",
     "noLimits": "Keine Nutzungslimits",
     "loading": "Nutzung wird geladen",
     "ariaLabel": "Nutzung: {summary}",
@@ -578,6 +581,11 @@
     "balance": "Guthaben",
     "askOwner": "Bitte eine Person mit Inhaberrechten in deiner Organisation, Guthaben aufzuladen.",
     "manage": "Nutzung verwalten",
-    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}"
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+    "error": {
+      "title": "Nutzung konnte nicht geladen werden",
+      "body": "Die Nutzung wird wieder angezeigt, sobald sie gelesen werden kann.",
+      "tryAgain": "Erneut versuchen"
+    }
   }
 }

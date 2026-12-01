@@ -555,7 +555,10 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
     "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "payingFromOrgBalance": "正在从你所在组织的余额支付",
     "balanceShort": "余额 · {usd}",
+    "balanceShortPaying": "余额 · 支付中",
+    "balanceEmpty": "余额已用完",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
     "ariaLabel": "用量：{summary}",
@@ -578,6 +581,11 @@
     "balance": "余额",
     "askOwner": "请让你所在组织的所有者充值。",
     "manage": "管理用量",
-    "upgrade": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}"
+    "upgrade": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
+    "error": {
+      "title": "无法加载用量",
+      "body": "能够读取后会再次显示用量。",
+      "tryAgain": "重试"
+    }
   }
 }
