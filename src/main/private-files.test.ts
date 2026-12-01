@@ -4279,7 +4279,8 @@ describe('restrictToOwnerOnWindows', () => {
     restores = [];
     execFile.mockClear();
     const deny = '(D;OICI;0x2;;;S-1-5-21-9-9-9-1501)';
-    windowsTools({ saved: `${OWNER_ONLY.replace('D:PAI', `D:PAI${deny}`)}${grant}(D;OICIID;0x2;;;S-1-5-21-9-9-9-1502)` });
+    // No inherited entry, which fails the check on its own: only the grant can make this apply run.
+    windowsTools({ saved: `${OWNER_ONLY.replace('D:PAI', `D:PAI${deny}`)}${grant}` });
 
     expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
 
