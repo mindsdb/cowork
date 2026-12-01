@@ -365,7 +365,7 @@ function pickedModelId(modelIn) {
  *  not one either: it runs on the free allowance while that has room, as Air
  *  does. On Plus or Pro such a pick counts as paid, since the plan's windows,
  *  not the free allowance, carry it. Unknown coverage counts as paid. */
-function isExplicitPaidModel(model, coveredByTier, plan) {
+export function isExplicitPaidModel(model, coveredByTier, plan) {
   if (!model || model === MINDSHUB_AIR_MODEL_ID || model === MODEL_ROUTER_ID) return false;
   return isPaidPlan(plan) || coveredByTier !== 'free';
 }
