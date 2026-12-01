@@ -334,6 +334,17 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
   const mindsHubRead = Array.isArray(rec.recommendedModels?.['minds-cloud'])
     && rec.recommendedModels['minds-cloud'].length > 0;
   const imageListLive = liveImageModels.length > 0 || (mindsHubRead && Array.isArray(rec.imageModels));
+  /* Where the MindsHub list came from: 'live' from a listing that worked, or
+     'stored' when the listing failed and cowork-server served the ids its last
+     good listing stored, with no labels, effort levels or grouping. The marker
+     describes the 'minds-cloud' list, so it moves with that list: it is
+     replaced whenever a response carries a non-empty one, and kept when the
+     list is kept. Keeping the held marker whenever a response leaves it out,
+     the way the maps below keep theirs, would hold 'stored' past a new list
+     that carries no marker, and App would retry that list forever. A missing
+     marker (an older server) reads as live. */
+  const asMindsCatalog = (marker) => (marker === 'stored' ? 'stored' : 'live');
+  const mindsCatalog = asMindsCatalog(mindsHubRead ? rec.mindsCatalog : base.mindsCatalog);
   const imageModels = liveImageModels.length
     ? (keepOrder ? keepListOrder(base.imageModels, liveImageModels) : liveImageModels)
     : (imageListLive ? [] : (Array.isArray(base.imageModels) ? base.imageModels : []));
@@ -358,6 +369,7 @@ export function mergeRecommendedModels(prev, rec, { keepOrder = false } = {}) {
       overlayLists(base.recommendedModels, rec.recommendedModels, keepOrder ? keepListOrder : null),
     ),
     recommendedPair: overlayLists(base.recommendedPair, rec.recommendedPair),
+    mindsCatalog,
     imageModels,
     imageModelDefault: (typeof rec.imageModelDefault === 'string' && rec.imageModelDefault)
       || (imageListLive ? '' : base.imageModelDefault) || '',
