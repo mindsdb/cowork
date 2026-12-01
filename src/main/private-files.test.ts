@@ -2804,6 +2804,62 @@ describe('cutForeignHardLinksOnce', () => {
     expect([fs.existsSync(kept), modeOf(elsewhere)]).toEqual([true, 0o777]);
   });
 
+  /* Ubuntu's umask of 002 makes every scratchpad file group-writable, in a
+   * group only the user is in; removing them would delete saved sessions no
+   * other account can write. `members` names the group's members, other than
+   * the user, or null when the groups can't be read. */
+  describe('on proven exposure only', () => {
+    const user = os.userInfo().username;
+    let session: string;
+    function linuxAccounts(members: string[] | null): void {
+      const gid = fs.statSync(session).gid;
+      execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+        if (members === null || !cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+        const answer = args[0] === 'group' ? `team:x:${gid}:${[user, ...members].join(',')}\n` : `root:x:0:0::/root:/bin/sh\n${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh\n`;
+        return cb(null, answer);
+      });
+    }
+    beforeEach(() => {
+      session = write(path.join(legacy, 'scratchpad-sessions', 'one.pkl'), 0o664, 'saved');
+      fs.chmodSync(path.dirname(session), 0o700);
+    });
+
+    it('keeps a group-writable file whose group only the user is in', async () => {
+      linuxAccounts([]);
+
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(fs.readFileSync(session, 'utf8')).toBe('saved');
+      expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toEqual([]);
+    });
+
+    it.each([
+      ['its group has another member', 0o664, ['mallory'] as string[] | null],
+      ['its group can’t be read', 0o664, null],
+      ['others can write it', 0o646, [] as string[] | null],
+    ])('removes the scratchpad folders when a file there is writable and %s', async (_case, mode, members) => {
+      fs.chmodSync(session, mode);
+      linuxAccounts(members);
+
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(fs.existsSync(path.dirname(session))).toBe(false);
+      expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toHaveLength(1);
+    });
+
+    it('keeps the scratchpad folders, with a warning, when it can’t read a folder there and finds nothing exposed', async () => {
+      linuxAccounts([]);
+      const unread = folder(path.join(legacy, 'scratchpad-venvs', 'pad'), 0o755);
+      fs.chmodSync(path.dirname(unread), 0o700);
+      control.openDenied = new Set([unread]);
+
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'left-unchecked' });
+
+      expect([fs.existsSync(session), fs.existsSync(unread)]).toEqual([true, true]);
+      expect(warnings('private_files_kept_a_scratchpad_folder_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('scratchpad-venvs', 'pad') });
+    });
+  });
+
   it('leaves a link at a scratchpad folder’s name to the walk, and never follows it', async () => {
     const elsewhere = write(path.join(root, 'elsewhere', 'site.py'), 0o666);
     fs.chmodSync(path.dirname(elsewhere), 0o777);

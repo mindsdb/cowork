@@ -497,8 +497,8 @@ function openDirectoryPath(fd: number, logical: string): string {
  * `<anchor>/<rest>` is exactly 1,023 bytes, since its own path is then 1,024
  * bytes. On macOS 27 that is the only path it refuses that the caller could
  * use; a longer one fails the caller's own lookup anyway. `anchor` may also
- * be a path below a folder's file ID, as `holdsEntryOthersCouldWrite` passes:
- * the kernel joins everything after the inode digits the same way. Any other
+ * be a path below a folder's file ID: the kernel joins everything after the
+ * inode digits the same way. Any other
  * anchor is a path the kernel reads as given: Linux's `/proc/self/fd/<fd>`,
  * or a folder's own path on a volume that resolves no file IDs. */
 function throwIfPastPathMax(anchor: string, rest: string): void {
@@ -3204,25 +3204,31 @@ const HOME_PASS: OncePass = {
 const SCRATCHPAD_FOLDERS = ['scratchpad-sessions', 'scratchpad-venvs'] as const;
 
 /* Removes every folder of `SCRATCHPAD_FOLDERS` in the legacy `~/.anton`, open
- * at `anchor`, when one of them, or an entry below it, was writable by the
- * group or others, before the legacy cut walks the folder and writes the
- * marker anton's own check of `~/.anton` takes as done. That check makes the
- * same removal before its own walk, but only when no marker counts: it
- * returns at one that does before it removes anything
- * (`check_private_tree_once` and `_remove_folders_others_could_write` in
- * anton's anton/utils/private_dir.py). It then trusts the marker this pass
- * writes, so this pass removes them before it writes that marker, or such a
- * folder would stay for good: the next scratchpad loads a saved session, and
- * runs an environment's code, as the user, and anton makes both folders again
- * when it needs them. Each name is read by lstat through
+ * at `anchor`, when one of them, or an entry below it, is one another account
+ * can write (decision 3's test, `exposedBelow`, with the pass's account
+ * directory), before the legacy cut walks the folder and writes the marker
+ * anton's own check of `~/.anton` takes as done. That check makes the same
+ * removal before its own walk, but only when no marker counts: it returns at
+ * one that does before it removes anything (`check_private_tree_once` and
+ * `_remove_folders_others_could_write` in anton's anton/utils/private_dir.py).
+ * It then trusts the marker this pass writes, so this pass removes them before
+ * it writes that marker, or such a folder would stay for good: the next
+ * scratchpad loads a saved session, and runs an environment's code, as the
+ * user, and anton makes both folders again when it needs them. A
+ * group-writable entry whose group only the user and the administrators are
+ * in, as Ubuntu's user-private group under a umask of 002 makes one, is no
+ * exposure, so saved sessions stay there. Each name is read by lstat through
  * the open root: a link, or a folder on another device, is left to the walk,
- * never followed or entered. Where the filesystem keeps no modes, they say
- * nothing about other accounts, and nothing is removed. The removal changes no
- * mode. Resolves to the name of a folder it could not remove, such as one
- * holding an entry another account owns, after a warning that names it; the
- * pass then records no marker, and anton's check refuses the folder by name.
- * Any other error rejects. Before macOS 27, so does a name the kernel would
- * cut short in its `/.vol` path, here or in the check below it
+ * never followed or entered, and so is a link or a mount point below. An
+ * entry it can't read is not proven either way: when nothing else is exposed,
+ * the folders stay, with a warning that names it. Where the filesystem keeps
+ * no modes, they say nothing about other accounts, and nothing is removed.
+ * The removal changes no mode. Resolves to the name of a folder it could not
+ * remove, such as one holding an entry another account owns, after a warning
+ * that names it; the pass then records no marker, and anton's check refuses
+ * the folder by name. Any other error rejects, as a folder swapped while it
+ * reads it does (`ChangedWhileChecked`). Before macOS 27, so does a name the
+ * kernel would cut short in its `/.vol` path, here or in the check below it
  * (`throwIfPastPathMax`): it fails with ENAMETOOLONG, and the pass reports
  * itself incomplete. Node's recursive removal joins each name below the
  * folder onto that path itself, with no such check: there an entry whose real
@@ -3230,7 +3236,16 @@ const SCRATCHPAD_FOLDERS = ['scratchpad-sessions', 'scratchpad-venvs'] as const;
  * the folder it removes, and the removal then fails, naming that folder. */
 async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root: string, anchor: string, run: PassRun): Promise<string | null> {
   const present: string[] = [];
-  let open = false;
+  const judgment: ExposureJudgment = {
+    uid: run.uid,
+    rootsEntries: 'every-entry',
+    dev: run.dev,
+    mountPoints: run.mountPoints,
+    hardLinksProtected: run.hardLinksProtected,
+    directory: run.directory,
+    notProven: null,
+  };
+  let exposed = false;
   for (const name of SCRATCHPAD_FOLDERS) {
     throwIfPastPathMax(anchor, name);
     const folder = path.join(anchor, name);
@@ -3238,9 +3253,15 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     const logical = path.join(root, name);
     if (seen === undefined || !seen.isDirectory() || seen.dev !== run.dev || run.mountPoints.has(logical)) continue;
     present.push(name);
-    open ||= (Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0 || (await holdsEntryOthersCouldWrite(folder, logical, run));
+    exposed ||= (await exposedBelow(folder, logical, seen, judgment)) !== null;
   }
-  if (!open || !(await filesKeepModes(anchor))) return null;
+  if (!exposed) {
+    if (judgment.notProven !== null) {
+      diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_scratchpad_folder_it_could_not_read_all_of', '[private-files] kept anton’s scratchpad folders in the legacy ~/.anton, though it could not read all of them to tell whether another account could write them', { entry: path.relative(root, judgment.notProven) });
+    }
+    return null;
+  }
+  if (!(await filesKeepModes(anchor))) return null;
   for (const name of present) {
     try {
       await removeOnHomeMount(handle, root, name, run.dev, await directoryMountId(handle.fd));
@@ -3251,34 +3272,6 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
   }
   diagnostic(LOGGER, 'WARNING', 'private_files_removed_scratchpad_folders_others_could_write', '[private-files] removed anton’s scratchpad sessions and environments from the legacy ~/.anton, which other accounts could write; the scratchpad makes them again', { count: present.length });
   return null;
-}
-
-/* Whether an entry below `folder` has a group or other write bit. A link's own
- * mode means nothing, so it is passed over; a folder on another device than
- * `dev` is not entered, and neither is a folder the user can't list, nor an
- * entry gone since its folder was listed. Before macOS 27, an entry the kernel
- * would reach by a `/.vol` path cut short rejects with ENAMETOOLONG
- * (`throwIfPastPathMax`). On macOS 27, so does an entry whose `/.vol` path is
- * exactly 1,023 bytes, since the padded check's own path is then 1,024. */
-async function holdsEntryOthersCouldWrite(folder: string, logical: string, run: PassRun): Promise<boolean> {
-  let names: string[];
-  try {
-    names = await fs.promises.readdir(folder);
-  } catch (err) {
-    if (['EACCES', 'EPERM', 'ENOENT'].includes(errorCode(err) ?? '')) return false;
-    throw err;
-  }
-  for (const name of names) {
-    throwIfPastPathMax(folder, name);
-    const entry = path.join(folder, name);
-    const child = path.join(logical, name);
-    if (run.mountPoints.has(child)) continue;
-    const seen = await lstatIfPresent(entry);
-    if (seen === undefined || seen.isSymbolicLink() || seen.dev !== run.dev) continue;
-    if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return true;
-    if (seen.isDirectory() && (await holdsEntryOthersCouldWrite(entry, child, run))) return true;
-  }
-  return false;
 }
 
 async function lstatIfPresent(entry: string): Promise<fs.BigIntStats | undefined> {
@@ -3435,7 +3428,7 @@ export async function homePassIsDone(home: string, { platform = process.platform
  */
 export async function cutForeignHardLinksOnce(dir: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
-  return runOncePass(dir, LEGACY_ANTON_CUT);
+  return runOncePass(dir, LEGACY_ANTON_CUT, { platform });
 }
 
 /** What the caller found about `checkPrivateTreeOnce`'s folder before the check. */
