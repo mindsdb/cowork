@@ -2097,13 +2097,39 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   background: var(--line);
 }
 .sidebar-rail__update { position: relative; display: inline-flex; }
-/* An unread notice inside the rail's More menu (ENG-4923). */
-.sidebar-rail__more { position: relative; }
-.sidebar-rail__more-dot {
-  position: absolute; top: 7px; right: 7px;
-  width: 7px; height: 7px; border-radius: 50%;
-  background: var(--accent); box-shadow: 0 0 0 2px var(--sidebar-bg, var(--surface));
+/* The rail's top (ENG-4923): the logo, which turns into the expand control
+   on hover or keyboard focus. The two cross-fade in place, the logo easing
+   down as the arrow eases in. */
+.sidebar-rail__brand { position: relative; display: flex; flex-shrink: 0; }
+.sidebar-rail__brand-btn { position: relative; color: var(--ink); }
+.sidebar-rail__brand-logo,
+.sidebar-rail__brand-expand {
+  position: absolute; inset: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: opacity 180ms var(--ease-out, ease), transform 220ms var(--ease-out, ease);
 }
+.sidebar-rail__brand-logo img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; }
+.sidebar-rail__brand-expand { opacity: 0; transform: scale(0.7) translateX(-3px); color: var(--ink-2); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-logo,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-logo { opacity: 0; transform: scale(0.7); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-expand,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-expand { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail__brand-logo, .sidebar-rail__brand-expand { transition: opacity 1ms; transform: none !important; }
+}
+/* Unread notices: a count on the logo's corner that opens their list. */
+.sidebar-rail__inbox {
+  position: absolute; top: -4px; right: -6px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--sidebar-bg, var(--surface)); border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font: 600 9.5px/1 var(--font-body); cursor: pointer;
+  transition: transform 160ms var(--ease-out, ease);
+}
+.sidebar-rail__inbox:hover { transform: scale(1.08); }
+.sidebar-rail__inbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
 .sidebar-rail__update-dot {
   position: absolute;
   top: -2px;

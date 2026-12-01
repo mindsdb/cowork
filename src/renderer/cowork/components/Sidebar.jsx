@@ -10,6 +10,7 @@ import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
 import UserMenu from './UserMenu';
+import { ProviderIcon } from './ProviderIcon';
 import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
 import { Bell } from 'lucide-react';
 import { Icon } from './ui/Icon';
@@ -104,7 +105,7 @@ function RailButton({ icon, label, tooltip, active = false, onClick, elementRef,
 // The rail's "More" (ENG-4923, after Perplexity's): the destinations used
 // less often — search, notifications, memories, skills, compare — behind one
 // ⋯ button, so the rail keeps to the everyday ones. Notifications fly out as
-// the bell's own list; an unread notice puts a dot on the ⋯.
+// the bell's own list.
 function RailMoreMenu({ items, notices, active = false }) {
   const { t } = useTranslation('shell');
   const [open, setOpen] = useState(false);
@@ -138,13 +139,60 @@ function RailMoreMenu({ items, notices, active = false }) {
         <button
           type="button"
           className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
-          aria-label={unread > 0 ? `${t('sidebar.more')}, ${noticeMenu.label}` : t('sidebar.more')}
+          aria-label={t('sidebar.more')}
         >
           {Ico.more(16)}
-          {unread > 0 && <span className="sidebar-rail__more-dot" aria-hidden="true" />}
         </button>
       )}
     />
+  );
+}
+
+// The top of the icon rail (ENG-4923): the organization's logo, or the
+// MindsHub mark without one, that turns into the expand control on hover or
+// focus. Unread notices show as a count on its corner, which opens the same
+// list as Notifications in More.
+function RailBrand({ logo, onExpand, expandTooltip, notices }) {
+  const { t } = useTranslation('shell');
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const noticeMenu = useNoticeMenuItems(notices || {});
+  const unread = notices?.available ? notices.unreadCount || 0 : 0;
+  return (
+    <div className="sidebar-rail__brand">
+      <Tooltip content={expandTooltip} side="right">
+        <button
+          type="button"
+          className="icon-btn sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
+          onClick={onExpand}
+          disabled={typeof onExpand !== 'function'}
+          aria-label={t('sidebar.expand')}
+        >
+          <span className="sidebar-rail__brand-logo" aria-hidden="true">
+            {logo ? <img src={logo} alt="" /> : <ProviderIcon maker="mindshub" size={20} />}
+          </span>
+          <span className="sidebar-rail__brand-expand" aria-hidden="true">{Ico.sidebarExpandRight(16)}</span>
+        </button>
+      </Tooltip>
+      {unread > 0 && (
+        <Menu
+          open={inboxOpen}
+          onOpenChange={(next) => {
+            setInboxOpen(next);
+            if (next) notices.showList?.();
+          }}
+          side="right"
+          align="start"
+          width={300}
+          ariaLabel={t('notices.title')}
+          items={noticeMenu.items}
+          trigger={(
+            <button type="button" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
+              {badgeText(unread)}
+            </button>
+          )}
+        />
+      )}
+    </div>
   );
 }
 
@@ -586,12 +634,11 @@ export default function Sidebar({
       {/* The macOS traffic lights sit over the rail's top; keep them clear
           and draggable like the full sidebar's chrome row. */}
       {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
-      <RailButton
-        icon={Ico.sidebarExpandRight(16)}
-        label={t('sidebar.expand')}
-        tooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
-        onClick={onToggleCollapsed}
-        disabled={typeof onToggleCollapsed !== 'function'}
+      <RailBrand
+        logo={navLogo || brandLogoUrl()}
+        onExpand={onToggleCollapsed}
+        expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
+        notices={notices}
       />
       <div className="sidebar-rail__divider" aria-hidden="true" />
       <RailButton

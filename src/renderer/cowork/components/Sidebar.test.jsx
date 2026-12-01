@@ -221,17 +221,38 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onOpenSearch).toHaveBeenCalledOnce();
   });
 
-  it('lists notifications in the rail\'s More, and marks it while any are unread (ENG-4923)', () => {
+  it('lists notifications in the rail\'s More, with the unread count (ENG-4923)', () => {
     hostMock.isWeb = false;
     const showList = vi.fn();
     const notices = { available: true, unreadCount: 2, notices: [], listStatus: 'ready', showList, openNotice: vi.fn(), markAllRead: vi.fn() };
     render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} notices={notices} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
-    const more = within(rail).getByRole('button', { name: 'More, Notifications, 2 unread' });
-    fireEvent.click(more);
+    fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
     expect(showList).toHaveBeenCalledOnce();
     expect(screen.getByRole('menuitem', { name: /Notifications/ })).toHaveTextContent('2');
+  });
+
+  it('tops the rail with the logo as the expand control, and a count of unread notices that opens them (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const onToggleCollapsed = vi.fn();
+    const showList = vi.fn();
+    const notices = { available: true, unreadCount: 3, notices: [], listStatus: 'ready', showList, openNotice: vi.fn(), markAllRead: vi.fn() };
+    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} navLogo="/org.png" />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org.png');
+    fireEvent.click(within(rail).getByRole('button', { name: 'Expand sidebar' }));
+    expect(onToggleCollapsed).toHaveBeenCalledOnce();
+
+    const inbox = within(rail).getByRole('button', { name: 'Notifications, 3 unread' });
+    expect(inbox).toHaveTextContent('3');
+    fireEvent.click(inbox);
+    expect(showList).toHaveBeenCalledOnce();
+    expect(screen.getByText('No notifications')).toBeInTheDocument();
+
+    // No organization logo: the MindsHub mark. Nothing unread: no count.
+    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={{ ...notices, unreadCount: 0 }} />);
+    expect(container.querySelector('.sidebar-rail__brand-logo svg')).not.toBeNull();
+    expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
   it('floats no switch while the sidebar is expanded (ENG-4923)', () => {
