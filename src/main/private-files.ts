@@ -2402,12 +2402,12 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * Whether another account can write `entry`, or anything below it, as an
  * interpreter, a tool environment or anything else the user runs: proven
  * exposure. An entry is exposed when another account owns it; when it has the
- * other-write bit; or when it
- * has the group-write bit and its group has a member other than the user,
- * counting the group's listed members and every account whose primary group
- * it is, where the administrators (macOS's `admin`; Linux's `sudo`, `wheel`
- * and `admin`) count like root and are not others, and a group whose members
- * can't be listed counts as exposed. So a group-writable entry in a group only
+ * other-write bit; or when it has the group-write bit and its group has a
+ * member other than the user, counting the group's listed members and every
+ * account whose primary group it is, where the administrators (macOS's
+ * `admin`; Linux's `sudo`, `wheel` and `admin`) count like root and are not
+ * others, and a group whose members can't be listed, as one macOS computes,
+ * counts as exposed. So a group-writable entry in a group only
  * the user is in, as Ubuntu's user-private group under a umask of 002 makes
  * one, is not exposed. A link's own mode means nothing, and it is never
  * followed. The walk stays on the device `entry` is on and never enters a
@@ -2602,12 +2602,12 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * (`recordRefusedHome`), so the sidecar's start refuses the home, with that
  * message, when the store roots are done before it stops waiting for the pass
  * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts).
- * One root made is
- * left where it is, and walked as the user's, and one the user can't read is
- * left as it is and named in a warning; root's file or link that has a second
- * name, which another account can make on macOS, counts as another account's
- * (`rootMade`). One on another
- * device, or at a mount top on the home's own device, which only the user or
+ * One root made is left where it is, and walked as the user's, and one the
+ * user can't read, or a folder of root's the user can't both list and search,
+ * is left as it is and named in a warning; root's file or link that has a
+ * second name, which another account can make on macOS, counts as another
+ * account's (`rootMade`). One on another device, or at a mount top on the
+ * home's own device, which only the user or
  * an administrator can make, is left as it is. The home's `.moved-aside`,
  * where an earlier build moved such entries, is never entered
  * (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
@@ -4287,8 +4287,8 @@ function homeWalkIncomplete(err: unknown): void {
  * When it names any entry, the home is recorded as refused
  * (`recordRefusedHome`) as soon as the store roots are judged, so the
  * sidecar's start refuses it when they are judged before it stops waiting
- * for the walk, and once the checkouts folders are judged too, the refusal names
- * every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
+ * for the walk, and once the checkouts folders are judged too, the refusal
+ * names every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
  * rejects. The home's `.moved-aside`, where an earlier build moved such
  * entries, is judged itself but never entered. A walk that can't finish
  * writes no marker, says so, and runs again at the next launch; the per-entry
