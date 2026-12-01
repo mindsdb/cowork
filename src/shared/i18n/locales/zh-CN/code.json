@@ -1446,10 +1446,10 @@
     },
     "allowanceExhausted": {
       "title": "你的免费额度已用完",
-      "body": "立即充值即可继续，或等待额度恢复后在此任务中继续。"
+      "body": "立即充值即可继续，或等待额度重置后在此任务中继续。"
     },
     "freeAirPaused": {
-      "title": "免费的 MindsHub Air 已暂停",
+      "title": "免费模型已暂停",
       "body": "每日预算重置后会恢复。如需立即继续，请充值或选择其他模型。"
     },
     "notStarted": {
@@ -1637,6 +1637,7 @@
       "label": "默认",
       "title": "由 {product} 根据每个任务的文件夹和计算机来选择。"
     },
+    "initializeAndStart": "初始化 Git 并启动任务",
     "initializeGit": "初始化 Git",
     "initializeFailed": "无法初始化 Git。请重试。",
     "unavailable": "此文件夹没有可用的工作区模式。",

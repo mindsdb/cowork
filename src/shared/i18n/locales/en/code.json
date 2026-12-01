@@ -1446,11 +1446,11 @@
     },
     "allowanceExhausted": {
       "title": "Your included allowance is used up",
-      "body": "Add credits to continue now, or wait for the allowance to refill, then continue in this task."
+      "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task."
     },
     "freeAirPaused": {
-      "title": "Free MindsHub Air is paused",
-      "body": "It resumes when the daily budget resets. Add credits or choose another model to continue now."
+      "title": "Free models are paused",
+      "body": "They resume when the daily budget resets. Add credits or choose another model to continue now."
     },
     "notStarted": {
       "title": "Task did not start",
@@ -1637,6 +1637,7 @@
       "label": "Default",
       "title": "Let {product} choose for each task’s folder and computer."
     },
+    "initializeAndStart": "Initialize Git and start task",
     "initializeGit": "Initialize Git",
     "initializeFailed": "Could not initialize Git. Try again.",
     "unavailable": "No workspace mode is available for this folder.",

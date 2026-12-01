@@ -37,6 +37,7 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
+import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canUseSharedResource,
   isReservedProjectName,
@@ -273,6 +274,7 @@ function ProjectDetail({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  dictationAvailable = false,
   // The browser and call icons, in the header beside New project.
   topShortcuts = null,
   browserSwitch = null,
@@ -299,6 +301,9 @@ function ProjectDetail({
   harnessClaudeCodeEnabled,
   showMobileContext = false,
 }) {
+  // The signed-in person, so the attribution beside the project name reads
+  // "Created by you" for their own project. Read only when there is one.
+  const accountUser = useAccountUser(false, { active: !!project?.attribution });
   const { t } = useTranslation('projects');
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
@@ -452,7 +457,6 @@ function ProjectDetail({
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
             <div className="flex flex-col gap-2">
-              <SharedResourceAttribution resource={project} />
               <Composer
                 onSend={onSend}
                 project={project}
@@ -475,6 +479,7 @@ function ProjectDetail({
                 disabledConnections={disabledConnections}
                 onUpdateConnectorMute={onUpdateConnectorMute}
                 onStartVoiceCall={onStartVoiceCall}
+                dictationAvailable={dictationAvailable}
                 browserSwitch={browserSwitch}
                 metaReadOnly
                 modelReadOnly={false}
@@ -484,6 +489,15 @@ function ProjectDetail({
                 harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
                 sendsMeta
                 placeholder={t('projectsView.composerPlaceholder', { project: projectLabel(project) })}
+                // Who made the project, beside its name under the composer.
+                metaTrailing={(
+                  <SharedResourceAttribution
+                    resource={project}
+                    viewerEmail={accountUser?.email}
+                    leadingSeparator
+                    className="items-center"
+                  />
+                )}
                 // Keyed on the id, not the name: renaming a project must not
                 // orphan the draft the user is in the middle of typing.
                 draftKey={`project:${project.id || project.name}`}
@@ -595,6 +609,7 @@ export default function ProjectsView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  dictationAvailable = false,
   topShortcuts = null,
   browserSwitch = null,
   onNavigateToConnectors,
@@ -833,6 +848,7 @@ export default function ProjectsView({
         disabledConnections={disabledConnections}
         onUpdateConnectorMute={onUpdateConnectorMute}
         onStartVoiceCall={onStartVoiceCall}
+        dictationAvailable={dictationAvailable}
         topShortcuts={topShortcuts}
         browserSwitch={browserSwitch}
         onOpenSettings={onOpenSettings}

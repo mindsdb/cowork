@@ -30,6 +30,15 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Moda
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
+import GalleryColumn from './components/gallery/GalleryColumn';
+import { composerPrefillHandler } from './lib/composerPrefill';
+import { useHomeGallery } from './components/gallery/useHomeGallery';
+import GalleryStarters from './components/gallery/GalleryStarters';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
+import { galleryOffered } from './components/gallery/galleryRules';
+import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
@@ -77,7 +86,11 @@ import {
 } from './lib/messageQueue';
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
+import { getDocsEnabled } from '../lib/docsEnabled';
 import { clearDraft, moveDraft } from './lib/draftStore';
+import { takeDocContext } from './lib/docViewContext';
+import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
+import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
 import { useGoogleDrivePicker } from './hooks/useGoogleDrivePicker';
@@ -96,8 +109,9 @@ import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
+import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -107,13 +121,14 @@ import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
 import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
-import { deriveUpdateBanner, restartUnderway } from '../../shared/update-banner';
+import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
+import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -141,9 +156,11 @@ import {
   mergeConvTurns,
   removeConvTurnsFor,
 } from './lib/conversationHistory';
-import { noteArtifactsFromSteps, onArtifactDeleted } from './lib/artifactsStore';
-import { createLatestLoader, withArtifactChange, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
+import { noteArtifactsFromSteps, onArtifactDeleted, onArtifactRenamed } from './lib/artifactsStore';
+import { createLatestLoader, withArtifactChange, withArtifactTitle, withoutArtifact, withoutProjectArtifacts } from './lib/artifactList';
 import { resolveRepairConversation } from './lib/artifactRepairChat';
+import { OriginChatContext, checkOriginChat } from './lib/originChat';
+import { originConversationId } from './lib/artifactIdentity';
 import { isOrphanUser } from './lib/turnVisibility';
 import { isArtifactTipDismissed, dismissArtifactTip, dismissIfUntouched } from './components/onboarding/onboardingStore';
 import { recommendedModelOptions, providerValueToType,
@@ -185,13 +202,14 @@ import { useVoiceCall, voiceCallRunning } from './lib/voice/useVoiceCall';
 import { askInTask, createCallWork, createQueueWatch, sendForOwnTurn } from './lib/voice/callWork';
 import { describeFound, describeScreen, describeSteps, findTasks, isRunning, runOperator } from './lib/voice/operator';
 import { artifactsOnScreen } from './lib/voice/screenArtifacts';
+import { widgetActions, widgetsOnScreen } from './lib/voice/screenWidgets';
 import { createSeenCallBack } from './lib/voice/seenCallBack';
 import {
   callNeedActions, createCallNeeds, openNeeds,
 } from './lib/voice/callNeeds';
 import { handBackBrowser } from './lib/browserHandBack';
 import {
-  desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
+  carriedPageFor, desktopTaskSession, latestBrowserSessionIdIn, offTaskBrowserId, pageOriginForContext,
 } from './lib/browserSession';
 import { VOICES, getVoicePrefs, llmViaMindsHub, setVoicePrefs, subscribeVoicePrefs, useVoicePrefs, voiceLabel } from './lib/voice/voicePrefs';
 import { warmBrowserForSession } from './lib/browserWarmUp';
@@ -935,7 +953,9 @@ function AppCore() {
   const deletedTaskIdsRef = useRef(new Set());
   const [projects, setProjects] = useState([]);
   const runnableProjects = useMemo(() => projects.filter(canRunProject), [projects]);
-  const [moveModalTask, setMoveModalTask] = useState(null);  // task pending a move-to-project
+  // Tasks pending a move-to-project: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no dialog.
+  const [moveModalTasks, setMoveModalTasks] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
   // False until the first artifacts fetch settles, so Live Artifacts shows
   // skeletons instead of a premature "No artifacts yet".
@@ -999,6 +1019,12 @@ function AppCore() {
       reloadArtifacts();
     }
   }), [artifactsLoader, reloadArtifacts]);
+  // A doc renamed in its editor, from any surface, retitles its card in the
+  // library and the sidebar.
+  useEffect(() => onArtifactRenamed(({ id, title }) => {
+    if (withArtifactTitle(artifactsRef.current, id, title) === artifactsRef.current) return;
+    artifactsLoader.change(() => setArtifacts((prev) => withArtifactTitle(prev, id, title)));
+  }), [artifactsLoader]);
   // Publish state changes made on the artifacts page.
   const handleArtifactChanged = useCallback((updated) => {
     artifactsLoader.change(() => setArtifacts((prev) => withArtifactChange(prev, updated)));
@@ -1027,7 +1053,6 @@ function AppCore() {
   // merged into it would vanish the next time one ran — including on a visit
   // to the connections page.
   const [datasourceConnectors, setDatasourceConnectors] = useState([]);
-  const [composerAttachments, setComposerAttachments] = useState([]);
   /** Muted vault connections for the next send (all composers); persisted on stream. */
   const [composerDisabledConnections, setComposerDisabledConnections] = useState([]);
   /** The + menu's Browser switch, off for the next new task (ENG-3188). */
@@ -1050,7 +1075,9 @@ function AppCore() {
   const [pendingDisconnect, setPendingDisconnect] = useState(null);
   const [disconnectBusy, setDisconnectBusy] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
-  const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState(null);
+  // Ids awaiting the delete confirm: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no modal.
+  const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
@@ -1546,6 +1573,9 @@ function AppCore() {
       // is out, `addonOffer` for the slot a mid-task send holds from the
       // moment Enter is pressed, `addonLocalKey` to find it again, and
       // `paused` + `unconfirmed` when nobody can say whether it was added.
+      // A doc message's `output` ("Write it as a doc") and `docContext` (the
+      // doc beside the chat as it was when this was sent) ride here too, so
+      // they belong to this message and not to whichever turn starts first.
       ...(extra || {}),
     };
     updateMessageQueue((prev) => ({ ...prev, [taskId]: [...(prev[taskId] || []), item] }));
@@ -1568,6 +1598,18 @@ function AppCore() {
       else next[taskId] = arr;
       return next;
     });
+  };
+  // The person took a queued message out. One that held its chat optimistic
+  // (a request from the library or an artifact's viewer) lets the mark go
+  // when no turn runs there and nothing else queued holds it.
+  const removeQueuedItem = (taskId, itemId) => {
+    const queued = messageQueueRef.current[taskId] || [];
+    const item = queued.find((q) => q.id === itemId);
+    removeFromQueue(taskId, itemId);
+    if (item?.holdsOptimistic && !hasLiveTurnHere(taskId)
+      && !queued.some((q) => q.id !== itemId && q.holdsOptimistic)) {
+      clearOptimisticConversation(taskId);
+    }
   };
   // The first item that may run: a paused one waits for the person.
   const queueHead = (taskId) => (messageQueueRef.current[taskId] || []).find((q) => !q.paused) || null;
@@ -1685,13 +1727,7 @@ function AppCore() {
     // shared slot (that discards an earlier drain's text).
     //
     // The files those queued messages were carrying ride the SAME entry as the
-    // text, because they have to travel together: the removal above
-    // deletes the only other reference to them, while `composerAttachments` is a
-    // single app-wide list that is not keyed by task. Staging them here would
-    // therefore put task A's files on whatever task happens to be on screen, and
-    // sending from there would upload and send them against the wrong
-    // conversation. They are staged when — and only when — this task's redirect
-    // is consumed, by the ChatView actually showing this task.
+    // text, so both are staged together when ChatView consumes the redirect.
     setComposerRedirects((prev) => ({
       ...prev,
       [plan.taskId]: {
@@ -2162,9 +2198,6 @@ function AppCore() {
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
   );
-  // Picker metadata for the composer's model menu, passed as one bag so the
-  // components in between don't grow a prop each. The composer groups rather than
-  // App because ChatView builds its own single-item list, which stays ungrouped.
   // One throttled re-check for every picker outside Settings ('all') and the availability
   // triggers ('minds'). A deferred call is queued, not dropped; stale responses are dropped.
   const availability = useRef(null);
@@ -2180,32 +2213,7 @@ function AppCore() {
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
-  const refreshCreditLocks = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
-
-  const modelMeta = useMemo(() => ({
-    modelProviders: settings.modelProviders,
-    modelFamilies: settings.modelFamilies,
-    modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
-    // "Restricted" or "ZDR restricted" instead of "Needs credits"
-    // (mergeRecommendedModels keeps it in step with modelEnabled).
-    modelDisabledReasons: settings.modelDisabledReasons,
-    // Which plan covers each model (ENG-4186), for the picker's tier tags.
-    modelCoveredByTier: settings.modelCoveredByTier,
-    // Which models advertise reasoning-effort levels (ENG-1940) — same
-    // settings key SettingsView's per-role effort picker reads, so
-    // Composer's EffortSelect stays in lockstep with it.
-    modelEfforts: settings.modelEfforts,
-    // The effort saved beside the planning model in Settings. A turn with no
-    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
-    planningReasoningEffort: settings.planningReasoningEffort,
-    onRefresh: refreshModelAvailability,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability]);
-  // The composer's catalog and picker metadata for the artifact viewer's chat
-  // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2224,7 +2232,6 @@ function AppCore() {
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
   } = useSidebarNav({ isNarrow });
   const orgMode = useOrgMode();
@@ -2274,6 +2281,7 @@ function AppCore() {
   const [comingSoonFeature, setComingSoonFeature] = useState(null);
   // The custom route the "Coming soon" dialog offers for a connector cloud doesn't run.
   const [comingSoonOffer, setComingSoonOffer] = useState(null);
+  const [comingSoonConnectorId, setComingSoonConnectorId] = useState(null);
   const [customConnectors, setCustomConnectors] = useState([]);
   const composerConnectors = useMemo(
     () => composerConnectorList(connectors, datasourceConnectors, customConnectors),
@@ -2318,11 +2326,12 @@ function AppCore() {
     const onKey = (e) => {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod || e.altKey || e.shiftKey) return;
+      // A shortcut the focused control already took is not the app's: in a
+      // doc, Cmd+B bolds and Cmd+K adds a link.
+      if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        // Cowork mirrors Main's task-only affordance; Code treats the whole
-        // workspace as one collapsible navigation scope.
-        if (!sidebarCollapsibleRoutes.has(routeRef.current)) return;
+        // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
       } else if (key === 'k') {
@@ -2339,7 +2348,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sidebarCollapsibleRoutes]);
+  }, []);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2504,6 +2513,21 @@ function AppCore() {
   // Keep a ref of the live route so the keydown listener (bound
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
+  // The Use Case Gallery column beside Home.
+  // The mode switch's own state (ENG-4923): Compare reached from it opens a
+  // new comparison; Code chosen from it on the web offers the desktop app.
+  const [compareOpensNew, setCompareOpensNew] = useState(false);
+  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  const gallery = useHomeGallery({
+    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
+    wanted: route === 'artifacts',
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
+    tasks,
+    tasksStatus,
+  });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
   // with content; the home stage keeps the full ambient motion.
@@ -2517,12 +2541,9 @@ function AppCore() {
     window.gravityField?.setFrameRate?.(denseWorkspace ? 1 : 4);
     return () => document.body.classList.remove('gf-quiet');
   }, [effectiveWorkspaceMode, route]);
-  // Cowork preserves Main's focused task-only collapse behavior. Code's
-  // project, connector, skill, new-task, and task surfaces all share one
-  // stable desktop navigation pane, so collapse is available throughout the
-  // workspace. Narrow/tablet layouts continue to use the overlay drawer.
-  const activeSidebarRoute = effectiveWorkspaceMode === 'code' ? 'code' : route;
-  const sidebarCanCollapse = !sidebarPopout && sidebarCollapsibleRoutes.has(activeSidebarRoute);
+  // The docked sidebar collapses to its icon rail on every route, in Cowork
+  // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
+  const sidebarCanCollapse = !sidebarPopout;
   const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
@@ -2593,52 +2614,25 @@ function AppCore() {
 
   const toastManager = useToastManager();
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
-  // OTA UI update + shell (desktop binary) update lifecycle — status, the
-  // apply/download/dismiss handlers, and the host subscriptions that feed
-  // them — all live in useAppUpdates.
   const {
-    updateStatus,
-    shellUpdate,
-    shellAutoUpdate,
-    shellUpdateDismissed,
-    handleApplyUpdate,
-    handleDownloadShellUpdate,
-    handleShellAutoUpdateDownload,
-    handleShellAutoUpdateInstall,
-    handleShellAutoUpdateRetry,
-    handleShellAutoUpdateAction,
+    updateState,
+    updateBanner,
+    handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
   /* The OTA update curtain covers the window while an update downloads and
      the UI reloads. It counts as an overlay, so the desktop browser pane's
      native view steps aside rather than draw over it. */
-  const updateCurtainUp = updateStatus?.phase === 'downloading' || updateStatus?.phase === 'reloading';
+  const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
   useNativeOverlay(updateCurtainUp);
 
-  // Collapse the three update mechanisms into one shell-first banner (or null).
-  // The manual notice is dismissal-filtered here before it can win the slot.
-  const updateBanner = deriveUpdateBanner({
-    ota: updateStatus,
-    shellAuto: shellAutoUpdate,
-    // Linux ships a .deb, which is installed rather than launched, so the
-    // notice names the install command instead of saying to open it.
-    shellManual: shellUpdate && shellUpdate.version !== shellUpdateDismissed
-      ? { version: shellUpdate.version, debInstaller: host.getPlatform() === 'linux' }
-      : null,
-  }, tApp);
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
   // without this the modal stays up over the update overlay.
-  const restartInProgress = restartUnderway({ ota: updateStatus, shellAuto: shellAutoUpdate });
+  const restartInProgress = restartUnderway(updateState);
   useEffect(() => {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
-  const handleUpdateAction = useCallback((action) => {
-    if (action === 'apply-ota') return handleApplyUpdate();
-    if (action === 'shell-auto') return handleShellAutoUpdateAction();
-    if (action === 'download-installer') return handleDownloadShellUpdate();
-    return undefined;
-  }, [handleApplyUpdate, handleShellAutoUpdateAction, handleDownloadShellUpdate]);
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
@@ -2851,6 +2845,19 @@ function AppCore() {
     projectDetailPending != null &&
     !(selectedProject && (selectedProject.id === projectDetailPending || selectedProject.name === projectDetailPending));
   const selectedProjectForView = projectDetailResolving ? null : selectedProject;
+  // Attachments are drafted per composer, under the same key as its text
+  // (see Composer's useDraft), so they survive switching threads.
+  const composerDraftKey = route === 'task'
+    ? (currentTask?.id ?? activeTaskId ?? null)
+    : route === 'projects' && selectedProjectForView
+      ? `project:${selectedProjectForView.id || selectedProjectForView.name}`
+      : 'new';
+  const [composerAttachments, setComposerAttachments] = useDraftAttachments(composerDraftKey);
+  // Clears only what was sent, so a file added while the send ran stays drafted.
+  const clearSentComposerAttachments = (sent) => {
+    const ids = new Set(sent.map((a) => a?.id));
+    setComposerAttachments((prev) => prev.filter((a) => !ids.has(a.id)));
+  };
   const currentTaskProject = resolveTaskProject(currentTask, runnableProjects) || runnableSelectedProject;
   const currentTaskModel = currentTask?.model
     ? (sendableModelId(currentTask.model) === MODEL_ROUTER_ID
@@ -2874,7 +2881,7 @@ function AppCore() {
   const airAvailableForSwitch =
     (settings.recommendedModels?.['minds-cloud'] || []).includes(MINDSHUB_AIR_MODEL_ID)
     && !isModelLocked(settings.modelEnabled, MINDSHUB_AIR_MODEL_ID);
-  const handleSwitchToAirAndResend = (text, attachments = null) => {
+  const handleSwitchToAirAndResend = (text, attachments = null, docContext = null) => {
     if (!currentTask || !text) return;
     // Persist the switch on the task so follow-up sends stay on Air, and
     // override the same send explicitly — the state write isn't visible to
@@ -2882,7 +2889,7 @@ function AppCore() {
     setTasks((prev) => prev.map((t) => (t.id === currentTask.id ? { ...t, model: MINDSHUB_AIR_MODEL_ID } : t)));
     /* `attachments` is the failed message's own list, so its files go with the
        resend and the composer's staged files stay put. */
-    handleSendInTask(text, attachments, { modelOverride: MINDSHUB_AIR_MODEL_ID });
+    handleSendInTask(text, attachments, { modelOverride: MINDSHUB_AIR_MODEL_ID, docContext });
   };
 
   useEffect(() => {
@@ -3137,13 +3144,21 @@ function AppCore() {
   const selectTask = (id) => {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
-    // Clear the composer here (the sync nav intent), not in openConversation:
-    // that runs after the async loader and would wipe a queued-message redirect
-    // ChatView stages for the conversation. Matches staging's ordering.
-    setComposerAttachments([]);
     setActiveTaskId(id);
     setRoute('task');
   };
+  const selectTaskRef = useRef(selectTask);
+  selectTaskRef.current = selectTask;
+  // A preview's Open chat (lib/originChat): shows a chat, and says
+  // beforehand whether it can be opened.
+  const originChat = useMemo(() => ({
+    open: (id) => selectTaskRef.current(id),
+    check: (id) => checkOriginChat(id, {
+      tasks: tasksRef.current,
+      deletedIds: deletedTaskIdsRef.current,
+      fetchStatus: (chatId) => fetchConversationStatus(chatId, { timeoutMs: SHORT_REQUEST_TIMEOUT_MS }),
+    }),
+  }), []);
 
   // Hydrate + reattach a conversation. `loaded` is the `/c/:id` loader result:
   // `{ task }`, `{ optimistic: true }` (new-chat mid-send — messages live
@@ -3293,7 +3308,6 @@ function AppCore() {
     if (sidebarPopout) setNavPopoutOpen(false);
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
-    setComposerAttachments([]);
     setComposerPrefill(null);
     setRoute('home');
   };
@@ -3301,7 +3315,8 @@ function AppCore() {
   const handleNavigateHomeWithPrefill = (text, projectName) => {
     setWorkspaceMode('cowork');
     setActiveTaskId(null);
-    setComposerAttachments([]);
+    // The prefill starts Home's draft over.
+    clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
     const targetName = projectName || 'general';
     const proj = projects.find((p) => p.name === targetName);
@@ -3398,7 +3413,6 @@ function AppCore() {
       attachments: [],
     }, ...prev]);
     setActiveTaskId(tempId);
-    setComposerAttachments([]);
     setRoute('task');
 
 
@@ -3641,6 +3655,7 @@ function AppCore() {
       // The SharePoint routes are refused in org mode; offer the desktop app.
       if (orgMode) {
         setComingSoonOffer(null);
+        setComingSoonConnectorId(connector.id);
         setComingSoonFeature(connector.label || 'SharePoint');
       }
       else setSharePointSetupOpen(true);
@@ -3710,7 +3725,6 @@ function AppCore() {
       attachments: [],
     }, ...prev]);
     setActiveTaskId(tempId);
-    setComposerAttachments([]);
     setRoute('task');
 
     if (hasLiteralForm) {
@@ -3878,6 +3892,8 @@ function AppCore() {
     // caches its localStorage keys into a module-level variable at import
     // time, so removing the keys alone leaves that snapshot stale.
     if (purgedStaleAccount) resetOnboardingProgress();
+    // The attachment store read storage above this purge; drop what it read.
+    if (purgedStaleAccount) reloadDraftAttachmentsAfterPurge();
 
     /**
      * A document that has already rendered for another account reloads rather
@@ -3917,13 +3933,66 @@ function AppCore() {
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
   useModelAvailabilityTriggers({
-    refresh: refreshCreditLocks,
+    refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
     modelDisabledReasons: settings.modelDisabledReasons,
     mindsIds: settings.recommendedModels?.['minds-cloud'],
     usage: hubUsage,
     canNarrowRefresh: () => serverHonorsRefreshScope(REFRESH_SCOPE.minds),
   });
+  /* The settings load fills the MindsHub list once. When the server's MindsHub
+     listing was slow or failed, the list comes back empty, or holds the ids
+     the server stored at its last good listing (`mindsCatalog` 'stored'),
+     with no labels, effort levels or grouping. Where MindsHub runs this
+     person's planning and is configured for them (mindsHubConfigured), App
+     re-fetches the list through the availability refresher until a live one
+     arrives. A stored list shows the picker meanwhile. An empty one makes the
+     composer's model pill read as loading instead of sending the person to
+     Settings, and as unavailable once the backoff's last retry has fired
+     (MODEL_LIST_SETTLE_AFTER_MS into a visible wait). A desktop with nobody signed in and no
+     provider never polls. */
+  const mindsHubPlanning = llmViaMindsHub(settings)
+    && mindsHubConfigured({ platformUi: PLATFORM_UI, hostedMindsHub, health });
+  const mindsModelsLoading = mindsHubPlanning && mindsModels.length === 0;
+  const { unavailable: mindsModelsUnavailable } = useModelListRetry({
+    waiting: settingsLoaded && mindsHubPlanning && (mindsModels.length === 0 || settings.mindsCatalog === 'stored'),
+    refresh: refreshMindsModels,
+  });
+
+  // Picker metadata for the composer's model menu, passed as one bag so the
+  // components in between don't grow a prop each. The composer groups rather than
+  // App because ChatView builds its own single-item list, which stays ungrouped.
+  const modelMeta = useMemo(() => ({
+    modelProviders: settings.modelProviders,
+    modelFamilies: settings.modelFamilies,
+    modelEnabled: settings.modelEnabled,
+    // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
+    // "Restricted" or "ZDR restricted" instead of "Needs credits"
+    // (mergeRecommendedModels keeps it in step with modelEnabled).
+    modelDisabledReasons: settings.modelDisabledReasons,
+    // Which plan covers each model (ENG-4186), for the picker's tier tags.
+    modelCoveredByTier: settings.modelCoveredByTier,
+    // Which models advertise reasoning-effort levels (ENG-1940) — same
+    // settings key SettingsView's per-role effort picker reads, so
+    // Composer's EffortSelect stays in lockstep with it.
+    modelEfforts: settings.modelEfforts,
+    // The effort saved beside the planning model in Settings. A turn with no
+    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
+    // the server falls back to this one (providers.build_llm_client), so the
+    // composer's effort pill reads it to show the level that will run.
+    planningReasoningEffort: settings.planningReasoningEffort,
+    onRefresh: refreshModelAvailability,
+    /* While the MindsHub list is empty and App retries it (above), the
+       composer's empty-catalog pill reads as loading, then as unavailable
+       once the retries have run out. A click on it retries only the MindsHub
+       listing, so it never forces a custom endpoint's listing as well. */
+    modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
+    modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
+    onRetryModels: refreshMindsModels,
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  // The composer's catalog and picker metadata for the artifact viewer's chat
+  // bar (ENG-4227), the same ones the composer gets.
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
@@ -4276,6 +4345,8 @@ function AppCore() {
   const carriedPageRef = useRef(null);
   carriedPageRef.current = carriedBrowserPage;
 
+  // `meta.docRequest` is a request sent from elsewhere ("Edit with agent"
+  // from the library), naming the doc it is about.
   const handleSendFromHome = async (text, meta) => {
     if (!canRunProject(meta?.project) || (route === 'projects' && !canRunProject(selectedProject))) {
       throw new Error(tApp('tasks.ownerOnly'));
@@ -4293,7 +4364,9 @@ function AppCore() {
       // Sent from a page that stays on screen (meta.background): no chat
       // opens to show the card, so the caller reports the refusal.
       if (meta?.background) return false;
-      const taskId = `tmp-${Date.now()}`;
+      // A caller that keeps something beside this chat (a doc) names the
+      // placeholder's id ahead, so it finds the chat this makes.
+      const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
       const generalFallback = runnableProjects.find((p) => p.name === 'general');
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
       const effectiveProjectName = requestedProject?.name || 'general';
@@ -4322,7 +4395,7 @@ function AppCore() {
       }, ...prev]);
       setActiveTaskId(taskId);
       setRoute('task');
-      setComposerAttachments([]);
+      // Nothing was sent, so the drafted files stay.
       return false;
     }
 
@@ -4340,19 +4413,21 @@ function AppCore() {
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
     // A caller that is not the composer (the artifact viewer) passes its own
-    // mutes and attachments; the composer is still cleared, as the new chat opens.
+    // mutes and attachments, and leaves the composer's draft alone.
     const disabledForSend = normalizeComposerDisabledConnections(
       meta?.disabledConnections ?? composerDisabledConnections,
     );
     // Only the composer's own switch: the browser is off only when switched off.
     const browserOffForSend = newTaskBrowserOff({ callerBrowserOff: meta?.browserOff, browserOnInSettings, composerBrowserOff });
 
-    const rawComposer = meta?.attachments ?? composerAttachments;
+    // Only the composer's own sends carry its drafted files; other callers
+    // (connect buttons, the sidebar) must not pick up a draft left on Home.
+    const rawComposer = meta?.attachments ?? (meta?.fromComposer ? composerAttachments : []);
     const hasPendingFiles = rawComposer.some(isPendingFileAttachment);
     const suppliedConversationId = meta?.conversationId || null;
     // The browser open beside Home or the project on a page: the task is
     // about it, and its own browser opens there, so it needs its real id now.
-    const carried = carriedBrowserPage();
+    const carried = carriedPageFor(meta, carriedBrowserPage);
     const taskId = suppliedConversationId
       || (hasPendingFiles || carried ? allocateConversationId() : `tmp-${Date.now()}`);
     // Flag the not-yet-persisted id so the route loader renders from local
@@ -4372,7 +4447,9 @@ function AppCore() {
     ].filter(Boolean).join('\n\n');
     if (carried) void carryBrowserInto(taskId, carried);
     // A chat started in the background leaves the composer as it was.
-    if (!meta?.background) setComposerAttachments([]);
+    if (meta?.fromComposer && !meta?.background) clearSentComposerAttachments(rawComposer);
+    // A new conversation has no doc view yet: this is just the request's.
+    const docContext = takeDocContext(taskId, meta?.docRequest);
 
     // Two-phase send so the new-task experience matches the in-chat
     // send. Previously we shipped the user message + placeholder in the
@@ -4491,7 +4568,7 @@ function AppCore() {
           ? {
               ...t,
               messages: withThinkingPlaceholder(
-                [{ role: 'user', content: text, attachments: sendingAttachments }],
+                [{ role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}), ...(meta?.output ? { output: meta.output } : {}) }],
                 // New-task path: the placeholder phase is genuinely
                 // "spinning up the conversation" — anton-core has to
                 // boot the LLM session, attach memories, etc. — so
@@ -4528,6 +4605,8 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      output: meta?.output,
+      docContext,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId, sessionCtrl)) return;
         const sid = ev?.conversation_id || ev?.response?.conversation_id;
@@ -4685,7 +4764,7 @@ function AppCore() {
     if (homeComposerSendingRef.current) return false;
     homeComposerSendingRef.current = true;
     try {
-      return await handleSendFromHome(text, meta);
+      return await handleSendFromHome(text, { ...meta, fromComposer: true });
     } finally {
       homeComposerSendingRef.current = false;
     }
@@ -4703,7 +4782,9 @@ function AppCore() {
   const handleSendInTask = async (text, queuedAttachments = null, opts = {}) => {
     // opts.targetTask lets the queue drain re-send to a specific task the
     // user may not currently be viewing (ENG-1378); a fresh composer send
-    // defaults to the task on screen.
+    // defaults to the task on screen. opts.output and opts.docRequest are
+    // this message's doc choices (see enqueueMessage); a drained message
+    // brings the doc context it was sent with as opts.docContext.
     const targetTask = opts.targetTask || currentTask;
     if (!targetTask) return false;
     const targetProject = projects.find((project) => project.id === targetTask.projectId);
@@ -4734,9 +4815,7 @@ function AppCore() {
             }
           : t,
       ));
-      // Only a fresh send owns the live composer's attachments; a drained
-      // queued item must not clear the composer of whatever task is on screen.
-      if (queuedAttachments == null) setComposerAttachments([]);
+      // Nothing was sent, so the drafted files stay.
       return false;
     }
 
@@ -4763,11 +4842,11 @@ function AppCore() {
       // exists to prevent.
       const orphaned = queuedAttachments ?? composerAttachments;
       if (queuedAttachments != null && queuedAttachments.length > 0) {
-        setComposerAttachments((prev) => {
-          const have = new Set(prev.map((a) => a.id));
-          const back = queuedAttachments.filter((a) => a && !have.has(a.id));
-          return back.length > 0 ? [...prev, ...back] : prev;
-        });
+        // Back to the drained task's own draft, not whichever one is on screen.
+        const prev = getDraftAttachments(id);
+        const have = new Set(prev.map((a) => a.id));
+        const back = queuedAttachments.filter((a) => a && !have.has(a.id));
+        if (back.length > 0) setDraftAttachments(id, [...prev, ...back]);
       }
       if (orphaned.length > 0) {
         toastManager.add({
@@ -4804,6 +4883,13 @@ function AppCore() {
       retireLiveQuestion(id, answerOutcome.questionId);
     }
 
+    // The doc open beside this chat as it is now, taken for this message: it
+    // goes with it, through the queue if a turn is running, and the passage
+    // picked in it goes with this message only. Taken any later (as the queue
+    // drains, say), it would be whatever the pane shows then, or nothing once
+    // the person has moved to another chat.
+    const docContext = opts.docContext !== undefined ? opts.docContext : takeDocContext(id, opts.docRequest);
+
     // Anton-core can't run two turns in parallel against the same
     // conversation, so if this task has a turn in flight (or one is about to
     // start) we queue the new message and let that turn's onDone/onError
@@ -4833,7 +4919,12 @@ function AppCore() {
       // first (ENG-4194). Only the person's own composer sends: a drained or
       // machine-written prompt (a repair) always queues, as before.
       let queuedReason = null;
-      if (!opts.targetTask && !opts.skipPendingAnswer && hasLiveTurnHere(id)) {
+      // A message that asks for a doc ("Write it as a doc") or acts on a
+      // passage ("Edit with agent") needs its own turn with that context:
+      // an add-on reaches the running turn as text alone. Without doc tools
+      // the request carries no doc context, so such a message is like any other.
+      const asksForDoc = getDocsEnabled() && Boolean(opts.output || docContext?.request || docContext?.selection);
+      if (!opts.targetTask && !opts.skipPendingAnswer && !asksForDoc && hasLiveTurnHere(id)) {
         const eligibility = addonEligibility({
           conversationId: id,
           text,
@@ -4858,10 +4949,17 @@ function AppCore() {
         queuedAttachments ?? composerAttachments,
         mutesForSend,
         queuedReason,
+        {
+          ...(opts.output ? { output: opts.output } : {}),
+          ...(docContext ? { docContext } : {}),
+          // Its sender marked the chat optimistic until this turn runs; removed
+          // from the queue, no turn comes to drop the mark (removeQueuedItem).
+          ...(opts.holdsOptimistic ? { holdsOptimistic: true } : {}),
+        },
       );
       // A voice call that sent it follows its queue item to its own turn.
       opts.onQueued?.(queuedId);
-      if (queuedAttachments == null) setComposerAttachments([]);
+      if (queuedAttachments == null) clearSentComposerAttachments(composerAttachments);
       // Queued counts as sent: the drain runs it when the slot frees, so a
       // repair waiting on this prompt will get its turn.
       return true;
@@ -4975,7 +5073,10 @@ function AppCore() {
             ...t,
             status: 'active',
             attachments: [...(t.attachments || []), ...sendingAttachments],
-            messages: withThinkingPlaceholder([...t.messages, { role: 'user', content: text, attachments: sendingAttachments }]),
+            messages: withThinkingPlaceholder([...t.messages, {
+              role: 'user', content: text, attachments: sendingAttachments, ...(docContext ? { docContext } : {}),
+              ...(opts.output ? { output: opts.output } : {}),
+            }]),
             // "Reviving" a task (replying in an existing one) must
             // bump updatedAt locally — the server only rewrites
             // _meta.json when the turn completes, but we want
@@ -4990,7 +5091,7 @@ function AppCore() {
     // A fresh send just consumed the live composer's attachments; a
     // drained queued item brought its own, so don't wipe whatever the
     // user may have started composing since.
-    if (queuedAttachments == null) setComposerAttachments([]);
+    if (queuedAttachments == null) clearSentComposerAttachments(composerAttachments);
 
     let streamState = initialStreamState();
     // `id` is the local task id we started with. If it's a temporary
@@ -5071,6 +5172,8 @@ function AppCore() {
       attachmentIds,
       disabledConnections: disabledForSend,
       browserOff: browserOffForSend,
+      output: opts.output,
+      docContext,
       onEvent(ev) {
         if (!isCurrentStream(resolvedId || id, ctrl)) return;
         // Adopt the server's canonical id as soon as it lands. The
@@ -5476,6 +5579,10 @@ function AppCore() {
       submit: submitAnswer,
       agentLabel,
     }),
+    // An inline artifact or widget live on screen (ENG-4684): its state set,
+    // or its Submit sent, as the person's own change in its frame would
+    // (lib/voice/screenWidgets.js).
+    ...widgetActions(),
     // Saved like a pick in Settings; the prefs listener above moves the call
     // to it, a moment later so this answer gets back first.
     change_voice: ({ voice }) => {
@@ -5501,6 +5608,7 @@ function AppCore() {
         .map((t) => ({ id: t.id, title: t.title, needs: openNeeds(liveStepsRef.current[t.id]) }))
         .filter((w) => w.needs.length),
     }),
+    widgets: widgetsOnScreen,
     actions: callActions,
   });
   // The current task's project's tasks, for the browser pane's list of the
@@ -5516,7 +5624,9 @@ function AppCore() {
   /* Show browser from Home or Projects: the task view's pane, beside the page
      on a wide screen and over it otherwise, so the page stays usable. On the
      web it shows at once, with the start page, while the browser opens. */
-  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects');
+  // The Use Case Gallery takes the docked spot beside Home, so a browser
+  // opened there floats over the page instead of hiding the gallery.
+  const offTaskPaneFloats = isNarrow || isMobile || !(route === 'home' || route === 'projects') || (route === 'home' && gallery.open);
   const offTaskPaneProps = {
     floating: offTaskPaneFloats,
     taskKey: route,
@@ -5547,8 +5657,46 @@ function AppCore() {
       {dockOffTask && offTaskPane}
     </div>
   );
+  // The Use Case Gallery column: docked beside Home while the browser pane is
+  // not, a sheet over Home on a phone. The wrapper is the same element open or
+  // shut, so Home, and what is typed in it, is not remounted when it opens.
+  const galleryColumn = gallery.open && route === 'home' && (
+    <GalleryColumn
+      manifest={gallery.manifest}
+      failure={gallery.failure}
+      onRetry={gallery.retry}
+      onHide={gallery.hide}
+      onStart={gallery.start}
+      filesAttached={composerAttachments.length > 0}
+      setupNeeded={(health.config_ready ?? settings.configReady) !== true}
+      onOwnWork={() => {
+        gallery.hide('own_work');
+        setOwnWorkRequest(Date.now());
+      }}
+      openExternal={(url) => host.openExternal(url)}
+      focusSearch={gallery.focusSearch}
+      place={gallery.place}
+      onPlaceChange={gallery.setPlace}
+      welcome={gallery.welcome}
+      variant={isMobile ? 'sheet' : 'panel'}
+      reserveCorner={!isMobile}
+    />
+  );
+  const galleryDocked = Boolean(galleryColumn) && !isMobile && !dockOffTask;
+  const galleryShown = galleryDocked || (isMobile && Boolean(galleryColumn));
+  const besideGallery = (view) => (
+    <div className={`flex-1 min-h-0 ${galleryDocked ? 'grid grid-cols-[minmax(0,1fr)_minmax(340px,440px)]' : 'flex flex-col'}`}>
+      <div className="min-w-0 min-h-0 flex-1 flex flex-col">{view}</div>
+      {/* Inset like the sidebar, so the two read as a pair of columns. */}
+      {galleryDocked && <div className="min-h-0 flex flex-col py-[9px] pr-[9px]">{galleryColumn}</div>}
+    </div>
+  );
   // An ended voice call only shows its card: the call button dismisses it and starts anew.
   const noCallRunning = !voiceCallRunning(voiceCall.phase);
+  // The composers' dictate mic (ENG-4630): the call's lane, so only where live
+  // voice is served through MindsHub, and not during a call, which holds the
+  // microphone. Not tied to the voice agent setting: it only types.
+  const dictationAvailable = voiceAvailable && llmViaMindsHub(settings) && noCallRunning;
   // Voice calls only where the LLM provider is MindsHub: the call runs on
   // MindsHub. With another provider every call button is hidden.
   const voiceOffered = llmViaMindsHub(settings) && voicePrefs.enabled;
@@ -5601,6 +5749,9 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
+  // Folded to its icon rail, the sidebar holds the call's button above the
+  // account avatar (ENG-4923), and the card floats just past the rail.
+  const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
   // On a phone, in a task, the card sits at the top of the chat, above the
   // browser (ChatView's phone dock).
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
@@ -5642,11 +5793,15 @@ function AppCore() {
     // unhandled rejection AND silently lose the message + its file. Put it back
     // on the queue instead — it stays visible as "queued" rather than
     // vanishing, and handleSendInTask surfaces why it failed.
+    // null, not left out, for a message sent with no doc: it must not take
+    // the view as it is now.
+    const docChoices = { output: next.output, docContext: next.docContext ?? null };
     Promise.resolve().then(() => handleSendInTask(next.text, next.attachments || [], {
       targetTask,
       disabledConnections: next.disabledConnections,
+      ...docChoices,
     })).catch(() => {
-      enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || []);
+      enqueueMessage(taskId, next.text, next.attachments || [], next.disabledConnections || [], docChoices);
     });
   };
   // Keep the mount-frozen reconnect closure pointed at the current drain (and
@@ -5685,23 +5840,46 @@ function AppCore() {
     return target.id;
   }, []);
 
+  const projectOfArtifact = (artifact) => projects.find((item) =>
+    String(item.id || '') === String(artifact?.projectId || ''))
+    || projects.find((item) => item.name === artifact?.projectName)
+    || null;
+  // Whether `id` already names a chat here. One is never handed to
+  // handleSendFromHome, which would build a second, empty task under that
+  // chat's key: its history gone from view, a new session streamed into it.
+  const namesChat = (id, artifact) => !!id
+    && (tasksRef.current.some((t) => String(t.id || '') === id) || id === originConversationId(artifact));
+
   // `attachments`: pending image attachments (lib/imageAttachments) that ride
   // with the prompt, uploaded on send as the composer's are (ENG-4410).
   // `inBackground`: the viewer stays open and follows the turn itself (its
   // chat bar mirrors the reply, ENG-4560), so the chat is loaded and the turn
   // sent without showing it. Otherwise (a live app's launch) the chat opens.
   const addressArtifactWithAgent = async ({ artifact, prompt, conversationId, attachments = [], inBackground = false }) => {
-    const project = projects.find((item) =>
-      String(item.id || '') === String(artifact?.projectId || ''))
-      || projects.find((item) => item.name === artifact?.projectName)
-      || null;
-    const target = artifactRepairTargetRef.current;
+    const project = projectOfArtifact(artifact);
+    const id = String(conversationId || '');
+    let target = artifactRepairTargetRef.current;
     artifactRepairTargetRef.current = null;
+    // An existing chat the resolution held here is not for (another one
+    // landed in between): resolve it again rather than start a new chat
+    // under its id.
+    if (target?.id !== id && namesChat(id, artifact)) {
+      await resolveArtifactRepairConversation(artifact);
+      target = artifactRepairTargetRef.current;
+      artifactRepairTargetRef.current = null;
+    }
     // Only resume a chat the repair was actually minted against; anything else
-    // (no origin, unreachable chat, a stale resolution) starts a new one.
-    if (!target || !conversationId || target.id !== String(conversationId)) {
+    // (no origin, unreachable chat, a stale resolution) starts a new one, under
+    // the id the viewer minted for it when that one is new.
+    if (!target || !id || target.id !== id) {
       // A new chat owes nothing to the composer of the chat that was open last.
-      return sendFromApp(prompt, { project, conversationId, disabledConnections: [], attachments, background: inBackground });
+      return sendFromApp(prompt, {
+        project,
+        conversationId: namesChat(id, artifact) ? null : id || null,
+        disabledConnections: [],
+        attachments,
+        background: inBackground,
+      });
     }
     const targetTask = tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task;
     // Every refusal is settled while the viewer is still open to report it:
@@ -5745,7 +5923,65 @@ function AppCore() {
     try {
       // Queued when the chat is busy, including a turn waiting on the agent's
       // question: the repair prompt is not the user's answer to it.
-      started = await handleSendInTask(prompt, attachments, { targetTask, skipPendingAnswer: true });
+      started = await handleSendInTask(prompt, attachments, { targetTask, skipPendingAnswer: true, holdsOptimistic: true });
+    } finally {
+      if (!started) clearOptimisticConversation(target.id);
+    }
+    return started;
+  };
+
+  // ── "Edit with agent" on a doc opened from the library ─────────────────
+  // Sent as the doc beside its chat would send it: a message in the chat the
+  // doc came from (queued there if a turn runs), with the same docRequest,
+  // the doc docked beside it, and none of the composer's staged files. A doc
+  // with no chat to go back to (made before provenance, its chat deleted,
+  // moved to another project or unreadable now) starts a new chat, the doc
+  // docked beside that.
+  const [docToDock, setDocToDock] = useState(null); // { taskId, artifact }, until that chat shows it
+  const editDocWithAgent = async ({ artifact, message, docRequest, attachments = [] }) => {
+    const target = await resolveRepairConversation({
+      artifact,
+      tasks: tasksRef.current,
+      fetchConversation: fetchSessionResult,
+    });
+    // A listed chat this window has not read is read now: the turn about to
+    // start keeps the route loader off it, so it would show without its history.
+    let chat = target.id ? (tasksRef.current.find((t) => String(t.id || '') === target.id) || target.task) : null;
+    if (chat && (chat.messagesStatus === 'loading' || chat.messagesStatus === 'unavailable')) {
+      const read = await fetchSessionResult(target.id);
+      chat = read.status === 'ok' ? { ...chat, ...read.task } : null;
+    }
+    if (!chat) {
+      // A real id from the start, so the doc docked beside the new chat stays
+      // there (a tmp- id changes, and the column follows the chat's id). With
+      // no provider set up the send stops at a placeholder chat that says so;
+      // the doc goes beside that one.
+      const id = allocateConversationId();
+      const placeholderId = `tmp-${Date.now()}`;
+      setDocToDock({ taskId: id, placeholderId, artifact });
+      return sendFromApp(message, {
+        project: projectOfArtifact(artifact), conversationId: id, placeholderId, docRequest, attachments,
+      });
+    }
+    const loaded = chat;
+    setTasks((prev) => (prev.some((t) => String(t.id || '') === target.id)
+      ? prev.map((t) => (String(t.id || '') === target.id ? loaded : t))
+      : [loaded, ...prev]));
+    // The `/c/:id` loader must not re-hydrate over the transcript we hold
+    // while the turn is in flight; the flag drops when the turn completes, or
+    // below when no turn starts.
+    markOptimisticConversation(target.id);
+    setDocToDock({ taskId: target.id, artifact });
+    selectTask(target.id);
+    let started = false;
+    try {
+      // The chat's own connections: the composer's are still those of the
+      // chat it last showed, until this one renders. Queued behind a turn
+      // waiting on the agent's question, never taken as the answer to it.
+      started = await handleSendInTask(message, attachments, {
+        targetTask: loaded, docRequest, disabledConnections: loaded.disabledConnections ?? [], skipPendingAnswer: true,
+        holdsOptimistic: true,
+      });
     } finally {
       if (!started) clearOptimisticConversation(target.id);
     }
@@ -6086,10 +6322,14 @@ function AppCore() {
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
-  const handleDeleteTask = (taskId) => {
+  // Takes one id or a list of them (a list's selection); either way the
+  // person confirms once.
+  const handleDeleteTask = (taskIdOrIds) => {
+    const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
+    if (!ids.length) return;
     // eslint-disable-next-line no-console
-    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', taskId);
-    setPendingDeleteTaskId(taskId);
+    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
+    setPendingDeleteTaskIds(ids);
   };
   const performDeleteTask = async (taskId) => {
     if (!taskId) return;
@@ -6107,6 +6347,7 @@ function AppCore() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     // Its unsent reply draft has nowhere to go back to.
     clearDraft(taskId);
+    clearDraftAttachments(taskId);
     // Optimistically remove from pins so the sidebar clears immediately.
     setPins((prev) => prev.filter((p) => p.item_id !== taskId));
     if (activeTaskId === taskId) {
@@ -6688,7 +6929,8 @@ function AppCore() {
     // The project's own composer draft, plus every draft belonging to a
     // conversation the server is about to cascade-delete.
     clearDraft(`project:${project.id || project.name}`);
-    doomedTaskIds.forEach((id) => clearDraft(id));
+    clearDraftAttachments(`project:${project.id || project.name}`);
+    doomedTaskIds.forEach((id) => { clearDraft(id); clearDraftAttachments(id); });
     doomedTaskIds.forEach((id) => addons.forgetConversation(id));
     // The server confirmed deletion, so it is now safe to update local state.
     setProjects((prev) => prev.filter((p) => p.name !== project.name));
@@ -6725,26 +6967,41 @@ function AppCore() {
 
   // Opening the picker just stashes the task; the modal collects the
   // destination + "move everything" choice and calls handleConfirmMove.
-  const handleOpenMoveModal = (task) => {
-    if (task?.id) setMoveModalTask(task);
+  // Takes one task or a list of them (a list's selection).
+  const handleOpenMoveModal = (taskOrTasks) => {
+    const list = (Array.isArray(taskOrTasks) ? taskOrTasks : [taskOrTasks]).filter((task) => task?.id);
+    if (list.length) setMoveModalTasks(list);
   };
 
   const handleConfirmMove = async (destName, options = {}) => {
-    const task = moveModalTask;
     try {
-      await moveTask(task, destName, options);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      await moveTasks(moveModalTasks, destName, options);
     } finally {
-      setMoveModalTask(null);
+      setMoveModalTasks([]);
     }
     await refreshAfterMove();
   };
 
-  // Throws when the move fails; the caller refreshes either way.
+  // A new project is created once, by the first move; the rest move into it.
+  // One task failing doesn't stop the others.
+  const moveTasks = async (list, destName, { isNew = false, moveEverything = true } = {}) => {
+    let target = destName;
+    let create = isNew;
+    for (const task of list) {
+      try {
+        target = (await moveTask(task, target, { isNew: create, moveEverything })) || target;
+        create = false;
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      }
+    }
+  };
+
+  // Throws when the move fails; the caller refreshes either way. Resolves the
+  // project it moved into, which a new project may have renamed.
   const moveTask = async (task, destName, { isNew = false, moveEverything = true } = {}) => {
-    if (!task || !destName) return;
+    if (!task || !destName) return null;
     let targetName = destName;
     let targetPath = task.projectPath;
     if (isNew) {
@@ -6763,6 +7020,7 @@ function AppCore() {
         : t
     ));
     await moveTaskToProject(task.id, targetName, moveEverything);
+    return targetName;
   };
 
   // Server is canonical — refresh tasks + projects after a move.
@@ -6844,22 +7102,61 @@ function AppCore() {
     },
   );
 
-  // The same for a run that fails, or succeeds if the user asked to hear
-  // about those: a notification where the OS allows one, a toast otherwise.
-  // Clicking opens the task's page, which says why and offers the run.
+  const openScheduleRun = (sessionId) => {
+    if (!sessionId) return;
+    // Scheduled runs create real conversations on the
+    // server, but they may not be in our local recents list
+    // yet (e.g. the run fired while we were on another
+    // device or before this session's last fetch). Refresh
+    // tasks in parallel so currentTask resolves once the
+    // server response lands, and route immediately so the
+    // user sees the navigation happen.
+    fetchSessions().then((data) => {
+      if (Array.isArray(data)) {
+        setTasks((prev) =>
+          mergeTasksFromServer(data, prev)
+            .filter((t) => !deletedTaskIdsRef.current.has(t.id))
+        );
+      }
+    }).catch(() => {});
+    setActiveTaskId(sessionId);
+    setRoute('task');
+  };
+
+  // Which run endings post a notice: account settings, edited from the
+  // Scheduled Tasks page.
   const {
     prefs: scheduleNotifyPrefs,
     setPrefs: setScheduleNotifyPrefs,
     canEdit: canEditScheduleNotifyPrefs,
-  } = useScheduleRunNotifications(scheduled, {
-    settings,
-    settingsLoaded,
-    saveSettings,
-    onOpen: (schedule) => {
+  } = useScheduleRunNotifications({ settings, settingsLoaded, saveSettings });
+
+  // The sidebar bell: the account's notices, polled about once a minute and
+  // on every navigation. A notice that has just arrived also raises a
+  // notification where the OS allows one, a toast otherwise. A scheduled-run
+  // notice opens its run, or the schedule if no conversation was created.
+  const notices = useNotices({
+    routeKey: `${effectiveWorkspaceMode}:${route}:${activeTaskId || ''}:${selectedScheduleId || ''}`,
+    onOpen: (notice) => {
+      const destination = notice?.fallback?.destination;
+      const supported = typeof destination?.id === 'string'
+        && (destination.kind === 'schedule' || destination.kind === 'conversation');
+      const { conversationId, scheduleId } = supported
+        ? {
+          conversationId: destination.kind === 'conversation' ? destination.id : null,
+          scheduleId: destination.kind === 'schedule' ? destination.id : null,
+        }
+        : notice?.target || {};
+      if (!conversationId && !scheduleId) return;
       setWorkspaceMode('cowork');
-      setSelectedScheduleId(schedule.id);
+      if (conversationId) {
+        openScheduleRun(conversationId);
+        return;
+      }
+      setSelectedScheduleId(scheduleId);
       setRoute('schedule-detail');
     },
+    resolveSchedules: refreshSchedules,
     toast: (notice) => toastManager.add(notice),
     closeToast: (id) => toastManager.close(id),
   });
@@ -6987,14 +7284,16 @@ function AppCore() {
   // One shell-owned top inset the content header uses to clear the macOS
   // traffic lights and the floating open-sidebar button when neither is
   // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout) and a collapsed sidebar on the chat route. Reserving
+  // off-canvas popout). Reserving
   // the space on TOP (not the left) keeps every header's title/crumb aligned
   // with the body beneath it and uses the full width, instead of shoving the
   // header right into a lopsided gutter. Both the lights and the hamburger
   // sit within the top ~44px, so 52 clears them on either platform (web has
   // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
   // on <main> and consumed by PageHeader / view headers.
-  const contentChromeExposed = sidebarPopout || sidebarCollapsedEffective;
+  // A collapsed sidebar is a rail that still covers the traffic lights and
+  // holds the expand control (ENG-4923), so it exposes neither.
+  const contentChromeExposed = sidebarPopout;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -7068,12 +7367,40 @@ function AppCore() {
     },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);
       else setOffTaskBrowserOpen(true);
     } : null,
   };
+
+  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
+  // each new-task screen under its box, opposite its project picker. Only
+  // folded: open, the sidebar has its own switch at the top. On the web,
+  // Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    if (next === 'compare') setCompareOpensNew(true);
+    navigate(next === 'compare' ? 'compare' : 'home');
+  };
+  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+    <WorkspaceModeSwitch
+      iconOnly
+      withCompare={showCompare}
+      codeOffersDesktop={codeOffered}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      onChange={switchToMode}
+    />
+  ) : null;
 
   // Desktop corner button. Each Appearance switch gates only its own control
   // (ENG-3201): both on opens Display settings, one on flips just that one.
@@ -7108,7 +7435,7 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
-    <div style={{
+    <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
       ...appStyle, ...accentCss,
       display: 'flex', gap: 9, padding: 9,
       position: 'relative',
@@ -7182,6 +7509,7 @@ function AppCore() {
       >
         <Sidebar
           tasks={tasks}
+          notices={notices}
           showCompare={showCompare}
           tasksStatus={tasksStatus}
           onRetryTasks={refreshData}
@@ -7226,6 +7554,7 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
@@ -7252,6 +7581,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
+          railCall={railVoiceCall ? voiceCallShortcut : null}
           callCard={dockVoiceCall ? (
             <>
               <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
@@ -7269,14 +7599,12 @@ function AppCore() {
           // showing. newTask also closes the popout drawer.
           onOpenExamples={() => {
             newTask();
-            setExamplesRequest(Date.now());
+            if (gallery.available) gallery.show('checklist');
+            else setExamplesRequest(Date.now());
           }}
-          // A file already attached on Home is the material that mode asks
-          // for, so it stays; newTask would drop it.
+          // Home's drafted files stay: they are the material that mode asks for.
           onOpenOwnWork={() => {
-            const keep = route === 'home' && !activeTaskId ? composerAttachments : [];
             newTask();
-            if (keep.length) setComposerAttachments(keep);
             setOwnWorkRequest(Date.now());
           }}
           // Hold the tip while the popout drawer is shut: Sidebar sees
@@ -7324,8 +7652,8 @@ function AppCore() {
         isMobile={isMobile}
         mainBg={mainBg}
         titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout ? !navPopoutOpen : sidebarCollapsedEffective}
-        onOpenSidebar={sidebarPopout ? () => setNavPopoutOpen(true) : () => setSidebarCollapsed(false)}
+        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
+        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
@@ -7336,8 +7664,14 @@ function AppCore() {
           hidden={effectiveWorkspaceMode !== 'cowork'}
           aria-hidden={effectiveWorkspaceMode !== 'cowork'}
         >
-        {route === 'home' && besideOffTask(
+        {route === 'home' && isMobile && galleryColumn && (
+          <div className="fixed inset-0 z-40 flex flex-col justify-end bg-[rgba(4,8,16,0.6)]">
+            <div className="h-[92%] rounded-t-2xl overflow-hidden border-t border-line">{galleryColumn}</div>
+          </div>
+        )}
+        {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -7365,6 +7699,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
             onCreateProject={(args) => handleCreateProject({ ...args, _inline: true })}
@@ -7379,15 +7714,20 @@ function AppCore() {
             onShowServerHelp={() => openSettings('backend')}
             skipIntro={bootIntroDone}
             prefill={composerPrefill}
-            onPrefill={(text, select) => setComposerPrefill({ text, bump: Date.now(), select })}
+            onPrefill={composerPrefillHandler(setComposerPrefill)}
             onPrefillConsumed={() => setComposerPrefill(null)}
             examplesRequest={examplesRequest}
             onExamplesRequestConsumed={() => setExamplesRequest(0)}
             ownWorkRequest={ownWorkRequest}
             onOwnWorkRequestConsumed={() => setOwnWorkRequest(0)}
+            galleryPick={gallery.pick}
+            onGalleryPickConsumed={gallery.clearPick}
+            onGalleryPickHeld={gallery.holdPick}
+            active={effectiveWorkspaceMode === 'cowork'}
+            onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
             codingModeEnabled={false}
           />
-        )}
+        ))}
 
         {route === 'task' && showConversationError && <ConversationUnavailable />}
 
@@ -7407,10 +7747,12 @@ function AppCore() {
             browserOn={taskBrowserOn({ switchShown: browserSwitchShown, taskBrowserOff: currentTask?.browserOff })}
             showFigureSources={appearanceSettings.showFigureSources !== false}
             queuedMessages={messageQueue[currentTask?.id] || []}
-            onRemoveFromQueue={(itemId) => removeFromQueue(currentTask?.id, itemId)}
+            onRemoveFromQueue={(itemId) => removeQueuedItem(currentTask?.id, itemId)}
             onAddQueuedToTask={(itemId) => addons.handleAddQueuedToTask(currentTask?.id, itemId)}
             onMoveAddonToQueue={(addonId, text, decidedBy) => addons.handleMoveAddonToQueue(currentTask?.id, addonId, text, decidedBy)}
             onResendQueued={(itemId) => addons.handleResendQueued(currentTask?.id, itemId)}
+            dockDoc={docToDock && [docToDock.taskId, docToDock.placeholderId].includes(currentTask.id) ? docToDock.artifact : null}
+            onDocDocked={() => setDocToDock(null)}
             onBack={() => {
               // Returning home = "new task in this project". Pre-select
               // the task's project so the home composer is ready to go.
@@ -7451,6 +7793,7 @@ function AppCore() {
             onRemoveAttachment={handleRemoveAttachment}
             onUpdateConnectorMute={(connector, useInChat) => handleTaskConnectorMute(currentTask?.id, connector, useInChat)}
             onStartVoiceCall={startVoiceCall}
+            dictationAvailable={dictationAvailable}
             browserRequest={browserRequest}
             projectTasks={projectTasksForBrowsers}
             onOpenTaskBrowser={(id, sessionId) => { selectTask(id); setBrowserRequest({ taskId: id, sessionId, at: Date.now() }); }}
@@ -7492,19 +7835,13 @@ function AppCore() {
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
             onComposerRedirectConsumed={(taskId, attachments) => {
-              // The drained files are staged here, at consumption time, and never
-              // at drain time: `composerAttachments` is app-wide, so staging a
-              // background task's files early would show them as chips on
-              // whatever conversation is open and send them there. The consumer
-              // hands them back because it is the one that knows the redirect was
-              // for the task on screen.
+              // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];
-              if (back.length > 0) {
-                setComposerAttachments((prev) => {
-                  const have = new Set(prev.map((a) => a.id));
-                  const fresh = back.filter((a) => a && !have.has(a.id));
-                  return fresh.length > 0 ? [...prev, ...fresh] : prev;
-                });
+              if (taskId && back.length > 0) {
+                const prev = getDraftAttachments(taskId);
+                const have = new Set(prev.map((a) => a.id));
+                const fresh = back.filter((a) => a && !have.has(a.id));
+                if (fresh.length > 0) setDraftAttachments(taskId, [...prev, ...fresh]);
               }
               setComposerRedirects((prev) => {
                 if (!taskId || !prev[taskId]) return prev;
@@ -7592,6 +7929,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
             onOpenSchedule={(task) => {
@@ -7614,6 +7952,7 @@ function AppCore() {
             projects={runnableProjects}
             models={modelOptions}
             modelMeta={modelMeta}
+            connectors={composerConnectors}
             selectedProject={runnableSelectedProject}
             selectedModel={selectedModel}
             onCreate={handleCreateSchedule}
@@ -7648,6 +7987,7 @@ function AppCore() {
           models={modelOptions}
           modelMeta={modelMeta}
           defaultProjectPath={scheduleDraft?.projectPath || ''}
+          connectors={composerConnectors}
           agentLabel={agentLabel}
         />
 
@@ -7657,6 +7997,7 @@ function AppCore() {
             projects={runnableProjects}
             models={modelOptions}
             modelMeta={modelMeta}
+            connectors={composerConnectors}
             agentLabel={agentLabel}
             onBack={() => { setSelectedScheduleId(null); setRoute('scheduled'); }}
             onUpdate={handleUpdateSchedule}
@@ -7671,26 +8012,7 @@ function AppCore() {
             onReviewedAutoPause={markAutoPauseReviewed}
             onStopRun={handleStopScheduleRun}
             onOpenSettings={openSettings}
-            onOpenRunSession={(sessionId) => {
-              if (!sessionId) return;
-              // Scheduled runs create real conversations on the
-              // server, but they may not be in our local recents list
-              // yet (e.g. the run fired while we were on another
-              // device or before this session's last fetch). Refresh
-              // tasks in parallel so currentTask resolves once the
-              // server response lands, and route immediately so the
-              // user sees the navigation happen.
-              fetchSessions().then((data) => {
-                if (Array.isArray(data)) {
-                  setTasks((prev) =>
-                    mergeTasksFromServer(data, prev)
-                      .filter((t) => !deletedTaskIdsRef.current.has(t.id))
-                  );
-                }
-              }).catch(() => {});
-              setActiveTaskId(sessionId);
-              setRoute('task');
-            }}
+            onOpenRunSession={openScheduleRun}
           />
         )}
 
@@ -7700,6 +8022,23 @@ function AppCore() {
           <ConversationTranscriptsContext.Provider value={artifactTranscripts}>
           <RoutedArtifactsView
             artifacts={artifacts}
+            // No artifacts yet: the gallery's examples under the empty card,
+            // each opening on Home in the gallery (ENG-4923).
+            starters={gallery.available ? (
+              <GalleryStarters
+                manifest={gallery.manifest}
+                onOpen={(entry) => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: entry.id });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+                onOpenAll={() => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: null });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+              />
+            ) : null}
             onArtifactChanged={handleArtifactChanged}
             onRefreshArtifacts={reloadArtifacts}
             loading={!artifactsLoaded}
@@ -7707,6 +8046,7 @@ function AppCore() {
             agentLabel={agentLabel}
             onAddressWithAgent={addressArtifactWithAgent}
             resolveRepairConversation={resolveArtifactRepairConversation}
+            onEditDocWithAgent={editDocWithAgent}
             onOpenConversation={selectTask}
             onOpenProject={(p) => {
               // Pin the project so ProjectsView opens directly in detail
@@ -7774,6 +8114,8 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
+            modeSwitch={modeSwitch}
+            opensNew={compareOpensNew}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -7799,6 +8141,7 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
+              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -7866,12 +8209,8 @@ function AppCore() {
               isSsoConnected={ssoConnected}
               ssoError={ssoError}
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-              shellUpdate={shellUpdate}
-              onDownloadShellUpdate={handleDownloadShellUpdate}
-              shellAutoUpdate={shellAutoUpdate}
-              onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-              onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-              onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+              updateState={updateState}
+              onUpdateAction={handleUpdateAction}
             />
           </Modal>
         ) : (
@@ -7932,12 +8271,8 @@ function AppCore() {
                 isSsoConnected={ssoConnected}
                 ssoError={ssoError}
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-                shellUpdate={shellUpdate}
-                onDownloadShellUpdate={handleDownloadShellUpdate}
-                shellAutoUpdate={shellAutoUpdate}
-                onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-                onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-                onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+                updateState={updateState}
+                onUpdateAction={handleUpdateAction}
               />
             </ModalBody>
           </Modal>
@@ -7994,6 +8329,7 @@ function AppCore() {
             connect: (connector) => { void handleConnectorPicked(connector); },
             build: (name) => sendFromApp(buildCustomConnectorRequest(name)),
           }));
+          setComingSoonConnectorId(c?.id || null);
           setComingSoonFeature(label);
         }}
         onAddMcpUrl={() => {
@@ -8004,6 +8340,13 @@ function AppCore() {
           setConnectorPickerOpen(false);
           sendFromApp(buildCustomConnectorRequest(query));
         }}
+      />
+
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
       />
 
       <ThemeModal
@@ -8019,7 +8362,8 @@ function AppCore() {
       <ComingSoonModal
         feature={comingSoonFeature}
         offer={comingSoonOffer}
-        onClose={() => { setComingSoonFeature(null); setComingSoonOffer(null); }}
+        connectorId={comingSoonConnectorId}
+        onClose={() => { setComingSoonFeature(null); setComingSoonOffer(null); setComingSoonConnectorId(null); }}
       />
 
       {!host.isWeb && (
@@ -8037,7 +8381,7 @@ function AppCore() {
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
       {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
+      {!dockVoiceCall && !railVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
@@ -8057,17 +8401,19 @@ function AppCore() {
       />
 
       <ConfirmModal
-        open={pendingDeleteTaskId != null}
-        title={tApp('deleteTask.title')}
-        message={tApp('deleteTask.message')}
+        open={pendingDeleteTaskIds.length > 0}
+        title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
+        message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
         cancelLabel={tApp('common.keep')}
         destructive
-        onClose={() => setPendingDeleteTaskId(null)}
+        onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
-          const id = pendingDeleteTaskId;
-          setPendingDeleteTaskId(null);
-          await performDeleteTask(id);
+          const ids = pendingDeleteTaskIds;
+          setPendingDeleteTaskIds([]);
+          // Each delete keeps its own recovery: a refused one puts its row
+          // back and says so, without holding up the others.
+          await Promise.allSettled(ids.map((id) => performDeleteTask(id)));
         }}
       />
 
@@ -8107,10 +8453,10 @@ function AppCore() {
       />
 
       <MoveToProjectModal
-        open={!!moveModalTask}
-        task={moveModalTask}
+        open={moveModalTasks.length > 0}
+        tasks={moveModalTasks}
         projects={runnableProjects}
-        onClose={() => setMoveModalTask(null)}
+        onClose={() => setMoveModalTasks([])}
         onConfirm={handleConfirmMove}
       />
 
@@ -8207,9 +8553,9 @@ function AppCore() {
             color: 'var(--text-strong, #e0e0e0)',
             fontFamily: 'var(--font-sans)',
           }}>
-            {updateStatus.phase === 'downloading'
-              ? (updateStatus.version
-                  ? tApp('update.updatingTo', { version: updateStatus.version })
+            {updateState.applying === 'downloading'
+              ? (updateState.version
+                  ? tApp('update.updatingTo', { version: updateState.version })
                   : tApp('update.updating'))
               : tApp('update.almostThere')}
           </div>
@@ -8240,9 +8586,11 @@ function AppCore() {
     <HubUsageContext.Provider value={hubUsageCtx}>
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
-        <CoworkProvider value={coworkValue}>
-          <CoworkRouterProvider router={routerRef.current} />
-        </CoworkProvider>
+        <OriginChatContext.Provider value={originChat}>
+          <CoworkProvider value={coworkValue}>
+            <CoworkRouterProvider router={routerRef.current} />
+          </CoworkProvider>
+        </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>
   );

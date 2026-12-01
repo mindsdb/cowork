@@ -248,6 +248,19 @@ body, body[data-theme="light"] {
   --stone-200: var(--surface-3);
   --stone-300: var(--line-2);
   --stone-400: var(--ink-4);
+
+  /* Docs' status tones and chart series. With the theme, not on the doc pane:
+     a status cell's menu portals out of the pane and still needs them.
+     Status chips: each tone a tinted wash + an ink that clears 4.5:1 on it. */
+  --tone-gray-bg: #EEEFF0;   --tone-gray-ink: #4A4F55;
+  --tone-blue-bg: #E3EEFB;   --tone-blue-ink: #1C5296;
+  --tone-green-bg: #E1F3E6;  --tone-green-ink: #1C6236;
+  --tone-yellow-bg: #FBF0D5; --tone-yellow-ink: #6E5010;
+  --tone-red-bg: #FBE5E2;    --tone-red-ink: #922B20;
+  --tone-purple-bg: #EEE7FA; --tone-purple-ink: #553789;
+  /* Charts: the validated reference categorical order (dataviz palette.md). */
+  --series-1: #2a78d6; --series-2: #eb6834; --series-3: #1baf7a; --series-4: #eda100;
+  --series-5: #e87ba4; --series-6: #008300; --series-7: #4a3aa7; --series-8: #e34948;
 }
 
 /* ─── Motion tokens ──────────────────────────────────────────────────────
@@ -416,6 +429,16 @@ body[data-theme="dark"] {
   /* Primary-tinted chips / nav.primary hover still point at the light
      --primary-50 ice colour; swap to the dark accent wash. */
   --primary-50: var(--accent-bg);
+
+  /* Status tones and chart series (docs), stepped for dark. */
+  --tone-gray-bg: #2C2F33;   --tone-gray-ink: #C9CDD2;
+  --tone-blue-bg: #18304D;   --tone-blue-ink: #A9CBF5;
+  --tone-green-bg: #173826;  --tone-green-ink: #9FDCB2;
+  --tone-yellow-bg: #3B3014; --tone-yellow-ink: #F0D08A;
+  --tone-red-bg: #45201C;    --tone-red-ink: #F4ADA4;
+  --tone-purple-bg: #2E2346; --tone-purple-ink: #CDB8F3;
+  --series-1: #3987e5; --series-2: #d95926; --series-3: #199e70; --series-4: #c98500;
+  --series-5: #d55181; --series-6: #008300; --series-7: #9085e9; --series-8: #e66767;
 }
 
 /* Emphasis in dark mode: bold is the brightest ink, italics stay italic.
@@ -1027,6 +1050,31 @@ button.meta-pill:active { background: var(--ghost-press); }
   box-shadow: none;
 }
 .send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+/* Dictate (ENG-4630): the mic between the model picker and Send. Quiet at
+   rest, like the toolbar's pills; accent while it listens. */
+.dictate-btn {
+  width: 30px; height: 30px; border-radius: var(--r-8);
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--ink-2, var(--text-muted));
+  transition: background var(--dur-hover), color var(--dur-hover);
+}
+.dictate-btn:hover:not(:disabled) { background: var(--ghost-hover, var(--stone-150)); color: var(--text-strong); }
+.dictate-btn:disabled { cursor: progress; opacity: 0.6; }
+.dictate-btn.is-live { background: var(--accent-bg); color: var(--accent); }
+.dictate-btn.is-live:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.dictate-btn.is-live > svg { animation: dictate-pulse 1.4s ease-in-out infinite; }
+.dictate-btn__dot {
+  width: 8px; height: 8px; border-radius: 999px; background: currentColor;
+  animation: dictate-pulse 1s ease-in-out infinite;
+}
+@keyframes dictate-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) {
+  .dictate-btn.is-live > svg, .dictate-btn__dot { animation: none; }
+}
+.dictate-error {
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--danger);
+}
 .send-btn:active:not(:disabled) { transform: scale(0.97); }
 .send-btn:disabled {
   /* Dormant, not dead: the composer is its page's primary action, so the
@@ -1940,6 +1988,13 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   font-weight: 500;
   letter-spacing: -0.01em;
 }
+/* With a tag beside Code (the web build's Desktop tag), equal halves are too
+   narrow for Code in a 240px sidebar, and it runs into Cowork. Each half
+   sizes to its content, on one line, and shares what is left. */
+.workspace-mode-switch--tagged > button {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
 
 .anton-sidebar__cta-wrap { padding: 8px 10px 10px; }
 /* The New task CTA aligns to the rail gutter, not the standard .btn.lg inset.
@@ -2000,6 +2055,101 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
 .app-sidebar .nav-item.active {
   color: var(--ink);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* Collapsed sidebar: a slim rail of icons (ENG-4923). */
+.sidebar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 0 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sidebar-rail::-webkit-scrollbar { display: none; }
+/* Room for the macOS traffic lights over the rail's top. */
+.sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
+.app-sidebar .sidebar-rail__btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.app-sidebar .sidebar-rail__btn:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+/* Same "where you are" fill as .app-sidebar .nav-item.active. */
+.app-sidebar .sidebar-rail__btn.active {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.app-sidebar .sidebar-rail__btn:disabled { opacity: 0.45; cursor: default; }
+/* The rail's New task, in the full sidebar's tinted New task treatment. */
+.app-sidebar .sidebar-rail__btn--primary {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.app-sidebar .sidebar-rail__btn--primary:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--accent-bg));
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--sh-1);
+}
+.sidebar-rail__divider {
+  width: 20px;
+  height: 1px;
+  margin: 6px 0;
+  flex-shrink: 0;
+  background: var(--line);
+}
+.sidebar-rail__update { position: relative; display: inline-flex; }
+/* The rail's top (ENG-4923): the logo, which turns into the expand control
+   on hover or keyboard focus. The two cross-fade in place, the logo easing
+   down as the arrow eases in. */
+.sidebar-rail__brand { position: relative; display: flex; flex-shrink: 0; }
+.sidebar-rail__brand-btn { position: relative; color: var(--ink); }
+.sidebar-rail__brand-logo,
+.sidebar-rail__brand-expand {
+  position: absolute; inset: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: opacity 180ms var(--ease-out, ease), transform 220ms var(--ease-out, ease);
+}
+.sidebar-rail__brand-logo img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; }
+.sidebar-rail__brand-expand { opacity: 0; transform: scale(0.7) translateX(-3px); color: var(--ink-2); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-logo,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-logo { opacity: 0; transform: scale(0.7); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-expand,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-expand { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail__brand-logo, .sidebar-rail__brand-expand { transition: opacity 1ms; transform: none !important; }
+}
+/* Unread notices: a count on the logo's corner that opens their list. */
+.sidebar-rail__inbox {
+  position: absolute; top: -4px; right: -6px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--sidebar-bg, var(--surface)); border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font: 600 9.5px/1 var(--font-body); cursor: pointer;
+  transition: transform 160ms var(--ease-out, ease);
+}
+.sidebar-rail__inbox:hover { transform: scale(1.08); }
+.sidebar-rail__inbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
+.sidebar-rail__update-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage-500, #5D9287);
 }
 
 /* Section labels */
@@ -2267,6 +2417,15 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
+/* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
+.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+/* Switching mode fades the new view in rather than cutting to it. Opacity
+   only: a transform here would trap the views' fixed-position overlays. */
+@keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }
+.workspace-mode-panel:not([hidden]),
+.mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
+@media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
+
 .floating-toggle {
   width: 32px;
   height: 32px;
@@ -2712,7 +2871,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 
 /* The drawer's newest chats, under its Chat row: a Recents line with See
    all at its end, then the chats as subitems on a guide line. */
-.mshell-recents { margin: 6px 0 10px 24px; }
+.mshell-recents { margin: 6px 0 10px 14px; }
 .mshell-recents__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 6px 14px; }
 .mshell-recents__label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
 .mshell-recents__more {
@@ -3633,6 +3792,19 @@ body[data-theme="dark"] .mshell__drawer-title {
     "loc  loc  tools";
   align-items: center;
 }
+/* An inline artifact (ENG-4684): its live page runs the card's full width
+   between the head and the location bar. */
+.card.chat-artifact-card.is-inline {
+  grid-template-areas:
+    "tile  text  actions"
+    "frame frame frame"
+    "loc   loc   tools";
+}
+.chat-artifact-card__frame {
+  grid-area: frame;
+  min-width: 0;
+  border-top: 1px solid var(--line);
+}
 /* Head spacing lives on the cells, not a grid gap, so the footer cells meet
    with no seam of card surface between them. */
 .chat-artifact-card__tile    { grid-area: tile;    margin: 12px 12px 10px; }
@@ -3681,6 +3853,13 @@ body[data-theme="dark"] .mshell__drawer-title {
       "tile actions actions"
       "loc  loc     tools";
     align-items: start;
+  }
+  .card.chat-artifact-card.is-inline {
+    grid-template-areas:
+      "tile  text    text"
+      "tile  actions actions"
+      "frame frame   frame"
+      "loc   loc     tools";
   }
   .chat-artifact-card__text    { margin-bottom: 0; }
   .chat-artifact-card__actions { margin: 8px 12px 10px 0; }
@@ -4082,66 +4261,102 @@ body[data-theme] .markdown-steps :is(strong, b) {
   color: var(--ink-3);
 }
 
+/* A ```chartjs / ```mermaid block (ChartBlock in markdown/ChartStates):
+   the code block's card and header, the drawing as its body, and the
+   fence's source as an ordinary code block under it on demand. */
+.anton-chart-block-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+/* Copy as image / Download PNG only once something has drawn. */
+.anton-chart-block:not(:has(.anton-chart-canvas, .anton-mermaid-svg)) .anton-chart-block-export {
+  display: none;
+}
+.anton-chart-block-body {
+  padding: 4px 14px 14px;
+  font-family: var(--font-body);
+}
+.anton-mermaid-svg {
+  display: flex;
+  justify-content: center;
+  max-height: 560px;
+  overflow: auto;
+}
+.anton-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+.anton-chart-block-source .anton-code-block {
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+
 /* Scoped highlight.js theme — dark (default). Only matches tokens
    inside our wrapper so the page can't accidentally inherit hljs
    styling elsewhere. The palette pulls from the cyberpunk accent set:
    cyan for names/titles, mint for strings, purple for keywords,
-   sand for numbers/built-ins, low-contrast ink-4 for comments. */
-.anton-code-block .hljs-keyword,
-.anton-code-block .hljs-selector-tag,
-.anton-code-block .hljs-literal,
-.anton-code-block .hljs-doctag { color: rgb(196, 144, 255); }
-.anton-code-block .hljs-string,
-.anton-code-block .hljs-regexp,
-.anton-code-block .hljs-attr,
-.anton-code-block .hljs-symbol,
-.anton-code-block .hljs-template-tag,
-.anton-code-block .hljs-template-variable { color: rgb(125, 226, 184); }
-.anton-code-block .hljs-number,
-.anton-code-block .hljs-built_in,
-.anton-code-block .hljs-builtin-name { color: rgb(246, 199, 121); }
-.anton-code-block .hljs-comment,
-.anton-code-block .hljs-quote { color: var(--ink-4); }
-.anton-code-block .hljs-title,
-.anton-code-block .hljs-title.class_,
-.anton-code-block .hljs-title.function_,
-.anton-code-block .hljs-section { color: var(--ink); }
-.anton-code-block .hljs-name,
-.anton-code-block .hljs-tag,
-.anton-code-block .hljs-meta,
-.anton-code-block .hljs-variable,
-.anton-code-block .hljs-bullet { color: rgb(123, 178, 255); }
-.anton-code-block .hljs-property,
-.anton-code-block .hljs-params { color: var(--ink-2); }
-.anton-code-block .hljs-deletion { color: rgb(255, 122, 145); background: color-mix(in srgb, rgb(255, 122, 145) 12%, transparent); }
-.anton-code-block .hljs-addition { color: rgb(125, 226, 184); background: color-mix(in srgb, rgb(125, 226, 184) 12%, transparent); }
+   sand for numbers/built-ins, low-contrast ink-4 for comments.
+   A doc's code block (.doc-code) takes the same palette; cowork-server's page copies it (__fixtures__/docs-code-highlight/contract.json). */
+:is(.anton-code-block, .doc-code) .hljs-keyword,
+:is(.anton-code-block, .doc-code) .hljs-selector-tag,
+:is(.anton-code-block, .doc-code) .hljs-literal,
+:is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(196, 144, 255); }
+:is(.anton-code-block, .doc-code) .hljs-string,
+:is(.anton-code-block, .doc-code) .hljs-regexp,
+:is(.anton-code-block, .doc-code) .hljs-attr,
+:is(.anton-code-block, .doc-code) .hljs-symbol,
+:is(.anton-code-block, .doc-code) .hljs-template-tag,
+:is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(125, 226, 184); }
+:is(.anton-code-block, .doc-code) .hljs-number,
+:is(.anton-code-block, .doc-code) .hljs-built_in,
+:is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(246, 199, 121); }
+:is(.anton-code-block, .doc-code) .hljs-comment,
+:is(.anton-code-block, .doc-code) .hljs-quote { color: var(--ink-4); }
+:is(.anton-code-block, .doc-code) .hljs-title,
+:is(.anton-code-block, .doc-code) .hljs-title.class_,
+:is(.anton-code-block, .doc-code) .hljs-title.function_,
+:is(.anton-code-block, .doc-code) .hljs-section { color: var(--ink); }
+:is(.anton-code-block, .doc-code) .hljs-name,
+:is(.anton-code-block, .doc-code) .hljs-tag,
+:is(.anton-code-block, .doc-code) .hljs-meta,
+:is(.anton-code-block, .doc-code) .hljs-variable,
+:is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(123, 178, 255); }
+:is(.anton-code-block, .doc-code) .hljs-property,
+:is(.anton-code-block, .doc-code) .hljs-params { color: var(--ink-2); }
+:is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(255, 122, 145); background: rgba(255, 122, 145, 0.12); }
+:is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(125, 226, 184); background: rgba(125, 226, 184, 0.12); }
 .anton-code-block .hljs-emphasis { font-style: italic; }
 .anton-code-block .hljs-strong { font-weight: 600; }
 
 /* Light-mode palette — same hue families, lower brightness so they
    stay readable against the pale surface tokens. */
-body[data-theme="light"] .anton-code-block .hljs-keyword,
-body[data-theme="light"] .anton-code-block .hljs-selector-tag,
-body[data-theme="light"] .anton-code-block .hljs-literal,
-body[data-theme="light"] .anton-code-block .hljs-doctag { color: rgb(124, 58, 175); }
-body[data-theme="light"] .anton-code-block .hljs-string,
-body[data-theme="light"] .anton-code-block .hljs-regexp,
-body[data-theme="light"] .anton-code-block .hljs-attr,
-body[data-theme="light"] .anton-code-block .hljs-symbol,
-body[data-theme="light"] .anton-code-block .hljs-template-tag,
-body[data-theme="light"] .anton-code-block .hljs-template-variable { color: rgb(20, 121, 79); }
-body[data-theme="light"] .anton-code-block .hljs-number,
-body[data-theme="light"] .anton-code-block .hljs-built_in,
-body[data-theme="light"] .anton-code-block .hljs-builtin-name { color: rgb(170, 100, 0); }
-body[data-theme="light"] .anton-code-block .hljs-title,
-body[data-theme="light"] .anton-code-block .hljs-title.class_,
-body[data-theme="light"] .anton-code-block .hljs-title.function_,
-body[data-theme="light"] .anton-code-block .hljs-section { color: rgb(17, 85, 98); }
-body[data-theme="light"] .anton-code-block .hljs-name,
-body[data-theme="light"] .anton-code-block .hljs-tag,
-body[data-theme="light"] .anton-code-block .hljs-meta,
-body[data-theme="light"] .anton-code-block .hljs-variable,
-body[data-theme="light"] .anton-code-block .hljs-bullet { color: rgb(28, 76, 169); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-keyword,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-selector-tag,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-literal,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-doctag { color: rgb(124, 58, 175); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-string,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-regexp,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-attr,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-symbol,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-tag,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-template-variable { color: rgb(20, 121, 79); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-number,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-built_in,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-builtin-name { color: rgb(170, 100, 0); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.class_,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-title.function_,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-section { color: rgb(17, 85, 98); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-name,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-tag,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-meta,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-variable,
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-bullet { color: rgb(28, 76, 169); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-deletion { color: rgb(180, 35, 60); background: rgba(180, 35, 60, 0.12); }
+body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { color: rgb(20, 121, 79); background: rgba(20, 121, 79, 0.12); }
 
 /* ─── iOS auto-zoom suppression (mobile only) ─────────────────────────
    iOS Safari auto-zooms when a text input with computed font-size < 16px
@@ -4450,6 +4665,7 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
    bubble's own fill. The bubble sizes to the wider of the text and the chip,
    so a short message widens to fit it rather than jumping. */
 .user-turn-artifact-ref { display: flex; justify-content: flex-start; margin-top: 8px; min-width: 0; }
+.user-turn-artifact-state { margin-top: 4px; min-width: 0; max-width: 100%; }
 .user-turn-bubble .artifact-ref-pill {
   height: 24px;
   padding: 0 9px 0 7px;
@@ -4469,3 +4685,40 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 @keyframes up-to-date-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .up-to-date-tag { animation: up-to-date-in 180ms var(--ease-out, ease-out); }
 @media (prefers-reduced-motion: reduce) { .up-to-date-tag { animation: none; } }
+
+/* A row of Use Case Gallery examples under an empty page (ENG-4923), after
+   Claude Cowork's "Make something new": a picture per example, its title
+   under it, and a slim "+" that opens the whole gallery. Scrolls sideways
+   rather than wrapping, so it stays one row. */
+.gallery-starters { margin: 0 32px 40px; display: flex; flex-direction: column; gap: 12px; }
+.gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
+.gallery-starters__row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.gallery-starters__tile {
+  flex: 0 0 200px; display: flex; flex-direction: column; gap: 8px;
+  padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink);
+}
+.gallery-starters__thumb {
+  height: 128px; border-radius: 12px; overflow: hidden;
+  display: grid; place-items: center; color: var(--ink-3);
+  background: var(--surface-3); border: 1px solid var(--line);
+  transition: transform 180ms var(--ease-out, ease), box-shadow 180ms var(--ease-out, ease);
+}
+.gallery-starters__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-starters__tile:hover .gallery-starters__thumb,
+.gallery-starters__tile:focus-visible .gallery-starters__thumb { transform: translateY(-2px); box-shadow: var(--sh-2); }
+.gallery-starters__tile:focus-visible { outline: none; }
+.gallery-starters__tile:focus-visible .gallery-starters__thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gallery-starters__title { font-size: 13.5px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gallery-starters__desc { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* A schedule idea's picture: its icon over when it would run. */
+.schedule-starter__thumb { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; text-align: center; color: var(--accent); }
+.schedule-starter__when { font-size: 12px; line-height: 1.3; color: var(--ink-3); }
+.gallery-starters__more {
+  flex: 0 0 56px; height: 128px; border-radius: 12px; cursor: pointer;
+  display: grid; place-items: center; color: var(--ink-3);
+  background: var(--surface-2); border: 1px solid var(--line);
+  transition: color 160ms ease, background 160ms ease;
+}
+.gallery-starters__more:hover { color: var(--ink); background: var(--surface-3); }
+@media (prefers-reduced-motion: reduce) { .gallery-starters__thumb { transition: none; } .gallery-starters__tile:hover .gallery-starters__thumb { transform: none; } }
+body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery-starters__more { border-radius: 0; border-width: 2px; }

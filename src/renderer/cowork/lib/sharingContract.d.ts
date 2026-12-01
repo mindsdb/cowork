@@ -158,14 +158,16 @@ export interface OrgRestrictedAccessPayload {
 export interface DesktopRestrictedAccessPayload {
   mode: 'restricted';
   emails: string[];
-  org_allowed: false;
+  org_allowed: boolean;
   owner_only: boolean;
   notify?: NotifyPayload;
 }
 
-/** The `access` an artifact save sends. */
+/** The `access` an artifact save sends. A website (MindsHub mode only)
+    carries no other field. */
 export type ArtifactAccessPayload =
   | { mode: 'public' }
+  | { mode: 'website' }
   | { mode: 'password'; password: string }
   | OrgRestrictedAccessPayload
   | DesktopRestrictedAccessPayload;
@@ -185,7 +187,7 @@ export function skillAccessRequest(
 ): SkillAccessPayload;
 export function skillAlwaysOnRequest(alwaysOn: boolean): SkillAlwaysOnPayload;
 export function orgRestrictedAccessRequest(audience: Audience & { ownerOnly: boolean }): OrgRestrictedAccessPayload;
-export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean }): DesktopRestrictedAccessPayload;
+export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean; orgAllowed?: boolean }): DesktopRestrictedAccessPayload;
 export function withNotifyRequest<P extends { mode: string }>(
   payload: P,
   notify: { userIds?: string[]; emails?: string[] } | null | undefined,

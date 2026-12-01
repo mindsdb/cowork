@@ -17,11 +17,12 @@ import { Card } from '../components/ui/Card';
 import OverflowMenu from '../components/OverflowMenu';
 import { useToastManager } from '../components/ui/Toast';
 import { Button, Tooltip } from '../components/ui';
+import { Checkbox } from '../components/ui/Checkbox';
 import { badgeVariants } from '../components/ui/Badge';
 import { cn } from '../lib/cn';
 import {
-  revealArtifact, publishArtifact, unpublishArtifact, updateArtifact,
-  publishTargetPath, artifactServeUrl, openArtifactFile, fetchPendingDatasources,
+  revealArtifact, unpublishArtifact, updateArtifact,
+  publishTargetPath, artifactServeUrl, openArtifactFile,
 } from '../api';
 import { copyText } from '../lib/clipboard';
 import { projectNameOf } from '../lib/artifactProject';
@@ -41,34 +42,32 @@ import { SharedLiveAppsSection } from '../components/artifacts/SharedLiveAppsSec
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import {
   canDownloadArtifact, canDownloadOrgDraft, canPreviewLocally, canPreviewOrgDraft, canShowInBrowserTab,
-  isHtmlArtifact, isPublishableArtifact, isBackendArtifact, isInlinePreviewable,
+  isHtmlArtifact, isPublishableArtifact, isBackendArtifact, isInlinePreviewable, isWidgetArtifact,
 } from '../lib/artifactKinds';
 import { canPreviewDocument } from '../preview/kinds';
-import { trackArtifactPublished } from '../lib/analytics';
-import { Modal, ModalHeader, ModalBody, ModalFooter } from '../components/ui/Modal';
+import { askAgentAbout } from '../lib/docViewContext';
 import { ArtifactViewer } from '../components/artifact';
+import DocModal from '../components/doc/DocModal';
+import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  AccessChooser,
-  accessDraftFromArtifact,
-  isAccessDraftValid,
-  buildAccessPayload,
-} from '../components/artifact/publish/AccessChooser';
-import { AUDIENCE_CHOICE, groupArtifactsBySection, isOrgSharingOn } from '../lib/orgSharing';
+  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn,
+} from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
 import { artifactOwnerUserId } from '../lib/artifactAuthorship';
-import { LOAD_STATUS, readAudienceAnswer, readAudienceRequest } from '../lib/sharingContract';
+import { LOAD_STATUS } from '../lib/sharingContract';
 import {
-  isDatasourceApprovalError, pendingDatasourcesFromError, publishFailureReason, publishRefusalMessage, unapprovedDatasourcesNotice,
+  publishRefusalMessage, unapprovedDatasourcesNotice,
 } from '../components/artifact/publish/publishErrors';
-import { DatasourceApprovalNotice } from '../components/artifact/publish/DatasourceApprovalNotice';
 import {
-  publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, reportShareOpened, reportWithdrawal,
+  reportLinkCopied, reportWithdrawal,
   shareSnapshot,
 } from '../lib/artifactShareAnalytics';
 import { republishNotice, stopSharingNotice } from '../components/artifact/publish/linkLeftLive';
 import { ArtifactIcon, splitArtifactName, displayTitle, fileNameOf, isWebAppArtifact } from '../components/artifacts/ArtifactIcon';
-import { ArtifactStatus, ArtifactStatusOrgName } from '../components/artifacts/ArtifactStatus';
+import {
+  ArtifactStatus, ArtifactStatusOrgName, ArtifactStatusTeams, audienceChoiceLabel,
+} from '../components/artifacts/ArtifactStatus';
 import { ArtifactOwnerNamesProvider, useArtifactAuthorship } from '../hooks/useArtifactAuthorship';
 import {
   PageHeader,
@@ -85,7 +84,11 @@ import {
   ItemActions,
   useCollectionShortcut,
   useCollectionView,
+  useSelection,
+  SelectionBar,
+  SelectToggle,
 } from '../components/collection';
+import { ConfirmModal } from '../components/ConfirmModal';
 import { host } from '../../platform/host';
 import { surfaceCopy } from '../lib/surface';
 import { PLATFORM_UI } from '../../lib/deployment';
@@ -106,13 +109,16 @@ const LIST_CLASS = 'mx-8 mb-[60px]';
 // never leaves it loading (ENG-4585).
 export const GROUPING_WAIT_MS = 4000;
 
-// With sharing in the org, artifacts are grouped as skills are (Mine, Shared
-// with me, a team, everyone at the org), with the Skills page's icons.
+// One empty list, so a page without teams doesn't hand a new array to the
+// badges' context and memos on every render.
+const NO_TEAMS = Object.freeze([]);
+
+// With sharing in the org, artifacts are grouped by whose they are (ENG-4647):
+// Yours, and Shared by others. Who each reaches is its badge and the Access
+// filter, never its group.
 const SECTION_ICONS = {
-  mine: Ico.lock,
-  shared_with_me: Ico.user,
-  team: Ico.people,
-  org: Ico.building,
+  mine: Ico.user,
+  shared_with_me: Ico.people,
 };
 
 function SectionTitle({ section }) {
@@ -169,11 +175,10 @@ function ownerKeyOf(a) {
   return artifactOwnerUserId(caps) || OWNER_UNKNOWN;
 }
 
-// The status a row shows, for the Status filter: shared, not shared yet (a
-// kind that can be), or a draft (one that can't).
+// For the Status filter: shared or not. There is no separate "Draft" status
+// for a kind that can't be shared yet (ENG-4647): it isn't shared either.
 function statusOf(a) {
-  if (a?.publishedUrl) return 'shared';
-  return isPublishableArtifact(a) ? 'not_shared' : 'draft';
+  return a?.publishedUrl ? 'shared' : 'not_shared';
 }
 
 function kindOf(a) {
@@ -203,57 +208,6 @@ export function titleCompare(a, b) {
   // would reintroduce the exact "invisible sort key" bug this fixes).
   if (isWebAppArtifact(a) || isWebAppArtifact(b)) return 0;
   return NAME_COLLATOR.compare(fileNameOf(a), fileNameOf(b));
-}
-
-// Publish visibility chooser — a thin wrapper over the shared
-// <AccessChooser>. Owns only the draft + dialog chrome; the Public /
-// Password / Restricted UI and its validation live in one place now.
-// On confirm it hands back the access payload. Re-publishing pre-fills
-// the existing selection.
-function PublishDialog({ artifact, initialDraft, initialPending, onCancel, onConfirm }) {
-  const { t } = useTranslation('artifacts');
-  const [draft, setDraft] = useState(() => initialDraft || accessDraftFromArtifact(artifact));
-  const [pending, setPending] = useState(() => initialPending || []);
-  useEffect(() => {
-    let live = true;
-    // A dialog reopened after a 409 already holds the server's newest list.
-    if (artifact?.path && !initialPending) {
-      // Inside the promise chain, so a call that throws synchronously cannot
-      // escape the effect.
-      Promise.resolve()
-        .then(() => fetchPendingDatasources(publishTargetPath(artifact)))
-        .then((list) => { if (live) setPending(Array.isArray(list) ? list : []); })
-        .catch(() => { if (live) setPending([]); });
-    }
-    return () => { live = false; };
-  }, [artifact, initialPending]);
-  if (!artifact) return null;
-  const canConfirm = isAccessDraftValid(draft);
-  const submit = () => { if (canConfirm) onConfirm(buildAccessPayload(draft), pending, draft); };
-
-  return (
-    <Modal open onClose={onCancel} size="sm" width="min(440px, 94vw)" maxHeight="min(600px, 90vh)" labelledBy="publish-dialog-title">
-      <ModalHeader
-        id="publish-dialog-title"
-        title={t('publish.shareToWeb')}
-        subtitle={artifact.title || artifact.path?.split('/').pop()}
-        onClose={onCancel}
-      />
-      <ModalBody>
-        <div className="font-[family-name:var(--font-body)] font-semibold text-sm text-ink mb-2">
-          {t('publish.whoCanAccess')}
-        </div>
-        <AccessChooser value={draft} onChange={setDraft} onSubmit={submit} />
-        <DatasourceApprovalNotice pending={pending} className="mt-3" />
-      </ModalBody>
-      <ModalFooter cancel={<Button variant="subtle" onClick={onCancel}>{t('common.cancel')}</Button>}>
-        <Button variant="primary" onClick={submit} disabled={!canConfirm}>
-          {draft.mode === AUDIENCE_CHOICE.PASSWORD ? t('artifactsView.shareProtected')
-            : draft.mode === AUDIENCE_CHOICE.SPECIFIC ? t('artifactsView.shareRestricted') : t('publish.share')}
-        </Button>
-      </ModalFooter>
-    </Modal>
-  );
 }
 
 // ─── Card / Bubble (grid view) ───────────────────────────────────────────
@@ -301,13 +255,6 @@ async function downloadWithFeedback(artifact, toastManager, { note } = {}) {
   if (note) toastManager.add({ title: note });
 }
 
-// The owner tag of the viewer's own artifact where a section shares it with
-// others (My teams, Everyone at the org): there, whose it is isn't a given.
-function useOwnTag(markOwn) {
-  const { t } = useTranslation('artifacts');
-  return markOwn ? { label: t('artifactsView.owner.you'), description: t('artifactsView.owner.youHint') } : null;
-}
-
 // Open comments on one of the caller's own artifacts (ENG-4560): an accent
 // pill with the count, drawn only when there is at least one. A click opens
 // the preview on its Comments panel, and only that: the row or card under it
@@ -345,7 +292,7 @@ function OpenCommentsCounter({ count, onOpen }) {
   );
 }
 
-function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments, openComments = null, onMenuOpen, isMenuOpen, phase, onRetry, onOpenProject, liveLines = null, liveAppCard = false, liveAppAddress = '', markOwn = false }) {
+function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments, openComments = null, onMenuOpen, isMenuOpen, phase, onOpenProject, liveLines = null, liveAppCard = false, liveAppAddress = '', select }) {
   /* Same open rules as the list row: the body opens the best destination, and
      ↗ opens the artifact outside the app. */
   const { target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
@@ -377,17 +324,17 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
     onMenuOpen?.(artifact, kebabRef.current.getBoundingClientRect());
   };
 
-  // Publishable = HTML + Markdown (isPublishableArtifact — the same predicate
-  // the Publish action + backend use); those show "Unpublished", everything
-  // else "Draft". Distinct from isWebAppArtifact (icon / name-only), so a .md
-  // is a "file" (shows its extension) yet still publishable. The name renders
+  // Publishable = HTML, Markdown and files shared as a page of their own
+  // (isPublishableArtifact, the same predicate the Share action and the
+  // backend use); the badge's hover says whether an unshared one can be
+  // shared. Distinct from isWebAppArtifact (icon / name-only), so a .md is a
+  // "file" (shows its extension) yet still publishable. The name renders
   // base-truncated with the extension always visible.
   const publishable = isPublishableArtifact(artifact);
   // The owner's name, "Another member" or "Unknown owner" (ENG-2979,
   // ENG-4455). Null for the viewer's own artifact, so ArtifactStatus renders
   // exactly what it did before.
-  const ownTag = useOwnTag(markOwn);
-  const authorship = useArtifactAuthorship(artifact.capabilities) || ownTag;
+  const authorship = useArtifactAuthorship(artifact.capabilities);
   const { base, secondary } = splitArtifactName(artifact);
   // A duplicated live app says whose it was, in the line a web app leaves empty.
   const received = liveLines?.received ?? null;
@@ -403,12 +350,20 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
       interactive
       padding="none"
       className="railed cw-artifact-card flex flex-col"
+      selected={!!select?.checked}
       {...hoverProps}
-      onActivate={openBest}
+      // In select mode a click ticks the card (ENG-4937).
+      onActivate={select ? select.onChange : openBest}
     >
       {/* Body — icon + name·ext + actions, then the status row. */}
       <div className="flex flex-col gap-3 py-[14px] px-4 flex-1">
         <div className="flex items-center gap-[10px] min-w-0">
+          {select && (
+            // Above the card's own click, which also ticks it.
+            <span className="relative z-10 inline-flex shrink-0 self-start mt-0.5" onClick={(e) => e.stopPropagation()}>
+              <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
+            </span>
+          )}
           <span className="inline-flex shrink-0 self-start mt-0.5">
             <ArtifactIcon artifact={artifact} size={18} />
           </span>
@@ -436,8 +391,8 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
               )}
             </div>
           </div>
-          {/* Actions — open-in-browser + ⋯ menu. */}
-          <div className="flex items-center gap-0.5 shrink-0">
+          {/* Actions — open-in-browser + ⋯ menu; hidden in select mode. */}
+          <div className={cn('flex items-center gap-0.5 shrink-0', select && 'hidden')}>
             {canOpenOutside && (
               <Tooltip content={t('documentPreview.open')}>
                 <CardIconButton ariaLabel={t('documentPreview.open')} onClick={onOpenExternal}>{Ico.externalLink(16)}</CardIconButton>
@@ -457,7 +412,6 @@ function ArtifactBubble({ artifact, projects = [], onOpenViewer, onOpenComments,
             artifact={artifact}
             phase={phase}
             publishable={publishable}
-            onRetry={onRetry}
             authorship={authorship}
             orgMode={orgMode}
             // A live app has no page link to report; its state line says what matters.
@@ -513,6 +467,9 @@ async function openUrl(url) {
   try { await host.openExternal(url); } catch {}
 }
 
+// The file to hand the OS for an artifact: a doc's is its page.
+const fileToOpen = (artifact) => docPageTarget(artifact) || artifact;
+
 // How a row or a grid card opens. `liveAppAddress` is where an unpublished
 // live app runs (liveAppOpenAddress), '' while it isn't running.
 function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppAddress = '' } = {}) {
@@ -521,7 +478,7 @@ function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppA
   const published = !!artifact.publishedUrl;
   // In the browser the artifact's address is its HTTP serve URL, not a local
   // OS path the user can't reach — open that "private" URL instead.
-  const privateUrl = !orgMode && host.isWeb ? artifactServeUrl(artifact) : '';
+  const privateUrl = !orgMode && host.isWeb ? artifactServeUrl(fileToOpen(artifact)) : '';
   /*
    * A click means "show me this artifact" in both deployments: Desktop renders
    * the local bytes, org mode renders the authenticated draft. What org mode
@@ -529,15 +486,16 @@ function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppA
    * page, then to a download. Desktop hands an image to the default app; with
    * no shell to hand it to, the viewer shows it, as the chat card does. The
    * document types join both previews wherever the shared document gate
-   * allows them.
+   * allows them. A doc opens in the doc editor in both deployments.
    */
   const hasBridge = host.isElectron;
-  const canPreviewDoc = canPreviewDocument(artifact, host);
+  const canPreviewDoc = canPreviewDocument(artifact, host) || isDocArtifact(artifact);
   const target = artifactOpenTarget({
     orgMode,
     published,
     canPreviewInline: (hasBridge ? isInlinePreviewable(artifact) : canPreviewLocally(artifact)) || canPreviewDoc,
     canPreviewDraft: canPreviewOrgDraft(artifact) || canPreviewDoc,
+    canPreviewPublished: isBackendArtifact(artifact),
     hasBridge,
     hasDraft: canDownloadOrgDraft(artifact),
     canDownload: canDownloadArtifact(artifact),
@@ -552,7 +510,7 @@ function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppA
     if (target === 'preview') onOpenViewer?.(artifact);
     else if (target === 'download') downloadWithFeedback(artifact, toastManager, { note: noPreviewDownloadedNote() });
     else if (published) openUrl(artifact.publishedUrl);
-    else if (target === 'os') openArtifactFile(artifact);
+    else if (target === 'os') openArtifactFile(fileToOpen(artifact));
   };
   /* ↗ skips the viewer: the shared page, else the serve URL, else the file.
      Org mode has no serve URL and no local file, so there ↗ opens only the
@@ -565,7 +523,7 @@ function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppA
     }
     const url = published ? artifact.publishedUrl : privateUrl;
     if (url) await openUrl(url);
-    else if (!orgMode) openArtifactFile(artifact);
+    else if (!orgMode) openArtifactFile(fileToOpen(artifact));
   };
   /* Org mode offers ↗ only once a shared link exists, the same rule as its
      "Open shared link" menu item; an unshared file saves from the menu's
@@ -575,7 +533,7 @@ function useArtifactOpen(artifact, onOpenViewer, { liveAppCard = false, liveAppA
   const canOpenOutside = liveAppCard
     ? Boolean(liveAppAddress)
     : isArtifactActionAvailable('open', { orgMode, published })
-      && (!host.isWeb || canShowInBrowserTab(artifact));
+      && (!host.isWeb || canShowInBrowserTab(fileToOpen(artifact)));
   return { orgMode, toastManager, published, target, openBest, openOutside, canOpenOutside };
 }
 
@@ -630,21 +588,19 @@ function ArtifactProject({ artifact, projects, onOpenProject }) {
 
 // Status badges carry tooltips and a Try again link, so they sit above the
 // stretched open button.
-function ArtifactStatusSlot({ artifact, phase, onRetry, inlineChanges = false, pageBadge = true, markOwn = false }) {
+function ArtifactStatusSlot({ artifact, phase, inlineChanges = false, pageBadge = true }) {
   const orgMode = useOrgMode();
-  const ownTag = useOwnTag(markOwn);
-  const authorship = useArtifactAuthorship(artifact.capabilities) || ownTag;
+  const authorship = useArtifactAuthorship(artifact.capabilities);
   return (
     <ItemActions className="min-w-0 shrink">
       <ArtifactStatus
         orgMode={orgMode}
         artifact={artifact}
         phase={phase}
-        // Publishable = HTML + Markdown (isPublishableArtifact — the same
-        // predicate the Share action + backend use); those show "Not shared",
-        // everything else "Draft".
+        // Publishable = HTML, Markdown and files shared as a page of their own
+        // (isPublishableArtifact, the same predicate the Share action and the
+        // backend use); the badge's hover says whether an unshared one can be.
         publishable={isPublishableArtifact(artifact)}
-        onRetry={onRetry}
         inlineChanges={inlineChanges}
         pageBadge={pageBadge}
         // The owner's name, "Another member" or "Unknown owner" (ENG-2979,
@@ -785,7 +741,7 @@ function rowMenuItems({ artifact, orgMode, liveApps = false, onOpen, onOpenShare
     }));
 }
 
-function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openComments = null, onPublish: doPublish, onUnpublish: doUnpublish, onUpdate: doUpdate, onShareLiveApp: doShareLiveApp, onLaunchLiveApp: doLaunchLiveApp, onDelete: doDelete, onOpenProject, phase, onRetry, isMacPlatform, liveLines = null, liveAppCard = false, liveAppAddress = '', markOwn = false }) {
+function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openComments = null, onPublish: doPublish, onUnpublish: doUnpublish, onUpdate: doUpdate, onShareLiveApp: doShareLiveApp, onLaunchLiveApp: doLaunchLiveApp, onDelete: doDelete, onOpenProject, phase, isMacPlatform, liveLines = null, liveAppCard = false, liveAppAddress = '', select }) {
   const { orgMode, toastManager, published, target, openBest, openOutside, canOpenOutside } = useArtifactOpen(artifact, onOpenViewer, { liveAppCard, liveAppAddress });
   const liveApps = useLiveApps();
   const menuItems = rowMenuItems({
@@ -820,17 +776,19 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
       leading={<ArtifactIcon artifact={artifact} size={16} />}
       title={<ArtifactTitle artifact={artifact} />}
       description={<ArtifactFileName artifact={artifact} liveLines={liveLines} />}
-      onActivate={openBest}
-      actions={<ArtifactActions onOpen={openOutside} showOpen={canOpenOutside} menuItems={menuItems} />}
+      // In select mode a click ticks the row, and the selection bar holds
+      // the actions.
+      onActivate={select ? select.onChange : openBest}
+      select={select}
+      selected={!!select?.checked}
+      actions={select ? undefined : <ArtifactActions onOpen={openOutside} showOpen={canOpenOutside} menuItems={menuItems} />}
       meta={(
         <>
           <ArtifactStatusSlot
             artifact={artifact}
             phase={phase}
-            onRetry={onRetry}
             inlineChanges
             pageBadge={!liveAppCard}
-            markOwn={markOwn}
           />
           {openComments > 0 && target === 'preview' && onOpenComments && (
             <ItemActions>
@@ -849,6 +807,10 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
 
 export default function ArtifactsView({
   artifacts: cards = EMPTY_ARTIFACTS,
+  // Shown under the empty state, for someone with no artifacts yet: the Use
+  // Case Gallery's examples to start from (ENG-4923). A node, so this page
+  // does not need to know the gallery.
+  starters = null,
   // App owns the list (it also feeds the sidebar count), so publish-state
   // changes go up rather than into a local copy that the next prop would reset.
   // Deletes reach App on their own through artifactsStore.onArtifactDeleted.
@@ -859,6 +821,8 @@ export default function ArtifactsView({
   onOpenProject,
   onAddressWithAgent,
   resolveRepairConversation,
+  // "Edit with agent" in a doc opened here: `{ artifact, message, docRequest }`.
+  onEditDocWithAgent,
   onOpenConversation,
   agentLabel = 'the agent',
   // True until the app's first artifacts fetch settles; shows skeletons.
@@ -869,8 +833,21 @@ export default function ArtifactsView({
   // both sites or one view silently keeps the desktop-only actions.
   const orgMode = useOrgMode();
   // In MindsHub mode a restricted card doesn't say who it reaches; read it,
-  // so its section, badge and hover say (useArtifactAudiences).
-  const { list, settled: audiencesSettled } = useArtifactAudiencesState(cards, { enabled: orgMode });
+  // so its badge, hover and Access filter say (useArtifactAudiences).
+  // A widget (ENG-4684) is input collected in the chat, not a deliverable:
+  // cowork-server leaves it out of the list, and so does the page.
+  const deliverables = useMemo(() => cards.filter((a) => !isWidgetArtifact(a)), [cards]);
+  const { list } = useArtifactAudiencesState(deliverables, { enabled: orgMode });
+  // Sections, where the org shares (as on the Skills page); one list elsewhere.
+  // The teams tell an artifact shared with the org's default team, which
+  // reaches everyone there.
+  const sharingState = useSharingCapabilities();
+  const sharingCapabilities = sharingState.capabilities;
+  const sectionsOn = isOrgSharingOn(sharingCapabilities);
+  const orgName = useSharingOrgName(sectionsOn);
+  const teamsState = useMindsHubTeams(sectionsOn);
+  const teams = teamsState?.teams || NO_TEAMS;
+  const audienceChoiceOf = (a) => artifactAudienceChoice(a, { orgMode, teams });
   const liveApps = useLiveApps();
   // App hands down a new list after each turn, so the states re-read with it.
   const liveAppStates = useLiveAppStates(liveApps, list);
@@ -895,8 +872,12 @@ export default function ArtifactsView({
   // its Comments panel then (ArtifactViewer's commentsRequest), and as it
   // remembers otherwise.
   const [commentsRequest, setCommentsRequest] = useState(null);
-  const openViewer = (artifact, { comments = false } = {}) => {
+  // The same for Share: the page's Share opens the viewer's own Share menu
+  // (ENG-4687), as the chat card does, rather than a dialog of its own.
+  const [shareRequest, setShareRequest] = useState(null);
+  const openViewer = (artifact, { comments = false, share = false } = {}) => {
     setCommentsRequest(comments ? {} : null);
+    setShareRequest(share ? {} : null);
     setViewerPath(artifact?.path || null);
   };
   const openComments = (artifact) => openViewer(artifact, { comments: true });
@@ -907,6 +888,7 @@ export default function ArtifactsView({
     if (viewer) forgetOpenCommentCount(viewer);
     setViewerPath(null);
     setCommentsRequest(null);
+    setShareRequest(null);
     setCommentsRefresh((n) => n + 1);
   };
   // Phones always get the grid (list rows are 5 columns); see ViewToggle.
@@ -916,21 +898,6 @@ export default function ArtifactsView({
   // Per-artifact-path "in flight" set so multiple cards can publish
   // independently without freezing the whole grid.
   const [busyPaths, setBusyPaths] = useState(() => new Set());
-  // Artifact awaiting the publish visibility choice (public vs password).
-  // Null when the chooser is closed.
-  const [publishTarget, setPublishTarget] = useState(null);
-  // The choice and connection list to restore when the dialog reopens after
-  // the server asked for connection approval.
-  const [publishRetry, setPublishRetry] = useState(null);
-  // Resolver for the promise returned by `handlePublish`, so a delegated
-  // caller (the preview's Publish button) can await the whole dialog +
-  // POST flow for its busy state. Settled when the chooser confirms,
-  // cancels, or errors — exactly once per flow.
-  const publishResolveRef = useRef(null);
-  const settlePublish = () => {
-    publishResolveRef.current?.();
-    publishResolveRef.current = null;
-  };
   // Page-level state for the shared HoverMenu — mounting the menu at
   // the parent (and not inside a card) is required because cards
   // apply `transform` on hover, which would re-anchor a position:fixed
@@ -967,10 +934,10 @@ export default function ArtifactsView({
     });
   };
 
-  // Per-path transient status the status pills read: 'publishing' |
-  // 'updating' | 'unpublishing' | 'failed'. Cleared (idle) when the action
-  // settles successfully; 'failed' sticks until the user retries. Pure map
-  // → the pill is whatever's here, so the status can't get stuck.
+  // Per-path transient status the status pills read: 'updating' |
+  // 'unpublishing' | 'deleting', cleared (idle) when the action settles. Pure
+  // map → the pill is whatever's here, so the status can't get stuck. Sharing
+  // happens in the viewer's Share menu, which shows its own progress.
   const [statusByPath, setStatusByPath] = useState({});
   const setPhase = (path, phase) => setStatusByPath((prev) => {
     if (!phase) {
@@ -981,106 +948,17 @@ export default function ArtifactsView({
     return { ...prev, [path]: phase };
   });
 
-  // Centralized publish — single source of truth for state updates,
-  // toast dispatch, and busy bookkeeping. Mirrors anton's /publish
-  // command flow: POST → server zips, scrubs credentials, uploads to
-  // MindsHub, persists report_id in `.published.json`. We then reflect
-  // the returned URL into App's list so the UI flips to "Published"
-  // without a refetch.
-  // Publishing is two steps: choose visibility (public / password) in a
-  // small dialog, then confirmPublish does the actual POST. Re-publishing
-  // a protected artifact pre-fills its existing password.
+  // Share opens the viewer on its Share menu (ENG-4687): the one place an
+  // artifact is shared from, with the same panel the chat card and the
+  // viewer's own button open. It publishes, reports and updates the card
+  // (the viewer's onChange) itself.
   const handlePublish = (artifact) => {
-    if (!artifact?.path || busyPaths.has(artifact.path)) return Promise.resolve();
+    if (!artifact?.path) return;
     if (!isPublishableArtifact(artifact)) {
       showToast({ kind: 'error', message: t('artifactsView.onlyHtmlMd') });
-      return Promise.resolve();
+      return;
     }
-    // Settle any prior unresolved flow before starting a new one so a
-    // delegated awaiter is never left hanging.
-    settlePublish();
-    setPublishRetry(null);
-    setPublishTarget(artifact);
-    reportShareOpened(artifact, { entry: 'list', isShared: shareSnapshot(artifact).shared });
-    return new Promise((resolve) => { publishResolveRef.current = resolve; });
-  };
-
-  const confirmPublish = async (access, approvedDatasources = [], draft = null) => {
-    const artifact = publishTarget;
-    let reopened = false;
-    setPublishTarget(null);
-    setPublishRetry(null);
-    if (!artifact?.path || busyPaths.has(artifact.path)) { settlePublish(); return; }
-    setBusy(artifact.path, true);
-    setPhase(artifact.path, 'publishing');
-    try {
-      const r = await publishArtifact(publishTargetPath(artifact), access, { approvedDatasources });
-      if (r?.url) {
-        // Server is authoritative (it degrades an empty restricted/password
-        // selection back to public); fall back to the requested access.
-        const m = r.accessMode || access?.mode || 'public';
-        // Each audience field the answer leaves out is the request's
-        // (lib/sharingContract reads both).
-        const answered = readAudienceAnswer(r);
-        const requested = readAudienceRequest(access);
-        const saved = {
-          ...artifact,
-          reportId: publishedPageId(r) || artifact.reportId || '',
-          publishedUrl: r.url,
-          accessMode: m,
-          accessProtected: m === 'password',
-          accessPassword: m === 'password' ? (access?.password || '') : '',
-          accessEmails: m === 'restricted' ? (answered.emails ?? requested.emails) : [],
-          orgAllowed: m === 'restricted' ? (answered.orgAllowed ?? requested.orgAllowed) : false,
-          ownerOnly: m === 'restricted' ? (answered.ownerOnly ?? requested.ownerOnly) : false,
-        };
-        updateOne(saved);
-        setPhase(artifact.path, null);
-        trackArtifactPublished(r.report_id || artifact.id || '', m);
-        reportAccessChanged(artifact, {
-          entry: 'list',
-          before: shareSnapshot(artifact),
-          after: shareSnapshot(saved),
-          reportId: publishedPageId(r),
-          access,
-        });
-        showToast({
-          kind: 'ok',
-          message: t('artifactsView.sharedToast', { mode: m === 'password' || m === 'restricted' ? m : 'other', url: r.url }),
-        });
-        const unapproved = unapprovedDatasourcesNotice(r);
-        if (unapproved) showToast({ kind: 'warning', message: unapproved });
-      } else {
-        setPhase(artifact.path, 'failed');
-        showToast({ kind: 'error', message: t('publish.errors.noUrl') });
-      }
-    } catch (e) {
-      reportAccessChangeFailed(artifact, { entry: 'list', reason: publishFailureReason(e) });
-      if (isDatasourceApprovalError(e)) {
-        // The dialog is open again with the new list, which says what to do,
-        // so no toast; the caller keeps waiting for the dialog.
-        reopened = true;
-        setPublishRetry({ draft, pending: pendingDatasourcesFromError(e) });
-        setPublishTarget(artifact);
-        setPhase(artifact.path, null);
-        return;
-      }
-      const msg = e?.message || String(e);
-      // Map the failures a user can act on to a clearer message.
-      const refusal = publishRefusalMessage(e);
-      let friendly = refusal ?? t('publish.errors.sharingFailed', { message: msg });
-      if (!refusal && (/minds_api_key/i.test(msg) || /minds api key/i.test(msg))) {
-        friendly = t('artifactsView.mindsApiKey');
-      }
-      /* A refused share (another owner's artifact, or a share with everyone
-         the caller may not make) is refused again, so the card keeps its
-         state and offers no Try again; the toast says why. */
-      setPhase(artifact.path, refusal ? null : 'failed');
-      showToast({ kind: 'error', message: friendly });
-    } finally {
-      setBusy(artifact.path, false);
-      if (!reopened) settlePublish();
-    }
+    openViewer(artifact, { share: true });
   };
 
   const handleUnpublish = async (artifact) => {
@@ -1131,7 +1009,22 @@ export default function ArtifactsView({
       showToast({ kind: 'error', message: t('artifactsView.ownerOnlyDelete') });
       return;
     }
-    if (!artifact?.path || busyPaths.has(artifact.path)) return;
+    const outcome = await trashOne(artifact);
+    if (!outcome) return;
+    if (outcome.error) {
+      showToast({ kind: 'error', message: t('artifactsView.deleteFailed', { message: String(outcome.error?.message || outcome.error) }) });
+    } else {
+      showToast(outcome.leftLive ? { kind: 'warning', message: outcome.leftLive } : { kind: 'ok', message: t('artifactsView.deleted') });
+    }
+  };
+
+  // Deletes one artifact and says how it went, without a toast of its own, so
+  // a bulk delete can sum several up in one: `{ leftLive }` when deleted
+  // (naming a shared link left live, if any), `{ error }` when not, null when
+  // there was nothing to do.
+  const trashOne = async (artifact) => {
+    if (artifact?.capabilities?.canEdit === false) return null;
+    if (!artifact?.path || busyPaths.has(artifact.path)) return null;
     setBusy(artifact.path, true);
     // Delete is the slowest action on the card — it unpublishes remotely before
     // it removes anything, and in org mode it also mints a turn key first — so
@@ -1155,14 +1048,31 @@ export default function ArtifactsView({
       if (!clientUnpublishes && artifact.publishedUrl) {
         reportWithdrawal(artifact, { entry: 'list_delete', before: shareSnapshot(artifact) });
       }
-      showToast(leftLive ? { kind: 'warning', message: leftLive } : { kind: 'ok', message: t('artifactsView.deleted') });
+      return { leftLive };
     } catch (e) {
-      showToast({ kind: 'error', message: t('artifactsView.deleteFailed', { message: String(e?.message || e) }) });
       // Only on failure: on success the row is already gone, and clearing the
       // phase of a removed path would just leave a dead entry in statusByPath.
       setPhase(artifact.path, null);
+      return { error: e };
     } finally {
       setBusy(artifact.path, false);
+    }
+  };
+
+  // Bulk delete (ENG-4937): one confirm for the selection, then each artifact
+  // goes the way a single delete does, and one toast sums it up. A shared
+  // link a delete left live still gets its own warning.
+  const [pendingBulkDelete, setPendingBulkDelete] = useState([]);
+  const deleteSelected = async (paths) => {
+    const chosen = paths.map((path) => (list || []).find((a) => a.path === path)).filter(Boolean);
+    const outcomes = await Promise.all(chosen.map((a) => trashOne(a)));
+    const done = outcomes.filter((o) => o && !o.error);
+    const failed = outcomes.filter((o) => o?.error);
+    for (const o of done) if (o.leftLive) showToast({ kind: 'warning', message: o.leftLive });
+    if (failed.length) {
+      showToast({ kind: 'error', message: t('artifactsView.bulkDeleteFailed', { failed: failed.length, total: chosen.length, message: String(failed[0].error?.message || failed[0].error) }) });
+    } else if (done.length) {
+      showToast({ kind: 'ok', message: t('artifactsView.bulkDeleted', { count: done.length }) });
     }
   };
 
@@ -1172,8 +1082,15 @@ export default function ArtifactsView({
   const [typeFilter, setTypeFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const statuses = useMemo(
-    () => ['shared', 'not_shared', 'draft'].filter((s) => (list || []).some((a) => statusOf(a) === s)),
+    () => ['shared', 'not_shared'].filter((s) => (list || []).some((a) => statusOf(a) === s)),
     [list],
+  );
+  // Access (ENG-4647): who can open it, as its badge says.
+  const [accessFilter, setAccessFilter] = useState('all');
+  const accessChoices = useMemo(
+    () => ARTIFACT_AUDIENCE_ORDER.filter((choice) => (list || []).some((a) => audienceChoiceOf(a) === choice)),
+    // audienceChoiceOf reads orgMode and teams.
+    [list, orgMode, teams],
   );
   const [ownerFilter, setOwnerFilter] = useState('all');
   const kinds = useMemo(() => [...new Set((list || []).map(kindOf))].sort(), [list]);
@@ -1191,10 +1108,10 @@ export default function ArtifactsView({
   useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
   useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
   useEffect(() => { if (statusFilter !== 'all' && !statuses.includes(statusFilter)) setStatusFilter('all'); }, [statuses, statusFilter]);
+  useEffect(() => { if (accessFilter !== 'all' && !accessChoices.includes(accessFilter)) setAccessFilter('all'); }, [accessChoices, accessFilter]);
   const STATUS_LABELS = {
     shared: t('publish.shared'),
     not_shared: t('status.notShared'),
-    draft: t('status.draft'),
   };
   const filters = [
     kinds.length > 1 && {
@@ -1219,6 +1136,17 @@ export default function ArtifactsView({
         ...statuses.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
       ],
     },
+    accessChoices.length > 1 && {
+      id: 'access',
+      label: t('artifactsView.filter.access'),
+      value: accessFilter,
+      allValue: 'all',
+      onChange: setAccessFilter,
+      options: [
+        { value: 'all', label: t('artifactsView.filter.allAccess') },
+        ...accessChoices.map((choice) => ({ value: choice, label: audienceChoiceLabel(choice, orgName) })),
+      ],
+    },
     ownerKeys.length > 1 && {
       id: 'owner',
       label: t('artifactsView.filter.owner'),
@@ -1235,13 +1163,14 @@ export default function ArtifactsView({
       ],
     },
   ].filter(Boolean);
-  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setOwnerFilter('all'); };
+  const clearFilters = () => { setTypeFilter('all'); setStatusFilter('all'); setAccessFilter('all'); setOwnerFilter('all'); };
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
     let out = (list || []).slice();
     if (typeFilter !== 'all') out = out.filter((a) => kindOf(a) === typeFilter);
     if (statusFilter !== 'all') out = out.filter((a) => statusOf(a) === statusFilter);
+    if (accessFilter !== 'all') out = out.filter((a) => audienceChoiceOf(a) === accessFilter);
     if (ownerFilter !== 'all') out = out.filter((a) => ownerKeyOf(a) === ownerFilter);
     if (q) out = out.filter((a) =>
       (a.title || '').toLowerCase().includes(q)
@@ -1266,7 +1195,32 @@ export default function ArtifactsView({
       }
     });
     return out;
-  }, [list, search, sort, typeFilter, statusFilter, ownerFilter]);
+    // audienceChoiceOf reads orgMode and teams.
+  }, [list, search, sort, typeFilter, statusFilter, accessFilter, ownerFilter, orgMode, teams]);
+
+  // Select mode (ENG-4937): only artifacts the person can delete take part,
+  // since delete is the one bulk action here. Moving an artifact to another
+  // project needs a server endpoint first (it moves with its task today).
+  const selectableIds = useMemo(
+    () => visible.filter((a) => a.path && a.capabilities?.canEdit !== false).map((a) => a.path),
+    [visible],
+  );
+  const selection = useSelection(selectableIds);
+  const selectProps = (a) => {
+    if (!selection.active || !a.path || a.capabilities?.canEdit === false) return undefined;
+    return {
+      checked: selection.isSelected(a.path),
+      onChange: () => selection.toggle(a.path),
+      label: t('artifactsView.selectItem', { title: displayTitle(a) || a.path }),
+    };
+  };
+  const bulkActions = [{
+    id: 'delete',
+    icon: Ico.trash(14),
+    label: t('common.delete'),
+    tone: 'danger',
+    onClick: (paths) => setPendingBulkDelete(paths),
+  }];
 
   // Open comments on the caller's own artifacts the page shows, read after it
   // paints (useOpenCommentCounts).
@@ -1275,21 +1229,14 @@ export default function ArtifactsView({
   const total = (list || []).length;
   const { artifactsNote } = surfaceCopy(host.isWeb);
 
-  // Sections, where the org shares (as on the Skills page); one list elsewhere.
-  const sharingState = useSharingCapabilities();
-  const sharingCapabilities = sharingState.capabilities;
-  const sectionsOn = isOrgSharingOn(sharingCapabilities);
-  const orgName = useSharingOrgName(sectionsOn);
-  const teamsState = useMindsHubTeams(sectionsOn);
   // The page shows once, in its final sections (ENG-4585): the skeleton stays
   // until, in MindsHub mode, sharing is known (off draws one list, on draws
-  // sections) and restricted artifacts' audiences are read (unknown files
-  // under Yours), and, wherever sections are on, the teams are in (a default
-  // team counts as the org). Once shown it never goes back to the skeleton,
-  // so a list that changes after a turn just updates in place.
-  const groupingSettled = (!orgMode || sharingState.status !== LOAD_STATUS.LOADING)
-    && (!sectionsOn || teamsState.status === LOAD_STATUS.READY)
-    && audiencesSettled;
+  // sections). Sections follow only whose an artifact is (ENG-4647), which
+  // every card says, so nothing else is waited on: who an artifact reaches
+  // (its audience, the org's default team) only fills in its badge, in place.
+  // Once shown it never goes back to the skeleton, so a list that changes
+  // after a turn just updates in place.
+  const groupingSettled = !orgMode || sharingState.status !== LOAD_STATUS.LOADING;
   const [shownOnce, setShownOnce] = useState(false);
   const bodyReady = !loading && (shownOnce || groupingSettled);
   useEffect(() => {
@@ -1301,16 +1248,13 @@ export default function ArtifactsView({
     return () => clearTimeout(timer);
   }, [loading, shownOnce]);
   const sections = useMemo(
-    () => (sectionsOn ? groupArtifactsBySection(visible, { orgName, teams: teamsState?.teams || [] }) : null),
-    [sectionsOn, visible, orgName, teamsState?.teams],
+    () => (sectionsOn ? groupArtifactsBySection(visible) : null),
+    [sectionsOn, visible],
   );
 
-  // `section`: the section the item sits in, when the page is grouped.
-  const sharedSection = (section) => section === 'team' || section === 'org';
-  const renderCard = (a, section) => (
+  const renderCard = (a) => (
     <ArtifactBubble
       key={a.id || a.path}
-      markOwn={sharedSection(section)}
       artifact={a}
       projects={projects}
       onOpenViewer={openViewer}
@@ -1321,17 +1265,16 @@ export default function ArtifactsView({
       )}
       isMenuOpen={menuFor?.artifact?.path === a.path}
       phase={statusByPath[a.path]}
-      onRetry={() => handlePublish(a)}
       onOpenProject={onOpenProject}
       liveLines={linesOf(a)}
       liveAppCard={isLiveAppCard(a, liveApps)}
       liveAppAddress={liveAddressOf(a)}
+      select={selectProps(a)}
     />
   );
-  const renderRow = (a, section) => (
+  const renderRow = (a) => (
     <ArtifactRow
       key={a.id || a.path}
-      markOwn={sharedSection(section)}
       artifact={a}
       projects={projects}
       onOpenViewer={openViewer}
@@ -1345,11 +1288,11 @@ export default function ArtifactsView({
       onDelete={handleTrash}
       onOpenProject={onOpenProject}
       phase={statusByPath[a.path]}
-      onRetry={() => handlePublish(a)}
       isMacPlatform={isMacPlatform}
       liveLines={linesOf(a)}
       liveAppCard={isLiveAppCard(a, liveApps)}
       liveAppAddress={liveAddressOf(a)}
+      select={selectProps(a)}
     />
   );
 
@@ -1404,14 +1347,20 @@ export default function ArtifactsView({
           }
           filter={filters.length > 0 ? <FilterMenu filters={filters} /> : undefined}
           chips={filters.length > 0 ? <FilterChips filters={filters} onClear={clearFilters} /> : undefined}
+          right={selectableIds.length > 0 || selection.active ? <SelectToggle selection={selection} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={sortOptions} />}
           view={<ViewToggle value={view} onValueChange={setView} />}
         />
       )}
 
+      {selection.active && bodyReady && (
+        <SelectionBar selection={selection} actions={bulkActions} className="mx-8 mb-3" />
+      )}
+
       {/* Every card's owner named in one lookup (ENG-4455), and the org's
           name for "Everyone at ‹org›" badges once for the list. */}
       <ArtifactStatusOrgName.Provider value={orgName}>
+      <ArtifactStatusTeams.Provider value={teams}>
       <ArtifactOwnerNamesProvider capabilitiesList={visible.map((a) => a.capabilities)}>
       <CollectionState
         loading={!bodyReady}
@@ -1438,7 +1387,10 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 mb-8',
+          className: 'mx-8 mb-6',
+          // Shorter than other pages' empty state: the gallery's examples
+          // sit under it (ENG-4923).
+          style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
       >
         {effectiveView === 'grid' ? (
@@ -1451,7 +1403,7 @@ export default function ArtifactsView({
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
                   </div>
                   <div className="artifacts-grid">
-                    {section.artifacts.map((a) => renderCard(a, section.id))}
+                    {section.artifacts.map((a) => renderCard(a))}
                   </div>
                 </section>
               ))}
@@ -1474,7 +1426,7 @@ export default function ArtifactsView({
                   title={<SectionTitle section={section} />}
                   description={<span data-testid="section-count">{section.artifacts.length}</span>}
                 >
-                  {section.artifacts.map((a) => renderRow(a, section.id))}
+                  {section.artifacts.map((a) => renderRow(a))}
                 </ListGroup>
               ))}
             </div>
@@ -1485,19 +1437,54 @@ export default function ArtifactsView({
           )
         )}
       </CollectionState>
+      {bodyReady && total === 0 && starters}
       </ArtifactOwnerNamesProvider>
+      </ArtifactStatusTeams.Provider>
       </ArtifactStatusOrgName.Provider>
 
+      {/* A doc opens in the doc editor; every other artifact in the file viewer. */}
+      {viewer && isDocArtifact(viewer) && (
+        <DocModal
+          artifact={viewer}
+          onClose={() => setViewerPath(null)}
+          onAskAgent={onEditDocWithAgent ? (ask) => {
+            // Sent as the doc beside a chat sends it: the host takes it to the
+            // doc's chat (or a new one) with the doc docked there.
+            // The preview's bar also brings the images pasted into it.
+            setViewerPath(null);
+            return onEditDocWithAgent({
+              artifact: viewer,
+              ...askAgentAbout({ artifactId: viewer.id, projectId: viewer.projectId || 'local' }, ask),
+              attachments: ask.attachments || [],
+            });
+          } : undefined}
+        />
+      )}
+      <ConfirmModal
+        open={pendingBulkDelete.length > 0}
+        title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
+        message={t('artifactsView.bulkDeleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        onClose={() => setPendingBulkDelete([])}
+        onConfirm={async () => {
+          const paths = pendingBulkDelete;
+          setPendingBulkDelete([]);
+          await deleteSelected(paths);
+        }}
+      />
       <ArtifactViewer
-        open={!!viewer}
+        open={!!viewer && !isDocArtifact(viewer)}
         artifact={viewer}
         onClose={closeViewer}
         commentsRequest={commentsRequest}
+        shareRequest={shareRequest}
+        shareEntry={shareRequest ? 'list' : 'viewer'}
         onChange={updateOne}
         // The viewer closes once its card leaves the list, so a link the
         // delete left live is told here instead.
         onDelete={(_path, { notice } = {}) => { if (notice) showToast({ kind: 'warning', message: notice }); }}
-        onPublish={handlePublish}
         onAddressWithAgent={onAddressWithAgent}
         // No host chat here — the viewer asks which one a repair belongs to.
         resolveRepairConversation={resolveRepairConversation}
@@ -1508,17 +1495,6 @@ export default function ArtifactsView({
 
       {shareTarget && (
         <LiveAppShareDialog artifact={shareTarget} onClose={() => setShareTarget(null)} />
-      )}
-
-      {publishTarget && (
-        <PublishDialog
-          key={publishTarget.path}
-          artifact={publishTarget}
-          initialDraft={publishRetry?.draft}
-          initialPending={publishRetry?.pending}
-          onCancel={() => { setPublishTarget(null); setPublishRetry(null); settlePublish(); }}
-          onConfirm={confirmPublish}
-        />
       )}
 
       {/* Single shared menu for the whole grid — anchored to whichever
@@ -1557,7 +1533,7 @@ export default function ArtifactsView({
             // A live app shares through "Share with…": cowork-server refuses it as a page.
             items.push({
               id: 'publish',
-              label: busyA ? t('status.sharing') : t('publish.share'),
+              label: t('publish.share'),
               icon: Ico.power(14),
               onClick: () => handlePublish(a),
             });
@@ -1601,7 +1577,7 @@ export default function ArtifactsView({
                 if (a.publishedUrl) {
                   try { await host.openExternal(a.publishedUrl); } catch {}
                 } else {
-                  openArtifactFile(a);
+                  openArtifactFile(fileToOpen(a));
                 }
               },
             });

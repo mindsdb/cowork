@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "由 {name} 创建",
-    "lastModifiedBy": "最后由 {name} 修改"
+    "lastModifiedBy": "最后由 {name} 修改",
+    "createdByYou": "由你创建",
+    "lastModifiedByYou": "最后由你修改"
   },
   "share": {
     "shared": "已分享",
@@ -378,7 +380,8 @@
     "custom": "自定义",
     "legacy": "由旧版本保存。请断开后重新连接。",
     "activateLabel": "{action, select, view {查看} reconnect {重新连接} other {管理}} {title}：{subtitle}{hint}",
-    "removing": "正在移除…"
+    "removing": "正在移除…",
+    "settingsLabel": "{title} 的设置：{subtitle}"
   },
   "datasource": {
     "failed": "操作未成功。",

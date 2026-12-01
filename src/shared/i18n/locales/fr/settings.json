@@ -365,6 +365,10 @@
     "actFirst": {
       "title": "Agir d’abord, demander ensuite",
       "subtitle": "Agir selon des choix par défaut raisonnables et indiquer les hypothèses au fil du texte, plutôt que de s’arrêter pour demander."
+    },
+    "inlineVisuals": {
+      "title": "Graphiques et widgets dans les réponses",
+      "subtitle": "Dessiner des graphiques, des diagrammes et de petites pages interactives dans les réponses. Désactivez pour limiter les réponses au texte, aux tableaux et aux artefacts complets."
     }
   },
   "advanced": {

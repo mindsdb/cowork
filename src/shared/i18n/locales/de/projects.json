@@ -9,24 +9,20 @@
         "updatePaymentMethod": "Zahlungsmethode aktualisieren",
         "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}"
       },
-      "noFreeGrant": "Dieses Konto enthält keine kostenlosen MindsHub Air-Tokens. MindsHub Air wird wie jedes andere Modell über Ihr Guthaben abgerechnet.",
+      "noFreeGrant": "Dieses Konto enthält keine kostenlosen Tokens. Jedes Modell wird über Ihr Guthaben abgerechnet.",
       "allowanceStop": {
         "noGrant": "{noGrant} Ihr Guthaben ist aufgebraucht. Laden Sie es auf, um weiterzumachen.",
-        "withTime": "Ihr Gratiskontingent für MindsHub Air und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis das Kontingent um {time} wieder aufgefüllt wird.",
-        "noTime": "Ihr Gratiskontingent für MindsHub Air und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten.",
-        "noTimeMobile": "Ihr Gratiskontingent für MindsHub Air und Ihr Guthaben sind aufgebraucht.",
+        "withTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis das Kontingent um {time} zurückgesetzt wird.",
+        "noTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten.",
+        "noTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht.",
         "noGrantMobile": "{noGrant} Ihr Guthaben ist aufgebraucht.",
-        "withTimeMobile": "Ihr Gratiskontingent für MindsHub Air und Ihr Guthaben sind aufgebraucht. Wird um {time} zurückgesetzt."
+        "withTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Wird um {time} zurückgesetzt."
       },
       "freeServingPaused": {
-        "until": "Das kostenlose MindsHub Air ist für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
-        "dailyReset": "Das kostenlose MindsHub Air ist für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
-        "untilMobile": "Das kostenlose MindsHub Air ist für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht.",
-        "dailyResetMobile": "Das kostenlose MindsHub Air ist für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht."
-      },
-      "resting": {
-        "resetsAt": "Wird um {time} zurückgesetzt.",
-        "noReset": "Air nutzt diese, bis sie aufgebraucht sind."
+        "until": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
+        "dailyReset": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
+        "untilMobile": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht.",
+        "dailyResetMobile": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht."
       },
       "balanceEmptySentence": "Ihr Guthaben ist aufgebraucht.",
       "percentLeft": "Noch {percent} Ihres Gratiskontingents übrig",
@@ -38,16 +34,14 @@
       "balanceEmpty": {
         "title": "Guthaben aufgebraucht",
         "body": "Laden Sie Guthaben auf, um eine weitere Aufgabe zu starten.",
-        "freeUsedToo": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent wieder aufgefüllt wird.",
-        "freeUsedTooWithTime": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent um {time} wieder aufgefüllt wird.",
+        "freeUsedToo": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent zurückgesetzt wird.",
+        "freeUsedTooWithTime": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent um {time} zurückgesetzt wird.",
         "freeUsedTooMobile": "Auch Ihr Gratiskontingent ist aufgebraucht.",
         "freeUsedTooWithTimeMobile": "Auch Ihr Gratiskontingent ist aufgebraucht. Wird um {time} zurückgesetzt.",
         "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
       },
       "balanceLow": {
         "title": "Guthaben wird knapp",
-        "autoRefills": "Noch {usd} übrig. Die automatische Aufladung füllt auf {target} auf, sobald es unter {floor} fällt.",
-        "autoCovers": "Noch {usd} übrig. Die automatische Aufladung übernimmt das.",
         "autoPending": "Noch {usd} übrig. Die automatische Aufladung wartet auf Ihre Bank.",
         "autoCapReached": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Laden Sie Guthaben auf, um weiterzumachen.",
         "body": "Noch {usd} übrig. Laden Sie Guthaben auf oder aktivieren Sie die automatische Aufladung.",
@@ -56,19 +50,18 @@
       },
       "freeUsed": {
         "title": "Gratiskontingent aufgebraucht",
-        "body": "MindsHub Air wird über Ihr Guthaben abgerechnet, bis Ihr Kontingent wieder aufgefüllt wird.",
-        "bodyWithTime": "MindsHub Air wird über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} wieder aufgefüllt wird.",
-        "bodyWithUsd": "MindsHub Air wird über Ihr Guthaben abgerechnet (noch {usd}), bis Ihr Kontingent wieder aufgefüllt wird.",
-        "bodyWithUsdWithTime": "MindsHub Air wird über Ihr Guthaben abgerechnet (noch {usd}), bis Ihr Kontingent um {time} wieder aufgefüllt wird."
+        "body": "Kostenlose Modelle werden jetzt über Ihr Guthaben abgerechnet, bis Ihr Kontingent zurückgesetzt wird.",
+        "bodyWithTime": "Kostenlose Modelle werden jetzt über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} zurückgesetzt wird."
       },
       "freeLow": {
-        "body": "Danach wird MindsHub Air über Ihr Guthaben abgerechnet, bis Ihr Kontingent wieder aufgefüllt wird.",
-        "bodyWithTime": "Danach wird MindsHub Air über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} wieder aufgefüllt wird.",
+        "body": "Danach werden kostenlose Modelle über Ihr Guthaben abgerechnet, bis Ihr Kontingent zurückgesetzt wird.",
+        "bodyWithTime": "Danach werden kostenlose Modelle über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} zurückgesetzt wird.",
         "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd})."
       },
       "budgetExceeded": {
+        "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.}}}}",
         "raise": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht.}}}}",
-        "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Gratiskontingent reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Gratiskontingent reicht.}}}}"
+        "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange Ihr Gratiskontingent reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange Ihr Gratiskontingent reicht.}}}}"
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
@@ -83,7 +76,8 @@
         "lowThenWalletWithTime": "Danach nutzen Aufgaben bis zum Zurücksetzen um {time} Ihr Guthaben zu API-Preisen.",
         "lowThenPause": "Danach pausieren Aufgaben bis zum Zurücksetzen.",
         "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}."
-      }
+      },
+      "resetsAt": "Wird um {time} zurückgesetzt."
     },
     "scheduleWhen": {
       "timeZone": "Ortszeit {city}",
@@ -95,7 +89,14 @@
       "daily": "Täglich um {time}",
       "weekdays": "Werktags um {time}",
       "weekly": "Jeden {weekday} um {time}",
-      "weeklyNoDay": "Wöchentlich um {time}"
+      "weeklyNoDay": "Wöchentlich um {time}",
+      "monthlyDay": "Monatlich am {day}. um {time}",
+      "monthlyDayOrLast": "Monatlich am {day}., in kürzeren Monaten am letzten Tag, um {time}",
+      "monthlyFirst": "Monatlich am ersten {weekday} um {time}",
+      "monthlySecond": "Monatlich am zweiten {weekday} um {time}",
+      "monthlyThird": "Monatlich am dritten {weekday} um {time}",
+      "monthlyFourth": "Monatlich am vierten {weekday} um {time}",
+      "monthlyLast": "Monatlich am letzten {weekday} um {time}"
     },
     "scheduleCopy": {
       "missedOnceServer": "Ist der Server zu diesem Zeitpunkt nicht erreichbar, wird die Aufgabe ausgeführt, sobald er innerhalb einer Stunde wieder läuft. Danach gilt sie als verpasst und Sie können sie selbst ausführen.",
@@ -105,7 +106,9 @@
       "missedLabelServer": "Wenn der Server zu diesem Zeitpunkt nicht erreichbar ist",
       "missedLabelApp": "Wenn MindsHub zu diesem Zeitpunkt geschlossen ist",
       "missedOnceTitleServer": "Der Termin dieser einmaligen Aufgabe ist verstrichen, während der Server nicht erreichbar war",
-      "missedOnceTitleApp": "Der Termin dieser einmaligen Aufgabe ist verstrichen, während MindsHub geschlossen war"
+      "missedOnceTitleApp": "Der Termin dieser einmaligen Aufgabe ist verstrichen, während MindsHub geschlossen war",
+      "lateRunApp": "Fällig {when}. MindsHub war geschlossen oder Ihr Computer im Ruhezustand.",
+      "lateRunServer": "Fällig {when}. Der Server war nicht erreichbar oder ausgelastet."
     },
     "stopScheduleRun": {
       "unreachable": "Der Server ist nicht erreichbar, die Ausführung konnte nicht gestoppt werden. Versuchen Sie es erneut.",
@@ -119,8 +122,8 @@
       },
       "row": {
         "walletEmpty": "Kein Guthaben verfügbar. Laden Sie Guthaben auf, um MindsHub zu nutzen.",
-        "allowanceExhausted": "Keine kostenlosen MindsHub Air-Tokens verfügbar und das Guthaben ist aufgebraucht.",
-        "freeAirPaused": "Das kostenlose MindsHub Air ist derzeit pausiert.",
+        "allowanceExhausted": "Keine kostenlosen Tokens verfügbar und das Guthaben ist aufgebraucht.",
+        "freeAirPaused": "Kostenlose Modelle sind derzeit pausiert.",
         "budgetExceeded": "Ein Budget ist aufgebraucht.",
         "walletEmptyMobile": "Kein Guthaben verfügbar."
       },
@@ -319,6 +322,7 @@
       "sections": {
         "mine": "Meine",
         "sharedWithMe": "Mit mir geteilt",
+        "sharedByOthers": "Von anderen geteilt",
         "team": "Meine Teams",
         "builtin": "Integriert"
       },
@@ -465,6 +469,13 @@
         "pendingDetail": "Ihre Zugangsdaten werden verschlüsselt gespeichert. Diese Seite wird aktualisiert, sobald die Prüfung abgeschlossen ist."
       }
     },
+    "httpRefusal": {
+      "uploadTooLarge": "Dieser Upload überschreitet die zulässige Größe. Wählen Sie eine kleinere Datei oder weniger Dateien auf einmal aus.",
+      "requestTooLarge": "Diese Anfrage überschreitet die zulässige Größe. Versuchen Sie, weniger Inhalt zu senden."
+    },
+    "projectUploads": {
+      "notUploaded": "Nicht hochgeladene Dateien: {files}."
+    },
     "fileDrop": {
       "uploading": "Wird hochgeladen…"
     },
@@ -589,9 +600,11 @@
     "autoPaused": "Automatisch pausiert",
     "paused": "Pausiert",
     "missed": "Verpasst",
+    "disabled": "Nicht ausführbar",
     "lastFailed": "Zuletzt fehlgeschlagen",
     "lastRunFailed": "Letzte Ausführung fehlgeschlagen",
     "stoppedAtLimit": "An Limit gestoppt",
+    "writesRefused": "Freigabe nötig",
     "done": "Fertig",
     "active": "Aktiv"
   },
@@ -603,7 +616,8 @@
       "hourly": "Stündlich",
       "daily": "Täglich",
       "weekdays": "Werktags",
-      "weekly": "Wöchentlich"
+      "weekly": "Wöchentlich",
+      "monthly": "Monatlich"
     },
     "openProject": "{project} öffnen",
     "descriptionWithNext": "{sentence} · nächste Ausführung {next}",
@@ -616,6 +630,8 @@
     "finishingTitle": "Pausiert – die aktuelle Ausführung wird beendet",
     "finishingNote": "Solange pausiert ist, startet nichts Neues. „Ausführung stoppen“ beendet sie sofort; bereits Erledigtes bleibt erledigt.",
     "missedNote": "Die Aufgabe war mehr als eine Stunde verspätet und wurde daher nicht automatisch ausgeführt. Führen Sie sie jetzt aus oder bearbeiten Sie sie, um eine neue Zeit festzulegen.",
+    "disabledTitle": "Diese Aufgabe kann nicht ausgeführt werden",
+    "disabledNote": "Das Konto, zu dem sie gehört, wurde nicht gefunden. Löschen Sie sie und erstellen Sie sie neu.",
     "autoPausedTitleCount": "Pausiert nach {count} fehlgeschlagenen Ausführungen in Folge",
     "autoPausedTitle": "Pausiert nach wiederholt fehlgeschlagenen Ausführungen",
     "autoPausedNote": "„Fortsetzen“ aktiviert den Zeitplan wieder und holt eventuell eine ausstehende Ausführung nach. „Jetzt ausführen“ führt sie sofort einmal aus.",
@@ -623,6 +639,7 @@
     "partialNote": "Einige Aktionen wurden möglicherweise abgeschlossen. Prüfen Sie die Ausführung, bevor Sie sie wiederholen.",
     "limitTitle": "Die letzte Ausführung wurde an einem Limit gestoppt",
     "limitNote": "Ein Teil der Arbeit ist möglicherweise erledigt. Prüfen Sie die Ausführung, bevor Sie sie wiederholen.",
+    "approvalTitle": "Die Änderungen des letzten Laufs wurden nicht freigegeben",
     "failedTitle": "Die letzte Ausführung ist fehlgeschlagen",
     "resume": "Fortsetzen",
     "runNow": "Jetzt ausführen",
@@ -638,7 +655,12 @@
     "succeededTitle": "Geplante Aufgabe abgeschlossen",
     "succeededBody": "„{title}“ hat eine Ausführung abgeschlossen. Zum Öffnen klicken.",
     "succeededToast": "Die geplante Aufgabe „{title}“ hat eine Ausführung abgeschlossen.",
-    "openAction": "Aufgabe öffnen"
+    "openAction": "Aufgabe öffnen",
+    "stoppedTitle": "Geplante Aufgabe angehalten",
+    "stoppedBody": "„{title}“ hat vor dem Abschluss sein Limit erreicht und wurde angehalten. Zum Prüfen klicken.",
+    "stoppedToast": "Geplante Aufgabe „{title}“ hat vor dem Abschluss ihr Limit erreicht und wurde angehalten.",
+    "genericTitle": "Neue Benachrichtigung",
+    "genericLine": "Neue Benachrichtigung: {subject}"
   },
   "scheduleNotifyMenu": {
     "label": "Benachrichtigungen",
@@ -654,11 +676,13 @@
       "hourly": "Stündlich",
       "daily": "Täglich",
       "weekdays": "Werktags",
-      "weekly": "Wöchentlich"
+      "weekly": "Wöchentlich",
+      "monthly": "Monatlich"
     },
     "errorNoPrompt": "Beschreiben Sie, was {agent} tun soll.",
     "errorPickFutureTime": "Wählen Sie einen Zeitpunkt in der Zukunft.",
     "errorPickTime": "Wählen Sie eine Uhrzeit.",
+    "errorPickDays": "Wählen Sie mindestens einen Wochentag.",
     "errorSave": "Zeitplan konnte nicht gespeichert werden.",
     "editTitle": "Geplante Aufgabe bearbeiten",
     "createTitle": "Aufgabe planen",
@@ -670,6 +694,17 @@
     "when": "Wann",
     "howOften": "Wie oft",
     "dayOfWeek": "Wochentag",
+    "daysOfWeek": "Wochentage",
+    "dayOfMonth": "Tag des Monats",
+    "monthBy": {
+      "label": "Welcher Tag im Monat",
+      "day": "Tag",
+      "week1": "Erster",
+      "week2": "Zweiter",
+      "week3": "Dritter",
+      "week4": "Vierter",
+      "weekLast": "Letzter"
+    },
     "date": "Datum",
     "atMinute": "zur Minute",
     "at": "um",
@@ -681,6 +716,11 @@
     "namePlaceholder": "Wird aus dem Prompt abgeleitet",
     "project": "Projekt",
     "model": "Modell",
+    "connections": "Verbindungen",
+    "connectionsAll": "{count, plural, one {# Verbindung} other {Alle # Verbindungen}}",
+    "connectionsSome": "{used} von {total, plural, one {# Verbindung} other {# Verbindungen}}",
+    "connectionsChange": "Ändern",
+    "connectionsDone": "Fertig",
     "accountDefault": "Kontostandard",
     "cancel": "Abbrechen",
     "saveAndRunOnce": "Speichern und einmal ausführen",
@@ -722,7 +762,8 @@
       "success": "Erfolgreich",
       "failed": "Fehlgeschlagen",
       "cancelled": "Gestoppt",
-      "stoppedAtLimit": "An Limit gestoppt"
+      "stoppedAtLimit": "An Limit gestoppt",
+      "writesRefused": "Nicht freigegeben"
     },
     "sentence": "{when}, {zone}",
     "runningNow": "Läuft gerade",
@@ -739,6 +780,7 @@
     "scheduleAriaLabel": "Zeitplan",
     "accountDefaultModel": "Standardmodell des Kontos",
     "ranOnDefaultModel": "Standardmodell",
+    "ranLate": "Verspätet",
     "modelUnavailable": "{model} ist nicht verfügbar, daher wurde für diese Ausführung Ihr Standardmodell verwendet.",
     "succeededCount": "{total, plural, one {{succeeded} von # Ausführung erfolgreich} other {{succeeded} von # Ausführungen erfolgreich}}",
     "promptAriaLabel": "Prompt",
@@ -801,6 +843,9 @@
     "folderUnsupported": "Dieser Server unterstützt keine Projekte, die auf einen Ordner verweisen. „{name}“ wurde als normales Projekt erstellt und Ihre Ordnerauswahl wurde zurückgesetzt. Aktualisieren Sie Cowork, um Ihren Ordner zu nutzen, oder löschen Sie das Projekt, wenn Sie es nicht möchten.",
     "couldNotCreate": "Projekt konnte nicht erstellt werden.",
     "couldNotOpenPicker": "Die Ordnerauswahl konnte nicht geöffnet werden.",
+    "filesNotUploaded": "„{name}“ wurde erstellt, aber die Dateien wurden nicht hochgeladen.",
+    "someFilesNotUploaded": "„{name}“ wurde erstellt, aber nicht alle Dateien wurden hochgeladen.",
+    "filesUploadUnconfirmed": "„{name}“ wurde erstellt. Prüfen Sie die Dateien im Projekt, bevor Sie den Upload erneut versuchen.",
     "title": "Neues Projekt starten",
     "nameLabel": "Projektname",
     "instructionsLabel": "Anweisungen",
@@ -884,7 +929,9 @@
     "cancel": "Abbrechen",
     "moving": "Wird verschoben…",
     "moveTo": "Nach {name} verschieben",
-    "move": "Verschieben"
+    "move": "Verschieben",
+    "subtitleMany": "{count, plural, one {# Aufgabe samt Arbeit verschieben} other {# Aufgaben samt Arbeit verschieben}}",
+    "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“."
   },
   "projectsView": {
     "newProject": "Neues Projekt",
@@ -929,6 +976,54 @@
       "title": "Noch keine Projekte",
       "description": "Erstellen Sie Ihr erstes Projekt, um Unterhaltungen und Ergebnisse zu bündeln.",
       "action": "Erstes Projekt erstellen"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Mit einer Idee beginnen",
+    "competitiveIntel": {
+      "title": "Wettbewerbs- und Preisbeobachtung",
+      "description": "Websites, Preisseiten, Stellenanzeigen und Product-Hunt-Launches der Konkurrenz prüfen, mit dem letzten Lauf vergleichen und nur wesentliche Änderungen melden.",
+      "prompt": "Prüfe die Websites, Preisseiten, Stellenanzeigen und neuen Product-Hunt-Launches meiner Wettbewerber. Vergleiche die Ergebnisse mit dem letzten Lauf dieser Aufgabe und melde nur wesentliche Änderungen: neue oder geänderte Preise und Tarife, neue Produkte oder Funktionen, auffällige Neueinstellungen oder Stellen sowie Launches. Nenne zu jeder Änderung, was sich wann geändert hat und warum es wichtig ist. Hat sich nichts Wesentliches geändert, sag das in einer Zeile. Wenn du meine Wettbewerber noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "morningBriefing": {
+      "title": "Persönliches Morgenbriefing",
+      "description": "Ein täglicher Überblick zur gewählten Uhrzeit: Branchennews, Marktbewegungen, SEC-Meldungen, Wetter und Sportergebnisse.",
+      "prompt": "Erstelle mein Morgenbriefing. Nimm die wichtigsten Branchennews auf, die Kursbewegungen der Unternehmen und Indizes, die ich verfolge, neue SEC-Meldungen, die man kennen sollte, das heutige Wetter an meinem Ort und die Ergebnisse meiner Teams von gestern Abend. Pro Abschnitt nur wenige Stichpunkte, das Wichtigste zuerst, mit Links zu den Quellen. Wenn du meine Branche, meine Aktien, meinen Ort oder meine Teams noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "pipelineWatchdog": {
+      "title": "Pipeline- und SLA-Wächter",
+      "description": "Salesforce, Linear oder GitHub auf festgefahrene Deals prüfen und das Team warnen, wenn ein Deployment oder eine Frist verpasst wird.",
+      "prompt": "Prüfe meine verbundenen Tools (Salesforce, Linear, GitHub) auf alles, was feststeckt oder gefährdet ist: Deals ohne Aktivität seit über einer Woche, überfällige oder blockierte Issues, Pull Requests, die seit mehr als zwei Tagen auf ein Review warten, und geplante Deployments oder Fristen, die verpasst wurden. Liste jeden Punkt mit Verantwortlichem, wie lange er schon feststeckt, und einem vorgeschlagenen nächsten Schritt. Das Dringendste zuerst."
+    },
+    "priceTracking": {
+      "title": "Dynamische Preis- und Versorgerbeobachtung",
+      "description": "Preise im Blick behalten, die sich im Tagesverlauf ändern, etwa lokale Strompreise fürs nächtliche Laden des E-Autos, und per E-Mail oder Slack benachrichtigen.",
+      "prompt": "Prüfe die heutigen Strompreise in meiner Region und nenne mir das günstigste Zeitfenster heute Nacht, um mein E-Auto zu laden, mit dem erwarteten Preis im Vergleich zum üblichen Tarif. Benachrichtige mich per E-Mail oder Slack, wenn die Preise ungewöhnlich hoch oder niedrig sind. Wenn du meine Region oder meinen Versorger noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "inboxBrief": {
+      "title": "Morgendlicher Kalender- und Posteingangsüberblick",
+      "description": "Eine Zusammenfassung um 8:00 Uhr, die deinen Kalender abgleicht, wichtige E-Mails markiert und auflistet, was heute fällig ist.",
+      "prompt": "Erstelle meinen Morgenüberblick. Geh den heutigen Kalender und meine ungelesenen E-Mails durch. Liste die heutigen Termine mit je einer Zeile Kontext, markiere die E-Mails, die heute meine Aufmerksamkeit brauchen, und warum, und liste die heute fälligen Aufgaben. So kurz, dass man es in zwei Minuten liest."
+    },
+    "fileOrganization": {
+      "title": "Lokale Dateien und Ordner aufräumen",
+      "description": "Eine wöchentliche Aufräumrunde, die deinen Downloads-Ordner sortiert, Belege umbenennt und lose Notizen in Ordner ablegt.",
+      "prompt": "Räum meinen Downloads-Ordner auf. Sortiere die Dateien nach Art und Zweck in Ordner, benenne Belege und Rechnungen nach Datum, Anbieter und Betrag um und verschiebe lose Notizen nach Thema in einen Ordner „Notizen“. Lösche nichts. Liste danach auf, was du verschoben hast und wo du dir nicht sicher warst."
+    },
+    "crmHygiene": {
+      "title": "CRM- und Vertriebspipeline-Pflege",
+      "description": "Neue Leads täglich sichten, Follow-ups für liegengebliebene Leads oder fehlgeschlagene Zahlungen entwerfen und montags einen Pipeline-Überblick schicken.",
+      "prompt": "Sichte die gestern eingegangenen Leads in meinem CRM: bewerte sie, markiere die besten und notiere fehlende Angaben. Entwirf Follow-up-E-Mails für Leads ohne Antwort seit über einer Woche und für Kunden mit fehlgeschlagenen Zahlungen, die ich vor dem Versand prüfe. Montags füge einen Überblick über die Pipeline nach Phase mit den Änderungen zur Vorwoche hinzu."
+    },
+    "financialRollup": {
+      "title": "Wöchentlicher Geschäfts- und Finanzbericht",
+      "description": "Ein Freitagsbericht, der Transaktionen aus Stripe oder Kontoauszügen in deine Tabellen und Buchhaltungsblätter überträgt.",
+      "prompt": "Erstelle meinen wöchentlichen Finanzbericht. Hol die Transaktionen dieser Woche aus Stripe und meinem verbundenen Bankkonto oder den Kontoauszügen und aktualisiere meine Umsatztabelle, das Abo-Protokoll und das monatliche Buchhaltungsblatt. Fasse Umsatz, Erstattungen, neue und gekündigte Abos sowie auffällige Ausgaben im Vergleich zur Vorwoche zusammen und markiere alles Ungewöhnliche."
+    },
+    "teamStatus": {
+      "title": "Teamstatus und Meeting-Vorbereitung",
+      "description": "Ein Statusbericht am Montag aus Slack und deinen Projekttools, dazu die Aufgaben aus den Meeting-Transkripten.",
+      "prompt": "Schreib den Teamstatusbericht für diese Woche. Sammle Updates aus Slack und meinen Projekttools: was letzte Woche ausgeliefert wurde, was in Arbeit ist, was blockiert ist und wer verantwortlich ist. Ergänze die offenen Aufgaben aus den Meeting-Transkripten der letzten Woche mit Verantwortlichen und Fälligkeiten. Formatiere ihn so, dass ich ihn in Slack einfügen kann."
     }
   }
 }
