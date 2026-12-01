@@ -15,9 +15,12 @@ import { useAccountUser } from './useAccountUser';
  *  - the usage read carries a plan (the feature gate is on, and cowork-server
  *    is new enough to relay it). No plan, no offer: the UI reads as before.
  *  - the surface may sell (never inside the mobile app; see billingLinks).
- *  - the session runs in a personal organization. v1 sells plans to the owner
- *    of a personal organization only, and the console refuses anyone else, so
- *    a team member is never shown a button that leads to a refusal.
+ *  - the session runs in a personal organization, and the person can pay for
+ *    it (`isBillingOwner` on the usage read; a read without it counts as yes).
+ *    v1 sells plans to the owner of a personal organization only, and the
+ *    console refuses anyone else, so a team member, or someone invited into
+ *    another person's organization, is never shown a button that leads to a
+ *    refusal. They keep the ways that ask someone with billing access.
  *
  * `tier` is the next plan up from the current one (Free → Plus, Plus → Pro),
  * or null when there is nothing to offer. `canOffer(tier)` answers for a
@@ -31,7 +34,7 @@ export function useUpgradeOffer() {
   // The token is read only once there is a plan to speak of, so a surface
   // with no plan does no extra work and renders exactly as before.
   const user = useAccountUser(false, { active: !!plan });
-  const eligible = !!plan && offersBilling() && !!user?.orgIsPersonal;
+  const eligible = !!plan && offersBilling() && !!user?.orgIsPersonal && usage?.isBillingOwner !== false;
   const organizationId = user?.orgId ?? null;
   const subject = user?.sub ?? null;
 

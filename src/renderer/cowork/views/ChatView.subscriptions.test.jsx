@@ -168,6 +168,19 @@ describe('BalanceEmptyCard: the plan for a Free organization with a saved card',
   });
 });
 
+describe('a member who cannot pay for the organization', () => {
+  it('is offered no plan on the drained-wallet card, only the way that reaches billing', () => {
+    const usage = usageWith(FREE, {
+      isBillingOwner: false,
+      balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+    });
+    render(withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" isBillingOwner={false} />));
+    expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    expect(screen.queryByText(/Or get Plus/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+});
+
 describe('a stop the person subscribed from', () => {
   const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
 
