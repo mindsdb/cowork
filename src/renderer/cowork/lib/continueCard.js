@@ -14,6 +14,8 @@ import { FILE_STEPS, NEXT_STEP_PROMPTS, hasOpenQuestion, nextStepsFor, turnHasAr
 /** A task last touched longer ago than this gets no card. */
 export const CONTINUE_MAX_AGE_DAYS = 14;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** A task touched more recently than this gets no card. */
+export const CONTINUE_MIN_IDLE_MS = 60 * 60 * 1000;
 
 export const CONTINUE_STATE = Object.freeze({
   ARTIFACT: 'artifact',
@@ -55,8 +57,8 @@ function timeOf(task) {
 /**
  * The task the card is about: the most recently active task the person
  * started (scheduled runs and Code tasks don't count), or null when there is
- * none, it is still running, it is older than CONTINUE_MAX_AGE_DAYS, or the
- * person dismissed the card for it. A dismissed or running task is not
+ * none, it is still running, it is older than CONTINUE_MAX_AGE_DAYS, it was
+ * touched in the last hour, or the person dismissed the card for it. A dismissed or running task is not
  * replaced by an older one: the card is about the last task or nothing.
  */
 export function pickContinueTask(tasks, { now = Date.now(), inFlight = null, dismissedId = null } = {}) {
@@ -69,6 +71,10 @@ export function pickContinueTask(tasks, { now = Date.now(), inFlight = null, dis
   }
   if (!latest) return null;
   if (now - latest.at > CONTINUE_MAX_AGE_DAYS * DAY_MS) return null;
+  // The card is for coming back. A task touched in the last hour is the one
+  // the person just left (say, to start a new one), not one to come back to.
+  // Idle time, not app start: Desktop and a web tab stay open for days.
+  if (now - latest.at < CONTINUE_MIN_IDLE_MS) return null;
   if (latest.task.status === 'active' || inFlight?.has?.(latest.task.id)) return null;
   if (dismissedId && String(dismissedId) === String(latest.task.id)) return null;
   return latest.task;

@@ -50,10 +50,15 @@ describe('pickContinueTask', () => {
   });
 
   it('gives way to the Active list while the last task runs, here or on the server', () => {
-    const tasks = [task('run', daysAgo(0), { status: 'active' }), task('older', daysAgo(1))];
+    const tasks = [task('run', daysAgo(0.1), { status: 'active' }), task('older', daysAgo(1))];
     expect(pickContinueTask(tasks, { now: NOW })).toBeNull();
-    const remote = [task('run', daysAgo(0)), task('older', daysAgo(1))];
+    const remote = [task('run', daysAgo(0.1)), task('older', daysAgo(1))];
     expect(pickContinueTask(remote, { now: NOW, inFlight: new Set(['run']) })).toBeNull();
+  });
+
+  it('is for coming back: a task touched in the last hour gets no card', () => {
+    expect(pickContinueTask([task('a', daysAgo(1)), task('justNow', daysAgo(0.01))], { now: NOW })).toBeNull();
+    expect(pickContinueTask([task('a', daysAgo(0.05))], { now: NOW })?.id).toBe('a');
   });
 
   it('stays dismissed for that task, and comes back for the next one', () => {

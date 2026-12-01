@@ -3980,6 +3980,18 @@ function AppCore() {
   const continueMoreCount = continueTask
     ? tasks.filter((t) => t.id !== continueTask.id && !t.scheduledId && t.harness !== 'claude-code').length
     : 0;
+  const continueCard = continueTask && continueInfo ? (
+    <ContinueCard
+      task={continueTask}
+      card={continueInfo}
+      canRun={continueCanRun}
+      moreCount={continueMoreCount}
+      onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
+      onOpen={openContinueTask}
+      onAllTasks={() => navigate('tasks')}
+      onDismiss={dismissContinue}
+    />
+  ) : null;
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -7719,18 +7731,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
-            continueCard={continueTask && continueInfo ? (
-              <ContinueCard
-                task={continueTask}
-                card={continueInfo}
-                canRun={continueCanRun}
-                moreCount={continueMoreCount}
-                onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
-                onOpen={openContinueTask}
-                onAllTasks={() => navigate('tasks')}
-                onDismiss={dismissContinue}
-              />
-            ) : null}
+            continueCard={continueCard}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
