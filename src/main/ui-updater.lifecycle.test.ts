@@ -274,7 +274,7 @@ describe('a cache in a Cowork home, while the home’s pass runs', () => {
     seedSlot('current', '2.26.7.13.1');
     const ui = await loadUpdater();
     const files = await import('./private-files');
-    files.recordRefusedHome(h.userData, new files.PrivateFolderError('another-owner-in-home', path.join(slotDir('current'), 'assets', 'app.js')));
+    files.recordForeignEntries(h.userData, new files.PrivateFolderError('another-owner-in-home', path.join(slotDir('current'), 'assets', 'app.js')));
     stageRelease('2.26.7.14.1');
     h.writes = [];
 

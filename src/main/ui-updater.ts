@@ -25,7 +25,7 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
-import { readOwnTextFileSync, refusalOfHome, uiCacheIsHeld, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, refusalOfHome, startRefusalOfHome, uiCacheIsHeld, writePrivateFileSync } from './private-files';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
@@ -168,14 +168,17 @@ function cacheWaitsForHomePass(): boolean {
   return buildKind() !== 'prod';
 }
 
-/* Whether the home pass refused the Cowork home for entries another account
-   owns there (refusalOfHome in private-files.ts). The pass then keeps a cache
-   that holds such an entry, so the window serves its bundled renderer and the
-   updater writes nothing into the cache while the refusal stands. A refusal
-   that can't be read counts as one. */
+/* Whether the Cowork home is refused: the home pass, or the Windows walk,
+   found entries another account owns there, or refused the sidecar's start
+   from it (startRefusalOfHome in private-files.ts), or Windows found another
+   account owns the home (refusalOfHome). The pass keeps a cache that holds
+   such an entry, so the window serves its bundled renderer and the updater
+   writes nothing into the cache while the refusal stands. A refusal that
+   can't be read counts as one. */
 function homeIsRefused(): boolean {
   try {
-    return refusalOfHome(coworkHome()) !== null;
+    const home = coworkHome();
+    return refusalOfHome(home) !== null || startRefusalOfHome(home) !== null;
   } catch {
     return true;
   }

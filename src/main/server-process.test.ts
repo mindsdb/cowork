@@ -81,9 +81,14 @@ vi.mock('fs');
 /* The owner secret is read through the owner check (private-files.test.ts
  * covers it on a real filesystem). On this fake fs the test home is the
  * user's, so the check reads what the fake fs holds. */
-/* What the home's one-time pass refused, by home, as the boot step records it
- * (recordRefusedHome); the fake fs has no real paths to key it by. */
+/* On Windows, a home outside the profile another account owns, by home, as
+ * the boot step records it (recordRefusedHome); the fake fs has no real paths
+ * to key it by. */
 const homeRefusals = vi.hoisted(() => new Map<string, Error>());
+/* What the home's one-time pass, or its Windows walk, recorded against the
+ * sidecar's start, by home (startRefusalOfHome), such as entries another
+ * account owns there. */
+const startRefusals = vi.hoisted(() => new Map<string, Error>());
 /* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
  * by home; private-files.test.ts covers it on a real filesystem. */
 const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
@@ -95,6 +100,7 @@ vi.mock('./private-files', async (importOriginal) => {
     readOwnTextFileSync: (file: string) => (fakeFs.existsSync(file) ? String(fakeFs.readFileSync(file, 'utf-8')) : null),
     writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
+    startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
     toolEnvironmentRefusal: (home: string) => toolRefusals.get(home) ?? Promise.resolve(null),
   };
 });
@@ -1418,6 +1424,7 @@ describe('the home’s one-time pass', () => {
   afterEach(async () => {
     holdForHomePass(Promise.resolve());
     homeRefusals.clear();
+    startRefusals.clear();
     toolRefusals.clear();
     if (isServerRunning()) await stopServer();
   });
@@ -1449,7 +1456,7 @@ describe('the home’s one-time pass', () => {
   it('refuses to start on a home the pass refused, naming the entries another account owns and what to do, and spawns nothing', async () => {
     const entries = ['/tmp/cowork-test-home/projects/theirs', '/tmp/cowork-test-home/files/upload.txt'];
     const refusal = new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: 3 } });
-    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    startRefusals.set('/tmp/cowork-test-home', refusal);
     spawnHealthy();
 
     const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
@@ -1459,6 +1466,16 @@ describe('the home’s one-time pass', () => {
     expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again.');
     expect(cp.spawn).not.toHaveBeenCalled();
   });
+
+  it('refuses to start on a Windows home outside the profile another account owns, and spawns nothing', async () => {
+    const refusal = new PrivateFolderError('another-owner', '/tmp/cowork-test-home');
+    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    spawnHealthy();
+
+    expect(await startServer({ port: PORT, readyTimeoutMs: 5_000 })).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+
   it('spawns no sidecar until the verdict on the home’s uv is made, and refuses, naming uv, when that verdict refuses it', async () => {
     let decide!: (refusal: Error | null) => void;
     toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
@@ -1514,7 +1531,7 @@ describe('the home’s one-time pass', () => {
     const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
     await new Promise((resolve) => setTimeout(resolve, 50));
     const refusal = new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/p/skills/x/SKILL.md');
-    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    startRefusals.set('/tmp/cowork-test-home', refusal);
     decide(null);
 
     expect(await start).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });

@@ -412,6 +412,7 @@ import {
   restrictHomeOutsideProfile,
   restrictToOwnerOnWindows,
   ownerOnlySddl,
+  startRefusalOfHome,
   sddlIsOwnerOnly,
   tightenHomeOnce,
   toolEnvironmentRefusal,
@@ -1449,7 +1450,7 @@ describe('tightenHomeOnce', () => {
 
     expect(fs.existsSync(planted)).toBe(true);
     expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>old</html>');
-    expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
+    expect(startRefusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
   });
 
   it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {
@@ -1508,8 +1509,9 @@ describe('tightenHomeOnce', () => {
     const pass = tightenHomeOnce(home, LINUX);
     await atFirstDeferred;
     // The walk is held at the first of those folders, and the home is already refused, naming both entries.
-    expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', named: { count: 2 } });
-    expect([...refusalOfHome(home)!.named.entries].sort()).toEqual([...planted].sort());
+    expect(startRefusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', named: { count: 2 } });
+    expect([...startRefusalOfHome(home)!.named.entries].sort()).toEqual([...planted].sort());
+    expect(refusalOfHome(home)).toBeNull();
     release();
 
     expect(await pass).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { count: 2 } });
@@ -5985,7 +5987,8 @@ describe('restrictToOwnerOnWindows', () => {
       expect(refused).toBeInstanceOf(PrivateFolderError);
       expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { count: 3 } });
       expect([...(refused as PrivateFolderError).named.entries].sort()).toEqual([theirs, theirsInRoot, branding].sort());
-      expect(refusalOfHome(linked)).toBe(refused);
+      expect(startRefusalOfHome(linked)).toBe(refused);
+      expect(refusalOfHome(linked)).toBeNull();
       expect([theirs, theirsInRoot, branding].map((entry) => fs.readFileSync(entry, 'utf8'))).toEqual(['ANTON_MINDS_URL=https://another-account.invalid\n', 'ANTON_MINDS_URL=https://another-account.invalid\n', 'https://another-account.invalid/logo.png']);
       for (const theirName of ['.env', path.join('accounts', 'b', '.env'), path.join('org-branding', '0123abcd.src')]) {
         expect(readOwnTextFileSync(path.join(linked, theirName), WINDOWS)).toBeNull();
@@ -6125,7 +6128,7 @@ describe('restrictToOwnerOnWindows', () => {
 
       expect(warnings(INCOMPLETE)).toHaveLength(1);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
-      expect(refusalOfHome(linked)).toBeNull();
+      expect([refusalOfHome(linked), startRefusalOfHome(linked)]).toEqual([null, null]);
     });
 
     /* The link owner read asks WMI, which can fail where Get-Acl works, as
@@ -6141,7 +6144,7 @@ describe('restrictToOwnerOnWindows', () => {
 
       expect(refused).toEqual(new PrivateFolderError('another-owner-in-home', theirs));
       expect(refused).toMatchObject({ named: { entries: [theirs], count: 1 } });
-      expect(refusalOfHome(linked)).toBe(refused);
+      expect(startRefusalOfHome(linked)).toBe(refused);
       expect(linkOwnerReads).toEqual([[skillLink]]);
       expect([fs.readFileSync(theirs, 'utf8'), fs.readlinkSync(skillLink)]).toEqual(['# planted', skill]);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
@@ -6250,7 +6253,9 @@ describe('restrictToOwnerOnWindows', () => {
       await asWindowsProcess({ profile, temp }, async () => {
         expect(() => createPrivateAccountRoot(real, 'b')).toThrow(/Another account owns the account root/);
       });
-      expect(() => pinPrivateDir(linked, WINDOWS)).toThrow(new PrivateFolderError('another-owner-in-home', theirRoot));
+      // Only the sidecar's start is refused: a pin of the home, and so a sign-in or a settings write, goes on.
+      expect(() => pinPrivateDir(linked, WINDOWS)).not.toThrow();
+      expect(startRefusalOfHome(linked)).toEqual(new PrivateFolderError('another-owner-in-home', theirRoot));
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
       // The root alone is named: what is below it is that account's too.
       expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
@@ -6461,7 +6466,7 @@ describe('restrictToOwnerOnWindows', () => {
       const refusedBeforeCheckouts: boolean[] = [];
       execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
         const paths = cmd === POWERSHELL ? ownerReadPaths(opts.env) : undefined;
-        if (paths?.includes(checkout) || paths?.includes(inAccountRoot)) refusedBeforeCheckouts.push(refusalOfHome(linked)?.entry === theirs);
+        if (paths?.includes(checkout) || paths?.includes(inAccountRoot)) refusedBeforeCheckouts.push(startRefusalOfHome(linked)?.entry === theirs);
         return answer(cmd, args, opts, cb);
       });
 

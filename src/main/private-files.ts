@@ -274,16 +274,17 @@ export interface PinnedFolder {
 }
 
 /* The Cowork homes refused in this process, by real path, with the refusal:
- * on Windows a home outside the profile that `restrictHomeOutsideProfile`
- * found another account owns, and on any platform a home whose one-time pass
- * found entries another account owns (`another-owner-in-home`). POSIX's
- * pin reads a home's owner every time, but on Windows that takes a PowerShell
- * run, and the pass is the only thing that walks a home, so the pin refuses by
- * this record instead (`pinPrivateDir`), and so does the sidecar's start. */
+ * on Windows, a home outside the profile that `restrictHomeOutsideProfile`
+ * found another account owns. POSIX's pin reads a home's owner every time,
+ * but on Windows that takes a PowerShell run, so the pin refuses by this
+ * record instead (`pinPrivateDir`), and so does the sidecar's start. A home
+ * whose pass or walk found entries another account owns is not here: that
+ * refuses only the sidecar's start (`HomeHold.foreignEntries`). */
 const refusedHomes = new Map<string, PrivateFolderError>();
 
 /** Record that the home at `home` is refused, with `refusal`, so every later
- *  pin of it and the sidecar's start refuse it in this process. */
+ *  pin of it and the sidecar's start refuse it in this process: on Windows, a
+ *  home outside the profile that another account owns. */
 export function recordRefusedHome(home: string, refusal: PrivateFolderError): void {
   refusedHomes.set(fs.realpathSync.native(home), refusal);
 }
@@ -311,6 +312,9 @@ function refuseRecordedHome(home: string): void {
  * process that holds the sidecar's start, or the OTA UI cache, back for the
  * rest of the launch, by the home's real path. Nothing else is held: a pin of
  * the home, and so sign-in and every settings write, go on.
+ * - `foreignEntries`: entries another account owns in the home
+ *   (`another-owner-in-home`), which the start, the install check, the
+ *   updater and the UI cache all read (`startRefusalOfHome`).
  * - `toolEnvironment`: on Windows, a `uv` the walk found another account could
  *   write and could not remove (`cannot-remove-shared-folder`), which
  *   `toolEnvironmentRefusal` returns there, as POSIX's verdict refuses one.
@@ -318,6 +322,7 @@ function refuseRecordedHome(home: string): void {
  *   the window does not serve and the updater does not write into
  *   (`cacheIsHeldForHome` in ui-updater.ts). */
 interface HomeHold {
+  foreignEntries: PrivateFolderError | null;
   toolEnvironment: PrivateFolderError | null;
   uiCacheHeld: boolean;
 }
@@ -327,9 +332,28 @@ const homeHolds = new Map<string, HomeHold>();
 /* Change what `homeHolds` holds for the home at `home`. */
 function holdHome(home: string, change: (hold: HomeHold) => void): void {
   const real = fs.realpathSync.native(home);
-  const hold = homeHolds.get(real) ?? { toolEnvironment: null, uiCacheHeld: false };
+  const hold = homeHolds.get(real) ?? { foreignEntries: null, toolEnvironment: null, uiCacheHeld: false };
   change(hold);
   homeHolds.set(real, hold);
+}
+
+/** Record that the pass or the Windows walk of the home at `home` found
+ *  entries another account owns, named in `refusal`
+ *  (`another-owner-in-home`), so the sidecar's start, the install check, the
+ *  updater and the OTA UI cache refuse the home for the rest of this process
+ *  (`startRefusalOfHome`). A pin of the home still succeeds, so sign-in and
+ *  settings writes go on: nothing reads those entries. */
+export function recordForeignEntries(home: string, refusal: PrivateFolderError): void {
+  holdHome(home, (hold) => { hold.foreignEntries = refusal; });
+}
+
+/** The refusal of the sidecar's start that the pass or the Windows walk of the
+ *  home at `home` recorded in this process, or null: the entries another
+ *  account owns there (`recordForeignEntries`), or else, on Windows, a `uv`
+ *  the walk could not remove (`toolEnvironmentRefusal`). */
+export function startRefusalOfHome(home: string): PrivateFolderError | null {
+  const hold = holdOfHome(home);
+  return hold?.foreignEntries ?? hold?.toolEnvironment ?? null;
 }
 
 /* What `homeHolds` holds for the home at `home`, or null. A home that is gone
@@ -377,8 +401,9 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
  * (`recordRefusedHome`) is refused again, so nothing Cowork writes afterwards
  * goes there: on Windows, where the pin changes no mode, a home outside the
  * profile that another account owns, as POSIX's pin refuses a home another
- * account owns; on any platform, a home whose one-time pass found entries
- * another account owns. */
+ * account owns. A home whose one-time pass found entries another account owns
+ * is pinned as any other: that refuses the sidecar's start
+ * (`startRefusalOfHome`), not sign-in or a settings write. */
 export function pinPrivateDir(
   dir: string,
   options: PlatformOption & { allowHomeLink?: boolean } = {},
@@ -1963,9 +1988,10 @@ async function runOncePass(
 
 /* The walk of a one-time pass from its open root. The home pass visits every
  * entry outside the checkouts folders and the home's `uv` first. When it finds
- * entries another account owns there, it records the home as refused at once
- * (`recordRefusedHome`), so the sidecar's start, and the window's load of the
- * OTA UI cache (`checkServableSlot` in ui-updater.ts), refuse it from then on.
+ * entries another account owns there, it records them at once
+ * (`recordForeignEntries`), so the sidecar's start, and the window's load of
+ * the OTA UI cache (`checkServableSlot` in ui-updater.ts), refuse the home from
+ * then on.
  * Then it judges `uv` and moves it away or walks it (`walkToolEnvironment`),
  * removes the OTA UI cache (`discardUiCache`), and enters the checkouts
  * folders last. */
@@ -1974,7 +2000,7 @@ async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pa
   await walkFolder(rootHandle, root, pass.role, run);
   run.deferring = false;
   if (!run.home) return;
-  if (run.foreign.length > 0) recordRefusedHome(root, foreignEntriesRefusal(run.foreign));
+  if (run.foreign.length > 0) recordForeignEntries(root, foreignEntriesRefusal(run.foreign));
   await walkToolEnvironment(rootHandle, root, run);
   await discardUiCache(rootHandle, root, run);
   await enterDeferred(run);
@@ -2255,7 +2281,8 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * from a `uv` no one has judged. Past `limitMs` it refuses with
  * `tool-environment-unchecked`, as when an lstat in `uv` blocks on a dead
  * mount. A refused verdict refuses the start, for this launch only: it never
- * refuses the home (`recordRefusedHome`), so Cowork itself goes on. On
+ * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
+ * itself goes on. On
  * Windows, whose home walk removes an exposed `uv` before anything waits on
  * it, this is the refusal that walk recorded when it could not remove `uv`
  * (`cannot-remove-shared-folder`, `HomeHold`), for this launch only too, or
@@ -2821,10 +2848,11 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * where it is, never entered or changed, and the pass returns the home as
  * `refused` with `another-owner-in-home`, naming each such entry up to
  * `NAMED_ENTRIES_CAP`, with their count, and records no marker. It also
- * records the home as refused itself as soon as the store roots are done
- * (`recordRefusedHome`), so the sidecar's start refuses the home, with that
+ * records those entries itself as soon as the store roots are done
+ * (`recordForeignEntries`), so the sidecar's start refuses the home, with that
  * message, when the store roots are done before it stops waiting for the pass
- * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts).
+ * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts). A
+ * pin of the home, and so sign-in and a settings write, still succeed.
  * One root made is left where it is, and walked as the user's, and one the
  * user can't read, or a folder of root's the user can't both list and search,
  * is left as it is and named in a warning; root's file or link that has a
@@ -4792,7 +4820,8 @@ export async function restrictToOwnerOnWindows(
  *  refuses one, and the pin refuses it from then on (`pinPrivateDir`). Once the
  *  list is on and verified, the whole home is walked once (`walkHomeOnWindows`),
  *  and a home that holds an entry another account owns, a junction or symbolic
- *  link of another account's included, is refused, naming those entries. A
+ *  link of another account's included, is refused, naming those entries: the
+ *  sidecar's start refuses it (`startRefusalOfHome`), and its pins go on. A
  *  credential import verifies the list before writing.
  *  The boot pass does the walk. Where Windows
  *  won't run the owner read at all, as where AppLocker blocks PowerShell
@@ -4876,10 +4905,10 @@ function homeWalkIncomplete(err: unknown): void {
  * - a grant to another account placed on any other entry on the home's
  *   volume, which the home's own list doesn't replace, is removed from that
  *   entry's list (`removeGrantsToOthers`).
- * When it names any entry, the home is recorded as refused
- * (`recordRefusedHome`) as soon as the store roots are judged, so the
- * sidecar's start refuses it when they are judged before it stops waiting
- * for the walk, and once the checkouts folders are judged too, the refusal
+ * When it names any entry, those entries are recorded
+ * (`recordForeignEntries`) as soon as the store roots are judged, so the
+ * sidecar's start refuses the home when they are judged before it stops
+ * waiting for the walk, and once the checkouts folders are judged too, the refusal
  * names every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
  * rejects. The home's `.moved-aside`, where an earlier build moved such
  * entries, is judged itself but never entered. A walk that can't finish
@@ -4912,7 +4941,7 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   // What a removal that failed left is judged with the rest.
   const left = (entry: string) => !discarded.some((dir) => isInsideFolder(dir, entry)) || fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined;
   const judged = await judgeOnWindows(walk, listing.entries.filter(left), listing.unchecked.filter(({ entry }) => left(entry)), listing.onAnotherVolume);
-  if (walk.foreign.length > 0) recordRefusedHome(home, foreignEntriesRefusal(walk.foreign));
+  if (walk.foreign.length > 0) recordForeignEntries(home, foreignEntriesRefusal(walk.foreign));
   for (const checkouts of judged ? listing.entries.filter((entry) => isCheckoutsFolder(home, entry)) : []) {
     // Another account's, or a link, or gone since.
     if (walk.foreign.some((named) => isInsideFolder(named, checkouts)) || !(fs.lstatSync(checkouts, { throwIfNoEntry: false })?.isDirectory() ?? false)) continue;
@@ -4952,11 +4981,11 @@ function isCheckoutsFolder(home: string, entry: string): boolean {
 }
 
 /* The refusal of a Windows home whose walk found entries another account
- * owns: recorded, so every later pin of the home and the sidecar's start
- * refuse it, logged, and thrown. */
+ * owns: recorded, so the sidecar's start refuses the home
+ * (`recordForeignEntries`), logged, and thrown. */
 function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
   const err = foreignEntriesRefusal(walk.foreign);
-  recordRefusedHome(walk.home, err);
+  recordForeignEntries(walk.home, err);
   logForeignEntries(walk.foreign, walk.home);
   throw err;
 }

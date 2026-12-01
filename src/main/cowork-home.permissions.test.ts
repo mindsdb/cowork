@@ -71,7 +71,8 @@ vi.mock('./private-files', async (importOriginal) => {
 
 import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, tightenPrivateHomes } from './cowork-home';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
-import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome } from './private-files';
+import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome, startRefusalOfHome } from './private-files';
+import { updateEnvFile } from './dotenv-update';
 import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList } from '../../tests/helpers/windowsTools';
 
 let home: string;
@@ -329,7 +330,7 @@ describe('makeHomesPrivateAtBoot', () => {
       await makeHomesPrivateAtBoot(null, { platform: 'linux' });
 
       expect(await settled(untilHomePassFinishes())).toBe(true);
-      expect(refusalOfHome(home)).toBeNull();
+      expect([refusalOfHome(home), startRefusalOfHome(home)]).toEqual([null, null]);
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
@@ -349,15 +350,17 @@ describe('makeHomesPrivateAtBoot', () => {
 
       await expect(untilHomePassFinishes()).resolves.toBeUndefined();
       expect(homePassIsHeld()).toBe(false);
-      expect(refusalOfHome(home)).toBeNull();
+      expect([refusalOfHome(home), startRefusalOfHome(home)]).toEqual([null, null]);
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
       const logged = diagnostics.diagnostic.mock.calls.filter(([, level, event]) => level === 'WARNING' && event === 'cowork_home_could_not_tighten_the_modes_in_a_home');
       expect(logged).toHaveLength(1);
     });
 
-    /* The refusal path a home has at boot: the pin refuses it from then on,
-     * and so does the sidecar's start (refusalOfHome in server-process.ts). */
-    it('records a home whose pass found entries another account owns, so every later pin refuses it, naming them', async () => {
+    /* The refusal path a home has at boot: the sidecar's start refuses it
+     * from then on (startRefusalOfHome, read by recordedHomeRefusal in
+     * server-process.ts). Nothing reads the entries another account owns, so
+     * sign-in and settings writes, which pin the home, go on. */
+    it('records a home whose pass found entries another account owns, naming them, for the sidecar’s start alone, and its pins and a settings write go on', async () => {
       const entries = [path.join(home, 'theirs'), path.join(home, 'projects', 'theirs.db')];
       const named = { entries, count: 4 };
       pass.answer = { kind: 'refused', refusal: 'another-owner-in-home', entry: entries[0], named };
@@ -365,12 +368,15 @@ describe('makeHomesPrivateAtBoot', () => {
       await makeHomesPrivateAtBoot(null, { platform: 'linux' });
       await untilHomePassFinishes();
 
+      expect(() => pinPrivateDir(home, { platform: 'linux' })).not.toThrow();
+      expect(ensureAccountDataRoot()).toBe(home);
+      await updateEnvFile(path.join(ensureAccountDataRoot(), '.env'), () => 'ANTON_TERMS_CONSENT=true\n');
+      expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_TERMS_CONSENT=true\n');
       const refusal = new PrivateFolderError('another-owner-in-home', entries[0], { named });
       expect(refusal.message).toContain(`${entries[0]}, ${entries[1]} and 2 more in your Cowork folder`);
-      expect(refusalOfHome(home)).toEqual(refusal);
-      expect(refusalOfHome(home)?.message).toBe(refusal.message);
-      expect(() => pinPrivateDir(home, { platform: 'linux' })).toThrow(refusal);
-      expect(() => ensureAccountDataRoot()).toThrow(refusal);
+      expect(startRefusalOfHome(home)).toEqual(refusal);
+      expect(startRefusalOfHome(home)?.message).toBe(refusal.message);
+      expect(refusalOfHome(home)).toBeNull();
     });
 
     /* Base checks a cached bundle before each load, but the window reads it

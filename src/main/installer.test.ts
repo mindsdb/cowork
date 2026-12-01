@@ -45,9 +45,12 @@ vi.mock('./server-updater', () => ({
 /* The verdict on the home's uv the install check waits for
  * (toolEnvironmentRefusal); private-files.test.ts covers it on a real
  * filesystem. */
-const toolVerdict = vi.hoisted(() => ({ refusal: Promise.resolve(null) as Promise<Error | null> }));
+const toolVerdict = vi.hoisted(() => ({ refusal: Promise.resolve(null) as Promise<Error | null>, home: null as Error | null }));
 vi.mock('./private-files', () => ({
   toolEnvironmentRefusal: vi.fn(() => toolVerdict.refusal),
+  /* What the home's pass recorded against the sidecar's start
+   * (startRefusalOfHome), such as entries another account owns there. */
+  startRefusalOfHome: vi.fn(() => toolVerdict.home),
 }));
 
 import { IPC } from '../shared/ipc-channels';
@@ -461,6 +464,7 @@ describe('installer startup gate', () => {
   afterEach(() => {
     holdForHomePass(Promise.resolve());
     toolVerdict.refusal = Promise.resolve(null);
+    toolVerdict.home = null;
   });
 
   it('looks for cowork-server only once the home’s pass the boot step holds it for has finished', async () => {
@@ -503,6 +507,16 @@ describe('installer startup gate', () => {
     decide(null);
     await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
     expect(fs.existsSync).toHaveBeenCalled();
+  });
+
+  /* The start refuses such a home, naming the entries; the installer would
+   * otherwise write a tool environment into it. */
+  it('never looks for cowork-server in a home whose pass found another account’s entries, and reports it installed, so the sidecar’s start names them', async () => {
+    toolVerdict.home = new Error('Another account owns /home/u/.cowork/projects/p/x in your Cowork folder');
+
+    await expect(checkInstallStatus()).resolves.toEqual({ antonInstalled: true, serverDepsReady: true });
+    expect(fs.existsSync).not.toHaveBeenCalled();
+    expect(cp.execFile).not.toHaveBeenCalled();
   });
 
   it('never looks at a uv the verdict refuses, and reports it installed, so the sidecar’s start says why it won’t start', async () => {

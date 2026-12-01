@@ -29,7 +29,7 @@ import {
   publishStagedFile,
   readOwnFile,
   readOwnTextFileSync,
-  recordRefusedHome,
+  recordForeignEntries,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
   tightenHomeOnce,
@@ -221,9 +221,9 @@ export function pinPrivateHomes(options: PlatformOption = {}): string[] {
  * owns there. One home at a time. Never rejects, so the boot step can start it
  * without awaiting it: a failure in one home is logged, the next home still
  * runs, and the pass runs again next launch. A home whose pass found entries
- * another account owns is recorded as refused (`recordRefusedHome`), so
- * every later pin of it refuses it, and so does the sidecar's start, naming
- * those entries.
+ * another account owns has them recorded (`recordForeignEntries`), so the
+ * sidecar's start refuses the home, naming those entries, while its pins, and
+ * so sign-in and settings writes, go on.
  */
 export async function tightenPrivateHomes(homes: readonly string[], options: PlatformOption = {}): Promise<void> {
   for (const home of homes) {
@@ -234,7 +234,7 @@ export async function tightenPrivateHomes(homes: readonly string[], options: Pla
       }
       if (result.kind === 'refused') {
         const refusal = new PrivateFolderError(result.refusal, result.entry, { named: result.named });
-        recordRefusedHome(home, refusal);
+        recordForeignEntries(home, refusal);
         diagnostic("main.cowork-home", "WARNING", "cowork_home_refused_a_home_its_pass_could_not_clear", '[cowork-home] refused a home whose one-time pass found entries another account owns', refusal);
       }
     } catch (err) {

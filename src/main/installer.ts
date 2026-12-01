@@ -10,7 +10,7 @@ import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
 import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
 import { coworkHome } from './cowork-home';
-import { toolEnvironmentRefusal } from './private-files';
+import { startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
@@ -276,8 +276,12 @@ export async function checkInstallStatus(): Promise<{
    * runs only once that pass has run and the verdict on `uv` is made, by the
    * pass or by this wait when the pass is slow (`toolEnvironmentRefusal`). A
    * `uv` that verdict refuses is never looked at, and counts as installed, so
-   * the sidecar's start, which refuses it, says why and what to do. */
+   * the sidecar's start, which refuses it, says why and what to do. So does a
+   * home whose pass found entries another account owns
+   * (`startRefusalOfHome`): the installer would write into a home the start
+   * refuses. */
   await untilHomePassFinishes();
+  if (startRefusalOfHome(coworkHome()) !== null) return { antonInstalled: true, serverDepsReady: true };
   if ((await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS })) !== null) return { antonInstalled: true, serverDepsReady: true };
   const installed = await checkCoworkServerInstalled();
   // Both fields report the same value — cowork-server is a single

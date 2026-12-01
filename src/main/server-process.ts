@@ -31,7 +31,7 @@ import {
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
-import { type PrivateFolderError, refusalOfHome, toolEnvironmentRefusal } from './private-files';
+import { type PrivateFolderError, refusalOfHome, startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -705,9 +705,19 @@ export interface StartServerResult {
   reason?: string;
   port?: number;
   /** True when the start refused the home, or its `uv`, before it ran
-   *  anything (`refusalOfHome`, `toolEnvironmentRefusal`): no recovery may
-   *  then run uv against that environment. */
+   *  anything (`recordedHomeRefusal`, `toolEnvironmentRefusal`): no recovery
+   *  may then run uv against that environment. */
   refused?: boolean;
+}
+
+/* Why the sidecar must not run on the current Cowork home, from what this
+ * process recorded, or null: on Windows a home outside the profile another
+ * account owns (`refusalOfHome`), or what the home's one-time pass or Windows
+ * walk recorded (`startRefusalOfHome`), the entries another account owns
+ * there, or a Windows `uv` the walk could not remove. */
+function recordedHomeRefusal(): PrivateFolderError | null {
+  const home = coworkHome();
+  return refusalOfHome(home) ?? startRefusalOfHome(home);
 }
 
 /**
@@ -799,22 +809,24 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * naming them and what to do. Nor does the sidecar start from the home's
    * `uv` before the pass, or the start itself when the pass is slow, has
    * judged it, or from one another account could write that the pass could
-   * not move out of the way. The refusal of the home is read again once that
-   * verdict is made, since the pass may have recorded it meanwhile; a pass
-   * still walking the store roots after both waits can record it only after
-   * the sidecar has started. */
+   * not move out of the way, or, on Windows, one the walk could not remove.
+   * The refusal of the home is read again once that verdict is made, since
+   * the pass may have recorded it meanwhile; a pass still walking the store
+   * roots after both waits can record it only after the sidecar has started.
+   * Only the start is refused: the home's pins, and so sign-in and settings
+   * writes, go on (`startRefusalOfHome`). */
   await untilHomePassFinishes();
-  let homeRefused = refusalOfHome(coworkHome());
+  let homeRefused = recordedHomeRefusal();
   let toolsRefused: PrivateFolderError | null = null;
   if (homeRefused === null) {
     toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
-    homeRefused = refusalOfHome(coworkHome());
+    homeRefused = recordedHomeRefusal();
   }
   if (homeRefused !== null) {
     lastStartError = `${homeRefused.message}.`;
     lastStartErrorKind = null;
     lastPortHolderPid = null;
-    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found entries another account owns', homeRefused);
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home the boot step, its one-time pass or its Windows walk refused', homeRefused);
     return { ok: false, reason: lastStartError, refused: true };
   }
   if (toolsRefused !== null) {
