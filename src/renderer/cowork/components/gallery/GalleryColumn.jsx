@@ -35,6 +35,7 @@ function Row({ entry, onOpen, highlighted = false }) {
   return (
     <button
       type="button"
+      data-entry-id={entry.id}
       onClick={onOpen}
       className={`w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
     >
@@ -106,6 +107,13 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
   useEffect(() => {
     if (focusRequest) headingRef.current?.focus();
   }, [focusRequest]);
+  // Stepping onto the first or last example disables the button that was
+  // pressed, which drops focus to the page; the heading takes it instead.
+  const stepBy = (delta) => {
+    const landing = position + delta;
+    onStep(delta);
+    if (landing <= 1 || landing >= total) headingRef.current?.focus();
+  };
   const minutes = runMinutes(entry.seconds);
   const facts = [
     entry.model ? t('gallery.builtWith', { model: entry.model }) : null,
@@ -120,9 +128,9 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
           {Ico.chevLeft(14)} {query ? t('gallery.backToResults', { query }) : t('gallery.backToAll')}
         </Button>
         <div className="flex items-center gap-1.5">
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} disabled={position <= 1} onClick={() => onStep(-1)}>{Ico.chevLeft(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} disabled={position <= 1} onClick={() => stepBy(-1)}>{Ico.chevLeft(14)}</Button>
           <span className="text-[12px] text-ink-3 min-w-[44px] text-center" aria-live="polite">{t('gallery.position', { current: position, total })}</span>
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} disabled={position >= total} onClick={() => onStep(1)}>{Ico.chevRight(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} disabled={position >= total} onClick={() => stepBy(1)}>{Ico.chevRight(14)}</Button>
           <Button icon size="sm" variant="subtle" className="ml-1" aria-label={t('gallery.hide')} onClick={onHide}>{Ico.close(14)}</Button>
         </div>
       </div>
@@ -196,7 +204,11 @@ export default function GalleryColumn({
   const setCategory = (value) => update({ category: value });
   const setOpenId = (value) => update({ openId: value });
   const [focusDetail, setFocusDetail] = useState(0);
+  const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
+  const listRef = useRef(null);
+  const statusRef = useRef(null);
+  const focusOnLoadRef = useRef(false);
 
   // When the gallery opens, move the cursor into it so Escape and the arrows work.
   // If an example is open, it covers the search box, so use the example's title.
@@ -207,6 +219,30 @@ export default function GalleryColumn({
     else searchRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
+
+  // Leaving an example removes the control that had focus. Put focus back on the
+  // row of the example the person left, or the search box when that row is not
+  // in the list now, so Escape and Tab keep working inside the column.
+  useEffect(() => {
+    if (!focusList || openId) return;
+    const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])];
+    const row = rows.filter((el) => el.dataset.entryId === focusList.id).pop();
+    (row ?? searchRef.current)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusList]);
+
+  // Try again hides itself while the list loads, and the list replaces the
+  // loading message; focus follows to the message, then to the search box.
+  useEffect(() => {
+    if (!manifest || !focusOnLoadRef.current) return;
+    focusOnLoadRef.current = false;
+    searchRef.current?.focus();
+  }, [manifest]);
+  const retry = () => {
+    focusOnLoadRef.current = true;
+    statusRef.current?.focus();
+    onRetry();
+  };
 
   const view = useMemo(
     () => (manifest ? filterGallery(manifest, { query, category }) : null),
@@ -232,6 +268,11 @@ export default function GalleryColumn({
     setOpenId(entry.id);
     if (from !== 'step') setFocusDetail((n) => n + 1);
     trackGalleryExampleOpened(entry.id, from);
+  };
+  const leave = (patch = {}) => {
+    const from = openId;
+    update({ ...patch, openId: null });
+    setFocusList({ id: from });
   };
   const step = (delta) => {
     const next = list[index + delta];
@@ -264,9 +305,9 @@ export default function GalleryColumn({
           position={index + 1}
           total={list.length}
           query={view?.searching ? query.trim() : ''}
-          onBack={() => setOpenId(null)}
+          onBack={() => leave()}
           onStep={step}
-          onCategory={(next) => update({ category: next, query: '', openId: null })}
+          onCategory={(next) => leave({ category: next, query: '' })}
           onStart={onStart}
           homeState={{ filesAttached, setupNeeded }}
           onOwnWork={onOwnWork}
@@ -321,11 +362,11 @@ export default function GalleryColumn({
             </>
           )}
         </div>
-        <div className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
           {!manifest && (
-            <div role="status" className="px-2 flex flex-col items-start gap-2">
+            <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
               <p className="m-0 text-[13px] text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>
-              {failure && onRetry && <Button variant="subtle" size="sm" onClick={onRetry}>{t('gallery.retry')}</Button>}
+              {failure && onRetry && <Button variant="subtle" size="sm" onClick={retry}>{t('gallery.retry')}</Button>}
             </div>
           )}
           {manifest && view.searching && (

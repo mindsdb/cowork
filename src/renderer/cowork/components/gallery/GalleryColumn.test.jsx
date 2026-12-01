@@ -135,6 +135,20 @@ describe('GalleryColumn list', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalled();
   });
+
+  it('keeps focus in the column while Try again loads the list, then puts it in the search box', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { onHide, onStart: vi.fn(), onRetry: vi.fn() };
+    const { rerender } = render(<GalleryColumn manifest={null} failure="network" {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    rerender(<GalleryColumn manifest={null} failure={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} failure={null} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
 });
 
 describe('GalleryColumn example', () => {
@@ -276,11 +290,42 @@ describe('GalleryColumn example', () => {
     expect(within(screen.getByRole('list')).getByText('Decide by Friday.')).toBeInTheDocument();
   });
 
+  it('going back puts focus on the example the person left, so Escape still folds the column', async () => {
+    const { user, onHide } = setup();
+    await user.type(screen.getByRole('searchbox'), 'a');
+    await user.click(rows()[1]);
+    await user.click(screen.getByRole('button', { name: /Results for “a”/ }));
+    expect(document.activeElement).toBe(rows()[1]);
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+
+    await user.click(rows()[0]);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    await user.click(within(crumbs).getByRole('button', { name: 'Use Case Gallery' }));
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('stepping onto the first or last example keeps focus in the column', async () => {
+    const { user, onHide } = setup();
+    await user.click(rows()[2]);
+    await user.click(screen.getByRole('button', { name: 'Next example' }));
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    expect(screen.getByRole('button', { name: 'Previous example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
   it('jumps to a category from the breadcrumb', async () => {
     const { user } = setup();
     await user.click(rows()[2]);
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     await user.click(within(crumbs).getByRole('button', { name: 'Your documents' }));
     expect(screen.getByRole('tab', { name: 'Your documents 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0]).toHaveTextContent('Turn a bank statement into a spreadsheet');
   });
 });
