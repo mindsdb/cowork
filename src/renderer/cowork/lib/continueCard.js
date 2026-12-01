@@ -110,14 +110,15 @@ function artifactTitleOf(answer) {
 }
 
 /* The question the person can still answer, by the chat's own rule
-   (lib/turnSegments): the turn's last question, unanswered, or one that timed
-   out (an `ask:` question keeps taking a reply after the turn ends). */
+   (lib/turnSegments): the turn's last question, an `ask:` one, unanswered or
+   timed out, since an `ask:` question keeps taking a reply after the turn
+   ends. Other question cards (a browser step, a limit) close with the turn. */
 function openQuestionOf(steps) {
   const last = [...(steps || [])].reverse().find((s) => s?.badge === 'AskUser');
   if (!last) return null;
   const answer = last.data?.answer;
-  const timedOut = answer?.status === 'timeout' && String(last.data?.question_id || '').startsWith('ask:');
-  return !answer || timedOut ? last : null;
+  const isAsk = String(last.data?.question_id || '').startsWith('ask:');
+  return isAsk && (!answer || answer.status === 'timeout') ? last : null;
 }
 
 /**
@@ -148,7 +149,7 @@ export function continueCardFor(task, { canRun = true } = {}) {
 
   const question = answer ? openQuestionOf(answer.steps) : null;
   if (question && !failedAfter && !unanswered) {
-    return { ...base, state: CONTINUE_STATE.QUESTION, excerpt: question.data?.prompt || '', step: CONTINUE_STEP.ANSWER };
+    return { ...base, state: CONTINUE_STATE.QUESTION, excerpt: question.data?.prompt || '', step: runnable(CONTINUE_STEP.ANSWER) };
   }
   if (!answer || failedAfter || unanswered || (answer.incompleteReason && answer.incompleteReason !== 'user_stopped')) {
     return { ...base, state: CONTINUE_STATE.FAILED, step: runnable(CONTINUE_STEP.RETRY) };

@@ -103,7 +103,7 @@ describe('continueCardFor', () => {
   it('shows the question Cowork is waiting on', () => {
     const card = continueCardFor(loaded([
       user('Plan an offsite'),
-      answer('', { steps: [{ badge: 'AskUser', data: { prompt: 'What budget per person?' } }] }),
+      answer('', { steps: [{ badge: 'AskUser', data: { question_id: 'ask:1', prompt: 'What budget per person?' } }] }),
     ]));
     expect(card).toMatchObject({ state: CONTINUE_STATE.QUESTION, excerpt: 'What budget per person?', step: CONTINUE_STEP.ANSWER });
   });
@@ -117,6 +117,16 @@ describe('continueCardFor', () => {
       }),
     ]));
     expect(card).toMatchObject({ state: CONTINUE_STATE.QUESTION, excerpt: 'What budget?', step: CONTINUE_STEP.ANSWER });
+  });
+
+  it('only an ask: question counts as waiting, as in the chat', () => {
+    for (const id of ['write:1', 'limit:1']) {
+      const card = continueCardFor(loaded([
+        user('Do the thing'),
+        answer('Done.', { steps: [{ badge: 'AskUser', data: { question_id: id, prompt: 'Allow?' } }] }),
+      ]));
+      expect(card.state).not.toBe(CONTINUE_STATE.QUESTION);
+    }
   });
 
   it('treats an answered question as a finished turn', () => {
@@ -156,6 +166,7 @@ describe('continueCardFor', () => {
       [user('x'), answer('plain')],
       [user('x'), answer('', { incompleteReason: 'user_stopped' })],
       [user('x'), answer('w'), { role: 'error' }],
+      [user('x'), answer('', { steps: [{ badge: 'AskUser', data: { question_id: 'ask:1', prompt: 'Budget?' } }] })],
     ];
     for (const messages of cases) {
       expect(continueCardFor(loaded(messages), { canRun: false }).step).toBeNull();
