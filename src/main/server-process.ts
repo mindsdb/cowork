@@ -789,16 +789,16 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
   holdRequestsForStart(holdLimitMs);
 
   /* On the launch whose home holds no pass marker, the sidecar starts only
-   * once the home's one-time pass has moved what another account left there
-   * aside (makeHomesPrivateAtBoot). A home that pass refused, for an entry it
-   * could not move, refuses the start, naming the entry and what to do. */
+   * once the home's one-time pass has checked what another account left there
+   * (makeHomesPrivateAtBoot). A home that pass refused, for entries another
+   * account owns, refuses the start, naming them and what to do. */
   await untilHomePassFinishes();
   const homeRefused = refusalOfHome(coworkHome());
   if (homeRefused !== null) {
     lastStartError = `${homeRefused.message}.`;
     lastStartErrorKind = null;
     lastPortHolderPid = null;
-    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found an entry it could not move aside', homeRefused);
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found entries another account owns', homeRefused);
     return { ok: false, reason: lastStartError };
   }
 

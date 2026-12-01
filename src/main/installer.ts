@@ -268,10 +268,9 @@ export async function checkInstallStatus(): Promise<{
   antonInstalled: boolean;
   serverDepsReady: boolean;
 }> {
-  /* The home's first pass moves aside what another account owns in the
-   * home's `uv`, and removes that folder when another account could write it
-   * (`tightenHomeOnce` in private-files.ts), so cowork-server is looked for
-   * only once that pass has run. */
+  /* The home's first pass removes the home's `uv` when another account could
+   * write it or owns an entry there (`tightenHomeOnce` in private-files.ts),
+   * so cowork-server is looked for only once that pass has run. */
   await untilHomePassFinishes();
   const installed = await checkCoworkServerInstalled();
   // Both fields report the same value — cowork-server is a single

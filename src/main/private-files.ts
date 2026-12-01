@@ -70,9 +70,8 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  drive, and PowerShell's Constrained Language mode keeps Cowork from asking
  *  whether the volume keeps access lists at all. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
- *  `cannot-move-aside`: an entry another account owns in a Cowork home that
- *  the home pass could not move into `.moved-aside`. `moved-aside-not-private`:
- *  the home's `.moved-aside` is not a real folder the user owns.
+ *  `another-owner-in-home`: entries another account owns in a Cowork home,
+ *  which the home pass found, named up to `NAMED_ENTRIES_CAP`.
  *  `writable-outside-checkout`: a link in a task's checkout reaches a folder
  *  outside the checkout that the group or others can write.
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
@@ -87,13 +86,30 @@ export type PrivateFolderRefusal =
   | 'access-list'
   | 'constrained-language'
   | 'not-a-folder'
-  | 'cannot-move-aside'
-  | 'moved-aside-not-private'
+  | 'another-owner-in-home'
   | 'shared-settings-file'
   | 'writable-outside-checkout'
   | 'cannot-remove-shared-folder';
 
-const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string) => string> = {
+/** The entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and
+ *  how many it found in all. */
+export interface NamedEntries {
+  entries: readonly string[];
+  count: number;
+}
+
+/** How many entries a refusal of a home names before it gives only a count. */
+export const NAMED_ENTRIES_CAP = 5;
+
+/* `a`, `a and b`, or `a, b, c and 4 more`. */
+function listOfEntries({ entries, count }: NamedEntries): string {
+  const more = count - entries.length;
+  if (more > 0) return `${entries.join(', ')} and ${more} more`;
+  if (entries.length < 2) return entries.join('');
+  return `${entries.slice(0, -1).join(', ')} and ${entries[entries.length - 1]}`;
+}
+
+const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: NamedEntries) => string> = {
   'not-a-folder': (entry) => `${entry} is not a folder`,
   link: (entry) => `${entry} is a link Cowork does not follow`,
   'foreign-link': (entry) => `${entry} is a link another account owns, or one that resolves to nothing or to another account's entry`,
@@ -103,19 +119,26 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string) => string> 
   unlistable: (entry) => `Cowork could not open ${entry} to check what is inside it`,
   'access-list': (entry) => `Could not give ${entry} an access list that admits only its user`,
   'constrained-language': (entry) => `Windows reports Everyone as the owner of ${entry}, or could not give it an access list that admits only its user, and Constrained Language mode keeps Cowork from asking whether its volume keeps access lists at all, as FAT and exFAT drives keep none`,
-  'cannot-move-aside': (entry) => `Another account owns ${entry} in your Cowork folder, and Cowork could not move it out of the way. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`,
-  'moved-aside-not-private': (entry) => `${entry}, where Cowork moves what another account left in your Cowork folder, is a link, not a folder, or another account's. Delete it, then start Cowork again`,
+  'another-owner-in-home': (_entry, named) => {
+    const them = named.count === 1 ? 'it' : 'them';
+    return `Another account owns ${listOfEntries(named)} in your Cowork folder. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`;
+  },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
   'cannot-remove-shared-folder': (entry) => `Cowork could not remove ${entry}, which other accounts could write, and which holds code that runs as you. Remove it, then start Cowork again`,
 };
 
 /** A refusal, with the entry it names, so the caller can tell the user which
- *  case it is and what to do. */
+ *  case it is and what to do. `named` holds every entry the message names,
+ *  `entry` first; a refusal of one entry names only `entry`. */
 export class PrivateFolderError extends Error {
-  constructor(readonly refusal: PrivateFolderRefusal, readonly entry: string, options?: { cause?: unknown }) {
-    super(REFUSAL_MESSAGES[refusal](entry), options);
+  readonly named: NamedEntries;
+
+  constructor(readonly refusal: PrivateFolderRefusal, readonly entry: string, options?: { cause?: unknown; named?: NamedEntries }) {
+    const named = options?.named ?? { entries: [entry], count: 1 };
+    super(REFUSAL_MESSAGES[refusal](entry, named), options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrivateFolderError';
+    this.named = named;
   }
 }
 
@@ -248,7 +271,7 @@ export interface PinnedFolder {
 /* The Cowork homes refused in this process, by real path, with the refusal:
  * on Windows a home outside the profile that `restrictHomeOutsideProfile`
  * found another account owns, and on any platform a home whose one-time pass
- * found an entry another account owns that it could not move aside. POSIX's
+ * found entries another account owns (`another-owner-in-home`). POSIX's
  * pin reads a home's owner every time, but on Windows that takes a PowerShell
  * run, and the pass is the only thing that walks a home, so the pin refuses by
  * this record instead (`pinPrivateDir`), and so does the sidecar's start. */
@@ -304,8 +327,8 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
  * (`recordRefusedHome`) is refused again, so nothing Cowork writes afterwards
  * goes there: on Windows, where the pin changes no mode, a home outside the
  * profile that another account owns, as POSIX's pin refuses a home another
- * account owns; on any platform, a home whose one-time pass could not move an
- * entry another account owns aside. */
+ * account owns; on any platform, a home whose one-time pass found entries
+ * another account owns. */
 export function pinPrivateDir(
   dir: string,
   options: PlatformOption & { allowHomeLink?: boolean } = {},
@@ -460,10 +483,10 @@ export function pinAccountRoots(home: string, { platform = process.platform }: P
 
 /* The account roots of the Cowork homes outside the profile that the Windows
  * home walk (`walkHomeOnWindows`) did not find to be the user's,
- * Administrators' or SYSTEM's, by their name under the home's real path, with
- * the identity each had then. The walk moves such a root aside, a junction or
- * symbolic link included, so a root that still names that identity is one it
- * could not move. */
+ * Administrators' or SYSTEM's, a junction or symbolic link of another
+ * account's included, by their name under the home's real path, with the
+ * identity each had then. The walk leaves such a root where it is and refuses
+ * the home, so a root that still names that identity is another account's. */
 const accountRootsNotTheUsers = new Map<string, string>();
 
 export function createPrivateAccountRoot(home: string, name: string): void {
@@ -630,11 +653,11 @@ function folderRecordsOwners(dir: string): boolean {
 }
 
 /* The entries of the Cowork homes outside the profile that the Windows home
- * walk (`walkHomeOnWindows`) found are another account's, or a link, by their
- * path under the home's real path, with the identity each had then. The walk
- * moves each aside, so a name that still matches is one it could not move, or
- * one on another volume. A name that holds another file since, such as the one
- * the user's next write renames over it, no longer matches. */
+ * walk (`walkHomeOnWindows`) found are another account's, a link of another
+ * account's included, by their path under the home's real path, with the
+ * identity each had then. The walk leaves each where it is and refuses the
+ * home. A name that holds another file since, such as the one the user's next
+ * write renames over it, no longer matches. */
 const judgedNotTheUsers = new Map<string, string>();
 
 /* The real paths of the Cowork homes outside the profile that the Windows home
@@ -725,12 +748,12 @@ function notTheUsersOnPosix(file: string, fd: number): boolean {
  *
  * On Windows the profile's list keeps other accounts out of a home inside it,
  * so a file there is read as it is. A home outside it gets the owner-only list
- * at boot, and then one walk moves aside every entry whose owner is not the
- * user, Administrators or SYSTEM, and every junction and symbolic link
- * (`walkHomeOnWindows`). Once that walk has checked the home in this process,
- * or found its marker counting, a file it found is not the user's is skipped
- * while its name still holds that same entry, as when the walk could not move
- * it. Until then, as at a launch's token load, which runs before the boot
+ * at boot, and then one walk names every entry whose owner is not the user,
+ * Administrators or SYSTEM, and every junction and symbolic link of another
+ * account's, and refuses the home (`walkHomeOnWindows`). Once that walk has
+ * checked the home in this process, or found its marker counting, a file it
+ * found is not the user's is skipped while its name still holds that same
+ * entry. Until then, as at a launch's token load, which runs before the boot
  * step, or while the boot goes on past its wait for the list, a file there is
  * read only once its own owner read accepts it (`readOwnerCheckedFileSync`):
  * the home may still be as open as an older build left it. A file whose owner
@@ -1050,10 +1073,10 @@ function wantedMode(role: FolderRole, name: string, seen: fs.BigIntStats, hardLi
 }
 
 /** An entry below a folder that must hold only the user's entries, and why it
- *  is refused (`checkPrivateTreeOnce`), or an entry the home pass could not
- *  move aside (`tightenHomeOnce`). */
+ *  is refused (`checkPrivateTreeOnce`), or the first entry another account
+ *  owns in a Cowork home (`tightenHomeOnce`). */
 export interface RefusedEntry {
-  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'cannot-move-aside' | 'moved-aside-not-private' | 'cannot-remove-shared-folder'>;
+  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'another-owner-in-home' | 'cannot-remove-shared-folder'>;
   entry: string;
 }
 
@@ -1091,24 +1114,27 @@ export class OwnerUnread extends Error {
 
 /** `left-unchecked`: the pass did all it could, but left `unchecked` entries
  *  it could not check, so it recorded no marker and runs again
- *  (`UncheckedEntries`). `moved`: the entries the home pass moved aside, by
- *  their path under the home, when it moved any (`MovedAside`). */
+ *  (`UncheckedEntries`). `refused` with `another-owner-in-home`: the home pass
+ *  found entries another account owns, and `named` holds them, by their path
+ *  under the home, up to `NAMED_ENTRIES_CAP`, with their count. */
 export type OncePassResult =
-  | { kind: 'tightened'; changed: number; skipped: number; moved?: string[] }
+  | { kind: 'tightened'; changed: number; skipped: number }
   | { kind: 'already-tightened' }
   | { kind: 'skipped'; reason: 'windows' | 'another-owner' | 'missing' }
-  | ({ kind: 'refused' } & RefusedEntry)
+  | ({ kind: 'refused'; named?: NamedEntries } & RefusedEntry)
   | { kind: 'left-unchecked'; changed: number; skipped: number; unchecked: number }
   | { kind: 'incomplete'; changed: number; failures: number; failure: CheckFailure };
 
 /* What a pass does with an entry it can't check: one another account owns,
  * which it never enters, or a folder of the user's that it can't list. */
 type UncheckedEntries =
-  /* The home pass: move an entry another account owns into the home's
-   * `.moved-aside` (`moveAside`), and leave one on another device, a mount
-   * top, as it is. A folder whose owner can't list it counts as `skipped`:
-   * its own mode shuts every other account out of what is below it. */
-  | { kind: 'move-aside' }
+  /* The home pass: name every entry another account owns on the home's
+   * device, and refuse the home by those names, without the marker. One on
+   * another device, or at a mount top, is left as it is, since only the user
+   * or an administrator can mount there. A folder whose owner can't list it
+   * counts as `skipped`: its own mode shuts every other account out of what
+   * is below it. */
+  | { kind: 'name-and-refuse' }
   /* Leave it, record no marker, and log `event`, so the pass runs again at the
    * next launch, and so does anton's walk, which shares the marker and refuses
    * such an entry by name. */
@@ -1123,25 +1149,32 @@ type UncheckedEntries =
  * `compareOwners` is false on a filesystem that records no owner, where every
  * entry reports the same foreign one. `unchecked` counts the entries the pass
  * could not check, and `firstUnchecked` is the first, where the pass doesn't
- * skip them. `firstFailure` is the first error and the entry it hit. Both name
- * an entry by its path under the pass's real root. */
+ * skip them. `foreign` holds the entries another account owns that the home
+ * pass names, in the order it found them. `firstFailure` is the first error
+ * and the entry it hit. Each
+ * names an entry by its path under the pass's real root, `root`. */
 interface PassRun {
   platform: NodeJS.Platform;
   uid: bigint;
   dev: bigint;
+  root: string;
   mountPoints: ReadonlySet<string>;
   compareOwners: boolean;
   hardLinksProtected: boolean;
+  /* The home pass (`OncePass.home`). */
+  home: boolean;
   uncheckedEntries: UncheckedEntries;
   unchecked: number;
   firstUnchecked: RefusedEntry | null;
+  foreign: string[];
   changed: number;
   skipped: number;
   failures: number;
   firstFailure: { err: unknown; entry: string } | null;
-  /* The home pass's moves (`moveAside`): the pass's real root, the open
-   * root's anchor, and what it moved. */
-  movedAside: MovedAside;
+  /* Whether an entry at or below the home's `uv`, the sidecar's tool
+   * environment and its commands, was writable by others or another
+   * account's (`noteToolsEntry`). */
+  toolsOpenToOthers: boolean;
   /* While the home pass visits every entry outside the checkouts folders and
    * the home's `uv`, it leaves those folders in `deferred`, and enters them
    * once that is done (`walkPassTree`). */
@@ -1166,55 +1199,16 @@ interface DeferredFolder {
  * the home. A Docker bind mount or an earlier sudo run leaves such entries. */
 const ROOT_UID = 0n;
 
-/** The home pass moves each entry another account owns, and a link of that
- *  account's, out of the way, rather than leave it where Cowork reads, writes
- *  or runs it: to `<home>/.moved-aside/<stamp>/<its path under the home>`,
- *  with `<stamp>` the UTC time the pass started, to the millisecond, in ISO
- *  8601's basic form, which Windows accepts in a name. The pass makes those
- *  folders itself, 0700, and never enters `.moved-aside`. */
+/** Where an earlier build's home pass moved what another account owned in a
+ *  home. The pass never enters it, so what it holds stays as it is, and
+ *  nothing in Cowork, cowork-server or anton reads it. */
 export const MOVED_ASIDE_DIR = '.moved-aside';
-
-/* What one run of the home pass moved, and where to. `into` is this run's
- * `<stamp>` folder, open, made at the first move. `refused` is the first entry
- * it could not move, or a `.moved-aside` that is not the user's folder. */
-interface MovedAside {
-  root: string;
-  rootAnchor: string;
-  stamp: string;
-  into: { handle: fs.promises.FileHandle; anchor: string } | null;
-  moved: string[];
-  refused: RefusedEntry | null;
-  /* Whether an entry at or below `uv`, the sidecar's tool environment and its
-   * commands, was writable by others or another account's (`noteToolsEntry`). */
-  toolsOpenToOthers: boolean;
-}
-
-/* A move of an entry another account owns fails with one of these when the
- * user may not move it: Linux refuses to move a folder the user can't write to
- * another folder (EACCES), and a file another process holds open on Windows
- * can't be renamed (EBUSY, EPERM). */
-const CANNOT_MOVE_CODES = new Set(['EACCES', 'EPERM', 'EBUSY']);
-
-/* Linux refuses to rename the top of a mount with EBUSY, and only for that
- * (vfs_rename's mount point check). A bind mount of a folder or a file on the
- * home's own device shows the home's `st_dev`, so only that answer tells such
- * a mount top from the entry it shows; only the user or an administrator can
- * mount there, so it is left as it is, as one on another device is. */
-function isMountTop(err: unknown, platform: NodeJS.Platform): boolean {
-  return platform === 'linux' && errorCode(err) === 'EBUSY';
-}
-
-/* `2026-11-28T12:00:00.000Z` as `20261128T120000.000Z`, with no `:`, which
- * Windows refuses in a name. */
-function movedAsideStamp(): string {
-  return new Date().toISOString().replace(/[-:]/g, '');
-}
 
 /* An entry the pass can't check, as `run.uncheckedEntries` says. Where the
  * filesystem records no owner, a folder the user can't list says nothing about
  * whose it is, so it is left for good there too. */
 function leaveUnchecked(run: PassRun, unchecked: RefusedEntry): void {
-  if (run.uncheckedEntries.kind === 'move-aside' || !run.compareOwners) {
+  if (run.uncheckedEntries.kind === 'name-and-refuse' || !run.compareOwners) {
     if (unchecked.refusal === 'unlistable') run.skipped += 1;
     return;
   }
@@ -1222,10 +1216,36 @@ function leaveUnchecked(run: PassRun, unchecked: RefusedEntry): void {
   run.firstUnchecked ??= unchecked;
 }
 
+/* The refusal of a home whose pass or Windows walk found the entries
+ * `foreign`, which another account owns, naming the first
+ * `NAMED_ENTRIES_CAP` of them by `named`, with their count. */
+function foreignEntriesRefusal(foreign: readonly string[], named: (entry: string) => string = (entry) => entry): PrivateFolderError {
+  const entries = foreign.slice(0, NAMED_ENTRIES_CAP).map(named);
+  return new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: foreign.length } });
+}
+
+/* The home pass's event and message when it finds entries another account
+ * owns, with the first `NAMED_ENTRIES_CAP` by their path under `home`. */
+const FOREIGN_ENTRIES_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
+
+function logForeignEntries(foreign: readonly string[], home: string): void {
+  diagnostic(LOGGER, 'WARNING', FOREIGN_ENTRIES_EVENT, '[private-files] found entries another account owns in a Cowork home; Cowork won’t start until they are gone', {
+    count: foreign.length,
+    entries: foreign.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(home, entry)),
+  });
+}
+
 /* The sidecar's tool environment in a home outside prod: uv installs
  * cowork-server under `uv/tools` and its commands in `uv/bin`
  * (`coworkUvToolDir` in uv-paths.ts). */
 const TOOLS_DIR = 'uv';
+
+/* Whether `logicalEntry` is the home's `uv` or an entry below it. */
+function atOrBelowTools(run: PassRun, logicalEntry: string): boolean {
+  if (!run.home) return false;
+  const relative = path.relative(run.root, logicalEntry);
+  return relative === TOOLS_DIR || relative.startsWith(`${TOOLS_DIR}${path.sep}`);
+}
 
 /* Notes whether an entry at or below the home's `uv` was writable by the group
  * or others before the pass, or is another account's. uv writes that
@@ -1234,118 +1254,10 @@ const TOOLS_DIR = 'uv';
  * then have changed its Python files in place, which no owner or mode shows
  * later. A link's own mode means nothing. */
 function noteToolsEntry(run: PassRun, logicalEntry: string, seen: fs.BigIntStats): void {
-  if (run.uncheckedEntries.kind !== 'move-aside') return;
-  const relative = path.relative(run.movedAside.root, logicalEntry);
-  if (relative !== TOOLS_DIR && !relative.startsWith(`${TOOLS_DIR}${path.sep}`)) return;
+  if (!atOrBelowTools(run, logicalEntry)) return;
   const theirs = run.compareOwners && seen.uid !== run.uid && seen.uid !== ROOT_UID;
   const writableByOthers = !seen.isSymbolicLink() && (Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0;
-  if (theirs || writableByOthers) run.movedAside.toolsOpenToOthers = true;
-}
-
-/* This run's `<home>/.moved-aside/<stamp>` folder, made, and opened, at the
- * first move. `.moved-aside` must be a real folder the user owns on the home's
- * device, or the move is refused. Before macOS 27, a `<stamp>` whose real path
- * is 1,024 bytes or longer fails with ENAMETOOLONG before it is made
- * (`throwIfPastPathMax`), so the kernel never makes it under a name cut short,
- * and the pass reports itself incomplete. The same check of `.moved-aside`
- * repeats `checkMovedAsideFolder`'s, which already fails the pass at such a
- * home before the walk; it stays here in case the home's real path has grown
- * since. */
-async function movedAsideFolder(run: PassRun): Promise<{ handle: fs.promises.FileHandle; anchor: string }> {
-  const aside = run.movedAside;
-  if (aside.into !== null) return aside.into;
-  const logical = path.join(aside.root, MOVED_ASIDE_DIR);
-  const notPrivate = () => new PrivateFolderError('moved-aside-not-private', logical);
-  const parent = path.join(aside.rootAnchor, MOVED_ASIDE_DIR);
-  throwIfPastPathMax(aside.rootAnchor, MOVED_ASIDE_DIR);
-  mkdirIfMissing(parent);
-  let handle: fs.promises.FileHandle;
-  try {
-    handle = await fs.promises.open(parent, openNoFollowFlags(fs.constants.O_DIRECTORY));
-  } catch (err) {
-    if (['ELOOP', 'ENOTDIR'].includes(errorCode(err) ?? '')) throw notPrivate();
-    throw err;
-  }
-  try {
-    const seen = await handle.stat({ bigint: true });
-    if (!seen.isDirectory() || seen.dev !== run.dev || (run.compareOwners && seen.uid !== run.uid)) throw notPrivate();
-    const asideAnchor = openDirectoryPath(handle.fd, logical);
-    throwIfPastPathMax(asideAnchor, aside.stamp);
-    const stamped = path.join(asideAnchor, aside.stamp);
-    await fs.promises.mkdir(stamped, { mode: PRIVATE_DIR_MODE });
-    const into = await fs.promises.open(stamped, openNoFollowFlags(fs.constants.O_DIRECTORY));
-    aside.into = { handle: into, anchor: openDirectoryPath(into.fd, path.join(logical, aside.stamp)) };
-    return aside.into;
-  } finally {
-    await handle.close();
-  }
-}
-
-/* Move the entry `name`, which another account owns, from the open folder at
- * `fromAnchor` to its place below this run's `.moved-aside` folder: one rename
- * through the open parent, which never follows a link, never copies and never
- * deletes. The folders above its new place are made 0700. An entry the name no
- * longer holds is left, and so is the top of a mount on the home's own device
- * (`isMountTop`). One the user may not move (`CANNOT_MOVE_CODES`) is refused
- * by name, and so is a `.moved-aside` that is not the user's folder; any other
- * error counts as a failure of the pass. Before macOS 27, so does a new place
- * whose real path is 1,024 bytes or longer, which the kernel would cut short
- * or refuse in the rename's `/.vol` path (`throwIfPastPathMax`). The check
- * goes through the open `<stamp>` folder, as the rename does, so its path is
- * one byte longer than the rename's; through the home's file ID it would be
- * some 34 bytes longer, and macOS 27 would refuse it for moves the kernel
- * makes. It runs before any folder below `<stamp>` is made, so a first move it
- * fails leaves `<stamp>` empty. On every macOS kernel it also fails a new
- * place whose `/.vol` path is exactly 1,023 bytes, which macOS 27 would take. */
-async function moveAside(run: PassRun, fromAnchor: string, name: string, logicalEntry: string, seen: fs.BigIntStats): Promise<void> {
-  const aside = run.movedAside;
-  const relative = path.relative(aside.root, logicalEntry);
-  try {
-    const into = await movedAsideFolder(run);
-    throwIfPastPathMax(into.anchor, relative);
-    const parts = relative.split(path.sep);
-    let parent = into.anchor;
-    for (const part of parts.slice(0, -1)) {
-      parent = path.join(parent, part);
-      mkdirIfMissing(parent);
-    }
-    const from = path.join(fromAnchor, name);
-    const now = await fs.promises.lstat(from, { bigint: true });
-    if (now.dev !== seen.dev || now.ino !== seen.ino) return;
-    await fs.promises.rename(from, path.join(parent, parts[parts.length - 1]));
-    aside.moved.push(relative);
-  } catch (err) {
-    if (err instanceof PrivateFolderError) {
-      aside.refused ??= { refusal: 'moved-aside-not-private', entry: err.entry };
-      return;
-    }
-    if (errorCode(err) === 'ENOENT' || isMountTop(err, run.platform)) return;
-    if (CANNOT_MOVE_CODES.has(errorCode(err) ?? '')) {
-      aside.refused ??= { refusal: 'cannot-move-aside', entry: logicalEntry };
-      return;
-    }
-    recordFailure(run, err, logicalEntry);
-  }
-}
-
-/* The home's own `.moved-aside`, checked before the walk, which never enters
- * it: when there is one, it must be a real folder the user owns on the home's
- * device, or the pass refuses, whether or not it has anything to move. Before
- * macOS 27, the pass fails when the real path of `.moved-aside` is 1,024 bytes
- * or longer (`throwIfPastPathMax`): the kernel would cut it short and check
- * another name, or refuse it. */
-async function checkMovedAsideFolder(run: PassRun): Promise<void> {
-  throwIfPastPathMax(run.movedAside.rootAnchor, MOVED_ASIDE_DIR);
-  let seen: fs.BigIntStats;
-  try {
-    seen = await fs.promises.lstat(path.join(run.movedAside.rootAnchor, MOVED_ASIDE_DIR), { bigint: true });
-  } catch (err) {
-    if (errorCode(err) === 'ENOENT') return;
-    throw err;
-  }
-  if (!seen.isDirectory() || seen.dev !== run.dev || (run.compareOwners && seen.uid !== run.uid)) {
-    run.movedAside.refused = { refusal: 'moved-aside-not-private', entry: path.join(run.movedAside.root, MOVED_ASIDE_DIR) };
-  }
+  if (theirs || writableByOthers) run.toolsOpenToOthers = true;
 }
 
 function recordFailure(run: PassRun, err: unknown, entry: string): void {
@@ -1371,29 +1283,29 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * runs again next launch. An entry's owner is compared before
  * its device, so the top of a mount another account owns counts as that
  * account's entry, as anton's walk counts it; the walk still never enters
- * another device. The home pass moves an entry another account owns on the
- * home's device aside (`moveAside`), leaves one on another device as it is,
- * takes one root owns as the user's (`ROOT_UID`), never enters the home's
- * `.moved-aside`, and, while `run.deferring`, leaves the checkouts folders and
- * the home's `uv` to be entered later (`DeferredFolder`). */
+ * another device. The home pass names an entry another account owns on the
+ * home's device (`PassRun.foreign`), except at or below the home's `uv`, which
+ * goes whole (`noteToolsEntry`), leaves one on another device or at a mount
+ * top as it is, takes one root owns as the user's (`ROOT_UID`), never enters
+ * the home's `.moved-aside`, and, while `run.deferring`, leaves the checkouts
+ * folders and the home's `uv` to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
-  const movesAside = run.uncheckedEntries.kind === 'move-aside';
   for (const name of await fs.promises.readdir(anchor)) {
     const entry = path.join(anchor, name);
     const logicalEntry = path.join(logical, name);
-    // Checked before the walk began (`checkMovedAsideFolder`), and never entered.
-    if (movesAside && logical === run.movedAside.root && name === MOVED_ASIDE_DIR) continue;
     try {
       throwIfPastPathMax(anchor, name);
       const seen = await fs.promises.lstat(entry, { bigint: true });
       noteToolsEntry(run, logicalEntry, seen);
-      if (run.compareOwners && seen.uid !== run.uid && !(movesAside && seen.uid === ROOT_UID)) {
-        if (movesAside && seen.dev === run.dev) await moveAside(run, anchor, name, logicalEntry, seen);
-        else leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
+      if (run.compareOwners && seen.uid !== run.uid && !(run.home && seen.uid === ROOT_UID)) {
+        if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
+        else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry) && !atOrBelowTools(run, logicalEntry)) run.foreign.push(logicalEntry);
         continue;
       }
       if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) continue;
+      // What an earlier build's pass moved there stays as it is.
+      if (run.home && logical === run.root && name === MOVED_ASIDE_DIR) continue;
       if (seen.isSymbolicLink()) continue;
       if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
         rewriteAsSingleName(entry, seen);
@@ -1412,7 +1324,7 @@ async function walkFolder(handle: fs.promises.FileHandle, logical: string, role:
         }
       }
       if (seen.isDirectory() && !(role === 'mindshub' && name === 'tasks')) {
-        const tools = logical === run.movedAside.root && name === TOOLS_DIR;
+        const tools = run.home && logical === run.root && name === TOOLS_DIR;
         if (run.deferring && (tools || (role === 'store-root' && name === CODING_DIR))) run.deferred.push({ logical: logicalEntry, seen, mode, role: childRole(role, name), tools });
         else await enterFolder(entry, logicalEntry, seen, mode, childRole(role, name), run);
       }
@@ -1668,9 +1580,14 @@ async function writeMarker(anchor: string, marker: string, owner: MarkerOwner): 
   throw new Error('Another entry holds every marker name');
 }
 
+/* A one-time pass. `home`: the home pass, which leaves the checkouts folders
+ * and the home's `uv` for last (`walkPassTree`), removes the tool environment
+ * there when others could write it and the OTA UI cache, takes an entry root
+ * owns as the user's (`ROOT_UID`), and never enters `.moved-aside`. */
 interface OncePass {
   marker: string;
   role: FolderRole;
+  home: boolean;
   uncheckedEntries: UncheckedEntries;
   skippedEvent: string;
   incompleteEvent: string;
@@ -1694,17 +1611,20 @@ async function runOncePass(
     platform,
     uid: 0n,
     dev: 0n,
+    root: dir,
     mountPoints: new Set(),
     compareOwners,
     hardLinksProtected: false,
+    home: pass.home,
     uncheckedEntries: pass.uncheckedEntries,
     unchecked: 0,
     firstUnchecked: null,
+    foreign: [],
     changed: 0,
     skipped: 0,
     failures: 0,
     firstFailure: null,
-    movedAside: { root: dir, rootAnchor: dir, stamp: movedAsideStamp(), into: null, moved: [], refused: null, toolsOpenToOthers: false },
+    toolsOpenToOthers: false,
     deferring: false,
     deferred: [],
   };
@@ -1729,36 +1649,28 @@ async function runOncePass(
     run.dev = rootStat.dev;
     if (compareOwners && rootStat.uid !== run.uid) return { kind: 'skipped', reason: 'another-owner' };
     const anchor = openDirectoryPath(rootHandle.fd, root);
-    run.movedAside.root = root;
-    run.movedAside.rootAnchor = anchor;
+    run.root = root;
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
     run.mountPoints = await nestedLinuxMounts(root, platform);
     run.hardLinksProtected = await hardLinksAreProtected();
     // No pin closes this root, as `pinPrivateDir` closes a home.
     if (pass.role === 'private-tree') await closeFolder(rootHandle, root, rootStat, run);
-    if (pass.uncheckedEntries.kind === 'move-aside') await checkMovedAsideFolder(run);
     if (pass.role === 'legacy-anton') {
       const unremoved = await removeOpenScratchpadFolders(rootHandle, root, anchor, run);
       if (unremoved !== null) return { kind: 'refused', refusal: 'cannot-remove-shared-folder', entry: path.join(dir, unremoved) };
     }
 
     try {
-      if (run.movedAside.refused === null) await walkPassTree(rootHandle, root, pass, run);
+      await walkPassTree(rootHandle, root, pass, run);
     } catch (err) {
       recordFailure(run, err, root);
     }
 
-    const { moved, refused } = run.movedAside;
-    if (moved.length > 0) {
-      diagnostic(LOGGER, 'WARNING', 'private_files_moved_aside_entries_another_account_owns_in_a_home', '[private-files] moved entries another account owns out of a Cowork home', {
-        to: path.join(MOVED_ASIDE_DIR, run.movedAside.stamp),
-        moved,
-      });
-    }
-    if (refused !== null) {
-      diagnostic(LOGGER, 'WARNING', 'private_files_could_not_move_aside_an_entry_another_account_owns', '[private-files] could not move an entry another account owns out of a Cowork home; Cowork won’t start until it is gone', { entry: path.relative(root, refused.entry) });
-      return { kind: 'refused', refusal: refused.refusal, entry: underDir(refused.entry) };
+    if (run.foreign.length > 0) {
+      const refusal = foreignEntriesRefusal(run.foreign, underDir);
+      logForeignEntries(run.foreign, root);
+      return { kind: 'refused', refusal: 'another-owner-in-home', entry: refusal.entry, named: refusal.named };
     }
     if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'refuse') {
       return { kind: 'refused', refusal: run.firstUnchecked.refusal, entry: underDir(run.firstUnchecked.entry) };
@@ -1780,32 +1692,33 @@ async function runOncePass(
       run.failures += 1;
       return incomplete({ kind: 'marker', code: errorCode(err) ?? null }, err);
     }
-    return { kind: 'tightened', changed: run.changed, skipped: run.skipped, ...(run.movedAside.moved.length > 0 ? { moved: run.movedAside.moved } : {}) };
+    return { kind: 'tightened', changed: run.changed, skipped: run.skipped };
   } catch (err) {
     run.failures += 1;
     return incomplete({ kind: 'entry', entry: dir, code: errorCode(err) ?? null }, err);
   } finally {
-    await run.movedAside.into?.handle.close();
     await rootHandle?.close();
   }
 }
 
 /* The walk of a one-time pass from its open root. The home pass visits every
- * entry outside the checkouts folders and the home's `uv` first, moving what
- * it must, so what the store roots hold is done before the sidecar's start can
- * stop waiting (`HOME_PASS_WAIT_LIMIT_MS` in home-pass-gate.ts). Then it
- * enters `uv`, and, when nothing was refused, removes the tool environment
- * there when it was writable by others (`discardToolEnvironment`) and the OTA
- * UI cache (`discardUiCache`), and enters the checkouts folders last. */
+ * entry outside the checkouts folders and the home's `uv` first. When it finds
+ * entries another account owns there, it records the home as refused at once
+ * (`recordRefusedHome`), so the sidecar's start refuses it even when the start
+ * stops waiting before the pass ends (`HOME_PASS_WAIT_LIMIT_MS` in
+ * home-pass-gate.ts). Then it enters `uv`, and, when it has found no such
+ * entry, removes the tool environment there when it was writable by others
+ * (`discardToolEnvironment`) and the OTA UI cache (`discardUiCache`), and
+ * enters the checkouts folders last. */
 async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pass: OncePass, run: PassRun): Promise<void> {
-  const homePass = pass.uncheckedEntries.kind === 'move-aside';
-  run.deferring = homePass;
+  run.deferring = run.home;
   await walkFolder(rootHandle, root, pass.role, run);
   run.deferring = false;
-  if (!homePass) return;
+  if (!run.home) return;
+  if (run.foreign.length > 0) recordRefusedHome(root, foreignEntriesRefusal(run.foreign));
   await enterDeferred(run, true);
-  if (run.movedAside.refused === null) {
-    if (run.movedAside.toolsOpenToOthers) await discardToolEnvironment(rootHandle, root, run);
+  if (run.foreign.length === 0) {
+    if (run.toolsOpenToOthers) await discardToolEnvironment(rootHandle, root, run);
     await discardUiCache(rootHandle, root, run);
   }
   await enterDeferred(run, false);
@@ -1910,10 +1823,10 @@ export async function removeTreeOnParentMount(entry: string): Promise<void> {
 /* Removes the home's `uv`, the sidecar's tool environment and its commands,
  * once, when the pass found an entry there that was writable by others or is
  * another account's (`noteToolsEntry`). Cowork's install check then finds no
- * cowork-server, and its installer builds the environment again. Only the
- * user's own entries are left there by now: the pass has moved every entry
- * another account owns aside, or refused. A removal that fails counts as a
- * failure of the pass, which then runs again at the next launch. */
+ * cowork-server, and its installer builds the environment again. A removal
+ * that fails, as on a folder another account owns there that the user can't
+ * empty, counts as a failure of the pass, which then runs again at the next
+ * launch. */
 async function discardToolEnvironment(handle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
   try {
     await removeOnHomeMount(handle, root, TOOLS_DIR, run.dev, await directoryMountId(handle.fd));
@@ -1934,8 +1847,9 @@ export const UI_CACHE_DIR = 'ui-cache';
  * still holds writes after the check that runs before each load. The window
  * of the build whose home this is serves its bundled renderer until this pass
  * has run (`homePassIsHeld` in home-pass-gate.ts), and its updater writes
- * nothing there until then. Only the user's own entries are left there by now.
- * A removal that fails counts as a failure of the pass. */
+ * nothing there until then. The pass removes it only when it found no entry
+ * another account owns in the home, so only the user's own entries are left
+ * there. A removal that fails counts as a failure of the pass. */
 async function discardUiCache(handle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
   try {
     await removeOnHomeMount(handle, root, UI_CACHE_DIR, run.dev, await directoryMountId(handle.fd));
@@ -1947,7 +1861,8 @@ async function discardUiCache(handle: fs.promises.FileHandle, root: string, run:
 const HOME_PASS: OncePass = {
   marker: PRIVATE_MODES_MARKER,
   role: 'store-root',
-  uncheckedEntries: { kind: 'move-aside' },
+  home: true,
+  uncheckedEntries: { kind: 'name-and-refuse' },
   skippedEvent: 'private_files_left_some_entries_in_a_home_as_they_are',
   incompleteEvent: 'private_files_could_not_tighten_every_entry_in_a_home',
 };
@@ -2052,6 +1967,7 @@ async function lstatIfPresent(entry: string): Promise<fs.BigIntStats | undefined
 const LEGACY_ANTON_CUT: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'legacy-anton',
+  home: false,
   uncheckedEntries: { kind: 'unmarked', event: 'private_files_left_entries_it_could_not_check_in_the_legacy_home' },
   skippedEvent: 'private_files_left_some_hard_linked_files_as_they_are',
   incompleteEvent: 'private_files_could_not_cut_every_hard_link_in_a_folder',
@@ -2060,6 +1976,7 @@ const LEGACY_ANTON_CUT: OncePass = {
 const PRIVATE_TREE_CHECK: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'private-tree',
+  home: false,
   uncheckedEntries: { kind: 'refuse' },
   skippedEvent: 'private_files_left_some_entries_below_a_private_folder_as_they_are',
   incompleteEvent: 'private_files_could_not_check_every_entry_below_a_private_folder',
@@ -2076,19 +1993,23 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * own (`isOwnHardLink`). `coding/` is pinned to 0700, and below it the pass
  * cuts only hard-linked files and changes no other mode.
  *
- * An entry another account owns, a link of that account's included, is moved,
- * without being entered, to `.moved-aside/<stamp>/<its path under the home>`
- * (`MOVED_ASIDE_DIR`, `moveAside`), and one log event names every entry moved.
- * One root owns is left where it is, and walked as the user's (`ROOT_UID`).
- * One on another device, a mount top only the user or an administrator can
- * make, is left as it is. An entry the user may not move, such as a folder
- * another account owns that Linux won't let the user give a new parent, is
- * returned as `refused`, by name, and so is a `.moved-aside` that is not the
- * user's folder; the pass then records no marker. When an entry at or below
- * `uv` was writable by others or is another account's, the sidecar's tool
- * environment there is removed, so the installer builds it again
- * (`discardToolEnvironment`). The OTA UI cache in the home is removed too
- * (`discardUiCache`), on the pass that first runs over each home.
+ * An entry another account owns, a link of that account's included, is left
+ * where it is, never entered or changed, and the pass returns the home as
+ * `refused` with `another-owner-in-home`, naming each such entry up to
+ * `NAMED_ENTRIES_CAP`, with their count, and records no marker. It also
+ * records the home as refused itself as soon as the store roots are done
+ * (`recordRefusedHome`), so the sidecar's start refuses the home, with that
+ * message, even when it stops waiting before the pass ends. One root owns is
+ * left where it is, and walked as the user's (`ROOT_UID`). One on another
+ * device, or at a mount top on the home's own device, which only the user or
+ * an administrator can make, is left as it is. The home's `.moved-aside`,
+ * where an earlier build moved such entries, is never entered
+ * (`MOVED_ASIDE_DIR`). An entry another account owns at or below `uv` refuses
+ * nothing: when an entry there was writable by others or is another
+ * account's, the sidecar's tool environment there is removed, so the
+ * installer builds it again (`discardToolEnvironment`). The OTA UI cache in
+ * the home is removed too (`discardUiCache`), on the pass that first runs
+ * over each home.
  *
  * The pass visits every entry outside the checkouts folders (`coding/` under
  * each store root) and `uv` first, then `uv`, then makes those removals, and
@@ -3091,6 +3012,68 @@ function readWindowsOwnersSync(paths: readonly string[]): WindowsOwners {
   return { user, owners: ownersOfLines(stdout, paths.length, user) };
 }
 
+/* One line for each path in the file $env:COWORK_LINK_PATHS_FILE, each a
+ * junction or a symbolic link: `sid:<SID>`, the owner of the link itself;
+ * `denied` for one whose security the user may not read; `gone` for one
+ * removed before it was read. Get-Acl, and every other path-based read .NET
+ * offers, reads the owner of what a link leads to, so this asks WMI's
+ * Win32_LogicalFileSecuritySetting, whose GetSecurityDescriptor reads the
+ * named entry's own security, as GetFileSecurity does for a link, without
+ * following it. WQL quotes the path with a backslash before each backslash
+ * and quote, and takes no `\\?\`, which Get-Item needs past 260 characters.
+ * Each step is a cmdlet, an operator or a property read, which Constrained
+ * Language mode allows. Any other failure ends the run with exit code 1. */
+const LINK_OWNERS_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  'foreach ($p in (Get-Content -LiteralPath $env:COWORK_LINK_PATHS_FILE -Encoding UTF8)) {',
+  '  try {',
+  '    $null = Get-Item -LiteralPath $p -Force',
+  "    $wql = (($p -replace '^\\\\\\\\\\?\\\\', '') -replace '\\\\', '\\\\') -replace \"'\", \"\\'\"",
+  "    $setting = Get-CimInstance -ClassName Win32_LogicalFileSecuritySetting -Filter (\"Path='\" + $wql + \"'\")",
+  "    if ($null -eq $setting) { 'gone'; continue }",
+  '    $read = Invoke-CimMethod -InputObject $setting -MethodName GetSecurityDescriptor',
+  "    if ($read.ReturnValue -eq 2) { 'denied' }",
+  "    elseif ($read.ReturnValue -ne 0) { throw ('GetSecurityDescriptor returned ' + $read.ReturnValue) }",
+  "    else { 'sid:' + $read.Descriptor.Owner.SIDString }",
+  '  }',
+  '  catch {',
+  "    if ($_.CategoryInfo.Reason -eq 'UnauthorizedAccessException') { 'denied' }",
+  "    elseif ($_.CategoryInfo.Reason -eq 'ItemNotFoundException') { 'gone' }",
+  '    else { throw }',
+  '  }',
+  '}',
+].join('\n');
+
+/* The link owner read's lines, one per path, as `EntryOwner`s. Throws on
+ * anything else. */
+function linkOwnersOfLines(stdout: string, count: number): EntryOwner[] {
+  const lines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length !== count) throw new Error('Windows did not report the owners of the links');
+  return lines.map((line): EntryOwner => {
+    if (line === 'denied') return { kind: 'denied' };
+    if (line === 'gone') return { kind: 'gone' };
+    const sid = line.startsWith('sid:') ? line.slice('sid:'.length) : '';
+    if (!SID.test(sid)) throw new Error('Windows did not report the owners of the links');
+    return { kind: 'owner', sid };
+  });
+}
+
+/** Who runs Cowork, and who owns each of `paths`, each a junction or a
+ *  symbolic link, by the link's own owner, never what it leads to, in one
+ *  PowerShell run (`LINK_OWNERS_SCRIPT`). Rejects when Windows can't say, so
+ *  the caller refuses rather than guess. A `gone` stands only for a path Node
+ *  can't find either (`stillThere`); any other is `unreached`. */
+export async function readLinkOwners(paths: readonly string[]): Promise<WindowsOwners> {
+  const user = await readUserSid();
+  if (paths.length === 0) return { user, owners: [] };
+  const stdout = await withPathList(paths, (file) => runPowerShell(LINK_OWNERS_SCRIPT, { COWORK_LINK_PATHS_FILE: file }, ownerReadLimits(paths.length)));
+  const owners = linkOwnersOfLines(stdout, paths.length);
+  for (const [index, owner] of owners.entries()) {
+    if (owner.kind === 'gone' && (await stillThere(paths[index]))) owners[index] = { kind: 'unreached' };
+  }
+  return { user, owners };
+}
+
 /** Whether a folder's owner leaves it to the user: the user, Administrators or
  *  SYSTEM. An administrator can already read what such a folder holds. Any
  *  other owner keeps full control of the folder, whatever its list says. */
@@ -3614,8 +3597,9 @@ export async function restrictToOwnerOnWindows(
  *  anything there. A home another account owns is refused, as POSIX's pin
  *  refuses one, and the pin refuses it from then on (`pinPrivateDir`). Once the
  *  list is on and verified, the whole home is walked once (`walkHomeOnWindows`),
- *  and every entry another account owns, and every junction and symbolic link,
- *  is moved aside. A credential import verifies the list before writing.
+ *  and a home that holds an entry another account owns, a junction or symbolic
+ *  link of another account's included, is refused, naming those entries. A
+ *  credential import verifies the list before writing.
  *  The boot pass does the walk. Where Windows
  *  won't run the owner read at all, as where AppLocker blocks PowerShell
  *  (`ownerReadsCannotRun`), the home is used as Cowork uses a volume with no
@@ -3676,25 +3660,27 @@ function homeWalkIncomplete(err: unknown): void {
  * three minutes, so the removals land while they still wait. Then one
  * PowerShell run reads the owner of every other entry listed, CLM-safe, with a
  * time limit that grows with the number of entries (`readWindowsOwners`), and
- * moves what it must (`judgeAndMoveOnWindows`); the checkouts folders are
- * listed, judged and moved the same way last, so what the store roots hold is
- * done first. Every entry that is not shown to be the user's is recorded by
- * its identity, so a read of it reads as none while its name still holds it
- * (`readOwnFileSync`), and, for an account root, so that root is refused
- * (`createPrivateAccountRoot`), as POSIX's pin refuses one. Then:
+ * a second one reads the owner of each junction and symbolic link itself,
+ * without following it (`readLinkOwners`) (`judgeOnWindows`); the checkouts
+ * folders are listed and judged the same way last, so what the store roots
+ * hold is judged first. Every entry that is not shown to be the user's is
+ * recorded by its identity, so a read of it reads as none while its name
+ * still holds it (`readOwnFileSync`), and, for an account root, so that root
+ * is refused (`createPrivateAccountRoot`), as POSIX's pin refuses one. Then:
  * - an entry whose owner is not the user's, Administrators' or SYSTEM's, or
- *   whose owner Windows won't show the user, is moved, with everything below
- *   it, to `.moved-aside/<stamp>/<its path under the home>`, as the POSIX pass
- *   moves it (`MOVED_ASIDE_DIR`). One on another volume is left as it is;
- * - every junction and symbolic link is moved there too, as itself and
- *   whatever it leads to, since Windows can't read its own owner without
- *   following it. That includes cowork-server's skill links below
- *   `projects/<project>/skills`, which cowork-server makes again, and a
- *   package manager's junctions in a Code workspace, which its next install
- *   makes again. The walk runs once, so a link the user puts back stays.
- * An entry Windows won't let the user move is refused by name, and so is a
- * `.moved-aside` that is not the user's real folder: the home is recorded as
- * refused (`recordRefusedHome`), and this rejects. A walk that can't finish
+ *   whose owner Windows won't show the user, is left where it is, never
+ *   entered or changed, and named. One on another volume is left as it is;
+ * - a junction or symbolic link is judged by its own owner, wherever it
+ *   leads: the user's own, such as cowork-server's skill links below
+ *   `projects/<project>/skills` or a package manager's junctions in a Code
+ *   workspace, stays, and another account's is named.
+ * When it names any entry, the home is recorded as refused
+ * (`recordRefusedHome`) as soon as the store roots are judged, so the
+ * sidecar's start refuses it even when it stops waiting before the walk
+ * ends, and once the checkouts folders are judged too, the refusal names
+ * every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
+ * rejects. The home's `.moved-aside`, where an earlier build moved such
+ * entries, is judged itself but never entered. A walk that can't finish
  * writes no marker, says so, and runs again at the next launch; the per-entry
  * records from its owner read still stand.
  */
@@ -3708,7 +3694,7 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   const listing = await listTreeOnWindows(home, true, { notEntered: (folder) => folder === movedAside || isCheckoutsFolder(home, folder), collect: true });
   if (listing.kind === 'failed') return homeWalkIncomplete(listing.err);
   if (listing.kind === 'refused') return homeWalkIncomplete(new PrivateFolderError(listing.refusal, listing.entry));
-  const walk: HomeWalkOnWindows = { home, movedAside, stamp: movedAsideStamp(), into: null, moved: [], cannotMove: null, failure: null };
+  const walk: HomeWalkOnWindows = { home, foreign: [], failure: null };
 
   const discarded = [TOOLS_DIR, UI_CACHE_DIR].map((name) => path.join(home, name));
   for (const dir of discarded) {
@@ -3720,21 +3706,19 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   }
   // What a removal that failed left is judged with the rest.
   const left = (entry: string) => !discarded.some((dir) => isInsideFolder(dir, entry)) || fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined;
-  const judged = await judgeAndMoveOnWindows(walk, listing.entries.filter(left), listing.unchecked.filter(({ entry }) => left(entry)), listing.onAnotherVolume);
+  const judged = await judgeOnWindows(walk, listing.entries.filter(left), listing.unchecked.filter(({ entry }) => left(entry)), listing.onAnotherVolume);
+  if (walk.foreign.length > 0) recordRefusedHome(home, foreignEntriesRefusal(walk.foreign));
   for (const checkouts of judged ? listing.entries.filter((entry) => isCheckoutsFolder(home, entry)) : []) {
-    // Moved aside as another account's, or a link, or gone since.
-    if (!(fs.lstatSync(checkouts, { throwIfNoEntry: false })?.isDirectory() ?? false)) continue;
+    // Another account's, or a link, or gone since.
+    if (walk.foreign.some((named) => isInsideFolder(named, checkouts)) || !(fs.lstatSync(checkouts, { throwIfNoEntry: false })?.isDirectory() ?? false)) continue;
     const below = await listTreeOnWindows(checkouts, true, { collect: true });
     if (below.kind !== 'listed') {
       walk.failure ??= below.kind === 'failed' ? below.err : new PrivateFolderError(below.refusal, below.entry);
       continue;
     }
-    if (!(await judgeAndMoveOnWindows(walk, below.entries, below.unchecked, below.onAnotherVolume))) break;
+    if (!(await judgeOnWindows(walk, below.entries, below.unchecked, below.onAnotherVolume))) break;
   }
-  if (walk.moved.length > 0) {
-    diagnostic(LOGGER, 'WARNING', 'private_files_moved_aside_entries_another_account_owns_in_a_home', '[private-files] moved entries another account owns out of a Cowork home', { to: path.join(MOVED_ASIDE_DIR, walk.stamp), moved: walk.moved });
-  }
-  if (walk.cannotMove !== null) refuseHomeOnWindows(home, walk.cannotMove);
+  if (walk.foreign.length > 0) refuseHomeOnWindows(walk);
   if (walk.failure !== null) return homeWalkIncomplete(walk.failure);
   try {
     // Every entry has just been checked, any file at a marker name included.
@@ -3745,17 +3729,12 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   }
 }
 
-/* One run of the Windows home walk (`walkHomeOnWindows`): the home, its
- * `.moved-aside` and this run's `<stamp>` folder there (`into`, made at the
- * first move), what it moved, by its path under the home, the first entry it
- * could not move, and the first error that keeps it from finishing. */
+/* One run of the Windows home walk (`walkHomeOnWindows`): the home, the
+ * entries another account owns that it names, and the first error that keeps
+ * it from finishing. */
 interface HomeWalkOnWindows {
   home: string;
-  movedAside: string;
-  stamp: string;
-  into: string | null;
-  moved: string[];
-  cannotMove: RefusedEntry | null;
+  foreign: string[];
   failure: unknown;
 }
 
@@ -3767,33 +3746,45 @@ function isCheckoutsFolder(home: string, entry: string): boolean {
   return parts.length === 3 && (parts[0] === ACCOUNTS_DIR || parts[0] === ORGS_DIR) && parts[2] === CODING_DIR;
 }
 
-/* The refusal of a Windows home the walk could not clear: recorded, so every
- * later pin of the home and the sidecar's start refuse it, logged, and thrown. */
-function refuseHomeOnWindows(home: string, refused: RefusedEntry): never {
-  const err = new PrivateFolderError(refused.refusal, refused.entry);
-  recordRefusedHome(home, err);
-  diagnostic(LOGGER, 'WARNING', 'private_files_could_not_move_aside_an_entry_another_account_owns', '[private-files] could not move an entry another account owns out of a Cowork home; Cowork won’t start until it is gone', { entry: path.relative(home, refused.entry) });
+/* The refusal of a Windows home whose walk found entries another account
+ * owns: recorded, so every later pin of the home and the sidecar's start
+ * refuse it, logged, and thrown. */
+function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
+  const err = foreignEntriesRefusal(walk.foreign);
+  recordRefusedHome(walk.home, err);
+  logForeignEntries(walk.foreign, walk.home);
   throw err;
 }
 
-/* One owner read of `entries`, and the moves it calls for, as
- * `walkHomeOnWindows` says, with `unchecked`, what the listing found but did
- * not hand the owner read, among what moves. Resolves false, having moved
- * nothing, when Windows can't report the owners. */
-async function judgeAndMoveOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>): Promise<boolean> {
+/* One owner read of `entries`, and one of each junction and symbolic link
+ * among them or in `unchecked`, what the listing found but did not hand the
+ * owner read, by the link's own owner (`readLinkOwners`), as
+ * `walkHomeOnWindows` says. Each entry that is not shown to be the user's,
+ * Administrators' or SYSTEM's is named in `walk.foreign`, unless it sits on
+ * another volume and is no link, or sits below an entry already named.
+ * Resolves false, having named nothing, when Windows can't report the
+ * owners. */
+async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>): Promise<boolean> {
   let verdicts: (OwnerVerdict | 'gone')[];
+  let links: string[];
+  let linkVerdicts: (OwnerVerdict | 'gone')[];
   try {
     verdicts = entries.length === 0 ? [] : verdictsOf(await readWindowsOwners(entries));
+    links = [...unchecked.filter(({ refusal }) => refusal === 'link').map(({ entry }) => entry), ...entries.filter((_, index) => verdicts[index] === 'link')];
+    linkVerdicts = links.length === 0 ? [] : verdictsOf(await readLinkOwners(links));
   } catch (err) {
     walk.failure ??= err;
     return false;
   }
-  const notTheUsers: RefusedEntry[] = [...unchecked];
-  entries.forEach((entry, index) => {
-    const verdict = verdicts[index];
-    if (verdict === 'another-owner' || verdict === 'owner-unreadable' || verdict === 'link') notTheUsers.push({ refusal: verdict, entry });
+  const notTheUsers: RefusedEntry[] = unchecked.filter(({ refusal }) => refusal !== 'link');
+  const judge = (entry: string, verdict: OwnerVerdict | 'gone') => {
+    if (verdict === 'another-owner' || verdict === 'owner-unreadable') notTheUsers.push({ refusal: verdict, entry });
     else judgedNotTheUsers.delete(entry);
+  };
+  entries.forEach((entry, index) => {
+    if (verdicts[index] !== 'link') judge(entry, verdicts[index]);
   });
+  links.forEach((entry, index) => judge(entry, linkVerdicts[index]));
   for (const { entry } of notTheUsers) {
     let identity: string | null;
     try {
@@ -3805,33 +3796,13 @@ async function judgeAndMoveOnWindows(walk: HomeWalkOnWindows, entries: readonly 
     judgedNotTheUsers.set(entry, identity);
     if (path.dirname(entry) === path.join(walk.home, ACCOUNTS_DIR)) accountRootsNotTheUsers.set(entry, identity);
   }
-  if (notTheUsers.some(({ entry }) => entry === walk.movedAside)) refuseHomeOnWindows(walk.home, { refusal: 'moved-aside-not-private', entry: walk.movedAside });
-
-  // Shorter paths first, so a folder moves before anything below it would. A link moves as itself, wherever it leads.
-  const toMove = notTheUsers
-    .filter(({ refusal, entry }) => refusal === 'link' || !onAnotherVolume.has(entry))
-    .sort((a, b) => a.entry.length - b.entry.length);
-  for (const { entry } of toMove) {
-    if (walk.moved.some((relative) => entry.startsWith(`${path.join(walk.home, relative)}${path.sep}`))) continue;
-    const relative = path.relative(walk.home, entry);
-    try {
-      walk.into ??= movedAsideFolderOnWindows(walk.movedAside, walk.stamp);
-      let parent = walk.into;
-      for (const part of relative.split(path.sep).slice(0, -1)) {
-        parent = path.join(parent, part);
-        mkdirIfMissing(parent);
-      }
-      await fs.promises.rename(entry, path.join(parent, path.basename(entry)));
-      walk.moved.push(relative);
-    } catch (err) {
-      if (err instanceof PrivateFolderError) refuseHomeOnWindows(walk.home, { refusal: 'moved-aside-not-private', entry: err.entry });
-      if (errorCode(err) === 'ENOENT') continue;
-      if (CANNOT_MOVE_CODES.has(errorCode(err) ?? '')) {
-        walk.cannotMove ??= { refusal: 'cannot-move-aside', entry };
-        continue;
-      }
-      walk.failure ??= err;
-    }
+  // Shorter paths first, so a folder is named before anything below it would be. A link is judged as itself, wherever it leads.
+  const named = notTheUsers
+    .filter(({ entry }) => links.includes(entry) || !onAnotherVolume.has(entry))
+    .map(({ entry }) => entry)
+    .sort((a, b) => a.length - b.length || a.localeCompare(b));
+  for (const entry of named) {
+    if (!walk.foreign.some((above) => isInsideFolder(above, entry))) walk.foreign.push(entry);
   }
   return true;
 }
@@ -3851,19 +3822,6 @@ async function discardOnWindows(dir: string, listing: Extract<TreeListing, { kin
     if (seen.isDirectory()) await fs.promises.rmdir(entry);
     else await fs.promises.unlink(entry);
   }
-}
-
-/* The Windows walk's `<home>\.moved-aside\<stamp>`, made at its first move.
- * `.moved-aside` must lstat as a real folder: the walk has already refused one
- * whose owner is not the user's, Administrators' or SYSTEM's, or that is a
- * link. A folder made there inherits the home's owner-only list. */
-function movedAsideFolderOnWindows(movedAside: string, stamp: string): string {
-  mkdirIfMissing(movedAside);
-  const seen = fs.lstatSync(movedAside);
-  if (seen.isSymbolicLink() || !seen.isDirectory()) throw new PrivateFolderError('moved-aside-not-private', movedAside);
-  const stamped = path.join(movedAside, stamp);
-  fs.mkdirSync(stamped, { mode: PRIVATE_DIR_MODE });
-  return stamped;
 }
 
 /**

@@ -154,7 +154,7 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect(modeOf(db)).toBe(0o600);
   });
 
-  it('never changes or enters an entry another account made inside the home, and refuses one it can’t move aside, by name', async () => {
+  it('never changes or enters an entry another account made inside the home, and refuses the home by its name', async () => {
     const home = folder(path.join(fixture, '.cowork'), 0o755);
     const db = write(path.join(home, 'cowork.db'), 0o644);
     const shared = folder(path.join(home, 'shared'), 0o777);
@@ -163,8 +163,7 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     sudo('-u', 'nobody', 'mkdir', '-m', '755', theirs);
     sudo('-u', 'nobody', 'sh', '-c', 'umask 022 && printf x > "$1"', 'sh', theirNotes);
 
-    // Linux won't give a folder the user can't write a new parent.
-    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'cannot-move-aside', entry: theirs });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: theirs, named: { entries: [theirs], count: 1 } });
 
     expect(modeOf(db)).toBe(0o600);
     expect(modeOf(shared)).toBe(0o700);
@@ -327,17 +326,17 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect(modeOf(theirs)).toBe(0o666);
   });
 
-  it('runs the home pass when another account planted its marker in a home an older build left writable, and moves that file aside', async () => {
+  it('runs the home pass when another account planted its marker in a home an older build left writable, and refuses the home by that file’s name', async () => {
     const home = folder(path.join(fixture, '.cowork'), 0o777);
     const db = write(path.join(home, 'cowork.db'), 0o644);
     const planted = path.join(home, PRIVATE_MODES_MARKER);
     sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf x > "$1"', 'sh', planted);
 
-    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0, moved: [PRIVATE_MODES_MARKER] });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: planted, named: { entries: [planted], count: 1 } });
 
     expect(modeOf(db)).toBe(0o600);
-    expect(fs.lstatSync(planted).uid).toBe(process.getuid!());
-    expect(fs.readdirSync(path.join(home, MOVED_ASIDE_DIR))).toHaveLength(1);
+    expect(fs.lstatSync(planted).uid).toBe(65534);
+    expect(fs.existsSync(path.join(home, MOVED_ASIDE_DIR))).toBe(false);
   });
 
   /* A home an older build left 2775 under a umask of 002, its group shared
@@ -360,47 +359,50 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
 
     const asNobody = (script: string, ...args: string[]) => sudo('-u', 'nobody', 'sh', '-c', `umask 002 && ${script}`, 'sh', ...args);
 
-    it('moves aside a file, a link at .server-clears-pending-credentials and a folder holding a .pth below uv/tools that the other account planted, and leaves the user’s files as they are', async () => {
+    it('refuses the home, naming a file and a link at .server-clears-pending-credentials that the other account planted, leaves them and the user’s files as they are, and records no marker', async () => {
       const db = write(path.join(home, 'cowork.db'), 0o600);
       fs.writeFileSync(db, 'MY-ROWS');
       const notes = write(path.join(fixture, 'notes-a.txt'), 0o600);
       fs.writeFileSync(notes, 'KEEP-A');
-      asNobody('printf planted > "$1"', path.join(home, 'planted.env'));
-      asNobody('ln -s "$1" "$2"', notes, path.join(home, '.server-clears-pending-credentials'));
-      asNobody('mkdir -m 777 "$1" && printf "import os\n" > "$1/zz_planted.pth"', path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted'));
+      const plantedFile = path.join(home, 'planted.env');
+      const plantedLink = path.join(home, '.server-clears-pending-credentials');
+      asNobody('printf planted > "$1"', plantedFile);
+      asNobody('ln -s "$1" "$2"', notes, plantedLink);
 
       const result = await tightenHomeOnce(home, LINUX);
 
-      const moved = ['.server-clears-pending-credentials', 'planted.env', path.join('uv', 'tools', 'cowork-server', 'zz_planted')];
-      expect(result).toMatchObject({ kind: 'tightened' });
-      expect(result.kind === 'tightened' && [...(result.moved ?? [])].sort()).toEqual(moved);
-      const [stamp] = fs.readdirSync(path.join(home, MOVED_ASIDE_DIR));
-      const aside = path.join(home, MOVED_ASIDE_DIR, stamp);
-      expect(fs.readFileSync(path.join(aside, 'planted.env'), 'utf8')).toBe('planted');
-      expect(fs.readlinkSync(path.join(aside, '.server-clears-pending-credentials'))).toBe(notes);
-      expect(fs.readFileSync(path.join(aside, 'uv', 'tools', 'cowork-server', 'zz_planted', 'zz_planted.pth'), 'utf8')).toBe('import os\n');
-      for (const name of moved) expect(fs.lstatSync(path.join(home, name), { throwIfNoEntry: false })).toBeUndefined();
+      expect(result).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { count: 2 } });
+      expect(result.kind === 'refused' && [...(result.named?.entries ?? [])].sort()).toEqual([plantedLink, plantedFile]);
+      expect(fs.readFileSync(plantedFile, 'utf8')).toBe('planted');
+      expect(fs.readlinkSync(plantedLink)).toBe(notes);
       expect([fs.readFileSync(db, 'utf8'), fs.readFileSync(notes, 'utf8')]).toEqual(['MY-ROWS', 'KEEP-A']);
-      // Owner-only; each also keeps the setgid bit a folder made in a 2775 folder gets.
-      expect([modeOf(path.join(home, MOVED_ASIDE_DIR)) & 0o777, modeOf(aside) & 0o777]).toEqual([0o700, 0o700]);
-      expect(fs.lstatSync(path.join(home, PRIVATE_MODES_MARKER)).uid).toBe(process.getuid!());
-      // Another account wrote below uv/tools, so the sidecar's environment there goes, and the installer builds it again.
-      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
-      expect(nobodyTestRead(path.join(aside, 'planted.env'))).toBe(1);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(fs.existsSync(path.join(home, MOVED_ASIDE_DIR))).toBe(false);
     });
 
-    it('refuses, by name and with what to do, a 0755 folder the other account owns, which Linux won’t let the user move, and records no marker', async () => {
+    /* Python runs a .pth file in site-packages at the sidecar's every start. */
+    it('removes the sidecar’s tool environment, without refusing the home, when the other account planted a folder holding a .pth below uv/tools', async () => {
+      asNobody('mkdir -m 777 "$1" && printf "import os\n" > "$1/zz_planted.pth"', path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      // Another account wrote below uv/tools, so the sidecar's environment there goes, and the installer builds it again.
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(fs.lstatSync(path.join(home, PRIVATE_MODES_MARKER)).uid).toBe(process.getuid!());
+    });
+
+    it('refuses, by name and with what to do, a 0755 folder the other account owns, and records no marker', async () => {
       const theirs = path.join(home, 'theirs');
       asNobody('mkdir -m 755 "$1" && printf x > "$1/notes.md"', theirs);
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'cannot-move-aside', entry: theirs });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: theirs, named: { entries: [theirs], count: 1 } });
 
       expect(fs.existsSync(path.join(theirs, 'notes.md'))).toBe(true);
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
-    /* A bind mount shows the home's own device, so only Linux's EBUSY for a
-     * rename of a mount top tells it from the folder it shows. */
+    /* A bind mount shows the home's own device, so only the mount table
+     * tells it from the folder it shows. */
     it('leaves a bind mount of the other account’s folder, on the home’s own device, as it is, and records the marker', async () => {
       const theirs = path.join(fixture, 'theirs-bound');
       sudo('mkdir', '-m', '755', theirs);

@@ -1441,8 +1441,9 @@ describe('the home’s one-time pass', () => {
     expect(cp.spawn).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses to start on a home the pass refused, naming the entry and what to do, and spawns nothing', async () => {
-    const refusal = new PrivateFolderError('cannot-move-aside', '/tmp/cowork-test-home/uv/tools/theirs');
+  it('refuses to start on a home the pass refused, naming the entries another account owns and what to do, and spawns nothing', async () => {
+    const entries = ['/tmp/cowork-test-home/projects/theirs', '/tmp/cowork-test-home/files/upload.txt'];
+    const refusal = new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: 3 } });
     homeRefusals.set('/tmp/cowork-test-home', refusal);
     spawnHealthy();
 
@@ -1450,7 +1451,7 @@ describe('the home’s one-time pass', () => {
 
     expect(result).toEqual({ ok: false, reason: `${refusal.message}.` });
     expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
-    expect(result.reason).toContain('/tmp/cowork-test-home/uv/tools/theirs');
+    expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again.');
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 });

@@ -217,13 +217,13 @@ export function pinPrivateHomes(options: PlatformOption = {}): string[] {
 
 /**
  * Run the one-time pass that strips group and other bits from every entry of
- * each home `pinPrivateHomes` pinned, and moves each entry another account
- * owns aside. One home at a time. Never rejects, so the boot step can start it
+ * each home `pinPrivateHomes` pinned, and finds each entry another account
+ * owns there. One home at a time. Never rejects, so the boot step can start it
  * without awaiting it: a failure in one home is logged, the next home still
- * runs, and the pass runs again next launch. A home whose pass found an entry
- * it could not move aside is recorded as refused (`recordRefusedHome`), so
- * every later pin of it refuses it, and so does the sidecar's start, by that
- * entry's name.
+ * runs, and the pass runs again next launch. A home whose pass found entries
+ * another account owns is recorded as refused (`recordRefusedHome`), so
+ * every later pin of it refuses it, and so does the sidecar's start, naming
+ * those entries.
  */
 export async function tightenPrivateHomes(homes: readonly string[], options: PlatformOption = {}): Promise<void> {
   for (const home of homes) {
@@ -233,9 +233,9 @@ export async function tightenPrivateHomes(homes: readonly string[], options: Pla
         diagnostic("main.cowork-home", "INFO", "cowork_home_tightened_the_modes_in_a_home", '[cowork-home] tightened the modes in a home', { count: result.changed });
       }
       if (result.kind === 'refused') {
-        const refusal = new PrivateFolderError(result.refusal, result.entry);
+        const refusal = new PrivateFolderError(result.refusal, result.entry, { named: result.named });
         recordRefusedHome(home, refusal);
-        diagnostic("main.cowork-home", "WARNING", "cowork_home_refused_a_home_its_pass_could_not_clear", '[cowork-home] refused a home whose one-time pass found an entry it could not move aside', refusal);
+        diagnostic("main.cowork-home", "WARNING", "cowork_home_refused_a_home_its_pass_could_not_clear", '[cowork-home] refused a home whose one-time pass found entries another account owns', refusal);
       }
     } catch (err) {
       diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_tighten_the_modes_in_a_home", '[cowork-home] could not tighten the modes in a home', err);
@@ -291,8 +291,8 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * (`restrictHomeOutsideProfile`). On Windows the sidecar's start,
  * the install check and the OTA UI cache wait for those lists and walks, for
  * at most three minutes (`HOME_PASS_WAIT_LIMIT_MS` in home-pass-gate.ts),
- * since the walk moves what another account left in the home aside and
- * removes the home's `uv` and the UI cache an older build left open
+ * since the walk refuses a home that holds what another account left there,
+ * and removes the home's `uv` and the UI cache an older build left open
  * (`untilHomePassFinishes`); a later launch, whose lists are already on, finds
  * them done within the boot wait.
  *
@@ -302,9 +302,10 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * `migrateLegacyHome` tightened, if any. Neither rejects. On macOS and Linux,
  * on a launch whose current home holds no pass marker (`homePassIsDone`), the
  * sidecar's start, the install check and the OTA UI cache wait for that home's
- * pass (`untilHomePassFinishes`), which moves what another account left there
- * aside and removes the OTA UI cache in the home, and the home's `uv` when
- * another account could write it, for at most three minutes. A later launch
+ * pass (`untilHomePassFinishes`), which refuses the home when another account
+ * left an entry there, and removes the OTA UI cache in the home, and the
+ * home's `uv` when another account could write it, for at most three minutes.
+ * A later launch
  * holds nothing there. `profile` is an option only so tests can name one.
  */
 export async function makeHomesPrivateAtBoot(

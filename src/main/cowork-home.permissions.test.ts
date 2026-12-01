@@ -357,16 +357,20 @@ describe('makeHomesPrivateAtBoot', () => {
 
     /* The refusal path a home has at boot: the pin refuses it from then on,
      * and so does the sidecar's start (refusalOfHome in server-process.ts). */
-    it('records a home whose pass found an entry it could not move, so every later pin refuses it by that entry', async () => {
-      const entry = path.join(home, 'theirs');
-      pass.answer = { kind: 'refused', refusal: 'cannot-move-aside', entry };
+    it('records a home whose pass found entries another account owns, so every later pin refuses it, naming them', async () => {
+      const entries = [path.join(home, 'theirs'), path.join(home, 'projects', 'theirs.db')];
+      const named = { entries, count: 4 };
+      pass.answer = { kind: 'refused', refusal: 'another-owner-in-home', entry: entries[0], named };
 
       await makeHomesPrivateAtBoot(null, { platform: 'linux' });
       await untilHomePassFinishes();
 
-      expect(refusalOfHome(home)).toEqual(new PrivateFolderError('cannot-move-aside', entry));
-      expect(() => pinPrivateDir(home, { platform: 'linux' })).toThrow(new PrivateFolderError('cannot-move-aside', entry));
-      expect(() => ensureAccountDataRoot()).toThrow(new PrivateFolderError('cannot-move-aside', entry));
+      const refusal = new PrivateFolderError('another-owner-in-home', entries[0], { named });
+      expect(refusal.message).toContain(`${entries[0]}, ${entries[1]} and 2 more in your Cowork folder`);
+      expect(refusalOfHome(home)).toEqual(refusal);
+      expect(refusalOfHome(home)?.message).toBe(refusal.message);
+      expect(() => pinPrivateDir(home, { platform: 'linux' })).toThrow(refusal);
+      expect(() => ensureAccountDataRoot()).toThrow(refusal);
     });
 
     /* Base checks a cached bundle before each load, but the window reads it

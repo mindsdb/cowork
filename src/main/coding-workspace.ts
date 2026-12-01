@@ -241,8 +241,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'shared-settings-file':
       return `The project’s ${entry} has multiple hard links. Use a private copy of this file, then try again.`;
     // Refusals of a Cowork home, which already say what to do.
-    case 'cannot-move-aside':
-    case 'moved-aside-not-private':
+    case 'another-owner-in-home':
     case 'cannot-remove-shared-folder':
       return `${err.message}.`;
   }

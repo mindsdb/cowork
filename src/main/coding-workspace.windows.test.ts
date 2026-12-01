@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrivateWorkspaceError, ensureTaskWorktree } from './coding-workspace';
-import { MOVED_ASIDE_DIR, PRIVATE_MODES_MARKER, isAcceptedOwner, readOwnTextFileSync, readWindowsOwners, restrictHomeOutsideProfile, sddlIsOwnerOnly, volumeKeepsAccessLists } from './private-files';
+import { PRIVATE_MODES_MARKER, PrivateFolderError, isAcceptedOwner, readLinkOwners, readOwnTextFileSync, readWindowsOwners, restrictHomeOutsideProfile, sddlIsOwnerOnly, volumeKeepsAccessLists } from './private-files';
 
 /* Constrained Language mode, the mode WDAC and AppLocker run PowerShell in.
  * While `constrained.on`, every Windows PowerShell run the app makes switches
@@ -276,8 +276,8 @@ describe.skipIf(!onWindows).each([
   /* A home a link moves out of the profile, onto another drive, kept the
    * drive's inherited list under an older build, so another account could put
    * a file of its own there. Once the home's owner-only list is on, the walk
-   * of the whole home moves that file aside. */
-  it('moves a file another account owns two levels down in a home outside the profile under .moved-aside', async () => {
+   * of the whole home refuses the home, naming that file, and leaves it. */
+  it('refuses a home outside the profile that holds a file another account owns two levels down, naming it, and leaves it where it is', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
     try {
@@ -288,30 +288,25 @@ describe.skipIf(!onWindows).each([
       fs.writeFileSync(mine, '{}');
       execFileSync(ICACLS, [theirs, '/setowner', ANOTHER_ACCOUNT]);
 
-      await restrictHomeOutsideProfile(home, { profile });
+      await expect(restrictHomeOutsideProfile(home, { profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', path.join(fs.realpathSync.native(home), 'accounts', 'b', '.env')));
 
-      expect(fs.existsSync(theirs)).toBe(false);
-      const [stamp] = fs.readdirSync(path.join(home, MOVED_ASIDE_DIR));
-      const moved = path.join(home, MOVED_ASIDE_DIR, stamp, 'accounts', 'b', '.env');
-      expect(fs.readFileSync(moved, 'utf8')).toBe('PLANTED_BY=another-account\n');
-      expect((await readWindowsOwners([moved])).owners).toEqual([{ kind: 'owner', sid: 'S-1-5-19' }]);
-      expect(readOwnTextFileSync(mine)).toBe('{}');
-      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      expect(fs.readFileSync(theirs, 'utf8')).toBe('PLANTED_BY=another-account\n');
+      expect((await readWindowsOwners([theirs])).owners).toEqual([{ kind: 'owner', sid: 'S-1-5-19' }]);
+      expect(readOwnTextFileSync(theirs)).toBeNull();
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
       fs.rmSync(profile, { recursive: true, force: true });
     }
   }, 60_000);
 
-  /* Windows can't read a junction's own owner, and an older build left a home
-   * outside the profile under the drive's inherited list, so another account
-   * could have left a junction of its own at a store root. The walk moves
-   * every junction aside, cowork-server's skill junctions included, which it
-   * makes again. It also removes the tool environment and the UI cache the
+  /* Get-Acl reads what a junction leads to, so the walk reads each junction's
+   * own owner through WMI (`readLinkOwners`). The user's own junctions stay:
+   * cowork-server's skill junctions and a package manager's junctions in a Code
+   * workspace. The walk also removes the tool environment and the UI cache the
    * drive's inherited list left open, without following a junction there out
-   * of the home. A junction the user puts back stays, since the walk runs
-   * once. */
-  it('moves the junctions in a home outside the profile aside, keeps one the user puts back, and removes its tool environment and UI cache without following a junction', async () => {
+   * of the home. */
+  it('keeps the user’s own junctions in a home outside the profile, records its marker, and removes its tool environment and UI cache without following a junction', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-outside-'));
@@ -335,22 +330,46 @@ describe.skipIf(!onWindows).each([
 
       await restrictHomeOutsideProfile(home, { profile });
 
-      const [stamp] = fs.readdirSync(path.join(home, MOVED_ASIDE_DIR));
-      const aside = path.join(home, MOVED_ASIDE_DIR, stamp);
-      expect([fs.lstatSync(skillLink, { throwIfNoEntry: false }), fs.lstatSync(streams, { throwIfNoEntry: false })]).toEqual([undefined, undefined]);
-      expect(fs.readFileSync(path.join(aside, 'projects', 'p', 'skills', 'summarize', 'SKILL.md'), 'utf8')).toBe('# summarize');
-      expect(fs.readFileSync(path.join(aside, 'streams', 'keep.txt'), 'utf8')).toBe('KEEP');
+      expect(fs.readFileSync(path.join(skillLink, 'SKILL.md'), 'utf8')).toBe('# summarize');
+      expect(fs.readFileSync(path.join(streams, 'keep.txt'), 'utf8')).toBe('KEEP');
       expect([fs.existsSync(path.join(home, 'uv')), fs.existsSync(path.join(home, 'ui-cache'))]).toEqual([false, false]);
       expect(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8')).toBe('KEEP');
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
-
-      fs.renameSync(path.join(aside, 'projects', 'p', 'skills', 'summarize'), skillLink);
-      await restrictHomeOutsideProfile(home, { profile });
-      expect(fs.readFileSync(path.join(skillLink, 'SKILL.md'), 'utf8')).toBe('# summarize');
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
       fs.rmSync(profile, { recursive: true, force: true });
       fs.rmSync(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* Both directions pin that the read never follows the junction: a read of
+   * what it leads to would accept the first and refuse the second. */
+  it('reads a junction’s own owner, not what it leads to, so it refuses a junction another account owns that leads to the user’s folder, and keeps the user’s own that leads to another account’s', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    const mine = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-mine-'));
+    const theirs = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-theirs-'));
+    try {
+      execFileSync(ICACLS, [theirs, '/setowner', ANOTHER_ACCOUNT]);
+      const theirJunction = path.join(home, 'files');
+      fs.symlinkSync(mine, theirJunction, 'junction');
+      execFileSync(ICACLS, [theirJunction, '/setowner', ANOTHER_ACCOUNT, '/L']);
+      const myJunction = path.join(home, 'projects', 'p', 'skills', 'team');
+      fs.mkdirSync(path.dirname(myJunction), { recursive: true });
+      fs.symlinkSync(theirs, myJunction, 'junction');
+
+      const owners = await readLinkOwners([theirJunction, myJunction]);
+      expect(owners.owners).toEqual([{ kind: 'owner', sid: 'S-1-5-19' }, { kind: 'owner', sid: owners.user }]);
+      constrained.on = true;
+      expect((await readLinkOwners([theirJunction, myJunction])).owners).toEqual(owners.owners);
+      constrained.on = false;
+
+      await expect(restrictHomeOutsideProfile(home, { profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', path.join(fs.realpathSync.native(home), 'files')));
+
+      expect([theirJunction, myJunction].map((link) => fs.lstatSync(link).isSymbolicLink())).toEqual([true, true]);
+    } finally {
+      constrained.on = false;
+      for (const dir of [home, profile, mine, theirs]) fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
 

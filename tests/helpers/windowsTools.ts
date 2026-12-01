@@ -1,8 +1,9 @@
 /*
  * The Windows tools Cowork's private-folder code runs, as the fakes in its
- * main-process tests answer for them: whoami reports the user's SID, and
+ * main-process tests answer for them: whoami reports the user's SID,
  * PowerShell's owner read reports Get-Acl's SDDL, or that it is a link, for
- * each path in its list file (`readWindowsOwners` in src/main/private-files.ts).
+ * each path in its list file (`readWindowsOwners` in src/main/private-files.ts),
+ * and its link owner read reports each link's own owner (`readLinkOwners`).
  */
 import * as fs from 'fs';
 import * as path from 'path';
@@ -44,4 +45,21 @@ export function ownerReadAnswer(paths: readonly string[], ownerOf: (entry: strin
 /** The PowerShell script a call ran, decoded from its -EncodedCommand. */
 export function powershellScript(args: readonly string[]): string {
   return Buffer.from(args[args.indexOf('-EncodedCommand') + 1], 'base64').toString('utf16le');
+}
+
+/** The paths a link owner read asks about (`readLinkOwners` in
+ *  src/main/private-files.ts), read from its list file while the call runs,
+ *  or undefined for any other PowerShell script. */
+export function linkOwnerReadPaths(env: Record<string, string> | undefined): string[] | undefined {
+  const file = env?.COWORK_LINK_PATHS_FILE;
+  return file === undefined ? undefined : fs.readFileSync(file, 'utf8').split('\n');
+}
+
+/** The link owner read's output for `paths`, one line each: `sid:<SID>` for
+ *  the link's own owner, or `denied`. */
+export function linkOwnerReadAnswer(paths: readonly string[], ownerOf: (entry: string) => string): string {
+  return `${paths.map((entry) => {
+    const owner = ownerOf(entry);
+    return owner === 'denied' || owner === 'gone' ? owner : `sid:${owner}`;
+  }).join('\r\n')}\r\n`;
 }
