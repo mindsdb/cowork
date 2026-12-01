@@ -2599,7 +2599,6 @@ export default function ChatView({
   health,
   onSend,
   onSwitchToAirAndResend,
-  onBack,
   project,
   model,
   onModelChange,

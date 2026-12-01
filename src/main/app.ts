@@ -4,10 +4,9 @@ import { diagnostic } from '../shared/diagnostics';
 // then starts the crash reporter so a native crash while the rest loads leaves
 // a minidump.
 import './app-identity';
-import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, powerMonitor, session, shell } from 'electron';
+import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, powerMonitor, session, shell } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
-import * as os from 'os';
 import { httpRequest } from './http-request';
 import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
@@ -43,7 +42,7 @@ import { openDrivePickerFlow, cancelCurrentDrivePicker, isValidDriveFileIds } fr
 import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } from './picked-files';
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
-import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
+import { refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
 import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
@@ -69,8 +68,7 @@ import {
   validateOpenAICompatible,
 } from './provider-validation';
 import { sendEvent } from './analytics';
-import { resolveRendererLoad, resolveBundledRendererLoad, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
-import type { UpdateCheckResult } from './ui-updater';
+import { resolveRendererLoad, resolveBundledRendererLoad, getCachedVersion, rollbackUI } from './ui-updater';
 import { registerUiFileProtocol } from './ui-file-protocol';
 import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';

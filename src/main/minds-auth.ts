@@ -2,9 +2,9 @@ import { diagnostic } from '../shared/diagnostics';
 import { saveTokens, getRefreshToken, clearTokens, getTokenStoreVersion, getAccessToken, isAccessTokenExpired, flushTokenStore } from './token-store';
 import { stopServer, startServer, isServerRunning, isServerStarting, getServerPort, sidecarIsOnCurrentStores, ensureSidecarOnCurrentAccountRoot } from './server-process';
 import { checkInstallStatus } from './installer';
-import { claimDefaultRoot, writeActiveOrgSync } from './account-data';
+import { writeActiveOrgSync } from './account-data';
 import { accountIdFromToken, activeOrgClaim, decodeJwtPayload, orgIdFromClaim } from './jwt';
-import { accountDataRoot, coworkHome, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
+import { accountDataRoot, coworkEnvPath, coworkStatePath, ensureAccountDataRoot } from './cowork-home';
 import { getInstallationId } from './installation-id';
 import { authHeader } from './server-auth';
 import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
@@ -19,7 +19,6 @@ import {
   brandIconFromAttributes,
   chooseMindsOrg,
   organizationLabel,
-  personalOrgName,
   rankMindsOrgs,
   readOrgPreference,
   type StoredOrgPick,
@@ -33,7 +32,6 @@ import {
   MINDS_CONSOLE_HOST,
 } from './minds-urls';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
 

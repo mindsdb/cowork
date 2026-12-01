@@ -11,7 +11,6 @@ import {
   markActiveAccountUnresolved,
   markOrganizationUnresolvedInMemory,
   markSessionUnresolvedInMemory,
-  readActiveOrg,
   readOrgClaim,
   writeActiveAccountSync,
   writeActiveOrgSync,

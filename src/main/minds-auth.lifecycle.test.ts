@@ -51,10 +51,8 @@ vi.mock('./server-auth', () => ({
 }));
 
 
-import * as fs from 'fs';
 import { beforeEach, afterEach, type Mock } from 'vitest';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired } from './token-store';
-import { isServerRunning, isServerStarting } from './server-process';
 
 const TEST_HOME = '/tmp/minds-auth-lifecycle-test';
 const TEST_ENV = `${TEST_HOME}/.env`;

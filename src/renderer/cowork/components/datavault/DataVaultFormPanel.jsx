@@ -92,7 +92,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // re-shows the toast with the new content. Tracked here rather
   // than on the spec so server-side updates don't have to know
   // anything about UI dismissal state.
-  const [dismissedStatus, setDismissedStatus] = useState(null);
+  const [, setDismissedStatus] = useState(null);
   // Active method for the panel chrome — when set (and not on the
   // success screen), the header bar becomes the "← Back to options ·
   // <method>" breadcrumb. Source of truth lives in formStore so

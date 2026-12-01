@@ -4,10 +4,7 @@
       "count": 10
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
-    },
-    "no-empty": {
-      "count": 9
+      "count": 1
     },
     "no-useless-assignment": {
       "count": 1
@@ -18,34 +15,14 @@
       "count": 1
     }
   },
-  "src/main/browser-view.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/main/coding-pty-host.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 4
-    }
-  },
   "src/main/coding-pty-host.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
     }
   },
-  "src/main/coding-terminal.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
   "src/main/coding-terminal.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 3
-    }
-  },
-  "src/main/coding-workspace.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 12
     }
   },
   "src/main/cowork-home.ts": {
@@ -71,9 +48,6 @@
   "src/main/drive-picker-service.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "no-empty": {
-      "count": 3
     }
   },
   "src/main/html-lint-host.ts": {
@@ -91,20 +65,9 @@
       "count": 2
     }
   },
-  "src/main/installer.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/main/installer.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "no-empty": {
-      "count": 4
     }
   },
   "src/main/keychain-fallback.ts": {
@@ -115,41 +78,20 @@
   "src/main/mcp-app-held.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
     }
   },
   "src/main/minds-auth.lifecycle.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 7
-    }
-  },
-  "src/main/minds-auth.refresh.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/main/minds-auth.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 4
     }
   },
   "src/main/minds-auth.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 17
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
     }
   },
   "src/main/minds-credential.catalog.test.ts": {
     "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    }
-  },
-  "src/main/mindshubFinalizeBridge.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 2
     }
   },
@@ -164,9 +106,6 @@
   "src/main/oauth-service.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "no-empty": {
-      "count": 7
     }
   },
   "src/main/oauth-sign-in-method.ts": {
@@ -182,11 +121,6 @@
   "src/main/preload.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 15
-    }
-  },
-  "src/main/provider-validation.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   },
   "src/main/provider-validation.ts": {
@@ -205,14 +139,6 @@
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
-    }
-  },
-  "src/main/server-process.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "no-empty": {
-      "count": 3
     }
   },
   "src/main/server-source.ts": {
@@ -238,11 +164,6 @@
       "count": 1
     }
   },
-  "src/main/shell-auto-update-runtime.boot.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/main/shell-auto-update-runtime.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -254,11 +175,6 @@
       "count": 1
     }
   },
-  "src/main/shell-auto-updater.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    }
-  },
   "src/main/shell-auto-updater.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 2
@@ -267,22 +183,9 @@
       "count": 1
     }
   },
-  "src/main/shell-update-state.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 17
-    }
-  },
   "src/main/token-store.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/main/ui-signature.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
     }
   },
   "src/main/ui-updater.ts": {
@@ -293,27 +196,12 @@
       "count": 1
     }
   },
-  "src/main/update-journal.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/main/updater.ts": {
     "@typescript-eslint/no-require-imports": {
       "count": 1
     },
     "no-useless-assignment": {
       "count": 1
-    }
-  },
-  "src/main/window-close.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/renderer/App.tsx": {
-    "no-empty": {
-      "count": 3
     }
   },
   "src/renderer/MobileShellRoot.keycloak.test.tsx": {
@@ -326,36 +214,20 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/App.askUser.send.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/App.jsx": {
-    "no-empty": {
-      "count": 6
-    },
     "no-unused-vars": {
-      "count": 14
+      "count": 2
     },
     "react-hooks/exhaustive-deps": {
       "count": 12
     }
   },
-  "src/renderer/cowork/App.sharepointConnect.test.jsx": {
+  "src/renderer/cowork/App.voiceButton.test.jsx": {
     "no-unused-vars": {
       "count": 1
     }
   },
-  "src/renderer/cowork/App.voiceButton.test.jsx": {
-    "no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/renderer/cowork/api.js": {
-    "no-unused-vars": {
-      "count": 5
-    },
     "preserve-caught-error": {
       "count": 1
     }
@@ -416,9 +288,6 @@
     }
   },
   "src/renderer/cowork/code/DraftPullRequestSection.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 4
     }
@@ -462,11 +331,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/PersonalSkillModal.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/PersonalSkillModal.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -487,11 +351,6 @@
   },
   "src/renderer/cowork/code/RenameTaskModal.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/code/ReviewPanel.inPlace.test.tsx": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -566,9 +425,6 @@
     }
   },
   "src/renderer/cowork/code/api.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
     "preserve-caught-error": {
       "count": 1
     }
@@ -583,11 +439,6 @@
       "count": 1
     },
     "no-useless-escape": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/code/taskCapabilities.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
@@ -698,12 +549,6 @@
     }
   },
   "src/renderer/cowork/components/Composer.jsx": {
-    "no-empty": {
-      "count": 4
-    },
-    "no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
@@ -771,24 +616,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/ServerOfflineHelpModal.jsx": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/Sidebar.brand.platformUi.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/Sidebar.jsx": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/SkillModal.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -802,11 +629,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/TaskMenu.jsx": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/UpToDateTag.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -814,11 +636,6 @@
   },
   "src/renderer/cowork/components/UsageBar.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/UsageBar.test.jsx": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -836,9 +653,6 @@
     }
   },
   "src/renderer/cowork/components/artifact/ArtifactViewer.jsx": {
-    "no-unused-vars": {
-      "count": 2
-    },
     "no-useless-assignment": {
       "count": 1
     },
@@ -860,15 +674,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/ArtifactViewer.liveApps.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": {
-    "no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -915,9 +721,6 @@
     }
   },
   "src/renderer/cowork/components/artifact/publish/AccessChooser.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -950,9 +753,6 @@
     }
   },
   "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": {
-    "no-unused-vars": {
-      "count": 4
-    },
     "no-useless-assignment": {
       "count": 2
     },
@@ -1137,17 +937,9 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/datavault/DataVaultFormPanel.datasource.test.jsx": {
-    "no-unused-vars": {
-      "count": 4
-    }
-  },
   "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
-    "no-empty": {
-      "count": 3
-    },
     "no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-useless-assignment": {
       "count": 1
@@ -1159,26 +951,8 @@
       "count": 6
     }
   },
-  "src/renderer/cowork/components/datavault/connectorTestStore.js": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/datavault/connectorTestStore.test.js": {
     "no-dupe-keys": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/datavault/formStore.js": {
-    "no-empty": {
-      "count": 5
-    }
-  },
-  "src/renderer/cowork/components/doc/ChartBlock.jsx": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1217,11 +991,6 @@
   "src/renderer/cowork/components/doc/EditableText.jsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/doc/blockMenu.js": {
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "src/renderer/cowork/components/doc/blocks.jsx": {
@@ -1284,12 +1053,6 @@
     "no-control-regex": {
       "count": 1
     },
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
-      "count": 9
-    },
     "no-useless-escape": {
       "count": 1
     }
@@ -1299,28 +1062,15 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/components/markdown/MessageChart.jsx": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/markdown/markdownLinks.js": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/markdown/utils.js": {
     "no-unused-vars": {
-      "count": 2
+      "count": 1
     },
     "no-useless-assignment": {
       "count": 1
     }
   },
   "src/renderer/cowork/components/project/ContextFileModal.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
@@ -1334,9 +1084,6 @@
     }
   },
   "src/renderer/cowork/components/project/ProjectCard.jsx": {
-    "no-empty": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     }
@@ -1365,15 +1112,7 @@
       "count": 5
     }
   },
-  "src/renderer/cowork/components/rail/ContextCard.sharepoint.test.jsx": {
-    "no-unused-vars": {
-      "count": 5
-    }
-  },
   "src/renderer/cowork/components/rail/WorkingFolderLive.jsx": {
-    "no-empty": {
-      "count": 4
-    },
     "react-hooks/exhaustive-deps": {
       "count": 4
     },
@@ -1418,15 +1157,7 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/thinking/PhaseProgress.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -1459,11 +1190,6 @@
   "src/renderer/cowork/components/ui/Toast.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    }
-  },
-  "src/renderer/cowork/components/ui/ToggleGroup.test.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
     }
   },
   "src/renderer/cowork/components/ui/useCloseOnFrameFocus.js": {
@@ -1585,34 +1311,9 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/hooks/useServerControl.js": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/hooks/useThemeSkin.js": {
-    "no-empty": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/hooks/useUpgradeOffer.js": {
     "react-hooks/refs": {
       "count": 5
-    }
-  },
-  "src/renderer/cowork/lib/accountVisit.js": {
-    "no-empty": {
-      "count": 3
-    }
-  },
-  "src/renderer/cowork/lib/artifactShareAnalytics.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/authenticatedResource.js": {
-    "no-empty": {
-      "count": 1
     }
   },
   "src/renderer/cowork/lib/browserStepPrompt.js": {
@@ -1623,29 +1324,13 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/lib/clipboard.js": {
-    "no-empty": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/lib/connectViaWebRedirect.js": {
     "no-useless-assignment": {
       "count": 1
     }
   },
   "src/renderer/cowork/lib/consoleHandoff.js": {
-    "no-empty": {
-      "count": 2
-    },
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/conversationHistory.js": {
-    "no-empty": {
-      "count": 3
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1661,21 +1346,6 @@
   },
   "src/renderer/cowork/lib/customMcpWebConnect.js": {
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/docViewContext.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/draftAttachments.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/droppedTurn.test.js": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1702,34 +1372,13 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/lib/quickEditGroup.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/lib/settingsDeepLink.js": {
-    "no-empty": {
-      "count": 2
-    },
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/settingsTransform.js": {
-    "no-unused-vars": {
       "count": 1
     }
   },
   "src/renderer/cowork/lib/signupWelcome.js": {
-    "no-empty": {
-      "count": 2
-    },
     "no-useless-assignment": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/voice/operator.js": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1790,38 +1439,12 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/preview/share/mountDocumentViewer.test.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
-  "src/renderer/cowork/views/ArtifactsView.audiences.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/ArtifactsView.filters.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/ArtifactsView.jsx": {
-    "no-empty": {
-      "count": 4
-    },
-    "no-unused-vars": {
-      "count": 2
-    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
       "count": 5
-    }
-  },
-  "src/renderer/cowork/views/ArtifactsView.sections.test.jsx": {
-    "no-unused-vars": {
-      "count": 2
     }
   },
   "src/renderer/cowork/views/ChannelsView.jsx": {
@@ -1832,17 +1455,9 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/views/ChatView.billingOpened.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/ChatView.jsx": {
-    "no-empty": {
-      "count": 2
-    },
     "no-unused-vars": {
-      "count": 3
+      "count": 2
     },
     "no-useless-assignment": {
       "count": 1
@@ -1878,9 +1493,6 @@
     }
   },
   "src/renderer/cowork/views/CustomizeView.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 1
     },
@@ -1902,9 +1514,6 @@
     }
   },
   "src/renderer/cowork/views/HomeView.jsx": {
-    "no-unused-vars": {
-      "count": 4
-    },
     "react-hooks/refs": {
       "count": 4
     },
@@ -1918,9 +1527,6 @@
     }
   },
   "src/renderer/cowork/views/ProjectsView.jsx": {
-    "no-empty": {
-      "count": 2
-    },
     "no-unused-vars": {
       "count": 1
     },
@@ -1934,9 +1540,6 @@
     }
   },
   "src/renderer/cowork/views/SkillsView.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    },
     "react-hooks/exhaustive-deps": {
       "count": 2
     },
@@ -1952,14 +1555,6 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/BackendSection.jsx": {
-    "no-empty": {
-      "count": 1
-    },
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -1994,24 +1589,14 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/views/settings/SettingsView.budgets.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/views/settings/SettingsView.discardUnsaved.test.jsx": {
     "react-hooks/immutability": {
       "count": 2
     }
   },
-  "src/renderer/cowork/views/settings/SettingsView.fastAnswers.test.jsx": {
-    "no-unused-vars": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/views/settings/SettingsView.jsx": {
     "no-unused-vars": {
-      "count": 7
+      "count": 5
     },
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -2023,16 +1608,6 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/SettingsView.platformUi.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/views/settings/SettingsView.versionCopy.test.jsx": {
-    "no-unused-vars": {
       "count": 1
     }
   },
@@ -2049,16 +1624,6 @@
   "src/renderer/lib/bootTarget.ts": {
     "no-useless-assignment": {
       "count": 4
-    }
-  },
-  "src/renderer/lib/bootWelcome.ts": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "src/renderer/lib/customTheme.ts": {
-    "no-empty": {
-      "count": 1
     }
   },
   "src/renderer/lib/keycloak.test.ts": {
@@ -2084,16 +1649,6 @@
       "count": 2
     }
   },
-  "src/renderer/lib/skins.ts": {
-    "no-empty": {
-      "count": 2
-    }
-  },
-  "src/renderer/lib/syncSettings.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 6
-    }
-  },
   "src/renderer/lib/viewSession.ts": {
     "no-useless-assignment": {
       "count": 1
@@ -2101,9 +1656,6 @@
   },
   "src/renderer/main.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "no-empty": {
       "count": 1
     }
   },
@@ -2139,10 +1691,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "no-empty": {
-      "count": 1
+      "count": 2
     },
     "no-useless-assignment": {
       "count": 1
@@ -2154,19 +1703,6 @@
   "src/renderer/vite.config.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 4
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    }
-  },
-  "src/renderer/web-main.tsx": {
-    "no-empty": {
-      "count": 1
-    }
-  },
-  "src/shared/minds-orgs.test.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
     }
   }
 }

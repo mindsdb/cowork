@@ -4,8 +4,7 @@
  * once a read that failed is asked again and answers yes (ENG-4138).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -34,7 +33,6 @@ import App from './App';
 import { fetchHealth, startVoiceSession, fetchSessions, fetchSession, fetchSessionResult, fetchSettings, fetchRecommendedModels, fetchBrowseStatus, provisionBrowser, embedBrowser, openBrowserAt, fetchVoiceStatus, streamNewSession, streamMessage } from './api';
 import { noteZdrRefusal, setVoiceZdrOff } from './lib/voice/zdrVoice';
 import { __resetDraftsForTests } from './lib/draftStore';
-import { browserStep } from './lib/browserSession';
 
 startVoiceSession.mockImplementation(async () => ({ session: { id: 'live_1' }, transport: { type: 'webrtc', sdp: 'answer-sdp' } }));
 fetchSessions.mockImplementation((...args) => spies.fetchSessions(...args));
@@ -82,7 +80,6 @@ class FakePeer {
   close() { this.closed = true; }
 }
 const track = { enabled: true, stop: vi.fn() };
-const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
 
 const width = window.innerWidth;
 let iframeLoading;
