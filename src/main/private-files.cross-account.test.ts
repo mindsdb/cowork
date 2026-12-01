@@ -210,6 +210,25 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect([modeOf(second), fs.statSync(second).uid]).toEqual([0o644, 0]);
   });
 
+  /* A link root made counts as the user's only by what it leads to: root's
+   * `lib64 -> lib` in an environment a sudo run made leads to root's own
+   * folder, and a link into a folder another account owns leads to what that
+   * account can change. */
+  it('takes root’s link to root’s own folder as the user’s, and refuses the home for root’s link to a folder another account owns', async () => {
+    const home = folder(path.join(fixture, '.cowork'), 0o700);
+    sudo('sh', '-c', 'mkdir -m 755 "$1" && ln -s "$1" "$2"', 'sh', path.join(fixture, 'roots-lib'), path.join(home, 'lib64'));
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    const theirs = folder(path.join(fixture, 'theirs'), 0o777);
+    sudo('chown', 'nobody', theirs);
+    const link = path.join(home, 'sessions');
+    sudo('ln', '-s', theirs, link);
+    fs.rmSync(path.join(home, PRIVATE_MODES_MARKER));
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: link, named: { entries: [link], count: 1 } });
+    expect([fs.lstatSync(link).isSymbolicLink(), fs.lstatSync(link).uid]).toEqual([true, 0]);
+  });
+
   it('refuses an accounts folder on another filesystem, and pins no account root in it', () => {
     const home = folder(path.join(fixture, '.cowork'), 0o700);
     const accounts = path.join(home, 'accounts');

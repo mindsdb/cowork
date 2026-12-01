@@ -185,13 +185,25 @@ vi.mock('fs', async (importOriginal) => {
     if (control.onAnotherDevice.has(logical)) seen.dev += 1n;
     return widened(seen);
   };
-  /* As statSync reads: a link whose target reads as another account's. */
+  /* As statSync reads: a link whose target reads as another account's. A
+   * link reached through its open folder reads by what it leads to, one link
+   * deep: as another account's or root's where that is. */
   const stat = (async (...args: Parameters<typeof actual.promises.stat>) => {
     const seen = await actual.promises.stat(...args);
     const entry = String(args[0]);
-    if (control.targetOfAnotherAccount.has(entry) || control.ownedByAnotherAccount.has(entry)) {
+    const logical = logicalPath(entry);
+    let target = logical;
+    try {
+      target = path.resolve(path.dirname(logical), await actual.promises.readlink(entry));
+    } catch {
+      /* Not a link: it reads as itself. */
+    }
+    if (control.targetOfAnotherAccount.has(entry) || control.ownedByAnotherAccount.has(entry) || control.ownedByAnotherAccount.has(target)) {
       if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
       else (seen as fs.Stats).uid += 1;
+    } else if (control.ownedByRoot.has(target)) {
+      if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid = 0n;
+      else (seen as fs.Stats).uid = 0;
     }
     return seen;
   }) as typeof actual.promises.stat;
@@ -1513,7 +1525,7 @@ describe('tightenHomeOnce', () => {
 
   /* A link of root's with a second name, which Linux makes from a link
    * itself. macOS's link() makes a second name of what the link leads to. */
-  it.runIf(process.platform === 'linux')('refuses the home for root’s link with a second name, and takes root’s one-name link as the user’s without following it', async () => {
+  it.runIf(process.platform === 'linux')('refuses the home for root’s link with a second name, and takes root’s one-name link to the user’s file as the user’s', async () => {
     const target = write(path.join(root, 'outside.txt'), 0o644);
     const oneName = path.join(home, 'one-name');
     fs.symlinkSync(target, oneName);
@@ -1544,6 +1556,81 @@ describe('tightenHomeOnce', () => {
     expect(left).toHaveLength(1);
     expect(left[0][4]).toEqual({ count: 2, entries: expect.arrayContaining(['root-only.env', 'data-vault']) });
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* A sudo run can leave root's link in the home, and under an older build
+   * another account could rename one of root's links into it. A reader that
+   * follows the link reads what it leads to, so the pass takes root's link
+   * by that, as anton takes one in `~/.anton`. */
+  it.each([
+    ['the user’s own file', () => write(path.join(root, 'mine.txt'), 0o600)],
+    // As lib64 leads to lib in an environment a sudo run made.
+    ['root’s own folder no one else can write', () => {
+      const rootsFolder = folder(path.join(root, 'lib'), 0o755);
+      control.ownedByRoot.add(rootsFolder);
+      return rootsFolder;
+    }],
+  ])('takes root’s one-name link to %s as the user’s, and records the marker', async (_case, make) => {
+    const link = path.join(folder(path.join(home, 'build'), 0o700), 'lib64');
+    fs.symlinkSync(make(), link);
+    control.ownedByRoot.add(link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  it.each([
+    ['a folder another account owns and can write', () => {
+      const theirs = folder(path.join(root, 'theirs'), 0o777);
+      control.ownedByAnotherAccount.add(theirs);
+      return theirs;
+    }],
+    ['root’s folder others can write, as /tmp', () => {
+      const shared = folder(path.join(root, 'shared'), 0o777);
+      control.ownedByRoot.add(shared);
+      return shared;
+    }],
+    ['nothing, where another account may make what it names', () => path.join(root, 'missing')],
+  ])('refuses the home for root’s one-name link to %s, as another account’s entry, and leaves the link as it is', async (_case, make) => {
+    const link = path.join(folder(path.join(home, 'sessions'), 0o700), 's1');
+    fs.symlinkSync(make(), link);
+    control.ownedByRoot.add(link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  it('passes over root’s one-name link to root’s file the user can’t read, names it in a warning, and records the marker', async () => {
+    const rootsFile = write(path.join(root, 'root-only.env'), 0o600);
+    control.ownedByRoot.add(rootsFile);
+    const link = path.join(folder(home, 0o700), 'root.env');
+    fs.symlinkSync(rootsFile, link);
+    control.ownedByRoot.add(link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'] });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  it('removes the tool environment when it holds root’s link to a file another account owns, which the sidecar would run', async () => {
+    write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin']) fs.chmodSync(path.join(home, dir), 0o755);
+    const theirs = write(path.join(root, 'theirs.pth'), 0o644);
+    control.ownedByAnotherAccount.add(theirs);
+    const link = path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted.pth');
+    fs.symlinkSync(theirs, link);
+    control.ownedByRoot.add(link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+    expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'zz_planted.pth'), reason: 'another-owner' });
+    expect(fs.readFileSync(theirs, 'utf8')).toBe('x');
   });
 
   it('removes the tool environment when it holds root’s file with a second name, which another account can make', async () => {
@@ -2020,6 +2107,20 @@ describe('provenExposure', () => {
     fs.linkSync(theirs, second);
     control.ownedByRoot = new Set([theirs, second]);
     expect(await provenExposure(second, LINUX)).toEqual({ kind: 'exposed', entry: second, reason: 'another-owner' });
+  });
+
+  it('judges root’s one-name link by what it leads to, as exposed when another account owns that', async () => {
+    const theirs = write(path.join(root, 'theirs.py'), 0o644);
+    const rootsFile = write(path.join(root, 'roots.py'), 0o644);
+    const toTheirs = path.join(dir, 'to-theirs');
+    const toRoots = path.join(dir, 'to-roots');
+    fs.symlinkSync(theirs, toTheirs);
+    fs.symlinkSync(rootsFile, toRoots);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    control.ownedByRoot = new Set([toTheirs, toRoots, rootsFile]);
+
+    expect(await provenExposure(toRoots, LINUX)).toEqual({ kind: 'not-exposed' });
+    expect(await provenExposure(toTheirs, LINUX)).toEqual({ kind: 'exposed', entry: toTheirs, reason: 'another-owner' });
   });
 
   it('never enters a mount point it is told of', async () => {

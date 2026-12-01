@@ -1247,16 +1247,16 @@ function usersAccess(seen: fs.BigIntStats): number {
   return inGroup ? (mode >> 3) & 0o7 : mode & 0o7;
 }
 
-/* How the pass takes an entry root owns, by its own lstat `seen`, never as a
- * link's target, as anton's `_root_made` takes one in `~/.anton`
- * (anton/utils/private_dir.py). Only root can have made a folder at its name
- * in the user's folder, or a link or a file with one name there; on macOS any
- * account can give root's file or link another name in a folder it can write,
- * as an older build left the homes. So:
+/* How the pass takes an entry root owns, by its own lstat `seen`, as anton's
+ * `_root_made` takes one in `~/.anton` (anton/utils/private_dir.py). Only
+ * root can have made a folder at its name in the user's folder, or a link or
+ * a file with one name there; on macOS any account can give root's file or
+ * link another name in a folder it can write, as an older build left the
+ * homes. So:
  * - `kept`: a folder the user can list and search, a link with one name, or a
  *   file with one name, or a hard link only the user can have made
- *   (`isOwnHardLink`), that the user can read. It counts as the user's. The
- *   pass never follows the link; each reader judges what it leads to.
+ *   (`isOwnHardLink`), that the user can read. It counts as the user's, a
+ *   link only by what it leads to (`rootMadeAt`).
  * - `passed-over`: a folder the user can't both list and search, or a file
  *   with one name the user can't read. The pass can't look below such a
  *   folder or read such a file, so it leaves it, as anton's `_root_made`
@@ -1272,13 +1272,49 @@ function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry 
   return (usersAccess(seen) & need) === need ? 'kept' : 'passed-over';
 }
 
-/* Whose entry a pass takes the entry it lstat'ed as `seen` for. */
+/* How the pass takes root's link with one name at `entry`, a path through its
+ * open folder, by what it leads to, as anton takes root's link in `~/.anton`
+ * only while it leads to the user's own entry (`_leads_to_users_own` in
+ * anton/utils/private_dir.py). A reader that follows the link reads what it
+ * leads to, so that decides. stat follows it and opens nothing.
+ * - `kept`: it leads to the user's own entry, or to root's that neither the
+ *   group nor others can write and the user can read, as root's `lib64 ->
+ *   lib` in an environment a sudo run made does.
+ * - `passed-over`: it leads to root's entry that neither the group nor others
+ *   can write and the user can't read, so nothing reaches the user through it.
+ * - `not-root-made`: it leads to an entry another account owns, to root's
+ *   that the group or others can write, as /tmp, to nothing, since another
+ *   account may make what it names, or where the user can't look. It counts
+ *   as another account's. */
+async function rootsLinkLeadsTo(entry: string, uid: bigint): Promise<RootEntry> {
+  let target: fs.BigIntStats;
+  try {
+    target = await fs.promises.stat(entry, { bigint: true });
+  } catch (err) {
+    if (['ENOENT', 'ENOTDIR', 'ELOOP', 'EACCES'].includes(errorCode(err) ?? '')) return 'not-root-made';
+    throw err;
+  }
+  if (target.uid === uid) return 'kept';
+  if (target.uid !== ROOT_UID || (Number(target.mode) & GROUP_AND_OTHER_WRITE) !== 0) return 'not-root-made';
+  const need = target.isDirectory() ? 0o5 : 0o4;
+  return (usersAccess(target) & need) === need ? 'kept' : 'passed-over';
+}
+
+/* `rootMade` for root's entry at `entry`, a path through its open folder, by
+ * its lstat `seen`, with root's link with one name taken by what it leads to
+ * (`rootsLinkLeadsTo`). */
+async function rootMadeAt(entry: string, seen: fs.BigIntStats, uid: bigint, hardLinksProtected: boolean): Promise<RootEntry> {
+  const made = rootMade(seen, hardLinksProtected);
+  return made === 'kept' && seen.isSymbolicLink() ? rootsLinkLeadsTo(entry, uid) : made;
+}
+
+/* Whose entry a pass takes the entry at `entry`, which it lstat'ed as `seen`, for. */
 type WhoseEntry = 'the-users' | 'roots-unread' | 'another-accounts';
 
-function ownerOfEntry(run: PassRun, seen: fs.BigIntStats): WhoseEntry {
+async function ownerOfEntry(run: PassRun, entry: string, seen: fs.BigIntStats): Promise<WhoseEntry> {
   if (!run.compareOwners || seen.uid === run.uid) return 'the-users';
   if (!run.takesRootsEntries || seen.uid !== ROOT_UID) return 'another-accounts';
-  const made = rootMade(seen, run.hardLinksProtected);
+  const made = await rootMadeAt(entry, seen, run.uid, run.hardLinksProtected);
   if (made === 'kept') return 'the-users';
   return made === 'passed-over' ? 'roots-unread' : 'another-accounts';
 }
@@ -1373,7 +1409,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   try {
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
-    const owner = ownerOfEntry(run, seen);
+    const owner = await ownerOfEntry(run, entry, seen);
     if (owner === 'roots-unread') {
       run.rootsUnread.push(logicalEntry);
       run.skipped += 1;
@@ -2326,11 +2362,12 @@ interface ExposureJudgment {
   notProven: string | null;
 }
 
-/* Why another account can write the entry `seen`, or null. An entry root made
- * is root's (`rootMade`); root's file or link with another name counts as
- * another account's. A link's own mode means nothing. */
-async function exposureOf(seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
-  const rootsOwn = seen.uid === ROOT_UID && rootMade(seen, judgment.hardLinksProtected) !== 'not-root-made';
+/* Why another account can write the entry at `entry`, which lstat read as
+ * `seen`, or null. An entry root made is root's (`rootMadeAt`); root's file or
+ * link with another name, and root's link that leads to what another account
+ * can write, count as another account's. A link's own mode means nothing. */
+async function exposureOf(entry: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
+  const rootsOwn = seen.uid === ROOT_UID && (await rootMadeAt(entry, seen, judgment.uid, judgment.hardLinksProtected)) !== 'not-root-made';
   if (seen.uid !== judgment.uid && !rootsOwn) return 'another-owner';
   if (seen.isSymbolicLink()) return null;
   const mode = Number(seen.mode);
@@ -2349,7 +2386,7 @@ async function exposureOf(seen: fs.BigIntStats, judgment: ExposureJudgment): Pro
  * (`openDirectoryPath`). An entry it can't read is noted in
  * `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
-  const reason = await exposureOf(seen, judgment);
+  const reason = await exposureOf(entry, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
   if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
   const unread = () => {
@@ -2411,7 +2448,8 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * counts as exposed. So a group-writable entry in a group only
  * the user is in, as Ubuntu's user-private group under a umask of 002 makes
  * one, is not exposed. A link's own mode means nothing, and it is never
- * followed. The walk stays on the device `entry` is on and never enters a
+ * entered; only root's link is followed, by stat, to judge what it leads to,
+ * as below. The walk stays on the device `entry` is on and never enters a
  * mount point (`ExposureOptions.mountPoints`). An entry it can't read is not
  * proven either way (`not-proven`), and an exposure found on a filesystem
  * that keeps no modes or records no owner, which a probe file shows, is
@@ -2423,10 +2461,12 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * one name, or a file with one name, or a hard link only the user can have
  * made. Root's file or link with another name counts as another account's,
  * since on macOS any account can give root's file a second name in a folder
- * it can write. That fits entries inside a folder of the user's, such as the
- * home's `uv`. It does not fit system files, where root's files often have
- * many names, as macOS's /usr/bin shims do: a caller judging those needs a
- * rule of its own for root.
+ * it can write, and so does root's link that leads to an entry another
+ * account owns or can write, or to nothing (`rootsLinkLeadsTo`), since the
+ * user runs what it leads to. That fits entries inside a folder of the
+ * user's, such as the home's `uv`. It does not fit system files, where root's
+ * files often have many names, as macOS's /usr/bin shims do: a caller
+ * judging those needs a rule of its own for root.
  */
 export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set() }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
@@ -2612,11 +2652,12 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * user can't read, or a folder of root's the user can't both list and search,
  * is left as it is and named in a warning; root's file or link that has a
  * second name, which another account can make on macOS, counts as another
- * account's (`rootMade`). One on another device, or at a mount top on the
- * home's own device, which only the user or
- * an administrator can make, is left as it is. The home's `.moved-aside`,
- * where an earlier build moved such entries, is never entered
- * (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
+ * account's (`rootMade`), and so does root's link that leads to an entry
+ * another account owns or can write, or to nothing (`rootsLinkLeadsTo`).
+ * One on another device, or at a mount top on the home's own device, which
+ * only the user or an administrator can make, is left as it is. The home's
+ * `.moved-aside`, where an earlier build moved such entries, is never
+ * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
  * an entry another account owns there refuses nothing, since it is such an
  * exposure (`judgeToolEnvironment`). The OTA UI cache in the home is removed
