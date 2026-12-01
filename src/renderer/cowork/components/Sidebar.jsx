@@ -18,6 +18,7 @@ import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import DesktopOfferModal from './DesktopOfferModal';
+import VoiceLauncher from './VoiceLauncher';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
@@ -292,6 +293,8 @@ export default function Sidebar({
   collapsed = false,
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
+  // The voice call's button while folded to the icon rail (ENG-4923).
+  railCall = null,
   onToggleCollapsed,
   onPinTask,
   onUnpinTask,
@@ -602,6 +605,7 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
+      <VoiceLauncher rail call={railCall} />
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
