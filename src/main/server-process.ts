@@ -704,6 +704,10 @@ export interface StartServerResult {
   ok: boolean;
   reason?: string;
   port?: number;
+  /** True when the start refused the home, or its `uv`, before it ran
+   *  anything (`refusalOfHome`, `toolEnvironmentRefusal`): no recovery may
+   *  then run uv against that environment. */
+  refused?: boolean;
 }
 
 /**
@@ -811,14 +815,14 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     lastStartErrorKind = null;
     lastPortHolderPid = null;
     diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found entries another account owns', homeRefused);
-    return { ok: false, reason: lastStartError };
+    return { ok: false, reason: lastStartError, refused: true };
   }
   if (toolsRefused !== null) {
     lastStartError = `${toolsRefused.message}.`;
     lastStartErrorKind = null;
     lastPortHolderPid = null;
     diagnostic("main.server-process", "ERROR", "server_refused_to_start_from_a_tool_environment_its_pass_refused", '[server] refused to start from a tool environment the home pass has not cleared', toolsRefused);
-    return { ok: false, reason: lastStartError };
+    return { ok: false, reason: lastStartError, refused: true };
   }
 
   // Resolve the port unless a caller pins one. resolveServerPort picks a

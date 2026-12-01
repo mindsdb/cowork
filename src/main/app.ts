@@ -2018,7 +2018,9 @@ app.whenReady().then(async () => {
     }
 
     let result = await startServer();
-    if (!result.ok) {
+    // A start refused for the home or its uv ran nothing, and the recovery
+    // below would run uv against the very environment it refused.
+    if (!result.ok && !result.refused) {
       // The server is installed but won't boot. Two self-heal paths, tried in
       // order; each rebuilds the venv with a clean --force --reinstall on the
       // source it was installed from, then we retry start once.

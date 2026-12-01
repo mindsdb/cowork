@@ -1454,7 +1454,7 @@ describe('the home’s one-time pass', () => {
 
     const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
 
-    expect(result).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
     expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
     expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again.');
     expect(cp.spawn).not.toHaveBeenCalled();
@@ -1474,7 +1474,7 @@ describe('the home’s one-time pass', () => {
     decide(refusal);
     const result = await start;
 
-    expect(result).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
     expect(result.reason).toContain('/tmp/cowork-test-home/uv');
     expect(cp.spawn).not.toHaveBeenCalled();
 
@@ -1517,7 +1517,7 @@ describe('the home’s one-time pass', () => {
     homeRefusals.set('/tmp/cowork-test-home', refusal);
     decide(null);
 
-    expect(await start).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(await start).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 });
