@@ -90,14 +90,6 @@ describe('continueCardFor', () => {
     expect(card).toMatchObject({ state: CONTINUE_STATE.ANSWER, step: NEXT_STEP.MAKE_PAGE, resultKind: 'table' });
   });
 
-  it('never offers a schedule, which is set up inside the task', () => {
-    const card = continueCardFor(loaded([
-      user('Find coworking spaces'),
-      answer('See https://a.example/x and https://b.example/y'),
-    ]));
-    expect(card.step).toBe(NEXT_STEP.MAKE_PAGE);
-  });
-
   it('falls back to Keep going after a plain answer, with its start as the excerpt', () => {
     const card = continueCardFor(loaded([user('Draft a reply'), answer('## Draft\n\nHere is a **short** reply you can send.')]));
     expect(card).toMatchObject({ state: CONTINUE_STATE.ANSWER, step: CONTINUE_STEP.KEEP_GOING, excerpt: 'Draft Here is a short reply you can send.' });

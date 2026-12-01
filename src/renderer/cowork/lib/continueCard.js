@@ -145,13 +145,14 @@ export function continueCardFor(task, { canRun = true } = {}) {
   while (u >= 0 && rows[u].role !== 'user') u -= 1;
   const userMessage = u >= 0 ? rows[u] : null;
   const firstUserIdx = rows.findIndex((row) => row.role === 'user');
-  // A schedule is set up from its own form inside the task, not from Home.
+  // The card offers the chat's first step. A schedule never comes first: it
+  // only follows Turn it into a page (lib/nextSteps).
   const { resultKind, steps } = nextStepsFor({
     firstUserText: firstUserIdx >= 0 ? rows[firstUserIdx].content : '',
     userMessage,
     isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
     answer,
-  }, { canSchedule: false });
+  });
 
   const hasArtifact = turnHasArtifact(answer);
   const fallback = hasArtifact ? CONTINUE_STEP.SHARE : CONTINUE_STEP.KEEP_GOING;
