@@ -174,9 +174,14 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
 
   /* What an earlier `sudo` run leaves: root's own files, one the user can
    * read and one the user can't, which the pass takes as the user's and
-   * passes over, and a second name of root's file, which counts as another
-   * account's entry, as anton's check of `~/.anton` counts it. */
-  it('takes root’s one-name entries as the user’s, passes over root’s file the user can’t read, and refuses the home for a second name of root’s file', async () => {
+   * passes over, and a second name of root's file. Another account can make
+   * that second name only to a file it can write, where Linux protects hard
+   * links (`fs.protected_hardlinks=1`, as on CI's ubuntu-latest), so a second
+   * name of root's file the group or others can write counts as another
+   * account's entry, as anton's check of `~/.anton` counts it. One of a file
+   * no one else can write counts as root's there, and as another account's
+   * where hard links are not protected. */
+  it('takes root’s one-name entries as the user’s, passes over root’s file the user can’t read, and refuses the home for a second name of root’s file others can write', async () => {
     const home = folder(path.join(fixture, '.cowork'), 0o700);
     const readable = path.join(home, 'root-made.log');
     const unread = path.join(home, 'root-only.env');
@@ -186,9 +191,23 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect(diagnostics.events).toContain('private_files_left_entries_root_owns_that_the_user_cannot_read');
 
     const second = path.join(home, 'notes.md');
-    sudo('sh', '-c', 'printf z > "$1" && chmod 644 "$1" && ln "$1" "$2"', 'sh', path.join(fixture, 'roots-file'), second);
+    sudo('sh', '-c', 'printf z > "$1" && chmod 666 "$1" && ln "$1" "$2"', 'sh', path.join(fixture, 'roots-file'), second);
     fs.rmSync(path.join(home, PRIVATE_MODES_MARKER));
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: second, named: { entries: [second], count: 1 } });
+    expect([modeOf(second), fs.readFileSync(second, 'utf8')]).toEqual([0o666, 'z']);
+  });
+
+  it('takes a second name of root’s file no one else can write as root’s where Linux protects hard links, and as another account’s where it does not', async () => {
+    const home = folder(path.join(fixture, '.cowork'), 0o700);
+    const second = path.join(home, 'notes.md');
+    sudo('sh', '-c', 'printf z > "$1" && chmod 644 "$1" && ln "$1" "$2"', 'sh', path.join(fixture, 'roots-file'), second);
+    const hardLinksProtected = fs.readFileSync('/proc/sys/fs/protected_hardlinks', 'utf8').trim() === '1';
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    if (hardLinksProtected) expect(result).toMatchObject({ kind: 'tightened' });
+    else expect(result).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: second, named: { entries: [second], count: 1 } });
+    expect([modeOf(second), fs.statSync(second).uid]).toEqual([0o644, 0]);
   });
 
   it('refuses an accounts folder on another filesystem, and pins no account root in it', () => {
