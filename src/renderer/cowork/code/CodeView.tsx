@@ -62,6 +62,7 @@ export default function CodeView({
   sessions,
   selectedId,
   newTask,
+  modeSwitch = null,
   projectsOpen = false,
   tasksOpen = false,
   tasksProjectId = null,
@@ -91,6 +92,8 @@ export default function CodeView({
   sessions: CodingSession[];
   selectedId: string | null;
   newTask: boolean;
+  /** Handed to the new-task panel (ENG-4923). */
+  modeSwitch?: React.ReactNode;
   projectsOpen?: boolean;
   tasksOpen?: boolean;
   tasksProjectId?: string | null;
@@ -486,6 +489,7 @@ export default function CodeView({
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.loadingTasks')}</div>
         ) : newTask || !selectedId || draftSuspended ? (
           <NewTaskPanel
+            modeSwitch={modeSwitch}
             suspended={draftSuspended}
             busy={busy}
             error={actionError || taskList.error}

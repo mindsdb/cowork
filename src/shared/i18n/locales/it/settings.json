@@ -364,6 +364,10 @@
     "actFirst": {
       "title": "Prima agisci, poi chiedi",
       "subtitle": "Procede con impostazioni ragionevoli e dichiara le ipotesi nel testo, invece di fermarsi a chiedere."
+    },
+    "inlineVisuals": {
+      "title": "Grafici e widget nelle risposte",
+      "subtitle": "Disegna grafici, diagrammi e piccole pagine interattive dentro le risposte. Disattiva per limitare le risposte a testo, tabelle e artefatti completi."
     }
   },
   "advanced": {

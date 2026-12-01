@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facoltativo)"
+    },
+    "selection": {
+      "toolbar": "Selezione",
+      "select": "Seleziona",
+      "done": "Fine",
+      "clear": "Deseleziona",
+      "selectAll": "Seleziona tutto",
+      "clearAll": "Deseleziona tutto",
+      "count": "{count, plural, one {# selezionato} other {# selezionati}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Area di lavoro: {name}"
   },
   "workspaceMode": {
-    "code": "Codice"
+    "code": "Codice",
+    "switchToCowork": "Passa a Cowork",
+    "switchToCode": "Passa a Code",
+    "switchToCompare": "Passa a Confronta modelli"
   },
   "search": {
     "label": "Cerca in {product}",
@@ -337,7 +349,9 @@
     "help": "Guida e feedback",
     "manageOrg": "Gestisci organizzazione",
     "logout": "Esci",
-    "signingOut": "Disconnessione…"
+    "signingOut": "Disconnessione…",
+    "appearance": "Aspetto",
+    "installApp": "Scarica l’app desktop"
   },
   "sidebar": {
     "soon": "Presto",
@@ -349,6 +363,7 @@
     "scheduledTask": "Attività pianificata",
     "expand": "Espandi barra laterale",
     "collapse": "Comprimi barra laterale",
+    "rail": "Navigazione",
     "newTask": "Nuova attività",
     "newCodeTask": "Nuova attività di codice",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agente",
     "pinned": "Fissate",
-    "viewAllTasks": "Visualizza tutte le attività",
+    "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
     "viewAll": "Visualizza tutto →",
     "loadingTasks": "Caricamento delle attività",
     "loadFailed": "Impossibile caricare le attività.",
@@ -386,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Impostazioni",
-    "openSettings": "Apri Impostazioni"
+    "openSettings": "Apri Impostazioni",
+    "more": "Altro"
   },
   "mobile": {
     "tasks": "Attività",
@@ -404,8 +420,8 @@
     "newProject": "Nuovo progetto",
     "closeCreateMenu": "Chiudi menu di creazione",
     "createNew": "Crea",
-    "chat": "Chat",
-    "chatSubtitle": "Inizia o continua una conversazione",
+    "chat": "Nuova chat",
+    "chatSubtitle": "Avvia una nuova conversazione",
     "noProjects": "Ancora nessun progetto.",
     "tapToStart": "Tocca per iniziare a chattare",
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
@@ -525,6 +541,7 @@
     "tryIt": "Prova questo esempio",
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
-    "ownFile": "Usa il mio file"
+    "ownFile": "Usa il mio file",
+    "makeSomethingNew": "Crea qualcosa di nuovo"
   }
 }

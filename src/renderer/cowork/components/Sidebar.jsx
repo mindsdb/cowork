@@ -1,7 +1,7 @@
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip } from './ui';
+import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu } from './ui';
 import { TaskMenu } from './TaskMenu';
 import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -10,14 +10,18 @@ import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
 import UserMenu from './UserMenu';
-import NoticeBell from './NoticeBell';
+import { ProviderIcon } from './ProviderIcon';
+import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
+import { Bell } from 'lucide-react';
+import { Icon } from './ui/Icon';
 import WorkspaceSelector from './WorkspaceSelector';
 import { WORKSPACE_SELECTOR_ENABLED } from '../lib/workspaceSelectorFlag';
 import OnboardingChecklist from './onboarding/OnboardingChecklist';
 import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
-import DesktopOfferModal, { DesktopTag } from './DesktopOfferModal';
+import DesktopOfferModal from './DesktopOfferModal';
+import VoiceLauncher from './VoiceLauncher';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
@@ -75,6 +79,122 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
         <Badge variant="muted" size="xs">{t('sidebar.soon')}</Badge>
       )}
     </button>
+  );
+}
+
+// One destination on the collapsed sidebar's icon rail (ENG-4923): the same
+// place its NavItem goes, with the label as tooltip and accessible name.
+// `primary`: the rail's New task, tinted like the full sidebar's New task
+// button so the main action reads the same collapsed or expanded.
+function RailButton({ icon, label, tooltip, active = false, primary = false, onClick, elementRef, disabled = false }) {
+  return (
+    <Tooltip content={tooltip || label} side="right">
+      <button
+        ref={elementRef}
+        type="button"
+        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+      >
+        {icon}
+      </button>
+    </Tooltip>
+  );
+}
+
+// The rail's "More" (ENG-4923, after Perplexity's): the destinations used
+// less often — search, notifications, memories, skills, compare — behind one
+// ⋯ button, so the rail keeps to the everyday ones. Notifications fly out as
+// the bell's own list.
+function RailMoreMenu({ items, notices, active = false }) {
+  const { t } = useTranslation('shell');
+  const [open, setOpen] = useState(false);
+  const noticeMenu = useNoticeMenuItems(notices || {});
+  const unread = notices?.available ? notices.unreadCount || 0 : 0;
+  const all = [...items];
+  if (notices?.available) {
+    all.splice(1, 0, {
+      id: 'notifications',
+      icon: <Icon of={Bell} size={14} />,
+      label: t('notices.title'),
+      hint: unread > 0 ? badgeText(unread) : undefined,
+      submenu: noticeMenu.items,
+    });
+  }
+  return (
+    <Menu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        // The notices load when their list is first shown, as the bell's do.
+        if (next && notices?.available) notices.showList?.();
+      }}
+      side="right"
+      align="start"
+      width={220}
+      ariaLabel={t('sidebar.more')}
+      tooltip={t('sidebar.more')}
+      items={all}
+      trigger={(
+        <button
+          type="button"
+          className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+          aria-label={t('sidebar.more')}
+        >
+          {Ico.more(16)}
+        </button>
+      )}
+    />
+  );
+}
+
+// The top of the icon rail (ENG-4923): the organization's logo, or the
+// MindsHub mark without one, that turns into the expand control on hover or
+// focus. Unread notices show as a count on its corner, which opens the same
+// list as Notifications in More.
+function RailBrand({ logo, onExpand, expandTooltip, notices }) {
+  const { t } = useTranslation('shell');
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const noticeMenu = useNoticeMenuItems(notices || {});
+  const unread = notices?.available ? notices.unreadCount || 0 : 0;
+  return (
+    <div className="sidebar-rail__brand">
+      <Tooltip content={expandTooltip} side="right">
+        <button
+          type="button"
+          className="icon-btn sidebar-rail__btn sidebar-rail__brand-btn [-webkit-app-region:no-drag]"
+          onClick={onExpand}
+          disabled={typeof onExpand !== 'function'}
+          aria-label={t('sidebar.expand')}
+        >
+          <span className="sidebar-rail__brand-logo" aria-hidden="true">
+            {logo ? <img src={logo} alt="" /> : <ProviderIcon maker="mindshub" size={20} />}
+          </span>
+          <span className="sidebar-rail__brand-expand" aria-hidden="true">{Ico.sidebarExpandRight(16)}</span>
+        </button>
+      </Tooltip>
+      {unread > 0 && (
+        <Menu
+          open={inboxOpen}
+          onOpenChange={(next) => {
+            setInboxOpen(next);
+            if (next) notices.showList?.();
+          }}
+          side="right"
+          align="start"
+          width={300}
+          ariaLabel={t('notices.title')}
+          items={noticeMenu.items}
+          trigger={(
+            <button type="button" className="sidebar-rail__inbox [-webkit-app-region:no-drag]" aria-label={noticeMenu.label}>
+              {badgeText(unread)}
+            </button>
+          )}
+        />
+      )}
+    </div>
   );
 }
 
@@ -253,6 +373,8 @@ export default function Sidebar({
   serverBusy = false,
   serverBusyKind = 'starting', // 'starting' | 'stopping'
   onNavigate,
+  // Opens Display settings (theme and style), from the account menu.
+  onOpenDisplaySettings,
   onWorkspaceChange = () => {},
   onSelectTask,
   onNewTask,
@@ -270,6 +392,8 @@ export default function Sidebar({
   collapsed = false,
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
+  // The voice call's button while folded to the icon rail (ENG-4923).
+  railCall = null,
   onToggleCollapsed,
   onPinTask,
   onUnpinTask,
@@ -288,7 +412,7 @@ export default function Sidebar({
   onShowServerHelp,
   // The single derived update banner (deriveUpdateBanner), or null.
   updateBanner = null,
-  onUpdateAction, // (action: 'apply-ota' | 'shell-auto' | 'download-installer') => void
+  onUpdateAction, // (action: 'reload' | 'relaunch' | 'retry' | 'download' | 'open-download-page') => void
   onDismissUpdate, // dismisses the (dismissible) manual installer notice
   agentLabel,
   settingsActive = false,
@@ -480,32 +604,114 @@ export default function Sidebar({
     })
     .slice(0, 8);
 
+  const openArtifacts = () => {
+    // Opening the artifacts view IS the tip's goal — count it as a
+    // dismissal, same as "Got it" / "Show me".
+    if (artifactTipOpen) onArtifactTipDismiss?.();
+    onNavigate('artifacts');
+  };
+  const connectorsLabel = connectorsCount > 0 ? t('sidebar.nav.connectedApps') : t('sidebar.nav.connectApps');
+
+  // Collapsed, the sidebar is a slim rail of icons (ENG-4923) rather than
+  // nothing: the same destinations as the full sidebar, one click away, with
+  // the expand control at the top and the account at the bottom.
+  const railSearchItem = { icon: Ico.search(14), label: t('search.ariaLabel'), hint: shortcut('K'), onClick: onOpenSearch };
+  const rail = (
+    <nav className="sidebar-rail" aria-label={t('sidebar.rail')}>
+      {/* The macOS traffic lights sit over the rail's top; keep them clear
+          and draggable like the full sidebar's chrome row. */}
+      {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
+      <RailBrand
+        logo={navLogo || brandLogoUrl()}
+        onExpand={onToggleCollapsed}
+        expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
+        notices={notices}
+      />
+      <div className="sidebar-rail__divider" aria-hidden="true" />
+      <RailButton
+        icon={Ico.plus(16)}
+        label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
+        tooltip={`${codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}  (${shortcut('N')})`}
+        onClick={codeRoute ? onNewCodingTask : onNewTask}
+        primary
+      />
+      {codeRoute ? (
+        <>
+          <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={onOpenCodingProjects} active={activeCodeRoute === 'projects'} />
+          <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
+          <RailButton icon={Ico.plug(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
+          <RailMoreMenu
+            notices={notices}
+            active={activeCodeRoute === 'skills'}
+            items={[
+              railSearchItem,
+              { icon: Ico.cube(14), label: t('sidebar.nav.skills'), onClick: onOpenCodingSkills },
+            ]}
+          />
+        </>
+      ) : (
+        <>
+          <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
+          <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
+          <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+          <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
+          <RailMoreMenu
+            notices={notices}
+            active={['memory', 'skills', 'compare'].includes(activeRoute)}
+            items={[
+              railSearchItem,
+              { icon: Ico.brain(14), label: t('sidebar.nav.memories'), onClick: () => onNavigate('memory') },
+              { icon: Ico.cube(14), label: t('sidebar.nav.skillsLibrary'), onClick: () => onNavigate('skills') },
+              showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
+            ].filter(Boolean)}
+          />
+          <RailButton icon={Ico.chats(16)} label={t('sidebar.viewAllTasks')} onClick={() => onNavigate('tasks')} active={activeRoute === 'tasks'} />
+        </>
+      )}
+      <div className="flex-1" />
+      {updateBanner && (
+        <RailButton
+          icon={<span className="sidebar-rail__update">{Ico.download(16)}<span className="sidebar-rail__update-dot" /></span>}
+          label={updateBanner.title}
+          onClick={updateBanner.action ? () => onUpdateAction?.(updateBanner.action) : undefined}
+          disabled={updateBanner.disabled}
+        />
+      )}
+      {showsStatusPill && (
+        <RailButton
+          icon={<span className={'status-dot' + (serverBusy ? ' busy' : ' offline')} />}
+          label={t('sidebar.status.details')}
+          onClick={onShowServerHelp}
+        />
+      )}
+      {/* Signed in, the account avatar ends the rail and its menu holds
+          Settings (ENG-4923); otherwise the cog does. */}
+      <VoiceLauncher rail call={railCall} />
+      {showsUserMenu ? (
+        <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
+      ) : (
+        <RailButton
+          icon={Ico.settings(16)}
+          label={t('sidebar.settings')}
+          onClick={() => onNavigate('settings')}
+          active={settingsActive}
+        />
+      )}
+    </nav>
+  );
+
   return (
     <aside
-      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width,opacity,transform,filter] [transition:width_var(--dur-layout)_var(--ease-out),opacity_var(--dur-layout)_var(--ease-out),transform_var(--dur-layout)_var(--ease-out),filter_var(--dur-layout)_var(--ease-out)]`}
-      aria-hidden={collapsed || undefined}
-      inert={collapsed ? true : undefined}
+      className={`app-sidebar${collapsed ? ' collapsed' : ''} shrink-0 h-full bg-[var(--sidebar-bg,var(--surface))] border border-solid border-line rounded-[14px] shadow-sh-2 origin-left flex flex-col overflow-hidden will-change-[width] [transition:width_var(--dur-layout)_var(--ease-out)]`}
       style={{
-        // Dynamic-only: everything else about this transition lives in the
-        // className above. These four properties are collapsed-state-driven
-        // and can't be static Tailwind classes.
-        // Combine a gentle leftward translate with a slight scale so
-        // the sidebar reads as "settling into place" rather than just
-        // sliding. Origin pinned to the left edge so the scale grows
-        // from the dock side; the eye picks up the easing curve
-        // along with the width interpolation for a single coherent
-        // motion. Scale + filter values are subtle on purpose —
-        // they're the difference between "this animated" and
-        // "this animated nicely."
-        width: collapsed ? 0 : 'clamp(240px, 24vw, 320px)',
-        opacity: collapsed ? 0 : 1,
-        transform: collapsed
-          ? 'translateX(-12px) scale(0.985)'
-          : 'translateX(0) scale(1)',
-        filter: collapsed ? 'blur(6px)' : 'blur(0)',
-        pointerEvents: collapsed ? 'none' : 'auto',
+        // Dynamic-only: the transition lives in the className above.
+        // Collapsed, the sidebar narrows to its icon rail (ENG-4923); on
+        // macOS it stays wide enough for the traffic lights over its top.
+        width: collapsed ? (hasTrafficLights ? 78 : 60) : 'clamp(240px, 24vw, 320px)',
       }}
     >
+      {collapsed ? rail : (
+      <>
       {/* Top chrome row: traffic-light pad + collapse/search + ANTON wordmark.
           padding-top reduced from 14 → 9 to bring the buttons + wordmark
           5px upward, so they line up with the macOS traffic lights at
@@ -544,14 +750,14 @@ export default function Sidebar({
             {(() => {
               const canToggle = typeof onToggleCollapsed === 'function';
               return (
-                <Tooltip content={canToggle ? `${collapsed ? t('sidebar.expand') : t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
+                <Tooltip content={canToggle ? `${t('sidebar.collapse')}  (${shortcut('B')})` : ''}>
                   <button
                     className="icon-btn [-webkit-app-region:no-drag] origin-center"
                     onClick={canToggle ? onToggleCollapsed : undefined}
                     disabled={!canToggle}
                     aria-hidden={canToggle ? undefined : 'true'}
                     tabIndex={canToggle ? undefined : -1}
-                    aria-label={canToggle ? (collapsed ? t('sidebar.expand') : t('sidebar.collapse')) : undefined}
+                    aria-label={canToggle ? t('sidebar.collapse') : undefined}
                     style={{
                       // All dynamic (canToggle-gated), plus `transition` stays
                       // inline: .icon-btn sets its own `transition: background
@@ -576,7 +782,7 @@ export default function Sidebar({
                         'filter var(--dur-layout) var(--ease-out)',
                     }}
                   >
-                    {collapsed ? Ico.sidebarExpandRight(16) : Ico.sidebarCollapseLeft(16)}
+                    {Ico.sidebarCollapseLeft(16)}
                   </button>
                 </Tooltip>
               );
@@ -615,23 +821,7 @@ export default function Sidebar({
           steps (--dur-stagger) so
           the surrounding chrome lands first; on dismissal it leads
           the container so the contents exit before the box does. */}
-      <div
-        className="flex-1 min-h-0 flex flex-col"
-        // All dynamic: opacity/transform/pointerEvents/transition-delay are
-        // collapsed-state-driven (the transition string embeds a delay that
-        // flips between none and two stagger steps), so none of this can be
-        // a static Tailwind class.
-        style={{
-          opacity: collapsed ? 0 : 1,
-          transform: collapsed ? 'translateY(2px)' : 'translateY(0)',
-          pointerEvents: collapsed ? 'none' : 'auto',
-          transition:
-            'opacity var(--dur-layout) var(--ease-out) ' +
-              `${collapsed ? '0ms' : 'calc(2 * var(--dur-stagger))'}, ` +
-            'transform var(--dur-layout) var(--ease-out) ' +
-              `${collapsed ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-        }}
-      >
+      <div className="flex-1 min-h-0 flex flex-col">
         {!host.isWeb && showWorkspaceSwitch && (
           <WorkspaceModeSwitch
             value={activeWorkspace}
@@ -644,7 +834,6 @@ export default function Sidebar({
           <WorkspaceModeSwitch
             value="cowork"
             onChange={(next) => { if (next === 'code') setCodeOfferOpen(true); }}
-            codeTag={<DesktopTag />}
           />
         )}
 
@@ -676,12 +865,7 @@ export default function Sidebar({
               icon={Ico.sparkle(16)}
               label={t('sidebar.nav.artifacts')}
               elementRef={artifactsNavRef}
-              onClick={() => {
-                // Opening the artifacts view IS the tip's goal — count it
-                // as a dismissal, same as "Got it" / "Show me".
-                if (artifactTipOpen) onArtifactTipDismiss?.();
-                onNavigate('artifacts');
-              }}
+              onClick={openArtifacts}
               active={activeRoute === 'artifacts'}
               badge={showCounters ? (artifactsCount || null) : null}
             />
@@ -693,8 +877,8 @@ export default function Sidebar({
                 data source is connected; the badge then reads as a
                 live "you have N connections" indicator. */}
             <NavItem
-              icon={Ico.link(16)}
-              label={connectorsCount > 0 ? t('sidebar.nav.connectedApps') : t('sidebar.nav.connectApps')}
+              icon={Ico.connectApps(16)}
+              label={connectorsLabel}
               onClick={() => onNavigate('customize')}
               active={activeRoute === 'customize'}
               badge={showCounters ? (connectorsCount || null) : null}
@@ -723,7 +907,7 @@ export default function Sidebar({
                 active={activeCodeRoute === 'tasks'}
               />
               <NavItem
-                icon={Ico.link(16)}
+                icon={Ico.plug(16)}
                 label={t('sidebar.nav.connectors')}
                 onClick={onOpenCodingConnectors}
                 active={activeCodeRoute === 'connectors'}
@@ -1058,6 +1242,7 @@ export default function Sidebar({
                 <UserMenu
                   user={accountUser}
                   onOpenSettings={() => onNavigate('settings')}
+                  onOpenAppearance={onOpenDisplaySettings}
                 />
                 {/* Quick shortcut — kept visible even with the user menu
                     present, so Settings stays one click away rather than
@@ -1092,6 +1277,9 @@ export default function Sidebar({
 
         {/* Version is shown on the Settings page — no need to repeat here. */}
       </div>
+      </>
+      )}
+
 
       <FirstArtifactTip
         // Hold the tip while the sidebar is collapsed — the anchor is

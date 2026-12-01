@@ -60,12 +60,15 @@
         "availableHint": "更新已可下载。",
         "workingHint": "{product} 准备更新期间，你可以继续工作。",
         "download": "下载更新",
-        "retry": "重试"
+        "retry": "重试",
+        "readyHintWith": "重启 {product} 以完成已下载更新的安装（{changes}）。",
+        "checkFailedPassive": "上次检查应用更新失败{hasMessage, select, yes {（{message}）} other {}}。将自动重试。"
       },
       "newAppVersion": "新版应用 {version}",
       "downloadAgain": "重新下载",
       "downloadInstaller": "下载安装程序",
-      "applyFailed": "无法应用更新，请重试。"
+      "applyFailed": "无法应用更新，请重试。",
+      "applyFailedRetry": "无法应用更新，请重试以重启。"
     }
   },
   "backend": {

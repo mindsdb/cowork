@@ -18,7 +18,7 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { initUpdater, registerUpdateHandlers } from './updater';
+import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
@@ -43,7 +43,7 @@ import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } f
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
-import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
+import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
   gateMindsResponseCreationRequest,
@@ -60,7 +60,8 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
-import { MINDS_API_HOST } from './minds-urls';
+import { MINDS_API_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
+import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
   validateAnthropic,
   validateMinds,
@@ -304,20 +305,6 @@ async function runtimeMindsCredentialRequirement(): Promise<boolean | null> {
   // A missing field identifies an older or unreachable sidecar. The request
   // gate treats that as unknown and preserves the conservative wait.
   return configured?.mindsRuntimeCredentialRequired ?? null;
-}
-
-// Map a server-updater notification onto the UI update-status shape the renderer
-// already consumes, so a server download shows progress on the loading screen and
-// the in-app overlay (ENG-749). Only "busy" phases are forwarded — errors keep
-// their own channel and must never leave the UI stuck in a spinner.
-function serverPhaseToUiStatus(
-  payload: Record<string, unknown>,
-): { phase: string; version?: string } | null {
-  const phase = typeof payload.phase === 'string' ? payload.phase : '';
-  const version = typeof payload.to === 'string' ? payload.to : undefined;
-  if (phase === 'downloading') return { phase: 'downloading', ...(version ? { version } : {}) };
-  if (phase === 'restarting') return { phase: 'reloading' };
-  return null;
 }
 
 function httpRequest(
@@ -1333,6 +1320,16 @@ function setupIPC() {
   // renderer cannot reach Keycloak: auth's ingress names console origins in
   // its CORS allowlist and no Cowork host is among them.
   ipcMain.handle(IPC.MINDSHUB_LIST_ORGS, () => listMindsOrgs());
+  // Whether the active organization lets this person share an artifact with
+  // everyone in it, for the Share panel. Read here for the same CORS reason
+  // as the organization list.
+  const artifactSharePermission = createArtifactSharePermissionReader({
+    userSuppliedCredential: hasUserSuppliedMindsCredential,
+    accessToken: freshAccessToken,
+    fetch: (url, init) => fetch(url, { signal: AbortSignal.timeout(10_000), ...init }),
+    authServiceUrl: MINDS_AUTH_SERVICE_URL,
+  });
+  ipcMain.handle(IPC.MINDSHUB_ARTIFACT_SHARE_PERMISSION, () => artifactSharePermission.read());
 
   // Move this install to another organization: switch the session, mint and
   // commit a key there, remember the pick, and retire the key left behind.
@@ -2130,11 +2127,8 @@ app.whenReady().then(async () => {
     // maybeUpdateServer rolls back automatically if the new version also fails
     // its health probe, so this can't strand a previously-working install.
     setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
       mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-      // Mirror progress onto the UI status channel so the loading screen and
-      // in-app overlay show it during a server download (ENG-749).
-      const mirrored = serverPhaseToUiStatus(payload);
-      if (mirrored) mainWindow?.webContents.send(IPC.UI_UPDATE_STATUS, mirrored);
     });
 
     const devMode = getDevMode();

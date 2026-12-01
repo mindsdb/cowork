@@ -24,6 +24,7 @@ import {
   USAGE_ACTIONS,
   BALANCE_WARN_USD,
   upgradeAction,
+  walletCanPay,
 } from './usageWarnings';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL } from '../../lib/mindsUrls';
 import { compareCreditNotice } from './compareSides';
@@ -1257,3 +1258,19 @@ describe('modelAccessSignature on a plan', () => {
     expect(modelAccessSignature(planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }]))).not.toBe(plus);
   });
 });
+
+describe('walletCanPay (ENG-4923)', () => {
+  it('is yes with money in the wallet, or auth\'s yes without a balance read', () => {
+    expect(walletCanPay({ reachable: true, balance: { usd: 5 } })).toBe(true);
+    expect(walletCanPay({ reachable: true, walletCanConsume: true })).toBe(true);
+  });
+
+  it('is no for an empty wallet, an unread one, or auth\'s no', () => {
+    expect(walletCanPay({ reachable: true, balance: { usd: 0 } })).toBe(false);
+    expect(walletCanPay({ reachable: true, balance: { usd: 5, alert: 'depleted' } })).toBe(false);
+    expect(walletCanPay({ reachable: true, walletCanConsume: false, balance: { usd: 5 } })).toBe(false);
+    expect(walletCanPay({ reachable: false })).toBe(false);
+    expect(walletCanPay(null)).toBe(false);
+  });
+});
+
