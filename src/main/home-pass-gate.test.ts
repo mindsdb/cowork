@@ -51,14 +51,6 @@ describe('holdForHomePass', () => {
     expect(letGo()).toEqual([]);
   });
 
-  it('still requires a successful tool check after the home walk times out', async () => {
-    const check = vi.fn(async () => { throw new Error('tool cleanup failed'); });
-    holdForHomePass(new Promise<void>(() => {}), 50, check);
-    await vi.advanceTimersByTimeAsync(50);
-    await expect(untilHomePassFinishes()).rejects.toThrow('tool cleanup failed');
-    expect(check).toHaveBeenCalledTimes(1);
-  });
-
   it('is not held by an earlier pass once a later hold replaces it', async () => {
     holdForHomePass(new Promise<void>(() => {}));
     holdForHomePass(Promise.resolve());

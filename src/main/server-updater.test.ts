@@ -19,10 +19,8 @@ vi.mock('./server-process', () => ({
   forgetServerCapability: vi.fn(),
 }));
 // buildKind reaches electron's `app`; stub it so the PyPI stream gate resolves
-// without a packaged app (mirrors server-source.test.ts). The home holds the
-// package cache the updater's uv installs read.
-const COWORK_HOME = vi.hoisted(() => '/home/example/.cowork');
-vi.mock('./cowork-home', () => ({ buildKind: vi.fn(() => 'prod'), coworkHome: vi.fn(() => COWORK_HOME) }));
+// without a packaged app (mirrors server-source.test.ts).
+vi.mock('./cowork-home', () => ({ buildKind: vi.fn(() => 'prod') }));
 /* The probe's headers are the running launch's, which no test here starts;
    mocked at this boundary so probeAuthMismatch sends a fixed set. */
 vi.mock('./server-auth', () => ({ authHeader: vi.fn(() => ({})) }));
@@ -33,13 +31,6 @@ vi.mock('./server-release-install', () => ({
 }));
 vi.mock('http');
 vi.mock('https');
-/* fs is mocked, so the private interpreters' folder is stood in for: the
- * folder it makes and the refusals it may raise are tool-environment.test.ts's. */
-const PRIVATE_PYTHON = vi.hoisted(() => '/home/example/.local/share/uv/.cowork-python');
-vi.mock('./tool-environment', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./tool-environment')>()),
-  makePrivateInterpretersDir: vi.fn(async () => PRIVATE_PYTHON),
-}));
 
 import { forgetServerCapability, startServer, stopServer, isServerRunning } from './server-process';
 import { buildKind } from './cowork-home';
@@ -96,15 +87,6 @@ afterEach(() => {
     const args = call[1];
     if (Array.isArray(args) && args[0] === 'tool' && args[1] === 'install') {
       expect(lockedServerInstallArgs).toHaveBeenCalledWith(call[0], args);
-      /* Every update, repair and rollback reads uv's package cache in the
-       * home, never the one every channel and the user's own projects share. */
-      if (process.platform !== 'win32') {
-        expect((call[2] as { env?: NodeJS.ProcessEnv } | undefined)?.env?.UV_CACHE_DIR).toBe(`${COWORK_HOME}/uv/cache`);
-      }
-      /* And each builds the environment on an interpreter in Cowork's own
-       * folder, never one in uv's shared folder, and links none into ~/.local/bin. */
-      const env = (call[2] as { env?: NodeJS.ProcessEnv } | undefined)?.env;
-      expect([env?.UV_PYTHON_PREFERENCE, env?.UV_PYTHON_INSTALL_BIN, env?.UV_PYTHON_INSTALL_DIR]).toEqual(['only-managed', '0', process.platform === 'win32' ? undefined : PRIVATE_PYTHON]);
     }
   }
   vi.unstubAllEnvs();
@@ -215,8 +197,6 @@ describe('maybeUpdateServer (orchestration)', () => {
     // install invocations succeed.
     const execCalls: string[][] = [];
     const installEnvs: (NodeJS.ProcessEnv | undefined)[] = [];
-    // The umask each uv install starts under, which the child keeps.
-    const installUmasks: number[] = [];
     vi.mocked(cp.execFile).mockImplementation(((
       cmd: string,
       args: string[],
@@ -226,9 +206,6 @@ describe('maybeUpdateServer (orchestration)', () => {
       execCalls.push([cmd, ...args]);
       if (cmd !== 'git' && args[0] === 'tool' && args[1] === 'install') {
         installEnvs.push(opts?.env);
-        const umask = process.umask(0);
-        process.umask(umask);
-        installUmasks.push(umask);
       }
       if (cmd === 'git') {
         const sha = args[1].includes('cowork-server.git') ? NEW_COWORK : OLD_ANTON;
@@ -259,11 +236,6 @@ describe('maybeUpdateServer (orchestration)', () => {
     expect(installs).toHaveLength(2);
     expect(installs[0]).toContain(`git+https://github.com/mindsdb/cowork-server.git@${NEW_COWORK}`);
     expect(installs[1]).toContain(`git+https://github.com/mindsdb/cowork-server.git@${OLD_COWORK}`);
-
-    // What uv writes for the sidecar, outside the home for prod, is the user's alone.
-    if (process.platform !== 'win32') expect(installUmasks).toEqual([0o077, 0o077]);
-    // And the package cache it installs from sits in the home, for the update and the rollback alike.
-    if (process.platform !== 'win32') expect(installEnvs.map((env) => env?.UV_CACHE_DIR)).toEqual([`${COWORK_HOME}/uv/cache`, `${COWORK_HOME}/uv/cache`]);
 
     // Both the update and rollback bind the recorded Git selections.
     expect(installEnvs[0]?.UV_OVERRIDE).toBeTruthy();
@@ -515,63 +487,6 @@ describe('repairServerInstall (orchestration)', () => {
     // The reinstall ran with the PATH-resolved uv, pinned to the installed version.
     expect(installs[0][0]).toBe(PATH_UV);
     expect(installs[0]).toContain('cowork-server==0.26.8.2.1');
-  });
-
-  it.skipIf(process.platform === 'win32')('runs no install, and reports the refusal, when the private interpreters’ folder is refused', async () => {
-    process.env.UV_TOOL_DIR = '/fake/uv/tools';
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readdirSync).mockReturnValue([] as never);
-    const { makePrivateInterpretersDir } = await import('./tool-environment');
-    const { PrivateFolderError } = await import('./private-files');
-    vi.mocked(makePrivateInterpretersDir).mockRejectedValueOnce(new PrivateFolderError('another-owner', PRIVATE_PYTHON));
-    const execCalls: string[][] = [];
-    vi.mocked(cp.execFile).mockImplementation(((
-      cmd: string,
-      args: string[],
-      _opts: unknown,
-      cb: (err: Error | null, stdout: string, stderr: string) => void,
-    ) => {
-      execCalls.push([cmd, ...args]);
-      cb(null, args[0] === 'tool' && args[1] === 'dir' ? '/fake/uv/tools\n' : '', '');
-      return {} as never;
-    }) as never);
-
-    await expect(repairServerInstall(BROKEN)).resolves.toBe(false);
-
-    expect(execCalls.filter((c) => c[1] === 'tool' && c[2] === 'install')).toEqual([]);
-    expect(forgetServerCapability).not.toHaveBeenCalled();
-  });
-
-  /* A launch from a shell with an active virtual or conda environment
-   * inherits it, and uv takes an active environment before
-   * UV_PYTHON_PREFERENCE and UV_PYTHON_INSTALL_DIR, so the release
-   * installer's `uv run` would run on that environment's interpreter. */
-  it.skipIf(process.platform === 'win32')('gives uv no active virtual or conda environment for a repair when Cowork was launched from one', async () => {
-    vi.stubEnv('VIRTUAL_ENV', '/home/example/project/.venv');
-    vi.stubEnv('CONDA_PREFIX', '/home/example/miniconda3/envs/work');
-    process.env.UV_TOOL_DIR = '/fake/uv/tools';
-    vi.mocked(fs.existsSync).mockReturnValue(true);
-    vi.mocked(fs.readdirSync).mockReturnValue([] as never);
-    vi.mocked(cp.execFile).mockImplementation(((
-      _cmd: string,
-      args: string[],
-      _opts: unknown,
-      cb: (err: Error | null, stdout: string, stderr: string) => void,
-    ) => {
-      cb(null, args[0] === 'tool' && args[1] === 'dir' ? '/fake/uv/tools\n' : '', '');
-      return {} as never;
-    }) as never);
-
-    await expect(repairServerInstall(BROKEN)).resolves.toBe(true);
-
-    const install = vi.mocked(cp.execFile).mock.calls.find((call) => {
-      const args = call[1];
-      return Array.isArray(args) && args[0] === 'tool' && args[1] === 'install';
-    });
-    const env = (install?.[2] as { env?: NodeJS.ProcessEnv } | undefined)?.env;
-    expect(env?.UV_PYTHON_INSTALL_DIR).toBe(PRIVATE_PYTHON);
-    expect(env?.VIRTUAL_ENV).toBeUndefined();
-    expect(env?.CONDA_PREFIX).toBeUndefined();
   });
 
   it('reinstalls from PyPI and returns true when the venv has no vcs_info', async () => {

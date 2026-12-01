@@ -369,30 +369,6 @@ describe('makeHomesPrivateAtBoot', () => {
       await untilHomePassFinishes();
       expect([homePassIsHeld(), fs.existsSync(path.join(cache, 'index.html'))]).toEqual([false, true]);
     });
-
-    /* What uv keeps for the sidecar outside the home is checked before the
-     * install check looks for it, on the first launch of whichever build finds
-     * it unchecked: a preview build that launched first wrote the pass marker
-     * in its own home, not prod's, so the check keeps its own marker. */
-    it('holds the start for the tool environment check after the pass, and for that check alone on a later launch', async () => {
-      const finishes: (() => void)[] = [];
-      const toolEnvironmentCheck = vi.fn(() => new Promise<void>((resolve) => {
-        finishes.push(resolve);
-      }));
-
-      await makeHomesPrivateAtBoot(null, { platform: 'linux', toolEnvironmentCheck });
-      await vi.waitFor(() => expect(toolEnvironmentCheck).toHaveBeenCalledTimes(1));
-      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
-      expect(await settled(untilHomePassFinishes())).toBe(false);
-      finishes[0]();
-      await untilHomePassFinishes();
-
-      await makeHomesPrivateAtBoot(null, { platform: 'linux', toolEnvironmentCheck });
-      expect(toolEnvironmentCheck).toHaveBeenCalledTimes(2);
-      expect(await settled(untilHomePassFinishes())).toBe(false);
-      finishes[1]();
-      expect(await settled(untilHomePassFinishes())).toBe(true);
-    });
   });
 
   /* A home a link moves out of the profile, as onto another drive. Its fake

@@ -19,43 +19,29 @@ let held = false;
 
 /** Hold the sidecar's start, the install check and the OTA UI cache until
  *  `pass` settles, or for `HOME_PASS_WAIT_LIMIT_MS`, whichever comes first.
- *  The boot step sets it on a launch whose home holds no pass marker, for that
- *  pass and the check of the tool environment outside the home after it; on
- *  any other launch on macOS and Linux for that check alone, which returns at
- *  once when its own marker counts; and on Windows while a home outside the
- *  profile gets its list and its walk. The optional tool check must finish
- *  successfully even when the preceding home walk reaches its time limit. */
-export function holdForHomePass(pass: Promise<void> | undefined, limitMs = HOME_PASS_WAIT_LIMIT_MS, checkTools?: () => Promise<void>): void {
+ *  The boot step sets it on macOS and Linux on a launch whose home holds no
+ *  pass marker, for that pass, and on Windows while a home outside the
+ *  profile gets its list and its walk. `pass` must never reject. */
+export function holdForHomePass(pass: Promise<void>, limitMs = HOME_PASS_WAIT_LIMIT_MS): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let walk = Promise.resolve();
-  if (pass !== undefined) {
-    const limit = new Promise<void>((resolve) => {
-      timer = setTimeout(() => {
-        diagnostic('main.home-pass-gate', 'WARNING', 'home_pass_gate_let_the_start_go_on_before_the_home_pass_finished', '[home-pass-gate] the home’s one-time pass ran past its wait; the start goes on while it runs');
-        resolve();
-      }, limitMs);
-      timer.unref?.();
-    });
-    walk = Promise.race([pass, limit]);
-  }
-  const checked = checkTools === undefined ? walk : walk.then(() => {
-    clearTimeout(timer);
-    return checkTools();
+  const limit = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      diagnostic('main.home-pass-gate', 'WARNING', 'home_pass_gate_let_the_start_go_on_before_the_home_pass_finished', '[home-pass-gate] the home’s one-time pass ran past its wait; the start goes on while it runs');
+      resolve();
+    }, limitMs);
+    timer.unref?.();
   });
-  const gate = checked.finally(() => {
+  const gate = Promise.race([pass, limit]).finally(() => {
     clearTimeout(timer);
     if (homePass === gate) held = false;
   });
   held = true;
   homePass = gate;
-  // Boot installs the gate before there is a consumer. Later waiters receive
-  // the original rejection even when the check fails before the window opens.
-  void gate.catch(() => {});
 }
 
 /** Resolves once what `holdForHomePass` holds for has run, the current home's
- *  one-time pass on a launch that found no marker and the tool environment
- *  check. A tool-check failure rejects. A home pass that could not finish logs and
+ *  one-time pass on a launch that found no marker, or once its wait ran out.
+ *  Never rejects. A pass that could not finish resolves it too: it logs, and
  *  runs again next launch. What the pass refused is `refusalOfHome` in
  *  private-files.ts. */
 export function untilHomePassFinishes(): Promise<void> {

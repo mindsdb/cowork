@@ -15,7 +15,7 @@ import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
 import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
-import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall, rebuildServerOnPrivateInterpreter } from './server-updater';
+import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
@@ -82,14 +82,13 @@ import {
   sweepStaleQuarantineRoots,
 } from './account-data';
 import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
-import { uvFoldersOutsideHome } from './tool-environment';
 import { updateEnvFile } from './dotenv-update';
 import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 import { usageEventsOn, writeUsageEventsPref } from './analytics-env';
 import { checkChannelConsistency } from './channels';
 import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
-import { applyChannelUvIsolation, checkToolEnvironmentsAtBoot, primeLoginShellPath } from './uv-paths';
+import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
@@ -1739,17 +1738,9 @@ app.whenReady().then(async () => {
    * it, in the background. On the launch that finds no pass marker in this
    * build's home, the sidecar's start and the install check wait for that
    * home's pass, for at most three minutes, which moves what another account
-   * left there aside (`untilHomePassFinishes`). On every launch they also wait
-   * for the check of what uv keeps for the sidecar outside the home, which
-   * runs once, behind its own marker, on prod's folders, with the uv the
-   * installer and the updater use, and for the step that moves back this
-   * channel's old environment where a launch stopped during its rebuild onto
-   * the private interpreter (`checkToolEnvironmentsAtBoot`).
-   * Prod's folders are read here, before `applyChannelUvIsolation` below
-   * points a non-prod build's uv at its own home, since the check runs after
-   * that. A failed tool check prevents use of the unchecked sidecar. */
-  const prodUvFolders = uvFoldersOutsideHome();
-  await makeHomesPrivateAtBoot(legacyFolder, { toolEnvironmentCheck: () => checkToolEnvironmentsAtBoot(prodUvFolders) });
+   * left there aside (`untilHomePassFinishes`). A later launch waits for
+   * nothing on macOS and Linux. */
+  await makeHomesPrivateAtBoot(legacyFolder);
 
   diagnostic("main.app", "INFO", "boot_account_data_root", '[boot] account data root');
   // Answer, once and before anything can create a database, whether this
@@ -1985,13 +1976,6 @@ app.whenReady().then(async () => {
       bootUpdateDone();  // no boot poll on this path — don't strand the gate
       return;
     }
-    /* An environment an older build made runs on uv's shared interpreters.
-     * It is built again on its private interpreter before the sidecar starts,
-     * and kept as it is when that fails, as offline, so the start below still
-     * finds it (`rebuildServerOnPrivateInterpreter`). One on an interpreter
-     * another account could change is gone by now, removed by the boot step
-     * before the install check. */
-    await rebuildServerOnPrivateInterpreter();
     // If MindsHub SSO tokens are stored, silently refresh before the Python
     // server starts — it reads .env at boot and needs a valid JWT.
     //

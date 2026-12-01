@@ -28,10 +28,8 @@ import {
   coworkUvToolDir,
   coworkUvBinDir,
   applyChannelUvIsolation,
-  channelUvFolders,
   getEnvPath,
   findOnPath,
-  privateInterpreterEnv,
 } from './uv-paths';
 
 describe('writeUvOverrides', () => {
@@ -176,53 +174,6 @@ describe('uv-paths — per-channel isolation', () => {
     } finally {
       process.env.PATH = original;
     }
-  });
-});
-
-/* Every uv call that builds or updates the sidecar's tool environment passes
- * this, so the environment runs on an interpreter of its own, never on one in
- * uv's shared folder that another account could have changed. */
-describe('privateInterpreterEnv', () => {
-  let tools: string;
-  const originalPlatform = process.platform;
-  beforeEach(() => {
-    tools = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'uv-private-python-'))), 'uv', 'tools');
-    process.env.UV_TOOL_DIR = tools;
-  });
-  afterEach(() => {
-    Object.defineProperty(process, 'platform', { value: originalPlatform });
-    fs.rmSync(path.dirname(path.dirname(tools)), { recursive: true, force: true });
-    delete process.env.UV_TOOL_DIR;
-  });
-
-  it.skipIf(process.platform === 'win32')('points uv at a 0700 folder of its own beside this channel’s tool folder, only uv’s own interpreters, none linked into ~/.local/bin, and no active environment', async () => {
-    const env = await privateInterpreterEnv();
-
-    const dir = path.join(path.dirname(tools), '.cowork-python');
-    expect(env).toStrictEqual({
-      UV_PYTHON_PREFERENCE: 'only-managed',
-      UV_PYTHON_INSTALL_BIN: '0',
-      UV_PYTHON_INSTALL_DIR: dir,
-      VIRTUAL_ENV: undefined,
-      CONDA_PREFIX: undefined,
-    });
-    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
-  });
-
-  it('leaves uv’s own interpreter folder, in the profile, on Windows', async () => {
-    Object.defineProperty(process, 'platform', { value: 'win32' });
-
-    expect(await privateInterpreterEnv()).toEqual({ UV_PYTHON_PREFERENCE: 'only-managed', UV_PYTHON_INSTALL_BIN: '0' });
-    expect(fs.existsSync(path.join(path.dirname(tools), '.cowork-python'))).toBe(false);
-  });
-
-  it('names this channel’s tool folders the same before its isolation as after', () => {
-    delete process.env.UV_TOOL_DIR;
-    const before = channelUvFolders();
-    applyChannelUvIsolation();
-    expect(channelUvFolders()).toEqual(before);
-    expect(before).toEqual({ tools: coworkUvToolDir(), bin: coworkUvBinDir() });
-    delete process.env.UV_TOOL_BIN_DIR;
   });
 });
 

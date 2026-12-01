@@ -292,7 +292,7 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * the install check and the OTA UI cache wait for those lists and walks, for
  * at most three minutes (`HOME_PASS_WAIT_LIMIT_MS` in home-pass-gate.ts),
  * since the walk moves what another account left in the home aside and
- * removes the tool environment and the UI cache an older build left open
+ * removes the home's `uv` and the UI cache an older build left open
  * (`untilHomePassFinishes`); a later launch, whose lists are already on, finds
  * them done within the boot wait.
  *
@@ -303,18 +303,13 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * on a launch whose current home holds no pass marker (`homePassIsDone`), the
  * sidecar's start, the install check and the OTA UI cache wait for that home's
  * pass (`untilHomePassFinishes`), which moves what another account left there
- * aside and removes the OTA UI cache in the home, and the tool environment
- * there when another account could write it, for at most three minutes. On
- * every launch they also wait for `toolEnvironmentCheck`, after that pass when
- * it runs, which checks what uv keeps outside the home once, behind its own
- * marker, and moves back this channel's old environment where a launch
- * stopped during its rebuild onto the private interpreter
- * (`checkToolEnvironmentsAtBoot` in uv-paths.ts). A tool-check failure blocks
- * the sidecar. `profile` is an option only so tests can name one.
+ * aside and removes the OTA UI cache in the home, and the home's `uv` when
+ * another account could write it, for at most three minutes. A later launch
+ * holds nothing there. `profile` is an option only so tests can name one.
  */
 export async function makeHomesPrivateAtBoot(
   legacyFolder: string | null,
-  options: PlatformOption & { profile?: string; toolEnvironmentCheck?: () => Promise<void> } = {},
+  options: PlatformOption & { profile?: string } = {},
 ): Promise<void> {
   const homes = pinPrivateHomes(options);
   const onWindows = (options.platform ?? process.platform) === 'win32';
@@ -335,7 +330,7 @@ export async function makeHomesPrivateAtBoot(
   const current = currentHomeAmong(homes);
   const firstLaunch = current !== undefined && !(await homePassIsDone(current, options));
   const currentPass = current === undefined ? Promise.resolve() : tightenPrivateHomes([current], options);
-  if (!onWindows) holdForHomePass(firstLaunch ? currentPass : undefined, undefined, options.toolEnvironmentCheck);
+  if (!onWindows && firstLaunch) holdForHomePass(currentPass);
   void currentPass
     .then(() => tightenPrivateHomes(homes.filter((home) => home !== current), options))
     .then(async () => {

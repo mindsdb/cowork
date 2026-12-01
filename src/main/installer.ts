@@ -9,7 +9,6 @@ import { getChannel, getInstallSpec, getMinServerVersion } from './server-source
 import { installerStepPlan, meetsMinVersion } from './update-logic';
 import { forgetServerCapability, withServerMaintenance } from './server-process';
 import { untilHomePassFinishes } from './home-pass-gate';
-import { withPrivateUmask } from './tool-environment';
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
@@ -19,7 +18,6 @@ import {
   findOnPath,
   resolveUv,
   inspectInstalledVersion,
-  privateInterpreterEnv,
   writeUvOverrides,
 } from './uv-paths';
 
@@ -85,12 +83,11 @@ function runCommand(
       // `uv tool install` step) win over the inherited environment.
       ...(opts?.env ?? {}),
     };
-    // Each step writes tools the sidecar runs, which only the user may write.
-    const proc = withPrivateUmask(() => spawn(command, args, {
+    const proc = spawn(command, args, {
       env,
       shell: opts?.shell ?? false,
       stdio: ['ignore', 'pipe', 'pipe'],
-    }));
+    });
 
     let stdout = '';
     let stderr = '';
@@ -271,8 +268,9 @@ export async function checkInstallStatus(): Promise<{
   antonInstalled: boolean;
   serverDepsReady: boolean;
 }> {
-  /* The home's first pass can remove a tool environment another account could
-   * write (discardToolEnvironment in private-files.ts), so it is looked for
+  /* The home's first pass moves aside what another account owns in the
+   * home's `uv`, and removes that folder when another account could write it
+   * (`tightenHomeOnce` in private-files.ts), so cowork-server is looked for
    * only once that pass has run. */
   await untilHomePassFinishes();
   const installed = await checkCoworkServerInstalled();
@@ -510,22 +508,11 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
         return false;
       }
     }
-    /*
-     * --no-cache: this install builds the sidecar's environment when there
-     * is none, as after the first launch removed one another account could
-     * write (`checkToolEnvironmentsOnce`, the home pass). uv's package cache
-     * is shared by every channel and the user's own projects, and an older
-     * build or the user's own uv left it as their umask made it, so another
-     * account may have changed an unpacked file there. uv links those files
-     * into the environment without hashing them again, even with --refresh,
-     * which revalidates only what the index says.
-     */
     const installArgs = [
       'tool', 'install',
       packageSpec,
       '--force', '--reinstall',
       '--python', PYTHON_RANGE,
-      '--no-cache',
     ];
 
     /*
@@ -534,26 +521,15 @@ export async function runInstaller(win: BrowserWindow, opts?: InstallerOptions):
      * Miniconda, the Windows Store python stub, …). Those bases are not
      * self-contained, so the resulting venv can be broken or fail to launch
      * outside their activation shell. A uv-managed standalone CPython has no
-     * such dependency, and uv fetches it on demand if absent. On macOS and
-     * Linux uv fetches it into Cowork's own private folder, never uv's shared
-     * one, which another account may have changed (`privateInterpreterEnv`).
+     * such dependency, and uv fetches it on demand if absent.
      */
-    let interpreterEnv: NodeJS.ProcessEnv;
-    try {
-      interpreterEnv = await privateInterpreterEnv();
-    } catch (err: any) {
-      setStep('cowork-server', 'error');
-      sendLog(win, `\nERROR: ${err.message}\n`);
-      sendInstallError(win, err.message);
-      return false;
-    }
     const uvOverrides = writeUvOverrides(spec.overrides);
     const uvEnv: NodeJS.ProcessEnv = {
-      ...interpreterEnv,
+      UV_PYTHON_PREFERENCE: 'only-managed',
       // Exact requirements in the release contract enable only reviewed rc versions.
       ...uvOverrides.env,
     };
-    sendLog(win, `Python: uv-managed (UV_PYTHON_PREFERENCE=only-managed${interpreterEnv.UV_PYTHON_INSTALL_DIR ? `, in ${interpreterEnv.UV_PYTHON_INSTALL_DIR}` : ''})\n`);
+    sendLog(win, 'Python: uv-managed (UV_PYTHON_PREFERENCE=only-managed)\n');
 
     const installResult = await withServerMaintenance(
       () => {

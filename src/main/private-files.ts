@@ -313,19 +313,6 @@ export function pinPrivateDir(
   return pinDirectory(dir, options, () => PRIVATE_DIR_MODE);
 }
 
-/** Create a private POSIX tool directory or verify the one already there.
- * Leave a shared directory's mode intact until its contents have been removed,
- * so a failed cleanup makes the next caller discard it again. */
-export function pinPreviouslyPrivateToolDir(dir: string): boolean {
-  let shared = false;
-  const pinned = pinDirectory(dir, { allowHomeLink: false }, (seen) => {
-    shared = (seen.mode & GROUP_AND_OTHER) !== 0;
-    return shared ? null : PRIVATE_DIR_MODE;
-  });
-  if (!pinned.ownershipRecorded) throw new Error(`Cowork could not verify the owner of its tool directory at ${dir}`);
-  return !shared;
-}
-
 function pinDirectory(
   dir: string,
   { platform = process.platform, allowHomeLink = true }: PlatformOption & { allowHomeLink?: boolean },
@@ -1174,10 +1161,9 @@ interface DeferredFolder {
   tools: boolean;
 }
 
-/* An entry root owns is one the home pass leaves where it is, as
- * `closeToOthers` takes one for an administrator's, and as Windows accepts
- * Administrators: only root can make it, and root can already read the home.
- * A Docker bind mount or an earlier sudo run leaves such entries. */
+/* An entry root owns is one the home pass leaves where it is, as Windows
+ * accepts Administrators: only root can make it, and root can already read
+ * the home. A Docker bind mount or an earlier sudo run leaves such entries. */
 const ROOT_UID = 0n;
 
 /** The home pass moves each entry another account owns, and a link of that
@@ -1577,21 +1563,19 @@ async function filesKeepModes(folder: string): Promise<boolean> {
  * has no O_NOFOLLOW on Windows, so there the open follows a link. Before
  * macOS 27, a name the kernel would cut short or refuse in its `/.vol` path
  * is no marker (`throwIfPastPathMax`): one cut short would read another name. */
-async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner, strict = false): Promise<boolean> {
+async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner): Promise<boolean> {
   let named: fs.BigIntStats;
   try {
     throwIfPastPathMax(path.dirname(file), path.basename(file));
     named = await fs.promises.lstat(file, { bigint: true });
-  } catch (err) {
-    if (strict && errorCode(err) !== 'ENOENT') throw err;
+  } catch {
     return false;
   }
   if (!named.isFile()) return false;
   let handle: fs.promises.FileHandle;
   try {
     handle = await fs.promises.open(file, openNoFollowFlags(0));
-  } catch (err) {
-    if (strict) throw err;
+  } catch {
     return false;
   }
   let groupOrOther: boolean;
@@ -1603,8 +1587,7 @@ async function isOwnMarker(file: string, { uid, checkModes }: MarkerOwner, stric
     const { bytesRead, buffer } = await handle.read(Buffer.alloc(MARKER_MAX_BYTES), 0, MARKER_MAX_BYTES, 0);
     if (!isMarkerBody(buffer.subarray(0, bytesRead).toString('utf8'))) return false;
     groupOrOther = (Number(seen.mode) & GROUP_AND_OTHER) !== 0;
-  } catch (err) {
-    if (strict) throw err;
+  } catch {
     return false;
   } finally {
     await handle.close();
@@ -1622,23 +1605,11 @@ interface MarkerOwner {
 
 const WINDOWS_MARKER: MarkerOwner = { uid: null, checkModes: false };
 
-async function hasMarker(anchor: string, marker: string, owner: MarkerOwner, strict = false): Promise<boolean> {
+async function hasMarker(anchor: string, marker: string, owner: MarkerOwner): Promise<boolean> {
   for (const name of markerNames(marker)) {
-    if (await isOwnMarker(path.join(anchor, name), owner, strict)) return true;
+    if (await isOwnMarker(path.join(anchor, name), owner)) return true;
   }
   return false;
-}
-
-/** Whether `dir` holds the user's one-time marker named `marker`, under every
- *  condition `isOwnMarker` sets, on macOS and Linux. */
-export async function hasOwnMarker(dir: string, marker: string): Promise<boolean> {
-  return hasMarker(dir, marker, { uid: BigInt(currentUid()), checkModes: true }, true);
-}
-
-/** Record the one-time marker named `marker` in `dir`, on macOS and Linux,
- *  at the first of its names that is free (`writeMarker`). */
-export async function recordOwnMarker(dir: string, marker: string): Promise<void> {
-  await writeMarker(dir, marker, { uid: BigInt(currentUid()), checkModes: true });
 }
 
 /** The names `checkPrivateTreeOnce` may record its marker under, inside `dir`.
@@ -2184,81 +2155,6 @@ export async function homePassIsDone(home: string, { platform = process.platform
 export async function cutForeignHardLinksOnce(dir: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
   return runOncePass(dir, LEGACY_ANTON_CUT);
-}
-
-/**
- * Take the group and other write bits off `dir`, off each folder of the
- * user's between the user's `home` and it, and, with `below`, off every entry
- * of the user's below it, never following a link and never leaving `dir`'s
- * device. It is for what uv keeps outside a Cowork home and Cowork runs: the
- * sidecar's tool environment for prod, its command and uv's own folder, and
- * the folders above the private interpreters' folder (`makePrivateInterpretersDir`
- * in tool-environment.ts). uv writes them with the umask and no mode of its
- * own, so under a umask of 002
- * an older build left them writable by the group, which every account shares
- * on macOS. Read and execute bits stay, since nothing there is secret.
- *
- * Resolves to whether any of them was writable by the group or others, or is
- * another account's, before: such an entry, or a link another account owns,
- * is neither changed nor entered. One root owns is taken as an
- * administrator's. False when `dir` is not there. Each change goes through a
- * descriptor opened without following a link (`chmodSeenEntry`); a mode the
- * filesystem refuses warns once (MODES_NOT_KEPT_CODES), and any other error
- * rejects. With `change` false, it only looks, and changes no mode, as for an
- * interpreter in uv's shared folder (`removeEnvironmentOnAnInterpreterOthersCouldChange`
- * in tool-environment.ts).
- */
-export async function closeToOthers(dir: string, home: string, { below = true, change = true }: { below?: boolean; change?: boolean } = {}): Promise<boolean> {
-  const uid = BigInt(currentUid());
-  const theirs = (seen: fs.BigIntStats) => seen.uid !== uid && seen.uid !== 0n;
-  let open = false;
-  const close = async (entry: string, seen: fs.BigIntStats) => {
-    const mode = Number(seen.mode) & MODE_BITS;
-    if ((mode & GROUP_AND_OTHER_WRITE) === 0) return;
-    open = true;
-    if (!change) return;
-    if ((await chmodSeenEntry(entry, seen, mode & ~GROUP_AND_OTHER_WRITE)) === 'not-kept') warnModesNotKept(entry, 'not_kept');
-  };
-  const lstat = async (entry: string) => {
-    try {
-      return await fs.promises.lstat(entry, { bigint: true });
-    } catch (err) {
-      if (errorCode(err) === 'ENOENT') return undefined;
-      throw err;
-    }
-  };
-  // The folders from below `home` down to `dir`, which the user could rename away if others could write one above.
-  const relative = path.relative(home, dir);
-  if (relative === '' || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) return false;
-  let at = home;
-  let top: fs.BigIntStats | undefined;
-  for (const part of relative.split(path.sep)) {
-    at = path.join(at, part);
-    top = await lstat(at);
-    if (top === undefined) return open;
-    if (theirs(top)) return true;
-    // A link of the user's leads elsewhere, where this does not look.
-    if (top.isSymbolicLink() || !top.isDirectory()) return open;
-    await close(at, top);
-  }
-  if (!below || top === undefined) return open;
-  const device = top.dev;
-  const walk = async (folder: string): Promise<void> => {
-    for (const name of await fs.promises.readdir(folder)) {
-      const entry = path.join(folder, name);
-      const seen = await lstat(entry);
-      if (seen === undefined) continue;
-      if (theirs(seen)) {
-        open = true;
-        continue;
-      }
-      if (seen.isSymbolicLink() || seen.dev !== device) continue;
-      await close(entry, seen);
-      if (seen.isDirectory()) await walk(entry);
-    }
-  };
-  await walk(dir);
-  return open;
 }
 
 /** What the caller found about `checkPrivateTreeOnce`'s folder before the check. */
