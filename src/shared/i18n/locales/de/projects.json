@@ -714,7 +714,7 @@
     "model": "Modell",
     "connections": "Verbindungen",
     "connectionsAll": "{count, plural, one {# Verbindung} other {Alle # Verbindungen}}",
-    "connectionsSome": "{used} von {total} Verbindungen",
+    "connectionsSome": "{used} von {total, plural, one {# Verbindung} other {# Verbindungen}}",
     "connectionsChange": "Ändern",
     "connectionsDone": "Fertig",
     "accountDefault": "Kontostandard",

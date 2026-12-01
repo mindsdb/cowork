@@ -257,6 +257,14 @@ describe('ScheduleTaskModal — connections', () => {
     expect(screen.getByText('1 of 2 connections')).toBeInTheDocument();
   });
 
+  it('uses the singular when the only connection is disabled', async () => {
+    renderModal({ connectors: [CONNECTORS[0]] });
+    await openList();
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Gmail/ }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByText('0 of 1 connection')).toBeInTheDocument();
+  });
+
   it('uses every connection unless one is left out', async () => {
     const { onSubmit } = renderModal({ connectors: CONNECTORS });
     prompt('send the digest');

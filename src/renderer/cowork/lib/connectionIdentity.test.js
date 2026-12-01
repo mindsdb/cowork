@@ -268,6 +268,19 @@ describe('listedConnectionIdentity', () => {
     expect(listedConnectionIdentity(a, [a, b]).subtitle).toBe('Prod');
   });
 
+  it('keeps the provider account when it matches the stored name', () => {
+    const github = { engine: 'github', label: 'GitHub', name: 'ianu82', display_name: 'ianu82' };
+    expect(listedConnectionIdentity(github, [github])).toEqual({ title: 'GitHub', subtitle: 'ianu82' });
+  });
+
+  it('distinguishes connections that report the same provider account', () => {
+    const connections = ['linear-a', 'linear-b'].map((name) => ({
+      engine: 'linear', name, display_name: 'MindsDB',
+    }));
+    expect(connections.map((c) => listedConnectionIdentity(c, connections).subtitle))
+      .toEqual(['MindsDB · linear-a', 'MindsDB · linear-b']);
+  });
+
   it('keeps a database name, which a person chose', () => {
     const db = { engine: 'postgres', name: 'Analytics', datasourceId: 7 };
     expect(listedConnectionIdentity(db, [db])).toEqual({ title: 'Postgres', subtitle: 'Analytics' });

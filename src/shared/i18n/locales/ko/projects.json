@@ -714,7 +714,7 @@
     "model": "모델",
     "connections": "연결",
     "connectionsAll": "{count, plural, other {모든 연결 #개}}",
-    "connectionsSome": "연결 {total}개 중 {used}개",
+    "connectionsSome": "연결 {total, plural, other {#}}개 중 {used}개",
     "connectionsChange": "변경",
     "connectionsDone": "완료",
     "accountDefault": "계정 기본값",

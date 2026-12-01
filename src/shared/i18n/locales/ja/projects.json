@@ -714,7 +714,7 @@
     "model": "モデル",
     "connections": "接続",
     "connectionsAll": "{count, plural, other {すべての接続（#件）}}",
-    "connectionsSome": "{total}件中{used}件の接続",
+    "connectionsSome": "{total, plural, other {#}}件中{used}件の接続",
     "connectionsChange": "変更",
     "connectionsDone": "完了",
     "accountDefault": "アカウントのデフォルト",
