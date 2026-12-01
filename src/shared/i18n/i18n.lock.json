@@ -193357,6 +193357,40 @@
       "text": "b21a559419f5"
     }
   },
+  "shell:sidebar.more": {
+    "de": {
+      "from": "d47d7cb0e4f8",
+      "text": "80dc77bcf4ca"
+    },
+    "es": {
+      "from": "d47d7cb0e4f8",
+      "text": "dd7ab474d5a4"
+    },
+    "fr": {
+      "from": "d47d7cb0e4f8",
+      "text": "8a7843789f8d"
+    },
+    "it": {
+      "from": "d47d7cb0e4f8",
+      "text": "78f5742268e4"
+    },
+    "ja": {
+      "from": "d47d7cb0e4f8",
+      "text": "f13156650ea4"
+    },
+    "ko": {
+      "from": "d47d7cb0e4f8",
+      "text": "5e8959d18390"
+    },
+    "pt-BR": {
+      "from": "d47d7cb0e4f8",
+      "text": "962d86dfa1c5"
+    },
+    "zh-CN": {
+      "from": "d47d7cb0e4f8",
+      "text": "38844b135cf7"
+    }
+  },
   "shell:sidebar.nav.allTasks": {
     "de": {
       "from": "cb66482383df",

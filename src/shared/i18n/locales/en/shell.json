@@ -391,7 +391,8 @@
       "offline": "offline"
     },
     "settings": "Settings",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "more": "More"
   },
   "mobile": {
     "tasks": "Tasks",

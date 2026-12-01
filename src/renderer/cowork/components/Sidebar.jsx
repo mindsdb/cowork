@@ -1,7 +1,7 @@
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip } from './ui';
+import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu } from './ui';
 import { TaskMenu } from './TaskMenu';
 import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -10,7 +10,9 @@ import { debInstallStep } from '../../../shared/update-banner';
 import { relativeAge } from '../lib/formatTime';
 import { useAccountUser } from '../hooks/useAccountUser';
 import UserMenu from './UserMenu';
-import NoticeBell from './NoticeBell';
+import NoticeBell, { badgeText, useNoticeMenuItems } from './NoticeBell';
+import { Bell } from 'lucide-react';
+import { Icon } from './ui/Icon';
 import WorkspaceSelector from './WorkspaceSelector';
 import { WORKSPACE_SELECTOR_ENABLED } from '../lib/workspaceSelectorFlag';
 import OnboardingChecklist from './onboarding/OnboardingChecklist';
@@ -96,6 +98,53 @@ function RailButton({ icon, label, tooltip, active = false, onClick, elementRef,
         {icon}
       </button>
     </Tooltip>
+  );
+}
+
+// The rail's "More" (ENG-4923, after Perplexity's): the destinations used
+// less often — search, notifications, memories, skills, compare — behind one
+// ⋯ button, so the rail keeps to the everyday ones. Notifications fly out as
+// the bell's own list; an unread notice puts a dot on the ⋯.
+function RailMoreMenu({ items, notices, active = false }) {
+  const { t } = useTranslation('shell');
+  const [open, setOpen] = useState(false);
+  const noticeMenu = useNoticeMenuItems(notices || {});
+  const unread = notices?.available ? notices.unreadCount || 0 : 0;
+  const all = [...items];
+  if (notices?.available) {
+    all.splice(1, 0, {
+      id: 'notifications',
+      icon: <Icon of={Bell} size={14} />,
+      label: t('notices.title'),
+      hint: unread > 0 ? badgeText(unread) : undefined,
+      submenu: noticeMenu.items,
+    });
+  }
+  return (
+    <Menu
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        // The notices load when their list is first shown, as the bell's do.
+        if (next && notices?.available) notices.showList?.();
+      }}
+      side="right"
+      align="start"
+      width={220}
+      ariaLabel={t('sidebar.more')}
+      tooltip={t('sidebar.more')}
+      items={all}
+      trigger={(
+        <button
+          type="button"
+          className={`icon-btn sidebar-rail__btn sidebar-rail__more [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+          aria-label={unread > 0 ? `${t('sidebar.more')}, ${noticeMenu.label}` : t('sidebar.more')}
+        >
+          {Ico.more(16)}
+          {unread > 0 && <span className="sidebar-rail__more-dot" aria-hidden="true" />}
+        </button>
+      )}
+    />
   );
 }
 
@@ -516,18 +565,6 @@ export default function Sidebar({
   // Collapsed, the sidebar is a slim rail of icons (ENG-4923) rather than
   // nothing: the same destinations as the full sidebar, one click away, with
   // the expand control at the top and the account at the bottom.
-  // Search and alerts sit with Memories and Skills, below the destinations.
-  const railTools = (
-    <>
-      <RailButton
-        icon={Ico.search(16)}
-        label={t('search.ariaLabel')}
-        tooltip={`${t('search.ariaLabel')}  (${shortcut('K')})`}
-        onClick={onOpenSearch}
-      />
-      {notices && <NoticeBell {...notices} />}
-    </>
-  );
   const showsDesktopSwitch = !host.isWeb && showWorkspaceSwitch;
   const floatingSwitch = (showsDesktopSwitch || desktopOfferAvailable()) ? (
     <div
@@ -543,6 +580,7 @@ export default function Sidebar({
       )}
     </div>
   ) : null;
+  const railSearchItem = { icon: Ico.search(14), label: t('search.ariaLabel'), hint: shortcut('K'), onClick: onOpenSearch };
   const rail = (
     <nav className="sidebar-rail" aria-label={t('sidebar.rail')}>
       {/* The macOS traffic lights sit over the rail's top; keep them clear
@@ -567,9 +605,14 @@ export default function Sidebar({
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={onOpenCodingProjects} active={activeCodeRoute === 'projects'} />
           <RailButton icon={Ico.list(16)} label={t('sidebar.nav.allTasks')} onClick={onOpenCodingTasks} active={activeCodeRoute === 'tasks'} />
           <RailButton icon={Ico.link(16)} label={t('sidebar.nav.connectors')} onClick={onOpenCodingConnectors} active={activeCodeRoute === 'connectors'} />
-          <RailButton icon={Ico.cube(16)} label={t('sidebar.nav.skills')} onClick={onOpenCodingSkills} active={activeCodeRoute === 'skills'} />
-          <div className="sidebar-rail__divider" aria-hidden="true" />
-          {railTools}
+          <RailMoreMenu
+            notices={notices}
+            active={activeCodeRoute === 'skills'}
+            items={[
+              railSearchItem,
+              { icon: Ico.cube(14), label: t('sidebar.nav.skills'), onClick: onOpenCodingSkills },
+            ]}
+          />
         </>
       ) : (
         <>
@@ -577,13 +620,16 @@ export default function Sidebar({
           <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
           <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
           <RailButton icon={Ico.link(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
-          <div className="sidebar-rail__divider" aria-hidden="true" />
-          <RailButton icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
-          <RailButton icon={Ico.cube(16)} label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
-          {railTools}
-          {showCompare && (
-            <RailButton icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
-          )}
+          <RailMoreMenu
+            notices={notices}
+            active={['memory', 'skills', 'compare'].includes(activeRoute)}
+            items={[
+              railSearchItem,
+              { icon: Ico.brain(14), label: t('sidebar.nav.memories'), onClick: () => onNavigate('memory') },
+              { icon: Ico.cube(14), label: t('sidebar.nav.skillsLibrary'), onClick: () => onNavigate('skills') },
+              showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
+            ].filter(Boolean)}
+          />
           <RailButton icon={Ico.chats(16)} label={t('sidebar.viewAllTasks')} onClick={() => onNavigate('tasks')} active={activeRoute === 'tasks'} />
         </>
       )}

@@ -391,7 +391,8 @@
       "offline": "オフライン"
     },
     "settings": "設定",
-    "openSettings": "設定を開く"
+    "openSettings": "設定を開く",
+    "more": "その他"
   },
   "mobile": {
     "tasks": "タスク",

@@ -2097,6 +2097,13 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   background: var(--line);
 }
 .sidebar-rail__update { position: relative; display: inline-flex; }
+/* An unread notice inside the rail's More menu (ENG-4923). */
+.sidebar-rail__more { position: relative; }
+.sidebar-rail__more-dot {
+  position: absolute; top: 7px; right: 7px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--sidebar-bg, var(--surface));
+}
 .sidebar-rail__update-dot {
   position: absolute;
   top: -2px;

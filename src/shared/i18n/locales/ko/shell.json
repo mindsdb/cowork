@@ -391,7 +391,8 @@
       "offline": "오프라인"
     },
     "settings": "설정",
-    "openSettings": "설정 열기"
+    "openSettings": "설정 열기",
+    "more": "더 보기"
   },
   "mobile": {
     "tasks": "작업",

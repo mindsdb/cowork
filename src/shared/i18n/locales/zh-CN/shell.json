@@ -391,7 +391,8 @@
       "offline": "离线"
     },
     "settings": "设置",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "more": "更多"
   },
   "mobile": {
     "tasks": "任务",

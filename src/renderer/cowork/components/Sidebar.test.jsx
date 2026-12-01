@@ -169,7 +169,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} activeRoute="scheduled" collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    for (const name of ['New task', 'Projects', 'Scheduled Tasks', 'Memories', 'Settings']) {
+    for (const name of ['New task', 'Projects', 'Scheduled Tasks', 'More', 'View all tasks', 'Settings']) {
       expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
     }
     expect(within(rail).getByRole('button', { name: 'Scheduled Tasks' })).toHaveAttribute('aria-current', 'page');
@@ -177,13 +177,11 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(onNavigate).toHaveBeenCalledWith('projects');
   });
 
-  it('puts search beside Skills in the rail, and floats the Cowork | Code switch outside it (ENG-4923)', () => {
+  it('floats the Cowork | Code switch outside the rail (ENG-4923)', () => {
     hostMock.isWeb = false;
     const onWorkspaceChange = vi.fn();
     const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label') || b.textContent);
-    expect(names.indexOf('Search')).toBe(names.indexOf('Skills library') + 1);
     expect(within(rail).queryByRole('button', { name: 'Code' })).toBeNull();
 
     const float = container.querySelector('.workspace-float');
@@ -200,6 +198,40 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(float).toHaveTextContent(/^$/);
     await userEvent.hover(code);
     expect(await screen.findByText('Switch to Code')).toBeInTheDocument();
+  });
+
+  it('keeps search, memories, skills and compare behind the rail\'s More, before all tasks (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const onNavigate = vi.fn();
+    const onOpenSearch = vi.fn();
+    render(<Sidebar {...baseProps} collapsed showCompare onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    for (const name of ['Search', 'Memories', 'Skills library', 'Compare Models']) {
+      expect(within(rail).queryByRole('button', { name })).toBeNull();
+    }
+    const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(names.indexOf('View all tasks')).toBe(names.indexOf('More') + 1);
+
+    fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills library', 'Compare Models']);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Memories/ }));
+    expect(onNavigate).toHaveBeenCalledWith('memory');
+    fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Search/ }));
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+  });
+
+  it('lists notifications in the rail\'s More, and marks it while any are unread (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const showList = vi.fn();
+    const notices = { available: true, unreadCount: 2, notices: [], listStatus: 'ready', showList, openNotice: vi.fn(), markAllRead: vi.fn() };
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} notices={notices} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
+    const more = within(rail).getByRole('button', { name: 'More, Notifications, 2 unread' });
+    fireEvent.click(more);
+    expect(showList).toHaveBeenCalledOnce();
+    expect(screen.getByRole('menuitem', { name: /Notifications/ })).toHaveTextContent('2');
   });
 
   it('floats no switch while the sidebar is expanded (ENG-4923)', () => {

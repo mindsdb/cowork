@@ -391,7 +391,8 @@
       "offline": "hors ligne"
     },
     "settings": "Paramètres",
-    "openSettings": "Ouvrir les paramètres"
+    "openSettings": "Ouvrir les paramètres",
+    "more": "Plus"
   },
   "mobile": {
     "tasks": "Tâches",
