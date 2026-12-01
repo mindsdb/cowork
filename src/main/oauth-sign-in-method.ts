@@ -2,8 +2,8 @@
 //
 // A connector can declare two sign-ins under the same label, e.g. Slack's
 // `mcp` and its REST `browser_oauth_builtin`, and the server hides the one
-// that is switched off. A reconnect names the method its connection was made
-// with; a new connection takes the one the server shows.
+// that is switched off. A token refresh names the method its connection was
+// made with; a new connection, or a reconnect, takes the one the server shows.
 
 const SIGN_IN_METHOD_IDS = new Set(['browser_oauth_builtin', 'mcp']);
 
@@ -23,4 +23,9 @@ export function pickSignInMethod(methods: unknown, wanted?: string): SignInMetho
     if (named) return named;
   }
   return signIns.find((m) => !m.hidden) ?? signIns[0];
+}
+
+/** The sign-in in a spec served by `GET /connectors/specs/{engine}`. */
+export function signInMethodForSpec(spec: unknown, wanted?: string): SignInMethod | undefined {
+  return pickSignInMethod((spec as { form?: { methods?: unknown } } | null)?.form?.methods, wanted);
 }
