@@ -2080,7 +2080,9 @@ async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, ho
 
 /* Removes, as far as it can, each `uv` an earlier pass moved out of the way in
  * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, whether or
- * not the home pass runs. Never rejects. */
+ * not the home pass runs. It removes only the user's own: an entry another
+ * account owns at such a name stays where it is, for the pass to name as any
+ * other of that account's entries. Never rejects. */
 async function removeDiscardedToolEnvironments(home: string): Promise<void> {
   let handle: fs.promises.FileHandle;
   let real: string;
@@ -2092,8 +2094,11 @@ async function removeDiscardedToolEnvironments(home: string): Promise<void> {
   }
   try {
     const seen = await handle.stat({ bigint: true });
-    const names = await fs.promises.readdir(openDirectoryPath(handle.fd, real));
-    for (const name of names.filter((entry) => entry.startsWith(DISCARDED_TOOLS_PREFIX))) {
+    const uid = BigInt(currentUid());
+    const anchor = openDirectoryPath(handle.fd, real);
+    for (const name of (await fs.promises.readdir(anchor)).filter((entry) => entry.startsWith(DISCARDED_TOOLS_PREFIX))) {
+      throwIfPastPathMax(anchor, name);
+      if ((await lstatIfPresent(path.join(anchor, name)))?.uid !== uid) continue;
       await removeDiscardedToolEnvironment(handle, real, name, seen.dev);
     }
   } catch (err) {

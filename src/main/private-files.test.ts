@@ -1851,15 +1851,18 @@ describe('tightenHomeOnce', () => {
       expect(warnings('private_files_could_not_remove_a_discarded_tool_environment')).toHaveLength(1);
     });
 
-    it('names another account’s folder at a name it gives a uv it moved out of the way, as any other entry of that account’s', async () => {
-      const theirs = folder(path.join(home, '.cowork-discarded-uv-planted'), 0o755);
+    /* An older build left the home open, so another account could leave an
+     * entry at such a name, which the user could remove. */
+    it('names another account’s file and folder at a name it gives a uv it moved out of the way, and removes neither, as any other entry of that account’s', async () => {
+      const theirs = folder(path.join(home, '.cowork-discarded-uv-planted'), 0o777);
       const below = write(path.join(theirs, 'x'), 0o644);
-      control.ownedByAnotherAccount = new Set([theirs]);
-      // As Linux won't let the user empty another account's folder.
-      control.lstatFails = new Map([[below, 'EACCES']]);
+      const theirFile = write(path.join(home, '.cowork-discarded-uv-x'), 0o666);
+      const mine = write(path.join(home, '.cowork-discarded-uv-20261130T120000.000Z', 'tools', 'site.py'), 0o644);
+      control.ownedByAnotherAccount = new Set([theirs, theirFile]);
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([theirs]));
-      expect(fs.existsSync(below)).toBe(true);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { entries: expect.arrayContaining([theirs, theirFile]), count: 2 } });
+
+      expect([fs.existsSync(below), fs.existsSync(theirFile), fs.existsSync(path.dirname(path.dirname(mine)))]).toEqual([true, true, false]);
     });
 
     it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
