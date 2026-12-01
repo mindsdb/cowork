@@ -339,6 +339,27 @@ describe('GalleryColumn example', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
   });
 
+  it('an arrow step onto an end leaves focus on the other step button, which stays enabled', async () => {
+    const { user, onHide } = setup();
+    await user.click(rows()[2]);
+    const previous = screen.getByRole('button', { name: 'Previous example' });
+    previous.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('heading', { name: 'Plan a project rollout timeline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous example' }));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    screen.getByRole('button', { name: 'Next example' }).focus();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next example' }));
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next example' }));
+  });
+
   it('stepping onto the last example when the click did not focus the button (Safari) puts focus on the example', async () => {
     const { user } = setup();
     await user.click(rows()[2]);
