@@ -93,8 +93,13 @@ describe('deriveUsageGauge: which limit the ring shows', () => {
     expect(g.tightest.fractionLeft).toBe(0.9);
   });
 
-  it('breaks a tie towards the limit that frees up later', () => {
-    const g = gauge(read({ plan: plan('pro', 50, 50) }));
+  it('keeps the 5-hour limit on a tie, so the label holds still after a small task', () => {
+    expect(gauge(read({ plan: plan('free', 0, 0) })).tightest.window).toBe('5h');
+    expect(gauge(read({ plan: plan('pro', 50, 50) })).tightest.window).toBe('5h');
+  });
+
+  it('breaks a tie between two used-up limits towards the one that frees up later', () => {
+    const g = gauge(read({ plan: plan('pro', 100, 100) }));
     expect(g.tightest.window).toBe('7d');
   });
 });

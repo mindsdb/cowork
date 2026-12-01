@@ -55,12 +55,14 @@ function shownFraction(fraction) {
   return Math.round(pct) / 100;
 }
 
-/* The limit that runs out first. A tie goes to the one that frees up later,
-   since that one keeps the person waiting longer. */
+/* The limit that runs out first. A tie keeps auth's order (5-hour first), so
+   the label doesn't change while both are untouched; only when both are used
+   up does the one that frees up later win, since it keeps the person waiting. */
 function tightestOf(limits) {
   return limits.reduce((worst, limit) => {
     if (!worst || limit.fractionLeft < worst.fractionLeft) return limit;
-    if (limit.fractionLeft === worst.fractionLeft && (limit.resetsAt || '') > (worst.resetsAt || '')) return limit;
+    if (limit.fractionLeft === worst.fractionLeft && limit.fractionLeft <= 0
+      && (limit.resetsAt || '') > (worst.resetsAt || '')) return limit;
     return worst;
   }, null);
 }
