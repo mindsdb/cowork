@@ -381,6 +381,19 @@ vi.mock('fs', async (importOriginal) => {
   return { ...mocked, default: mocked };
 });
 
+/* os.userInfo throws where the user has no entry in the account database, as
+ * in some containers and sandboxes; `noUserEntry` makes it throw so. */
+const accountDatabase = vi.hoisted(() => ({ noUserEntry: false }));
+vi.mock('os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('os')>();
+  const userInfo = ((...args: Parameters<typeof actual.userInfo>) => {
+    if (accountDatabase.noUserEntry) throw Object.assign(new Error('ENOENT: no such file or directory, uv_os_get_passwd'), { code: 'ENOENT' });
+    return actual.userInfo(...args);
+  }) as typeof actual.userInfo;
+  const mocked = { ...actual, userInfo };
+  return { ...mocked, default: mocked };
+});
+
 /* Off Windows toNamespacedPath returns a path as it is. While `asOnWindows`,
  * it adds `\\?\`, as Windows does to an absolute path. */
 const namespacedPaths = vi.hoisted(() => ({ asOnWindows: false }));
@@ -494,6 +507,7 @@ beforeEach(() => {
     nsswitch: null,
   });
   namespacedPaths.asOnWindows = false;
+  accountDatabase.noUserEntry = false;
   // Real path: the pass resolves the home, and macOS's tmpdir sits behind /var.
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-private-')));
   home = path.join(root, '.cowork-test');
@@ -2007,6 +2021,19 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
 
       expect([fs.existsSync(path.join(home, 'uv')), modeOf(site)]).toEqual([true, 0o600]);
+    });
+
+    /* os.userInfo throws there, and proven exposure counts a group it can't
+     * read as exposed, rather than fail the judgment at every launch. */
+    it('removes a group-writable tool environment as group-unknown, rather than leave it unchecked, when the user has no entry in the account database', async () => {
+      linuxAccounts({});
+      accountDatabase.noUserEntry = true;
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
+      expect(warnings('private_files_could_not_check_a_tool_environment')).toEqual([]);
     });
 
     it('removes a group-writable tool environment whose group it can’t list', async () => {

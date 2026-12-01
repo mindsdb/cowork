@@ -2939,14 +2939,27 @@ function accountDirectoryOf(platform: NodeJS.Platform, user: string, listings: A
   return { user, members, administrators, administratorUids };
 }
 
+/* The name of the account this process runs as, or null where it has no
+ * entry in the account database, as in some containers and sandboxes, where
+ * os.userInfo throws. */
+function userName(): string | null {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return null;
+  }
+}
+
 /* The groups and the accounts that are in them, read once per judgment: on
  * Linux from `getent group` and `getent passwd`, on macOS from the local
  * directory by `dscl`, where a group whose members the system computes
  * (`COMPUTED_GROUPS_ON_MACOS`) can't be listed. Null where they can't be
- * read (`accountDirectoryOf`), so every group-writable entry then counts as
- * exposed, and only uid 0 counts like root. */
+ * read (`accountDirectoryOf`), or where the user has no entry of its own
+ * (`userName`), so every group-writable entry then counts as exposed, and
+ * only uid 0 counts like root. */
 async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountDirectory | null> {
-  const user = os.userInfo().username;
+  const user = userName();
+  if (user === null) return null;
   if (platform === 'darwin') {
     const [searchPath, ...lists] = await Promise.all([toolOutput('/usr/bin/dscl', DSCL_SEARCH_PATH), ...DSCL_LISTS.map(([recordPath, key]) => toolOutput('/usr/bin/dscl', ['.', '-list', recordPath, key]))]);
     return accountDirectoryOf(platform, user, { kind: 'dscl', lists, searchPath });
@@ -2959,7 +2972,8 @@ async function readAccountDirectory(platform: NodeJS.Platform): Promise<AccountD
 /* `readAccountDirectory`, blocking until the tools exit, for a reader that
  * must answer at once (`readOwnFileSync`). */
 function readAccountDirectorySync(platform: NodeJS.Platform): AccountDirectory | null {
-  const user = os.userInfo().username;
+  const user = userName();
+  if (user === null) return null;
   if (platform === 'darwin') {
     const lists = DSCL_LISTS.map(([recordPath, key]) => toolOutputSync('/usr/bin/dscl', ['.', '-list', recordPath, key]));
     return accountDirectoryOf(platform, user, { kind: 'dscl', lists, searchPath: toolOutputSync('/usr/bin/dscl', DSCL_SEARCH_PATH) });
