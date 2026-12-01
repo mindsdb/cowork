@@ -4540,7 +4540,12 @@ function readWindowsOwnersSync(paths: readonly string[]): WindowsOwners {
  * Win32_LogicalFileSecuritySetting, whose GetSecurityDescriptor reads the
  * named entry's own security, as GetFileSecurity does for a link, without
  * following it. WQL quotes the path with a backslash before each backslash
- * and quote, and takes no `\\?\`, which Get-Item needs past 260 characters.
+ * and quote, and takes no `\\?\`, which Get-Item needs past 260 characters:
+ * a long UNC path, `\\?\UNC\server\share\...`, becomes the plain UNC path
+ * `\\server\share\...` first, and only then is `\\?\` taken off any other
+ * path, so a junction in a home on a network share is read by its own name.
+ * Whether WMI reads a path past MAX_PATH, and reads a junction without
+ * following it, only the Windows job shows.
  * Each step is a cmdlet, an operator or a property read, which Constrained
  * Language mode allows. Any other failure ends the run with exit code 1. */
 const LINK_OWNERS_SCRIPT = [
@@ -4548,7 +4553,7 @@ const LINK_OWNERS_SCRIPT = [
   'foreach ($p in (Get-Content -LiteralPath $env:COWORK_LINK_PATHS_FILE -Encoding UTF8)) {',
   '  try {',
   '    $null = Get-Item -LiteralPath $p -Force',
-  "    $wql = (($p -replace '^\\\\\\\\\\?\\\\', '') -replace '\\\\', '\\\\') -replace \"'\", \"\\'\"",
+  "    $wql = ((($p -replace '^\\\\\\\\\\?\\\\UNC\\\\', '\\\\') -replace '^\\\\\\\\\\?\\\\', '') -replace '\\\\', '\\\\') -replace \"'\", \"\\'\"",
   "    $setting = Get-CimInstance -ClassName Win32_LogicalFileSecuritySetting -Filter (\"Path='\" + $wql + \"'\")",
   "    if ($null -eq $setting) { 'gone'; continue }",
   '    $read = Invoke-CimMethod -InputObject $setting -MethodName GetSecurityDescriptor',

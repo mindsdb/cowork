@@ -451,6 +451,52 @@ describe.skipIf(!onWindows).each([
     }
   }, 60_000);
 
+  /* A pnpm workspace in a Code checkout nests its junctions past Windows' 260
+   * characters. The link owner read hands WMI each such path without `\\?\`,
+   * and must read the junction's own owner there too, or the user's own
+   * junction would read as unreached and the home be refused. */
+  it('keeps the user’s own junction whose path passes 260 characters in a home outside the profile, and records its marker', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    try {
+      const store = path.join(home, 'coding', 'task-1', 'repo', 'node_modules', '.pnpm');
+      const target = path.join(store, 'left-pad@1.3.0', 'node_modules', 'left-pad');
+      fs.mkdirSync(target, { recursive: true });
+      const deep = path.join(store, 'p'.repeat(100), 'q'.repeat(100), 'node_modules', 'left-pad');
+      fs.mkdirSync(path.dirname(deep), { recursive: true });
+      fs.symlinkSync(target, deep, 'junction');
+      expect(deep.length).toBeGreaterThan(260);
+
+      await restrictHomeOutsideProfile(home, { profile });
+
+      expect(fs.lstatSync(deep).isSymbolicLink()).toBe(true);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  /* The link owner read runs one WMI query per junction, and its time limit
+   * grows with their count (`ownerReadLimits`); a workspace holds thousands. */
+  it('reads the owners of a workspace’s two thousand junctions within the owner read’s limit, and records its marker', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    try {
+      const modules = path.join(home, 'coding', 'task-1', 'repo', 'node_modules');
+      const target = path.join(modules, '.pnpm', 'shared');
+      fs.mkdirSync(target, { recursive: true });
+      for (let index = 0; index < 2000; index += 1) fs.symlinkSync(target, path.join(modules, `dep-${index}`), 'junction');
+
+      await restrictHomeOutsideProfile(home, { profile });
+
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }, 600_000);
+
   /* Both directions pin that the read never follows the junction: a read of
    * what it leads to would accept the first and refuse the second. */
   it('reads a junction’s own owner, not what it leads to, so it refuses a junction another account owns that leads to the user’s folder, and keeps the user’s own that leads to another account’s', async () => {
