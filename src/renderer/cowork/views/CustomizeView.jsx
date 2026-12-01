@@ -523,7 +523,6 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 export default function CustomizeView({
   connectors: initialConnectors = [],
   onConnectNew,
-  onModifyConnection,
   /** Opens the cloud connect form against an existing database connection. */
   onEditDatasource,
   onReconnect,

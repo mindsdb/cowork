@@ -6,11 +6,9 @@ import { workspaceReasonText } from './workspaceMode';
 import type {
   CodeComputer,
   ComputerStatus,
-  ProjectCommand,
   ProjectFolder,
   ProjectResource,
   ProjectResourceState,
-  ResourceAvailability,
   TaskRunStatus,
 } from './resourceModels';
 

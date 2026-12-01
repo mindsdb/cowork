@@ -11,7 +11,6 @@ import { forgetServerCapability, withServerMaintenance } from './server-process'
 import { lockedServerInstallArgs } from './server-release-install';
 import {
   PYTHON_RANGE,
-  getLocalBin,
   getEnvPath,
   coworkServerBinCandidates,
   findOnPath,

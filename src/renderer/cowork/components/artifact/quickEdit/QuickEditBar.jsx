@@ -268,7 +268,7 @@ function ReplySide({ reply, canUndo, busy, onUndo, onAskAgent }) {
   return null;
 }
 
-function ReplyStatus({ reply, canUndo, busy, onUndo, onAskAgent, onOpenChat, chatMessages, resolve }) {
+function ReplyStatus({ reply, onOpenChat, chatMessages, resolve }) {
   const { t } = useTranslation('artifacts');
   if (reply.state === 'running' || reply.state === 'handing-off') {
     const stage = reply.state === 'handing-off'

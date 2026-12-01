@@ -2791,7 +2791,7 @@ describe('a background refresh must not blank the open transcript (ENG-2246)', (
   /** Opens the sidebar row's kebab menu. The kebab carries pointer-events:none
    *  until the row is hovered, which userEvent's pointer model refuses to
    *  traverse — hence fireEvent for the hover. */
-  async function openRowMenu(user) {
+  async function openRowMenu() {
     // Scoped to the sidebar: the chat header carries the same accessible name.
     const sidebar = within(document.querySelector('aside'));
     const row = sidebar.getByRole('button', { name: 'Alpha task' });

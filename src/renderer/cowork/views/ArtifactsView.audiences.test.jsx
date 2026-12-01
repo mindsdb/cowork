@@ -12,7 +12,7 @@
 // tests drive the real component through both views.
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const audienceApi = vi.hoisted(() => ({ loadArtifactAudience: vi.fn() }));

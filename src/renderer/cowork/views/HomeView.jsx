@@ -252,7 +252,7 @@ function ActiveList({ tasks, onSelect, onClear }) {
 
 
 export default function HomeView({
-  greeting, showDots, onComposeTask,
+  greeting, onComposeTask,
   activeTasks, onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
@@ -269,10 +269,9 @@ export default function HomeView({
   browserSwitch = null,
   onNavigateToConnectors,
   onCreateProject,
-  configReady, configError, onOpenSettings,
-  serverOnline = false, onShowServerHelp,
+  configReady, onOpenSettings,
+  serverOnline = false,
   skipIntro = false,
-  agentLabel,
   prefill = null,
   // Fills the composer without sending — task-mode sample prompts (ENG-1594)
   // and any other surface that pre-drafts text route through this.

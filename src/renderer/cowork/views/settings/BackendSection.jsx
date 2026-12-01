@@ -4,7 +4,7 @@ import { Alert, Button, Tooltip } from '../../components/ui';
 import { host } from '../../../platform/host';
 import { backendFailureCopy, exitCodeLabel } from '../../../../shared/server-status';
 import { scrubLog } from '../../lib/diagnostics';
-import { Section, SettingsSectionPanel } from './settingsLayout';
+import { SettingsSectionPanel } from './settingsLayout';
 import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 
 // Port / Exit / Started chips in the status card.

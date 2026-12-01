@@ -16,7 +16,6 @@ import { useTranslation } from '../../lib/i18n';
 
 export function TaskMenu({
   task,
-  projects = [],
   open,
   anchorRect,                 // {top, left, bottom, right} from trigger.getBoundingClientRect()
   align = 'right',
@@ -32,7 +31,6 @@ export function TaskMenu({
   showHeaderActions = false,
   hideMoveToProject = true,
   hideRename = true,
-  agentLabel,
 }) {
   const { t } = useTranslation('shell');
   const hasPinItem = !!(onPin || onUnpin);

@@ -101,7 +101,6 @@ import './artifactWorkspace.css';
 import {
   artifactExtension,
   countCsvRows,
-  draftNavigationIsAuthorized,
   draftPreviewErrorMessage,
   isTextArtifact,
   isAbsoluteArtifactPreviewUrl,
@@ -170,7 +169,6 @@ export function ArtifactViewer({
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
-  const displayPath = artifact?.displayPath || actionPath;
   const disabledReason = artifact?.actionDisabledReason || '';
   const hasActionPath = !!actionPath && !disabledReason;
   const draftPreviewUrl = artifact?.draftUrl || '';

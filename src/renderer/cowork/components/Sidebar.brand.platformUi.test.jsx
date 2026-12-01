@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render as rtlRender, screen } from '@testing-library/react';
+import { render as rtlRender } from '@testing-library/react';
 import { ToastProvider } from './ui/Toast';
 
 // A deployment brand's name and logo in the sidebar, on a web build with the

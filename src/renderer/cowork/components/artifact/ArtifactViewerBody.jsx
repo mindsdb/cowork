@@ -135,8 +135,6 @@ export function ArtifactViewerBody({
     open: commentsOpen,
     enabled: commentsEnabled,
     inboxOpen,
-    markersShown,
-    setMarkersShown,
     onToggle: toggleComments,
     userDir: commentUserDir,
     reportId: commentReportId,
