@@ -3985,46 +3985,158 @@ async function recordsNoOwner(dir: string, owner: string): Promise<boolean> {
   }
 }
 
-/* The owner-only list: full control for SYSTEM, Administrators and the user,
- * inherited by every entry below, and nothing inherited from the parent. No
- * OWNER RIGHTS: it means whoever owns the folder, and the owner check above
- * is what decides that. */
-const OWNER_ONLY_ICACLS_ARGS = [
-  '/inheritance:r',
-  '/grant:r',
-  `*${SYSTEM_SID}:(OI)(CI)F`,
-  `*${ADMINISTRATORS_SID}:(OI)(CI)F`,
-];
+/* SYSTEM and Administrators, as SDDL writes them. With the user's own SID,
+ * they are the only accounts the owner-only list grants anything: each gets
+ * full control that every file and folder below inherits, and the list
+ * replaces the folder's own list whole (`ownerOnlySddl`). It holds no OWNER
+ * RIGHTS entry, which means whoever owns the folder, and the owner check
+ * above is what decides that; and no grant to another account, whoever added
+ * it. anton's `owner_only_sddl` and cowork-server's `_owner_only_entries`
+ * build the same list. */
+const OWNER_ONLY_GRANTEES = ['SY', 'BA'];
 
-/* One ACE in SDDL: type, flags, rights, object, inherited object, SID. */
-const SDDL_ACE = /^\(([A-Z]+);([A-Z]*);([A-Za-z0-9]+);[^;)]*;[^;)]*;([A-Za-z0-9-]+)\)$/;
+/* One ACE in SDDL: type, flags, rights, object, inherited object, SID. An
+ * entry with a condition, such as `(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))`,
+ * carries a seventh field in parentheses of its own, so it never matches. */
+const SDDL_ACE = /^\(([A-Z]+);([A-Z]*);([A-Za-z0-9]+);[^;()]*;[^;()]*;([A-Za-z0-9-]+)\)$/;
 
-/** Whether a folder's DACL, as SDDL, already is the owner-only list:
- *  inheritance off (`D:P`), no inherited entry (`ID`), and SYSTEM,
- *  Administrators and the user, each by its alias or its SID, with full
- *  control (`FA`, the form Windows writes; a hex mask doesn't count) that
- *  files and folders below inherit (`OI`
- *  and `CI`, without `IO`). `NP` doesn't decide: it stops the grant one level
- *  down, which gives no other account anything. Other explicit grants may
- *  stay, since an access list doesn't record who added a grant. On a folder
- *  whose owner is checked, the user, an administrator, or an account that
- *  held an inherited full-control grant before the first apply can have
- *  added one. */
-export function sddlIsOwnerOnly(sddl: string, userSid: string): boolean {
-  const dacl = /D:([A-Z]*)((?:\([^)]*\))*)/.exec(sddl);
-  if (!dacl || !dacl[1].includes('P')) return false;
-  const granted = new Set<string>();
-  for (const ace of dacl[2].match(/\([^)]*\)/g) ?? []) {
-    const parts = SDDL_ACE.exec(ace);
-    if (!parts) return false;
-    const [, kind, aceFlags, rights, sid] = parts;
-    // Each ACE flag is two letters, so `CIOI` holds CI and OI, not IO.
-    const flags = new Set(aceFlags.match(/.{1,2}/g) ?? []);
-    if (flags.has('ID')) return false;
-    if (kind === 'A' && rights === 'FA' && flags.has('OI') && flags.has('CI') && !flags.has('IO')) granted.add(sid);
+/* The kinds of entry that only take rights away: deny, object deny and
+ * callback deny. Every other kind in a folder's list allows something.
+ * anton's and cowork-server's `_SDDL_DENY_KINDS` are the same set. */
+const SDDL_DENY_KINDS = new Set(['D', 'OD', 'XD']);
+
+/* One entry of a folder's list, as SDDL writes it, such as `(A;OICI;FA;;;SY)`. */
+interface SddlEntry {
+  /** The entry as written. */
+  text: string;
+  /** Its kind, such as `A` (allow) or `D` (deny). */
+  kind: string;
+  /** Its flags, such as `OI`, `CI`, `IO` or `ID` (inherited). */
+  flags: ReadonlySet<string>;
+  /** Its rights, such as `FA` for full control, or a hex mask. */
+  rights: string;
+  /** The account or group, as a SID or an SDDL alias such as `SY`. */
+  sid: string;
+}
+
+/* A folder's list as SDDL writes it (`readSddlList`). */
+interface SddlList {
+  /** Its flags, such as `P` for a list protected from its parent's. */
+  flags: readonly string[];
+  /** Its entries, in order, with null for one this doesn't read, such as one with a condition. */
+  entries: (SddlEntry | null)[];
+}
+
+/* The `D:` list in `sddl`, which is a list alone, such as `D:PAI(A;OICI;FA;;;SY)`,
+ * or what `icacls /save` writes: the folder's name on one line and its list
+ * on the next. Each entry is split from the next by its parentheses, so an
+ * entry with a condition, which holds parentheses of its own, is one entry
+ * this doesn't read. Null when there is no list, or when it isn't read whole:
+ * it ends inside an entry, or something other than a `S:` list follows it. */
+function readSddlList(sddl: string): SddlList | null {
+  const line = sddl.split(/\r?\n/).find((text) => text.startsWith('D:'));
+  const head = line === undefined ? null : /^D:((?:NO_ACCESS_CONTROL|AI|AR|P)*)/.exec(line);
+  if (line === undefined || head === null) return null;
+  const entries: (SddlEntry | null)[] = [];
+  let at = head[0].length;
+  while (line[at] === '(') {
+    let depth = 0;
+    let end = at;
+    for (; end < line.length; end += 1) {
+      if (line[end] === '(') depth += 1;
+      else if (line[end] === ')' && --depth === 0) break;
+    }
+    if (end === line.length) return null;
+    entries.push(sddlEntry(line.slice(at, end + 1)));
+    at = end + 1;
   }
-  const grantedTo = (forms: readonly string[]) => forms.some((form) => granted.has(form));
-  return grantedTo(['SY', SYSTEM_SID]) && grantedTo(['BA', ADMINISTRATORS_SID]) && grantedTo(sddlForms(userSid));
+  const rest = line.slice(at);
+  if (rest !== '' && !rest.startsWith('S:')) return null;
+  return { flags: head[1].match(/NO_ACCESS_CONTROL|AI|AR|P/g) ?? [], entries };
+}
+
+function sddlEntry(text: string): SddlEntry | null {
+  const parts = SDDL_ACE.exec(text);
+  if (parts === null) return null;
+  const [, kind, flags, rights, sid] = parts;
+  // Each ACE flag is two letters, so `CIOI` holds CI and OI, not IO.
+  return { text, kind, flags: new Set(flags.match(/.{1,2}/g) ?? []), rights, sid };
+}
+
+/** Whether a folder's DACL, as SDDL, already is the owner-only list
+ *  (`ownerOnlySddl`): inheritance off (`D:P`), no inherited entry (`ID`),
+ *  SYSTEM, Administrators and the user, each by its alias or its SID, with
+ *  full control (`FA`, the form Windows writes; a hex mask doesn't count)
+ *  that files and folders below inherit (`OI` and `CI`, without `IO`), and no
+ *  entry that allows anything to any other account or group, OWNER RIGHTS
+ *  (`OW`) included, whoever added it. A deny entry may name anyone, since it
+ *  only takes rights away. `NP` doesn't decide: it stops the grant one level
+ *  down, which gives no other account anything. SDDL writes some SIDs by an
+ *  alias, such as `LS`, `AU`, `BU`, `WD`, `NS` or `OW`: only `SY`, `BA` and
+ *  the user's own forms (`sddlForms`) name one of the three, so any other
+ *  alias counts as another account, and the apply that follows writes a list
+ *  that holds none. The list is read whole or not at all (`readSddlList`): an
+ *  entry this doesn't read, such as a grant with a condition, which could
+ *  hold for every account, fails the check wherever it sits, and the apply
+ *  writes a list without it. anton's `_sddl_is_owner_only` and
+ *  cowork-server's `sddl_is_owner_only` read a list by the same rule. */
+export function sddlIsOwnerOnly(sddl: string, userSid: string): boolean {
+  const list = readSddlList(sddl);
+  if (list === null || !list.flags.includes('P')) return false;
+  const owners = [['SY', SYSTEM_SID], ['BA', ADMINISTRATORS_SID], sddlForms(userSid)];
+  const granted = new Set<string>();
+  for (const entry of list.entries) {
+    if (entry === null || entry.flags.has('ID')) return false;
+    if (SDDL_DENY_KINDS.has(entry.kind)) continue;
+    if (!owners.some((forms) => forms.includes(entry.sid))) return false;
+    if (entry.kind === 'A' && entry.rights === 'FA' && entry.flags.has('OI') && entry.flags.has('CI') && !entry.flags.has('IO')) granted.add(entry.sid);
+  }
+  return owners.every((forms) => forms.some((form) => granted.has(form)));
+}
+
+/** The owner-only list, in SDDL, that replaces the folder list `current`
+ *  whole for `userSid`. Each explicit deny entry `current` holds stays, first,
+ *  as Windows orders a list: it only takes rights away. Then SYSTEM,
+ *  Administrators and the user each get full control, which every file and
+ *  folder below inherits (`OWNER_ONLY_GRANTEES`). Nothing else stays: no
+ *  inherited entry, since the list is protected from its parent's, and no
+ *  other allow entry, such as OWNER RIGHTS or a grant to another account,
+ *  whoever added it. A deny entry of another kind, such as an object or a
+ *  callback entry, goes too, as in anton's `owner_only_sddl` and
+ *  cowork-server's `_owner_only_entries`: it could take rights only from an
+ *  account the list no longer grants any. `sddlIsOwnerOnly` accepts the
+ *  result. */
+export function ownerOnlySddl(current: string, userSid: string): string {
+  const denials = (readSddlList(current)?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
+  const grants = [...OWNER_ONLY_GRANTEES, userSid].map((sid) => `(A;OICI;FA;;;${sid})`);
+  return `D:PAI${denials.map((entry) => entry.text).join('')}${grants.join('')}`;
+}
+
+/* Replace `dir`'s own list whole with the owner-only one for `userSid`
+ * (`ownerOnlySddl`), in one icacls call. `icacls /save` writes the folder's
+ * name in its parent, then its list in SDDL, in UTF-16, to a file only the
+ * user can change (`scratchParent`). Only the list in that file changes: the
+ * name stays as icacls wrote it. `icacls /restore`, run on the parent, then
+ * sets the list from the file, and Windows passes its grants to every file
+ * and folder below. `/L` saves and sets a link's own list, never its
+ * target's. A grant placed on an entry below stays: this replaces only the
+ * folder's own list, as anton's and cowork-server's applies do. A list that
+ * can't be saved rejects, and the caller refuses the folder: the list that
+ * replaced it would drop its deny entries. */
+async function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
+  const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-acl-'));
+  try {
+    const file = path.join(folder, 'acl');
+    await runIcacls([dir, '/save', file, '/L', '/Q']);
+    const saved = fs.readFileSync(file).toString('utf16le');
+    const nameEnds = saved.indexOf('\r\n');
+    if (nameEnds < 0) throw new Error('icacls saved no access list');
+    const name = saved.slice(0, nameEnds);
+    fs.writeFileSync(file, Buffer.from(`${name}\r\n${ownerOnlySddl(saved.slice(nameEnds + 2), userSid)}\r\n`, 'utf16le'));
+    await runIcacls([path.dirname(dir), '/restore', file, '/L', '/Q']);
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
 }
 
 /* The ways SDDL can write a SID: the account with RID 500 is `LA` and the one
@@ -4244,7 +4356,10 @@ const USED_AS_IT_IS: WindowsListedFolder = { ownershipRecorded: false, closedThi
  *  volume that records no owner (`recordsNoOwner`). Once the list is on, each
  *  of `entries`, folders the caller uses, is made when missing and checked
  *  again, and the owners of `alsoRead` are read in that same run
- *  (`checkEntriesAfterList`). Runs on every use: inheritance can come back
+ *  (`checkEntriesAfterList`). The list replaces the folder's own list whole
+ *  (`applyOwnerOnlyList`): every grant to another account goes, OWNER RIGHTS
+ *  included, whoever added it, and only the folder's explicit deny entries
+ *  stay. Runs on every use: inheritance can come back, or a grant be added,
  *  between tasks. A list that already is owner-only, on a folder whose marker
  *  shows that a whole apply finished, is left alone: applying it again makes
  *  Windows rewrite every entry below, every task checkout included. The
@@ -4282,7 +4397,7 @@ export async function restrictToOwnerOnWindows(
   if (applies) {
     const identity = folderIdentity(dir);
     try {
-      await runIcacls([dir, ...OWNER_ONLY_ICACLS_ARGS, `*${owners.user}:(OI)(CI)F`, '/L']);
+      await applyOwnerOnlyList(dir, owners.user);
     } catch (err) {
       if (await usedWithoutAccessLists(dir)) return USED_AS_IT_IS;
       throw new PrivateFolderError('access-list', dir, { cause: err });

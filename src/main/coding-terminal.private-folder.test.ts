@@ -23,7 +23,7 @@ vi.mock('./coding-mode', () => ({
 }));
 vi.mock('./uv-paths', () => ({ getEnvPath: () => '/fake/path' }));
 
-/** What the fakes saw, in order: each icacls call, and the folder's mode when git checked a worktree out. */
+/** What the fakes saw, in order: each icacls call that sets a list, and the folder's mode when git checked a worktree out. */
 type Step =
   | { kind: 'icacls'; args: string[] }
   | { kind: 'checkout'; folderMode: number };
@@ -49,7 +49,8 @@ const fake = vi.hoisted(() => ({
   /* The paths of each owner read, in order. */
   ownerReads: [] as string[][],
   duringIcacls: null as (() => void) | null,
-  /* The list `icacls /save` reads back as SDDL, or null when it fails, so
+  /* The list `icacls /save` reads back as SDDL, or null when it fails. Each
+   * case starts with the one a folder under C:\ inherits (`INHERITED`), so
    * every visit applies the list, as on a folder that isn't owner-only yet. */
   savedList: null as string | null,
 }));
@@ -62,14 +63,18 @@ vi.mock('child_process', async (importOriginal) => ({
 import { killAllCodingTerminals, startCodingTerminal } from './coding-terminal';
 import { PrivateWorkspaceError, ensureTaskWorktree } from './coding-workspace';
 import { HARD_LINKS_CUT_MARKER } from './private-files';
-import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer } from '../../tests/helpers/windowsTools';
+import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList } from '../../tests/helpers/windowsTools';
 
 const USER = 'S-1-5-21-1-2-3-1001';
 const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
 /* Everyone, the owner Windows reports for every entry on a volume with no security. */
 const EVERYONE = 'WD';
-const ICACLS_ARGS = ['/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', `*${USER}:(OI)(CI)F`, '/L'];
 const OWNER_ONLY = `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
+/* The list a folder under C:\ inherits: Authenticated Users may change it, and Users read it. */
+const INHERITED = 'D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1301bf;;;AU)(A;OICIID;0x1200a9;;;BU)';
+/* The icacls call that replaces the `.claude-mindshub` in `repo`'s list with
+ * the owner-only one, from the file Cowork wrote (`applyOwnerOnlyList`). */
+const restoreArgs = (repo: string) => [repo, '/restore', expect.any(String), '/L', '/Q'];
 const MARKER_BODY = `${JSON.stringify({ tightenedAt: '2026-11-27T12:00:00.000Z' })}\n`;
 
 let repo: string;
@@ -85,7 +90,7 @@ function fakeExecFile(cmd: string, args: string[], opts: { env?: Record<string, 
       cb(new Error('no saved list'), '', '');
       return;
     }
-    fs.writeFileSync(args[2], Buffer.from(`﻿${path.basename(args[0])}\r\n${fake.savedList}\r\n`, 'utf16le'));
+    writeSavedList(args, fake.savedList);
     cb(null, '', '');
     return;
   }
@@ -151,7 +156,7 @@ beforeEach(() => {
   fake.duringOwnerRead = null;
   fake.ownerReads = [];
   fake.duringIcacls = null;
-  fake.savedList = null;
+  fake.savedList = INHERITED;
   repo = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-repo-'));
   mindshub = path.join(repo, '.claude-mindshub');
 });
@@ -220,9 +225,9 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     await ensureTaskWorktree(repo, 'task-win-2', { platform: 'win32' });
 
     expect(fake.steps).toEqual([
-      { kind: 'icacls', args: [mindshub, ...ICACLS_ARGS] },
+      { kind: 'icacls', args: restoreArgs(repo) },
       { kind: 'checkout', folderMode: expect.any(Number) },
-      { kind: 'icacls', args: [mindshub, ...ICACLS_ARGS] },
+      { kind: 'icacls', args: restoreArgs(repo) },
       { kind: 'checkout', folderMode: expect.any(Number) },
     ]);
   });
@@ -232,7 +237,7 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
 
     await ensureTaskWorktree(repo, 'task-old', { platform: 'win32' });
 
-    expect(icaclsCalls()).toEqual([{ kind: 'icacls', args: [mindshub, ...ICACLS_ARGS] }]);
+    expect(icaclsCalls()).toEqual([{ kind: 'icacls', args: restoreArgs(repo) }]);
   });
 
   describe('when it is a link, which a repository can commit', () => {

@@ -390,6 +390,7 @@ import {
   refusalOfHome,
   restrictHomeOutsideProfile,
   restrictToOwnerOnWindows,
+  ownerOnlySddl,
   sddlIsOwnerOnly,
   tightenHomeOnce,
   toolEnvironmentRefusal,
@@ -398,7 +399,7 @@ import {
   writeEnvFileAtomic,
   writePrivateFileSync,
 } from './private-files';
-import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, whoamiAnswer, type FakeOwner } from '../../tests/helpers/windowsTools';
+import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredList } from '../../tests/helpers/windowsTools';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
 import { readEnvFileAt } from './cowork-home';
 import { updateEnvFile } from './dotenv-update';
@@ -3921,6 +3922,8 @@ describe('restrictToOwnerOnWindows', () => {
   const USER = 'S-1-5-21-1-2-3-1001';
   const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
   const OWNER_ONLY = `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
+  /* The list a folder under C:\ inherits: Authenticated Users may change it, and Users read it. */
+  const INHERITED = 'D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1301bf;;;AU)(A;OICIID;0x1200a9;;;BU)';
   const LISTED = { ownershipRecorded: true, closedThisRun: true, ownersAfterList: new Map() };
   const USED_AS_IT_IS = { ownershipRecorded: false, closedThisRun: false, ownersAfterList: new Map() };
 
@@ -3935,6 +3938,8 @@ describe('restrictToOwnerOnWindows', () => {
     /* Every PowerShell run ends at its time limit, as on a machine too busy
      * to answer in time, reported as execFileSync reports one. */
     powershellTimesOut?: boolean;
+    /* The folder's list, which `icacls /save` writes, or null when the save
+     * fails. A folder under C:\ inherits its list, so the first visit applies. */
     saved?: string | null;
     applyFails?: boolean;
     languageMode?: string;
@@ -3952,11 +3957,14 @@ describe('restrictToOwnerOnWindows', () => {
   let originalSystemRoot: string | undefined;
   let ownerReads: string[][];
   let linkOwnerReads: string[][];
+  /* What each `icacls /restore` set, read from its file while it ran. */
+  let restores: RestoredList[];
   beforeEach(() => {
     originalSystemRoot = process.env.SystemRoot;
     process.env.SystemRoot = 'C:\\Windows';
     ownerReads = [];
     linkOwnerReads = [];
+    restores = [];
   });
   afterEach(() => {
     if (originalSystemRoot === undefined) delete process.env.SystemRoot;
@@ -3969,18 +3977,21 @@ describe('restrictToOwnerOnWindows', () => {
    * PowerShell answers each owner read with Get-Acl's SDDL for every path (the
    * user's unless `owners` names another), the language-mode question with
    * `languageMode`, and the volume question with its access-list flag. `icacls
-   * /save` writes the folder's list as UTF-16 SDDL, or fails; the icacls apply
-   * answers as told. The link owner read answers with each link's own owner,
+   * /save` writes the folder's name and list as UTF-16 SDDL, or fails; the
+   * icacls apply, a `/restore` from the file Cowork wrote, answers as told, and
+   * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = null, applyFails = false, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, applyFails = false, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
         if (saved === null) return cb(new Error('no list'));
-        fs.writeFileSync(args[2], Buffer.from(`﻿${path.basename(args[0])}\r\n${saved}\r\n`, 'utf16le'));
+        writeSavedList(args, saved);
         return cb(null);
       }
       if (cmd === ICACLS) {
+        const restored = restoredList(args);
+        if (restored !== undefined) restores.push(restored);
         duringApply?.();
         return cb(applyFails ? new Error('icacls failed') : null);
       }
@@ -4026,7 +4037,7 @@ describe('restrictToOwnerOnWindows', () => {
     }
   }
 
-  const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/inheritance:r'));
+  const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/restore'));
   const volumeQuestions = () => execFile.mock.calls.filter(([cmd, , opts]) => cmd === POWERSHELL && (opts as { env: Record<string, string> }).env.COWORK_PRIVATE_DIR !== undefined);
   const mindshub = () => folder(path.join(root, 'repo', '.claude-mindshub'), 0o755);
   const refusalOf = async (run: Promise<unknown>) => {
@@ -4038,15 +4049,52 @@ describe('restrictToOwnerOnWindows', () => {
     return null;
   };
 
-  it('applies SYSTEM, Administrators and the user, without OWNER RIGHTS, by the tools’ full System32 paths', async () => {
+  it('replaces the folder’s list whole with SYSTEM, Administrators and the user, without OWNER RIGHTS, in one call, by the tools’ full System32 paths', async () => {
     const dir = mindshub();
     windowsTools();
 
     expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
 
-    expect(applies()).toEqual([[ICACLS, [dir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', `*${USER}:(OI)(CI)F`, '/L'], expect.anything(), expect.any(Function)]]);
-    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS]);
-    expect(JSON.stringify(execFile.mock.calls)).not.toContain('S-1-3-4');
+    expect(applies()).toEqual([[ICACLS, [path.dirname(dir), '/restore', expect.any(String), '/L', '/Q'], expect.anything(), expect.any(Function)]]);
+    expect(restores).toEqual([{ name: `\ufeff${path.basename(dir)}`, sddl: OWNER_ONLY }]);
+    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS, ICACLS]);
+    expect(execFile.mock.calls[2][1]).toEqual([dir, '/save', expect.any(String), '/L', '/Q']);
+    expect(JSON.stringify(restores)).not.toMatch(/S-1-3-4|;OW\)/);
+  });
+
+  /* Any account that held WRITE_DAC on the folder before the upgrade, such as
+   * one whose parent folder under C:\ grants it full control, could have
+   * added a grant of its own, and OWNER RIGHTS gives whoever owns the folder
+   * full control. The list replaces both, and keeps the folder's own deny
+   * entries, which only take rights away. */
+  it.each([
+    ['OWNER RIGHTS', '(A;OICI;FA;;;OW)'],
+    ['another account', '(A;OICI;0x1200a9;;;S-1-5-21-9-9-9-1500)'],
+    ['LOCAL SERVICE, by its alias', '(A;OICI;0x1200a9;;;LS)'],
+    ['a grant with a condition', '(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))'],
+  ])('replaces an owner-only list that also grants %s, keeping only the folder’s own deny entries, and records the finished apply', async (_case, grant) => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    restores = [];
+    execFile.mockClear();
+    const deny = '(D;OICI;0x2;;;S-1-5-21-9-9-9-1501)';
+    windowsTools({ saved: `${OWNER_ONLY.replace('D:PAI', `D:PAI${deny}`)}${grant}(D;OICIID;0x2;;;S-1-5-21-9-9-9-1502)` });
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
+
+    expect(restores).toEqual([{ name: `\ufeff${path.basename(dir)}`, sddl: OWNER_ONLY.replace('D:PAI', `D:PAI${deny}`) }]);
+    expect(sddlIsOwnerOnly(restores[0].sddl, USER)).toBe(true);
+  });
+
+  it('refuses a folder whose list it can’t save before it changes anything', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: null, keepsAccessLists: true });
+
+    await expect(restrictToOwnerOnWindows(dir, WINDOWS)).rejects.toMatchObject({ refusal: 'access-list', entry: dir });
+
+    expect(applies()).toEqual([]);
+    expect(fs.readdirSync(dir)).toEqual([]);
   });
 
   /* WDAC and AppLocker put PowerShell in Constrained Language mode, which
@@ -4372,14 +4420,15 @@ describe('restrictToOwnerOnWindows', () => {
     /* The folders each file went in, with the profile and temp folder given,
      * on Windows, which is where the choice is made. The second visit reads
      * the list back, once the first recorded a finished apply. */
-    async function filesIn(temp: string): Promise<{ list: string; saved: string }> {
+    async function filesIn(temp: string): Promise<{ list: string; saved: string; restored: string }> {
       const dir = mindshub();
-      const seen = { list: '', saved: '' };
+      const seen = { list: '', saved: '', restored: '' };
       windowsTools();
       const tools = execFile.getMockImplementation()!;
       execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
         if (cmd === POWERSHELL && opts.env?.COWORK_PRIVATE_PATHS_FILE !== undefined) seen.list = path.dirname(path.dirname(opts.env.COWORK_PRIVATE_PATHS_FILE));
         if (cmd === ICACLS && args.includes('/save')) seen.saved = path.dirname(path.dirname(args[2]));
+        if (cmd === ICACLS && args.includes('/restore')) seen.restored = path.dirname(path.dirname(args[2]));
         return tools(cmd, args, opts, cb);
       });
       await asWindowsProcess({ profile, temp }, async () => {
@@ -4392,14 +4441,14 @@ describe('restrictToOwnerOnWindows', () => {
     it('is the profile when the temp folder is outside it', async () => {
       const shared = folder(path.join(root, 'shared-temp'), 0o777);
 
-      expect(await filesIn(shared)).toEqual({ list: profile, saved: profile });
+      expect(await filesIn(shared)).toEqual({ list: profile, saved: profile, restored: profile });
       expect(fs.readdirSync(shared)).toEqual([]);
     });
 
     it('is the temp folder when its real path is inside the profile', async () => {
       const temp = folder(path.join(profile, 'AppData', 'Local', 'Temp'), 0o700);
 
-      expect(await filesIn(temp)).toEqual({ list: temp, saved: temp });
+      expect(await filesIn(temp)).toEqual({ list: temp, saved: temp, restored: temp });
     });
 
     it('is the profile when the temp folder is a link from inside the profile to a folder outside it', async () => {
@@ -4407,7 +4456,7 @@ describe('restrictToOwnerOnWindows', () => {
       const linked = path.join(profile, 'Temp');
       fs.symlinkSync(shared, linked);
 
-      expect(await filesIn(linked)).toEqual({ list: profile, saved: profile });
+      expect(await filesIn(linked)).toEqual({ list: profile, saved: profile, restored: profile });
     });
   });
 
@@ -4688,7 +4737,8 @@ describe('restrictToOwnerOnWindows', () => {
 
     expect([fs.statSync(path.join(dir, 'config')).isDirectory(), fs.statSync(path.join(dir, 'tasks')).isDirectory()]).toEqual([true, true]);
     expect(ownerReads).toEqual([[dir], [path.join(dir, 'config'), path.join(dir, 'tasks')]]);
-    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS, WHOAMI, POWERSHELL]);
+    // The apply saves the folder's list, then restores the owner-only one.
+    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS, ICACLS, WHOAMI, POWERSHELL]);
   });
 
   it('refuses an entry another account made while the folder was still open, read once the list is on', async () => {
@@ -4916,7 +4966,22 @@ describe('restrictToOwnerOnWindows', () => {
     [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICIID;0x1200a9;;;BU)`, USER, false],
     ['D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)', USER, false],
     ['D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', 'S-1-5-21-1-2-3-500', true],
-    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICI;0x1200a9;;;S-1-5-21-9-9-9-1500)`, USER, true],
+    // The owner-only list replaces every other grant, whoever added it, OWNER RIGHTS included.
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICI;0x1200a9;;;S-1-5-21-9-9-9-1500)`, USER, false],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICI;FA;;;OW)`, USER, false],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(OA;OICI;FA;bf967aba-0de6-11d0-a285-00aa003049e2;;S-1-5-21-9-9-9-1500)`, USER, false],
+    // A deny entry only takes rights away, so it may name anyone.
+    [`D:PAI(D;OICI;FA;;;S-1-5-21-9-9-9-1500)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, true],
+    // A lesser grant to one of the three gives no other account anything.
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;;0x1200a9;;;${USER})`, USER, true],
+    [`D:PAI(A;OICI;FA;;;S-1-5-18)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, true],
+    // A callback entry's condition sits in parentheses of its own. The list is
+    // read whole or not at all, so an entry with a condition, wherever it is,
+    // leaves the list to the apply, which writes none.
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))`, USER, false],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(ZA;OICI;FA;bf967aba-0de6-11d0-a285-00aa003049e2;;WD;(Member_of {SID(WD)}))`, USER, false],
+    [`D:PAI(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
+    [`D:PAI(XD;OICI;FA;;;WD;(Member_of {SID(WD)}))(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
     // SYSTEM and Administrators by their SIDs rather than the aliases Windows writes, as anton reads them.
     [`D:PAI(A;OICI;FA;;;S-1-5-18)(A;OICI;FA;;;S-1-5-32-544)(A;OICI;FA;;;${USER})`, USER, true],
     // Each ACE flag is two letters: `CIOI` grants both and inherits, `OICIIO` is inherit-only.
@@ -4934,8 +4999,38 @@ describe('restrictToOwnerOnWindows', () => {
     [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-21-9-9-9-1002)`, false],
     [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;FA;;;${USER})`, false],
     ['not an access list', false],
-  ])('reads %s as owner-only: %s', (sddl, expected) => {
+    // What `icacls /save` writes: the folder's name, then its list.
+    [`\ufeff.claude-mindshub\r\n${OWNER_ONLY}\r\n`, true],
+    [`\ufeff.claude-mindshub\r\n${OWNER_ONLY}(A;OICI;FA;;;OW)\r\n`, false],
+    // A list that ends inside an entry, or holds something other than entries, isn't read.
+    [`${OWNER_ONLY}(A;OICI;FA;;;SY`, false],
+    [`${OWNER_ONLY}X(A;OICI;FA;;;WD)`, false],
+  ])('reads %j as owner-only: %s', (sddl, expected) => {
     expect(sddlIsOwnerOnly(sddl, USER)).toBe(expected);
+  });
+
+  /* SDDL writes these accounts and groups by alias. None is SYSTEM,
+   * Administrators or the user, so each leaves the list to the apply, which
+   * writes none of them, and the next check passes. anton and cowork-server
+   * pin the same aliases. */
+  it.each(['OW', 'LS', 'NS', 'AU', 'BU', 'WD', 'CO', 'IU'])('reads a grant to %s beside the three owners as not owner-only', (alias) => {
+    expect(sddlIsOwnerOnly(`${OWNER_ONLY}(A;OICI;0x1200a9;;;${alias})`, USER)).toBe(false);
+  });
+
+  /* Otherwise every task would apply it again and rewrite every checkout below. */
+  it.each([
+    ['nothing', ''],
+    ['an inherited list', INHERITED],
+    ['OWNER RIGHTS', 'D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)'],
+    ['deny and allow entries for another account, and a grant with a condition', `D:PAI(D;OICI;0x2;;;LS)(A;OICI;0x1200a9;;;LS)(A;OICI;FA;;;${USER})(XA;;FA;;;WD;(Member_of {SID(BA)}))`],
+  ])('builds an owner-only list from %s that passes its own check', (_case, current) => {
+    expect(sddlIsOwnerOnly(ownerOnlySddl(current, USER), USER)).toBe(true);
+  });
+
+  it('builds the owner-only list with the folder’s own deny entries first, and drops inherited and conditional deny entries', () => {
+    const current = `D:PAI(A;OICI;FA;;;OW)(D;OICI;0x2;;;LS)(D;OICIID;0x2;;;NS)(XD;OICI;FA;;;WD;(Member_of {SID(WD)}))(A;OICIID;0x1200a9;;;BU)`;
+
+    expect(ownerOnlySddl(current, USER)).toBe(`D:PAI(D;OICI;0x2;;;LS)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`);
   });
 
   it.each([
@@ -4995,7 +5090,7 @@ describe('restrictToOwnerOnWindows', () => {
 
       await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
 
-      expect(applies()).toEqual([[ICACLS, expect.arrayContaining([real, '/inheritance:r']), expect.anything(), expect.any(Function)]]);
+      expect(applies()).toEqual([[ICACLS, [path.dirname(real), '/restore', expect.any(String), '/L', '/Q'], expect.anything(), expect.any(Function)]]);
     });
 
     it('refuses a home outside the profile another account owns', async () => {

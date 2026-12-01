@@ -63,3 +63,26 @@ export function linkOwnerReadAnswer(paths: readonly string[], ownerOf: (entry: s
     return owner === 'denied' || owner === 'gone' ? owner : `sid:${owner}`;
   }).join('\r\n')}\r\n`;
 }
+
+/** What `icacls <folder> /save <file>` writes to its file: the folder's name,
+ *  then its access list `sddl`, each on a line of its own, in UTF-16 with a
+ *  byte order mark, as icacls writes them. */
+export function writeSavedList(args: readonly string[], sddl: string): void {
+  fs.writeFileSync(args[2], Buffer.from(`﻿${path.basename(args[0])}\r\n${sddl}\r\n`, 'utf16le'));
+}
+
+/** What an `icacls <parent> /restore <file>` call sets: the name of the
+ *  folder in `parent` whose list it replaces, as the file holds it, and that
+ *  list in SDDL (`applyOwnerOnlyList` in src/main/private-files.ts). */
+export interface RestoredList {
+  name: string;
+  sddl: string;
+}
+
+/** The list a `/restore` call sets, read from its file while the call runs,
+ *  or undefined for any other icacls call. */
+export function restoredList(args: readonly string[]): RestoredList | undefined {
+  if (!args.includes('/restore')) return undefined;
+  const [name, sddl] = fs.readFileSync(args[2]).toString('utf16le').split('\r\n');
+  return { name, sddl };
+}

@@ -96,6 +96,35 @@ function longFolderBelowConfig(repo: string): string {
   return deep;
 }
 
+/* `folder`'s own list, as `icacls /save` writes it: the folder's name, then
+ * its list in SDDL. */
+function listOf(folder: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-acl-test-'));
+  try {
+    const saved = path.join(dir, 'acl');
+    execFileSync(ICACLS, [folder, '/save', saved, '/L', '/Q']);
+    return fs.readFileSync(saved).toString('utf16le');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/* Adds `entry`, in SDDL, to the end of `folder`'s own list, as an account with
+ * the right to change the folder's list could. icacls can't write an entry
+ * with a condition, but its `/restore` sets one from SDDL. */
+function addToList(folder: string, entry: string): void {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-acl-test-'));
+  try {
+    const saved = path.join(dir, 'acl');
+    execFileSync(ICACLS, [folder, '/save', saved, '/L', '/Q']);
+    const [name, sddl] = fs.readFileSync(saved).toString('utf16le').split('\r\n');
+    fs.writeFileSync(saved, Buffer.from(`${name}\r\n${sddl}${entry}\r\n`, 'utf16le'));
+    execFileSync(ICACLS, [path.dirname(folder), '/restore', saved, '/L', '/Q']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const MOUNTVOL = path.win32.join(SYSTEM32, 'mountvol.exe');
@@ -401,20 +430,50 @@ describe.skipIf(!onWindows).each([
    * whose SID comes from whoami, which reads the token it inherits. */
   it('applies a list that reads back as owner-only and names the user', async () => {
     const repo = makeRepo();
-    const saved = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-acl-test-')), 'acl');
     try {
       await ensureTaskWorktree(repo, 'example');
 
       const container = path.join(repo, '.claude-mindshub');
       const { user } = await readWindowsOwners([container]);
-      execFileSync(ICACLS, [container, '/save', saved, '/L', '/Q']);
-      const sddl = fs.readFileSync(saved).toString('utf16le');
+      const sddl = listOf(container);
       // SDDL can write the user as an alias, such as LA for a runner's built-in Administrator.
       expect(sddlIsOwnerOnly(sddl, user)).toBe(true);
       expect(sddl).not.toContain(';;;OW)');
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
-      fs.rmSync(path.dirname(saved), { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* Any account that held WRITE_DAC on `.claude-mindshub` before it was
+   * private, such as one whose parent folder grants it full control, could
+   * add a grant of its own, and OWNER RIGHTS gives whoever owns the folder
+   * full control. Each is added after the first task recorded its finished
+   * apply, so only the check of the list itself makes the next task apply it
+   * again. That apply replaces the folder's list whole: the grant goes, and
+   * the folder's own deny entry stays, since it only takes rights away. */
+  it.each([
+    ['OWNER RIGHTS', (container: string) => execFileSync(ICACLS, [container, '/grant', '*S-1-3-4:(OI)(CI)F']), /;;;(OW|S-1-3-4)\)/],
+    ['LOCAL SERVICE', (container: string) => execFileSync(ICACLS, [container, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)R`]), /\(A;[^()]*;;;(LS|S-1-5-19)\)/],
+    ['every account, by a condition', (container: string) => addToList(container, '(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))'), /\(XA;/],
+  ])('removes a grant to %s added to an owner-only .claude-mindshub at the next task, and keeps the folder’s deny entry', async (_case, addGrant, granted) => {
+    const repo = makeRepo();
+    try {
+      await ensureTaskWorktree(repo, 'first');
+      const container = path.join(repo, '.claude-mindshub');
+      const { user } = await readWindowsOwners([container]);
+      // NETWORK SERVICE may not write there.
+      execFileSync(ICACLS, [container, '/deny', '*S-1-5-20:(OI)(CI)(W)']);
+      addGrant(container);
+      expect(listOf(container)).toMatch(granted);
+
+      await ensureTaskWorktree(repo, 'second');
+
+      const sddl = listOf(container);
+      expect(sddl).not.toMatch(granted);
+      expect(sddl).toMatch(/\(D;[A-Z]*;[A-Za-z0-9]+;;;(NS|S-1-5-20)\)/);
+      expect(sddlIsOwnerOnly(sddl, user)).toBe(true);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
     }
   }, 60_000);
 

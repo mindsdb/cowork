@@ -72,7 +72,7 @@ vi.mock('./private-files', async (importOriginal) => {
 import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, tightenPrivateHomes } from './cowork-home';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome } from './private-files';
-import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer } from '../../tests/helpers/windowsTools';
+import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList } from '../../tests/helpers/windowsTools';
 
 let home: string;
 
@@ -420,7 +420,7 @@ describe('makeHomesPrivateAtBoot', () => {
       applyAnswers = 'at-once';
       execFile.mockReset().mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
         if (cmd === ICACLS && args.includes('/save')) {
-          fs.writeFileSync(args[2], Buffer.from(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, 'utf16le'));
+          writeSavedList(args, `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`);
           return cb(null);
         }
         if (cmd === ICACLS) {
@@ -442,14 +442,14 @@ describe('makeHomesPrivateAtBoot', () => {
       fs.rmSync(real, { recursive: true, force: true });
     });
 
-    const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/inheritance:r'));
+    const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/restore'));
     const logged = (level: string, event: string) =>
       diagnostics.diagnostic.mock.calls.filter(([logger, seenLevel, seenEvent]) => logger === 'main.cowork-home' && seenLevel === level && seenEvent === event);
 
     it('gives the home’s real path the owner-only list before it resolves', async () => {
       await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
 
-      expect(applies()).toEqual([[ICACLS, expect.arrayContaining([real, '/inheritance:r']), expect.anything(), expect.any(Function)]]);
+      expect(applies()).toEqual([[ICACLS, [path.dirname(real), '/restore', expect.any(String), '/L', '/Q'], expect.anything(), expect.any(Function)]]);
       expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toEqual([
         [expect.anything(), 'INFO', expect.anything(), expect.anything(), { ms: expect.any(Number) }],
       ]);
@@ -535,8 +535,12 @@ describe('makeHomesPrivateAtBoot', () => {
 
       it('defers the import if Windows does not confirm the private ACL', async () => {
         const answer = execFile.getMockImplementation()!;
-        execFile.mockImplementation((cmd: string, args: string[], opts: unknown, cb: (err: Error | null) => void) =>
-          cmd === ICACLS && args.includes('/save') ? cb(new Error('ACL unavailable')) : answer(cmd, args, opts, cb));
+        // The apply saves the list it replaces; the read back after it fails.
+        let restored = false;
+        execFile.mockImplementation((cmd: string, args: string[], opts: unknown, cb: (err: Error | null) => void) => {
+          if (cmd === ICACLS && args.includes('/restore')) restored = true;
+          return cmd === ICACLS && args.includes('/save') && restored ? cb(new Error('ACL unavailable')) : answer(cmd, args, opts, cb);
+        });
         await expect(migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, legacyHome, { platform: 'win32', profile })).rejects.toMatchObject({ refusal: 'access-list' });
         expect(fs.readdirSync(real)).toEqual([]);
       });
