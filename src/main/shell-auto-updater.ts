@@ -17,13 +17,19 @@ import {
 import { compareUpdaterSemVer } from '../shared/version';
 
 /** A check that has not answered in this long is abandoned so the next
- *  scheduled check can run. electron-updater's feed request carries a 60s
- *  socket idle timeout (builder-util-runtime httpExecutor), so a check cannot
- *  hang forever: it settles with an `error`. What this guards is a check that
- *  settled WITHOUT emitting the event that moves the phase on, which would
- *  otherwise block every later CHECK_REQUESTED for the rest of the process.
- *  The limit sits well above the library's own timeout so the two never race. */
+ *  scheduled check can run. The adapter bounds the feed request itself
+ *  (CHECK_TIMEOUT_MS); what this guards is a check that settled WITHOUT
+ *  emitting the event that moves the phase on, which would otherwise block
+ *  every later CHECK_REQUESTED for the rest of the process. The limit sits well
+ *  above the adapter's timeout so the two never race. */
 export const CHECK_STALL_MS = 10 * 60 * 1000;
+/** How long the adapter waits on electron-updater's feed check. The library
+ *  arms its 60s request timeout on the request's `socket` event, which
+ *  Electron's `net` requests never emit, so a request that stalls (across a
+ *  sleep or a network change, say) never settles. The library then hands that
+ *  same pending promise to every later check, so without this bound the shell
+ *  stops checking until relaunch. */
+export const CHECK_TIMEOUT_MS = 60 * 1000;
 /** A download with no progress event in this long is abandoned the same way,
  *  and the in-flight download is cancelled in the updater (see
  *  `ShellUpdaterAdapter.cancelDownload`). The next check finds the update again
@@ -353,8 +359,8 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
   //
   // A check still genuinely in flight is not duplicated: electron-updater
   // returns its one pending check promise to every caller until it settles, so
-  // the fresh check() below simply adopts that promise, and the library's own
-  // request timeout settles it (CHECK_STALL_MS sits far above that timeout).
+  // the fresh check() below simply adopts that promise, and the adapter's
+  // CHECK_TIMEOUT_MS settles it (CHECK_STALL_MS sits far above that timeout).
   // An `installing` phase has its own way out: launchInstall's window re-arms
   // it and lets the runtime restore the sidecar, so it is not handled here.
   const releaseStalled = () => {
@@ -598,6 +604,7 @@ export function adaptElectronUpdater(
   updater: AppUpdater,
   createToken: () => DownloadCancellation = () => new CancellationToken(),
   native: NativeMacUpdater | null = defaultNativeMacUpdater(),
+  checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): ShellUpdaterAdapter {
   // On macOS electron-updater only downloads the zip; Squirrel.Mac then
   // fetches it over a loopback proxy and stages it, and only a staged update
@@ -655,7 +662,22 @@ export function adaptElectronUpdater(
       electron.autoUpdater?.on?.('before-quit-for-update', listener);
       electron.app?.once?.('before-quit', listener);
     },
-    checkForUpdates: () => updater.checkForUpdates(),
+    checkForUpdates: () => {
+      const pending = updater.checkForUpdates();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timedOut = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          // Every later check would get this same hung promise back from the
+          // library, so drop it there too and let the next check send a new
+          // request. Only when it is still the library's pending check.
+          const library = updater as unknown as { checkForUpdatesPromise?: Promise<unknown> | null };
+          if (library.checkForUpdatesPromise === pending) library.checkForUpdatesPromise = null;
+          reject(new Error(`shell update check timed out after ${checkTimeoutMs}ms`));
+        }, checkTimeoutMs);
+        timer.unref?.();
+      });
+      return Promise.race([pending, timedOut]).finally(() => clearTimeout(timer));
+    },
     downloadUpdate: () => {
       const token = createToken();
       activeDownloadToken = token;

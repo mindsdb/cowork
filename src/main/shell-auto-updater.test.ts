@@ -1122,3 +1122,60 @@ describe('createShellAutoUpdater — a stalled check or download must not starve
     expect(failures).toEqual([]);
   });
 });
+
+describe('adaptElectronUpdater — a feed check that never answers', () => {
+  // electron-updater keeps one pending check and hands it to every caller
+  // until it settles (AppUpdater.checkForUpdatesPromise). Its request timeout
+  // never fires under Electron's net module, so a stalled request never
+  // settles, and a long-running app stopped finding updates until relaunch.
+  class CoalescingUpdater extends FakeElectronUpdater {
+    checkForUpdatesPromise: Promise<unknown> | null = null;
+    requests = 0;
+    answer: 'hang' | 'available' = 'hang';
+
+    override checkForUpdates = vi.fn((): any => {
+      if (this.checkForUpdatesPromise) return this.checkForUpdatesPromise;
+      this.requests += 1;
+      const flight = this.answer === 'hang'
+        ? new Promise<never>(() => {})
+        : nextTick().then(() => {
+          this.emit('update-available', { version: this.version });
+          return { isUpdateAvailable: true };
+        });
+      this.checkForUpdatesPromise = flight.finally(() => {
+        if (this.checkForUpdatesPromise === pending) this.checkForUpdatesPromise = null;
+      });
+      const pending = this.checkForUpdatesPromise;
+      return pending;
+    });
+  }
+
+  it('gives up on the hung check so the next one sends a new request', async () => {
+    const fake = new CoalescingUpdater();
+    const adapter = adaptElectronUpdater(fake as any, fakeToken, null, 20);
+    const failures: ShellUpdateFailureReport[] = [];
+    const updater = createShellAutoUpdater({
+      adapter,
+      initialSnapshot: { phase: 'idle', mode: 'auto', channel: 'stable', currentVersion: '2.0.7' },
+      onFailure: report => failures.push(report),
+    });
+
+    await updater.check('periodic');
+    expect(failures.map(f => ({ code: f.code, recoverable: f.recoverable })))
+      .toEqual([{ code: 'update-request-failed', recoverable: true }]);
+    expect(updater.getSnapshot().phase).toBe('failed');
+
+    fake.answer = 'available';
+    await updater.check('manual');
+    expect(fake.requests).toBe(2);
+    expect(updater.getSnapshot()).toMatchObject({ phase: 'downloading', targetVersion: '2.1.0' });
+  });
+
+  it('leaves a check that answers in time alone', async () => {
+    const fake = new CoalescingUpdater();
+    fake.answer = 'available';
+    const adapter = adaptElectronUpdater(fake as any, fakeToken, null, 1_000);
+    await expect(adapter.checkForUpdates()).resolves.toEqual({ isUpdateAvailable: true });
+    expect(fake.checkForUpdatesPromise).toBeNull();
+  });
+});
