@@ -135,6 +135,10 @@ describe('continueCardFor', () => {
     expect(card.state).toBe(CONTINUE_STATE.FAILED);
   });
 
+  it('waits for the usage read rather than offer a step it may take back', () => {
+    expect(continueCardFor(loaded([user('x'), answer('plain')]), { canRun: null })).toBeNull();
+  });
+
   it('offers no step the person cannot run, whatever the task ended with', () => {
     const cases = [
       [user('x'), answer('ok', { steps: [{ badge: 'Artifact', data: { title: 'P' } }] })],
@@ -168,9 +172,12 @@ describe('canRunNextStep', () => {
     expect(canRunNextStep({ ...spent, freeTokens: { limit: 100, remaining: 40 } })).toBe(true);
   });
 
-  it('never hides a step on an unknown figure', () => {
-    expect(canRunNextStep(null)).toBe(true);
+  it('never hides a step on a figure that cannot be read', () => {
     expect(canRunNextStep({ reachable: false })).toBe(true);
+  });
+
+  it('is not known until the first usage read answers', () => {
+    expect(canRunNextStep(null)).toBeNull();
   });
 });
 

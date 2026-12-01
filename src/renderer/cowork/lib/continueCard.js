@@ -117,13 +117,15 @@ function openQuestionOf(steps) {
  * there is nothing to show yet (not loaded, or no finished turn to speak of).
  *
  * @param {object} task A task from the app's list, with `messages`.
- * @param {{ canRun?: boolean }} [opts] Whether the person can run a next
- *   step now. When they can't, the card offers no step, only the task.
+ * @param {{ canRun?: boolean | null }} [opts] Whether the person can run a
+ *   next step now. When they can't, the card offers no step, only the task.
+ *   Null means not known yet: the card waits rather than offer a step it may
+ *   have to take back.
  * @returns {null | { state: string, resultKind: string | null, artifactTitle: string,
  *   excerpt: string, step: string | null }}
  */
 export function continueCardFor(task, { canRun = true } = {}) {
-  if (!task || task.messagesStatus !== 'loaded') return null;
+  if (!task || task.messagesStatus !== 'loaded' || canRun === null) return null;
   const rows = (task.messages || []).filter((m) => m && m.role !== '_streaming');
   if (!rows.length) return null;
   let a = rows.length - 1;
@@ -174,12 +176,14 @@ export function continueCardFor(task, { canRun = true } = {}) {
 }
 
 /**
- * Whether the person can start a next step now. Only a free allowance known
- * to be spent, with no wallet balance to fall back on, says no: an unknown
- * figure (self-hosted, a read that failed) never hides a step.
+ * Whether the person can start a next step now, or null while the first
+ * usage read hasn't answered. Only a free allowance known to be spent, with
+ * no wallet balance to fall back on, says no: a figure that can't be read
+ * (self-hosted, a read that failed) never hides a step.
  */
 export function canRunNextStep(usage) {
-  if (!usage?.reachable) return true;
+  if (usage === null || usage === undefined) return null;
+  if (!usage.reachable) return true;
   if (isBalanceUsable(usage.balance)) return true;
   return freeAllowanceState(usage).status !== 'spent';
 }
