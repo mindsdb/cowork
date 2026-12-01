@@ -1048,12 +1048,14 @@ async function hardLinksAreProtected(): Promise<boolean> {
 
 /* A file with more than one name shares one inode, and so one mode, with a
  * name that can sit outside the home: on Linux uv, pnpm and bun hard-link
- * package files from their caches into every environment they install. Where
- * hard links are protected and the file grants no group or other write, no
- * other account can have made such a link, so the file is left as it is and
- * its other names keep their mode. Anywhere else another account may have
- * planted the link before the upgrade to keep reading the file, so the pass
- * tightens it like any other entry. */
+ * package files from their caches into every environment they install. So the
+ * pass never changes such a file's mode in place, which would change it at
+ * that name too. Where hard links are protected and the file grants no group
+ * or other write, no other account can have made such a link, so the file is
+ * left as it is. Anywhere else another account may have planted the link
+ * before the upgrade to keep reading the file, so the pass gives the name it
+ * reached its own inode with the mode it wants (`rewriteAsSingleName`), and
+ * every other name keeps the old inode and its mode. */
 function isOwnHardLink(seen: fs.BigIntStats, hardLinksProtected: boolean): boolean {
   return hardLinksProtected && seen.isFile() && seen.nlink > 1n && (Number(seen.mode) & GROUP_AND_OTHER_WRITE) === 0;
 }
@@ -1371,6 +1373,12 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     }
     let mode = Number(seen.mode) & MODE_BITS;
     const wanted = wantedMode(role, name, seen, run.hardLinksProtected);
+    if (wanted !== null && wanted !== mode && seen.isFile() && seen.nlink > 1n) {
+      // A chmod would change the mode at every name, one outside the folder included.
+      rewriteAsSingleName(entry, seen, wanted);
+      run.changed += 1;
+      return;
+    }
     if (wanted !== null && wanted !== mode) {
       const outcome = await chmodSeenEntry(entry, seen, wanted);
       if (outcome === 'replaced') return;
@@ -2512,10 +2520,12 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * Files end 0600, executables and folders 0700, and the owner's own bits never
  * change. The pass reads each entry with lstat and never follows a link, so a
  * link's target outside the home keeps its mode. It stays on the home's
- * device. A hard-linked file is one inode, so tightening it here tightens its
- * other names too; the pass does that unless the link can only be the user's
- * own (`isOwnHardLink`). `coding/` is pinned to 0700, and below it the pass
- * cuts only hard-linked files and changes no other mode.
+ * device. It never changes a mode that a name outside the home can see: a
+ * hard-linked file is one inode, so the name in the home that needs tightening
+ * gets its own inode instead, a copy of the same bytes renamed over it, and
+ * the other names keep the file and its mode; one only the user can have
+ * linked is left as it is (`isOwnHardLink`). `coding/` is pinned to 0700, and
+ * below it the pass cuts only hard-linked files and changes no other mode.
  *
  * An entry another account owns, a link of that account's included, is left
  * where it is, never entered or changed, and the pass returns the home as
@@ -2644,7 +2654,9 @@ export interface PrivateTreeOptions extends PlatformOption {
  * must never let a task through. It never rejects.
  *
  * On POSIX this is the one-time pass's walk (`runOncePass`), which also cuts
- * the hard links another account may hold, by tightening such a file to 0600.
+ * the hard links another account may hold: such a file that the group or
+ * others can read gets its own inode, without those bits
+ * (`rewriteAsSingleName`), and its other name keeps its mode.
  * It also leaves only the owner's bits on `dir` and on every folder below it
  * that has group or other bits, through the descriptor it lists each one by,
  * before it reads what is inside (`closeFolder`). A descriptor another account opened to one of those
@@ -2857,12 +2869,13 @@ async function listTreeOnWindows(dir: string, ownershipRecorded: boolean, { notE
 }
 
 /* Give a file that has a second name its own inode: its data goes to a new
- * file beside it, which is renamed over the name. The new file keeps the
- * owner's bits, with read and write added, and no group or other bits,
- * `(mode & 0o700) | 0o600`, as anton's own cut gives it, so an executable
- * stays runnable. Its other name keeps the old inode, and nothing this user
- * writes reaches it again. */
-function rewriteAsSingleName(entry: string, seen: fs.BigIntStats): void {
+ * file beside it, which is renamed over the name. The new file gets `mode`,
+ * by default the owner's bits, with read and write added, and no group or
+ * other bits, `(mode & 0o700) | 0o600`, as anton's own cut gives it, so an
+ * executable stays runnable. Its other name keeps the old inode and its mode,
+ * and nothing this user writes reaches it again. A file its owner can't read
+ * can't be copied, and throws. */
+function rewriteAsSingleName(entry: string, seen: fs.BigIntStats, mode?: number): void {
   const temporary = `${entry}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   throwIfPastPathMax(path.dirname(temporary), path.basename(temporary));
   const source = fs.openSync(entry, openNoFollowFlags(0));
@@ -2870,8 +2883,7 @@ function rewriteAsSingleName(entry: string, seen: fs.BigIntStats): void {
   try {
     const opened = fs.fstatSync(source, { bigint: true });
     if (opened.dev !== seen.dev || opened.ino !== seen.ino) throw new ChangedWhileChecked(entry);
-    const mode = (Number(opened.mode) & OWNER_BITS) | OWNER_READ_WRITE;
-    const target = fs.openSync(temporary, 'wx', mode);
+    const target = fs.openSync(temporary, 'wx', mode ?? (Number(opened.mode) & OWNER_BITS) | OWNER_READ_WRITE);
     created = true;
     try {
       const chunk = Buffer.allocUnsafe(64 * 1024);

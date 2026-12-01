@@ -490,12 +490,13 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     fs.linkSync(transcript, planted);
 
     await ensureTaskWorktree(repo, 'task-second', { platform: 'linux' });
-    expect(fs.statSync(planted).mode & 0o777).toBe(0o664);
+    expect(fs.statSync(transcript).nlink).toBe(2);
 
     fs.chmodSync(mindshub, 0o755);
     await ensureTaskWorktree(repo, 'task-third', { platform: 'linux' });
     expect(modeOf(mindshub)).toBe(0o700);
-    expect(fs.statSync(planted).mode & 0o777).toBe(0o600);
+    // The transcript got its own inode; the other name outside config keeps its mode.
+    expect([fs.statSync(transcript).nlink, fs.statSync(transcript).mode & 0o777, fs.statSync(planted).mode & 0o777]).toEqual([1, 0o600, 0o664]);
   });
 
   it('stops before checkout on win32 when the owner read below config fails, says so, and checks again at the next task', async () => {
@@ -703,7 +704,11 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
 
     await ensureTaskWorktree(repo, 'task-cut', { platform: 'linux' });
 
-    expect(fs.statSync(planted).mode & 0o777).toBe(0o600);
+    expect([fs.statSync(transcript).nlink, fs.statSync(transcript).mode & 0o777]).toEqual([1, 0o600]);
+    // The name outside config keeps its mode, and nothing written to the transcript reaches it.
+    expect(fs.statSync(planted).mode & 0o777).toBe(0o664);
+    fs.writeFileSync(transcript, '{"turn":1}\n');
+    expect(fs.readFileSync(planted, 'utf8')).toBe('{}\n');
     expect(fs.existsSync(path.join(mindshub, 'config', HARD_LINKS_CUT_MARKER))).toBe(true);
   });
 

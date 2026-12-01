@@ -739,14 +739,43 @@ describe('tightenHomeOnce', () => {
   it.each([
     ['there is no hard-link setting, as on macOS', null],
     ['Linux hard links are unprotected', '0'],
-  ])('tightens a hard-linked file at both names when %s, so a link another account planted stops working', async (_case, setting) => {
+  ])('gives a hard-linked file its own private inode when %s, so the name outside the home keeps its mode and sees nothing the user writes', async (_case, setting) => {
     control.protectedHardlinks = setting;
     const db = hardLink(0o644, path.join(home, 'cowork.db'));
+    fs.writeFileSync(db.outside, 'rows');
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
 
-    expect(modeOf(db.inside)).toBe(0o600);
-    expect(modeOf(db.outside)).toBe(0o600);
+    expect([modeOf(db.inside), fs.lstatSync(db.inside).nlink, fs.readFileSync(db.inside, 'utf8')]).toEqual([0o600, 1, 'rows']);
+    expect([modeOf(db.outside), fs.lstatSync(db.outside).nlink]).toEqual([0o644, 1]);
+    fs.writeFileSync(db.inside, 'new rows');
+    expect(fs.readFileSync(db.outside, 'utf8')).toBe('rows');
+  });
+
+  /* Ubuntu's umask of 002 makes uv's cache files 0664, and a staging build's
+   * uv/tools holds hard links to them. Ubuntu's user-private group has only
+   * the user in it, so the tool environment is kept and tightened, and the
+   * cache, a name outside the home, keeps its mode. */
+  it('never changes a mode at a name outside the home, as the 0664 cache file a kept tool environment shares, when Linux protects hard links or not', async () => {
+    const user = os.userInfo().username;
+    const sitePackages = path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'python3.13', 'site-packages');
+    const pkg = hardLink(0o664, path.join(sitePackages, 'cowork_server', '__init__.py'));
+    const gid = fs.statSync(pkg.inside).gid;
+    execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+      if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+      return cb(null, args[0] === 'group' ? `${user}:x:${gid}:\n` : `${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh\n`);
+    });
+    for (const setting of ['1', '0']) {
+      fs.rmSync(path.join(home, PRIVATE_MODES_MARKER), { force: true });
+      control.protectedHardlinks = setting;
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect([modeOf(pkg.outside), fs.lstatSync(pkg.outside).nlink]).toEqual([0o664, 1]);
+      expect([modeOf(pkg.inside), fs.lstatSync(pkg.inside).nlink]).toEqual([0o600, 1]);
+      fs.rmSync(pkg.inside);
+      fs.linkSync(pkg.outside, pkg.inside);
+    }
   });
 
   it('leaves a package file uv hard-linked from its cache where Linux protects hard links, so the cache keeps its mode', async () => {
@@ -763,14 +792,24 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(db)).toBe(0o600);
   });
 
-  it('still tightens a hard-linked file that grants group or other write, which protected hard links let another account link', async () => {
+  it('still gives its own inode to a hard-linked file that grants group or other write, which protected hard links let another account link, and changes no mode at its other name', async () => {
     control.protectedHardlinks = '1';
     const shared = hardLink(0o666, path.join(home, 'files', 'shared.txt'));
 
     await tightenHomeOnce(home, LINUX);
 
-    expect(modeOf(shared.inside)).toBe(0o600);
-    expect(modeOf(shared.outside)).toBe(0o600);
+    expect([modeOf(shared.inside), fs.lstatSync(shared.inside).nlink]).toEqual([0o600, 1]);
+    expect(modeOf(shared.outside)).toBe(0o666);
+  });
+
+  it('keeps the owner’s bits, and only those, on the inode it gives a hard-linked executable or read-only file', async () => {
+    const tool = hardLink(0o755, path.join(home, 'bin', 'run'));
+    const readOnly = hardLink(0o444, path.join(home, 'files', 'read-only.txt'));
+
+    await tightenHomeOnce(home, LINUX);
+
+    expect([modeOf(tool.inside), modeOf(readOnly.inside)]).toEqual([0o700, 0o400]);
+    expect([modeOf(tool.outside), modeOf(readOnly.outside)]).toEqual([0o755, 0o444]);
   });
 
   it('pins coding/ under every store root and leaves the modes of the copies inside', async () => {
@@ -794,15 +833,15 @@ describe('tightenHomeOnce', () => {
     }
   });
 
-  it('cuts a hard link under coding/ that another account may have planted, and changes no other mode there', async () => {
+  it('cuts a hard link under coding/ that another account may have planted, and changes no other mode there, at either name', async () => {
     const session = folder(path.join(home, 'coding', 'sessions', 's1'), 0o755);
     const events = hardLink(0o644, path.join(session, 'events.jsonl'));
     const copy = write(path.join(home, 'coding', 'task', 'main.py'), 0o644);
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 2, skipped: 0 });
 
-    expect(modeOf(events.inside)).toBe(0o600);
-    expect(modeOf(events.outside)).toBe(0o600);
+    expect([modeOf(events.inside), fs.lstatSync(events.inside).nlink]).toEqual([0o600, 1]);
+    expect(modeOf(events.outside)).toBe(0o644);
     expect(modeOf(copy)).toBe(0o644);
     expect(modeOf(session)).toBe(0o755);
     expect(modeOf(path.join(home, 'coding'))).toBe(0o700);
@@ -905,7 +944,8 @@ describe('tightenHomeOnce', () => {
 
     expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
 
-    expect(modeOf(theirLink)).toBe(0o600);
+    // The user's .env has its own inode now, and the other name keeps the old one.
+    expect([modeOf(env), fs.lstatSync(env).nlink, modeOf(theirLink)]).toEqual([0o600, 1, 0o664]);
     // The pass tightened the renamed file too, so it now counts as the marker.
     expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
@@ -922,7 +962,7 @@ describe('tightenHomeOnce', () => {
 
     expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
 
-    expect(modeOf(theirLink)).toBe(0o600);
+    expect([modeOf(env), fs.lstatSync(env).nlink, modeOf(theirLink)]).toEqual([0o600, 1, 0o664]);
     expect(fs.existsSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`))).toBe(true);
   });
 
@@ -2178,6 +2218,8 @@ describe('checkPrivateTreeOnce', () => {
 
     expect([modeOf(config), modeOf(projects), modeOf(project)]).toEqual([0o700, 0o700, 0o700]);
     expect([modeOf(settings), modeOf(transcript), modeOf(other)]).toEqual([0o664, 0o600, 0o664]);
+    // The transcript got its own inode, and its name outside the folder kept its mode.
+    expect([fs.lstatSync(transcript).nlink, modeOf(path.join(root, 'planted.jsonl'))]).toEqual([1, 0o664]);
   });
 
   /* A folder made under a umask of 002 is 0775. Another account that already
@@ -2320,7 +2362,9 @@ describe('checkPrivateTreeOnce', () => {
   it('returns what kept it from finishing, the entry and its error code, and records no marker', async () => {
     const transcript = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o664);
     fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
-    control.failChmodFor = { entry: transcript, code: 'EIO' };
+    // The cut's rename of the transcript's private copy over its name.
+    control.renameFailCode = 'EIO';
+    control.renameFailTimes = 1;
 
     // The two 0755 folders above the transcript were closed before the cut failed.
     expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({

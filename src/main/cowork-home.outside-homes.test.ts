@@ -8,9 +8,11 @@
  * Outside the Cowork home it holds what uv keeps for prod's sidecar, laid out
  * as an older build under a umask of 002 left it: group-writable folders from
  * ~/.local down, and the sidecar's environment and its command among them.
- * Every mode in that layout stays as it was. The layout links no file into
- * the home, so a hard-linked file, which the home pass may tighten at every
- * name (`isOwnHardLink` in private-files.ts), is not part of what this pins.
+ * Every mode in that layout stays as it was. The first case also links a
+ * file of uv's cache in ~/.cache into the home, as uv's installs do, and that
+ * name outside the home keeps its mode too: the home pass gives the home's
+ * name its own inode rather than change the shared one's mode
+ * (`rewriteAsSingleName` in private-files.ts).
  * The fake uv at ~/.local/bin/uv, where the installer and the updater find
  * it, logs the umask each call runs under and the interpreter folder it was
  * given. */
@@ -159,10 +161,13 @@ exit 1
     return modes;
   }
 
-  it('leaves every mode outside the homes as it was, adds nothing there, and runs uv under the app’s own umask', async () => {
+  it('leaves every mode outside the homes as it was, a cache file hard-linked into the home included, adds nothing there, and runs uv under the app’s own umask', async () => {
     olderProdLayout();
     const home = folder(path.join(fakeHome.dir, HOME_NAME), 0o755);
     file(path.join(home, '.env'), 0o644, 'ANTON_TERMS_CONSENT=true\n');
+    const cached = file(path.join(fakeHome.dir, '.cache', 'uv', 'archive-v0', 'abc', 'cowork_server', '__init__.py'), 0o644, 'VERSION = "1.2.3"\n');
+    const linked = path.join(folder(path.join(home, 'files', 'cowork_server'), 0o755), '__init__.py');
+    fs.linkSync(cached, linked);
     const before = modesOutsideHomes();
 
     await makeHomesPrivateAtBoot(null);
@@ -172,6 +177,7 @@ exit 1
     // The boot step did run: it pinned the home and tightened what it holds.
     expect((fs.statSync(home).mode & 0o777).toString(8)).toBe('700');
     expect((fs.statSync(path.join(home, '.env')).mode & 0o777).toString(8)).toBe('600');
+    expect(fs.readFileSync(linked, 'utf8')).toBe('VERSION = "1.2.3"\n');
     // And the repair reinstalled the release the environment held, once.
     expect(installs()).toHaveLength(1);
     expect(installs()[0].args).toContain('cowork-server==1.2.3');
