@@ -540,25 +540,32 @@ async function sweepStaleLegacyCopies(home: string, { platform = process.platfor
 const HARD_LINK_UNSUPPORTED = new Set(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV']);
 
 /* A legacy file the production home imports once, and the event that names it
- * when it is not imported. */
+ * when it is not imported. `inAntonHome`: the file sits directly in the
+ * legacy `~/.anton`, where a file root made counts as the user's
+ * (`readOwnFile`). */
 interface LegacyImport {
   source: string;
   target: string;
   notImportedEvent: string;
+  inAntonHome: boolean;
 }
 
 /** Publish a private, complete copy only if the destination is still absent.
  *  Another account could write the legacy folder under an older build, so the
  *  source is read only when it is a regular file the user owns
- *  (`readOwnFile`). A link, or a file another account owns, is left out, with
- *  a warning that names it, and the launch goes on. The copy is written in a
+ *  (`readOwnFile`), or, for the legacy `.env`, one root made in the user's
+ *  `~/.anton` that the user can read, as running anton with sudo leaves it. A
+ *  link, or a file another account owns, is left out, with a warning that
+ *  names it, and the launch goes on. So is a `.env` root made that the user
+ *  can't read, with a warning that gives the command that makes it the
+ *  user's. The copy is written in a
  *  staging folder and linked into place, so the destination never holds half
  *  a file. On a filesystem without hard links, a no-clobber move publishes
  *  the same completed file without exposing a partial write. */
-async function copyLegacyFile({ source, target, notImportedEvent }: LegacyImport, options: PlatformOption & { profile?: string }): Promise<void> {
+async function copyLegacyFile({ source, target, notImportedEvent, inAntonHome }: LegacyImport, options: PlatformOption & { profile?: string }): Promise<void> {
   let read: OwnFileRead;
   try {
-    read = await readOwnFile(source, options);
+    read = await readOwnFile(source, { ...options, inAntonHome });
   } catch (err) {
     /* Windows could not say who owns the file, as where AppLocker blocks
      * PowerShell, or the file changed while its owner was read. It is left
@@ -568,6 +575,10 @@ async function copyLegacyFile({ source, target, notImportedEvent }: LegacyImport
     return;
   }
   if (read.kind === 'absent') return;
+  if (read.kind === 'roots-unreadable') {
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read", '[cowork-home] did not import a legacy file in ~/.anton that root owns and you can’t read, as running anton with sudo can leave one; sudo chown -R "$USER" ~/.anton makes it yours', { entry: path.basename(source) });
+    return;
+  }
   if (read.kind === 'refused') {
     diagnostic("main.cowork-home", "WARNING", notImportedEvent, '[cowork-home] did not import a legacy file that is a link or another account’s');
     return;
@@ -622,8 +633,8 @@ export async function migrateLegacyHomeInto(
     // tightenLegacyHome has already said it leaves a .env another account owns.
     ...(tightened.envOwnedByAnotherAccount
       ? []
-      : [{ source: path.join(legacyHome, '.env'), target: path.join(home, '.env'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts' }]),
-    { source: path.join(legacyHome, 'cowork', 'state.json'), target: path.join(home, 'state.json'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts' },
+      : [{ source: path.join(legacyHome, '.env'), target: path.join(home, '.env'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts', inAntonHome: true }]),
+    { source: path.join(legacyHome, 'cowork', 'state.json'), target: path.join(home, 'state.json'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts', inAntonHome: false },
   ].filter(({ target }) => !fs.existsSync(target));
   if (imports.length === 0) return tightened.folder;
   await restrictHomeOutsideProfile(home, { ...options, beforeImport: true });

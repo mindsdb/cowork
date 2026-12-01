@@ -531,7 +531,9 @@ export function createPrivateAccountRoot(home: string, name: string): void {
  *
  * Returns the folder it tightened, which gets the one-time hard-link cut. A
  * `.env` another account owns is left as it is too, with a warning, and the
- * result says so, so the migration never imports it.
+ * result says so, so the migration never imports it. A `.env` root owns, as
+ * running anton with sudo leaves it, is left as it is, since the user can't
+ * change its mode, and the import's read judges it (`readOwnFile`).
  */
 export function tightenLegacyHome(legacyHome: string, { platform = process.platform }: PlatformOption = {}): TightenedLegacyHome {
   const nothing: TightenedLegacyHome = { folder: null, envOwnedByAnotherAccount: false };
@@ -572,6 +574,8 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
   if (ownership !== 'owned') return nothing;
   const env = path.join(folder, '.env');
   if (rewroteSharedEnv(env)) return { folder, envOwnedByAnotherAccount: false };
+  // Root's `.env`, as running anton with sudo leaves it, is the import's read to judge (`readOwnFile`'s `inAntonHome`).
+  if (fs.lstatSync(env, { bigint: true, throwIfNoEntry: false })?.uid === ROOT_UID) return { folder, envOwnedByAnotherAccount: false };
   if (tighten(env, 0, (seen) => seen.isFile() && seen.nlink === 1) !== 'another-owner') return { folder, envOwnedByAnotherAccount: false };
   diagnostic(LOGGER, 'WARNING', 'private_files_left_a_legacy_env_another_account_owns', '[private-files] left a legacy .env another account owns as it is; it is not imported');
   return { folder, envOwnedByAnotherAccount: true };
@@ -609,11 +613,13 @@ export interface TightenedLegacyHome {
   envOwnedByAnotherAccount: boolean;
 }
 
-/** What `readOwnFile` found: the file's bytes, no file at that name, or why
- *  it was not read. */
+/** What `readOwnFile` found: the file's bytes, no file at that name, a file
+ *  root made in the user's `~/.anton` that the user can't read
+ *  (`roots-unreadable`), or why it was not read. */
 export type OwnFileRead =
   | { kind: 'read'; data: Buffer }
   | { kind: 'absent' }
+  | { kind: 'roots-unreadable' }
   | { kind: 'refused'; refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable'> };
 
 /**
@@ -627,7 +633,11 @@ export type OwnFileRead =
  * this process's uid. Where the folder records no owner (`folderRecordsOwners`),
  * every file reports the same foreign one, so no owner is compared there, as
  * `readOwnTextFileSync` and cowork-server's `env_file_may_be_read` compare
- * none.
+ * none. With `inAntonHome`, for a file directly in the legacy `~/.anton`, a
+ * file root owns there counts as the user's when root made it, as running
+ * anton with sudo leaves one, and the user can read it, as anton and
+ * cowork-server take it (`rootsFileInAntonHome`). One root made that the user
+ * can't read is `roots-unreadable`: nothing from it is read.
  *
  * On Windows, where Node's open follows a link, the name must lstat as a
  * regular file. Inside the profile, whose list admits only the user, SYSTEM
@@ -643,7 +653,10 @@ export type OwnFileRead =
  * its owner is read with `ChangedWhileChecked`. `profile` is an option only so
  * tests can name one.
  */
-export async function readOwnFile(file: string, { platform = process.platform, profile = os.homedir() }: PlatformOption & { profile?: string } = {}): Promise<OwnFileRead> {
+export async function readOwnFile(
+  file: string,
+  { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {},
+): Promise<OwnFileRead> {
   if (platform === 'win32') return readOwnFileOnWindows(file, profile);
   let fd: number;
   try {
@@ -651,16 +664,44 @@ export async function readOwnFile(file: string, { platform = process.platform, p
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return { kind: 'absent' };
     if (errorCode(err) === 'ELOOP') return { kind: 'refused', refusal: 'link' };
+    // The kernel keeps the user out, whatever root's modes say.
+    if (errorCode(err) === 'EACCES' && inAntonHome) {
+      const seen = fs.lstatSync(file, { bigint: true });
+      if (seen.uid === ROOT_UID) return (await rootsFileInAntonHome(file, seen)) === 'another-owner' ? { kind: 'refused', refusal: 'another-owner' } : { kind: 'roots-unreadable' };
+    }
     throw err;
   }
   try {
-    const seen = fs.fstatSync(fd);
-    if (seen.uid !== currentUid() && folderRecordsOwners(path.dirname(file))) return { kind: 'refused', refusal: 'another-owner' };
+    const seen = fs.fstatSync(fd, { bigint: true });
+    if (seen.uid !== BigInt(currentUid())) {
+      const taken = inAntonHome ? await rootsFileInAntonHome(file, seen) : 'another-owner';
+      if (taken === 'roots-unreadable') return { kind: 'roots-unreadable' };
+      if (taken === 'another-owner' && folderRecordsOwners(path.dirname(file))) return { kind: 'refused', refusal: 'another-owner' };
+    }
     if (!seen.isFile()) throw new Error(`${file} is not a regular file`);
     return { kind: 'read', data: fs.readFileSync(fd) };
   } finally {
     fs.closeSync(fd);
   }
+}
+
+/* How `readOwnFile` takes `file`, a file directly in the legacy `~/.anton`
+ * that another account owns, by `seen`, the descriptor it opened without
+ * following a link, or the file's own lstat where the kernel refused that
+ * open. Running anton with sudo leaves files root owns there, and root can
+ * already read every file, so a regular file root owns with one name, or with
+ * a second name only the user can have made (`isOwnHardLink`), in a folder the
+ * user owns, counts as the user's when the user can read it (`the-users`),
+ * and is `roots-unreadable` when not (`rootMade`). Anything else is another
+ * account's: a file root owns with another name, which any account can give
+ * root's file on macOS, anything but a regular file, and any file in a folder
+ * that isn't the user's. anton's `_root_made` and cowork-server's
+ * `_roots_file_in_the_anton_home` take a file there by the same rule. */
+async function rootsFileInAntonHome(file: string, seen: fs.BigIntStats): Promise<'the-users' | 'roots-unreadable' | 'another-owner'> {
+  if (seen.uid !== ROOT_UID || !seen.isFile() || fs.statSync(path.dirname(file), { bigint: true }).uid !== BigInt(currentUid())) return 'another-owner';
+  const made = rootMade(seen, await hardLinksAreProtected());
+  if (made === 'kept') return 'the-users';
+  return made === 'passed-over' ? 'roots-unreadable' : 'another-owner';
 }
 
 /* Whether the folder at `dir` records owners, by the R3 probe

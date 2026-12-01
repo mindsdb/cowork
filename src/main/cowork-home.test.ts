@@ -23,11 +23,13 @@ vi.mock('electron', () => ({
   },
 }));
 
-/* Real fs, with two switches: a hard link that fails with an errno, the way
- * exFAT on macOS (ENOTSUP) and vfat on Linux (EPERM) refuse one; and files
- * whose descriptor, opened by their path, reads as another account's, as a
- * file another account wrote into a 0775 ~/.anton reads. */
-const fsControl = vi.hoisted(() => ({ linkFailCode: null as string | null, beforeLink: null as ((target: string) => void) | null, interruptStage: false, anotherAccountOwns: new Set<string>() }));
+/* Real fs, with these switches: a hard link that fails with an errno, the way
+ * exFAT on macOS (ENOTSUP) and vfat on Linux (EPERM) refuse one; entries
+ * whose descriptor, opened by their path, and whose stat, read as another
+ * account's, as a file another account wrote into a 0775 ~/.anton reads; and
+ * entries whose descriptor and lstat read as root's, as running anton with
+ * sudo leaves them. */
+const fsControl = vi.hoisted(() => ({ linkFailCode: null as string | null, beforeLink: null as ((target: string) => void) | null, interruptStage: false, anotherAccountOwns: new Set<string>(), rootOwns: new Set<string>() }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   const linkSync = ((...args: Parameters<typeof actual.linkSync>) => {
@@ -47,14 +49,23 @@ vi.mock('fs', async (importOriginal) => {
     opened.delete(fd);
     return actual.closeSync(fd);
   };
-  const fstatSync = ((fd: number, options?: import('fs').StatOptions) => {
-    const seen = actual.fstatSync(fd, options as import('fs').StatOptions & { bigint?: false });
-    if (fsControl.anotherAccountOwns.has(opened.get(fd) ?? '')) {
-      if (typeof seen.uid === 'bigint') (seen as unknown as import('fs').BigIntStats).uid += 1n;
-      else seen.uid += 1;
-    }
+  /* `seen` as `entry`'s owner reads: another account's or root's, as set. */
+  const ownedAs = <S extends import('fs').Stats | import('fs').BigIntStats>(seen: S, entry: string): S => {
+    const big = typeof seen.uid === 'bigint';
+    if (fsControl.rootOwns.has(entry)) (seen as { uid: number | bigint }).uid = big ? 0n : 0;
+    else if (fsControl.anotherAccountOwns.has(entry)) (seen as { uid: number | bigint }).uid = big ? (seen.uid as bigint) + 1n : (seen.uid as number) + 1;
     return seen;
-  }) as typeof actual.fstatSync;
+  };
+  const fstatSync = ((fd: number, options?: import('fs').StatOptions) =>
+    ownedAs(actual.fstatSync(fd, options as import('fs').StatOptions & { bigint?: false }), opened.get(fd) ?? '')) as typeof actual.fstatSync;
+  const lstatSync = ((entry: import('fs').PathLike, options?: import('fs').StatSyncOptions) => {
+    const seen = actual.lstatSync(entry, options);
+    return seen && (fsControl.rootOwns.has(String(entry)) ? ownedAs(seen, String(entry)) : seen);
+  }) as typeof actual.lstatSync;
+  const statSync = ((entry: import('fs').PathLike, options?: import('fs').StatSyncOptions) => {
+    const seen = actual.statSync(entry, options);
+    return seen && ownedAs(seen, String(entry));
+  }) as typeof actual.statSync;
   const writeFileSync: typeof actual.writeFileSync = (file, data, options) => {
     if (fsControl.interruptStage && typeof file === 'string' && path.basename(path.dirname(file)).startsWith('.legacy-copy-')) {
       actual.writeFileSync(file, 'abc', options);
@@ -62,7 +73,7 @@ vi.mock('fs', async (importOriginal) => {
     }
     actual.writeFileSync(file, data, options);
   };
-  const mocked = { ...actual, linkSync, openSync, closeSync, fstatSync, writeFileSync };
+  const mocked = { ...actual, linkSync, openSync, closeSync, fstatSync, lstatSync, statSync, writeFileSync };
   return { ...mocked, default: mocked };
 });
 
@@ -99,6 +110,7 @@ beforeEach(() => {
   fsControl.beforeLink = null;
   fsControl.interruptStage = false;
   fsControl.anotherAccountOwns = new Set();
+  fsControl.rootOwns = new Set();
   diagnostics.events.length = 0;
   resourcesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-res-'));
   originalResourcesPath = process.resourcesPath;
@@ -440,6 +452,73 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
     expect(diagnostics.events).toContain('private_files_left_a_legacy_home_another_account_owns');
     expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+  });
+
+  /* Running anton with sudo leaves a ~/.anton/.env root owns, and root can
+   * already read every file, so in the user's own ~/.anton a .env only root
+   * can have made is imported as the user's, as anton and cowork-server read
+   * it. One the user can't read is left out, with a warning that gives the
+   * command that makes it the user's, and the launch goes on. */
+  it('prod: imports a legacy .env root made that the user can read, at 0600, and leaves root’s file as it is', async () => {
+    seedLegacy();
+    const env = path.join(legacyHome, '.env');
+    fs.chmodSync(env, 0o644);
+    fsControl.rootOwns = new Set([env]);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+    expect(modeOf(path.join(home, '.env'))).toBe(0o600);
+    expect(modeOf(env)).toBe(0o644);
+    expect(diagnostics.events).not.toContain('private_files_left_a_legacy_env_another_account_owns');
+    expect(diagnostics.events).not.toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+  });
+
+  it('prod: imports no legacy .env root made that the user can’t read, says how to make it the user’s, and still imports the user’s state.json', async () => {
+    seedLegacy();
+    const env = path.join(legacyHome, '.env');
+    fs.chmodSync(env, 0o000);
+    fsControl.rootOwns = new Set([env]);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+    expect(modeOf(legacyHome)).toBe(0o700);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read');
+    expect(diagnostics.events).not.toContain('cowork_home_could_not_tighten_the_legacy_home');
+  });
+
+  /* Any account can give root's file a second name on macOS, and another
+   * account can rename root's file into a folder it owns, so neither counts
+   * as one root made in the user's ~/.anton. Nor does root's file anywhere
+   * else, such as the legacy cowork/state.json. */
+  it.each([
+    ['with a second name', (env: string) => fs.linkSync(env, path.join(root, 'second-name'))],
+    ['in a folder another account owns', () => fsControl.anotherAccountOwns.add(legacyHome)],
+  ])('prod: imports no legacy .env root owns %s, and says so', async (_case, arrange) => {
+    seedLegacy();
+    const env = path.join(legacyHome, '.env');
+    fs.chmodSync(env, 0o664);
+    fsControl.rootOwns = new Set([env]);
+    arrange(env);
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+  });
+
+  it('prod: imports no legacy state.json root owns, and says so', async () => {
+    seedLegacy();
+    const state = path.join(legacyHome, 'cowork', 'state.json');
+    fsControl.rootOwns = new Set([state]);
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(path.join(home, 'state.json'))).toBe(false);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts');
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
   });
 
   it('a migration that throws midway has still created the home at 0700', async () => {

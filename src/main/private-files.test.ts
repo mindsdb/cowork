@@ -99,8 +99,9 @@ const control = vi.hoisted(() => ({
    * path the pass knows them by, as Linux refuses to give a folder the user
    * can't write a new parent (EACCES). */
   renameFails: new Map<string, string>(),
-  /* Entries that read as root's to the pass's lstat and to a descriptor
-   * opened on them, as a Docker bind mount or a sudo run leaves them. */
+  /* Entries that read as root's to lstat, to lstatSync, statSync and the
+   * pass's lstat, and to a descriptor opened on them, as a Docker bind mount
+   * or a sudo run leaves them. */
   ownedByRoot: new Set<string>(),
   /* /etc/nsswitch.conf, or null where there is none, as on macOS. */
   nsswitch: null as string | null,
@@ -112,6 +113,11 @@ vi.mock('fs', async (importOriginal) => {
   const logicalPath = (entry: string) =>
     path.join(directoryPaths.get(path.dirname(entry)) ?? path.dirname(entry), path.basename(entry));
   const foreign = <S extends fs.Stats | fs.BigIntStats>(seen: S, logical: string | undefined): S => {
+    if (control.ownedByRoot.has(logical ?? '')) {
+      if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid = 0n;
+      else (seen as fs.Stats).uid = 0;
+      return seen;
+    }
     if (!control.ownedByAnotherAccount.has(logical ?? '')) return seen;
     if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
     else (seen as fs.Stats).uid += 1;
@@ -3535,6 +3541,23 @@ describe('tightenLegacyHome', () => {
     expect(warnings('private_files_left_a_legacy_env_another_account_owns')).toHaveLength(1);
   });
 
+  /* Running anton with sudo leaves a .env root owns, which the user can't
+   * chmod, so it stays as it is, and the import's read judges it
+   * (`readOwnFile`'s `inAntonHome`). The folder is still tightened. */
+  it.each([
+    ['the user can read', 0o644],
+    ['the user can’t read', 0o000],
+  ])('leaves a .env root owns that %s as it is, for the import to judge, and tightens the folder', (_case, mode) => {
+    folder(legacy, 0o755);
+    const env = write(path.join(legacy, '.env'), mode, 'ANTON_MINDS_URL=prod');
+    control.ownedByRoot = new Set([env]);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: legacy, envOwnedByAnotherAccount: false });
+
+    expect([modeOf(legacy), modeOf(env)]).toEqual([0o700, mode]);
+    expect(warnings('private_files_left_a_legacy_env_another_account_owns')).toHaveLength(0);
+  });
+
   it('does nothing when there is no legacy folder, or on win32', () => {
     expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
     folder(legacy, 0o755);
@@ -3948,6 +3971,67 @@ describe('readOwnFile', () => {
     control.ownershipNotRecorded = true;
 
     expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+  });
+
+  /* Running anton with sudo leaves files root owns in ~/.anton, and root can
+   * already read every file, so in the user's own ~/.anton a file only root
+   * can have made counts as the user's, as anton and cowork-server take it. */
+  describe('with inAntonHome, for a file root owns in the user’s ~/.anton', () => {
+    const IN_ANTON_HOME = { ...LINUX, inAntonHome: true };
+    let anton: string;
+    beforeEach(() => {
+      anton = folder(path.join(root, '.anton'), 0o700);
+    });
+
+    it('reads root’s file with one name that the user can read', async () => {
+      const file = write(path.join(anton, '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot = new Set([file]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+      // Anywhere else, root's file is another account's.
+      expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    });
+
+    /* The file is the test's own, so the user can open a 0640 one: only its
+     * modes, read as root's with the user outside its group, say no. A 0000
+     * one the kernel refuses to open. */
+    it.each([
+      ['its modes keep the user out', 0o640],
+      ['the kernel keeps the user out', 0o000],
+    ])('reports root’s file with one name as roots-unreadable, reading nothing, when %s', async (_case, mode) => {
+      const file = write(path.join(anton, '.env'), mode, 'ANTON_MINDS_API_KEY=secret');
+      control.ownedByRoot = new Set([file]);
+      vi.spyOn(process, 'getgid').mockReturnValue(-1);
+      vi.spyOn(process, 'getgroups').mockReturnValue([]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+    });
+
+    /* On macOS any account can give root's file another name in a folder it
+     * can write, as an older build left ~/.anton. One others can write is no
+     * hard link only the user can have made, even where Linux protects them. */
+    it('refuses root’s file with a second name', async () => {
+      const file = write(path.join(anton, '.env'), 0o664, 'PLANTED_BY=another-account');
+      fs.linkSync(file, path.join(root, 'second-name'));
+      control.ownedByRoot = new Set([file]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    });
+
+    it('refuses root’s file in a folder another account owns', async () => {
+      const file = write(path.join(anton, '.env'), 0o644, 'PLANTED_BY=another-account');
+      control.ownedByRoot = new Set([file]);
+      control.ownedByAnotherAccount = new Set([anton]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    });
+
+    it('refuses a file another account owns, as without inAntonHome', async () => {
+      const file = write(path.join(anton, '.env'), 0o644, 'PLANTED_BY=another-account');
+      control.ownedByAnotherAccount = new Set([file]);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    });
   });
 });
 
