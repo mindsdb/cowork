@@ -29,6 +29,7 @@ const LOGGER = 'main.private-files';
 const PRIVATE_DIR_MODE = 0o700;
 const OWNER_BITS = 0o700;
 const OWNER_READ_WRITE = 0o600;
+const OWNER_READ = 0o400;
 const GROUP_AND_OTHER = 0o077;
 const GROUP_AND_OTHER_WRITE = 0o022;
 const OWNER_LIST_AND_SEARCH = 0o500;
@@ -1373,10 +1374,17 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     }
     let mode = Number(seen.mode) & MODE_BITS;
     const wanted = wantedMode(role, name, seen, run.hardLinksProtected);
-    if (wanted !== null && wanted !== mode && seen.isFile() && seen.nlink > 1n) {
-      // A chmod would change the mode at every name, one outside the folder included.
-      rewriteAsSingleName(entry, seen, wanted);
-      run.changed += 1;
+    if (wanted !== null && wanted !== mode && !seen.isDirectory() && seen.nlink > 1n) {
+      /* A chmod would change the mode at every name, one outside the folder
+       * included. A regular file its owner can read gets a copy of its own;
+       * a FIFO, a socket or a device, or a file its owner can't read, has no
+       * bytes to copy, and stays as it is. */
+      if (seen.isFile() && (mode & OWNER_READ) !== 0) {
+        rewriteAsSingleName(entry, seen, wanted);
+        run.changed += 1;
+      } else {
+        run.skipped += 1;
+      }
       return;
     }
     if (wanted !== null && wanted !== mode) {
@@ -2530,7 +2538,9 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * hard-linked file is one inode, so the name in the home that needs tightening
  * gets its own inode instead, a copy of the same bytes renamed over it, and
  * the other names keep the file and its mode; one only the user can have
- * linked is left as it is (`isOwnHardLink`). `coding/` is pinned to 0700, and
+ * linked is left as it is (`isOwnHardLink`), and so is a FIFO, a socket or a
+ * device with a second name, or a file with one whose owner can't read it,
+ * which have no bytes to copy. `coding/` is pinned to 0700, and
  * below it the pass cuts only hard-linked files and changes no other mode.
  *
  * An entry another account owns, a link of that account's included, is left

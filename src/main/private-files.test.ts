@@ -778,6 +778,30 @@ describe('tightenHomeOnce', () => {
     }
   });
 
+  /* Neither has bytes the pass can copy into a file of its own, and a chmod
+   * would change the mode at the name outside the home. Both are left with
+   * the warning for entries left as they are, and the marker is recorded, so
+   * the pass doesn't run again at every launch. */
+  it.each([
+    ['a FIFO', (outside: string) => {
+      expect(spawnSync('mkfifo', ['-m', '644', outside]).status).toBe(0);
+    }, 0o644],
+    ['a file its owner can’t read', (outside: string) => {
+      write(outside, 0o244);
+    }, 0o244],
+  ])('leaves %s with a second name outside the home as it is, so that name keeps its mode', async (_case, make, outsideMode) => {
+    const outside = path.join(folder(path.join(root, 'outside'), 0o755), 'shared');
+    make(outside);
+    const inside = path.join(folder(path.join(home, 'projects'), 0o755), 'shared');
+    fs.linkSync(outside, inside);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 1 });
+
+    expect([modeOf(outside), fs.lstatSync(outside).nlink, fs.lstatSync(inside).ino]).toEqual([outsideMode, 2, fs.lstatSync(outside).ino]);
+    expect(warnings('private_files_left_some_entries_in_a_home_as_they_are')).toHaveLength(1);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
   it('leaves a package file uv hard-linked from its cache where Linux protects hard links, so the cache keeps its mode', async () => {
     control.protectedHardlinks = '1\n';
     const sitePackages = path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'python3.13', 'site-packages');
