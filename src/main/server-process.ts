@@ -1018,7 +1018,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       /* Auth, tenancy, identity headers and CORS origins. The server ranks
          its environment above every .env file, and code the agent runs can
          write those files, so these go after the inherited and account
-         variables and no .env line or inherited value decides them. */
+         variables and no .env line decides them. The environment the app
+         inherits is trusted here, as it already is for PYTHONPATH. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
       // Stamp the server we spawn with our owner token so a future
       // launch (ours) can tell this server is ours and replace it, while another

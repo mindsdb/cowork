@@ -83,8 +83,8 @@ export interface ServerSecuritySwitchesInput {
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
-/* The renderer port cowork-server reads from `env`, under the names it reads,
-   in its order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+/* The renderer port from `env`, under the names cowork-server reads, in its
+   order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
    DEFAULT_RENDERER_PORT. A .env value is not read, so it cannot add an origin. */
 function rendererPort(env: Readonly<Record<string, string | undefined>>): string {
   return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
@@ -104,7 +104,10 @@ function serverAllowedOrigins(serverPort: number, renderer: string): string[] {
 }
 
 /* The four settings to set in a launch environment after every inherited and
-   account-derived variable, so that nothing else decides them. */
+   account-derived variable, so that no .env line decides them. The inherited
+   environment is trusted, as it already is for PYTHONPATH. cowork-server
+   names the same four in SECURITY_SWITCHES (cowork/launch_switches.py), which
+   reports a .env line these override; change both sides together. */
 export function serverSecuritySwitches({ serverPort, env }: ServerSecuritySwitchesInput): ServerSecuritySwitches {
   return {
     COWORK_REQUIRE_AUTH: 'true',

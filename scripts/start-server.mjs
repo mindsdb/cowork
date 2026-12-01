@@ -66,8 +66,9 @@ export function launchStdinLine(handoff) {
    .env line, which code the agent runs can write. */
 const DEFAULT_RENDERER_PORT = 5173;
 
-/** The renderer port cowork-server reads from `env`: COWORK_RENDERER_PORT,
- *  then VITE_RENDERER_PORT, then DEFAULT_RENDERER_PORT. */
+/** The renderer port from `env`, under the names cowork-server reads, in its
+ *  order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+ *  DEFAULT_RENDERER_PORT. */
 function rendererPort(env) {
   return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
 }
@@ -289,7 +290,8 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     COWORK_SERVER_HOST: SERVER_HOST,
     // The hand-off itself goes over stdin below; only the flag goes here.
     [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
-    // After the inherited variables, so no .env line or inherited value decides them.
+    // After the inherited variables, so no .env line decides them. The inherited
+    // environment is trusted here, as it already is for PYTHONPATH.
     ...serverSecuritySwitches({ serverPort: DEFAULT_PORT, env: inheritedEnv }),
   };
   const handoff = newLaunchHandoff();
