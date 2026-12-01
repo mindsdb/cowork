@@ -15,12 +15,12 @@ import { useAccountUser } from './useAccountUser';
  *  - the usage read carries a plan (the feature gate is on, and cowork-server
  *    is new enough to relay it). No plan, no offer: the UI reads as before.
  *  - the surface may sell (never inside the mobile app; see billingLinks).
- *  - the session runs in a personal organization, and the person can pay for
- *    it (`isBillingOwner` on the usage read; a read without it counts as yes).
- *    v1 sells plans to the owner of a personal organization only, and the
- *    console refuses anyone else, so a team member, or someone invited into
- *    another person's organization, is never shown a button that leads to a
- *    refusal. They keep the ways that ask someone with billing access.
+ *  - the session runs in a personal organization (`orgIsPersonal`, false for
+ *    anyone invited into another person's), and the usage read's
+ *    `isBillingOwner` is not false (a read without it counts as yes). Together
+ *    they match auth's subscribe rule, the owner of a personal organization;
+ *    `isBillingOwner` alone also covers owners and admins of team orgs. Nobody
+ *    is shown a button the console would refuse.
  *
  * `tier` is the next plan up from the current one (Free → Plus, Plus → Pro),
  * or null when there is nothing to offer. `canOffer(tier)` answers for a
