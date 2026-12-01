@@ -374,6 +374,38 @@ describe('runInstaller — failure and fallback scenarios', () => {
   });
 });
 
+/* The install changes no mode outside the Cowork homes and sets no process
+ * umask: each step runs under the app's own umask, and uv builds the
+ * environment on the interpreters it manages, in no folder Cowork makes for
+ * them. */
+describe.skipIf(process.platform === 'win32')('runInstaller — what it changes outside the homes', () => {
+  it('starts each step under the app’s own umask, and names uv no interpreter folder of its own', async () => {
+    const before = process.umask(0o002);
+    try {
+      const { spawnCalls } = setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+      const step = vi.mocked(cp.spawn).getMockImplementation() as (...args: unknown[]) => cp.ChildProcess;
+      const spawnUmasks: string[] = [];
+      vi.mocked(cp.spawn).mockImplementation(((...args: unknown[]) => {
+        const umask = process.umask(0);
+        process.umask(umask);
+        spawnUmasks.push(umask.toString(8));
+        return step(...args);
+      }) as never);
+
+      await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+      expect(spawnCalls.length).toBeGreaterThan(0);
+      expect(spawnUmasks).toEqual(spawnCalls.map(() => '2'));
+      const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: NodeJS.ProcessEnv }).env;
+      expect({ preference: env.UV_PYTHON_PREFERENCE, folder: env.UV_PYTHON_INSTALL_DIR, bin: env.UV_PYTHON_INSTALL_BIN })
+        .toEqual({ preference: 'only-managed', folder: process.env.UV_PYTHON_INSTALL_DIR, bin: process.env.UV_PYTHON_INSTALL_BIN });
+      expect(process.umask(0o002)).toBe(0o002);
+    } finally {
+      process.umask(before);
+    }
+  });
+});
+
 describe('inspectCoworkServerInstall — binary candidate resolution', () => {
   // Regression: inspectCoworkServerInstall and server-process.getCoworkServerBin
   // used to disagree on where the binary may live. A prod Windows install whose

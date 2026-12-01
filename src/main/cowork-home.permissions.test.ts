@@ -333,6 +333,28 @@ describe('makeHomesPrivateAtBoot', () => {
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
+    /* The start, the install check and the OTA UI cache await the wait
+     * without a catch, so it must never reject: a pass that throws is logged,
+     * lets them go on, and runs again next launch. */
+    it('never rejects the wait when the home’s pass throws, and lets the start go on', async () => {
+      diagnostics.diagnostic.mockClear();
+      let failPass: (err: Error) => void = () => {};
+      pass.hold = new Promise<void>((_resolve, reject) => {
+        failPass = reject;
+      });
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+      expect(homePassIsHeld()).toBe(true);
+      failPass(Object.assign(new Error('read failed'), { code: 'EIO' }));
+
+      await expect(untilHomePassFinishes()).resolves.toBeUndefined();
+      expect(homePassIsHeld()).toBe(false);
+      expect(refusalOfHome(home)).toBeNull();
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      const logged = diagnostics.diagnostic.mock.calls.filter(([, level, event]) => level === 'WARNING' && event === 'cowork_home_could_not_tighten_the_modes_in_a_home');
+      expect(logged).toHaveLength(1);
+    });
+
     /* The refusal path a home has at boot: the pin refuses it from then on,
      * and so does the sidecar's start (refusalOfHome in server-process.ts). */
     it('records a home whose pass found an entry it could not move, so every later pin refuses it by that entry', async () => {
