@@ -365,6 +365,7 @@ import {
   isAcceptedOwner,
   pinAccountRoots,
   pinPrivateDir,
+  provenExposure,
   readOwnFile,
   readOwnTextFileSync,
   readWindowsOwners,
@@ -1577,6 +1578,21 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
+  /* An earlier `sudo uv` run leaves root's own files in the environment. */
+  it('keeps a tool environment that holds root’s one-name files the user can read, as root’s, not another account’s', async () => {
+    const tool = write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    const rootsFile = write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o644);
+    for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin', 'uv/tools/cowork-server/lib']) fs.chmodSync(path.join(home, dir), 0o755);
+    control.ownedByRoot = new Set([rootsFile]);
+    // As root's file refuses the user's chmod.
+    control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect([fs.existsSync(rootsFile), modeOf(tool)]).toEqual([true, 0o700]);
+    expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
+  });
+
   it('keeps a tool environment no other account could write', async () => {
     const tool = write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
     fs.symlinkSync(tool, path.join(folder(path.join(home, 'uv', 'bin'), 0o755), 'cowork-server'));
@@ -1827,6 +1843,20 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
     });
 
+    /* The sidecar must never start from a uv no one has judged, and a
+     * judgment that could not finish judged nothing. */
+    it('refuses the start, and leaves uv and its modes as they are, when the judgment itself fails', async () => {
+      control.lstatFails = new Map([[site, 'EIO']]);
+
+      const refusal = await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 });
+
+      expect(refusal).toEqual(new PrivateFolderError('tool-environment-unchecked', path.join(home, 'uv')));
+      expect(warnings('private_files_could_not_check_a_tool_environment')).toHaveLength(1);
+      control.lstatFails = new Map();
+      expect([fs.existsSync(path.join(home, 'uv')), modeOf(site)]).toEqual([true, 0o664]);
+      expect(refusalOfHome(home)).toBeNull();
+    });
+
     it('judges nothing for the start once the home pass has written its marker, or on Windows', async () => {
       chmodTree(path.join(home, 'uv'));
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
@@ -1950,6 +1980,72 @@ describe('tightenHomeOnce', () => {
 });
 
 /* The legacy `~/.anton`, whose marker anton's own walk of that folder shares. */
+/* The exported judgment the home pass makes of its `uv`, on its own: what it
+ * returns for each kind of entry, and that it changes no mode. */
+describe('provenExposure', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = folder(path.join(root, 'env'), 0o755);
+  });
+
+  it('finds nothing at a name that holds nothing', async () => {
+    expect(await provenExposure(path.join(dir, 'missing'), LINUX)).toEqual({ kind: 'absent' });
+  });
+
+  it('judges a file by itself, and a folder by everything below it, changing no mode', async () => {
+    const kept = write(path.join(dir, 'kept.py'), 0o644);
+    const open = write(path.join(dir, 'lib', 'open.py'), 0o646);
+
+    expect(await provenExposure(kept, LINUX)).toEqual({ kind: 'not-exposed' });
+    expect(await provenExposure(open, LINUX)).toEqual({ kind: 'exposed', entry: open, reason: 'other-write' });
+    expect(await provenExposure(dir, { ...LINUX, named: '/named/env' })).toEqual({ kind: 'exposed', entry: path.join('/named/env', 'lib', 'open.py'), reason: 'other-write' });
+    expect([modeOf(kept), modeOf(open), modeOf(dir)]).toEqual([0o644, 0o646, 0o755]);
+  });
+
+  it('counts another account’s entry as exposed, and root’s file with a second name as another account’s', async () => {
+    const theirs = write(path.join(dir, 'theirs.py'), 0o600);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'exposed', entry: theirs, reason: 'another-owner' });
+
+    control.ownedByAnotherAccount = new Set();
+    const second = path.join(dir, 'shim');
+    fs.linkSync(theirs, second);
+    control.ownedByRoot = new Set([theirs, second]);
+    expect(await provenExposure(second, LINUX)).toEqual({ kind: 'exposed', entry: second, reason: 'another-owner' });
+  });
+
+  it('never enters a mount point it is told of', async () => {
+    const mounted = folder(path.join(dir, 'mounted'), 0o755);
+    write(path.join(mounted, 'open.py'), 0o666);
+
+    expect(await provenExposure(dir, { ...LINUX, mountPoints: new Set([mounted]) })).toEqual({ kind: 'not-exposed' });
+  });
+
+  it('finds an entry it can’t read not proven, at the top or below, and reads on past one below', async () => {
+    const unread = folder(path.join(dir, 'a-unread'), 0o755);
+    const open = write(path.join(dir, 'z-open.py'), 0o666);
+    control.openDenied = new Set([unread]);
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'exposed', entry: open, reason: 'other-write' });
+
+    fs.chmodSync(open, 0o644);
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-proven', entry: unread });
+
+    control.lstatFails = new Map([[dir, 'EACCES']]);
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-proven', entry: dir });
+  });
+
+  it('rejects on an error that says nothing about access, and on a folder swapped while it reads it', async () => {
+    const lib = folder(path.join(dir, 'lib'), 0o755);
+    control.lstatFails = new Map([[path.join(lib, 'site.py'), 'EIO']]);
+    write(path.join(lib, 'site.py'), 0o644);
+    await expect(provenExposure(dir, LINUX)).rejects.toMatchObject({ code: 'EIO' });
+
+    control.lstatFails = new Map();
+    control.changedDirectoryIdentity = lib;
+    await expect(provenExposure(dir, LINUX)).rejects.toBeInstanceOf(ChangedWhileChecked);
+  });
+});
+
 describe('cutForeignHardLinksOnce', () => {
   let legacy: string;
   const marker = () => path.join(legacy, HARD_LINKS_CUT_MARKER);

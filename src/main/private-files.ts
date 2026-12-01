@@ -2141,7 +2141,8 @@ async function discardUiCache(handle: fs.promises.FileHandle, root: string, run:
 }
 
 /** Why another account can write an entry (`provenExposure`): another account
- *  owns it (`another-owner`); it has the other-write bit (`other-write`); or
+ *  owns it, or root owns it in a way root alone can't have made it
+ *  (`another-owner`); it has the other-write bit (`other-write`); or
  *  it has the group-write bit and its group has a member other than the user,
  *  root and the administrators (`group-write`), or a group whose members can't
  *  be listed (`group-unknown`). */
@@ -2384,8 +2385,8 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
 /**
  * Whether another account can write `entry`, or anything below it, as an
  * interpreter, a tool environment or anything else the user runs: proven
- * exposure. An entry is exposed when another account owns it (root's own
- * entries excepted, `rootMade`); when it has the other-write bit; or when it
+ * exposure. An entry is exposed when another account owns it; when it has the
+ * other-write bit; or when it
  * has the group-write bit and its group has a member other than the user,
  * counting the group's listed members and every account whose primary group
  * it is, where the administrators (macOS's `admin`; Linux's `sudo`, `wheel`
@@ -2399,6 +2400,16 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * that keeps no modes or records no owner, which a probe file shows, is
  * `modes-not-kept`. It changes no mode. Rejects on any other error, such as
  * EIO, or an entry swapped while it is read (`ChangedWhileChecked`).
+ *
+ * Root's entry counts as root's, not another account's, only where `rootMade`
+ * takes it as made by root in a folder of the user's: a folder, a link with
+ * one name, or a file with one name, or a hard link only the user can have
+ * made. Root's file or link with another name counts as another account's,
+ * since on macOS any account can give root's file a second name in a folder
+ * it can write. That fits entries inside a folder of the user's, such as the
+ * home's `uv`. It does not fit system files, where root's files often have
+ * many names, as macOS's /usr/bin shims do: a caller judging those needs a
+ * rule of its own for root.
  */
 export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set() }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
