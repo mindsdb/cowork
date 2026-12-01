@@ -18,7 +18,7 @@ const ACCESS_LABEL_KEYS = {
   none: 'connections.toolAccess.none',
 };
 
-function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) {
+export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) {
   const [failed, setFailed] = useState(null);
   const box = { width: size, height: size };
   if (custom) {

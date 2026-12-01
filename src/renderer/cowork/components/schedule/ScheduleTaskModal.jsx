@@ -17,7 +17,7 @@ import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { Alert, Button, Checkbox, Field, Select, Input, Textarea, Tooltip } from '../ui';
 import { connectionMuteKey } from '../../lib/connectionMutes';
 import { listedConnectionIdentity } from '../../lib/connectionIdentity';
-import { ConnectionLabel } from '../connector/ConnectionCard';
+import { ConnectionLabel, ConnectionLogo } from '../connector/ConnectionCard';
 import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
 import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
 import {
@@ -109,6 +109,9 @@ export default function ScheduleTaskModal({
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
   const [error, setError] = useState('');
+  // Most tasks keep every connection, so the list stays behind a summary
+  // until someone asks to change it.
+  const [pickingConnections, setPickingConnections] = useState(false);
 
   // Whenever the modal opens (or the editing target changes), reset
   // form state so reopening doesn't show stale fields from a previous
@@ -116,6 +119,7 @@ export default function ScheduleTaskModal({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setPickingConnections(false);
     if (task) {
       // The server keys the project association by `projectId` (a UUID) and
       // the form's Project select uses the project PATH as its value. Hydrate
@@ -401,32 +405,60 @@ export default function ScheduleTaskModal({
             )}
           </div>
 
-          {connectors.length > 0 && (
-            // A group, not a Field: Field names its one control after its
-            // label, and each box here needs its own name.
-            <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
-              <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
-                {t('scheduleTaskModal.connections')}
-              </span>
-              <div className="flex flex-col gap-1.5">
-                {connectors.map((c) => {
-                  const key = c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name);
-                  const used = !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors));
-                  const { title, subtitle } = listedConnectionIdentity(c, connectors);
-                  return (
-                    <label key={key} className="flex items-center gap-2 text-[13px] cursor-pointer">
-                      <Checkbox
-                        size="sm"
-                        checked={used}
-                        onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
-                      />
-                      <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
-                    </label>
-                  );
-                })}
+          {connectors.length > 0 && (() => {
+            const used = connectors.filter((c) => !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors)));
+            const summary = used.length === connectors.length
+              ? t('scheduleTaskModal.connectionsAll', { count: connectors.length })
+              : t('scheduleTaskModal.connectionsSome', { used: used.length, total: connectors.length });
+            const keyOf = (c) => (c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name));
+            return (
+              // A group, not a Field: Field names its one control after its
+              // label, and each box here needs its own name.
+              <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
+                <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
+                  {t('scheduleTaskModal.connections')}
+                </span>
+                {pickingConnections ? (
+                  <div className="flex flex-col rounded-lg border border-solid border-line">
+                    <div className="flex items-center gap-2 border-0 border-b border-solid border-line py-1 pl-2.5 pr-1">
+                      <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                      <Button size="sm" variant="subtle" onClick={() => setPickingConnections(false)}>
+                        {t('scheduleTaskModal.connectionsDone')}
+                      </Button>
+                    </div>
+                    <div className="flex flex-col gap-1.5 p-2.5">
+                      {connectors.map((c) => {
+                        const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                        return (
+                          <label key={keyOf(c)} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                            <Checkbox
+                              size="sm"
+                              checked={used.includes(c)}
+                              onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
+                            />
+                            <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-10 items-center gap-2.5 rounded-md border border-solid border-line pl-2.5 pr-1">
+                    <span aria-hidden="true" className="flex items-center gap-1">
+                      {used.slice(0, 5).map((c) => {
+                        const { title } = listedConnectionIdentity(c, connectors);
+                        return <ConnectionLogo key={keyOf(c)} engine={c.engine || 'unknown'} label={title} custom={c.custom} logoColor={c.logo_color} size={16} />;
+                      })}
+                    </span>
+                    <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                    <Button size="sm" variant="subtle" onClick={() => setPickingConnections(true)}>
+                      {t('scheduleTaskModal.connectionsChange')}
+                    </Button>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {error && (
             <Alert variant="danger">{error}</Alert>
