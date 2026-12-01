@@ -78,7 +78,8 @@ function appendTimelineEvent(items: TimelineItem[], event: CodingEvent): void {
   if (event.type === 'user_message' && event.phase === 'pending' && event.data.queueId) return;
   // Workspace setup and terminal state live in the task bar/outcome. Keeping
   // raw session notifications here creates contradictory duplicate statuses.
-  if (event.type === 'session' && !isCommandAnswer(event) && !isFolderBusyNotice(event)) return;
+  if (event.type === 'session' && !isCommandAnswer(event) && !isFolderBusyNotice(event)
+    && event.data.reason !== 'reviewer_unavailable') return;
   // A late-confirmed follow-up is the one success worth a line: it tells the
   // user their unconfirmed instruction did reach the agent.
   if (event.type === 'command_result' && event.phase !== 'failed' && event.data.delivery !== 'confirmed') return;

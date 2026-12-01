@@ -240,6 +240,20 @@ describe('EventTimeline', () => {
     expect(screen.getByText('Another task is working in this folder, so this one works in a worktree.')).toBeInTheDocument();
   });
 
+  it('shows the reviewer fallback explanation in the task timeline', () => {
+    const text = "Approve for me couldn't reach its reviewer.";
+    const notice = {
+      ...event(2, 'session', text),
+      title: 'Approvals will come to you',
+      data: { reason: 'reviewer_unavailable', reviewer: 'user', requestedReviewer: 'auto_review' },
+    };
+
+    render(<EventTimeline {...timelineProps([event(1, 'user_message', 'Go'), notice])} session={session('running')} />);
+
+    expect(screen.getByText(notice.title)).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it('shows the answer to /status where the command was sent', () => {
     const status = {
       ...event(2, 'session', 'Status: ready\nModel: gpt\nPermissions: supervised'),
