@@ -668,7 +668,7 @@ export function buildModelOptions(
       // `label` for the same reason. lib/modelPickerOptions builds both the same
       // way, so the pickers agree.
       ...unavailableModelFields(modelEnabled, modelDisabledReasons, m, modelCoveredByTier),
-      // Which plan covers it (ENG-4186). ModelSelect names it on a paid plan's
+      // Which plan covers it. ModelSelect names it on a paid plan's
       // open rows, and on Free's wallet-locked rows as the plan to buy.
       ...(modelCoveredByTier?.[m] ? { coveredByTier: modelCoveredByTier[m] } : {}),
       ...(latest.has(m) ? { note: tr('latestNote') } : {}),
