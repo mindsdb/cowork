@@ -1334,6 +1334,38 @@ describe('tightenHomeOnce', () => {
     expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>new</html>');
   });
 
+  /* A file another account dropped anywhere in the home must not keep a
+   * cache it may still hold a bundle file of open for writing. */
+  it('removes the OTA UI cache in a home it refuses for another account’s entry elsewhere', async () => {
+    write(path.join(home, 'ui-cache', 'current', 'index.html'), 0o664, '<html>old</html>');
+    const planted = write(path.join(home, 'projects', 'planted'), 0o644);
+    control.ownedByAnotherAccount = new Set([planted]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([planted]));
+
+    expect(fs.existsSync(path.join(home, 'ui-cache'))).toBe(false);
+    expect(fs.existsSync(planted)).toBe(true);
+  });
+
+  /* The pass never removes what another account owns, so a cache that holds
+   * such an entry stays, and the window serves its bundled renderer while the
+   * home is refused (`checkServableSlot` in ui-updater.ts). */
+  it.each([
+    ['holds another account’s file', (cache: string) => write(path.join(cache, 'current', 'assets', 'index.js'), 0o644)],
+    ['is another account’s folder', (cache: string) => cache],
+  ])('keeps an OTA UI cache that %s where it is, and refuses the home for it', async (_case, theirs) => {
+    const cache = folder(path.join(home, 'ui-cache'), 0o755);
+    const bundle = write(path.join(cache, 'current', 'index.html'), 0o644, '<html>old</html>');
+    const planted = theirs(cache);
+    control.ownedByAnotherAccount = new Set([planted]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([planted]));
+
+    expect(fs.existsSync(planted)).toBe(true);
+    expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>old</html>');
+    expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
+  });
+
   it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {
     const earlier = write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o666);
     fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);

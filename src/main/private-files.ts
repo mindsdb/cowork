@@ -1790,11 +1790,11 @@ async function runOncePass(
 /* The walk of a one-time pass from its open root. The home pass visits every
  * entry outside the checkouts folders and the home's `uv` first. When it finds
  * entries another account owns there, it records the home as refused at once
- * (`recordRefusedHome`), so the sidecar's start refuses it even when the start
- * stops waiting before the pass ends (`HOME_PASS_WAIT_LIMIT_MS` in
- * home-pass-gate.ts). Then it judges `uv` and moves it away or walks it
- * (`walkToolEnvironment`), and, when it has found no such entry, removes the
- * OTA UI cache (`discardUiCache`), and enters the checkouts folders last. */
+ * (`recordRefusedHome`), so the sidecar's start, and the window's load of the
+ * OTA UI cache (`checkServableSlot` in ui-updater.ts), refuse it from then on.
+ * Then it judges `uv` and moves it away or walks it (`walkToolEnvironment`),
+ * removes the OTA UI cache (`discardUiCache`), and enters the checkouts
+ * folders last. */
 async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pass: OncePass, run: PassRun): Promise<void> {
   run.deferring = run.home;
   await walkFolder(rootHandle, root, pass.role, run);
@@ -1802,7 +1802,7 @@ async function walkPassTree(rootHandle: fs.promises.FileHandle, root: string, pa
   if (!run.home) return;
   if (run.foreign.length > 0) recordRefusedHome(root, foreignEntriesRefusal(run.foreign));
   await walkToolEnvironment(rootHandle, root, run);
-  if (run.foreign.length === 0) await discardUiCache(rootHandle, root, run);
+  await discardUiCache(rootHandle, root, run);
   await enterDeferred(run);
 }
 
@@ -2094,10 +2094,16 @@ export const UI_CACHE_DIR = 'ui-cache';
  * still holds writes after the check that runs before each load. The window
  * of the build whose home this is serves its bundled renderer until this pass
  * has run (`homePassIsHeld` in home-pass-gate.ts), and its updater writes
- * nothing there until then. The pass removes it only when it found no entry
- * another account owns in the home, so only the user's own entries are left
- * there. A removal that fails counts as a failure of the pass. */
+ * nothing there until then. An entry another account owns elsewhere in the
+ * home does not stop the removal. One inside the cache, or the cache itself
+ * when it is another account's, keeps the whole cache where it is, as the pass
+ * keeps every such entry where it is; the home is then refused for that entry,
+ * and the window serves its bundled renderer while the home is refused
+ * (`checkServableSlot` in ui-updater.ts). A removal that fails counts as a
+ * failure of the pass. */
 async function discardUiCache(handle: fs.promises.FileHandle, root: string, run: PassRun): Promise<void> {
+  const cache = path.join(root, UI_CACHE_DIR);
+  if (run.foreign.some((entry) => entry === cache || entry.startsWith(cache + path.sep))) return;
   try {
     await removeOnHomeMount(handle, root, UI_CACHE_DIR, run.dev, await directoryMountId(handle.fd));
   } catch (err) {

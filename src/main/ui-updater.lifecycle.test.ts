@@ -266,6 +266,24 @@ describe('a cache in a Cowork home, while the home’s pass runs', () => {
     expect(ui.resolveRendererLoad()).toMatchObject({ kind: 'ota', version: '2.26.7.14.1' });
   });
 
+  /* The pass keeps a cache that holds another account's entry, which may
+   * be a bundle file that account still holds open for writing. */
+  it('serves the bundled renderer, and downloads nothing into the cache, while the pass has refused the home', async () => {
+    h.kind = 'stable';
+    process.env.OTA_UI = 'on';
+    seedSlot('current', '2.26.7.13.1');
+    const ui = await loadUpdater();
+    const files = await import('./private-files');
+    files.recordRefusedHome(h.userData, new files.PrivateFolderError('another-owner-in-home', path.join(slotDir('current'), 'assets', 'app.js')));
+    stageRelease('2.26.7.14.1');
+    h.writes = [];
+
+    expect(ui.resolveRendererLoad()).toEqual({ kind: 'bundled', path: bundledIndex() });
+    await expect(ui.applyUIUpdate()).resolves.toBe(false);
+    expect(h.writes).toEqual([]);
+    expect(fs.existsSync(slotDir('current'))).toBe(true);
+  });
+
   it('serves prod’s cache, which sits in userData, outside the home, while the pass runs', async () => {
     seedSlot('current', '2.26.7.13.1');
     const ui = await loadUpdater();

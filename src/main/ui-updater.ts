@@ -25,7 +25,7 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
-import { readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, refusalOfHome, writePrivateFileSync } from './private-files';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
@@ -168,6 +168,24 @@ function cacheWaitsForHomePass(): boolean {
   return buildKind() !== 'prod';
 }
 
+/* Whether the home pass refused the Cowork home for entries another account
+   owns there (refusalOfHome in private-files.ts). The pass then keeps a cache
+   that holds such an entry, so the window serves its bundled renderer and the
+   updater writes nothing into the cache while the refusal stands. A refusal
+   that can't be read counts as one. */
+function homeIsRefused(): boolean {
+  try {
+    return refusalOfHome(coworkHome()) !== null;
+  } catch {
+    return true;
+  }
+}
+
+/* Whether the cache in the Cowork home must not be served or written now. */
+function cacheIsHeldForHome(): boolean {
+  return cacheWaitsForHomePass() && (homePassIsHeld() || homeIsRefused());
+}
+
 function getCurrentDir(): string {
   return path.join(getCacheDir(), 'current');
 }
@@ -253,7 +271,7 @@ function manifestIsServable(manifest: BundleManifest): boolean {
    nearly all of its cost. */
 function checkServableSlot(): VerifiedSlot | null {
   if (!otaEnabled()) return null;
-  if (cacheWaitsForHomePass() && homePassIsHeld()) return null;
+  if (cacheIsHeldForHome()) return null;
   const root = getCurrentDir();
   if (!slotPresent(root)) return null;
   const signed = readSignedBundleManifest(root, trustedKeys());
@@ -614,6 +632,7 @@ async function runApplyUIUpdate(): Promise<boolean | null> {
   _lastAttemptedVersion = null;
   if (!otaEnabled()) return false;
   if (cacheWaitsForHomePass()) await untilHomePassFinishes();
+  if (cacheIsHeldForHome()) return false;
   warnIfBundledVersionNotCalVer();
   const fetched = await fetchVerifiedRelease();
   if (!fetched.ok) return fetched.reason === 'unreachable' ? null : false;
