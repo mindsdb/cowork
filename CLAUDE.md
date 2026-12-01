@@ -50,8 +50,16 @@ npm run build:web   # → dist/renderer-web/
 ### Type checking
 
 ```sh
-npm run typecheck   # main (tsconfig.main.json) + renderer (tsconfig.json) + tests (tsconfig.test.json)
+npm run typecheck   # main (tsconfig.main.json) + renderer (tsconfig.json) + tests (tsconfig.test.json) + renderer JS (below)
+npm run typecheck:js -- --update-baseline   # after fixing JS type errors, lower their counts
 ```
+
+The renderer's `.js/.jsx` files are type-checked by `tsconfig.checkjs.json` (`checkJs`, implicit `any` allowed) against a per-file error count in `checkjs-baseline.json` (`scripts/check-js-types.mjs`):
+
+- **No file may go above its count.** Fix the errors rather than raising the number, and run `--update-baseline` when a change lowers one (CI fails until the file matches).
+- **New renderer code is TypeScript.** A `.js/.jsx` file missing from the baseline fails the check, and `--update-baseline` never adds one.
+- When you edit a JS file, fix its type errors or convert it to `.ts/.tsx`.
+- A JS file with a hand-written `.d.ts` beside it (`api.js`, `App.jsx` and about 40 more) is not checked: tsc reads the `.d.ts` instead. Converting the file and deleting the `.d.ts` is the fix.
 
 ### Testing
 
