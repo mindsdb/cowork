@@ -2041,7 +2041,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
     const mountPoints = await nestedLinuxMounts(home, platform);
     if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
-    const exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints });
+    const exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made' });
     if (exposure.kind === 'not-proven') {
       diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, exposure.entry) });
     }
@@ -2212,10 +2212,20 @@ export type ProvenExposure =
  *  by, and each entry below it, when `entry` is a path through an open folder
  *  (`openDirectoryPath`); `entry` itself by default. `mountPoints`: the mount
  *  points below it, by those names, which it never enters, as
- *  /proc/self/mountinfo lists them on Linux (`nestedLinuxMounts`). */
+ *  /proc/self/mountinfo lists them on Linux (`nestedLinuxMounts`).
+ *  `rootsEntries`: which of root's entries count as root's, not another
+ *  account's. `every-entry`, the default, takes each one, as the rule for
+ *  proven exposure does, which fits system files, where root's files often
+ *  have many names, as macOS's /usr/bin shims do. `root-made` takes only
+ *  what `rootMade` takes as made by root in a folder of the user's, which
+ *  fits a folder the user owns, such as the home's `uv`: there root's file or
+ *  link with another name, which on macOS any account can make in a folder it
+ *  can write, and root's link that leads to what another account owns or can
+ *  write, or to nothing (`rootsLinkLeadsTo`), count as another account's. */
 export interface ExposureOptions extends PlatformOption {
   named?: string;
   mountPoints?: ReadonlySet<string>;
+  rootsEntries?: 'every-entry' | 'root-made';
 }
 
 /* The members of each group, and who counts as an administrator, as
@@ -2392,6 +2402,7 @@ function otherMembers(directory: AccountDirectory | null, gid: number): 'none' |
 interface ExposureJudgment {
   uid: bigint;
   platform: NodeJS.Platform;
+  rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
   dev: bigint;
   mountPoints: ReadonlySet<string>;
   hardLinksProtected: boolean;
@@ -2400,11 +2411,11 @@ interface ExposureJudgment {
 }
 
 /* Why another account can write the entry at `entry`, which lstat read as
- * `seen`, or null. An entry root made is root's (`rootMadeAt`); root's file or
- * link with another name, and root's link that leads to what another account
- * can write, count as another account's. A link's own mode means nothing. */
+ * `seen`, or null. Root's entry is root's as `judgment.rootsEntries` says
+ * (`ExposureOptions`). A link's own mode means nothing. */
 async function exposureOf(entry: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<ExposureReason | null> {
-  const rootsOwn = seen.uid === ROOT_UID && (await rootMadeAt(entry, seen, judgment.uid, judgment.hardLinksProtected)) !== 'not-root-made';
+  const rootsOwn = seen.uid === ROOT_UID
+    && (judgment.rootsEntries === 'every-entry' || (await rootMadeAt(entry, seen, judgment.uid, judgment.hardLinksProtected)) !== 'not-root-made');
   if (seen.uid !== judgment.uid && !rootsOwn) return 'another-owner';
   if (seen.isSymbolicLink()) return null;
   const mode = Number(seen.mode);
@@ -2485,27 +2496,21 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * counts as exposed. So a group-writable entry in a group only
  * the user is in, as Ubuntu's user-private group under a umask of 002 makes
  * one, is not exposed. A link's own mode means nothing, and it is never
- * entered; only root's link is followed, by stat, to judge what it leads to,
- * as below. The walk stays on the device `entry` is on and never enters a
- * mount point (`ExposureOptions.mountPoints`). An entry it can't read is not
- * proven either way (`not-proven`), and an exposure found on a filesystem
- * that keeps no modes or records no owner, which a probe file shows, is
- * `modes-not-kept`. It changes no mode. Rejects on any other error, such as
- * EIO, or an entry swapped while it is read (`ChangedWhileChecked`).
+ * entered; under `rootsEntries: 'root-made'`, root's link is read by stat, to
+ * judge what it leads to. The walk stays on the device `entry` is on and
+ * never enters a mount point (`ExposureOptions.mountPoints`). An entry it
+ * can't read is not proven either way (`not-proven`), and an exposure found
+ * on a filesystem that keeps no modes or records no owner, which a probe file
+ * shows, is `modes-not-kept`. It changes no mode. Rejects on any other
+ * error, such as EIO, or an entry swapped while it is read
+ * (`ChangedWhileChecked`).
  *
- * Root's entry counts as root's, not another account's, only where `rootMade`
- * takes it as made by root in a folder of the user's: a folder, a link with
- * one name, or a file with one name, or a hard link only the user can have
- * made. Root's file or link with another name counts as another account's,
- * since on macOS any account can give root's file a second name in a folder
- * it can write, and so does root's link that leads to an entry another
- * account owns or can write, or to nothing (`rootsLinkLeadsTo`), since the
- * user runs what it leads to. That fits entries inside a folder of the
- * user's, such as the home's `uv`. It does not fit system files, where root's
- * files often have many names, as macOS's /usr/bin shims do: a caller
- * judging those needs a rule of its own for root.
+ * Root's entry counts as root's, not another account's, as
+ * `ExposureOptions.rootsEntries` says: every one by default, and only what
+ * root made in a folder of the user's under `root-made`, as the home pass
+ * asks of the home's `uv`.
  */
-export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set() }: ExposureOptions = {}): Promise<ProvenExposure> {
+export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), rootsEntries = 'every-entry' }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
   try {
     seen = await fs.promises.lstat(entry, { bigint: true });
@@ -2517,6 +2522,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
   const judgment: ExposureJudgment = {
     uid: BigInt(currentUid()),
     platform,
+    rootsEntries,
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),

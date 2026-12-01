@@ -2124,7 +2124,11 @@ describe('provenExposure', () => {
     expect([modeOf(kept), modeOf(open), modeOf(dir)]).toEqual([0o644, 0o646, 0o755]);
   });
 
-  it('counts another account’s entry as exposed, and root’s file with a second name as another account’s', async () => {
+  /* Root's system files often have many names, as macOS's /usr/bin shims
+   * do, so by default each of root's entries is root's. In a folder of the
+   * user's, such as the home's `uv`, `root-made` takes only what root made
+   * there. */
+  it('counts another account’s entry as exposed, and root’s file with a second name as root’s, or as another account’s under root-made', async () => {
     const theirs = write(path.join(dir, 'theirs.py'), 0o600);
     control.ownedByAnotherAccount = new Set([theirs]);
     expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'exposed', entry: theirs, reason: 'another-owner' });
@@ -2133,10 +2137,11 @@ describe('provenExposure', () => {
     const second = path.join(dir, 'shim');
     fs.linkSync(theirs, second);
     control.ownedByRoot = new Set([theirs, second]);
-    expect(await provenExposure(second, LINUX)).toEqual({ kind: 'exposed', entry: second, reason: 'another-owner' });
+    expect(await provenExposure(second, LINUX)).toEqual({ kind: 'not-exposed' });
+    expect(await provenExposure(second, { ...LINUX, rootsEntries: 'root-made' })).toEqual({ kind: 'exposed', entry: second, reason: 'another-owner' });
   });
 
-  it('judges root’s one-name link by what it leads to, as exposed when another account owns that', async () => {
+  it('judges root’s one-name link under root-made by what it leads to, as exposed when another account owns that', async () => {
     const theirs = write(path.join(root, 'theirs.py'), 0o644);
     const rootsFile = write(path.join(root, 'roots.py'), 0o644);
     const toTheirs = path.join(dir, 'to-theirs');
@@ -2145,9 +2150,12 @@ describe('provenExposure', () => {
     fs.symlinkSync(rootsFile, toRoots);
     control.ownedByAnotherAccount = new Set([theirs]);
     control.ownedByRoot = new Set([toTheirs, toRoots, rootsFile]);
+    const rootMade = { ...LINUX, rootsEntries: 'root-made' } as const;
 
-    expect(await provenExposure(toRoots, LINUX)).toEqual({ kind: 'not-exposed' });
-    expect(await provenExposure(toTheirs, LINUX)).toEqual({ kind: 'exposed', entry: toTheirs, reason: 'another-owner' });
+    expect(await provenExposure(toRoots, rootMade)).toEqual({ kind: 'not-exposed' });
+    expect(await provenExposure(toTheirs, rootMade)).toEqual({ kind: 'exposed', entry: toTheirs, reason: 'another-owner' });
+    // By default root's link is root's, and its own mode means nothing.
+    expect(await provenExposure(toTheirs, LINUX)).toEqual({ kind: 'not-exposed' });
   });
 
   it('never enters a mount point it is told of', async () => {
