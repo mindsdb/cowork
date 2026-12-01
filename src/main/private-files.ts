@@ -4229,8 +4229,8 @@ const OWNER_RIGHTS_SID = 'S-1-3-4';
  * this reads the process token. It runs by its full System32 path, so a copy
  * planted in the current folder never answers. Its one line is
  * `"<domain>\<name>","<SID>"`; anything else rejects. */
-function readUserSid(): Promise<string> {
-  return new Promise((resolve, reject) => {
+async function readUserSid(): Promise<string> {
+  const sid = await new Promise<string>((resolve, reject) => {
     execFile(whoamiPath(), WHOAMI_ARGS, { windowsHide: true, timeout: POWERSHELL_LIMITS.timeoutMs }, (err, stdout) => {
       if (err) return reject(err);
       try {
@@ -4240,11 +4240,50 @@ function readUserSid(): Promise<string> {
       }
     });
   });
+  if (machineAccountDomain === undefined && hasLocalAlias(sid)) machineAccountDomain = accountDomainOf(await runPowerShell(MACHINE_DOMAIN_SCRIPT, {}).catch(() => ''));
+  return sid;
 }
 
 /* `readUserSid`, blocking until whoami exits. */
 function readUserSidSync(): string {
-  return sidOfWhoami(String(execFileSync(whoamiPath(), WHOAMI_ARGS, { windowsHide: true, timeout: POWERSHELL_LIMITS.timeoutMs, encoding: 'utf8' }) ?? ''));
+  const sid = sidOfWhoami(String(execFileSync(whoamiPath(), WHOAMI_ARGS, { windowsHide: true, timeout: POWERSHELL_LIMITS.timeoutMs, encoding: 'utf8' }) ?? ''));
+  if (machineAccountDomain === undefined && hasLocalAlias(sid)) {
+    let answer = '';
+    try {
+      answer = runPowerShellSync(MACHINE_DOMAIN_SCRIPT, {}, POWERSHELL_LIMITS);
+    } catch {
+      /* Not read: the aliases then name no one but other accounts. */
+    }
+    machineAccountDomain = accountDomainOf(answer);
+  }
+  return sid;
+}
+
+/* The account domain of this computer's own accounts, as the SID of one of
+ * them shows it without its last part, read once, and only for a user whose
+ * SID SDDL could write as `LA` or `LG` (`sddlForms`): null when it could not
+ * be read, undefined until it is asked for. */
+let machineAccountDomain: string | null | undefined;
+
+/* Prints the SID of one of this computer's own accounts without its RID, or
+ * nothing. Each step is a cmdlet, an operator or a property read, which
+ * Constrained Language mode allows. */
+const MACHINE_DOMAIN_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  "$account = Get-CimInstance -ClassName Win32_UserAccount -Filter \"LocalAccount=True AND SID LIKE 'S-1-5-21-%'\" | Select-Object -First 1",
+  "if ($null -ne $account) { $account.SID -replace '-\\d+$', '' }",
+].join('\n');
+
+/* The account domain in the machine domain script's answer, or null. */
+function accountDomainOf(answer: string): string | null {
+  const domain = answer.trim();
+  return /^S-1-5-21(?:-\d+){3}$/.test(domain) ? domain : null;
+}
+
+/* Whether SDDL could write `sid` by an alias: RID 500 as `LA` and RID 501 as
+ * `LG`, the built-in Administrator and Guest of an account domain. */
+function hasLocalAlias(sid: string): boolean {
+  return sid.startsWith('S-1-5-21-') && /-50[01]$/.test(sid);
 }
 
 const WHOAMI_ARGS = ['/user', '/fo', 'csv', '/nh'];
@@ -4895,17 +4934,18 @@ function sddlEntry(text: string): SddlEntry | null {
  *  only takes rights away. `NP` doesn't decide: it stops the grant one level
  *  down, which gives no other account anything. SDDL writes some SIDs by an
  *  alias, such as `LS`, `AU`, `BU`, `WD`, `NS` or `OW`: only `SY`, `BA` and
- *  the user's own forms (`sddlForms`) name one of the three, so any other
+ *  the user's own forms (`sddlForms`, by this computer's account domain,
+ *  `machineDomain`) name one of the three, so any other
  *  alias counts as another account, and the apply that follows writes a list
  *  that holds none. The list is read whole or not at all (`readSddlList`): an
  *  entry this doesn't read, such as a grant with a condition, which could
  *  hold for every account, fails the check wherever it sits, and the apply
  *  writes a list without it. anton's `_sddl_is_owner_only` and
  *  cowork-server's `sddl_is_owner_only` read a list by the same rule. */
-export function sddlIsOwnerOnly(sddl: string, userSid: string): boolean {
+export function sddlIsOwnerOnly(sddl: string, userSid: string, machineDomain: string | null | undefined = machineAccountDomain): boolean {
   const list = readSddlList(sddl);
   if (list === null || !list.flags.includes('P')) return false;
-  const owners = [['SY', SYSTEM_SID], ['BA', ADMINISTRATORS_SID], sddlForms(userSid)];
+  const owners = [['SY', SYSTEM_SID], ['BA', ADMINISTRATORS_SID], sddlForms(userSid, machineDomain)];
   const granted = new Set<string>();
   for (const entry of list.entries) {
     if (entry === null || entry.flags.has('ID')) return false;
@@ -5207,11 +5247,17 @@ async function removeGrantsToOthers(entries: readonly string[], paths: readonly 
   return null;
 }
 
-/* The ways SDDL can write a SID: the account with RID 500 is `LA` and the one
- * with RID 501 `LG`, as a CI runner's built-in Administrator shows. */
-function sddlForms(sid: string): string[] {
+/* The ways SDDL can write a SID: this computer's own account with RID 500 is
+ * `LA` and the one with RID 501 `LG`, as a CI runner's built-in Administrator
+ * shows. A domain's accounts with those RIDs are not: on a computer joined to
+ * a domain, `LA` and `LG` still name this computer's own Administrator and
+ * Guest, so they name the user only when the user's SID is in
+ * `machineDomain`, this computer's account domain (`machineAccountDomain`).
+ * Where that could not be read, they count as other accounts. anton and
+ * cowork-server map them by the same rule. */
+function sddlForms(sid: string, machineDomain: string | null | undefined = machineAccountDomain): string[] {
   const alias = ({ '500': 'LA', '501': 'LG' } as Record<string, string>)[sid.slice(sid.lastIndexOf('-') + 1)];
-  return sid.startsWith('S-1-5-21-') && alias ? [sid, alias] : [sid];
+  return hasLocalAlias(sid) && alias && typeof machineDomain === 'string' && sid === `${machineDomain}-${sid.slice(sid.lastIndexOf('-') + 1)}` ? [sid, alias] : [sid];
 }
 
 /* `icacls /save` reads the folder's own list and walks nothing below it, into

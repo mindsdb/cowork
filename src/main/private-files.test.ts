@@ -5003,6 +5003,8 @@ describe('pinPrivateDir, where a project folder’s name holds no folder', () =>
 
 describe('restrictToOwnerOnWindows', () => {
   const USER = 'S-1-5-21-1-2-3-1001';
+  /* This computer's account domain, which the fakes report for its own accounts. */
+  const MACHINE_DOMAIN = 'S-1-5-21-1-2-3';
   const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
   const OWNER_ONLY = `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
   /* The list a folder under C:\ inherits: Authenticated Users may change it, and Users read it. */
@@ -5102,6 +5104,7 @@ describe('restrictToOwnerOnWindows', () => {
         duringOwnerRead?.(paths);
         return cb(null, ownerReadAnswer(paths, (entry) => owners[entry] ?? (isProbe(entry) ? probeOwner : USER)));
       }
+      if (powershellScript(args).includes('Win32_UserAccount')) return cb(null, `${MACHINE_DOMAIN}\r\n`);
       if (opts.env?.COWORK_PRIVATE_DIR === undefined) return cb(null, `${languageMode}\r\n`);
       if (keepsAccessLists === null) return cb(new Error('powershell failed'));
       return cb(null, keepsAccessLists ? 'True\r\n' : 'False\r\n');
@@ -6165,7 +6168,7 @@ describe('restrictToOwnerOnWindows', () => {
     // Windows writes full control as FA; a hex mask does not count.
     [`D:PAI(A;OICI;0x1f01ff;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
   ])('reads %s for %s as owner-only: %s', (sddl, user, expected) => {
-    expect(sddlIsOwnerOnly(sddl, user)).toBe(expected);
+    expect(sddlIsOwnerOnly(sddl, user, MACHINE_DOMAIN)).toBe(expected);
   });
 
   it.each([
@@ -6211,7 +6214,20 @@ describe('restrictToOwnerOnWindows', () => {
     ['S-1-5-21-1-2-3-501', 'LG', true],
     ['S-1-5-21-1-2-3-1001', 'LA', false],
   ])('reads the user %s written as %s: %s', (sid, alias, expected) => {
-    expect(sddlIsOwnerOnly(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${alias})`, sid)).toBe(expected);
+    expect(sddlIsOwnerOnly(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${alias})`, sid, MACHINE_DOMAIN)).toBe(expected);
+  });
+
+  /* `LA` and `LG` name this computer's own Administrator and Guest, also on a
+   * computer joined to a domain, whose accounts with RID 500 and 501 are other
+   * accounts; where the computer's account domain could not be read, they
+   * count as other accounts. */
+  it.each([
+    ['a domain user with RID 501, beside a read grant to this computer’s Guest', `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-21-9-9-9-501)(A;;FR;;;LG)`, 'S-1-5-21-9-9-9-501', MACHINE_DOMAIN, false],
+    ['a domain user with RID 500, written as LA', 'D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', 'S-1-5-21-9-9-9-500', MACHINE_DOMAIN, false],
+    ['this computer’s own Administrator, written as LA', 'D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', `${MACHINE_DOMAIN}-500`, MACHINE_DOMAIN, true],
+    ['this computer’s own Administrator, where its account domain could not be read', 'D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', `${MACHINE_DOMAIN}-500`, null, false],
+  ])('reads LA and LG as the user only for this computer’s own account: %s', (_case, sddl, user, machineDomain, expected) => {
+    expect(sddlIsOwnerOnly(sddl, user, machineDomain)).toBe(expected);
   });
 
   it('rejects an access-list failure so the caller can stop private writes', async () => {
