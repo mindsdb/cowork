@@ -5,8 +5,18 @@ import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { diagnostic } from '../shared/diagnostics';
 import { parseInstalledVersion } from './update-logic';
 import { coworkHome, buildKind } from './cowork-home';
+import {
+  checkToolEnvironmentsOnce,
+  makePrivateInterpretersDir,
+  putBackInterruptedRebuild,
+  removeEnvironmentOnAnInterpreterOthersCouldChange,
+  uvToolBinDir,
+  uvToolDir,
+  type UvToolFolders,
+} from './tool-environment';
 
 // PyO3 (used by pywinpty on Windows) doesn't support 3.14 yet.
 // Keep in sync with cowork-server requires-python. PYTHON_RANGE and the
@@ -39,19 +49,95 @@ export function coworkUvBinDir(): string {
   return path.join(coworkHome(), 'uv', 'bin');
 }
 
+/** uv's package cache for Cowork's own updates, repairs and rollbacks of the
+ *  sidecar, in this channel's home, which only the user can enter, on macOS
+ *  and Linux. uv's default cache (`~/.cache/uv`) is shared by every channel
+ *  and the user's own projects and keeps the modes their umask gave it, so
+ *  another account in the group could change an unpacked file there, which
+ *  uv links into the sidecar's environment without hashing it again. On
+ *  Windows uv's default cache is in the profile, which keeps other accounts
+ *  out, so it is left to uv. */
+export function privateUvCacheEnv(): NodeJS.ProcessEnv {
+  return process.platform === 'win32' ? {} : { UV_CACHE_DIR: path.join(coworkHome(), 'uv', 'cache') };
+}
+
+/** The environment every uv call that builds or updates the sidecar's tool
+ *  environment passes, so the environment runs on an interpreter of its own:
+ *  only an interpreter uv manages (`UV_PYTHON_PREFERENCE=only-managed`), none
+ *  linked into `~/.local/bin` (`UV_PYTHON_INSTALL_BIN=0`), and, on macOS and
+ *  Linux, only one in the private folder beside this channel's tool folder
+ *  (`UV_PYTHON_INSTALL_DIR`), which it makes ready first
+ *  (`makePrivateInterpretersDir`). uv's shared `~/.local/share/uv/python`
+ *  keeps the modes the umask of whoever installed into it gave it, so another
+ *  account in the group could have changed an interpreter there, and an
+ *  environment on it runs that as the user. On Windows uv's own interpreter
+ *  folder is in the profile, which keeps other accounts out, so it is left to
+ *  uv, as its package cache is (`privateUvCacheEnv`). On macOS and Linux it
+ *  also leaves out `VIRTUAL_ENV` and `CONDA_PREFIX`, which a launch from a
+ *  shell with an active environment inherits: uv takes an active environment
+ *  before either setting, so the release installer's `uv run` would run on
+ *  that environment's interpreter and refuse to build. Node's spawn and
+ *  execFile pass no variable whose value is undefined. Call it after
+ *  `applyChannelUvIsolation`. Rejects with the refusal that names the folder
+ *  when it can't be made private. */
+export async function privateInterpreterEnv(): Promise<NodeJS.ProcessEnv> {
+  const env: NodeJS.ProcessEnv = { UV_PYTHON_PREFERENCE: 'only-managed', UV_PYTHON_INSTALL_BIN: '0' };
+  if (process.platform === 'win32') return env;
+  return {
+    ...env,
+    UV_PYTHON_INSTALL_DIR: await makePrivateInterpretersDir(uvToolDir()),
+    VIRTUAL_ENV: undefined,
+    CONDA_PREFIX: undefined,
+  };
+}
+
+/** This channel's uv tool folders, as `applyChannelUvIsolation` sets them:
+ *  prod's where uv keeps tools by default, outside the home, and a non-prod
+ *  channel's in its home unless the caller has already pinned them. The same
+ *  before and after that isolation. */
+export function channelUvFolders(): UvToolFolders {
+  if (buildKind() === 'prod') return { tools: uvToolDir(), bin: uvToolBinDir() };
+  return { tools: process.env.UV_TOOL_DIR || coworkUvToolDir(), bin: process.env.UV_TOOL_BIN_DIR || coworkUvBinDir() };
+}
+
 /** Point uv at this channel's isolated tool dir/bin dir by exporting the env
  *  vars uv honors (UV_TOOL_DIR / UV_TOOL_BIN_DIR). Must run before any uv
  *  invocation (installer, updater, version probe). No-op for prod and when the
  *  caller has already pinned the vars. Idempotent. */
 export function applyChannelUvIsolation(): void {
   if (buildKind() === 'prod') return;
-  if (!process.env.UV_TOOL_DIR) process.env.UV_TOOL_DIR = coworkUvToolDir();
-  if (!process.env.UV_TOOL_BIN_DIR) process.env.UV_TOOL_BIN_DIR = coworkUvBinDir();
+  const own = channelUvFolders();
+  process.env.UV_TOOL_DIR = own.tools;
+  process.env.UV_TOOL_BIN_DIR = own.bin;
+}
+
+/** What the boot step runs before the install check on every launch, as
+ *  `makeHomesPrivateAtBoot`'s `toolEnvironmentCheck`: the one-time check of
+ *  prod's uv folders (`checkToolEnvironmentsOnce`), given the uv the installer
+ *  and the updater use (`resolveUv`), looked up once the login shell's PATH is
+ *  known (`primeLoginShellPath`), since a GUI launch on macOS inherits a PATH
+ *  that misses a uv from pip, nix, conda or mise; then, for this channel's own
+ *  environment, the old one a launch that stopped during its rebuild onto the
+ *  private interpreter left aside is moved back (`putBackInterruptedRebuild`),
+ *  so the install check finds it, and one on an interpreter another account
+ *  could change is removed (`removeEnvironmentOnAnInterpreterOthersCouldChange`),
+ *  so the installer builds it again. The rebuild itself runs before the boot
+ *  start (`rebuildServerOnPrivateInterpreter` in server-updater.ts).
+ *  `prodFolders` are read before `applyChannelUvIsolation`
+ *  (`uvFoldersOutsideHome`). Cleanup failures reject and block the sidecar start. */
+export async function checkToolEnvironmentsAtBoot(prodFolders: UvToolFolders): Promise<void> {
+  await primeLoginShellPath();
+  await checkToolEnvironmentsOnce({ uv: await resolveUv(), folders: prodFolders });
+  await putBackInterruptedRebuild(channelUvFolders());
+  await removeEnvironmentOnAnInterpreterOthersCouldChange(channelUvFolders());
 }
 
 // undefined = not yet primed, null = primed but unavailable (win32, or the
 // spawn failed/timed out), string = the resolved login-shell PATH.
 let cachedLoginShellPath: string | null | undefined;
+// The probe in flight, so a second caller waits on it rather than start
+// another login shell.
+let primingLoginShellPath: Promise<void> | undefined;
 
 // Precedes the printed PATH so we can find our own output regardless of what
 // an rc file prints before OR after it (banners, async job-control lines).
@@ -62,6 +148,11 @@ const SHELL_PATH_MARKER = '__cowork_shell_path__';
  *  a failure or timeout just leaves getEnvPath() at its prior behavior. */
 export function primeLoginShellPath(): Promise<void> {
   if (cachedLoginShellPath !== undefined) return Promise.resolve();
+  primingLoginShellPath ??= probeLoginShellPath();
+  return primingLoginShellPath;
+}
+
+function probeLoginShellPath(): Promise<void> {
   if (process.platform === 'win32') {
     cachedLoginShellPath = null;
     return Promise.resolve();
@@ -104,6 +195,7 @@ export function primeLoginShellPath(): Promise<void> {
 
 export function resetLoginShellPathCache(): void {
   cachedLoginShellPath = undefined;
+  primingLoginShellPath = undefined;
 }
 
 export function getEnvPath(): string {
@@ -123,17 +215,41 @@ export function getEnvPath(): string {
   return parts.join(path.delimiter);
 }
 
-/** Materialize uv dependency overrides into a temp requirements file and
- *  return the env fragment (`{ UV_OVERRIDE }`) that points uv at it. Overrides
+/** A uv overrides file and the env fragment (`{ UV_OVERRIDE }`) that points
+ *  uv at it. `remove` deletes the file's folder; callers run it once uv has
+ *  exited. */
+export interface UvOverrides {
+  env: NodeJS.ProcessEnv;
+  remove(): void;
+}
+
+/** Materialize uv dependency overrides into a temp requirements file. Overrides
  *  let us repoint a single `[tool.uv.sources]` pin (anton-agent) at another ref
  *  without uv's version-gated `--no-sources-package` flag, which older uv
- *  builds reject. Returns `{}` when there are no overrides, so callers can
- *  spread it unconditionally into the install env. */
-export function writeUvOverrides(overrides: string[]): NodeJS.ProcessEnv {
-  if (!overrides.length) return {};
-  const file = path.join(os.tmpdir(), `cowork-uv-override-${process.pid}.txt`);
-  fs.writeFileSync(file, overrides.join('\n') + '\n', 'utf8');
-  return { UV_OVERRIDE: file };
+ *  builds reject. With no overrides the env is `{}`, so callers can spread it
+ *  unconditionally into the install env.
+ *
+ *  On Linux os.tmpdir() is the shared /tmp, where another account could create
+ *  a fixed name first. The file therefore goes in a fresh folder from mkdtemp,
+ *  which only this user can enter, and is created there exclusively at 0600. */
+export function writeUvOverrides(overrides: string[]): UvOverrides {
+  if (!overrides.length) return { env: {}, remove: () => {} };
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-uv-'));
+  const remove = () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+    } catch (err) {
+      diagnostic("main.uv-paths", "WARNING", "uv_paths_could_not_remove_the_uv_overrides_folder", '[uv-paths] could not remove the uv overrides folder', err);
+    }
+  };
+  const file = path.join(dir, 'overrides.txt');
+  try {
+    fs.writeFileSync(file, overrides.join('\n') + '\n', { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  } catch (err) {
+    remove();
+    throw err;
+  }
+  return { env: { UV_OVERRIDE: file }, remove };
 }
 
 export function getCoworkServerBinary(): string {

@@ -11,6 +11,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
+import { OwnerUnread, readOwnTextFileSync } from './private-files';
 import { BridgeError, MAX_SAVED_TABS_PER_PROJECT, type SavedTab } from '../shared/browser-contract';
 
 export const BROWSER_STORE_FILE = 'browser-host.json';
@@ -75,15 +76,25 @@ export class BrowserStore {
     return new BrowserStore(path.join(root, BROWSER_STORE_FILE));
   }
 
+  /* The store sits in an account root. One another account wrote there while
+   * an older build left the home open reads as empty (readOwnTextFileSync),
+   * and the next write renames the user's own over it. One whose owner
+   * Windows could not report may be the user's own, so this throws
+   * `OwnerUnread` for it, and no save replaces it. */
   private read(): StoreFile {
-    let text: string;
+    const text = readOwnTextFileSync(this.file);
+    return text === null ? empty() : parse(text);
+  }
+
+  /* `read` for a listing, which writes nothing back: a store whose owner
+   * Windows could not report lists as empty. */
+  private readToList(): StoreFile {
     try {
-      text = fs.readFileSync(this.file, 'utf-8');
+      return this.read();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return empty();
-      throw error;
+      if (!(error instanceof OwnerUnread)) throw error;
+      return empty();
     }
-    return parse(text);
   }
 
   private write(data: StoreFile): void {
@@ -101,7 +112,7 @@ export class BrowserStore {
 
   /** The project's saved tabs, newest first. */
   savedTabs(project: string): SavedTab[] {
-    return [...(this.read().saved_tabs[project] ?? [])];
+    return [...(this.readToList().saved_tabs[project] ?? [])];
   }
 
   /** Saves a tab; the same name in the same project replaces the old one. A
@@ -129,7 +140,7 @@ export class BrowserStore {
   }
 
   sites(): StoredSite[] {
-    return Object.values(this.read().sites).sort((a, b) => b.noted_at.localeCompare(a.noted_at));
+    return Object.values(this.readToList().sites).sort((a, b) => b.noted_at.localeCompare(a.noted_at));
   }
 
   noteSite(site: string, accountHint: string): StoredSite {

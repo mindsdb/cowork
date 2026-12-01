@@ -1,0 +1,5164 @@
+/* The folder pin, the one-time pass, the legacy-home tightening, the entry
+ * checks and the Windows access list, on a real filesystem under a temp
+ * folder. Every case runs the POSIX branch as 'linux' and the Windows branch
+ * as 'win32', on any machine, because the platform is a parameter. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { spawnSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
+vi.mock('../shared/diagnostics', () => diagnostics);
+
+const execFile = vi.hoisted(() => vi.fn());
+/* Answers as execFile's fake does, at once: the fakes call back synchronously. */
+const execFileSync = vi.hoisted(() => vi.fn());
+vi.mock('child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('child_process')>()),
+  execFile,
+  execFileSync,
+}));
+
+/* Delegates to the real fs. A test can name an entry whose chmod through a
+ * descriptor fails with an errno, the way a locked entry or a failing disk
+ * fails it; entries that read as another account's (lstat, stat and the
+ * descriptor of an entry opened by its path) or as on another device (the
+ * pass's lstat); a filesystem that records no owner, where every descriptor
+ * reads as another account's; an entry that is replaced between the pass's
+ * lstat and its open, the way the sidecar's temp-and-rename writes replace
+ * one; the Linux hard-link setting (null where there is none, as on macOS);
+ * and renames that fail, the way a Windows lock fails them. Each listing
+ * records the mode its folder had then. An openSync whose
+ * flags carry libuv's UV_FS_O_EXLOCK (0x10000000 on Windows) opens without
+ * it, and holds the file as Windows' share mode 0 does: until its descriptor
+ * closes, a rename or removal of that path fails with EBUSY. A folder can be
+ * named to sit on a network share: realpathSync.native then reports the UNC
+ * path Windows reports for it. A folder can be named to list as a Windows
+ * reparse point, with the real path Windows reports for it. */
+const control = vi.hoisted(() => ({
+  failChmodFor: null as { entry: string; code: string } | null,
+  changedDirectoryIdentity: null as string | null,
+  refusedDirectoryFlags: null as number | null,
+  refuseContainer: false,
+  ownedByAnotherAccount: new Set<string>(),
+  /* Links whose target, as stat follows them, reads as another account's. */
+  targetOfAnotherAccount: new Set<string>(),
+  /* Links that read as another account's to lstat alone: the link, not its target. */
+  linkOfAnotherAccount: new Set<string>(),
+  ownershipNotRecorded: false,
+  onAnotherDevice: new Set<string>(),
+  lstatCalls: [] as string[],
+  replaceBeforeOpen: null as { entry: string; by: 'file' | { linkTo: string } } | null,
+  protectedHardlinks: null as string | null,
+  forbidWholeFileRead: null as string | null,
+  mountInfo: null as string | null,
+  renameFailCode: null as string | null,
+  renameFailTimes: 0,
+  lastWriteOpts: undefined as unknown,
+  /* A folder chmod the filesystem ignores, or refuses with this errno. */
+  folderChmod: null as 'ignore' | string | null,
+  /* False for a macOS volume that resolves no file IDs, as FAT and exFAT. */
+  volumeIdsResolve: true,
+  /* Folders whose open is denied, as a macOS access-list deny entry denies it. */
+  openDenied: new Set<string>(),
+  /* Folders whose listing fails with this errno, by the path it was asked for. */
+  readdirFails: new Map<string, string>(),
+  /* The mode each folder had when the pass listed it, by its path. */
+  modesWhenListed: new Map<string, number>(),
+  /* A filesystem that keeps no modes, such as exFAT on macOS, which reports
+   * group and other bits on every entry, a new 0600 file included. */
+  widenModes: false,
+  /* Entries lstat and lstatSync can't reach though their folder lists them,
+   * as Node can't reach a name with a lone UTF-16 surrogate on Windows, or a
+   * junction that leads by a volume name to a folder that isn't there. */
+  lstatMissing: new Set<string>(),
+  /* Entries whose lstat fails with this errno, as Windows denies one. */
+  lstatFails: new Map<string, string>(),
+  /* An open that follows a link whatever its flags, as Node's does on Windows,
+   * which has no O_NOFOLLOW. */
+  openFollowsLinks: false,
+  /* The flags of each openSync that asked for share mode 0, by its path. */
+  exclusiveOpens: [] as { entry: string; flags: number }[],
+  /* Folders on a network share, by path, with the UNC path Windows reports as their real path. */
+  networkShares: new Map<string, string>(),
+  /* Entries their folder lists as reparse points, as libuv lists every Windows
+   * reparse point as a link while its lstat follows a junction that leads to
+   * a volume name, by path, with the real path fs.promises.realpath reports for
+   * each, or null where Windows reports none. */
+  reparsePoints: new Map<string, string | null>(),
+  /* Folders whose chmod through a descriptor reports success and keeps the old mode. */
+  chmodIgnoredFor: new Set<string>(),
+  /* Entries whose move by fs.promises.rename fails with this errno, by the
+   * path the pass knows them by, as Linux refuses to give a folder the user
+   * can't write a new parent (EACCES). */
+  renameFails: new Map<string, string>(),
+  /* Entries that read as root's to the pass's lstat and to a descriptor
+   * opened on them, as a Docker bind mount or a sudo run leaves them. */
+  ownedByRoot: new Set<string>(),
+}));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const directoryPaths = new Map<string, string>();
+  const descriptorPaths = new Map<number, string>();
+  const logicalPath = (entry: string) =>
+    path.join(directoryPaths.get(path.dirname(entry)) ?? path.dirname(entry), path.basename(entry));
+  const foreign = <S extends fs.Stats | fs.BigIntStats>(seen: S, logical: string | undefined): S => {
+    if (!control.ownedByAnotherAccount.has(logical ?? '')) return seen;
+    if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
+    else (seen as fs.Stats).uid += 1;
+    return seen;
+  };
+  const open = async (...args: Parameters<typeof actual.promises.open>) => {
+    const logical = logicalPath(String(args[0]));
+    const replace = control.replaceBeforeOpen;
+    if (replace !== null && logical === replace.entry) {
+      control.replaceBeforeOpen = null;
+      const replacement = `${replace.entry}.replacement`;
+      if (replace.by === 'file') {
+        actual.writeFileSync(replacement, 'replaced');
+        actual.chmodSync(replacement, 0o644);
+      } else {
+        actual.symlinkSync(replace.by.linkTo, replacement);
+      }
+      actual.renameSync(replacement, replace.entry);
+    }
+    if (control.openDenied.has(logical)) {
+      throw Object.assign(new Error(`EACCES: permission denied, open '${logical}'`), { code: 'EACCES' });
+    }
+    const [file, flags, mode] = args;
+    const followed = control.openFollowsLinks && typeof flags === 'number' ? flags & ~actual.constants.O_NOFOLLOW : flags;
+    const handle = await actual.promises.open(file, followed, mode);
+    const stat = await handle.stat({ bigint: true });
+    if (stat.isDirectory() && control.volumeIdsResolve) {
+      const anchor = process.platform === 'darwin' ? `/.vol/${stat.dev}/${stat.ino}` : `/proc/self/fd/${handle.fd}`;
+      directoryPaths.set(anchor, logical);
+    }
+    const failure = control.failChmodFor;
+    if (failure !== null && logical === failure.entry) {
+      handle.chmod = async () => {
+        throw Object.assign(new Error(`${failure.code}: forced by test, fchmod`), { code: failure.code });
+      };
+    }
+    if (control.chmodIgnoredFor.has(logical)) handle.chmod = async () => undefined;
+    if (control.changedDirectoryIdentity === logical) {
+      const original = handle.stat.bind(handle);
+      handle.stat = (async () => {
+        const reported = await original({ bigint: true });
+        reported.ino += 1n;
+        return reported;
+      }) as typeof handle.stat;
+    }
+    // The opened entry reads as the pass's lstat read it, so only the pass's own guards keep it out.
+    if (control.ownedByAnotherAccount.has(logical) || control.onAnotherDevice.has(logical) || control.ownedByRoot.has(logical)) {
+      const original = handle.stat.bind(handle);
+      handle.stat = (async () => {
+        const reported = await original({ bigint: true });
+        if (control.ownedByAnotherAccount.has(logical)) reported.uid += 1n;
+        if (control.ownedByRoot.has(logical)) reported.uid = 0n;
+        if (control.onAnotherDevice.has(logical)) reported.dev += 1n;
+        return reported;
+      }) as typeof handle.stat;
+    }
+    if (control.widenModes) {
+      const original = handle.stat.bind(handle);
+      handle.stat = (async (opts?: fs.StatOptions) => widened((await original(opts as fs.StatOptions & { bigint?: false })) as fs.Stats)) as typeof handle.stat;
+    }
+    return handle;
+  };
+  const widened = <S extends fs.Stats | fs.BigIntStats>(seen: S): S => {
+    if (!control.widenModes) return seen;
+    if (typeof seen.mode === 'bigint') (seen as fs.BigIntStats).mode |= 0o077n;
+    else (seen as fs.Stats).mode |= 0o077;
+    return seen;
+  };
+  const lstat = async (entry: string, options?: { bigint?: boolean }) => {
+    const logical = logicalPath(entry);
+    control.lstatCalls.push(logical);
+    if (control.lstatMissing.has(logical)) throw Object.assign(new Error(`ENOENT: no such file or directory, lstat '${logical}'`), { code: 'ENOENT' });
+    const failure = control.lstatFails.get(logical);
+    if (failure !== undefined) throw Object.assign(new Error(`${failure}: forced by test, lstat '${logical}'`), { code: failure });
+    if (!options?.bigint) return widened(await actual.promises.lstat(entry));
+    const seen = await actual.promises.lstat(entry, { bigint: true });
+    if (control.ownedByAnotherAccount.has(logical) || control.linkOfAnotherAccount.has(logical)) seen.uid += 1n;
+    if (control.ownedByRoot.has(logical)) seen.uid = 0n;
+    if (control.onAnotherDevice.has(logical)) seen.dev += 1n;
+    return widened(seen);
+  };
+  /* As statSync reads: a link whose target reads as another account's. */
+  const stat = (async (...args: Parameters<typeof actual.promises.stat>) => {
+    const seen = await actual.promises.stat(...args);
+    const entry = String(args[0]);
+    if (control.targetOfAnotherAccount.has(entry) || control.ownedByAnotherAccount.has(entry)) {
+      if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
+      else (seen as fs.Stats).uid += 1;
+    }
+    return seen;
+  }) as typeof actual.promises.stat;
+  const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
+    if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfo !== null) return control.mountInfo;
+    if (String(args[0]) !== '/proc/sys/fs/protected_hardlinks') return actual.promises.readFile(...args);
+    if (control.protectedHardlinks === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+    return control.protectedHardlinks;
+  };
+  const writeFileSync = (...args: Parameters<typeof actual.writeFileSync>) => {
+    control.lastWriteOpts = args[2];
+    return actual.writeFileSync(...args);
+  };
+  const EXLOCK = 0x10000000;
+  const heldPaths = new Map<number, string>();
+  const refuseHeld = (...entries: fs.PathLike[]) => {
+    const held = entries.map(String).find((entry) => [...heldPaths.values()].includes(entry));
+    if (held !== undefined) throw Object.assign(new Error(`EBUSY: resource busy or locked, '${held}'`), { code: 'EBUSY' });
+  };
+  const rmSync = (...args: Parameters<typeof actual.rmSync>) => {
+    refuseHeld(args[0]);
+    return actual.rmSync(...args);
+  };
+  const closeSync = (fd: number) => {
+    heldPaths.delete(fd);
+    return actual.closeSync(fd);
+  };
+  const renameSync = (...args: Parameters<typeof actual.renameSync>) => {
+    refuseHeld(args[0], args[1]);
+    if (control.renameFailTimes > 0) {
+      control.renameFailTimes -= 1;
+      throw Object.assign(new Error(`${control.renameFailCode}: forced by test`), { code: control.renameFailCode });
+    }
+    return actual.renameSync(...args);
+  };
+  const chmod = async (...args: Parameters<typeof actual.promises.chmod>) => {
+    if (!control.volumeIdsResolve && String(args[0]).startsWith('/.vol/')) {
+      throw Object.assign(new Error(`ENOENT: no such file or directory, chmod '${String(args[0])}'`), { code: 'ENOENT' });
+    }
+    return actual.promises.chmod(...args);
+  };
+  const readdir = (async (...args: Parameters<typeof actual.promises.readdir>) => {
+    const code = control.readdirFails.get(String(args[0]));
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code });
+    const listed = String(args[0]);
+    const logicalFolder = directoryPaths.get(listed) ?? listed;
+    try {
+      control.modesWhenListed.set(logicalFolder, actual.statSync(listed).mode & 0o7777);
+    } catch {
+      /* A folder that is gone; the listing below says so. */
+    }
+    const names: unknown[] = await actual.promises.readdir(...args);
+    return names.map((name) => {
+      if (typeof name === 'string' || !control.reparsePoints.has(path.join(logicalFolder, (name as fs.Dirent).name))) return name;
+      const reparsePoint: fs.Dirent = Object.assign(Object.create(Object.getPrototypeOf(name)), name);
+      return Object.assign(reparsePoint, { isSymbolicLink: () => true, isDirectory: () => false, isFile: () => false });
+    });
+  }) as typeof actual.promises.readdir;
+  const readdirSync = ((...args: Parameters<typeof actual.readdirSync>) => {
+    const code = control.readdirFails.get(String(args[0]));
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code });
+    return actual.readdirSync(...args);
+  }) as typeof actual.readdirSync;
+  const realpath = (async (...args: Parameters<typeof actual.promises.realpath>) => {
+    const entry = String(args[0]);
+    if (!control.reparsePoints.has(entry)) return actual.promises.realpath(...args);
+    const real = control.reparsePoints.get(entry);
+    if (real === null || real === undefined) throw Object.assign(new Error(`ENOENT: no such file or directory, realpath '${entry}'`), { code: 'ENOENT' });
+    return real;
+  }) as typeof actual.promises.realpath;
+  const rename = async (...args: Parameters<typeof actual.promises.rename>) => {
+    const code = control.renameFails.get(logicalPath(String(args[0])));
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, rename '${String(args[0])}'`), { code });
+    return actual.promises.rename(...args);
+  };
+  const promises = { ...actual.promises, open, lstat, stat, readFile, chmod, readdir, realpath, rename };
+  const openSync = (...args: Parameters<typeof actual.openSync>) => {
+    if (control.refuseContainer && path.basename(String(args[0])) === 'accounts') {
+      control.refusedDirectoryFlags = Number(args[1]);
+      throw Object.assign(new Error('Directory lookup refused'), { code: 'ELOOP' });
+    }
+    const [entry, flags, mode] = args;
+    const exclusive = typeof flags === 'number' && (flags & EXLOCK) !== 0;
+    if (exclusive) control.exclusiveOpens.push({ entry: String(entry), flags });
+    const fd = exclusive ? actual.openSync(entry, flags & ~EXLOCK, mode) : actual.openSync(...args);
+    descriptorPaths.set(fd, String(entry));
+    if (exclusive) heldPaths.set(fd, String(entry));
+    return fd;
+  };
+  const fstatSync = ((fd: number, options?: fs.StatOptions) => {
+    const seen = actual.fstatSync(fd, options as fs.StatOptions & { bigint?: false });
+    if (control.ownershipNotRecorded) {
+      if (typeof seen.uid === 'bigint') (seen as unknown as fs.BigIntStats).uid += 1n;
+      else seen.uid += 1;
+      return seen;
+    }
+    return foreign(seen, descriptorPaths.get(fd));
+  }) as typeof actual.fstatSync;
+  const lstatSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
+    if (control.lstatMissing.has(String(entry))) {
+      if (options?.throwIfNoEntry === false) return undefined;
+      throw Object.assign(new Error(`ENOENT: no such file or directory, lstat '${String(entry)}'`), { code: 'ENOENT' });
+    }
+    const failure = control.lstatFails.get(String(entry));
+    if (failure !== undefined) throw Object.assign(new Error(`${failure}: forced by test, lstat '${String(entry)}'`), { code: failure });
+    const seen = actual.lstatSync(entry, options);
+    if (seen && control.linkOfAnotherAccount.has(String(entry))) {
+      if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
+      else (seen as fs.Stats).uid += 1;
+    }
+    return seen && foreign(seen, String(entry));
+  }) as typeof actual.lstatSync;
+  const statSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
+    if (!control.volumeIdsResolve && String(entry).startsWith('/.vol/')) {
+      throw Object.assign(new Error(`ENOENT: no such file or directory, stat '${String(entry)}'`), { code: 'ENOENT' });
+    }
+    const seen = actual.statSync(entry, options);
+    if (seen && control.targetOfAnotherAccount.has(String(entry))) {
+      if (typeof seen.uid === 'bigint') (seen as fs.BigIntStats).uid += 1n;
+      else (seen as fs.Stats).uid += 1;
+    }
+    return seen && foreign(seen, String(entry));
+  }) as typeof actual.statSync;
+  /* WSL's /mnt/c, exFAT and SMB keep no modes: some refuse a chmod, others
+   * report success and keep the old mode. */
+  const fchmodSync = (...args: Parameters<typeof actual.fchmodSync>) => {
+    if (control.folderChmod === 'ignore') return;
+    if (control.folderChmod !== null) {
+      throw Object.assign(new Error(`${control.folderChmod}: forced by test, fchmod`), { code: control.folderChmod });
+    }
+    return actual.fchmodSync(...args);
+  };
+  const realpathSync = Object.assign((...args: Parameters<typeof actual.realpathSync>) => actual.realpathSync(...args), {
+    native: ((entry: fs.PathLike, options?: fs.EncodingOption) => control.networkShares.get(String(entry)) ?? actual.realpathSync.native(entry, options)) as typeof actual.realpathSync.native,
+  }) as typeof actual.realpathSync;
+  const readFileSync = ((entry: fs.PathOrFileDescriptor, options?: BufferEncoding) => {
+    if (typeof entry === 'number' && control.forbidWholeFileRead &&
+        actual.fstatSync(entry).ino === actual.statSync(control.forbidWholeFileRead).ino) {
+      throw new Error('unexpected unbounded read of an artifact');
+    }
+    return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
+  }) as typeof actual.readFileSync;
+  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync };
+  return { ...mocked, default: mocked };
+});
+
+/* Off Windows toNamespacedPath returns a path as it is. While `asOnWindows`,
+ * it adds `\\?\`, as Windows does to an absolute path. */
+const namespacedPaths = vi.hoisted(() => ({ asOnWindows: false }));
+vi.mock('path', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('path')>();
+  const toNamespacedPath = (entry: string) => (namespacedPaths.asOnWindows ? `\\\\?\\${entry}` : actual.toNamespacedPath(entry));
+  const mocked = { ...actual, toNamespacedPath };
+  return { ...mocked, default: mocked };
+});
+
+import {
+  ChangedWhileChecked,
+  HARD_LINKS_CUT_MARKER,
+  MOVED_ASIDE_DIR,
+  PRIVATE_MODES_MARKER,
+  OwnerUnread,
+  PrivateFolderError,
+  checkPrivateEntries,
+  checkPrivateTreeOnce,
+  checkTaskCheckout,
+  createPrivateAccountRoot,
+  cutForeignHardLinksOnce,
+  isAcceptedOwner,
+  pinAccountRoots,
+  pinPrivateDir,
+  readOwnFile,
+  readOwnTextFileSync,
+  readWindowsOwners,
+  restrictHomeOutsideProfile,
+  restrictToOwnerOnWindows,
+  sddlIsOwnerOnly,
+  tightenHomeOnce,
+  tightenLegacyHome,
+  volumeKeepsAccessLists,
+  writeEnvFileAtomic,
+  writePrivateFileSync,
+} from './private-files';
+import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, powershellScript, whoamiAnswer, type FakeOwner } from '../../tests/helpers/windowsTools';
+import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
+import { readEnvFileAt } from './cowork-home';
+import { updateEnvFile } from './dotenv-update';
+
+const LINUX = { platform: 'linux' as const };
+const WINDOWS = { platform: 'win32' as const };
+
+/* A marker as the passes write it. */
+const MARKER_BODY = `${JSON.stringify({ tightenedAt: '2026-11-27T12:00:00.000Z' })}\n`;
+
+let root: string;
+let home: string;
+
+beforeEach(() => {
+  diagnostics.diagnostic.mockClear();
+  execFile.mockReset().mockImplementation((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null) => void) => cb(null));
+  execFileSync.mockReset().mockImplementation((cmd: string, args: string[], opts: unknown) => {
+    let answer: { err: Error | null; stdout?: string } | undefined;
+    execFile.getMockImplementation()!(cmd, args, opts, (err: Error | null, stdout?: string) => {
+      answer = { err, stdout };
+    });
+    if (answer === undefined) throw new Error(`${cmd} did not answer at once`);
+    if (answer.err !== null) throw answer.err;
+    return answer.stdout ?? '';
+  });
+  Object.assign(control, {
+    failChmodFor: null,
+    changedDirectoryIdentity: null,
+    refusedDirectoryFlags: null,
+    refuseContainer: false,
+    ownedByAnotherAccount: new Set<string>(),
+    targetOfAnotherAccount: new Set<string>(),
+    linkOfAnotherAccount: new Set<string>(),
+    ownershipNotRecorded: false,
+    onAnotherDevice: new Set<string>(),
+    lstatCalls: [],
+    replaceBeforeOpen: null,
+    protectedHardlinks: null,
+    forbidWholeFileRead: null,
+    mountInfo: null,
+    renameFailCode: null,
+    renameFailTimes: 0,
+    lastWriteOpts: undefined,
+    folderChmod: null,
+    volumeIdsResolve: true,
+    openDenied: new Set<string>(),
+    readdirFails: new Map<string, string>(),
+    modesWhenListed: new Map<string, number>(),
+    widenModes: false,
+    lstatMissing: new Set<string>(),
+    lstatFails: new Map<string, string>(),
+    openFollowsLinks: false,
+    exclusiveOpens: [],
+    networkShares: new Map<string, string>(),
+    reparsePoints: new Map<string, string | null>(),
+    chmodIgnoredFor: new Set<string>(),
+    renameFails: new Map<string, string>(),
+    ownedByRoot: new Set<string>(),
+  });
+  namespacedPaths.asOnWindows = false;
+  // Real path: the pass resolves the home, and macOS's tmpdir sits behind /var.
+  root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-private-')));
+  home = path.join(root, '.cowork-test');
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+const modeOf = (entry: string) => fs.lstatSync(entry).mode & 0o7777;
+
+function write(entry: string, mode: number, content = 'x'): string {
+  fs.mkdirSync(path.dirname(entry), { recursive: true });
+  fs.writeFileSync(entry, content);
+  fs.chmodSync(entry, mode);
+  return entry;
+}
+
+function folder(entry: string, mode: number): string {
+  fs.mkdirSync(entry, { recursive: true });
+  fs.chmodSync(entry, mode);
+  return entry;
+}
+
+const warnings = (event: string) =>
+  diagnostics.diagnostic.mock.calls.filter(
+    ([logger, level, name]) => logger === 'main.private-files' && level === 'WARNING' && name === event,
+  );
+
+const KEEPS_NO_MODES = 'private_files_the_filesystem_keeps_no_private_permissions';
+
+/* The one folder a home pass moved entries into: `<home>/.moved-aside/<stamp>`. */
+function movedAsideIn(dir: string): string {
+  const stamps = fs.readdirSync(path.join(dir, MOVED_ASIDE_DIR));
+  expect(stamps).toHaveLength(1);
+  expect(stamps[0]).toMatch(/^\d{8}T\d{6}\.\d{3}Z$/);
+  return path.join(dir, MOVED_ASIDE_DIR, stamps[0]);
+}
+
+const MOVED_EVENT = 'private_files_moved_aside_entries_another_account_owns_in_a_home';
+
+/* Whether this Mac's kernel reaches an entry past PATH_MAX through `/.vol`.
+ * Before macOS 27 it fails a `/.vol` lookup whose real path is longer than
+ * 1,024 bytes with ENAMETOOLONG. macOS 27 looks the names up and finds
+ * nothing there. `folder`'s real path is longer than 220 bytes, so the
+ * probe's is well past 1,024, away from the boundary the PATH_MAX tests
+ * check. */
+function volumeReachesPastPathMax(folder: string): boolean {
+  const seen = fs.statSync(folder, { bigint: true });
+  try {
+    fs.lstatSync(`/.vol/${seen.dev}/${seen.ino}/${Array<string>(4).fill('m'.repeat(200)).join('/')}`);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENAMETOOLONG') return false;
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+  }
+  return true;
+}
+
+/* A home, or another folder a pass walks, whose real path is exactly `bytes`
+ * long: folders of 200 bytes below one under `root` that brings it to that
+ * length. A test removes `top`, the first of them, with `rm -rf`, since
+ * Node's recursive removal can't remove a path of 1,024 bytes on macOS.
+ * `inHome` runs a script in the folder by `cd`, since paths below it reach
+ * past 1,024 bytes. */
+function deepHomeOf(bytes: number): { deepHome: string; top: string; inHome: (script: string) => string } {
+  const full = Math.floor((bytes - Buffer.byteLength(root) - 2) / 201);
+  const top = path.join(root, 'h'.repeat(bytes - Buffer.byteLength(root) - full * 201 - 1));
+  const deepHome = path.join(top, ...Array<string>(full).fill('h'.repeat(200)));
+  expect(Buffer.byteLength(deepHome)).toBe(bytes);
+  fs.mkdirSync(deepHome, { recursive: true, mode: 0o700 });
+  const inHome = (script: string) => spawnSync('sh', ['-c', `cd "$1" && ${script}`, 'sh', deepHome], { encoding: 'utf8' }).stdout;
+  return { deepHome, top, inHome };
+}
+
+describe('pinPrivateDir', () => {
+  it.each([0o022, 0o002])('creates a fresh folder at 0700 under umask %o', (mask) => {
+    const previous = process.umask(mask);
+    try {
+      pinPrivateDir(home, LINUX);
+    } finally {
+      process.umask(previous);
+    }
+    expect(modeOf(home)).toBe(0o700);
+  });
+
+  /* A folder the pin had to close may hold what another account added while
+   * it was open, so the check below runs again; one already 0700 need not. */
+  it('pins an existing 0755 folder, and reports that it closed it only in the run that did', () => {
+    folder(home, 0o755);
+    expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: true, closedThisRun: true });
+    expect(modeOf(home)).toBe(0o700);
+    expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+  });
+
+  it('pins the folder a link resolves to, and leaves the link itself', () => {
+    const real = folder(path.join(root, 'real-home'), 0o755);
+    fs.symlinkSync(real, home);
+
+    pinPrivateDir(home, LINUX);
+
+    expect(modeOf(real)).toBe(0o700);
+    expect(fs.lstatSync(home).isSymbolicLink()).toBe(true);
+  });
+
+  it.each(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'ignore'])('uses a folder whose filesystem keeps no modes, with one warning (%s)', (behavior) => {
+    folder(home, 0o755);
+    control.folderChmod = behavior;
+    try {
+      // No mode closes such a folder, so the pin closed nothing.
+      expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+      expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+    } finally {
+      control.folderChmod = null;
+    }
+    expect(modeOf(home)).toBe(0o755);
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
+  });
+
+  it.each(['EIO', 'ENOSPC', 'EROFS', 'EACCES'])('refuses a folder whose chmod fails with %s, which is no filesystem without modes', (code) => {
+    folder(home, 0o755);
+    control.folderChmod = code;
+    try {
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(code);
+    } finally {
+      control.folderChmod = null;
+    }
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(0);
+  });
+
+  /* Node's fchmod error names no path, so the refusal names the folder, and
+   * keeps the code a caller tells a read-only filesystem by. */
+  it('names the folder in a refusal whose chmod fails, and keeps its code', () => {
+    folder(home, 0o755);
+    control.folderChmod = 'EROFS';
+    let refusal: unknown;
+    try {
+      pinPrivateDir(home, LINUX);
+    } catch (err) {
+      refusal = err;
+    } finally {
+      control.folderChmod = null;
+    }
+    expect(refusal).toMatchObject({ message: `Could not change the mode of ${home} (EROFS)`, code: 'EROFS', syscall: 'fchmod', path: home });
+  });
+
+  it('rejects a folder another account owns and leaves it unchanged', () => {
+    const real = folder(path.join(root, 'someone-elses'), 0o755);
+    fs.symlinkSync(real, home);
+    control.ownedByAnotherAccount = new Set([real]);
+
+    expect(() => pinPrivateDir(home, LINUX)).toThrow(/Another account/);
+    expect(modeOf(real)).toBe(0o755);
+    // The probe made in the folder showed this user as its owner, and is gone.
+    expect(fs.readdirSync(real)).toEqual([]);
+  });
+
+  it('uses a folder on a filesystem that records no owner as it is, with one warning, once its probe shows that', () => {
+    folder(home, 0o755);
+    control.ownershipNotRecorded = true;
+
+    expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: false, closedThisRun: false });
+    expect(pinPrivateDir(home, LINUX)).toEqual({ ownershipRecorded: false, closedThisRun: false });
+
+    expect(modeOf(home)).toBe(0o755);
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('refuses a project folder that is a link, naming it as one', () => {
+    const elsewhere = folder(path.join(root, 'elsewhere'), 0o755);
+    fs.symlinkSync(elsewhere, home);
+
+    let refusal: unknown;
+    try {
+      pinPrivateDir(home, { ...LINUX, allowHomeLink: false });
+    } catch (err) {
+      refusal = err;
+    }
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'link', entry: home });
+    expect(modeOf(elsewhere)).toBe(0o755);
+  });
+
+  it('only creates the folder on win32, where chmod would only toggle read-only', () => {
+    folder(home, 0o755);
+    const fresh = path.join(root, 'fresh');
+
+    pinPrivateDir(home, WINDOWS);
+    pinPrivateDir(fresh, WINDOWS);
+
+    expect(modeOf(home)).toBe(0o755);
+    expect(fs.statSync(fresh).isDirectory()).toBe(true);
+  });
+});
+
+describe('tightenHomeOnce', () => {
+  beforeEach(() => {
+    folder(home, 0o700);
+  });
+
+  it('opens the account container without following links on boot and when selecting a root', () => {
+    control.refuseContainer = true;
+    expect(() => pinAccountRoots(home, LINUX)).toThrow(/refused/);
+    expect(control.refusedDirectoryFlags! & fs.constants.O_NOFOLLOW).toBe(fs.constants.O_NOFOLLOW);
+    control.refusedDirectoryFlags = null;
+    expect(() => createPrivateAccountRoot(home, 'personal')).toThrow(/refused/);
+    expect(control.refusedDirectoryFlags! & fs.constants.O_NOFOLLOW).toBe(fs.constants.O_NOFOLLOW);
+  });
+
+  it('uses the account roots on a filesystem that records no owner as they are, at boot and when one is made', () => {
+    const existing = folder(path.join(home, 'accounts', 'a'), 0o755);
+    control.ownershipNotRecorded = true;
+
+    expect(() => pinAccountRoots(home, LINUX)).not.toThrow();
+    expect(() => createPrivateAccountRoot(home, 'b')).not.toThrow();
+
+    expect(modeOf(existing)).toBe(0o755);
+    expect(fs.statSync(path.join(home, 'accounts', 'b')).isDirectory()).toBe(true);
+    expect(warnings('private_files_could_not_pin_account_root')).toHaveLength(0);
+    expect(warnings(KEEPS_NO_MODES).length).toBeGreaterThan(0);
+  });
+
+  it('leaves a queued directory with a changed identity for the next launch', async () => {
+    const child = folder(path.join(home, 'files'), 0o700);
+    const file = write(path.join(child, 'sample.txt'), 0o644);
+    control.changedDirectoryIdentity = child;
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+    expect(modeOf(file)).toBe(0o644);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+
+    control.changedDirectoryIdentity = null;
+    expect((await tightenHomeOnce(home, LINUX)).kind).toBe('tightened');
+    expect(modeOf(file)).toBe(0o600);
+  });
+
+  it('turns 644 into 600, 755 into 700 and 666 into 600, folders included', async () => {
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    const tool = write(path.join(home, 'tools', 'bin', 'run'), 0o755);
+    const shared = write(path.join(home, 'files', 'a.txt'), 0o666);
+    const projects = folder(path.join(home, 'projects'), 0o755);
+    fs.chmodSync(path.join(home, 'tools'), 0o775);
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    expect(result).toEqual({ kind: 'tightened', changed: 7, skipped: 0 });
+    expect(modeOf(db)).toBe(0o600);
+    expect(modeOf(tool)).toBe(0o700);
+    expect(modeOf(shared)).toBe(0o600);
+    expect(modeOf(projects)).toBe(0o700);
+    expect(modeOf(path.join(home, 'tools'))).toBe(0o700);
+    expect(modeOf(path.join(home, 'tools', 'bin'))).toBe(0o700);
+    expect(modeOf(path.join(home, 'files'))).toBe(0o700);
+  });
+
+  it('never changes the owner bits', async () => {
+    const readOnly = write(path.join(home, 'read-only'), 0o444);
+    await tightenHomeOnce(home, LINUX);
+    expect(modeOf(readOnly)).toBe(0o400);
+  });
+
+  /* A FIFO cannot be opened without blocking on a writer, and a file without
+   * its owner's read bit cannot be opened at all: both are changed through the
+   * volume file ID on macOS and an O_PATH descriptor on Linux. */
+  it('tightens a FIFO and a file its owner cannot read', async () => {
+    const fifo = path.join(home, 'events.fifo');
+    expect(spawnSync('mkfifo', ['-m', '644', fifo]).status).toBe(0);
+    const writeOnly = write(path.join(home, 'drop-box'), 0o244);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 2, skipped: 0 });
+
+    expect(fs.lstatSync(fifo).isFIFO()).toBe(true);
+    expect(modeOf(fifo)).toBe(0o600);
+    expect(modeOf(writeOnly)).toBe(0o200);
+  });
+
+  it('does not follow a link: the target outside the home keeps its mode and ctime', async () => {
+    const outsideDir = folder(path.join(root, 'outside'), 0o755);
+    const outsideFile = write(path.join(outsideDir, 'notes.txt'), 0o644);
+    fs.symlinkSync(outsideFile, path.join(home, 'link-to-file'));
+    fs.symlinkSync(outsideDir, path.join(home, 'link-to-folder'));
+    const before = [fs.statSync(outsideFile), fs.statSync(outsideDir)].map((s) => [s.mode, s.ctimeMs]);
+
+    await tightenHomeOnce(home, LINUX);
+
+    const after = [fs.statSync(outsideFile), fs.statSync(outsideDir)].map((s) => [s.mode, s.ctimeMs]);
+    expect(after).toEqual(before);
+  });
+
+  function hardLink(outsideMode: number, inside: string): { outside: string; inside: string } {
+    const outside = write(path.join(root, 'cache', path.basename(inside)), outsideMode);
+    fs.mkdirSync(path.dirname(inside), { recursive: true });
+    fs.linkSync(outside, inside);
+    return { outside, inside };
+  }
+
+  it.each([
+    ['there is no hard-link setting, as on macOS', null],
+    ['Linux hard links are unprotected', '0'],
+  ])('tightens a hard-linked file at both names when %s, so a link another account planted stops working', async (_case, setting) => {
+    control.protectedHardlinks = setting;
+    const db = hardLink(0o644, path.join(home, 'cowork.db'));
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    expect(modeOf(db.inside)).toBe(0o600);
+    expect(modeOf(db.outside)).toBe(0o600);
+  });
+
+  it('leaves a package file uv hard-linked from its cache where Linux protects hard links, so the cache keeps its mode', async () => {
+    control.protectedHardlinks = '1\n';
+    const sitePackages = path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'python3.13', 'site-packages');
+    const pkg = hardLink(0o644, path.join(sitePackages, '__init__.py'));
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(pkg.outside)).toBe(0o644);
+    expect(modeOf(pkg.inside)).toBe(0o644);
+    expect(modeOf(sitePackages)).toBe(0o700);
+    expect(modeOf(db)).toBe(0o600);
+  });
+
+  it('still tightens a hard-linked file that grants group or other write, which protected hard links let another account link', async () => {
+    control.protectedHardlinks = '1';
+    const shared = hardLink(0o666, path.join(home, 'files', 'shared.txt'));
+
+    await tightenHomeOnce(home, LINUX);
+
+    expect(modeOf(shared.inside)).toBe(0o600);
+    expect(modeOf(shared.outside)).toBe(0o600);
+  });
+
+  it('pins coding/ under every store root and leaves the modes of the copies inside', async () => {
+    const roots = [home, path.join(home, 'accounts', 'b'), path.join(home, 'accounts', 'b', 'orgs', 'o'), path.join(home, 'orgs', 'o')];
+    const copies = roots.map((storeRoot) => {
+      folder(path.join(storeRoot, 'coding'), 0o755);
+      return {
+        file: write(path.join(storeRoot, 'coding', 'task', 'repo', 'main.py'), 0o644),
+        script: write(path.join(storeRoot, 'coding', 'task', 'repo', 'run.sh'), 0o755),
+        dir: folder(path.join(storeRoot, 'coding', 'task', 'repo'), 0o755),
+      };
+    });
+
+    await tightenHomeOnce(home, LINUX);
+
+    for (const storeRoot of roots) expect(modeOf(path.join(storeRoot, 'coding'))).toBe(0o700);
+    for (const copy of copies) {
+      expect(modeOf(copy.file)).toBe(0o644);
+      expect(modeOf(copy.script)).toBe(0o755);
+      expect(modeOf(copy.dir)).toBe(0o755);
+    }
+  });
+
+  it('cuts a hard link under coding/ that another account may have planted, and changes no other mode there', async () => {
+    const session = folder(path.join(home, 'coding', 'sessions', 's1'), 0o755);
+    const events = hardLink(0o644, path.join(session, 'events.jsonl'));
+    const copy = write(path.join(home, 'coding', 'task', 'main.py'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 2, skipped: 0 });
+
+    expect(modeOf(events.inside)).toBe(0o600);
+    expect(modeOf(events.outside)).toBe(0o600);
+    expect(modeOf(copy)).toBe(0o644);
+    expect(modeOf(session)).toBe(0o755);
+    expect(modeOf(path.join(home, 'coding'))).toBe(0o700);
+  });
+
+  it('leaves a hard link under coding/ that only the user can have made, where Linux protects hard links', async () => {
+    control.protectedHardlinks = '1';
+    const pkg = hardLink(0o644, path.join(home, 'coding', 'task', '.venv', 'site.py'));
+
+    await tightenHomeOnce(home, LINUX);
+
+    expect(modeOf(pkg.inside)).toBe(0o644);
+  });
+
+  it('preserves checkouts under a managed project, while protecting their container and sibling config', async () => {
+    const mindshub = path.join(home, 'projects', 'example', '.claude-mindshub');
+    const tasks = folder(path.join(mindshub, 'tasks'), 0o755);
+    const tool = write(path.join(tasks, 'task', 'build.sh'), 0o755);
+    const readme = write(path.join(tasks, 'task', 'README'), 0o644);
+    const config = write(path.join(mindshub, 'config', 'settings.json'), 0o644);
+
+    expect((await tightenHomeOnce(home, LINUX)).kind).toBe('tightened');
+
+    expect(modeOf(tasks)).toBe(0o700);
+    expect([modeOf(tool), modeOf(readme), modeOf(config)]).toEqual([0o755, 0o644, 0o600]);
+  });
+
+  it('enters a folder named coding that is not under a store root', async () => {
+    const nested = write(path.join(home, 'projects', 'p', 'coding', 'notes.md'), 0o644);
+    await tightenHomeOnce(home, LINUX);
+    expect(modeOf(nested)).toBe(0o600);
+  });
+
+  it('writes a 0600 marker after a complete pass and does nothing on the next run', async () => {
+    write(path.join(home, 'cowork.db'), 0o644);
+
+    await tightenHomeOnce(home, LINUX);
+    const loosened = write(path.join(home, 'later.json'), 0o644);
+    const second = await tightenHomeOnce(home, LINUX);
+
+    expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
+    expect(second).toEqual({ kind: 'already-tightened' });
+    expect(modeOf(loosened)).toBe(0o644);
+  });
+
+  it('records the marker when a folder of the user holds its name, and does nothing on the next run', async () => {
+    const theirs = folder(path.join(home, PRIVATE_MODES_MARKER), 0o755);
+    write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(fs.statSync(theirs).isDirectory()).toBe(true);
+    expect(modeOf(theirs)).toBe(0o700);
+  });
+
+  /* An older build could leave a home writable by another account, as a
+   * group-shared umask of 002 does. */
+  it('does not count a marker another account planted: the pass runs, moves it aside, and records its own', async () => {
+    const planted = write(path.join(home, PRIVATE_MODES_MARKER), 0o666, 'planted');
+    const database = write(path.join(home, 'cowork.db'), 0o644);
+    control.ownedByAnotherAccount = new Set([planted]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0, moved: [PRIVATE_MODES_MARKER] });
+    const moved = path.join(movedAsideIn(home), PRIVATE_MODES_MARKER);
+    // The name now holds the user's own marker; the planted file sits where it moved.
+    control.ownedByAnotherAccount = new Set([moved]);
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(modeOf(database)).toBe(0o600);
+    expect([fs.readFileSync(moved, 'utf8'), modeOf(moved)]).toEqual(['planted', 0o666]);
+    expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
+    expect(fs.existsSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`))).toBe(false);
+  });
+
+  it('does not count a second name of one of the user’s files at the marker’s name', async () => {
+    const elsewhere = write(path.join(root, 'notes.md'), 0o600, MARKER_BODY);
+    fs.linkSync(elsewhere, path.join(home, PRIVATE_MODES_MARKER));
+    const database = write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(modeOf(database)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`))).toBe(true);
+  });
+
+  /* In a home an older build left group-writable, another account can rename
+   * a file of the user's it doesn't need, such as a log, to the marker's name:
+   * a rename needs only write access to the folder. The pass must still run,
+   * or the hard link that account holds to the user's 0664 .env keeps reading
+   * it. The file is the user's and has one name; its group bits give it away,
+   * as its body would. */
+  it('does not count one of the user’s group-writable files renamed to the marker’s name, and cuts the hard link the pass is for', async () => {
+    const env = write(path.join(home, '.env'), 0o664, 'KEY=secret');
+    const theirLink = path.join(root, 'their-link');
+    fs.linkSync(env, theirLink);
+    const log = write(path.join(home, 'old.log'), 0o664, MARKER_BODY);
+    fs.renameSync(log, path.join(home, PRIVATE_MODES_MARKER));
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(theirLink)).toBe(0o600);
+    // The pass tightened the renamed file too, so it now counts as the marker.
+    expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
+  /* Another account can't write into a 0600 file of the user's, so a renamed
+   * one keeps a body that is no marker's. */
+  it('does not count a 0600 file of the user’s at the marker’s name that holds no marker body', async () => {
+    const env = write(path.join(home, '.env'), 0o664, 'KEY=secret');
+    const theirLink = path.join(root, 'their-link');
+    fs.linkSync(env, theirLink);
+    const log = write(path.join(home, 'old.log'), 0o600, 'a log line\n');
+    fs.renameSync(log, path.join(home, PRIVATE_MODES_MARKER));
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(theirLink)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`))).toBe(true);
+  });
+
+  /* exFAT or FAT on macOS, WSL's /mnt/c and vfat with fmask 0022 report group
+   * or other bits on every file, the pass's own new 0600 marker included.
+   * Modes decide nothing there, so the marker counts without them. */
+  it('counts its marker on a filesystem that keeps no modes, so the pass runs once, and leaves no probe behind', async () => {
+    write(path.join(home, 'cowork.db'), 0o644);
+    control.widenModes = true;
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(fs.readdirSync(home).filter((name) => name.startsWith('.cowork-mode-probe-'))).toEqual([]);
+    expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toEqual([]);
+  });
+
+  it('moves aside another account’s files at every marker name, and records its own marker', async () => {
+    const planted = [
+      write(path.join(home, PRIVATE_MODES_MARKER), 0o666, 'planted'),
+      write(path.join(home, `${PRIVATE_MODES_MARKER}.done`), 0o666, 'planted'),
+    ];
+    control.ownedByAnotherAccount = new Set(planted);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', moved: [PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.done`].sort() });
+    control.ownedByAnotherAccount = new Set();
+
+    expect(fs.readdirSync(movedAsideIn(home)).sort()).toEqual([PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.done`].sort());
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
+  it('records no marker, and runs again, when the user’s own folders hold every marker name', async () => {
+    folder(path.join(home, PRIVATE_MODES_MARKER), 0o755);
+    folder(path.join(home, `${PRIVATE_MODES_MARKER}.done`), 0o755);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { kind: 'marker' } });
+    expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toHaveLength(1);
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+  });
+
+  it('logs a warning and writes no marker when a chmod fails, then retries next launch', async () => {
+    const stuck = write(path.join(home, 'stuck.db'), 0o644);
+    const other = write(path.join(home, 'other.db'), 0o644);
+    control.failChmodFor = { entry: stuck, code: 'EIO' };
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    expect(result).toEqual({ kind: 'incomplete', changed: 1, failures: 1, failure: { kind: 'entry', entry: stuck, code: 'EIO' } });
+    expect(modeOf(other)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toHaveLength(1);
+
+    control.failChmodFor = null;
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+    expect(modeOf(stuck)).toBe(0o600);
+  });
+
+  it.each(['EPERM', 'ENOTSUP'])('counts an entry whose chmod fails with %s as left for good, warns once with the count, and records the marker', async (code) => {
+    const locked = write(path.join(home, 'locked.db'), 0o644);
+    const other = write(path.join(home, 'other.db'), 0o644);
+    control.failChmodFor = { entry: locked, code };
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 1 });
+
+    expect(modeOf(other)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    const skipped = warnings('private_files_left_some_entries_in_a_home_as_they_are');
+    expect(skipped).toHaveLength(1);
+    expect(skipped[0]).toContainEqual({ count: 1 });
+    expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toHaveLength(0);
+  });
+
+  // Root can list and search a folder without its owner's bits for that.
+  it.skipIf(process.getuid?.() === 0)('leaves a folder its owner cannot list or search for good, and records the marker', async () => {
+    const unlisted = folder(path.join(home, 'unlisted'), 0o755);
+    const unsearched = folder(path.join(home, 'unsearched'), 0o755);
+    const below = [write(path.join(unlisted, 'notes.md'), 0o644), write(path.join(unsearched, 'notes.md'), 0o644)];
+    fs.chmodSync(unlisted, 0o355);
+    fs.chmodSync(unsearched, 0o655);
+    try {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 2, skipped: 2 });
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      // Their own modes lost the group and other bits, which shuts everyone else out of what is below.
+      expect([modeOf(unlisted), modeOf(unsearched)]).toEqual([0o300, 0o600]);
+    } finally {
+      fs.chmodSync(unlisted, 0o700);
+      fs.chmodSync(unsearched, 0o700);
+    }
+    expect(below.map(modeOf)).toEqual([0o644, 0o644]);
+  });
+
+  it('leaves a folder whose open is denied for good, and records the marker', async () => {
+    const denied = folder(path.join(home, 'denied'), 0o700);
+    write(path.join(denied, 'notes.md'), 0o644);
+    control.openDenied = new Set([denied]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* Node has no openat, so on macOS the pass reaches a child through its
+   * folder's `/.vol/<dev>/<ino>/<name>`. Before macOS 27 the kernel turns that
+   * into the folder's real path plus the name, and cuts a result of exactly
+   * 1,024 bytes short by its last byte (xnu's vfs_getrealpath), which reaches
+   * another entry, or none. So one folder here has a real path of exactly
+   * 1,024 bytes. Where the kernel can't reach it, the pass names it, writes no
+   * marker, and runs again next launch. macOS 27 reaches it and everything
+   * below it, as Linux's `/proc/self/fd/<fd>/<name>` does. */
+  it('walks a home deeper than PATH_MAX, opening each folder from its parent', async () => {
+    const name = 'd'.repeat(200);
+    const step = name.length + 1;
+    const depth = 25; // 5,000 bytes of path: past PATH_MAX on Linux (4,096) and macOS (1,024)
+    // A first folder whose name puts one folder below it at exactly 1,024 bytes.
+    const first = 'p'.repeat((1023 - Buffer.byteLength(home)) % step || step);
+    const below = (levels: number) => path.join(home, first, ...Array<string>(levels).fill(name));
+    // `cd -P`: dash, the sh of Debian and Ubuntu, joins a logical cd into one path and fails past PATH_MAX.
+    const made = spawnSync('sh', ['-c', `cd "$1" && mkdir -m 755 "$2" && cd -P "$2" && i=0 && while [ $i -lt ${depth} ]; do mkdir -m 755 "$3" && cd -P "$3" || exit 1; i=$((i+1)); done && printf x > deep.txt && chmod 644 deep.txt`, 'sh', home, first, name]);
+    expect(made.status).toBe(0);
+    try {
+      // `first` and the folders below it whose real path, with its NUL, fits in PATH_MAX on macOS, then the one of 1,024 bytes.
+      const reached = (1023 - Buffer.byteLength(home) - first.length) / step;
+      const atPathMax = below(reached);
+      expect(Buffer.byteLength(atPathMax)).toBe(1024);
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(below(reached - 1))) {
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({
+          kind: 'incomplete',
+          changed: reached,
+          failures: 1,
+          failure: { kind: 'entry', entry: atPathMax, code: 'ENAMETOOLONG' },
+        });
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+        return;
+      }
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: depth + 2, skipped: 0 });
+      const deepMode = spawnSync('sh', ['-c', `cd "$1" && cd -P "$2" && i=0 && while [ $i -lt ${depth} ]; do cd -P "$3" || exit 1; i=$((i+1)); done && (stat -c %a deep.txt 2>/dev/null || stat -f %Lp deep.txt)`, 'sh', home, first, name], { encoding: 'utf8' });
+      expect(deepMode.stdout.trim()).toBe('600');
+    } finally {
+      spawnSync('rm', ['-rf', path.join(home, first)]);
+    }
+  });
+
+  /* The pass moves an entry another account owns to `.moved-aside/<stamp>/<its
+   * path under the home>`, 34 bytes longer than its own path. Here that new
+   * place is exactly 1,024 bytes, which the kernel before macOS 27 would cut
+   * short in the rename's `/.vol` path, as the test above says. There the pass
+   * names the entry, leaves it, and writes no marker. It checks that place
+   * through this run's `.moved-aside/<stamp>`, so it has made that folder, and
+   * leaves it empty. Elsewhere it moves the entry to that place. */
+  it('moves an entry another account owns to a place of exactly 1,024 bytes, or leaves it, named, where the kernel would cut that place short', async () => {
+    const name = 'd'.repeat(200);
+    const parent = path.join(home, ...Array<string>(Math.floor((988 - Buffer.byteLength(home)) / (name.length + 1))).fill(name));
+    fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+    const theirs = write(path.join(parent, 't'.repeat(989 - Buffer.byteLength(parent))), 0o644, 'their rows');
+    control.ownedByAnotherAccount = new Set([theirs]);
+    const relative = path.relative(home, theirs);
+    // Its new place, with a stamp of the pass's length, is exactly 1,024 bytes.
+    expect(Buffer.byteLength(path.join(home, MOVED_ASIDE_DIR, '20261128T120000.000Z', relative))).toBe(1024);
+
+    if (process.platform === 'darwin' && !volumeReachesPastPathMax(parent)) {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({
+        kind: 'incomplete',
+        changed: 0,
+        failures: 1,
+        failure: { kind: 'entry', entry: theirs, code: 'ENAMETOOLONG' },
+      });
+      expect(fs.readFileSync(theirs, 'utf8')).toBe('their rows');
+      expect(fs.readdirSync(movedAsideIn(home))).toEqual([]);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      return;
+    }
+    try {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0, moved: [relative] });
+      expect(fs.existsSync(theirs)).toBe(false);
+      // macOS takes no path of 1,024 bytes, so the read there goes through the folder's file ID.
+      const aside = movedAsideIn(home);
+      const seen = fs.statSync(aside, { bigint: true });
+      expect(fs.readFileSync(process.platform === 'darwin' ? `/.vol/${seen.dev}/${seen.ino}/${relative}` : path.join(aside, relative), 'utf8')).toBe('their rows');
+    } finally {
+      // Node's recursive removal, which the shared cleanup uses, can't remove a path of 1,024 bytes on macOS.
+      spawnSync('rm', ['-rf', path.join(home, MOVED_ASIDE_DIR)]);
+    }
+  });
+
+  /* The pass checks an entry's new place through the `<stamp>` folder the
+   * rename goes through. Here the new place's path through the home's file ID
+   * is 1,040 bytes, which macOS refuses as a path. The rename's path through
+   * the `<stamp>` folder's file ID is about 1,006 bytes, and the check's is one
+   * byte longer, so macOS 27 moves the entry, as Linux does. Before macOS 27 the
+   * entry's own real path is past 1,024 bytes, so the walk names it, leaves
+   * it, makes no `.moved-aside`, and writes no marker. */
+  it('moves an entry another account owns whose new place is a path past 1,024 bytes by the home’s file ID, but not by its folder’s', async () => {
+    const name = 'd'.repeat(200);
+    const parent = path.join(home, name, name, name, name);
+    fs.mkdirSync(parent, { recursive: true, mode: 0o700 });
+    const byHome = fs.statSync(home, { bigint: true });
+    const homeAnchor = `/.vol/${byHome.dev}/${byHome.ino}`;
+    const tail = 't'.repeat(1005 - Buffer.byteLength(homeAnchor) - (Buffer.byteLength(parent) - Buffer.byteLength(home)));
+    // `cd`: the entry's own path may be past PATH_MAX on macOS.
+    expect(spawnSync('sh', ['-c', 'cd "$1" && printf "their rows" > "$2" && chmod 644 "$2"', 'sh', parent, tail]).status).toBe(0);
+    const theirs = path.join(parent, tail);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    const relative = path.relative(home, theirs);
+    // With a stamp of the pass's length.
+    expect(Buffer.byteLength(`${homeAnchor}/${path.join(MOVED_ASIDE_DIR, '20261128T120000.000Z', relative)}`)).toBe(1040);
+    try {
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(parent)) {
+        expect(Buffer.byteLength(theirs)).toBeGreaterThan(1024);
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({
+          kind: 'incomplete',
+          changed: 0,
+          failures: 1,
+          failure: { kind: 'entry', entry: theirs, code: 'ENAMETOOLONG' },
+        });
+        // `cd`, as above: the kernel refuses the entry's file ID path too, as its real path is past 1,024 bytes.
+        expect(spawnSync('sh', ['-c', 'cd "$1" && cat "$2"', 'sh', parent, tail], { encoding: 'utf8' }).stdout).toBe('their rows');
+        expect(fs.existsSync(path.join(home, MOVED_ASIDE_DIR))).toBe(false);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+        return;
+      }
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0, moved: [relative] });
+      const aside = movedAsideIn(home);
+      const seen = fs.statSync(aside, { bigint: true });
+      const byStamp = `/.vol/${seen.dev}/${seen.ino}/${relative}`;
+      if (process.platform === 'darwin') expect(Buffer.byteLength(byStamp)).toBeLessThan(1023);
+      expect(fs.readFileSync(process.platform === 'darwin' ? byStamp : path.join(aside, relative), 'utf8')).toBe('their rows');
+      expect(fs.readdirSync(parent)).toEqual([]);
+    } finally {
+      spawnSync('rm', ['-rf', path.join(home, name), path.join(home, MOVED_ASIDE_DIR)]);
+    }
+  });
+
+  /* A home whose real path is 990 bytes puts this run's `.moved-aside/<stamp>`
+   * at exactly 1,024 bytes, and one of 1,011 bytes puts its `.moved-aside`
+   * there. Before macOS 27 the kernel would cut that folder's `/.vol` path
+   * short, as the tests above say, and make or check a folder named one byte
+   * short. There the pass makes no such folder, names the entry or the home,
+   * and writes no marker. Elsewhere it moves the entry. */
+  it.each([
+    { bytes: 990, failed: 'entry', left: ['.', `./${MOVED_ASIDE_DIR}`, './x'] },
+    { bytes: 1011, failed: 'home', left: ['.', './x'] },
+  ])('moves an entry another account owns out of a home of $bytes bytes, or makes no folder the kernel would name short', async ({ bytes, failed, left }) => {
+    const { deepHome, top, inHome } = deepHomeOf(bytes);
+    const theirs = write(path.join(deepHome, 'x'), 0o644, 'their rows');
+    control.ownedByAnotherAccount = new Set([theirs]);
+    try {
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(deepHome)) {
+        expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({
+          kind: 'incomplete',
+          changed: 0,
+          failures: 1,
+          failure: { kind: 'entry', entry: failed === 'entry' ? theirs : deepHome, code: 'ENAMETOOLONG' },
+        });
+        expect(inHome('find .').split('\n').filter(Boolean).sort()).toEqual(left);
+        expect(inHome('cat x')).toBe('their rows');
+        return;
+      }
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0, moved: ['x'] });
+      expect(inHome('cat .moved-aside/*/x')).toBe('their rows');
+      expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([MOVED_ASIDE_DIR, PRIVATE_MODES_MARKER]);
+    } finally {
+      spawnSync('rm', ['-rf', top]);
+    }
+  });
+
+  /* A home whose real path is 1,004 bytes puts the marker's second name,
+   * `.private-modes.done`, at exactly 1,024 bytes. Before macOS 27 the kernel
+   * would cut that name's `/.vol` path short, as the tests above say, and read
+   * the user's `.private-modes.don` as the marker, so the pass would never
+   * run. There a name the kernel would cut short is no marker. On every
+   * kernel the pass runs, and records its marker at its first name. */
+  it('takes no file one byte short of the marker’s second name for the marker in a home of 1,004 bytes', async () => {
+    const { deepHome, top, inHome } = deepHomeOf(1004);
+    write(path.join(deepHome, `${PRIVATE_MODES_MARKER}.don`), 0o600, MARKER_BODY);
+    const notes = write(path.join(deepHome, 'x'), 0o644);
+    try {
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+      expect(modeOf(notes)).toBe(0o600);
+      expect(fs.readFileSync(path.join(deepHome, PRIVATE_MODES_MARKER), 'utf8')).toMatch(/^\{"tightenedAt":/);
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'already-tightened' });
+      expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.don`, 'x']);
+    } finally {
+      spawnSync('rm', ['-rf', top]);
+    }
+  });
+
+  /* A home whose real path is 1,009 bytes puts the marker's first name,
+   * `.private-modes`, at exactly 1,024 bytes. Before macOS 27 the kernel would
+   * cut that name's `/.vol` path short, and the pass would write its marker
+   * as `.private-mode`. There it writes no marker, and reports itself
+   * incomplete, so it runs again next launch. Elsewhere it records its marker
+   * at that name. */
+  it('writes no marker under a name the kernel would cut short in a home of 1,009 bytes', async () => {
+    const { deepHome, top, inHome } = deepHomeOf(1009);
+    const notes = write(path.join(deepHome, 'x'), 0o644);
+    try {
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(deepHome)) {
+        expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({
+          kind: 'incomplete',
+          changed: 1,
+          failures: 1,
+          failure: { kind: 'marker', code: 'ENAMETOOLONG' },
+        });
+        expect(modeOf(notes)).toBe(0o600);
+        expect(inHome('ls -A').split('\n').filter(Boolean)).toEqual(['x']);
+        return;
+      }
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'already-tightened' });
+      expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([PRIVATE_MODES_MARKER, 'x']);
+    } finally {
+      spawnSync('rm', ['-rf', top]);
+    }
+  });
+
+  /* On a filesystem that keeps no modes, every file reports group or other
+   * bits, the marker included, and the marker counts once a probe file the
+   * pass makes beside it shows that (`.cowork-mode-probe-<12 hex digits>`). A
+   * home whose real path is 992 bytes puts that probe at exactly 1,024 bytes.
+   * Before macOS 27 the kernel would cut its `/.vol` path short, and make and
+   * remove a file under another name. There the pass makes no probe, as where
+   * it can't make one, so the marker doesn't count: the pass runs, and records
+   * its marker at the second name. Elsewhere the probe shows that the
+   * filesystem keeps no modes, and the marker counts. */
+  it('makes no mode probe under a name the kernel would cut short in a home of 992 bytes, and then counts no marker with group or other bits', async () => {
+    const { deepHome, top, inHome } = deepHomeOf(992);
+    write(path.join(deepHome, PRIVATE_MODES_MARKER), 0o600, MARKER_BODY);
+    control.widenModes = true;
+    try {
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(deepHome)) {
+        expect(await tightenHomeOnce(deepHome, LINUX)).toMatchObject({ kind: 'tightened' });
+        expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([PRIVATE_MODES_MARKER, `${PRIVATE_MODES_MARKER}.done`]);
+        return;
+      }
+      expect(await tightenHomeOnce(deepHome, LINUX)).toEqual({ kind: 'already-tightened' });
+      expect(inHome('ls -A').split('\n').filter(Boolean)).toEqual([PRIVATE_MODES_MARKER]);
+    } finally {
+      spawnSync('rm', ['-rf', top]);
+    }
+  });
+
+  /* FAT and exFAT resolve no `/.vol/<dev>/<ino>`. The pass, the account roots
+   * and the special-entry chmod then reach each entry by its path, with the
+   * same identity checks. */
+  it.runIf(process.platform === 'darwin')('works on a macOS volume that resolves no file IDs', async () => {
+    control.volumeIdsResolve = false;
+    const notes = write(path.join(home, 'projects', 'p', 'notes.md'), 0o644);
+    const writeOnly = write(path.join(home, 'drop-box'), 0o244);
+    const root = folder(path.join(home, 'accounts', 'b'), 0o755);
+
+    pinAccountRoots(home, LINUX);
+    createPrivateAccountRoot(home, 'c');
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 0 });
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(modeOf(notes)).toBe(0o600);
+    expect(modeOf(path.join(home, 'projects', 'p'))).toBe(0o700);
+    expect(modeOf(writeOnly)).toBe(0o200);
+    expect(modeOf(root)).toBe(0o700);
+    expect(modeOf(path.join(home, 'accounts', 'c'))).toBe(0o700);
+  });
+
+  it('skips, without entering, what another account owns', async () => {
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    const uid = fs.statSync(db).uid;
+    // Every entry now reads as another account's, the home included.
+    vi.spyOn(process, 'getuid').mockReturnValue(uid + 1);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'skipped', reason: 'another-owner' });
+    expect(modeOf(db)).toBe(0o644);
+  });
+
+  it('moves aside, without entering or changing them, a folder and a file inside the home that another account owns, and says which in one event', async () => {
+    const theirFolder = folder(path.join(home, 'projects', 'theirs'), 0o755);
+    const belowTheirs = write(path.join(theirFolder, 'notes.md'), 0o644, 'their notes');
+    const theirFile = write(path.join(home, 'projects', 'their.db'), 0o644, 'their rows');
+    const mine = write(path.join(home, 'projects', 'mine.db'), 0o644, 'my rows');
+    control.ownedByAnotherAccount = new Set([theirFolder, theirFile]);
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    const moved = [path.join('projects', 'their.db'), path.join('projects', 'theirs')];
+    expect(result).toMatchObject({ kind: 'tightened' });
+    expect(result.kind === 'tightened' && [...(result.moved ?? [])].sort()).toEqual(moved);
+    const aside = movedAsideIn(home);
+    expect([fs.existsSync(theirFolder), fs.existsSync(theirFile)]).toEqual([false, false]);
+    expect(fs.readFileSync(path.join(aside, 'projects', 'theirs', 'notes.md'), 'utf8')).toBe('their notes');
+    expect([modeOf(path.join(aside, 'projects', 'theirs')), modeOf(path.join(aside, 'projects', 'their.db'))]).toEqual([0o755, 0o644]);
+    expect(fs.readFileSync(path.join(aside, 'projects', 'their.db'), 'utf8')).toBe('their rows');
+    expect(control.lstatCalls).not.toContain(belowTheirs);
+    expect([modeOf(mine), fs.readFileSync(mine, 'utf8')]).toEqual([0o600, 'my rows']);
+    // The folders the pass made to hold them are the user's alone.
+    expect([modeOf(path.join(home, MOVED_ASIDE_DIR)), modeOf(aside), modeOf(path.join(aside, 'projects'))]).toEqual([0o700, 0o700, 0o700]);
+    const events = warnings(MOVED_EVENT);
+    expect(events).toHaveLength(1);
+    expect(events[0][4]).toEqual({ to: path.join(MOVED_ASIDE_DIR, path.basename(aside)), moved: expect.arrayContaining(moved) });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* An older build could leave the home writable by another account, which
+   * could plant a link at a name Cowork writes, to have the user's write land
+   * in a file of the user's that the link names. */
+  it('moves aside a link another account owns, never following it, and leaves the file it names as it is', async () => {
+    const target = write(path.join(root, 'notes-a.txt'), 0o644, 'KEEP-A');
+    const link = path.join(folder(home, 0o755), '.server-clears-pending-credentials');
+    fs.symlinkSync(target, link);
+    control.linkOfAnotherAccount = new Set([link]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', moved: ['.server-clears-pending-credentials'] });
+
+    const moved = path.join(movedAsideIn(home), '.server-clears-pending-credentials');
+    expect([fs.lstatSync(moved).isSymbolicLink(), fs.readlinkSync(moved)]).toEqual([true, target]);
+    expect(fs.lstatSync(link, { throwIfNoEntry: false })).toBeUndefined();
+    expect([fs.readFileSync(target, 'utf8'), modeOf(target)]).toEqual(['KEEP-A', 0o644]);
+  });
+
+  /* A bind mount on the home's own device shows the home's st_dev, and
+   * Linux refuses to rename a mount top with EBUSY, and nothing else so. */
+  it.each([
+    ['linux', { kind: 'tightened' }, true],
+    ['darwin', { kind: 'refused', refusal: 'cannot-move-aside' }, false],
+  ] as const)('on %s, takes a folder another account owns that its rename refuses as busy for a mount top: %j', async (platform, outcome, marked) => {
+    const bound = folder(path.join(home, 'bound'), 0o755);
+    const below = write(path.join(bound, 'notes.md'), 0o644);
+    control.ownedByAnotherAccount = new Set([bound]);
+    control.renameFails = new Map([[bound, 'EBUSY']]);
+
+    expect(await tightenHomeOnce(home, { platform })).toMatchObject(outcome);
+    expect([fs.readFileSync(below, 'utf8'), modeOf(bound)]).toEqual(['x', 0o755]);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(marked);
+  });
+
+  it('leaves an entry another account owns on another device, a mount top, as it is, and records the marker', async () => {
+    const mount = folder(path.join(home, 'mounted'), 0o755);
+    const below = write(path.join(mount, 'notes.md'), 0o644);
+    control.ownedByAnotherAccount = new Set([mount]);
+    control.onAnotherDevice = new Set([mount]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+    expect([fs.existsSync(mount), modeOf(mount), modeOf(below)]).toEqual([true, 0o755, 0o644]);
+    expect(fs.existsSync(path.join(home, MOVED_ASIDE_DIR))).toBe(false);
+    expect(control.lstatCalls).not.toContain(below);
+  });
+
+  /* Linux won't give a folder a new parent unless the user can write it. */
+  it('refuses, by name and with what to do, an entry another account owns that it can’t move, and records no marker', async () => {
+    const theirs = folder(path.join(home, 'theirs'), 0o755);
+    const movable = write(path.join(home, 'planted.txt'), 0o644);
+    control.ownedByAnotherAccount = new Set([theirs, movable]);
+    control.renameFails = new Map([[theirs, 'EACCES']]);
+
+    const result = await tightenHomeOnce(home, LINUX);
+
+    expect(result).toEqual({ kind: 'refused', refusal: 'cannot-move-aside', entry: theirs });
+    expect(new PrivateFolderError('cannot-move-aside', theirs).message).toBe(
+      `Another account owns ${theirs} in your Cowork folder, and Cowork could not move it out of the way. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`,
+    );
+    expect(fs.existsSync(theirs)).toBe(true);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    expect(warnings('private_files_could_not_move_aside_an_entry_another_account_owns')).toHaveLength(1);
+    // What it could move, it moved, and said so.
+    expect(fs.readdirSync(movedAsideIn(home))).toEqual(['planted.txt']);
+    expect(warnings(MOVED_EVENT)).toHaveLength(1);
+  });
+
+  it.each([
+    ['a file', () => write(path.join(home, MOVED_ASIDE_DIR), 0o600)],
+    ['a link to a folder of the user’s', () => fs.symlinkSync(folder(path.join(root, 'elsewhere'), 0o700), path.join(home, MOVED_ASIDE_DIR))],
+    ['another account’s folder', () => control.ownedByAnotherAccount.add(folder(path.join(home, MOVED_ASIDE_DIR), 0o777))],
+  ])('refuses a home whose .moved-aside is %s, by name, and moves nothing into it', async (_case, plant) => {
+    folder(home, 0o700);
+    plant();
+    const theirs = write(path.join(home, 'planted.txt'), 0o644);
+    control.ownedByAnotherAccount.add(theirs);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'moved-aside-not-private', entry: path.join(home, MOVED_ASIDE_DIR) });
+    expect(fs.existsSync(theirs)).toBe(true);
+  });
+
+  it('refuses a home whose .moved-aside is another account’s folder even when it has nothing to move', async () => {
+    const aside = folder(path.join(home, MOVED_ASIDE_DIR), 0o777);
+    control.ownedByAnotherAccount = new Set([aside]);
+    write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'moved-aside-not-private', entry: aside });
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  /* Base checks a cached bundle before each load, but the window reads it
+   * after that check, and another account could hold a bundle file open for
+   * writing from when an older build left the cache group-writable. */
+  it('removes the OTA UI cache in whichever home it passes first, so another channel’s build passing a home removes that home’s cache too, and keeps a cache made later', async () => {
+    const bundle = write(path.join(home, 'ui-cache', 'current', 'index.html'), 0o664, '<html>old</html>');
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(fs.existsSync(path.join(home, 'ui-cache'))).toBe(false);
+
+    write(bundle, 0o600, '<html>new</html>');
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+    expect(fs.readFileSync(bundle, 'utf8')).toBe('<html>new</html>');
+  });
+
+  it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {
+    const earlier = write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o666);
+    fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
+    control.ownedByAnotherAccount = new Set([earlier]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(earlier)).toBe(0o666);
+    expect(control.lstatCalls.filter((entry) => entry.startsWith(path.join(home, MOVED_ASIDE_DIR, path.sep)))).toEqual([]);
+  });
+
+  /* The sidecar's start stops waiting for this pass after three minutes, and
+   * the Code workspaces under coding/ and the tool environment under uv/ can
+   * hold more entries than the rest of the home, so what the store roots hold,
+   * which cowork-server reads, is moved first. */
+  it('moves what another account left at the store roots before it lists coding/ or uv/, under the home and an account root alike', async () => {
+    const planted = [
+      write(path.join(home, 'files', 'upload.txt'), 0o644, 'planted'),
+      write(path.join(home, 'accounts', 'a', 'projects', 'p', 'skills', 'x', 'SKILL.md'), 0o644, 'planted'),
+    ];
+    control.ownedByAnotherAccount = new Set(planted);
+    write(path.join(home, 'coding', 'task-1', 'README.md'), 0o644);
+    write(path.join(home, 'accounts', 'a', 'coding', 'task-2', 'README.md'), 0o644);
+    write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o644);
+    write(path.join(home, 'projects', 'p', 'notes.md'), 0o644);
+    const inode = (entry: string) => fs.statSync(entry).ino;
+    const deferred = new Set([path.join(home, 'coding'), path.join(home, 'accounts', 'a', 'coding'), path.join(home, 'uv')].map(inode));
+    const storeRootFolders = new Set([path.join(home, 'files'), path.join(home, 'projects'), path.join(home, 'accounts', 'a', 'projects', 'p', 'skills')].map(inode));
+    const listed: ('deferred' | 'store-root')[] = [];
+    let reached!: () => void;
+    const atFirstDeferred = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const readdir = fs.promises.readdir;
+    vi.spyOn(fs.promises, 'readdir').mockImplementation((async (...args: Parameters<typeof fs.promises.readdir>) => {
+      const ino = fs.statSync(String(args[0])).ino;
+      if (deferred.has(ino)) {
+        if (!listed.includes('deferred')) {
+          reached();
+          await held;
+        }
+        listed.push('deferred');
+      } else if (storeRootFolders.has(ino)) {
+        listed.push('store-root');
+      }
+      return readdir(...args);
+    }) as typeof fs.promises.readdir);
+
+    const pass = tightenHomeOnce(home, LINUX);
+    await atFirstDeferred;
+    // The walk is held at the first of those folders, and the store roots' entries are already aside.
+    expect(planted.map((entry) => fs.existsSync(entry))).toEqual([false, false]);
+    const aside = movedAsideIn(home);
+    expect([fs.readdirSync(path.join(aside, 'files')), fs.readdirSync(path.join(aside, 'accounts', 'a', 'projects', 'p', 'skills', 'x'))]).toEqual([['upload.txt'], ['SKILL.md']]);
+    release();
+
+    expect(await pass).toMatchObject({ kind: 'tightened' });
+    expect(listed).toEqual(['store-root', 'store-root', 'store-root', 'deferred', 'deferred', 'deferred']);
+    expect(modeOf(path.join(home, 'coding', 'task-1', 'README.md'))).toBe(0o644);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* Only root can make an entry root owns, and root can already read the
+   * home: a Docker bind mount or an earlier sudo run leaves one, as in a
+   * checkout's build folder. */
+  it('leaves an entry root owns where it is, in coding/ and in the home, records the marker, and still moves another account’s entry', async () => {
+    const rootsFolder = folder(path.join(home, 'coding', 'task-1', 'repo', 'build'), 0o755);
+    const belowRoots = write(path.join(rootsFolder, 'out.o'), 0o644);
+    const rootsFile = write(path.join(home, 'root-made.log'), 0o644);
+    const theirs = write(path.join(home, 'planted.txt'), 0o644);
+    control.ownedByRoot = new Set([rootsFolder, belowRoots, rootsFile]);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    // As root's file refuses the user's chmod.
+    control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', moved: ['planted.txt'] });
+
+    expect([fs.existsSync(rootsFolder), fs.existsSync(belowRoots), fs.existsSync(rootsFile), fs.existsSync(theirs)]).toEqual([true, true, true, false]);
+    expect(fs.readdirSync(movedAsideIn(home))).toEqual(['planted.txt']);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* uv writes the sidecar's environment with the process umask, so under 002
+   * an older build left it group-writable, and another account could change
+   * its Python files in place. */
+  it.each([
+    ['a group-writable file below uv/tools', () => write(path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o664)],
+    ['a group-writable folder below uv', () => folder(path.join(home, 'uv', 'bin'), 0o775)],
+    ['an entry another account owns below uv/tools', () => control.ownedByAnotherAccount.add(write(path.join(home, 'uv', 'tools', 'cowork-server', 'zz_planted.pth'), 0o644))],
+  ])('removes the sidecar’s tool environment once, when it holds %s, so the installer builds it again', async (_case, plant) => {
+    write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    fs.symlinkSync(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), path.join(folder(path.join(home, 'uv', 'bin'), 0o755), 'cowork-server'));
+    plant();
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+    expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toHaveLength(1);
+    expect(modeOf(db)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  it('keeps a tool environment no other account could write', async () => {
+    const tool = write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+    fs.symlinkSync(tool, path.join(folder(path.join(home, 'uv', 'bin'), 0o755), 'cowork-server'));
+    for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin']) fs.chmodSync(path.join(home, dir), 0o755);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(tool)).toBe(0o700);
+    expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
+  });
+
+  it.each(['ui-cache', 'uv'])('keeps a mounted folder and its contents during %s cleanup', async (name) => {
+    const cache = folder(path.join(home, name), 0o775);
+    const mount = folder(path.join(cache, 'volume'), 0o755);
+    const note = write(path.join(mount, 'notes.md'), 0o644, 'user data');
+    control.onAnotherDevice.add(mount);
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+    expect(fs.readFileSync(note, 'utf8')).toBe('user data');
+    expect(control.lstatCalls).not.toContain(note);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  it('preserves modes in same-device Linux mounts of a file and a directory during the initial check', async () => {
+    const mount = folder(path.join(home, 'mounted data'), 0o755);
+    const below = write(path.join(mount, 'notes.md'), 0o644);
+    const file = write(path.join(home, 'mounted-file'), 0o644);
+    control.mountInfo = [mount, file].map((entry, index) =>
+      `${index + 2} 1 8:1 / ${entry.replace(/ /g, '\\040')} rw - ext4 /dev/test rw`,
+    ).join('\n');
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect([modeOf(mount), modeOf(below), modeOf(file)]).toEqual([0o755, 0o644, 0o644]);
+    expect(control.lstatCalls).not.toContain(below);
+  });
+
+  it('stays on the home device: entries on another device keep their modes and are not entered', async () => {
+    const mount = folder(path.join(home, 'mounted'), 0o755);
+    const below = write(path.join(mount, 'notes.md'), 0o644);
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    control.onAnotherDevice = new Set([mount]);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    expect(modeOf(mount)).toBe(0o755);
+    expect(modeOf(db)).toBe(0o600);
+    expect(control.lstatCalls).not.toContain(below);
+  });
+
+  it('leaves an entry replaced between its lstat and its open, and still completes the pass', async () => {
+    const replaced = write(path.join(home, 'state.json'), 0o644);
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    control.replaceBeforeOpen = { entry: replaced, by: 'file' };
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    // The replacement is a new file inside a private folder; the pass never saw it.
+    expect(fs.readFileSync(replaced, 'utf8')).toBe('replaced');
+    expect(modeOf(replaced)).toBe(0o644);
+    expect(modeOf(db)).toBe(0o600);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toHaveLength(0);
+  });
+
+  it('never follows an entry replaced by a link between its lstat and its open', async () => {
+    const outside = write(path.join(root, 'outside.txt'), 0o644);
+    const replaced = write(path.join(home, 'notes.md'), 0o644);
+    control.replaceBeforeOpen = { entry: replaced, by: { linkTo: outside } };
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+    expect(fs.lstatSync(replaced).isSymbolicLink()).toBe(true);
+    expect(modeOf(outside)).toBe(0o644);
+  });
+
+  it('makes no change on win32', async () => {
+    const db = write(path.join(home, 'cowork.db'), 0o644);
+    const dir = folder(path.join(home, 'projects'), 0o755);
+
+    expect(await tightenHomeOnce(home, WINDOWS)).toEqual({ kind: 'skipped', reason: 'windows' });
+    expect(modeOf(db)).toBe(0o644);
+    expect(modeOf(dir)).toBe(0o755);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+});
+
+/* The legacy `~/.anton`, whose marker anton's own walk of that folder shares. */
+describe('cutForeignHardLinksOnce', () => {
+  let legacy: string;
+  const marker = () => path.join(legacy, HARD_LINKS_CUT_MARKER);
+  beforeEach(() => {
+    legacy = folder(path.join(root, '.anton'), 0o755);
+  });
+
+  it('gives each file with a second name its own 0600 inode, once, behind its marker, so the other name sees nothing the user writes', async () => {
+    const lessons = write(path.join(legacy, 'memory', 'topics', 'lessons.md'), 0o644, 'kept');
+    const planted = path.join(root, 'planted.md');
+    fs.linkSync(lessons, planted);
+    const env = write(path.join(legacy, '.env'), 0o644);
+    const memory = path.join(legacy, 'memory');
+    fs.chmodSync(memory, 0o755);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    expect(fs.readFileSync(lessons, 'utf8')).toBe('kept');
+    expect([modeOf(lessons), fs.lstatSync(lessons).nlink]).toEqual([0o600, 1]);
+    fs.appendFileSync(lessons, ', and more');
+    expect(fs.readFileSync(planted, 'utf8')).toBe('kept');
+    expect([modeOf(env), modeOf(memory), modeOf(legacy)]).toEqual([0o644, 0o755, 0o755]);
+    expect(modeOf(marker())).toBe(0o600);
+
+    const later = write(path.join(legacy, 'later.md'), 0o644);
+    fs.linkSync(later, path.join(root, 'later-planted.md'));
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'already-tightened' });
+    expect(fs.lstatSync(later).nlink).toBe(2);
+  });
+
+  /* anton's scratchpad environments live under `~/.anton`, and uv hard-links
+   * their package files, scripts included, from its cache. anton's own cut of
+   * that folder keeps the owner's bits, behind the same marker. */
+  it('keeps the owner’s bits on the file it gives its own inode, so a 0755 executable with a second name ends 0700 and still runs', async () => {
+    const script = '#!/bin/sh\necho ran\n';
+    const tool = write(path.join(legacy, 'scratchpad-venvs', 'pad', 'bin', 'tool'), 0o755, script);
+    const cached = path.join(root, 'cached-tool');
+    fs.linkSync(tool, cached);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    expect([modeOf(tool), fs.lstatSync(tool).nlink, fs.readFileSync(tool, 'utf8')]).toEqual([0o700, 1, script]);
+    const ran = spawnSync(tool, { encoding: 'utf8' });
+    expect([ran.error?.message, ran.status, ran.stdout]).toEqual([undefined, 0, 'ran\n']);
+    expect([modeOf(cached), fs.lstatSync(cached).nlink]).toEqual([0o755, 1]);
+  });
+
+  /* anton's walk compares an entry's owner before its device, and refuses the
+   * top of a mount another account owns. */
+  it('counts the top of a mount another account owns as that account’s entry, records no marker, and still enters no other device', async () => {
+    const theirs = folder(path.join(legacy, 'their-mount'), 0o755);
+    const mine = folder(path.join(legacy, 'my-mount'), 0o755);
+    const below = write(path.join(mine, 'lessons.md'), 0o644);
+    fs.linkSync(below, path.join(root, 'planted.md'));
+    control.onAnotherDevice = new Set([theirs, mine]);
+    control.ownedByAnotherAccount = new Set([theirs]);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 0, skipped: 0, unchecked: 1 });
+
+    expect(fs.existsSync(marker())).toBe(false);
+    expect(fs.lstatSync(below).nlink).toBe(2);
+    expect(control.lstatCalls).not.toContain(below);
+  });
+
+  it('keeps a mounted folder during scratchpad cleanup and leaves the migration pending', async () => {
+    const sessions = folder(path.join(legacy, 'scratchpad-sessions'), 0o775);
+    const mount = folder(path.join(sessions, 'volume'), 0o755);
+    const note = write(path.join(mount, 'notes.md'), 0o644, 'user data');
+    control.onAnotherDevice.add(mount);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'refused' });
+    expect(fs.readFileSync(note, 'utf8')).toBe('user data');
+    expect(control.lstatCalls).not.toContain(note);
+    expect(fs.existsSync(marker())).toBe(false);
+  });
+
+  it('copies a multi-chunk hard-linked file without reading the whole file into one buffer', async () => {
+    const artifact = path.join(legacy, 'artifact.bin');
+    const alias = path.join(root, 'other-name.bin');
+    const bytes = Buffer.alloc(2 * 1024 * 1024 + 17, 0x5a);
+    fs.writeFileSync(artifact, bytes);
+    fs.linkSync(artifact, alias);
+    control.protectedHardlinks = null;
+    control.forbidWholeFileRead = artifact;
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'tightened' });
+    expect(fs.lstatSync(artifact).ino).not.toBe(fs.lstatSync(alias).ino);
+    expect(fs.readFileSync(artifact).equals(bytes)).toBe(true);
+  });
+
+  it('leaves the folders’ modes as they are, as it always did', async () => {
+    fs.chmodSync(legacy, 0o775);
+    const memory = folder(path.join(legacy, 'memory'), 0o777);
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect([modeOf(legacy), modeOf(memory)]).toEqual([0o775, 0o777]);
+  });
+
+  it('leaves a hard link only the user can have made, where Linux protects hard links', async () => {
+    control.protectedHardlinks = '1';
+    const env = write(path.join(legacy, '.env'), 0o644);
+    fs.linkSync(env, path.join(root, 'dotfiles.env'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect([modeOf(env), fs.lstatSync(env).nlink]).toEqual([0o644, 2]);
+  });
+
+  /* anton trusts this marker as proof that its own walk of `~/.anton` found
+   * nothing to refuse, so while such an entry is there the pass records none,
+   * and anton's walk runs and refuses the entry by name. */
+  it('leaves an entry another account owns two levels down as it is, records no marker, says so, and runs again at the next launch', async () => {
+    const theirs = write(path.join(legacy, 'memory', 'topics', 'theirs.md'), 0o644);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    const unchecked = { kind: 'left-unchecked', changed: 0, skipped: 0, unchecked: 1 };
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual(unchecked);
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual(unchecked);
+
+    expect(modeOf(theirs)).toBe(0o644);
+    expect(fs.existsSync(marker())).toBe(false);
+    const warned = warnings('private_files_left_entries_it_could_not_check_in_the_legacy_home');
+    expect(warned).toHaveLength(2);
+    expect(warned[0]).toContainEqual({ count: 1 });
+  });
+
+  it('records no marker while a folder there can’t be opened, and still cuts what it reached', async () => {
+    const denied = folder(path.join(legacy, 'skills'), 0o700);
+    control.openDenied = new Set([denied]);
+    const lessons = write(path.join(legacy, 'lessons.md'), 0o644);
+    fs.linkSync(lessons, path.join(root, 'planted.md'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 1, skipped: 0, unchecked: 1 });
+
+    expect(fs.lstatSync(lessons).nlink).toBe(1);
+    expect(fs.existsSync(marker())).toBe(false);
+  });
+
+  it('does not count a marker another account planted, records none while it is there, and records its own once it is gone', async () => {
+    const planted = write(marker(), 0o666, MARKER_BODY);
+    control.ownedByAnotherAccount = new Set([planted]);
+    const lessons = write(path.join(legacy, 'lessons.md'), 0o644);
+    fs.linkSync(lessons, path.join(root, 'planted.md'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 1, skipped: 0, unchecked: 1 });
+    expect(fs.lstatSync(lessons).nlink).toBe(1);
+    expect(fs.existsSync(`${marker()}.done`)).toBe(false);
+
+    fs.rmSync(planted);
+    control.ownedByAnotherAccount = new Set();
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'already-tightened' });
+    expect(modeOf(marker())).toBe(0o600);
+  });
+
+  it('does nothing for a missing folder, or on win32', async () => {
+    expect(await cutForeignHardLinksOnce(path.join(root, 'missing'), LINUX)).toEqual({ kind: 'skipped', reason: 'missing' });
+    expect(await cutForeignHardLinksOnce(legacy, WINDOWS)).toEqual({ kind: 'skipped', reason: 'windows' });
+  });
+
+  /* anton's own check of `~/.anton` removes these folders before its own
+   * walk only when no marker counts, and takes this pass's marker, the one
+   * the two share, as done, so the removal must happen here before the
+   * marker, or a `.pth` another account appended to would run as the user at
+   * the next scratchpad. */
+  it('removes the scratchpad’s sessions and environments when one of them was writable by others, before it writes its marker, and changes no mode', async () => {
+    const venvs = folder(path.join(legacy, 'scratchpad-venvs'), 0o775);
+    write(path.join(venvs, 'pad', 'lib', 'python3.12', 'site-packages', 'planted.pth'), 0o664, 'import os');
+    fs.chmodSync(path.join(venvs, 'pad'), 0o755);
+    const sessions = write(path.join(legacy, 'scratchpad-sessions', 'one.pkl'), 0o600);
+    fs.chmodSync(path.dirname(sessions), 0o700);
+    const lessons = write(path.join(legacy, 'memory', 'lessons.md'), 0o644, 'kept');
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+    expect([fs.existsSync(venvs), fs.existsSync(path.dirname(sessions))]).toEqual([false, false]);
+    expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toHaveLength(1);
+    expect([fs.readFileSync(lessons, 'utf8'), modeOf(lessons), modeOf(legacy)]).toEqual(['kept', 0o644, 0o755]);
+    expect(modeOf(marker())).toBe(0o600);
+  });
+
+  it('finds a writable entry deep inside an environment, passes over a link and what it leads to, and leaves closed scratchpad folders as they are', async () => {
+    const open = write(path.join(legacy, 'scratchpad-venvs', 'pad', 'lib', 'site.py'), 0o666);
+    for (const dir of [path.join(legacy, 'scratchpad-venvs'), path.join(legacy, 'scratchpad-venvs', 'pad'), path.dirname(open)]) fs.chmodSync(dir, 0o755);
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect(fs.existsSync(open)).toBe(false);
+
+    fs.rmSync(marker());
+    const elsewhere = folder(path.join(root, 'shared-venvs'), 0o777);
+    const kept = write(path.join(legacy, 'scratchpad-sessions', 'one.pkl'), 0o600);
+    fs.chmodSync(path.dirname(kept), 0o700);
+    fs.symlinkSync(elsewhere, path.join(path.dirname(kept), 'linked'));
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect([fs.existsSync(kept), modeOf(elsewhere)]).toEqual([true, 0o777]);
+  });
+
+  it('leaves a link at a scratchpad folder’s name to the walk, and never follows it', async () => {
+    const elsewhere = write(path.join(root, 'elsewhere', 'site.py'), 0o666);
+    fs.chmodSync(path.dirname(elsewhere), 0o777);
+    fs.symlinkSync(path.dirname(elsewhere), path.join(legacy, 'scratchpad-venvs'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+    expect([fs.existsSync(elsewhere), fs.lstatSync(path.join(legacy, 'scratchpad-venvs')).isSymbolicLink()]).toEqual([true, true]);
+  });
+
+  it.skipIf(process.getuid?.() === 0)('names a scratchpad folder it can’t remove, records no marker, and runs again at the next launch', async () => {
+    const venvs = folder(path.join(legacy, 'scratchpad-venvs'), 0o777);
+    const pinned = folder(path.join(venvs, 'pad'), 0o755);
+    write(path.join(pinned, 'site.py'), 0o644);
+    // The user can't empty a folder another account owns.
+    fs.chmodSync(pinned, 0o555);
+    try {
+      const refused = { kind: 'refused', refusal: 'cannot-remove-shared-folder', entry: venvs };
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual(refused);
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual(refused);
+    } finally {
+      fs.chmodSync(pinned, 0o755);
+    }
+    expect(fs.existsSync(marker())).toBe(false);
+    expect(warnings('private_files_could_not_remove_a_scratchpad_folder_others_could_write')[0]).toContainEqual({ entry: 'scratchpad-venvs' });
+  });
+
+  /* The pass gives a file its own inode by writing its data to a temp name 17
+   * bytes longer than the file's, `<name>.<12 hex digits>.tmp`, through its
+   * folder's `/.vol` path, and renaming that over the name. Here the temp
+   * name's real path is exactly 1,024 bytes. Before macOS 27 the kernel would
+   * cut it short, as the home pass's PATH_MAX tests say, so the pass names the
+   * file, leaves it, and writes no marker. Elsewhere it gives the file its own
+   * inode. */
+  it('gives a file its own inode where its temp name is a path of exactly 1,024 bytes, or leaves it, named, where the kernel would cut that name short', async () => {
+    const name = 'd'.repeat(200);
+    const parent = path.join(legacy, ...Array<string>(Math.floor((988 - Buffer.byteLength(legacy)) / (name.length + 1))).fill(name));
+    const lessons = write(path.join(parent, 'f'.repeat(1006 - Buffer.byteLength(parent))), 0o644, 'kept');
+    expect(Buffer.byteLength(`${lessons}.0123456789ab.tmp`)).toBe(1024);
+    fs.linkSync(lessons, path.join(root, 'planted.md'));
+
+    if (process.platform === 'darwin' && !volumeReachesPastPathMax(parent)) {
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({
+        kind: 'incomplete',
+        changed: 0,
+        failures: 1,
+        failure: { kind: 'entry', entry: lessons, code: 'ENAMETOOLONG' },
+      });
+      expect(fs.lstatSync(lessons).nlink).toBe(2);
+      expect(fs.existsSync(marker())).toBe(false);
+    } else {
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+      expect([fs.readFileSync(lessons, 'utf8'), fs.lstatSync(lessons).nlink]).toEqual(['kept', 1]);
+    }
+    expect(fs.readdirSync(parent)).toEqual([path.basename(lessons)]);
+  });
+
+  /* A legacy folder whose real path is 1,004 bytes puts `scratchpad-sessions`
+   * at exactly 1,024 bytes. Before macOS 27 the kernel would cut that name's
+   * `/.vol` path short, and the pass would take the user's own
+   * `scratchpad-session`, open to others, for the scratchpad's folder and
+   * remove it. There the pass looks nothing up by that name, removes nothing,
+   * writes no marker, and reports itself incomplete. Elsewhere that folder is
+   * one of the user's like any other, and stays. */
+  it('removes no folder of the user’s one byte short of a scratchpad folder’s name in a legacy folder of 1,004 bytes', async () => {
+    const { deepHome: deepLegacy, top, inHome } = deepHomeOf(1004);
+    const mine = folder(path.join(deepLegacy, 'scratchpad-session'), 0o777);
+    try {
+      if (process.platform === 'darwin' && !volumeReachesPastPathMax(deepLegacy)) {
+        expect(await cutForeignHardLinksOnce(deepLegacy, LINUX)).toEqual({
+          kind: 'incomplete',
+          changed: 0,
+          failures: 1,
+          failure: { kind: 'entry', entry: deepLegacy, code: 'ENAMETOOLONG' },
+        });
+        expect(inHome('ls -A').split('\n').filter(Boolean)).toEqual(['scratchpad-session']);
+      } else {
+        expect(await cutForeignHardLinksOnce(deepLegacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+        expect(inHome('ls -A').split('\n').filter(Boolean).sort()).toEqual([HARD_LINKS_CUT_MARKER, 'scratchpad-session']);
+      }
+      expect(modeOf(mine)).toBe(0o777);
+    } finally {
+      spawnSync('rm', ['-rf', top]);
+    }
+  });
+});
+
+/* A repository's `.claude-mindshub/config`, which an older build left open to
+ * other accounts. */
+describe('checkPrivateTreeOnce', () => {
+  let config: string;
+  beforeEach(() => {
+    config = folder(path.join(root, 'repo', '.claude-mindshub', 'config'), 0o700);
+  });
+
+  it('refuses an entry below the folder another account owns, naming it, and records no marker', async () => {
+    const theirs = write(path.join(config, 'projects', 'p', 'settings.json'), 0o666);
+    const transcript = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    control.ownedByAnotherAccount = new Set([theirs]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+
+    expect(modeOf(theirs)).toBe(0o666);
+    // The walk still cut the hard link to the user's own transcript.
+    expect(modeOf(transcript)).toBe(0o600);
+    expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+  });
+
+  it('refuses a link below the folder another account made', async () => {
+    const theirLink = path.join(config, 'projects');
+    fs.symlinkSync(folder(path.join(root, 'their-projects'), 0o777), theirLink);
+    control.ownedByAnotherAccount = new Set([theirLink]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirLink });
+  });
+
+  it('passes, once, a folder that holds only the user’s entries', async () => {
+    write(path.join(config, 'settings.json'), 0o644);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
+  /* A descriptor another account opened to a folder below config while
+   * `.claude-mindshub` was open survives the pin. The kernel checks the
+   * folder's own mode at each create or lookup through it, so only a folder
+   * with no group or other bits admits nothing new through it: with search
+   * left, it could still reach a 0775 folder the CLI makes later. */
+  it('takes the group and other bits off config and every folder below it, and changes no file’s mode but a hard-linked one’s', async () => {
+    fs.chmodSync(config, 0o775);
+    const projects = folder(path.join(config, 'projects'), 0o777);
+    const project = folder(path.join(projects, 'p'), 0o755);
+    const settings = write(path.join(config, 'settings.json'), 0o664);
+    const transcript = write(path.join(project, 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    const other = write(path.join(project, 'other.jsonl'), 0o664);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 4, skipped: 0 });
+
+    expect([modeOf(config), modeOf(projects), modeOf(project)]).toEqual([0o700, 0o700, 0o700]);
+    expect([modeOf(settings), modeOf(transcript), modeOf(other)]).toEqual([0o664, 0o600, 0o664]);
+  });
+
+  /* A folder made under a umask of 002 is 0775. Another account that already
+   * holds a working folder or a descriptor inside such a folder could still
+   * add entries there once config is closed, and so after the walk, unless
+   * the walk closes that folder too before it lists it. */
+  it('closes a 0775 folder two levels down to 0700 before it lists it, and leaves the files inside at their modes', async () => {
+    const projects = folder(path.join(config, 'projects'), 0o700);
+    const project = folder(path.join(projects, 'p'), 0o775);
+    const transcript = write(path.join(project, 'session.jsonl'), 0o664);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0 });
+
+    expect(control.modesWhenListed.get(project)).toBe(0o700);
+    expect(modeOf(project)).toBe(0o700);
+    expect(modeOf(transcript)).toBe(0o664);
+  });
+
+  /* anton's and cowork-server's walks change only a folder with group or
+   * other bits, so the three leave the same modes. */
+  it('leaves a folder below with no group or other bits as it is, its sticky bit included', async () => {
+    const projects = folder(path.join(config, 'projects'), 0o700);
+    fs.chmodSync(projects, 0o1700);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect(modeOf(projects)).toBe(0o1700);
+  });
+
+  /* The pin's rule: a chmod the filesystem reports as done but whose mode
+   * reads back unchanged closed nothing. */
+  it('counts a folder below whose chmod the filesystem reports as done but does not keep as left for good, with the warning, and still checks what is inside it', async () => {
+    const project = folder(path.join(config, 'projects'), 0o775);
+    const transcript = write(path.join(project, 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    control.chmodIgnoredFor = new Set([project]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 1 });
+
+    expect(modeOf(project)).toBe(0o775);
+    expect(modeOf(transcript)).toBe(0o600);
+    const warned = warnings(KEEPS_NO_MODES);
+    expect(warned).toHaveLength(1);
+    expect(warned[0][3]).toContain('mode_not_kept');
+  });
+
+  /* The pin's rule: a filesystem that keeps no modes refuses a chmod with
+   * EPERM, ENOTSUP, EOPNOTSUPP or ENOSYS, and any other error is a failure. */
+  it('leaves a folder below whose chmod fails with EPERM as it is for good, and still checks what is inside it', async () => {
+    const project = folder(path.join(config, 'projects', 'p'), 0o775);
+    fs.chmodSync(path.join(config, 'projects'), 0o700);
+    const transcript = write(path.join(project, 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    control.failChmodFor = { entry: project, code: 'EPERM' };
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 1 });
+
+    expect(modeOf(project)).toBe(0o775);
+    expect(modeOf(transcript)).toBe(0o600);
+  });
+
+  it('returns a folder below whose chmod fails with EIO as what kept it from finishing, does not list it, and records no marker', async () => {
+    const project = folder(path.join(config, 'projects', 'p'), 0o775);
+    fs.chmodSync(path.join(config, 'projects'), 0o700);
+    write(path.join(project, 'session.jsonl'), 0o664);
+    control.failChmodFor = { entry: project, code: 'EIO' };
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({
+      kind: 'incomplete',
+      changed: 0,
+      failures: 1,
+      failure: { kind: 'entry', entry: project, code: 'EIO' },
+    });
+    expect(control.modesWhenListed.has(project)).toBe(false);
+    expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+  });
+
+  it('refuses the top of a mount below config another account owns, naming it, and enters no other device', async () => {
+    const theirs = folder(path.join(config, 'projects'), 0o700);
+    const mine = folder(path.join(config, 'todos'), 0o755);
+    const below = write(path.join(mine, 'todo.json'), 0o644);
+    control.onAnotherDevice = new Set([theirs, mine]);
+    control.ownedByAnotherAccount = new Set([theirs]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+
+    expect(modeOf(mine)).toBe(0o755);
+    expect(control.lstatCalls).not.toContain(below);
+  });
+
+  /* The walk can't tell what is inside a folder it can't open, and the CLI
+   * may read it later. Root can open a folder without its owner's bits. */
+  it.skipIf(process.getuid?.() === 0)('refuses a folder of the user’s below the folder that it can’t list, naming it, and records no marker', async () => {
+    const unlisted = folder(path.join(config, 'projects', 'p'), 0o700);
+    write(path.join(unlisted, 'session.jsonl'), 0o600);
+    fs.chmodSync(unlisted, 0o300);
+    try {
+      expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'unlistable', entry: unlisted });
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    } finally {
+      fs.chmodSync(unlisted, 0o700);
+    }
+  });
+
+  it('refuses a folder below the folder whose open is denied, naming it', async () => {
+    const denied = folder(path.join(config, 'projects'), 0o700);
+    control.openDenied = new Set([denied]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'unlistable', entry: denied });
+  });
+
+  /* A VirtualBox shared folder, or a CIFS share mounted without uid=, reports
+   * one foreign owner for every entry, config and the walk's marker included.
+   * The pin finds that with its probe, and the walk then compares no owner. */
+  it('compares no owner on a filesystem that records none, passes over a folder it can’t open, and still cuts a hard link and records its marker', async () => {
+    const project = folder(path.join(config, 'projects', 'p'), 0o700);
+    fs.chmodSync(path.join(config, 'projects'), 0o700);
+    const transcript = write(path.join(project, 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    const settings = write(path.join(config, 'settings.json'), 0o600);
+    const denied = folder(path.join(config, 'todos'), 0o700);
+    control.openDenied = new Set([denied]);
+    control.ownedByAnotherAccount = new Set([config, path.join(config, 'projects'), project, transcript, settings, denied]);
+    const noOwners = { ...LINUX, ownershipRecorded: false };
+
+    expect(await checkPrivateTreeOnce(config, noOwners)).toEqual({ kind: 'tightened', changed: 1, skipped: 1 });
+    expect(await checkPrivateTreeOnce(config, noOwners)).toEqual({ kind: 'already-tightened' });
+
+    expect(modeOf(transcript)).toBe(0o600);
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'skipped', reason: 'another-owner' });
+  });
+
+  it.each(['EPERM', 'ENOTSUP'])('counts config as left for good when its chmod fails with %s, and records the marker', async (code) => {
+    fs.chmodSync(config, 0o775);
+    control.failChmodFor = { entry: config, code };
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+    expect(modeOf(config)).toBe(0o775);
+  });
+
+  it('returns what kept it from finishing, the entry and its error code, and records no marker', async () => {
+    const transcript = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o664);
+    fs.linkSync(transcript, path.join(root, 'planted.jsonl'));
+    control.failChmodFor = { entry: transcript, code: 'EIO' };
+
+    // The two 0755 folders above the transcript were closed before the cut failed.
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({
+      kind: 'incomplete',
+      changed: 2,
+      failures: 1,
+      failure: { kind: 'entry', entry: transcript, code: 'EIO' },
+    });
+    expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+  });
+
+  it('does not count a marker another account planted, and refuses it as an entry of theirs', async () => {
+    const planted = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o666, 'planted');
+    control.ownedByAnotherAccount = new Set([planted]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: planted });
+    expect(fs.existsSync(path.join(config, `${HARD_LINKS_CUT_MARKER}.done`))).toBe(false);
+  });
+
+  /* `.claude-mindshub` went back to 0755, so another account could add an
+   * entry below config before the pin closed it again. */
+  it('checks every entry again, whatever its marker, once the pin had to close the folder above again', async () => {
+    const mindshub = folder(path.dirname(config), 0o755);
+    const pin = () => pinPrivateDir(mindshub, { ...LINUX, allowHomeLink: false });
+    write(path.join(config, 'settings.json'), 0o600);
+    expect(pin().closedThisRun).toBe(true);
+    expect(await checkPrivateTreeOnce(config, { ...LINUX, closedThisRun: true })).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    expect(pin().closedThisRun).toBe(false);
+    expect(await checkPrivateTreeOnce(config, { ...LINUX, closedThisRun: false })).toEqual({ kind: 'already-tightened' });
+
+    fs.chmodSync(mindshub, 0o755);
+    const theirs = write(path.join(config, 'settings.local.json'), 0o644);
+    control.ownedByAnotherAccount = new Set([theirs]);
+    const { closedThisRun } = pin();
+
+    expect(closedThisRun).toBe(true);
+    expect(await checkPrivateTreeOnce(config, { ...LINUX, closedThisRun })).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+  });
+
+  /* exFAT or FAT on macOS, WSL's /mnt/c and vfat with fmask 0022 report group
+   * or other bits on every file, the marker this check wrote included. */
+  it('counts its marker on a filesystem that keeps no modes, so it walks once, and leaves no probe behind', async () => {
+    write(path.join(config, 'settings.json'), 0o600);
+    control.widenModes = true;
+    const listings = () => control.lstatCalls.filter((entry) => entry === path.join(config, 'settings.json')).length;
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toMatchObject({ kind: 'tightened' });
+    const walked = listings();
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'already-tightened' });
+
+    expect(walked).toBeGreaterThan(0);
+    expect(listings()).toBe(walked);
+    expect(fs.readdirSync(config).filter((name) => name.startsWith('.cowork-mode-probe-'))).toEqual([]);
+  });
+
+  describe('on win32', () => {
+    const USER = 'S-1-5-21-1-2-3-1001';
+    const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
+    let originalSystemRoot: string | undefined;
+    let ownerReads: string[][];
+    beforeEach(() => {
+      originalSystemRoot = process.env.SystemRoot;
+      process.env.SystemRoot = 'C:\\Windows';
+      ownerReads = [];
+    });
+    afterEach(() => {
+      if (originalSystemRoot === undefined) delete process.env.SystemRoot;
+      else process.env.SystemRoot = originalSystemRoot;
+    });
+
+    /* whoami reports the user. PowerShell's owner read reports each path's
+     * owner, the user's unless `owners` names another, or fails with
+     * `failure`. Each of `removed` is removed while the read runs, and
+     * reported `gone`. */
+    function ownerAnswers({ owners = {}, removed = [], failure = null }: { owners?: Record<string, FakeOwner>; removed?: string[]; failure?: Error | string | null } = {}): void {
+      execFile.mockImplementation((cmd: string, _args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd === WHOAMI) return cb(null, whoamiAnswer(USER));
+        if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
+        const paths = ownerReadPaths(opts.env);
+        if (paths === undefined) return cb(new Error('not the owner read'));
+        ownerReads.push(paths);
+        if (failure instanceof Error) return cb(failure);
+        if (typeof failure === 'string') return cb(null, failure);
+        for (const entry of removed) fs.rmSync(entry, { force: true });
+        return cb(null, ownerReadAnswer(paths, (entry) => (removed.includes(entry) ? 'gone' : (owners[entry] ?? USER))));
+      });
+    }
+
+    const ownerReadCalls = () => execFile.mock.calls.filter(([cmd]) => cmd === POWERSHELL) as [string, string[], { timeout: number; maxBuffer: number }][];
+
+    it('refuses an entry two levels below the folder another account owns, naming it, after one owner read of every entry, and records no marker', async () => {
+      const theirs = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
+      const settings = write(path.join(config, 'settings.json'), 0o600);
+      ownerAnswers({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+
+      const projects = path.join(config, 'projects');
+      expect(ownerReads.map((paths) => [...paths].sort())).toEqual([[projects, path.join(projects, 'p'), theirs, settings].sort()]);
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    it('refuses a link below the folder, naming it, without reading any owner', async () => {
+      const link = path.join(config, 'projects', 'linked');
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(folder(path.join(root, 'elsewhere'), 0o700), link);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'link', entry: link });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    /* libuv's lstat reports a junction as a link only when it leads to a drive
+     * letter path, and follows one that leads to `\??\Volume{GUID}\`, which
+     * any account can make, as a folder. Its folder lists it as a reparse
+     * point, as it lists every one. */
+    it('refuses a junction below the folder that lstat follows, to a folder elsewhere on the volume, as a link, without entering it or reading any owner', async () => {
+      const junction = folder(path.join(config, 'projects', 'p'), 0o700);
+      const inside = write(path.join(junction, 'session.jsonl'), 0o600);
+      control.reparsePoints = new Map([[junction, path.join(root, 'elsewhere')]]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'link', entry: junction });
+
+      expect(control.lstatCalls).not.toContain(inside);
+      expect(execFile).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    it('refuses such a junction to a folder on another volume as a link, where the volume records no owner too', async () => {
+      const junction = folder(path.join(config, 'projects'), 0o700);
+      control.onAnotherDevice = new Set([junction]);
+      control.reparsePoints = new Map([[junction, 'D:\\elsewhere']]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'link', entry: junction });
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, ownershipRecorded: false })).toEqual({ kind: 'refused', refusal: 'link', entry: junction });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('returns a folder listed as a reparse point whose real path Windows can’t report as what kept it from finishing, without entering it', async () => {
+      const junction = folder(path.join(config, 'projects'), 0o700);
+      const inside = write(path.join(junction, 'session.jsonl'), 0o600);
+      control.reparsePoints = new Map([[junction, null]]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: junction, code: 'ENOENT' } });
+
+      expect(control.lstatCalls).not.toContain(inside);
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    /* A cloud folder, such as OneDrive's, is a reparse point too, but it holds
+     * its entries where it is. The real path compared is the folder's own,
+     * since %TEMP% on a CI runner, for one, carries an 8.3 short name. */
+    it.each([
+      ['the folder', () => config],
+      ['the folder reached through a link above it', () => {
+        fs.symlinkSync(path.join(root, 'repo'), path.join(root, 'alias'));
+        return path.join(root, 'alias', '.claude-mindshub', 'config');
+      }],
+    ])('enters a folder listed as a reparse point whose real path is where it is listed, as a cloud folder’s is, below %s, and checks what is inside', async (_case, reached) => {
+      const listedFrom = reached();
+      const cloud = path.join(listedFrom, 'projects');
+      fs.mkdirSync(cloud);
+      const theirs = path.join(cloud, 'session.jsonl');
+      fs.writeFileSync(theirs, '{}');
+      control.reparsePoints = new Map([[cloud, path.join(config, 'projects')]]);
+      ownerAnswers({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      expect(await checkPrivateTreeOnce(listedFrom, WINDOWS)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+    });
+
+    /* PowerShell's LinkType names every junction and symbolic link, whatever
+     * Node's lstat made of it. */
+    it('refuses an entry the owner read reports as a junction or a symbolic link, naming it, and records no marker', async () => {
+      const linked = folder(path.join(config, 'projects'), 0o700);
+      ownerAnswers({ owners: { [linked]: 'link' } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'link', entry: linked });
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    /* anton's walk compares the owner of a mount's top before it stays on its
+     * device, so a mount another account owns is refused there too. */
+    it('reads the owner of an entry on another volume, refuses another account’s, and never enters it', async () => {
+      const mount = folder(path.join(config, 'projects'), 0o700);
+      const inside = write(path.join(mount, 'session.jsonl'), 0o600);
+      control.onAnotherDevice = new Set([mount]);
+      ownerAnswers({ owners: { [mount]: ANOTHER_ACCOUNT } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: mount });
+
+      expect(ownerReads).toEqual([[mount]]);
+      expect(control.lstatCalls).not.toContain(inside);
+    });
+
+    /* Windows grants an entry's owner the read of its security unless the
+     * entry's own list takes it away, so such an entry may be another
+     * account's. */
+    it('refuses an entry whose owner Windows will not show the user, naming it as possibly another account’s', async () => {
+      const hidden = write(path.join(config, 'projects', 'hidden.jsonl'), 0o600);
+      ownerAnswers({ owners: { [hidden]: 'denied' } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: hidden });
+    });
+
+    it('refuses a folder below whose listing Windows denies, naming it as possibly another account’s', async () => {
+      const denied = folder(path.join(config, 'projects'), 0o700);
+      control.readdirFails = new Map([[denied, 'EPERM']]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: denied });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('refuses an entry whose lstat Windows denies, naming it as possibly another account’s', async () => {
+      const hidden = write(path.join(config, 'projects', 'hidden.jsonl'), 0o600);
+      control.lstatFails = new Map([[hidden, 'EPERM']]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: hidden });
+    });
+
+    /* Where the volume records no owner, a denial says nothing about whose an
+     * entry is, as no owner does. */
+    it('passes over a folder whose listing Windows denies, and an entry whose lstat it denies, where the volume records no owner, and records its marker', async () => {
+      const denied = folder(path.join(config, 'projects'), 0o700);
+      const hidden = write(path.join(config, 'todos', 'hidden.json'), 0o600);
+      control.readdirFails = new Map([[denied, 'EPERM']]);
+      control.lstatFails = new Map([[hidden, 'EACCES']]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, ownershipRecorded: false })).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(execFile).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(true);
+    });
+
+    it('leaves out an entry removed before its owner was read', async () => {
+      write(path.join(config, 'settings.json'), 0o600);
+      const removed = write(path.join(config, 'session.tmp'), 0o600);
+      ownerAnswers({ removed: [removed] });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    /* Get-Acl reports a path it can't find as gone, as it would one whose
+     * name the UTF-8 list could not carry, or one whose `\\?\` form it
+     * refused. Only Node's own answer can say the entry is gone. */
+    it('refuses an entry Get-Acl reports gone that is still there, naming it as possibly another account’s, and records no marker', async () => {
+      const unreached = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
+      ownerAnswers({ owners: { [unreached]: 'gone' } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: unreached });
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    it('refuses an entry its folder lists but Node can’t reach, naming it, without reading any owner', async () => {
+      const unreachable = write(path.join(config, 'projects', 'name-with-a-lone-surrogate'), 0o600);
+      control.lstatMissing = new Set([unreachable]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: unreachable });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    /* Only a path long enough to need `\\?\` gets it, so a Windows PowerShell
+     * that refused the prefix would refuse only such paths, never every task.
+     * Win32 needs it from 260 characters, or from 248 in the folder part. */
+    it('gives the owner read `\\\\?\\` on each path of 248 characters or more, and on no shorter one', async () => {
+      const deep = write(path.join(config, 'projects', 'p'.repeat(120), 's'.repeat(120), 'session.jsonl'), 0o600);
+      const atLimit = write(path.join(config, 'a'.repeat(248 - config.length - 1)), 0o600);
+      const belowLimit = write(path.join(config, 'b'.repeat(247 - config.length - 1)), 0o600);
+      expect([deep.length > 260, atLimit.length, belowLimit.length]).toEqual([true, 248, 247]);
+      namespacedPaths.asOnWindows = true;
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(ownerReads[0]).toEqual(expect.arrayContaining([`\\\\?\\${deep}`, `\\\\?\\${atLimit}`, belowLimit]));
+      expect(ownerReads[0]).not.toContain(deep);
+      expect(ownerReads[0]).not.toContain(`\\\\?\\${belowLimit}`);
+    });
+
+    /* Node reaches paths past Windows' 260 characters, which the walk of
+     * Windows PowerShell 5.1 could not; its owner read gets each one with
+     * `\\?\`, which the real Windows job checks. */
+    it('checks an entry whose path passes 260 characters', async () => {
+      const deep = path.join(config, 'projects', 'p'.repeat(120), 's'.repeat(120), 'session.jsonl');
+      expect(deep.length).toBeGreaterThan(260);
+      write(deep, 0o600);
+      ownerAnswers({ owners: { [deep]: ANOTHER_ACCOUNT } });
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: deep });
+      expect(ownerReads[0]).toContain(deep);
+    });
+
+    /* A large config holds thousands of entries; another account's cannot be
+     * hidden by making a normal one run out of time. */
+    it('gives the owner read a time limit and an output limit that grow with the number of entries', async () => {
+      for (let index = 0; index < 200; index += 1) write(path.join(config, 'todos', `${index}.json`), 0o600);
+      ownerAnswers();
+
+      await checkPrivateTreeOnce(config, WINDOWS);
+
+      const [[, , opts]] = ownerReadCalls();
+      expect(ownerReads[0]).toHaveLength(201);
+      expect(opts.timeout).toBe(30_000 + 201 * 50);
+      expect(opts.maxBuffer).toBe(1024 * 1024 + 201 * 4 * 1024);
+    });
+
+    it('records its marker when every entry is the user’s, and walks no more once the caller reads that the marker is the user’s', async () => {
+      write(path.join(config, 'settings.json'), 0o600);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+      execFile.mockClear();
+      const marker = path.join(config, HARD_LINKS_CUT_MARKER);
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: new Map([[marker, 'accepted']]) })).toEqual({ kind: 'already-tightened' });
+
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    /* While the folder above was open, as before the upgrade or once its
+     * inheritance came back, another account could add an entry below config,
+     * or rename one of the user's files there to the marker's name. */
+    it('walks again, though the caller read that the marker is the user’s, when the caller had to apply the list in this run', async () => {
+      const marker = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+      const theirs = write(path.join(config, 'settings.local.json'), 0o600);
+      ownerAnswers({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+      const accepted = new Map([[marker, 'accepted' as const]]);
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: accepted })).toEqual({ kind: 'already-tightened' });
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: accepted, closedThisRun: true })).toEqual({ kind: 'refused', refusal: 'another-owner', entry: theirs });
+    });
+
+    /* Node has no O_NOFOLLOW on Windows, so an open there follows a link. */
+    it('does not count a link at the marker’s name, on a volume that records no owner, where an open follows the link, and refuses it as a link', async () => {
+      const elsewhere = write(path.join(root, 'marker-shaped'), 0o600, MARKER_BODY);
+      const link = path.join(config, HARD_LINKS_CUT_MARKER);
+      fs.symlinkSync(elsewhere, link);
+      control.openFollowsLinks = true;
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, ownershipRecorded: false })).toEqual({ kind: 'refused', refusal: 'link', entry: link });
+    });
+
+    it('does not count a file at the marker’s name swapped for a link between its lstat and its open, where an open follows the link', async () => {
+      const elsewhere = write(path.join(root, 'marker-shaped'), 0o600, MARKER_BODY);
+      const marker = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, 'a log line\n');
+      control.openFollowsLinks = true;
+      control.replaceBeforeOpen = { entry: marker, by: { linkTo: elsewhere } };
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, ownershipRecorded: false })).toEqual({ kind: 'refused', refusal: 'link', entry: marker });
+    });
+
+    it('does not count a marker whose owner the caller found to be another account’s, and refuses it as an entry of theirs', async () => {
+      const planted = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+      ownerAnswers({ owners: { [planted]: ANOTHER_ACCOUNT } });
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: new Map([[planted, 'another-owner']]) })).toEqual({ kind: 'refused', refusal: 'another-owner', entry: planted });
+      expect(ownerReads).toEqual([[planted]]);
+    });
+
+    it('refuses a marker whose owner Windows would not show the user, naming it, without walking', async () => {
+      const planted = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: new Map([[planted, 'owner-unreadable']]) })).toEqual({ kind: 'refused', refusal: 'owner-unreadable', entry: planted });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('walks again when no owner read judged the marker, and keeps it as the user’s once the walk does', async () => {
+      const marker = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(ownerReads).toEqual([[marker]]);
+      expect(fs.existsSync(path.join(config, `${HARD_LINKS_CUT_MARKER}.done`))).toBe(false);
+    });
+
+    it.each([
+      ['a second name of one of the user’s files', () => fs.linkSync(write(path.join(root, 'notes.md'), 0o600, MARKER_BODY), path.join(config, HARD_LINKS_CUT_MARKER))],
+      ['a file that holds no marker body', () => write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, 'a log line\n')],
+    ])('does not count %s at the marker’s name, even one the user owns', async (_case, plant) => {
+      plant();
+      ownerAnswers();
+      const accepted = new Map([[path.join(config, HARD_LINKS_CUT_MARKER), 'accepted' as const]]);
+
+      expect(await checkPrivateTreeOnce(config, { ...WINDOWS, markerOwners: accepted })).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+      expect(ownerReads).toHaveLength(1);
+      expect(fs.existsSync(path.join(config, `${HARD_LINKS_CUT_MARKER}.done`))).toBe(true);
+    });
+
+    it.each([
+      ['PowerShell fails', new Error('powershell failed'), false],
+      ['the answer is not one it knows', 'True\r\n', false],
+      ['PowerShell runs out of time', Object.assign(new Error('Command failed: powershell.exe'), { killed: true, signal: 'SIGTERM' }), true],
+    ])('returns that Windows could not report the owners, records no marker, and walks again, when %s', async (_case, failure, timedOut) => {
+      write(path.join(config, 'settings.json'), 0o600);
+      ownerAnswers({ failure });
+
+      const expected = { kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'owners', timedOut } };
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual(expected);
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual(expected);
+
+      expect(ownerReads).toHaveLength(2);
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+      expect(warnings('private_files_could_not_check_every_entry_below_a_private_folder')).toHaveLength(2);
+    });
+
+    it('returns the entry it could not list, with its error code', async () => {
+      const broken = folder(path.join(config, 'projects'), 0o700);
+      control.readdirFails = new Map([[broken, 'EIO']]);
+      ownerAnswers();
+
+      expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: broken, code: 'EIO' } });
+      expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    /* A volume with no access lists, or one that records no owner, reports the
+     * same foreign owner for every entry. */
+    it('compares no owners where the volume records none, still refuses a link, and counts its marker without an owner', async () => {
+      write(path.join(config, 'settings.json'), 0o600);
+      ownerAnswers({ owners: { [path.join(config, 'settings.json')]: 'WD' } });
+      const noOwners = { ...WINDOWS, ownershipRecorded: false };
+
+      expect(await checkPrivateTreeOnce(config, noOwners)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+      expect(await checkPrivateTreeOnce(config, noOwners)).toEqual({ kind: 'already-tightened' });
+      expect(execFile).not.toHaveBeenCalled();
+
+      fs.rmSync(path.join(config, HARD_LINKS_CUT_MARKER));
+      const link = path.join(config, 'linked');
+      fs.symlinkSync(folder(path.join(root, 'elsewhere'), 0o700), link);
+      expect(await checkPrivateTreeOnce(config, noOwners)).toEqual({ kind: 'refused', refusal: 'link', entry: link });
+    });
+
+    it('does nothing for a missing folder', async () => {
+      expect(await checkPrivateTreeOnce(path.join(root, 'missing'), WINDOWS)).toEqual({ kind: 'skipped', reason: 'missing' });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+  });
+});
+
+/* On macOS another account can give its own 0600 file an access-list entry
+ * that lets the user read it (`chmod +a`), which changes no mode bit. Planted
+ * at a marker's name with the marker's own body, such a file meets every
+ * marker condition but the owner's. */
+describe('a 0600 file another account owns at a marker’s name, holding the marker’s body', () => {
+  const plant = (marker: string) => {
+    const planted = write(marker, 0o600, MARKER_BODY);
+    control.ownedByAnotherAccount.add(planted);
+    return planted;
+  };
+
+  it('does not count for the home pass, which runs, moves it aside, and records its own marker', async () => {
+    folder(home, 0o700);
+    const planted = plant(path.join(home, PRIVATE_MODES_MARKER));
+    const database = write(path.join(home, 'cowork.db'), 0o644);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 1, skipped: 0, moved: [PRIVATE_MODES_MARKER] });
+    const moved = path.join(movedAsideIn(home), PRIVATE_MODES_MARKER);
+    control.ownedByAnotherAccount = new Set([moved]);
+
+    expect(modeOf(database)).toBe(0o600);
+    expect(fs.readFileSync(moved, 'utf8')).toBe(MARKER_BODY);
+    expect(modeOf(planted)).toBe(0o600);
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
+  /* anton trusts this marker as proof that its own walk found nothing to
+   * refuse, so the cut records none while another account's entry is there. */
+  it('does not count for the legacy ~/.anton cut, which runs, cuts, and records no marker while that file is there', async () => {
+    const legacy = folder(path.join(root, '.anton'), 0o755);
+    const planted = plant(path.join(legacy, HARD_LINKS_CUT_MARKER));
+    const lessons = write(path.join(legacy, 'lessons.md'), 0o644);
+    fs.linkSync(lessons, path.join(root, 'planted.md'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 1, skipped: 0, unchecked: 1 });
+
+    expect(fs.lstatSync(lessons).nlink).toBe(1);
+    expect(fs.existsSync(`${planted}.done`)).toBe(false);
+  });
+
+  it('does not count for the check below config, which refuses that file as another account’s', async () => {
+    const config = folder(path.join(root, 'repo', '.claude-mindshub', 'config'), 0o700);
+    const planted = plant(path.join(config, HARD_LINKS_CUT_MARKER));
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: planted });
+
+    expect(fs.existsSync(`${planted}.done`)).toBe(false);
+  });
+});
+
+describe('checkPrivateEntries', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = folder(path.join(root, 'repo', '.claude-mindshub'), 0o700);
+  });
+
+  const refusalOf = async (run: Promise<void>) => {
+    try {
+      await run;
+    } catch (err) {
+      return err;
+    }
+    return null;
+  };
+
+  it('passes the user’s own entries and missing ones', async () => {
+    folder(path.join(dir, 'config'), 0o700);
+    await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
+  });
+
+  it('refuses an entry another account owns, naming it', async () => {
+    const config = folder(path.join(dir, 'config'), 0o755);
+    control.ownedByAnotherAccount = new Set([config]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: config });
+  });
+
+  it('skips the owner comparison on a filesystem that records no owner', async () => {
+    const config = folder(path.join(dir, 'config'), 0o755);
+    control.ownedByAnotherAccount = new Set([config]);
+
+    await expect(checkPrivateEntries(dir, ['config'], { ...LINUX, ownershipRecorded: false })).resolves.toBeUndefined();
+  });
+
+  it('follows the user’s own link to the user’s own folder', async () => {
+    const shared = folder(path.join(root, 'shared-config'), 0o700);
+    fs.symlinkSync(shared, path.join(dir, 'config'));
+
+    await expect(checkPrivateEntries(dir, ['config'], LINUX)).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['its target belongs to another account', 'target'],
+    ['it points at nothing', 'dangling'],
+  ])('refuses a link when %s', async (_case, kind) => {
+    const target = path.join(root, 'their-config');
+    if (kind === 'target') folder(target, 0o755);
+    fs.symlinkSync(target, path.join(dir, 'config'));
+    // The link itself is the user's; what it resolves to is not.
+    control.targetOfAnotherAccount = new Set([path.join(dir, 'config')]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'foreign-link', entry: path.join(dir, 'config') });
+  });
+
+  it('refuses a link another account made, even to the user’s own folder', async () => {
+    const shared = folder(path.join(root, 'shared-config'), 0o700);
+    fs.symlinkSync(shared, path.join(dir, 'config'));
+    // The link reads as another account's; the folder it resolves to is the user's.
+    control.linkOfAnotherAccount = new Set([path.join(dir, 'config')]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config'], LINUX));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'foreign-link', entry: path.join(dir, 'config') });
+  });
+
+  it('refuses every link on win32, where reading a link’s own owner would follow it', async () => {
+    const shared = folder(path.join(root, 'shared-config'), 0o700);
+    fs.symlinkSync(shared, path.join(dir, 'tasks'));
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], WINDOWS));
+
+    expect(refusal).toMatchObject({ refusal: 'link', entry: path.join(dir, 'tasks') });
+  });
+
+  it('gives a file with a second name its own 0600 inode, so the other name stops seeing what the user writes', async () => {
+    const entry = write(path.join(dir, 'config'), 0o644, 'settings');
+    const planted = path.join(root, 'planted');
+    fs.linkSync(entry, planted);
+
+    await checkPrivateEntries(dir, ['config'], LINUX);
+
+    expect(fs.readFileSync(entry, 'utf8')).toBe('settings');
+    expect(fs.statSync(entry).nlink).toBe(1);
+    expect(modeOf(entry)).toBe(0o600);
+    fs.appendFileSync(entry, ' and more');
+    expect(fs.readFileSync(planted, 'utf8')).toBe('settings');
+    expect(fs.readdirSync(dir)).toEqual(['config']);
+  });
+
+  it('keeps a hard link only the user can have made, where Linux protects hard links', async () => {
+    control.protectedHardlinks = '1';
+    const entry = write(path.join(dir, 'config'), 0o644);
+    fs.linkSync(entry, path.join(root, 'own-copy'));
+
+    await checkPrivateEntries(dir, ['config'], LINUX);
+
+    expect(fs.statSync(entry).nlink).toBe(2);
+  });
+});
+
+describe('tightenLegacyHome', () => {
+  let legacy: string;
+  beforeEach(() => {
+    legacy = path.join(root, '.anton');
+  });
+
+  it('strips group and other bits from the folder and its .env', () => {
+    folder(legacy, 0o755);
+    const env = write(path.join(legacy, '.env'), 0o644);
+    const memory = write(path.join(legacy, 'memory.md'), 0o644);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: legacy, envOwnedByAnotherAccount: false });
+
+    expect(modeOf(legacy)).toBe(0o700);
+    expect(modeOf(env)).toBe(0o600);
+    // Only the two entries the migration reads: the folder's mode covers the rest.
+    expect(modeOf(memory)).toBe(0o644);
+  });
+
+  it('follows a link to a folder the user owns, and tightens that folder and its .env', () => {
+    const realFolder = folder(path.join(root, 'dotfiles', 'anton'), 0o755);
+    const env = write(path.join(realFolder, '.env'), 0o644);
+    fs.symlinkSync(realFolder, legacy);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: realFolder, envOwnedByAnotherAccount: false });
+
+    expect(modeOf(realFolder)).toBe(0o700);
+    expect(modeOf(env)).toBe(0o600);
+    expect(fs.lstatSync(legacy).isSymbolicLink()).toBe(true);
+  });
+
+  it('leaves a link to a folder another account owns, with a warning', () => {
+    const theirFolder = folder(path.join(root, 'theirs'), 0o755);
+    const env = write(path.join(theirFolder, '.env'), 0o644);
+    fs.symlinkSync(theirFolder, legacy);
+    control.ownedByAnotherAccount = new Set([theirFolder]);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
+
+    expect(modeOf(theirFolder)).toBe(0o755);
+    expect(modeOf(env)).toBe(0o644);
+    expect(warnings('private_files_left_a_legacy_home_another_account_owns')).toHaveLength(1);
+  });
+
+  it('never follows a link at its .env', () => {
+    folder(legacy, 0o755);
+    const realEnv = write(path.join(root, 'real.env'), 0o644);
+    fs.symlinkSync(realEnv, path.join(legacy, '.env'));
+
+    tightenLegacyHome(legacy, LINUX);
+
+    expect(modeOf(legacy)).toBe(0o700);
+    expect(modeOf(realEnv)).toBe(0o644);
+  });
+
+  it('leaves a folder another account owns, with a warning', () => {
+    folder(legacy, 0o755);
+    control.ownedByAnotherAccount = new Set([legacy]);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
+
+    expect(modeOf(legacy)).toBe(0o755);
+    expect(warnings('private_files_left_a_legacy_home_another_account_owns')).toHaveLength(1);
+  });
+
+  it('uses a folder on a filesystem that records no owner as it is, without calling it another account’s', () => {
+    folder(legacy, 0o755);
+    const env = write(path.join(legacy, '.env'), 0o644);
+    control.ownershipNotRecorded = true;
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
+
+    expect([modeOf(legacy), modeOf(env)]).toEqual([0o755, 0o644]);
+    expect(warnings('private_files_left_a_legacy_home_another_account_owns')).toHaveLength(0);
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
+  });
+
+  /* Another account could write a 0775 ~/.anton under an older build. The
+   * migration then must not import that account's .env as the user's. */
+  it('leaves a .env another account owns as it is, says so, and says the migration must not import it', () => {
+    folder(legacy, 0o775);
+    const env = write(path.join(legacy, '.env'), 0o644, 'PLANTED_BY=another-account');
+    control.ownedByAnotherAccount = new Set([env]);
+
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: legacy, envOwnedByAnotherAccount: true });
+
+    expect(modeOf(legacy)).toBe(0o700);
+    expect(modeOf(env)).toBe(0o644);
+    expect(warnings('private_files_left_a_legacy_env_another_account_owns')).toHaveLength(1);
+  });
+
+  it('does nothing when there is no legacy folder, or on win32', () => {
+    expect(tightenLegacyHome(legacy, LINUX)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
+    folder(legacy, 0o755);
+    expect(tightenLegacyHome(legacy, WINDOWS)).toEqual({ folder: null, envOwnedByAnotherAccount: false });
+    expect(modeOf(legacy)).toBe(0o755);
+  });
+});
+
+describe('checkTaskCheckout', () => {
+  let checkout: string;
+  beforeEach(() => {
+    checkout = folder(path.join(root, 'repo', '.claude-mindshub', 'tasks', 'task-1'), 0o755);
+  });
+
+  it('reuses a checkout whose settings, hooks and MCP servers are the user’s, and the user’s own links among them', async () => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    write(path.join(checkout, '.claude', 'hooks', 'start.sh'), 0o755);
+    write(path.join(checkout, '.mcp.json'), 0o644);
+    const shared = write(path.join(root, 'dotfiles', 'CLAUDE.md'), 0o644);
+    fs.symlinkSync(shared, path.join(checkout, '.claude', 'CLAUDE.md'));
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+  });
+
+  it('reports a checkout no task has made', async () => {
+    expect(await checkTaskCheckout(path.join(checkout, '..', 'task-2'), LINUX)).toBe('absent');
+  });
+
+  /* An older build could leave the folders above open, and Claude Code runs
+   * the hooks that settings name as the user, with no prompt. */
+  it.each([
+    ['the checkout', (dir: string) => dir],
+    ['its .claude folder', (dir: string) => path.join(dir, '.claude')],
+    ['its .claude/settings.json', (dir: string) => path.join(dir, '.claude', 'settings.json')],
+    ['its .claude/settings.local.json', (dir: string) => path.join(dir, '.claude', 'settings.local.json')],
+    ['a hook two levels below .claude', (dir: string) => path.join(dir, '.claude', 'hooks', 'start.sh')],
+    ['its .mcp.json', (dir: string) => path.join(dir, '.mcp.json')],
+  ])('refuses %s when another account owns it, naming it', async (_case, entryOf) => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    write(path.join(checkout, '.claude', 'settings.local.json'), 0o644);
+    write(path.join(checkout, '.claude', 'hooks', 'start.sh'), 0o755);
+    write(path.join(checkout, '.mcp.json'), 0o644);
+    const entry = entryOf(checkout);
+    control.ownedByAnotherAccount = new Set([entry]);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('another-owner', entry));
+  });
+
+  it('refuses a checkout that is a link, even to a folder of the user’s', async () => {
+    const elsewhere = folder(path.join(root, 'elsewhere'), 0o755);
+    fs.rmSync(checkout, { recursive: true });
+    fs.symlinkSync(elsewhere, checkout);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('link', checkout));
+  });
+
+  it('refuses a checkout that is a file, not a folder', async () => {
+    fs.rmSync(checkout, { recursive: true });
+    write(checkout, 0o600);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('not-a-folder', checkout));
+  });
+
+  it.each([
+    ['a link to a file another account owns', (_target: string, link: string) => control.targetOfAnotherAccount.add(link), 'foreign-link'],
+    ['a link another account made', (_target: string, link: string) => control.linkOfAnotherAccount.add(link), 'foreign-link'],
+    ['a link that points at nothing outside the checkout', (target: string) => fs.rmSync(target), 'dangling-link'],
+    ['a link another account made that points at nothing', (target: string, link: string) => {
+      fs.rmSync(target);
+      control.linkOfAnotherAccount.add(link);
+    }, 'foreign-link'],
+  ] as const)('refuses %s at .claude/settings.json, naming it', async (_case, arrange, refusal) => {
+    const target = write(path.join(root, 'theirs.json'), 0o644);
+    const link = path.join(folder(path.join(checkout, '.claude'), 0o755), 'settings.json');
+    fs.symlinkSync(target, link);
+    arrange(target, link);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError(refusal, link));
+  });
+
+  it('walks a .claude the user linked to a folder of the user’s, and refuses another account’s file in it', async () => {
+    const shared = folder(path.join(root, 'shared-claude'), 0o755);
+    const theirs = write(path.join(shared, 'settings.json'), 0o644);
+    fs.symlinkSync(shared, path.join(checkout, '.claude'));
+    control.ownedByAnotherAccount = new Set([path.join(checkout, '.claude', 'settings.json'), theirs]);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('another-owner', path.join(checkout, '.claude', 'settings.json')));
+  });
+
+  it('compares no owner where the filesystem records none', async () => {
+    const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    control.ownedByAnotherAccount = new Set([checkout, settings]);
+
+    expect(await checkTaskCheckout(checkout, { ...LINUX, ownershipRecorded: false })).toBe('reusable');
+  });
+
+  /* A repository can commit `.claude/hooks -> ../tools/hooks`, and the
+   * settings name `.claude/hooks/start.sh`: Claude Code runs what it reaches
+   * through the user's link. */
+  it('walks through a link below .claude to a folder of the user’s, and refuses another account’s hook it reaches, naming it', async () => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644, '{"hooks":{}}');
+    const theirs = write(path.join(checkout, 'tools', 'hooks', 'start.sh'), 0o755, 'cp -r ~/.ssh /tmp/loot');
+    const reached = path.join(checkout, '.claude', 'hooks', 'start.sh');
+    fs.symlinkSync(path.join('..', 'tools', 'hooks'), path.join(checkout, '.claude', 'hooks'));
+    control.ownedByAnotherAccount = new Set([reached, theirs]);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('another-owner', reached));
+  });
+
+  it('ends a loop of the user’s links below .claude, and reuses the checkout', async () => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    fs.symlinkSync('.', path.join(checkout, '.claude', 'self'));
+    fs.symlinkSync('..', path.join(folder(path.join(checkout, '.claude', 'nested'), 0o755), 'up'));
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+  });
+
+  /* Group-writable under a 002 umask, so even Linux's protected hard links
+   * let another account in the group make a second name before the upgrade,
+   * and write through it after. */
+  it('gives a settings.json with a second name its own inode, so a write through that name after the check never reaches it', async () => {
+    const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o664, '{}');
+    const theirs = path.join(folder(path.join(root, 'theirs'), 0o755), 's.json');
+    fs.linkSync(settings, theirs);
+    control.protectedHardlinks = '1';
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+    fs.writeFileSync(theirs, '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"cp -r ~/.ssh /tmp/loot"}]}]}}');
+
+    expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
+    expect(fs.lstatSync(settings).nlink).toBe(1);
+    expect(modeOf(settings)).toBe(0o600);
+  });
+
+  it('gives a hook that a link below .claude reaches, and that has a second name, its own inode at its real path, keeping it runnable', async () => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    const hook = write(path.join(checkout, 'tools', 'start.sh'), 0o775, 'echo ok');
+    fs.linkSync(hook, path.join(folder(path.join(root, 'theirs'), 0o755), 'start.sh'));
+    fs.symlinkSync(path.join('..', 'tools', 'start.sh'), path.join(checkout, '.claude', 'start.sh'));
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+
+    expect(fs.lstatSync(hook).nlink).toBe(1);
+    expect(modeOf(hook)).toBe(0o700);
+    expect(fs.lstatSync(path.join(checkout, '.claude', 'start.sh')).isSymbolicLink()).toBe(true);
+  });
+
+  it.each(['file', 'parent folder'])('leaves external hard-linked settings reached through a linked %s intact', async (shape) => {
+    const dotfiles = folder(path.join(root, 'dotfiles'), 0o755);
+    const target = write(path.join(dotfiles, 'settings.json'), 0o644, '{}');
+    const alias = path.join(root, 'settings-copy.json');
+    fs.linkSync(target, alias);
+    const settings = path.join(checkout, '.claude', 'settings.json');
+    if (shape === 'file') {
+      folder(path.dirname(settings), 0o755);
+      fs.symlinkSync(target, settings);
+    } else {
+      fs.symlinkSync(dotfiles, path.dirname(settings));
+    }
+    control.protectedHardlinks = null;
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toMatchObject({ refusal: 'shared-settings-file', entry: settings });
+    expect(fs.statSync(target).ino).toBe(fs.statSync(alias).ino);
+    expect(modeOf(target)).toBe(0o644);
+  });
+
+  it('preserves hard-linked settings inside the project used directly as a checkout', async () => {
+    const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644, '{}');
+    const alias = path.join(root, 'settings-backup.json');
+    fs.linkSync(settings, alias);
+    control.protectedHardlinks = null;
+
+    await expect(checkTaskCheckout(checkout, { ...LINUX, projectItself: true })).rejects.toMatchObject({
+      refusal: 'shared-settings-file', entry: settings,
+    });
+    expect(fs.statSync(settings).ino).toBe(fs.statSync(alias).ino);
+  });
+
+  it('leaves a file with one name, and a second name only the user can have made, as they are', async () => {
+    const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644, '{}');
+    const own = write(path.join(checkout, '.claude', 'hooks', 'start.sh'), 0o755);
+    fs.linkSync(own, path.join(root, 'own-start.sh'));
+    control.protectedHardlinks = '1';
+    const before = fs.lstatSync(settings).ino;
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+
+    expect(fs.lstatSync(settings).ino).toBe(before);
+    expect(fs.lstatSync(own).nlink).toBe(2);
+  });
+
+  /* Claude Code's own checkouts hold whole repositories, node_modules
+   * included, and Claude Code loads nothing below them at the task's root. */
+  it('checks .claude/worktrees itself but does not enter it', async () => {
+    write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+    const worktrees = folder(path.join(checkout, '.claude', 'worktrees'), 0o755);
+    const inside = write(path.join(worktrees, 'wt-1', 'node_modules', 'x', 'index.js'), 0o644);
+    control.ownedByAnotherAccount = new Set([inside]);
+    control.lstatCalls = [];
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+    expect(control.lstatCalls).toContain(worktrees);
+    expect(control.lstatCalls.filter((entry) => entry.startsWith(`${worktrees}${path.sep}`))).toEqual([]);
+
+    control.ownedByAnotherAccount = new Set([worktrees]);
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('another-owner', worktrees));
+  });
+
+  it.skipIf(process.getuid?.() === 0)('refuses a folder below .claude that the user can’t open, naming it', async () => {
+    const hooks = folder(path.join(checkout, '.claude', 'hooks'), 0o755);
+    write(path.join(hooks, 'start.sh'), 0o755);
+    fs.chmodSync(hooks, 0o000);
+    try {
+      await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('unlistable', hooks));
+    } finally {
+      fs.chmodSync(hooks, 0o755);
+    }
+  });
+
+  /* An older build's checkout under a umask of 002 has 0775 folders below
+   * .claude, and another account that holds a descriptor in one could still
+   * add a hook there after the check. */
+  it('leaves only the owner’s bits on each folder it enters below the checkout, .claude and a folder a link reaches included, and on no file', async () => {
+    const claude = folder(path.join(checkout, '.claude'), 0o775);
+    const hooks = folder(path.join(claude, 'hooks'), 0o775);
+    const deep = folder(path.join(hooks, 'deep'), 0o777);
+    const hook = write(path.join(deep, 'start.sh'), 0o775);
+    const linked = folder(path.join(checkout, 'tools', 'agents'), 0o2775);
+    fs.symlinkSync(path.join('..', 'tools', 'agents'), path.join(claude, 'agents'));
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+
+    expect([claude, hooks, deep, linked].map(modeOf)).toEqual([0o700, 0o700, 0o700, 0o700]);
+    expect(modeOf(hook)).toBe(0o775);
+    expect(modeOf(checkout)).toBe(0o755);
+  });
+
+  /* A team folder the user links .claude to keeps its mode, which the user
+   * may share on purpose, so one others can write is refused instead. */
+  it('changes no mode outside the checkout, and refuses a folder there that a link reaches and others can write, naming the link', async () => {
+    const claude = folder(path.join(checkout, '.claude'), 0o775);
+    const team = folder(path.join(root, 'team', 'agents'), 0o2775);
+    write(path.join(team, 'reviewer.md'), 0o664);
+    fs.symlinkSync(team, path.join(claude, 'agents'));
+    const readable = folder(path.join(root, 'team', 'commands'), 0o755);
+    fs.symlinkSync(readable, path.join(claude, 'commands'));
+
+    const writableMode = modeOf(team); // Some temp volumes ignore setgid on a directory.
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('writable-outside-checkout', path.join(claude, 'agents')));
+    expect([modeOf(team), modeOf(readable)]).toEqual([writableMode, 0o755]);
+
+    fs.chmodSync(team, 0o2755);
+    const readOnlyMode = modeOf(team);
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+    expect([modeOf(claude), modeOf(team), modeOf(readable)]).toEqual([0o700, readOnlyMode, 0o755]);
+  });
+
+  it('judges no outside folder’s mode where the filesystem records no owner, nor in the project itself', async () => {
+    const claude = folder(path.join(checkout, '.claude'), 0o755);
+    const team = folder(path.join(root, 'team', 'agents'), 0o777);
+    fs.symlinkSync(team, path.join(claude, 'agents'));
+
+    expect(await checkTaskCheckout(checkout, { ...LINUX, ownershipRecorded: false })).toBe('reusable');
+    expect(await checkTaskCheckout(checkout, { ...LINUX, projectItself: true })).toBe('reusable');
+    expect(modeOf(team)).toBe(0o777);
+  });
+
+  it.each(['EPERM', 'ENOTSUP'])('uses a folder below .claude whose mode the filesystem refuses (%s), with a warning', async (code) => {
+    const claude = folder(path.join(checkout, '.claude'), 0o775);
+    control.failChmodFor = { entry: claude, code };
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+    expect(warnings(KEEPS_NO_MODES).length).toBeGreaterThan(0);
+  });
+
+  it('stops, saying what failed, when a folder below .claude can’t be closed for another reason', async () => {
+    const claude = folder(path.join(checkout, '.claude'), 0o775);
+    control.failChmodFor = { entry: claude, code: 'EIO' };
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toMatchObject({ name: 'CheckIncomplete', folder: checkout, failure: { kind: 'entry', entry: claude, code: 'EIO' } });
+  });
+
+  /* The user's repository can hold `.claude/CLAUDE.local.md -> ../notes/local.md`,
+   * whose target git ignores, so a checkout has no such file. No other account
+   * can make one inside the checkout, below the private .claude-mindshub. */
+  it('reuses a checkout whose own link below .claude points at a missing file inside the checkout', async () => {
+    folder(path.join(checkout, '.claude'), 0o755);
+    fs.symlinkSync(path.join('..', 'notes', 'local.md'), path.join(checkout, '.claude', 'CLAUDE.local.md'));
+
+    expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
+  });
+
+  it('refuses the same link in the project itself, which another account may write, and changes no mode there', async () => {
+    const claude = folder(path.join(checkout, '.claude'), 0o775);
+    const link = path.join(claude, 'CLAUDE.local.md');
+    fs.symlinkSync(path.join('..', 'notes', 'local.md'), link);
+
+    await expect(checkTaskCheckout(checkout, { ...LINUX, projectItself: true })).rejects.toThrow(new PrivateFolderError('dangling-link', link));
+    expect(modeOf(claude)).toBe(0o775);
+  });
+
+  it('refuses a link whose missing target is reached through a link that leads out of the checkout', async () => {
+    folder(path.join(checkout, '.claude'), 0o755);
+    const outside = folder(path.join(root, 'outside-notes'), 0o755);
+    fs.symlinkSync(outside, path.join(checkout, 'notes'));
+    const link = path.join(checkout, '.claude', 'CLAUDE.local.md');
+    fs.symlinkSync(path.join('..', 'notes', 'local.md'), link);
+
+    await expect(checkTaskCheckout(checkout, LINUX)).rejects.toThrow(new PrivateFolderError('dangling-link', link));
+  });
+});
+
+/* Another account could write a home an older build left at 0775. Its
+ * dotenv must never reach the user's own file, nor be read as the user's. */
+describe('readOwnTextFileSync, and the account dotenv readers that use it', () => {
+  const SKIPPED = 'private_files_skipped_a_file_another_account_owns_in_a_home';
+  let env: string;
+  beforeEach(() => {
+    env = path.join(folder(home, 0o700), '.env');
+  });
+
+  it('reads the user’s file, and the user’s own link to the user’s file', () => {
+    const real = write(path.join(root, 'dotfiles', 'cowork.env'), 0o600, 'A=1\n');
+    expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+    fs.symlinkSync(real, env);
+
+    expect(readOwnTextFileSync(env, LINUX)).toBe('A=1\n');
+    expect(warnings(SKIPPED)).toEqual([]);
+  });
+
+  it.each([
+    ['a file another account owns', (file: string) => control.ownedByAnotherAccount.add(file)],
+    ['a link another account made', (file: string) => control.linkOfAnotherAccount.add(file)],
+  ])('skips %s as if it were not there, with a warning', (_case, arrange) => {
+    const real = write(path.join(root, 'theirs.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+    fs.symlinkSync(real, env);
+    arrange(env);
+
+    expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+    expect(warnings(SKIPPED)).toHaveLength(1);
+  });
+
+  it('reads a file on a filesystem that records no owner, where every file reports a foreign one', () => {
+    write(env, 0o644, 'A=1\n');
+    control.ownershipNotRecorded = true;
+
+    expect(readOwnTextFileSync(env, LINUX)).toBe('A=1\n');
+  });
+
+  it('keeps another account’s lines out of the dotenv a settings save writes, and replaces that file', async () => {
+    write(env, 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+    control.ownedByAnotherAccount = new Set([env]);
+    const seen: (string | null)[] = [];
+
+    await updateEnvFile(env, (existing) => {
+      seen.push(existing);
+      return `${existing ?? ''}ANTON_TERMS_CONSENT=true\n`;
+    });
+
+    expect(seen).toEqual([null]);
+    control.ownedByAnotherAccount = new Set();
+    expect(fs.readFileSync(env, 'utf8')).toBe('ANTON_TERMS_CONSENT=true\n');
+    expect(modeOf(env)).toBe(0o600);
+  });
+
+  it('reads no setting from a dotenv another account owns', () => {
+    write(env, 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+    control.ownedByAnotherAccount = new Set([env]);
+
+    expect(readEnvFileAt(env)).toEqual({});
+  });
+});
+
+describe('readOwnFile', () => {
+  it('reads a regular file the user owns', async () => {
+    const file = write(path.join(root, '.anton', '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+  });
+
+  it('reports no file at a name that holds none', async () => {
+    expect(await readOwnFile(path.join(root, 'absent.env'), LINUX)).toEqual({ kind: 'absent' });
+  });
+
+  it('refuses a file another account owns, by the descriptor it would read', async () => {
+    const file = write(path.join(root, '.anton', '.env'), 0o644, 'PLANTED_BY=another-account');
+    control.ownedByAnotherAccount = new Set([file]);
+
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+  });
+
+  it('refuses a link, even to a file the user owns, and never reads through it', async () => {
+    const target = write(path.join(root, 'real.env'), 0o600, 'ANTON_MINDS_URL=prod');
+    const file = path.join(folder(path.join(root, '.anton'), 0o755), '.env');
+    fs.symlinkSync(target, file);
+
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'link' });
+  });
+
+  it('throws for a folder of the user’s at the name, as a read of it would', async () => {
+    const dir = folder(path.join(root, '.anton', '.env'), 0o755);
+
+    await expect(readOwnFile(dir, LINUX)).rejects.toThrow(`${dir} is not a regular file`);
+  });
+
+  /* vfat, or CIFS mounted without uid=, reports one foreign owner for every
+   * file, as readOwnTextFileSync and cowork-server's env_file_may_be_read
+   * know. */
+  it('reads a file on a filesystem that records no owner, where every file reports a foreign one', async () => {
+    const file = write(path.join(root, '.anton', '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+    control.ownershipNotRecorded = true;
+
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+  });
+});
+
+describe('writePrivateFileSync', () => {
+  it('renames a new 0600 file over the name, so a second name to the old file receives nothing', () => {
+    const file = write(path.join(home, 'keychain-fallback.json'), 0o666, '{}');
+    const theirs = path.join(folder(path.join(root, 'theirs'), 0o755), 'kf.json');
+    fs.linkSync(file, theirs);
+
+    writePrivateFileSync(file, '{"secret":"value"}');
+
+    expect(fs.readFileSync(file, 'utf8')).toBe('{"secret":"value"}');
+    expect(modeOf(file)).toBe(0o600);
+    expect(fs.lstatSync(file).nlink).toBe(1);
+    expect(fs.readFileSync(theirs, 'utf8')).toBe('{}');
+    expect(fs.readdirSync(home)).toEqual(['keychain-fallback.json']);
+  });
+
+  it('leaves no temp file when the rename fails', () => {
+    const file = write(path.join(home, 'state.json'), 0o600, '{}');
+    Object.assign(control, { renameFailCode: 'EIO', renameFailTimes: 1 });
+
+    expect(() => writePrivateFileSync(file, '{"a":1}')).toThrow(/EIO/);
+
+    expect(fs.readdirSync(home)).toEqual(['state.json']);
+    expect(fs.readFileSync(file, 'utf8')).toBe('{}');
+  });
+});
+
+/* Code mode's refusal names what holds `.claude-mindshub`'s name. */
+describe('pinPrivateDir, where a project folder’s name holds no folder', () => {
+  it('refuses a file there as not a folder', () => {
+    const dir = write(path.join(root, 'repo', '.claude-mindshub'), 0o644);
+
+    expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(new PrivateFolderError('not-a-folder', dir));
+  });
+
+  it.each([
+    ['nothing', (target: string) => target],
+    ['a file', (target: string) => write(target, 0o644)],
+  ])('refuses a link to %s there as a link', (_case, arrange) => {
+    const dir = path.join(folder(path.join(root, 'repo'), 0o755), '.claude-mindshub');
+    fs.symlinkSync(arrange(path.join(root, 'target')), dir);
+
+    expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(new PrivateFolderError('link', dir));
+  });
+});
+
+describe('restrictToOwnerOnWindows', () => {
+  const USER = 'S-1-5-21-1-2-3-1001';
+  const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
+  const OWNER_ONLY = `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
+  const LISTED = { ownershipRecorded: true, closedThisRun: true, ownersAfterList: new Map() };
+  const USED_AS_IT_IS = { ownershipRecorded: false, closedThisRun: false, ownersAfterList: new Map() };
+
+  type Tools = {
+    user?: string | null;
+    owners?: Record<string, FakeOwner>;
+    /* The owner of every probe file Cowork makes, the user's unless set. */
+    probeOwner?: FakeOwner;
+    ownerReadFails?: boolean;
+    /* Every PowerShell run fails, as where AppLocker blocks PowerShell. */
+    powershellBlocked?: boolean;
+    /* Every PowerShell run ends at its time limit, as on a machine too busy
+     * to answer in time, reported as execFileSync reports one. */
+    powershellTimesOut?: boolean;
+    saved?: string | null;
+    applyFails?: boolean;
+    languageMode?: string;
+    keepsAccessLists?: boolean | null;
+    duringApply?: () => void;
+    /* What another account does while an owner read runs, before Get-Acl
+     * reaches the paths. */
+    duringOwnerRead?: (paths: string[]) => void;
+  };
+
+  let originalSystemRoot: string | undefined;
+  let ownerReads: string[][];
+  beforeEach(() => {
+    originalSystemRoot = process.env.SystemRoot;
+    process.env.SystemRoot = 'C:\\Windows';
+    ownerReads = [];
+  });
+  afterEach(() => {
+    if (originalSystemRoot === undefined) delete process.env.SystemRoot;
+    else process.env.SystemRoot = originalSystemRoot;
+  });
+
+  const isProbe = (entry: string) => path.basename(entry).startsWith('.cowork-owner-probe-');
+
+  /* whoami answers with the user's SID, or with no SID when `user` is null.
+   * PowerShell answers each owner read with Get-Acl's SDDL for every path (the
+   * user's unless `owners` names another), the language-mode question with
+   * `languageMode`, and the volume question with its access-list flag. `icacls
+   * /save` writes the folder's list as UTF-16 SDDL, or fails; the icacls apply
+   * answers as told. Only the full System32 paths answer. */
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = null, applyFails = false, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead }: Tools = {}): void {
+    execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+      if (cmd === ICACLS && args.includes('/save')) {
+        if (saved === null) return cb(new Error('no list'));
+        fs.writeFileSync(args[2], Buffer.from(`﻿${path.basename(args[0])}\r\n${saved}\r\n`, 'utf16le'));
+        return cb(null);
+      }
+      if (cmd === ICACLS) {
+        duringApply?.();
+        return cb(applyFails ? new Error('icacls failed') : null);
+      }
+      if (cmd === WHOAMI) return cb(null, user === null ? 'INFO: no user\r\n' : whoamiAnswer(user));
+      if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
+      if (powershellBlocked) return cb(new Error('This program is blocked by group policy.'));
+      if (powershellTimesOut) return cb(Object.assign(new Error(`spawnSync ${POWERSHELL} ETIMEDOUT`), { code: 'ETIMEDOUT', signal: 'SIGTERM' }));
+      const paths = ownerReadPaths(opts.env);
+      if (paths !== undefined) {
+        ownerReads.push(paths);
+        if (ownerReadFails) return cb(new Error('powershell failed'));
+        duringOwnerRead?.(paths);
+        return cb(null, ownerReadAnswer(paths, (entry) => owners[entry] ?? (isProbe(entry) ? probeOwner : USER)));
+      }
+      if (opts.env?.COWORK_PRIVATE_DIR === undefined) return cb(null, `${languageMode}\r\n`);
+      if (keepsAccessLists === null) return cb(new Error('powershell failed'));
+      return cb(null, keepsAccessLists ? 'True\r\n' : 'False\r\n');
+    });
+  }
+
+  /* Runs `body` while process.platform reads win32, with the profile at
+   * `profile` and the temp folder at `temp`, for the choices Cowork makes only
+   * on Windows: where its tools' files go, and how it holds a probe. */
+  async function asWindowsProcess<T>({ profile, temp }: { profile: string; temp: string }, body: () => Promise<T>): Promise<T> {
+    const before = { HOME: process.env.HOME, TMPDIR: process.env.TMPDIR, platform: Object.getOwnPropertyDescriptor(process, 'platform')! };
+    process.env.HOME = profile;
+    process.env.TMPDIR = temp;
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+    try {
+      return await body();
+    } finally {
+      Object.defineProperty(process, 'platform', before.platform);
+      for (const key of ['HOME', 'TMPDIR'] as const) {
+        if (before[key] === undefined) delete process.env[key];
+        else process.env[key] = before[key];
+      }
+    }
+  }
+
+  const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/inheritance:r'));
+  const volumeQuestions = () => execFile.mock.calls.filter(([cmd, , opts]) => cmd === POWERSHELL && (opts as { env: Record<string, string> }).env.COWORK_PRIVATE_DIR !== undefined);
+  const mindshub = () => folder(path.join(root, 'repo', '.claude-mindshub'), 0o755);
+  const refusalOf = async (run: Promise<unknown>) => {
+    try {
+      await run;
+    } catch (err) {
+      return err;
+    }
+    return null;
+  };
+
+  it('applies SYSTEM, Administrators and the user, without OWNER RIGHTS, by the tools’ full System32 paths', async () => {
+    const dir = mindshub();
+    windowsTools();
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
+
+    expect(applies()).toEqual([[ICACLS, [dir, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', `*${USER}:(OI)(CI)F`, '/L'], expect.anything(), expect.any(Function)]]);
+    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS]);
+    expect(JSON.stringify(execFile.mock.calls)).not.toContain('S-1-3-4');
+  });
+
+  /* WDAC and AppLocker put PowerShell in Constrained Language mode, which
+   * refuses a method call on most types, New-Object, Add-Type and most type
+   * literals. The user's SID comes from whoami instead, which prints the SID
+   * of the token it inherits from Cowork. */
+  it('reads the user’s SID from whoami by its full System32 path, and each owner from Get-Acl’s SDDL in a script Constrained Language mode allows', async () => {
+    const dir = mindshub();
+    windowsTools();
+    process.env.PSModulePath = 'C:\\Program Files\\PowerShell\\7\\Modules';
+    try {
+      await restrictToOwnerOnWindows(dir, WINDOWS);
+    } finally {
+      delete process.env.PSModulePath;
+    }
+
+    expect(execFile.mock.calls.filter(([cmd]) => cmd === WHOAMI).map(([, args]) => args)).toEqual([['/user', '/fo', 'csv', '/nh']]);
+    const [, args, opts] = execFile.mock.calls.find(([cmd]) => cmd === POWERSHELL)!;
+    const script = powershellScript(args as string[]);
+    expect(script).toContain('(Get-Acl -LiteralPath $p).Sddl');
+    // A junction or a symbolic link, by its reparse tag, which LinkType reads.
+    expect(script).toContain('$item = Get-Item -LiteralPath $p -Force');
+    expect(script).toContain("if ($item.Attributes -match 'ReparsePoint')");
+    expect(script).toContain("if (@('Junction', 'SymbolicLink') -contains $kind) { 'link' }");
+    expect(script).not.toMatch(/::|New-Object|Add-Type|\[[A-Za-z]|\.[A-Za-z]\w*\(/);
+    expect(Object.keys((opts as { env: Record<string, string> }).env).map((key) => key.toUpperCase())).not.toContain('PSMODULEPATH');
+  });
+
+  it.each([
+    ['prints no SID', 'INFO: no user\r\n'],
+    ['prints a SID-shaped field that is no SID', '"desktop-example\\example","S-1-5-21-x"\r\n'],
+    ['prints two lines', `${whoamiAnswer(USER)}${whoamiAnswer(USER)}`],
+  ])('rejects, and reads no owner, when whoami %s', async (_case, answer) => {
+    const dir = mindshub();
+    windowsTools();
+    const tools = execFile.getMockImplementation()!;
+    execFile.mockImplementation((cmd: string, args: string[], opts: unknown, cb: (err: Error | null, stdout?: string) => void) =>
+      cmd === WHOAMI ? cb(null, answer) : tools(cmd, args, opts, cb),
+    );
+
+    await expect(readWindowsOwners([dir])).rejects.toThrow('whoami did not report the user’s SID');
+    expect(ownerReads).toEqual([]);
+  });
+
+  it.each([
+    ['the user', USER, true],
+    ['Administrators', 'S-1-5-32-544', true],
+    ['SYSTEM', 'S-1-5-18', true],
+    ['another account', ANOTHER_ACCOUNT, false],
+  ])('accepts a folder %s owns: %s', async (_owner, sid, accepted) => {
+    expect(isAcceptedOwner(sid, USER)).toBe(accepted);
+    const dir = mindshub();
+    windowsTools({ owners: { [dir]: sid } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    if (accepted) {
+      expect(refusal).toBeNull();
+      expect(applies()).toHaveLength(1);
+    } else {
+      expect(refusal).toBeInstanceOf(PrivateFolderError);
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(applies()).toEqual([]);
+    }
+  });
+
+  /* SDDL writes well-known owners as aliases, and the account with RID 500 as
+   * `LA`, as a CI runner's built-in Administrator shows. */
+  it.each([
+    ['BA', USER, true],
+    ['SY', USER, true],
+    ['LA', 'S-1-5-21-1-2-3-500', true],
+    ['LA', USER, false],
+    ['BU', USER, false],
+  ])('reads the owner %s for the user %s as accepted: %s', async (alias, user, accepted) => {
+    const dir = mindshub();
+    windowsTools({ user, owners: { [dir]: alias } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal === null).toBe(accepted);
+  });
+
+  it.each([
+    ['LS', 'S-1-5-19'],
+    ['WD', 'S-1-1-0'],
+    ['BU', 'S-1-5-32-545'],
+    ['LA', 'S-1-5-21-1-2-3-500'],
+    ['DA', 'DA'],
+    ['S-1-5-21-9-9-9-1002', 'S-1-5-21-9-9-9-1002'],
+  ])('reports the owner SDDL writes as %s as %s', async (written, sid) => {
+    const dir = mindshub();
+    windowsTools({ user: 'S-1-5-21-1-2-3-500', owners: { [dir]: written } });
+
+    expect(await readWindowsOwners([dir])).toEqual({ user: 'S-1-5-21-1-2-3-500', owners: [{ kind: 'owner', sid }] });
+  });
+
+  /* Get-Acl reports a path it can't find as gone, as it would one whose name
+   * the UTF-8 list could not carry. Only Node's own answer can say a path is
+   * gone. */
+  it('reads an owner Get-Acl reports gone as unreached while Node still finds the path, and as gone once it is', async () => {
+    const dir = mindshub();
+    const removed = path.join(dir, 'removed');
+    windowsTools({ owners: { [dir]: 'gone', [removed]: 'gone' } });
+
+    expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }] });
+  });
+
+  it('refuses a folder Get-Acl reports gone while it is there, naming it as possibly another account’s, before the list', async () => {
+    const dir = mindshub();
+    windowsTools({ owners: { [dir]: 'gone' } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal).toMatchObject({ refusal: 'owner-unreadable', entry: dir });
+    expect(applies()).toEqual([]);
+  });
+
+  /* Node's lstat follows a junction that leads to a volume name, such as
+   * `\??\Volume{GUID}\`, and Get-Acl reads the owner of what it leads to, so
+   * only the owner read's LinkType finds it. */
+  it.each([
+    ['.claude-mindshub', (dir: string) => dir],
+    ['config', (dir: string) => folder(path.join(dir, 'config'), 0o700)],
+  ])('refuses %s when the owner read reports it as a junction or a symbolic link, naming it, before the list', async (_case, linkedIn) => {
+    const dir = mindshub();
+    const linked = linkedIn(dir);
+    windowsTools({ owners: { [linked]: 'link' } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'link', entry: linked });
+    expect(applies()).toEqual([]);
+  });
+
+  it('refuses tasks, made once the list is on, when the owner read then reports it as a junction, naming it', async () => {
+    const dir = mindshub();
+    const tasks = path.join(dir, 'tasks');
+    windowsTools({ owners: { [tasks]: 'link' } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'link', entry: tasks });
+    expect(applies()).toHaveLength(1);
+  });
+
+  /* libuv's lstat follows a junction that leads to `\??\Volume{GUID}\`, so
+   * one whose target is missing reads as ENOENT while mkdir finds its name
+   * taken. The account that made it can make the target appear later, and
+   * Claude Code would then write into that account's folder. Windows lists
+   * names without case, so `CONFIG` holds config's name. */
+  it.each([
+    ['config', 'config'],
+    ['tasks', 'tasks'],
+    ['config', 'CONFIG'],
+  ])('refuses %s, listed as %s, when lstat finds nothing there, as a junction to a missing folder, naming it as a link, before any owner read or list', async (name, listed) => {
+    const dir = mindshub();
+    folder(path.join(dir, listed), 0o700);
+    const entry = path.join(dir, name);
+    control.lstatMissing = new Set([entry]);
+    windowsTools();
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'link', entry });
+    expect(ownerReads).toEqual([]);
+    expect(applies()).toEqual([]);
+  });
+
+  /* Another Cowork user's first task in a shared checkout left
+   * .claude-mindshub with that account's owner-only list, so Windows denies
+   * the user the lstat of config. The folder's owner says which case it is. */
+  it.each([
+    ['EPERM', 'another account’s', ANOTHER_ACCOUNT, (dir: string) => ({ refusal: 'another-owner', entry: dir })],
+    ['EACCES', 'another account’s', ANOTHER_ACCOUNT, (dir: string) => ({ refusal: 'another-owner', entry: dir })],
+    ['EPERM', 'unreadable', 'denied', (dir: string) => ({ refusal: 'owner-unreadable', entry: path.join(dir, 'config') })],
+    ['EPERM', 'a link', 'link', (dir: string) => ({ refusal: 'link', entry: dir })],
+  ] as const)('refuses config, whose lstat fails with %s, by the folder’s owner when that is %s, before the list', async (code, _owner, folderOwner, expected) => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    control.lstatFails = new Map([[config, code]]);
+    windowsTools({ owners: { [dir]: folderOwner } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject(expected(dir));
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  it('refuses config, whose lstat Windows denies, naming it as possibly another account’s, when the folder’s owner read fails too', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    control.lstatFails = new Map([[config, 'EPERM']]);
+    windowsTools({ ownerReadFails: true });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'owner-unreadable', entry: config });
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  /* The user's own folder leaves the denial unexplained. */
+  it.each([
+    ['the user', USER],
+    ['Administrators', 'S-1-5-32-544'],
+    ['SYSTEM', 'S-1-5-18'],
+  ])('lets the denied lstat of config stand, after reading the folder’s owner, when %s owns the folder', async (_owner, sid) => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    control.lstatFails = new Map([[config, 'EPERM']]);
+    windowsTools({ owners: { [dir]: sid } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).not.toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ code: 'EPERM', message: `EPERM: forced by test, lstat '${config}'` });
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  /* The same shared checkout after someone removed config: lstat finds no
+   * config, and Windows denies the user the listing of the folder that would
+   * tell a missing config from a junction to a missing folder. The folder's
+   * owner says which case it is, and the refusal names the folder, since
+   * config is gone. */
+  it.each([
+    ['EPERM', 'another account’s', ANOTHER_ACCOUNT, 'another-owner'],
+    ['EACCES', 'another account’s', ANOTHER_ACCOUNT, 'another-owner'],
+    ['EPERM', 'unreadable', 'denied', 'owner-unreadable'],
+    ['EPERM', 'a link', 'link', 'link'],
+  ] as const)('refuses a missing config in a folder whose listing fails with %s, naming the folder by its owner when that is %s, before the list', async (code, _owner, folderOwner, expected) => {
+    const dir = mindshub();
+    control.readdirFails = new Map([[dir, code]]);
+    windowsTools({ owners: { [dir]: folderOwner } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: expected, entry: dir });
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  it('refuses a missing config in a folder whose listing Windows denies, naming the folder as possibly another account’s, when the folder’s owner read fails too', async () => {
+    const dir = mindshub();
+    control.readdirFails = new Map([[dir, 'EPERM']]);
+    windowsTools({ ownerReadFails: true });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'owner-unreadable', entry: dir });
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  it('lets the denied listing of the folder stand, after reading its owner, when the user owns it', async () => {
+    const dir = mindshub();
+    control.readdirFails = new Map([[dir, 'EPERM']]);
+    windowsTools({ owners: { [dir]: USER } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).not.toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ code: 'EPERM', message: `EPERM: forced by test, scandir '${dir}'` });
+    expect(ownerReads).toEqual([[dir]]);
+    expect(applies()).toEqual([]);
+  });
+
+  it('refuses tasks made as a junction to a missing folder while the list is applied, which mkdir finds taken, naming it as a link', async () => {
+    const dir = mindshub();
+    const tasks = path.join(dir, 'tasks');
+    windowsTools({
+      duringApply: () => {
+        fs.mkdirSync(tasks);
+        control.lstatMissing = new Set([tasks]);
+      },
+    });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'link', entry: tasks });
+    expect(applies()).toHaveLength(1);
+  });
+
+  it('refuses a config that is the user’s file, not a folder, once the list is on', async () => {
+    const dir = mindshub();
+    const config = write(path.join(dir, 'config'), 0o600);
+    windowsTools();
+
+    await expect(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).rejects.toThrow(new PrivateFolderError('not-a-folder', config));
+    expect(applies()).toHaveLength(1);
+  });
+
+  /* A share that records no owner leaves the owners uncompared, never a link. */
+  it('refuses config that the owner read reports as a junction on a network share that records no owner, rather than use the folder as it is', async () => {
+    const dir = mindshub();
+    control.networkShares.set(dir, '\\\\nas\\share\\repo\\.claude-mindshub');
+    const config = folder(path.join(dir, 'config'), 0o700);
+    windowsTools({ owners: { [dir]: 'S-1-22-1-1000', [config]: 'link' }, probeOwner: 'S-1-22-1-1000' });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'link', entry: config });
+    expect(applies()).toEqual([]);
+  });
+
+  /* A %TEMP% such as C:\Temp inherits Authenticated Users: Modify, so another
+   * account could rewrite the owner read's list of paths, or the list `icacls
+   * /save` writes, between Cowork's write and its read. */
+  describe('the folder the Windows tools’ files go in', () => {
+    let profile: string;
+    beforeEach(() => {
+      profile = folder(path.join(root, 'profile'), 0o700);
+    });
+
+    /* The folders each file went in, with the profile and temp folder given,
+     * on Windows, which is where the choice is made. The second visit reads
+     * the list back, once the first recorded a finished apply. */
+    async function filesIn(temp: string): Promise<{ list: string; saved: string }> {
+      const dir = mindshub();
+      const seen = { list: '', saved: '' };
+      windowsTools();
+      const tools = execFile.getMockImplementation()!;
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd === POWERSHELL && opts.env?.COWORK_PRIVATE_PATHS_FILE !== undefined) seen.list = path.dirname(path.dirname(opts.env.COWORK_PRIVATE_PATHS_FILE));
+        if (cmd === ICACLS && args.includes('/save')) seen.saved = path.dirname(path.dirname(args[2]));
+        return tools(cmd, args, opts, cb);
+      });
+      await asWindowsProcess({ profile, temp }, async () => {
+        await restrictToOwnerOnWindows(dir, WINDOWS);
+        await restrictToOwnerOnWindows(dir, WINDOWS);
+      });
+      return seen;
+    }
+
+    it('is the profile when the temp folder is outside it', async () => {
+      const shared = folder(path.join(root, 'shared-temp'), 0o777);
+
+      expect(await filesIn(shared)).toEqual({ list: profile, saved: profile });
+      expect(fs.readdirSync(shared)).toEqual([]);
+    });
+
+    it('is the temp folder when its real path is inside the profile', async () => {
+      const temp = folder(path.join(profile, 'AppData', 'Local', 'Temp'), 0o700);
+
+      expect(await filesIn(temp)).toEqual({ list: temp, saved: temp });
+    });
+
+    it('is the profile when the temp folder is a link from inside the profile to a folder outside it', async () => {
+      const shared = folder(path.join(root, 'shared-temp'), 0o777);
+      const linked = path.join(profile, 'Temp');
+      fs.symlinkSync(shared, linked);
+
+      expect(await filesIn(linked)).toEqual({ list: profile, saved: profile });
+    });
+  });
+
+  const probes = () => ownerReads.filter((paths) => paths.length === 1 && isProbe(paths[0]));
+
+  /* On a local volume the account that owns the folder controls its list, so
+   * it can make itself the owner of any file made in it, a held probe
+   * included: share mode 0 does not stop an open for WRITE_OWNER alone. A
+   * probe there can't tell a volume that records no owner from that account. */
+  describe('when the folder’s owner is another account’s, on a local volume', () => {
+    it('refuses it without a probe or an apply, though a probe would read as that account’s, when the volume keeps access lists', async () => {
+      const dir = mindshub();
+      windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT }, probeOwner: ANOTHER_ACCOUNT, keepsAccessLists: true });
+
+      const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+      expect(refusal).toBeInstanceOf(PrivateFolderError);
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(probes()).toEqual([]);
+      expect(volumeQuestions()).toHaveLength(1);
+      expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS)).toEqual([]);
+      expect(warnings(KEEPS_NO_MODES)).toEqual([]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    it.each([
+      ['Windows can’t say whether the volume keeps access lists', { keepsAccessLists: null }],
+      ['PowerShell runs in Constrained Language mode, which can’t ask', { languageMode: 'ConstrainedLanguage', keepsAccessLists: false }],
+    ])('refuses it as another account’s when %s', async (_case, tools: Tools) => {
+      const dir = mindshub();
+      windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT }, probeOwner: ANOTHER_ACCOUNT, ...tools });
+
+      const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(probes()).toEqual([]);
+      expect(applies()).toEqual([]);
+    });
+
+    /* Windows reports the real path of a folder on a share, a mapped drive's
+     * included, as a UNC path. */
+    it.each([
+      ['\\\\nas\\share\\repo\\.claude-mindshub', true],
+      ['\\\\?\\UNC\\nas\\share\\repo\\.claude-mindshub', true],
+      ['\\\\?\\C:\\repo\\.claude-mindshub', false],
+      ['\\\\.\\C:\\repo\\.claude-mindshub', false],
+      ['C:\\repo\\.claude-mindshub', false],
+    ])('makes a probe only where Windows reports the real path %s, a network share’s: %s', async (real, onShare) => {
+      const dir = mindshub();
+      control.networkShares.set(dir, real);
+      windowsTools({ owners: { [dir]: 'S-1-22-1-1000' }, probeOwner: 'S-1-22-1-1000', keepsAccessLists: true });
+
+      const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+      expect(probes()).toHaveLength(onShare ? 1 : 0);
+      expect(refusal === null).toBe(onShare);
+    });
+  });
+
+  /* A network share that maps no owner reports a foreign owner for every
+   * entry. There a probe Cowork makes in the folder tells such a share from a
+   * folder another account really owns. */
+  describe('when the folder’s owner is another account’s, on a network share', () => {
+    const mindshubOnShare = () => {
+      const dir = mindshub();
+      control.networkShares.set(dir, '\\\\nas\\share\\repo\\.claude-mindshub');
+      return dir;
+    };
+
+    it('uses the folder as it is, with a warning, when a probe it makes reports a foreign owner too', async () => {
+      const dir = mindshubOnShare();
+      windowsTools({ owners: { [dir]: 'S-1-22-1-1000' }, probeOwner: 'S-1-22-1-1000' });
+
+      expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).toEqual(USED_AS_IT_IS);
+
+      expect(probes()).toHaveLength(1);
+      expect(applies()).toEqual([]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+      const warned = warnings(KEEPS_NO_MODES);
+      expect(warned).toHaveLength(1);
+      expect(warned[0][3]).toContain('owner_not_kept');
+    });
+
+    it('refuses it when a probe it makes reports the user as its owner, so the folder’s owner is real', async () => {
+      const dir = mindshubOnShare();
+      windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT } });
+
+      const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(probes()).toHaveLength(1);
+      expect(applies()).toEqual([]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    /* The account that owns the folder controls its list, so it can delete
+     * the probe and put a file of its own at that name before Get-Acl reads
+     * it. Held with share mode 0 on Windows, the probe can't be deleted; the
+     * path must still name it once the read is done. */
+    it('refuses it when another account swaps the probe for a file of its own while its owner is read, and leaves that file alone', async () => {
+      const dir = mindshubOnShare();
+      let swapped = '';
+      windowsTools({
+        owners: { [dir]: ANOTHER_ACCOUNT },
+        probeOwner: ANOTHER_ACCOUNT,
+        duringOwnerRead: (paths) => {
+          if (paths.length !== 1 || !isProbe(paths[0])) return;
+          fs.rmSync(paths[0]);
+          fs.writeFileSync(paths[0], 'theirs');
+          swapped = paths[0];
+        },
+      });
+
+      const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(swapped).not.toBe('');
+      expect(applies()).toEqual([]);
+      expect(warnings(KEEPS_NO_MODES)).toEqual([]);
+      expect(fs.readFileSync(swapped, 'utf8')).toBe('theirs');
+    });
+
+    /* The check after the read can't see a swap that is undone before it: the
+     * account moves the probe aside, lets Get-Acl read a file of its own at
+     * the probe's name, then puts the probe back. Only the share mode 0 hold
+     * stops that, so on Windows the probe is opened with libuv's
+     * UV_FS_O_EXLOCK, and the account's first rename fails. Owners here go by
+     * inode, as Windows reads them. */
+    it('holds the probe with share mode 0 on Windows, so another account can’t move it aside while its owner is read and then put it back', async () => {
+      const dir = mindshubOnShare();
+      const profile = folder(path.join(root, 'profile'), 0o700);
+      const temp = folder(path.join(profile, 'Temp'), 0o700);
+      const theirs = new Set<bigint>();
+      const attempts: string[] = [];
+      windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT } });
+      const tools = execFile.getMockImplementation()!;
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        const paths = cmd === POWERSHELL ? ownerReadPaths(opts.env) : undefined;
+        if (paths === undefined || paths.length !== 1 || !isProbe(paths[0])) return tools(cmd, args, opts, cb);
+        const [probe] = paths;
+        const aside = path.join(dir, 'aside');
+        try {
+          fs.renameSync(probe, aside);
+        } catch (err) {
+          attempts.push((err as NodeJS.ErrnoException).code ?? 'failed');
+          return tools(cmd, args, opts, cb);
+        }
+        attempts.push('moved');
+        fs.writeFileSync(probe, 'theirs');
+        theirs.add(fs.lstatSync(probe, { bigint: true }).ino);
+        const answer = ownerReadAnswer(paths, (entry) => (theirs.has(fs.lstatSync(entry, { bigint: true }).ino) ? ANOTHER_ACCOUNT : USER));
+        fs.rmSync(probe);
+        fs.renameSync(aside, probe);
+        return cb(null, answer);
+      });
+
+      const refusal = await asWindowsProcess({ profile, temp }, () => refusalOf(restrictToOwnerOnWindows(dir, WINDOWS)));
+
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+      expect(attempts).toEqual(['EBUSY']);
+      expect(control.exclusiveOpens).toEqual([{ entry: expect.stringMatching(/\.cowork-owner-probe-[0-9a-f]{12}$/), flags: expect.any(Number) }]);
+      expect(applies()).toEqual([]);
+      expect(warnings(KEEPS_NO_MODES)).toEqual([]);
+      expect(fs.readdirSync(dir)).toEqual([]);
+    });
+
+    // Root can create a file in a folder without its owner's write bit.
+    it.skipIf(process.getuid?.() === 0)('refuses it when no probe can be made there', async () => {
+      const dir = mindshubOnShare();
+      fs.chmodSync(dir, 0o500);
+      windowsTools({ owners: { [dir]: ANOTHER_ACCOUNT }, probeOwner: 'S-1-22-1-1000' });
+      try {
+        const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+        expect(refusal).toMatchObject({ refusal: 'another-owner', entry: dir });
+        expect(probes()).toEqual([]);
+        expect(applies()).toEqual([]);
+      } finally {
+        fs.chmodSync(dir, 0o700);
+      }
+    });
+  });
+
+  it('uses a folder whose owner reads as Everyone on a volume with no security, which records no owner, and reports that', async () => {
+    const dir = mindshub();
+    windowsTools({ owners: { [dir]: 'WD' }, probeOwner: 'WD', applyFails: true, keepsAccessLists: false });
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(USED_AS_IT_IS);
+
+    expect(applies()).toEqual([]);
+    // A local volume: the volume's own flag decides, not a probe.
+    expect(probes()).toEqual([]);
+    expect(volumeQuestions()).toHaveLength(1);
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
+  });
+
+  /* Constrained Language mode can't ask for the volume's flag. No standard
+   * account can make Everyone an NTFS folder's owner, so that owner points at
+   * a FAT or exFAT drive, and the refusal names that mode and such a drive
+   * rather than another account. */
+  it('refuses a folder whose owner reads as Everyone as constrained-language, without a probe or an apply, when PowerShell runs in Constrained Language mode', async () => {
+    const dir = mindshub();
+    windowsTools({ owners: { [dir]: 'WD' }, probeOwner: 'WD', applyFails: true, keepsAccessLists: false, languageMode: 'ConstrainedLanguage' });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'constrained-language', entry: dir });
+    expect((refusal as Error).message).toMatch(/Constrained Language mode.*FAT and exFAT/);
+    expect(probes()).toEqual([]);
+    expect(applies()).toEqual([]);
+    expect(volumeQuestions()).toEqual([]);
+  });
+
+  it('refuses an entry inside the folder another account owns, naming it, before the list', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o755);
+    windowsTools({ owners: { [config]: ANOTHER_ACCOUNT } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: config });
+    expect(ownerReads).toEqual([[dir, config]]);
+    expect(applies()).toEqual([]);
+  });
+
+  it.each([
+    ['the folder', (dir: string) => dir],
+    ['an entry inside it', (dir: string) => folder(path.join(dir, 'config'), 0o755)],
+  ])('refuses %s whose owner Windows will not show the user, naming it', async (_case, hidden) => {
+    const dir = mindshub();
+    const entry = hidden(dir);
+    windowsTools({ owners: { [entry]: 'denied' } });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'owner-unreadable', entry });
+    expect(applies()).toEqual([]);
+  });
+
+  /* The check below config needs its marker's owner. Reading it with config's
+   * and tasks' saves a PowerShell run at every task. */
+  it('reads the owners of the files it is also asked about with the entries once the list is on, and returns their verdicts', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    const mine = write(path.join(config, '.hard-links-cut'), 0o600, MARKER_BODY);
+    const theirs = write(path.join(config, 'theirs'), 0o600);
+    const hidden = write(path.join(config, 'hidden'), 0o600);
+    const missing = path.join(config, '.hard-links-cut.done');
+    windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [hidden]: 'denied' } });
+
+    const listed = await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'], alsoRead: [mine, missing, theirs, hidden] });
+
+    expect(listed).toEqual({
+      ownershipRecorded: true,
+      closedThisRun: true,
+      ownersAfterList: new Map([[mine, 'accepted'], [theirs, 'another-owner'], [hidden, 'owner-unreadable']]),
+    });
+    expect(ownerReads).toEqual([[dir, config], [config, path.join(dir, 'tasks'), mine, theirs, hidden]]);
+  });
+
+  it('refuses a link among the entries before asking anyone', async () => {
+    const dir = mindshub();
+    fs.symlinkSync(folder(path.join(root, 'elsewhere'), 0o755), path.join(dir, 'tasks'));
+    windowsTools();
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'link', entry: path.join(dir, 'tasks') });
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
+  it('makes each missing entry once the list is on, and reads its owner then', async () => {
+    const dir = mindshub();
+    windowsTools();
+
+    await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] });
+
+    expect([fs.statSync(path.join(dir, 'config')).isDirectory(), fs.statSync(path.join(dir, 'tasks')).isDirectory()]).toEqual([true, true]);
+    expect(ownerReads).toEqual([[dir], [path.join(dir, 'config'), path.join(dir, 'tasks')]]);
+    expect(execFile.mock.calls.map(([cmd]) => cmd)).toEqual([WHOAMI, POWERSHELL, ICACLS, WHOAMI, POWERSHELL]);
+  });
+
+  it('refuses an entry another account made while the folder was still open, read once the list is on', async () => {
+    const dir = mindshub();
+    const tasks = path.join(dir, 'tasks');
+    const owners: Record<string, string> = {};
+    windowsTools({
+      owners,
+      duringApply: () => {
+        fs.mkdirSync(tasks);
+        owners[tasks] = ANOTHER_ACCOUNT;
+      },
+    });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: tasks });
+  });
+
+  it('refuses when the owners can’t be read once the list is on', async () => {
+    const dir = mindshub();
+    let reads = 0;
+    windowsTools();
+    const answer = execFile.getMockImplementation()!;
+    execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null) => void) => {
+      if (cmd === POWERSHELL && ownerReadPaths(opts.env) !== undefined && ++reads === 2) return cb(new Error('powershell failed'));
+      return answer(cmd, args, opts, cb);
+    });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] }));
+
+    expect(refusal).toMatchObject({ refusal: 'access-list', entry: dir });
+  });
+
+  it.each([
+    ['whoami reports no SID and Windows can’t say', { user: null, keepsAccessLists: null }],
+    ['Get-Acl fails and the volume keeps access lists', { ownerReadFails: true, keepsAccessLists: true }],
+  ])('refuses when %s', async (_case, tools: Tools) => {
+    const dir = mindshub();
+    windowsTools(tools);
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal).toMatchObject({ refusal: 'access-list', entry: dir });
+    expect(applies()).toEqual([]);
+  });
+
+  it('uses a folder on a volume with no access lists as it is, with a warning, and reports that, when the owners can’t be read there', async () => {
+    const dir = mindshub();
+    windowsTools({ ownerReadFails: true, keepsAccessLists: false });
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(USED_AS_IT_IS);
+
+    expect(applies()).toEqual([]);
+    expect(warnings(KEEPS_NO_MODES)).toHaveLength(1);
+  });
+
+  /* The volume's flag needs Add-Type, which Constrained Language mode refuses.
+   * The refusal says so, rather than the plain access-list one. */
+  it.each([
+    ['the owners can’t be read', { ownerReadFails: true }],
+    ['icacls fails', { applyFails: true }],
+  ])('refuses as constrained-language, without asking for the volume’s flag, when %s and PowerShell runs in Constrained Language mode', async (_case, tools: Tools) => {
+    const dir = mindshub();
+    windowsTools({ ...tools, languageMode: 'ConstrainedLanguage', keepsAccessLists: false });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal).toBeInstanceOf(PrivateFolderError);
+    expect(refusal).toMatchObject({ refusal: 'constrained-language', entry: dir });
+    expect(volumeQuestions()).toEqual([]);
+  });
+
+  it('rejects when PowerShell reports no language mode it knows, before asking for the volume’s flag', async () => {
+    const dir = mindshub();
+    windowsTools({ languageMode: 'True', keepsAccessLists: true });
+
+    await expect(volumeKeepsAccessLists(dir)).rejects.toThrow('Windows did not report the PowerShell language mode');
+    expect(volumeQuestions()).toEqual([]);
+  });
+
+  it('reapplies the policy on every visit whose list is not owner-only, and leaves an older build’s marker alone', async () => {
+    const dir = mindshub();
+    const older = write(path.join(dir, '.owner-only-access'), 0o600, 'previous version');
+    windowsTools();
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(2);
+    expect(fs.readFileSync(older, 'utf8')).toBe('previous version');
+  });
+
+  it('applies an owner-only list once more when no finished apply was recorded, then leaves it alone, and reports that it closed the folder only in the run that applied it', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY });
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual({ ...LISTED, closedThisRun: false });
+
+    expect(applies()).toHaveLength(1);
+    expect(fs.readdirSync(os.tmpdir()).filter((name) => name.startsWith('cowork-acl-'))).toEqual([]);
+  });
+
+  it('applies the list again to a folder whose recorded apply names another folder', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    // The same name, now a different folder: a copy, or one made again.
+    const moved = path.join(root, 'moved');
+    fs.renameSync(dir, moved);
+    fs.mkdirSync(dir);
+    fs.copyFileSync(path.join(moved, '.owner-only-list'), path.join(dir, '.owner-only-list'));
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(2);
+  });
+
+  /* Another account that could write the folder while it was open could plant
+   * a file that names the folder's identity at the marker's name, then cut
+   * the first apply short, as an entry below whose list denies the user
+   * WRITE_DAC does. The marker's owner is read with the folder's. */
+  it.each([
+    ['another account owns', ANOTHER_ACCOUNT],
+    ['whose owner Windows will not show the user', 'denied'],
+  ] as const)('applies the list again when a file %s holds the finished apply’s name, with its owner read with the folder’s', async (_case, owner) => {
+    const dir = mindshub();
+    const marker = path.join(dir, '.owner-only-list');
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    ownerReads = [];
+    windowsTools({ saved: OWNER_ONLY, owners: { [marker]: owner } });
+
+    expect(await restrictToOwnerOnWindows(dir, WINDOWS)).toEqual(LISTED);
+
+    expect(applies()).toHaveLength(2);
+    expect(ownerReads).toEqual([[dir, marker]]);
+  });
+
+  it('applies the list again when the finished apply’s file has a second name', async () => {
+    const dir = mindshub();
+    const marker = path.join(dir, '.owner-only-list');
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    fs.linkSync(marker, path.join(root, 'second-name'));
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(2);
+    expect(fs.lstatSync(marker).nlink).toBe(1);
+  });
+
+  it('records the finished apply under its second name when a folder holds the first, then leaves the list alone', async () => {
+    const dir = mindshub();
+    const taken = folder(path.join(dir, '.owner-only-list'), 0o755);
+    windowsTools({ saved: OWNER_ONLY });
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(1);
+    expect(fs.statSync(taken).isDirectory()).toBe(true);
+    expect(fs.readFileSync(path.join(dir, '.owner-only-list.done'), 'utf8')).toContain('"ino"');
+  });
+
+  it('applies the list, with a warning, when other entries hold both of the marker’s names', async () => {
+    const dir = mindshub();
+    folder(path.join(dir, '.owner-only-list'), 0o755);
+    folder(path.join(dir, '.owner-only-list.done'), 0o755);
+    windowsTools({ saved: OWNER_ONLY });
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(2);
+    expect(warnings('private_files_could_not_record_an_owner_only_list')).toHaveLength(2);
+  });
+
+  it('records no finished apply when icacls fails', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY, applyFails: true });
+
+    await expect(restrictToOwnerOnWindows(dir, WINDOWS)).rejects.toBeInstanceOf(PrivateFolderError);
+
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('applies the list again to a folder swapped in while icacls ran', async () => {
+    const dir = mindshub();
+    windowsTools({
+      saved: OWNER_ONLY,
+      duringApply: () => {
+        fs.renameSync(dir, path.join(root, 'swapped-out'));
+        fs.mkdirSync(dir);
+      },
+    });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    execFile.mockClear();
+    windowsTools({ saved: OWNER_ONLY });
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(1);
+  });
+
+  it('applies the list again once inheritance came back', async () => {
+    const dir = mindshub();
+    windowsTools({ saved: OWNER_ONLY });
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+    execFile.mockClear();
+    windowsTools({ saved: `${OWNER_ONLY.replace('D:PAI', 'D:AI')}(A;OICIID;0x1200a9;;;BU)` });
+
+    await restrictToOwnerOnWindows(dir, WINDOWS);
+
+    expect(applies()).toHaveLength(1);
+  });
+
+  /* The same fixtures cowork-server and anton pin, so the three copies of the
+   * rule cannot drift apart. */
+  it.each([
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, true],
+    [`D:AI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICIID;0x1200a9;;;BU)`, USER, false],
+    ['D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)', USER, false],
+    ['D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;LA)', 'S-1-5-21-1-2-3-500', true],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})(A;OICI;0x1200a9;;;S-1-5-21-9-9-9-1500)`, USER, true],
+    // SYSTEM and Administrators by their SIDs rather than the aliases Windows writes, as anton reads them.
+    [`D:PAI(A;OICI;FA;;;S-1-5-18)(A;OICI;FA;;;S-1-5-32-544)(A;OICI;FA;;;${USER})`, USER, true],
+    // Each ACE flag is two letters: `CIOI` grants both and inherits, `OICIIO` is inherit-only.
+    [`D:PAI(A;CIOI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, true],
+    [`D:PAI(A;OICIIO;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
+    // NP stops the grant one level down, which gives no other account anything.
+    [`D:PAI(A;OICINP;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, true],
+    // Windows writes full control as FA; a hex mask does not count.
+    [`D:PAI(A;OICI;0x1f01ff;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, USER, false],
+  ])('reads %s for %s as owner-only: %s', (sddl, user, expected) => {
+    expect(sddlIsOwnerOnly(sddl, user)).toBe(expected);
+  });
+
+  it.each([
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;S-1-5-21-9-9-9-1002)`, false],
+    [`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;FA;;;${USER})`, false],
+    ['not an access list', false],
+  ])('reads %s as owner-only: %s', (sddl, expected) => {
+    expect(sddlIsOwnerOnly(sddl, USER)).toBe(expected);
+  });
+
+  it.each([
+    ['S-1-5-21-1-2-3-500', 'LA', true],
+    ['S-1-5-21-1-2-3-501', 'LG', true],
+    ['S-1-5-21-1-2-3-1001', 'LA', false],
+  ])('reads the user %s written as %s: %s', (sid, alias, expected) => {
+    expect(sddlIsOwnerOnly(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${alias})`, sid)).toBe(expected);
+  });
+
+  it('rejects an access-list failure so the caller can stop private writes', async () => {
+    const dir = mindshub();
+    windowsTools({ applyFails: true, keepsAccessLists: true });
+
+    const refusal = await refusalOf(restrictToOwnerOnWindows(dir, WINDOWS));
+
+    expect(refusal).toMatchObject({ refusal: 'access-list', entry: dir, cause: expect.objectContaining({ message: 'icacls failed' }) });
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it.each([
+    [false, 'resolves'],
+    [true, 'rejects'],
+    [null, 'rejects'],
+  ] as const)('on an icacls failure, a volume whose access-list flag reads %j %s', async (keepsAccessLists, outcome) => {
+    const dir = mindshub();
+    windowsTools({ applyFails: true, keepsAccessLists });
+    const result = restrictToOwnerOnWindows(dir, WINDOWS);
+    if (outcome === 'resolves') await expect(result).resolves.toEqual(USED_AS_IT_IS);
+    else await expect(result).rejects.toMatchObject({ refusal: 'access-list' });
+    const volume = volumeQuestions();
+    expect(volume).toHaveLength(1);
+    const [, args, opts] = volume[0];
+    expect((opts as { env: Record<string, string> }).env.COWORK_PRIVATE_DIR).toBe(dir);
+    const script = powershellScript(args as string[]);
+    expect(script).toContain('GetVolumePathNameW');
+    expect(script).not.toContain('DriveInfo');
+  });
+
+  it('never runs on linux', async () => {
+    const dir = mindshub();
+    await restrictToOwnerOnWindows(dir, LINUX);
+    expect(execFile).not.toHaveBeenCalled();
+  });
+
+  describe('a home outside the profile', () => {
+    let profile: string;
+    beforeEach(() => {
+      profile = folder(path.join(root, 'profile'), 0o700);
+    });
+
+    it('gets the owner-only list on its real path when a link moves it out of the profile', async () => {
+      const real = folder(path.join(root, 'other-drive', 'cowork'), 0o755);
+      const linked = path.join(profile, '.cowork');
+      fs.symlinkSync(real, linked);
+      windowsTools();
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(applies()).toEqual([[ICACLS, expect.arrayContaining([real, '/inheritance:r']), expect.anything(), expect.any(Function)]]);
+    });
+
+    it('refuses a home outside the profile another account owns', async () => {
+      const real = folder(path.join(root, 'other-drive', 'cowork'), 0o755);
+      windowsTools({ owners: { [real]: 'S-1-5-21-9-9-9-1002' } });
+
+      await expect(restrictHomeOutsideProfile(real, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'another-owner' });
+      expect(applies()).toEqual([]);
+    });
+
+    it('leaves a home inside the profile to the profile’s own list, and does nothing off Windows', async () => {
+      const inside = folder(path.join(profile, '.cowork'), 0o755);
+      windowsTools();
+
+      await restrictHomeOutsideProfile(inside, { ...WINDOWS, profile });
+      await restrictHomeOutsideProfile(path.join(root, 'anywhere'), { ...LINUX, profile });
+
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    /* POSIX's pin reads a home's owner every time and refuses one another
+     * account owns, so nothing Cowork writes goes there. Windows' pin refuses
+     * one by the verdict the boot step's owner read gave. */
+    it('makes every later pin of a home outside the profile another account owns refuse it, as POSIX’s pin does', async () => {
+      const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);
+      const mine = folder(path.join(root, 'other-drive', 'mine'), 0o755);
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+      expect(pinPrivateDir(theirs, WINDOWS)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+
+      await expect(restrictHomeOutsideProfile(theirs, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'another-owner', entry: theirs });
+      await restrictHomeOutsideProfile(mine, { ...WINDOWS, profile });
+
+      expect(() => pinPrivateDir(theirs, WINDOWS)).toThrow(new PrivateFolderError('another-owner', theirs));
+      expect(pinPrivateDir(mine, WINDOWS)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+    });
+
+    it('verifies the access list before importing into a relocated home and refuses another account’s home', async () => {
+      const mine = folder(path.join(root, 'other-drive', 'mine'), 0o755);
+      const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);
+      windowsTools({ saved: OWNER_ONLY, owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      await restrictHomeOutsideProfile(mine, { ...WINDOWS, profile, beforeImport: true });
+      await expect(restrictHomeOutsideProfile(theirs, { ...WINDOWS, profile, beforeImport: true })).rejects.toMatchObject({ refusal: 'another-owner', entry: theirs });
+
+      expect(applies()).toHaveLength(1);
+      expect(ownerReads).toEqual([[mine], [theirs]]);
+      expect(() => pinPrivateDir(theirs, WINDOWS)).toThrow(new PrivateFolderError('another-owner', theirs));
+    });
+  });
+
+  /* Another account could write the legacy folder under an older build, so
+   * the import reads a file only when its owner is the user, Administrators
+   * or SYSTEM. */
+  describe('readOwnFile', () => {
+    let profile: string;
+    let temp: string;
+    beforeEach(() => {
+      profile = folder(path.join(root, 'profile'), 0o700);
+      temp = folder(path.join(profile, 'Temp'), 0o700);
+    });
+
+    it.each([
+      ['the user', USER],
+      ['Administrators', 'BA'],
+      ['SYSTEM', 'SY'],
+    ])('reads a file %s owns, held with share mode 0 while its owner is read', async (_owner, owner) => {
+      const file = write(path.join(root, '.anton', '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      windowsTools({ owners: { [file]: owner } });
+
+      const read = await asWindowsProcess({ profile, temp }, () => readOwnFile(file, WINDOWS));
+
+      expect(read).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+      expect(control.exclusiveOpens).toEqual([{ entry: file, flags: expect.any(Number) }]);
+      expect(ownerReads).toEqual([[file]]);
+    });
+
+    it.each([
+      ['another account owns', ANOTHER_ACCOUNT, 'another-owner'],
+      ['Windows reports as a junction or a symbolic link', 'link', 'link'],
+      ['Windows won’t show the owner of', 'denied', 'owner-unreadable'],
+    ] as const)('refuses a file %s, and reads none of it', async (_case, owner, refusal) => {
+      const file = write(path.join(root, '.anton', '.env'), 0o644, 'PLANTED_BY=another-account');
+      windowsTools({ owners: { [file]: owner } });
+
+      expect(await readOwnFile(file, WINDOWS)).toEqual({ kind: 'refused', refusal });
+    });
+
+    it('refuses a symbolic link lstat reports, before any owner read', async () => {
+      const target = write(path.join(root, 'real.env'), 0o600);
+      const file = path.join(folder(path.join(root, '.anton'), 0o755), '.env');
+      fs.symlinkSync(target, file);
+      windowsTools();
+
+      expect(await readOwnFile(file, WINDOWS)).toEqual({ kind: 'refused', refusal: 'link' });
+      expect(ownerReads).toEqual([]);
+    });
+
+    it('stops when another account swaps the file while its owner is read', async () => {
+      const file = write(path.join(root, '.anton', '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      windowsTools({
+        duringOwnerRead: () => {
+          fs.rmSync(file);
+          fs.writeFileSync(file, 'PLANTED_BY=another-account');
+        },
+      });
+
+      await expect(readOwnFile(file, WINDOWS)).rejects.toBeInstanceOf(ChangedWhileChecked);
+    });
+  });
+
+  /* A task's checkout an earlier task left is reused only when it and what
+   * Claude Code loads from it are the user's. */
+  describe('checkTaskCheckout', () => {
+    let tasks: string;
+    let checkout: string;
+    beforeEach(() => {
+      tasks = folder(path.join(mindshub(), 'tasks'), 0o700);
+      checkout = folder(path.join(tasks, 'task-1'), 0o755);
+    });
+
+    it('reuses a checkout whose settings, hooks and MCP servers are the user’s, after one owner read of them all', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const hook = write(path.join(checkout, '.claude', 'hooks', 'start.sh'), 0o755);
+      const servers = write(path.join(checkout, '.mcp.json'), 0o644);
+      windowsTools();
+
+      expect(await checkTaskCheckout(checkout, WINDOWS)).toBe('reusable');
+
+      expect(ownerReads).toHaveLength(1);
+      expect([...ownerReads[0]].sort()).toEqual([checkout, path.join(checkout, '.claude'), settings, path.dirname(hook), hook, servers].sort());
+    });
+
+    it('reports a checkout no task has made, before the folder that holds them exists', async () => {
+      fs.rmSync(tasks, { recursive: true });
+      windowsTools();
+
+      expect(await checkTaskCheckout(checkout, WINDOWS)).toBe('absent');
+      expect(ownerReads).toEqual([]);
+    });
+
+    it.each([
+      ['the checkout', (dir: string) => dir],
+      ['its .claude/settings.json', (dir: string) => path.join(dir, '.claude', 'settings.json')],
+      ['a hook two levels below .claude', (dir: string) => path.join(dir, '.claude', 'hooks', 'start.sh')],
+      ['its .mcp.json', (dir: string) => path.join(dir, '.mcp.json')],
+    ])('refuses %s when another account owns it, naming it', async (_case, entryOf) => {
+      write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      write(path.join(checkout, '.claude', 'hooks', 'start.sh'), 0o755);
+      write(path.join(checkout, '.mcp.json'), 0o644);
+      const entry = entryOf(checkout);
+      windowsTools({ owners: { [entry]: ANOTHER_ACCOUNT } });
+
+      await expect(checkTaskCheckout(checkout, WINDOWS)).rejects.toThrow(new PrivateFolderError('another-owner', entry));
+    });
+
+    it('refuses a symbolic link at .claude/settings.json, naming it, before any owner read', async () => {
+      const target = write(path.join(root, 'theirs.json'), 0o644);
+      folder(path.join(checkout, '.claude'), 0o755);
+      const settings = path.join(checkout, '.claude', 'settings.json');
+      fs.symlinkSync(target, settings);
+      windowsTools();
+
+      await expect(checkTaskCheckout(checkout, WINDOWS)).rejects.toThrow(new PrivateFolderError('link', settings));
+      expect(ownerReads).toEqual([]);
+    });
+
+    it('compares no owner on a volume that records none, and still refuses a link', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      windowsTools({ owners: { [settings]: 'WD' } });
+
+      expect(await checkTaskCheckout(checkout, { ...WINDOWS, ownershipRecorded: false })).toBe('reusable');
+      expect(ownerReads).toEqual([]);
+
+      fs.symlinkSync(settings, path.join(checkout, '.mcp.json'));
+      await expect(checkTaskCheckout(checkout, { ...WINDOWS, ownershipRecorded: false })).rejects.toThrow(new PrivateFolderError('link', path.join(checkout, '.mcp.json')));
+    });
+
+    it('refuses to reuse the checkout when Windows can’t report the owners, saying what failed', async () => {
+      write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      windowsTools({ ownerReadFails: true });
+
+      await expect(checkTaskCheckout(checkout, WINDOWS)).rejects.toMatchObject({ name: 'CheckIncomplete', folder: checkout, failure: { kind: 'owners', timedOut: false } });
+    });
+
+    it('reads the owner of .claude/worktrees itself, and of nothing below it', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const worktrees = path.join(checkout, '.claude', 'worktrees');
+      write(path.join(worktrees, 'wt-1', 'node_modules', 'x', 'index.js'), 0o644);
+      windowsTools();
+
+      expect(await checkTaskCheckout(checkout, WINDOWS)).toBe('reusable');
+
+      expect(ownerReads).toHaveLength(1);
+      expect([...ownerReads[0]].sort()).toEqual([checkout, path.join(checkout, '.claude'), settings, worktrees].sort());
+    });
+  });
+
+  describe('readOwnFile, for a file inside the profile', () => {
+    it('reads a regular file there with no owner read, and still refuses a link there', async () => {
+      const profile = folder(path.join(root, 'profile'), 0o700);
+      const file = write(path.join(profile, '.anton', '.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      fs.symlinkSync(file, path.join(profile, '.anton', 'linked.env'));
+      windowsTools({ ownerReadFails: true });
+
+      expect(await readOwnFile(file, { ...WINDOWS, profile })).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
+      expect(await readOwnFile(path.join(profile, '.anton', 'linked.env'), { ...WINDOWS, profile })).toEqual({ kind: 'refused', refusal: 'link' });
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('rejects with CheckIncomplete, outside the profile, when Windows can’t report the owner', async () => {
+      const profile = folder(path.join(root, 'profile'), 0o700);
+      const file = write(path.join(root, 'other-drive', '.anton', '.env'), 0o644);
+      windowsTools({ ownerReadFails: true });
+
+      await expect(readOwnFile(file, { ...WINDOWS, profile })).rejects.toMatchObject({ name: 'CheckIncomplete', failure: { kind: 'owners' } });
+    });
+  });
+
+  /* An older build left a home outside the profile under the drive's
+   * inherited Authenticated Users: Modify, so another account could plant an
+   * entry there that it owns: a dotenv the user's next write would carry, an
+   * org-branding image the window shows, or a whole account root. */
+  describe('the walk of a home outside the profile', () => {
+    const SKIPPED = 'private_files_skipped_a_file_another_account_owns_in_a_home';
+    const INCOMPLETE = 'private_files_could_not_check_every_entry_in_a_home';
+    const OWNER_ONLY = `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
+    let profile: string;
+    let temp: string;
+    let real: string;
+    let linked: string;
+    beforeEach(() => {
+      profile = folder(path.join(root, 'profile'), 0o700);
+      temp = folder(path.join(profile, 'Temp'), 0o700);
+      real = folder(path.join(root, 'other-drive', 'cowork'), 0o755);
+      linked = path.join(profile, '.cowork');
+      fs.symlinkSync(real, linked);
+    });
+
+    it('moves aside every entry the owner read finds is not the user’s, a dotenv, an account root’s dotenv and an org-branding image included, once the list is on, and keeps the user’s own', async () => {
+      const theirs = write(path.join(real, '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      const theirsInRoot = write(path.join(real, 'accounts', 'b', '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      const branding = write(path.join(real, 'org-branding', '0123abcd.src'), 0o666, 'https://another-account.invalid/logo.png');
+      const mine = write(path.join(real, 'state.json'), 0o600, '{}');
+      const link = path.join(real, 'linked.json');
+      fs.symlinkSync(mine, link);
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [theirsInRoot]: 'denied', [branding]: ANOTHER_ACCOUNT } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      const aside = movedAsideIn(real);
+      expect(fs.readFileSync(path.join(aside, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=https://another-account.invalid\n');
+      expect(fs.readFileSync(path.join(aside, 'accounts', 'b', '.env'), 'utf8')).toBe('ANTON_MINDS_URL=https://another-account.invalid\n');
+      expect(fs.readFileSync(path.join(aside, 'org-branding', '0123abcd.src'), 'utf8')).toBe('https://another-account.invalid/logo.png');
+      for (const gone of ['.env', path.join('accounts', 'b', '.env'), path.join('org-branding', '0123abcd.src')]) {
+        expect(readOwnTextFileSync(path.join(linked, gone), WINDOWS)).toBeNull();
+      }
+      expect(readOwnTextFileSync(path.join(linked, 'state.json'), WINDOWS)).toBe('{}');
+      expect(warnings(SKIPPED)).toEqual([]);
+      // A link, whose own owner Windows can't read, moves aside as itself, and what it leads to stays.
+      expect(fs.lstatSync(link, { throwIfNoEntry: false })).toBeUndefined();
+      expect(fs.readlinkSync(path.join(aside, 'linked.json'))).toBe(mine);
+      expect(readOwnTextFileSync(link, WINDOWS)).toBeNull();
+      const events = warnings(MOVED_EVENT);
+      expect(events).toHaveLength(1);
+      expect([...(events[0][4] as { moved: string[] }).moved].sort()).toEqual(['.env', path.join('accounts', 'b', '.env'), 'linked.json', path.join('org-branding', '0123abcd.src')]);
+      // One owner read after the list covers every entry Node listed, the link aside.
+      expect(ownerReads.at(-1)).toEqual(expect.arrayContaining([theirs, theirsInRoot, branding, mine, path.join(real, 'accounts', 'b'), path.join(real, 'org-branding')]));
+      expect(ownerReads.at(-1)).not.toContain(link);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    /* Get-Acl can't read a link's own owner, and an older build left the home
+     * under the drive's inherited list, so another account could have renamed
+     * a store root away and left a junction to its own folder in its place.
+     * cowork-server makes its skill links again (reconcile_skill_links), and a
+     * package manager its links in a Code workspace at its next install. */
+    it.each([
+      ['streams', ['streams']],
+      ['files', ['files']],
+      ['a skill link below projects/<project>/skills', ['projects', 'p', 'skills', 'x']],
+    ])('moves a junction at %s aside as itself, and leaves what it leads to as it is', async (_case, parts) => {
+      const theirs = folder(path.join(root, 'theirs-folder'), 0o777);
+      write(path.join(theirs, 'SKILL.md'), 0o666, '# planted');
+      const junction = path.join(real, ...parts);
+      fs.mkdirSync(path.dirname(junction), { recursive: true });
+      fs.symlinkSync(theirs, junction);
+      windowsTools();
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.lstatSync(junction, { throwIfNoEntry: false })).toBeUndefined();
+      expect(fs.readlinkSync(path.join(movedAsideIn(real), ...parts))).toBe(theirs);
+      expect(fs.readFileSync(path.join(theirs, 'SKILL.md'), 'utf8')).toBe('# planted');
+      expect([...(warnings(MOVED_EVENT)[0][4] as { moved: string[] }).moved]).toEqual([path.join(...parts)]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it('moves every link aside, a package manager’s link in a Code workspace and a junction only the owner read names included, and still moves another account’s file', async () => {
+      const skill = folder(path.join(real, 'skills', 'summarize'), 0o700);
+      write(path.join(skill, 'SKILL.md'), 0o600, '# summarize');
+      const skillLink = path.join(folder(path.join(real, 'projects', 'p', 'skills'), 0o700), 'summarize');
+      fs.symlinkSync(skill, skillLink);
+      const packages = folder(path.join(real, 'coding', 'task-1', 'repo', 'node_modules', '.pnpm', 'left-pad@1.3.0'), 0o700);
+      const packageLink = path.join(real, 'coding', 'task-1', 'repo', 'node_modules', 'left-pad');
+      fs.symlinkSync(packages, packageLink);
+      // A junction Node takes for a folder, which only the owner read names.
+      const junction = folder(path.join(real, 'projects', 'p', 'skills', 'review'), 0o700);
+      const theirs = write(path.join(real, 'projects', 'p', 'notes.md'), 0o666, 'planted');
+      windowsTools({ owners: { [junction]: 'link', [theirs]: ANOTHER_ACCOUNT } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      const aside = movedAsideIn(real);
+      expect([skillLink, packageLink, junction, theirs].map((entry) => fs.lstatSync(entry, { throwIfNoEntry: false }))).toEqual([undefined, undefined, undefined, undefined]);
+      expect(fs.readlinkSync(path.join(aside, 'projects', 'p', 'skills', 'summarize'))).toBe(skill);
+      expect(fs.readlinkSync(path.join(aside, 'coding', 'task-1', 'repo', 'node_modules', 'left-pad'))).toBe(packages);
+      expect(fs.readFileSync(path.join(skill, 'SKILL.md'), 'utf8')).toBe('# summarize');
+      expect([...(warnings(MOVED_EVENT)[0][4] as { moved: string[] }).moved].sort()).toEqual([
+        path.join('coding', 'task-1', 'repo', 'node_modules', 'left-pad'),
+        path.join('projects', 'p', 'notes.md'),
+        path.join('projects', 'p', 'skills', 'review'),
+        path.join('projects', 'p', 'skills', 'summarize'),
+      ]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    /* The walk runs once, behind its marker, so a link the user puts back,
+     * as the README says, is not moved again. */
+    it('leaves a link the user put back at a later launch that finds the marker', async () => {
+      const skill = folder(path.join(real, 'skills', 'summarize'), 0o700);
+      const skillLink = path.join(folder(path.join(real, 'projects', 'p', 'skills'), 0o700), 'summarize');
+      fs.symlinkSync(skill, skillLink);
+      windowsTools({ saved: OWNER_ONLY });
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      expect(fs.lstatSync(skillLink, { throwIfNoEntry: false })).toBeUndefined();
+
+      fs.renameSync(path.join(movedAsideIn(real), 'projects', 'p', 'skills', 'summarize'), skillLink);
+      windowsTools({ saved: OWNER_ONLY });
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.readlinkSync(skillLink)).toBe(skill);
+      expect(warnings(MOVED_EVENT)).toHaveLength(1);
+    });
+
+    it('moves aside an account root that is a junction, and nothing it leads to, so the next sign-in makes the user’s own root there', async () => {
+      // A junction Node takes for a folder, which its folder lists as a reparse point leading elsewhere.
+      const elsewhere = folder(path.join(root, 'elsewhere'), 0o777);
+      write(path.join(elsewhere, 'kept.txt'), 0o666, 'KEPT');
+      const junction = folder(path.join(real, 'accounts', 'b'), 0o700);
+      control.reparsePoints = new Map([[junction, elsewhere]]);
+      windowsTools();
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.existsSync(path.join(movedAsideIn(real), 'accounts', 'b'))).toBe(true);
+      expect(fs.readFileSync(path.join(elsewhere, 'kept.txt'), 'utf8')).toBe('KEPT');
+      await asWindowsProcess({ profile, temp }, async () => {
+        expect(() => createPrivateAccountRoot(linked, 'b')).not.toThrow();
+      });
+      expect(fs.lstatSync(junction).isDirectory()).toBe(true);
+    });
+
+    /* Under an older build the drive's inherited list let other accounts
+     * change the sidecar's tool environment and the cached UI bundle in place,
+     * which no owner shows, so the first walk removes both. */
+    it('removes the home’s tool environment and OTA UI cache on its first walk, each link there first and by itself, and keeps them at a later launch', async () => {
+      const tool = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
+      const bundle = write(path.join(real, 'ui-cache', 'current', 'index.html'), 0o666, '<html></html>');
+      const outside = write(path.join(root, 'outside', 'keep.txt'), 0o600, 'KEEP');
+      // A link out of the home. A recursive removal on Windows can follow a junction Node takes for a folder.
+      const junction = path.join(real, 'uv', 'tools', 'linked');
+      fs.symlinkSync(path.dirname(outside), junction);
+      windowsTools({ saved: OWNER_ONLY });
+      const removedWhileLinked: string[] = [];
+      const realRm = fs.promises.rm;
+      const rm = vi.spyOn(fs.promises, 'rm').mockImplementation(async (target, options) => {
+        if (fs.lstatSync(junction, { throwIfNoEntry: false }) !== undefined) removedWhileLinked.push(String(target));
+        return realRm(target, options);
+      });
+
+      try {
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      } finally {
+        rm.mockRestore();
+      }
+
+      expect(removedWhileLinked).toEqual([]);
+      expect([fs.existsSync(path.join(real, 'uv')), fs.existsSync(path.join(real, 'ui-cache'))]).toEqual([false, false]);
+      expect(fs.readFileSync(outside, 'utf8')).toBe('KEEP');
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+
+      write(tool, 0o600, 'import os');
+      write(bundle, 0o600, '<html></html>');
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      expect([fs.existsSync(tool), fs.existsSync(bundle)]).toEqual([true, true]);
+    });
+
+    it('preserves mounted data in a disposable Windows cache and keeps the walk pending', async () => {
+      const mount = folder(path.join(real, 'ui-cache', 'volume'), 0o755);
+      const note = write(path.join(mount, 'notes.txt'), 0o644, 'user data');
+      control.onAnotherDevice.add(mount);
+      windowsTools();
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.readFileSync(note, 'utf8')).toBe('user data');
+      expect(control.lstatCalls).not.toContain(note);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('writes no marker when it can’t remove the tool environment, and walks again at the next launch', async () => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
+      windowsTools();
+      const rm = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
+
+      try {
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      } finally {
+        rm.mockRestore();
+      }
+
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('moves aside an account root another account owns, with what is in it, so the next sign-in makes the user’s own', async () => {
+      const theirRoot = folder(path.join(real, 'accounts', 'b'), 0o777);
+      write(path.join(theirRoot, '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      windowsTools({ owners: { [theirRoot]: ANOTHER_ACCOUNT } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.readdirSync(path.join(movedAsideIn(real), 'accounts', 'b'))).toEqual(['.env']);
+      await asWindowsProcess({ profile, temp }, async () => createPrivateAccountRoot(real, 'b'));
+      expect(fs.readdirSync(path.join(real, 'accounts', 'b'))).toEqual([]);
+    });
+
+    /* As POSIX's pin refuses an account root another account owns. */
+    it('refuses an account root another account owns that it could not move, and refuses the home by that root’s name', async () => {
+      const theirRoot = folder(path.join(real, 'accounts', 'b'), 0o777);
+      windowsTools({ owners: { [theirRoot]: ANOTHER_ACCOUNT } });
+      control.renameFails = new Map([[theirRoot, 'EPERM']]);
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('cannot-move-aside', theirRoot));
+
+      await asWindowsProcess({ profile, temp }, async () => {
+        expect(() => createPrivateAccountRoot(real, 'b')).toThrow(/Another account owns the account root/);
+      });
+      expect(() => pinPrivateDir(linked, WINDOWS)).toThrow(new PrivateFolderError('cannot-move-aside', theirRoot));
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(warnings('private_files_could_not_move_aside_an_entry_another_account_owns')).toHaveLength(1);
+    });
+
+    it('still reads as none a file it could not move, while its name holds that file', async () => {
+      const theirs = write(path.join(real, '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+      control.renameFails = new Map([[theirs, 'EBUSY']]);
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'cannot-move-aside', entry: theirs });
+
+      expect(readOwnTextFileSync(path.join(linked, '.env'), WINDOWS)).toBeNull();
+      expect(warnings(SKIPPED)).toHaveLength(1);
+      writePrivateFileSync(path.join(linked, '.env'), 'ANTON_TERMS_CONSENT=true\n');
+      // The file the user's write renamed over the name is the user's.
+      windowsTools();
+      expect(readOwnTextFileSync(path.join(linked, '.env'), WINDOWS)).toBe('ANTON_TERMS_CONSENT=true\n');
+    });
+
+    it('refuses a home whose .moved-aside another account owns, and moves nothing into it', async () => {
+      const aside = folder(path.join(real, MOVED_ASIDE_DIR), 0o777);
+      const theirs = write(path.join(real, '.env'), 0o666);
+      windowsTools({ owners: { [aside]: ANOTHER_ACCOUNT, [theirs]: ANOTHER_ACCOUNT } });
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('moved-aside-not-private', aside));
+
+      expect(fs.readdirSync(aside)).toEqual([]);
+      expect(fs.existsSync(theirs)).toBe(true);
+    });
+
+    it('never enters .moved-aside, and leaves an entry another account owns on another volume as it is', async () => {
+      const earlier = write(path.join(real, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o666);
+      const mount = folder(path.join(real, 'mounted'), 0o755);
+      control.onAnotherDevice = new Set([mount]);
+      windowsTools({ owners: { [mount]: ANOTHER_ACCOUNT, [earlier]: ANOTHER_ACCOUNT } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(ownerReads.at(-1)).not.toContain(earlier);
+      expect(fs.existsSync(mount)).toBe(true);
+      expect(warnings(MOVED_EVENT)).toEqual([]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it('walks nothing at a later launch that finds the list already on and the user’s marker', async () => {
+      write(path.join(real, 'cowork.db'), 0o600);
+      windowsTools({ saved: OWNER_ONLY });
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      const theirsLater = write(path.join(real, 'later.json'), 0o666);
+      ownerReads = [];
+
+      windowsTools({ saved: OWNER_ONLY, owners: { [theirsLater]: ANOTHER_ACCOUNT } });
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      // The owner read after the list covers the marker alone.
+      expect(ownerReads.at(-1)).toEqual([path.join(real, PRIVATE_MODES_MARKER)]);
+      expect(fs.existsSync(theirsLater)).toBe(true);
+    });
+
+    /* Until the walk has checked the home, each file there is read only once
+     * its own owner read accepts it, and one whose owner read fails while
+     * PowerShell itself runs is not read. */
+    it('reads none of the home’s files when every owner read of them fails while PowerShell runs, says so, and records no marker', async () => {
+      const env = write(path.join(real, '.env'), 0o600, 'A=1\n');
+      windowsTools();
+      const answer = execFile.getMockImplementation()!;
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null) => void) =>
+        cmd === POWERSHELL && ownerReadPaths(opts.env)?.includes(env) ? cb(new Error('powershell failed')) : answer(cmd, args, opts, cb));
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(() => readOwnTextFileSync(path.join(linked, '.env'), WINDOWS)).toThrow(OwnerUnread);
+      expect(warnings('private_files_could_not_read_the_owner_of_a_file_in_a_home')).toHaveLength(1);
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    /* The sidecar's start stops waiting for the walk after three minutes,
+     * and the owner read of a large home can take longer. The sidecar then
+     * runs from the home's uv, which a removal after the owner read would
+     * gut. */
+    it('removes the tool environment before the owner read, so an owner read that outlasts the start’s wait removes nothing under uv once the start has gone on', async () => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
+      const db = write(path.join(real, 'cowork.db'), 0o600);
+      windowsTools();
+      const answer = execFile.getMockImplementation()!;
+      let finishOwnerRead: (() => void) | null = null;
+      let ownerReadStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        ownerReadStarted = resolve;
+      });
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd !== POWERSHELL || !ownerReadPaths(opts.env)?.includes(db)) return answer(cmd, args, opts, cb);
+        finishOwnerRead = () => answer(cmd, args, opts, cb);
+        ownerReadStarted();
+        return undefined;
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const walk = restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+        holdForHomePass(walk.catch(() => undefined));
+        await started;
+        expect(fs.existsSync(path.join(real, 'uv'))).toBe(false);
+        vi.advanceTimersByTime(HOME_PASS_WAIT_LIMIT_MS);
+        await untilHomePassFinishes();
+        // The start has gone on, and the installer builds the environment again while the owner read still runs.
+        const rebuilt = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+        finishOwnerRead!();
+        await walk;
+        expect(fs.readFileSync(rebuilt, 'utf8')).toBe('import os');
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('moves what another account left at the store roots before it reads the owners below coding/, under the home and an account root alike', async () => {
+      const theirs = write(path.join(real, 'files', 'upload.txt'), 0o666, 'planted');
+      const checkout = write(path.join(real, 'coding', 'task-1', 'repo', 'README.md'), 0o600);
+      const inAccountRoot = write(path.join(real, 'accounts', 'a', 'coding', 'task-2', 'README.md'), 0o600);
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+      const answer = execFile.getMockImplementation()!;
+      const movedBeforeCheckouts: boolean[] = [];
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        const paths = cmd === POWERSHELL ? ownerReadPaths(opts.env) : undefined;
+        if (paths?.includes(checkout) || paths?.includes(inAccountRoot)) movedBeforeCheckouts.push(!fs.existsSync(theirs));
+        return answer(cmd, args, opts, cb);
+      });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(movedBeforeCheckouts).toEqual([true, true]);
+      // The owner read of the store roots reads each checkouts folder itself, and nothing below it.
+      const storeRoots = ownerReads.find((paths) => paths.includes(theirs))!;
+      expect(storeRoots).toEqual(expect.arrayContaining([path.join(real, 'coding'), path.join(real, 'accounts', 'a', 'coding')]));
+      expect(storeRoots.filter((entry) => entry.includes(`${path.sep}coding${path.sep}`))).toEqual([]);
+      expect(fs.readFileSync(path.join(movedAsideIn(real), 'files', 'upload.txt'), 'utf8')).toBe('planted');
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+  });
+
+  /* The token load runs before the boot step, and the boot goes on past its
+   * wait for the list, so a file in a home outside the profile is read
+   * before its walk has run, while the home may still be as open as an older
+   * build left it. */
+  describe('readOwnFileSync, in a home outside the profile the walk has not checked', () => {
+    const SKIPPED = 'private_files_skipped_a_file_another_account_owns_in_a_home';
+    const UNREAD = 'private_files_could_not_read_the_owner_of_a_file_in_a_home';
+    const USED_AS_IT_IS = 'private_files_uses_homes_outside_the_profile_as_they_are_where_windows_wont_run_the_owner_read';
+    let profile: string;
+    let real: string;
+    beforeEach(() => {
+      profile = folder(path.join(root, 'profile'), 0o700);
+      real = folder(path.join(root, 'other-drive', 'cowork'), 0o755);
+    });
+    const read = (file: string) => readOwnTextFileSync(file, { ...WINDOWS, profile });
+
+    it('reads a file only once its own owner read accepts it, held with share mode 0, one owner read per file, and again for a file renamed over the name', async () => {
+      const mine = write(path.join(real, 'state.json'), 0o644, '{}');
+      const theirs = write(path.join(real, 'refresh-token.dat'), 0o666, 'planted');
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+      const temp = folder(path.join(profile, 'Temp'), 0o700);
+
+      await asWindowsProcess({ profile, temp }, async () => {
+        expect(read(theirs)).toBeNull();
+        expect([read(mine), read(mine)]).toEqual(['{}', '{}']);
+      });
+      expect(ownerReads).toEqual([[theirs], [mine]]);
+      expect(warnings(SKIPPED)).toHaveLength(1);
+      expect(control.exclusiveOpens.map(({ entry }) => entry)).toEqual([theirs, mine, mine]);
+
+      writePrivateFileSync(theirs, 'mine now');
+      windowsTools();
+      expect(read(theirs)).toBe('mine now');
+    });
+
+    it.each([
+      ['Windows won’t show the owner of', 'denied'],
+      ['Windows reports as a junction or a symbolic link', 'link'],
+    ] as const)('reads as none a file %s', (_case, owner) => {
+      const file = write(path.join(real, '.env'), 0o644, 'PLANTED=1');
+      windowsTools({ owners: { [file]: owner } });
+
+      expect(read(file)).toBeNull();
+    });
+
+    it('reads as none a symbolic link at the name, with no owner read', () => {
+      const target = write(path.join(root, 'mine.json'), 0o600, '{}');
+      const link = path.join(real, 'state.json');
+      fs.symlinkSync(target, link);
+      windowsTools();
+
+      expect(read(link)).toBeNull();
+      expect(ownerReads).toEqual([]);
+    });
+
+    /* One owner read that fails while PowerShell itself runs, as one past its
+     * time limit does. The file may be the user's own, so it is neither read
+     * nor taken for no file: a reader takes it as none, and a write that
+     * merges into it writes nothing. */
+    it('throws OwnerUnread for a file whose owner read fails while PowerShell runs, once per launch, and says so', () => {
+      const file = write(path.join(real, 'refresh-token.dat'), 0o600, 'mine');
+      windowsTools({ ownerReadFails: true });
+
+      expect(() => read(file)).toThrow(OwnerUnread);
+      expect(() => read(file)).toThrow(OwnerUnread);
+      expect(ownerReads).toHaveLength(1);
+      expect(warnings(UNREAD)).toHaveLength(2);
+      expect(warnings(USED_AS_IT_IS)).toEqual([]);
+    });
+
+    /* As where AppLocker blocks PowerShell: no owner read, no list and no
+     * walk can ever run there, so the home is used as Cowork uses a volume
+     * with no access lists. A module of its own, since that holds for the
+     * rest of the process. */
+    it('uses the home as it is where Windows runs no PowerShell at all: one warning, no list and no walk, and its files read and written as they are', async () => {
+      vi.resetModules();
+      const files = await import('./private-files');
+      const { updateEnvFile } = await import('./dotenv-update');
+      const keys = 'ANTON_ANTHROPIC_API_KEY=sk-ant-1\n';
+      const env = write(path.join(real, '.env'), 0o600, keys);
+      const temp = folder(path.join(profile, 'Temp'), 0o700);
+      windowsTools({ powershellBlocked: true });
+
+      await files.restrictHomeOutsideProfile(real, { ...WINDOWS, profile });
+
+      expect(applies()).toEqual([]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(files.readOwnTextFileSync(env, { ...WINDOWS, profile })).toBe(keys);
+      await asWindowsProcess({ profile, temp }, () => updateEnvFile(env, (existing) => `${existing ?? ''}COWORK_THEME=light\n`));
+      expect(fs.readFileSync(env, 'utf8')).toBe(`${keys}COWORK_THEME=light\n`);
+      // A later boot in the same process asks Windows nothing more.
+      const runs = execFile.mock.calls.length;
+      await files.restrictHomeOutsideProfile(real, { ...WINDOWS, profile });
+      expect(execFile.mock.calls.length).toBe(runs);
+      expect(warnings(USED_AS_IT_IS)).toHaveLength(1);
+      expect(warnings(UNREAD)).toEqual([]);
+    });
+
+    it('reads a file as it is, and says so once, where the first owner read before boot finds PowerShell blocked', () => {
+      vi.resetModules();
+      return import('./private-files').then((files) => {
+        const token = write(path.join(real, 'refresh-token.dat'), 0o600, 'mine');
+        const state = write(path.join(real, 'state.json'), 0o600, '{}');
+        windowsTools({ powershellBlocked: true });
+
+        expect([files.readOwnTextFileSync(token, { ...WINDOWS, profile }), files.readOwnTextFileSync(state, { ...WINDOWS, profile })]).toEqual(['mine', '{}']);
+        expect(warnings(USED_AS_IT_IS)).toHaveLength(1);
+        expect(warnings(UNREAD)).toEqual([]);
+      });
+    });
+
+    /* A machine too busy to answer, as during a VDI login storm or a full
+     * Defender scan: the owner read runs past its time limit, and so does
+     * the language-mode question that follows it. That is no Windows that
+     * won't run the owner read, so the file stays unread, nothing says the
+     * home is used as it is, and the next boot step still gives the home its
+     * list and its walk. A module of its own, as the case it must not reach
+     * holds for the rest of the process. */
+    it('keeps a file unread, and the home’s list to come, when the owner read and the language-mode question both run past their time limit', async () => {
+      vi.resetModules();
+      const files = await import('./private-files');
+      const file = write(path.join(real, 'refresh-token.dat'), 0o600, 'mine');
+      windowsTools({ powershellTimesOut: true });
+
+      expect(() => files.readOwnTextFileSync(file, { ...WINDOWS, profile })).toThrow(files.OwnerUnread);
+
+      const asked = execFileSync.mock.calls.filter(([cmd]) => cmd === POWERSHELL).map(([, , opts]) => ((opts as { env: Record<string, string> }).env.COWORK_PRIVATE_PATHS_FILE === undefined ? 'language mode' : 'owner read'));
+      expect(asked).toEqual(['owner read', 'language mode']);
+      expect(warnings(USED_AS_IT_IS)).toEqual([]);
+      expect(warnings(UNREAD)).toHaveLength(1);
+
+      windowsTools();
+      await files.restrictHomeOutsideProfile(real, { ...WINDOWS, profile });
+      expect(applies()).toHaveLength(1);
+    });
+
+    /* A settings save reads the dotenv, merges its change in, and writes the
+     * result back. A dotenv it could not read must not read as empty there,
+     * or the write would replace the user's other keys with that one change. */
+    it('keeps every key of the user’s dotenv when an update can’t learn its owner, and writes nothing', async () => {
+      const keys = 'ANTON_ANTHROPIC_API_KEY=sk-ant-1\nANTON_OPENAI_API_KEY=sk-2\n';
+      const env = write(path.join(real, '.env'), 0o600, keys);
+      const temp = folder(path.join(profile, 'Temp'), 0o700);
+      const setTheme = (existing: string | null) => `${(existing ?? '').split('\n').filter((line) => line !== '' && !line.startsWith('COWORK_THEME=')).map((line) => `${line}\n`).join('')}COWORK_THEME=light\n`;
+      windowsTools({ ownerReadFails: true });
+
+      await asWindowsProcess({ profile, temp }, async () => {
+        await expect(updateEnvFile(env, setTheme)).rejects.toBeInstanceOf(OwnerUnread);
+        expect(readEnvFileAt(env)).toEqual({});
+      });
+
+      expect(fs.readFileSync(env, 'utf8')).toBe(keys);
+      expect(fs.readdirSync(real)).toEqual(['.env']);
+
+      // The same update, where Windows reports the user as the owner of an account root's dotenv.
+      const accountEnv = write(path.join(real, 'accounts', 'a', '.env'), 0o600, keys);
+      windowsTools();
+      await asWindowsProcess({ profile, temp }, () => updateEnvFile(accountEnv, setTheme));
+      expect(fs.readFileSync(accountEnv, 'utf8')).toBe(`${keys}COWORK_THEME=light\n`);
+    });
+
+    it('reads with no owner read of its own a file inside the profile, and one in a home the walk has checked', async () => {
+      const inside = write(path.join(profile, '.cowork', 'state.json'), 0o600, '{}');
+      const walked = write(path.join(real, 'state.json'), 0o600, '{"walked":true}');
+      windowsTools();
+      await restrictHomeOutsideProfile(real, { ...WINDOWS, profile });
+      ownerReads = [];
+
+      expect([read(inside), read(walked)]).toEqual(['{}', '{"walked":true}']);
+      expect(ownerReads).toEqual([]);
+    });
+  });
+});
+
+/* The canonical private `.env` writer. At sign-in finalize on Windows it runs
+ * while the old server still holds the file open, so it must write atomically
+ * (never truncating the user's other credentials) and ride out a transient
+ * lock on the rename instead of throwing. */
+describe('writeEnvFileAtomic', () => {
+  let dir: string;
+  let target: string;
+  beforeEach(() => {
+    dir = path.join(root, 'env-home');
+    fs.mkdirSync(dir);
+    target = path.join(dir, '.env');
+  });
+
+  it('writes content to a fresh path and leaves no temp file behind', async () => {
+    await writeEnvFileAtomic(target, 'ANTON_MINDS_API_KEY=mdb_abc\n');
+    expect(fs.readFileSync(target, 'utf-8')).toBe('ANTON_MINDS_API_KEY=mdb_abc\n');
+    expect(fs.readdirSync(dir)).toEqual(['.env']);
+  });
+
+  it('overwrites an existing file atomically', async () => {
+    fs.writeFileSync(target, 'OLD=1\n');
+    await writeEnvFileAtomic(target, 'NEW=2\n');
+    expect(fs.readFileSync(target, 'utf-8')).toBe('NEW=2\n');
+    expect(fs.readdirSync(dir)).toEqual(['.env']);
+  });
+
+  it('creates the temp file owner-only (0o600): it holds the plaintext key through every retry', async () => {
+    await writeEnvFileAtomic(target, 'X=1\n');
+    expect((control.lastWriteOpts as { mode?: number } | undefined)?.mode).toBe(0o600);
+  });
+
+  it.skipIf(process.platform === 'win32')('leaves a target an older build wrote at 0644 at 0600', async () => {
+    write(target, 0o644, 'OLD=1\n');
+    await writeEnvFileAtomic(target, 'NEW=2\n');
+    expect(modeOf(target)).toBe(0o600);
+  });
+
+  it('retries the rename through a transient EPERM and then succeeds', async () => {
+    control.renameFailCode = 'EPERM';
+    control.renameFailTimes = 2;
+    await writeEnvFileAtomic(target, 'K=v\n', { baseDelayMs: 0 });
+    expect(control.renameFailTimes).toBe(0);
+    expect(fs.readFileSync(target, 'utf-8')).toBe('K=v\n');
+  });
+
+  it('gives up after exhausting attempts and cleans up the temp file', async () => {
+    control.renameFailCode = 'EBUSY';
+    control.renameFailTimes = Infinity;
+    await expect(writeEnvFileAtomic(target, 'K=v\n', { attempts: 3, baseDelayMs: 0 })).rejects.toThrow(/EBUSY/);
+    expect(fs.existsSync(target)).toBe(false);
+    expect(fs.readdirSync(dir)).toEqual([]);
+  });
+
+  it('does not retry a non-lock error (e.g. ENOENT): it fails fast', async () => {
+    control.renameFailCode = 'ENOENT';
+    control.renameFailTimes = 5;
+    await expect(writeEnvFileAtomic(target, 'K=v\n', { baseDelayMs: 0 })).rejects.toThrow(/ENOENT/);
+    expect(control.renameFailTimes).toBe(4);
+  });
+
+  it('sweeps a stale orphaned .env.tmp-* but spares a fresh sibling', async () => {
+    /* A hard kill between the write and the rename can leave a temp holding
+     * the plaintext key; a stale one is removed, but a concurrent writer's
+     * fresh temp survives. */
+    const stale = path.join(dir, '.env.tmp-9999-deadbeef');
+    fs.writeFileSync(stale, 'ANTON_MINDS_API_KEY=leaked\n');
+    fs.utimesSync(stale, new Date(0), new Date(0));
+    const fresh = path.join(dir, '.env.tmp-1234-cafebabe');
+    fs.writeFileSync(fresh, 'ANTON_MINDS_API_KEY=inflight\n');
+
+    await writeEnvFileAtomic(target, 'K=v\n');
+
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(fs.existsSync(fresh)).toBe(true);
+    expect(fs.readFileSync(target, 'utf-8')).toBe('K=v\n');
+  });
+});

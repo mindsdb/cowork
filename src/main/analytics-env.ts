@@ -1,10 +1,11 @@
 // Where the anton inside the spawned cowork-server sends its analytics, and how
 // it labels them. `analyticsEnv` is pure, so the rule is tested per build kind
 // without a spawn; `antonDotenvNames` is the one part that reads files.
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { BuildKind } from './channels';
+import { updateEnvFile } from './dotenv-update';
+import { readOwnTextFileSync } from './private-files';
 import { NON_PROD_POSTHOG_KEY, posthogKeyForBuildKind } from '../shared/analytics-project';
 
 export { NON_PROD_POSTHOG_KEY };
@@ -29,13 +30,15 @@ export function usageEventsOn(accountVars: Record<string, string>): boolean {
 
 /** Writes the switch into the account dotenv at `envPath`: off adds
  *  `COWORK_USAGE_EVENTS=false`, on removes that line, and the other lines stay.
- *  The sidecar reads it at its next start. Throws when the file cannot be
+ *  The write goes through the private atomic writer, so the file ends 0600.
+ *  The sidecar reads it at its next start. Rejects when the file cannot be
  *  written. */
-export function writeUsageEventsPref(envPath: string, enabled: boolean): void {
-  const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-  const lines = existing.split('\n').filter((l) => l.length > 0 && !l.startsWith(`${USAGE_EVENTS_PREF}=`));
-  if (!enabled) lines.push(`${USAGE_EVENTS_PREF}=false`);
-  fs.writeFileSync(envPath, lines.join('\n') + '\n', 'utf-8');
+export async function writeUsageEventsPref(envPath: string, enabled: boolean): Promise<void> {
+  await updateEnvFile(envPath, (existing) => {
+    const lines = (existing ?? '').split('\n').filter((line) => line.length > 0 && !line.startsWith(`${USAGE_EVENTS_PREF}=`));
+    if (!enabled) lines.push(`${USAGE_EVENTS_PREF}=false`);
+    return lines.join('\n') + '\n';
+  });
 }
 
 /** Only prod builds count as real users' turns: every other kind sends to the
@@ -143,13 +146,17 @@ export function antonDotenvNames(cwd: string, home: string = os.homedir()): Set<
   ];
   const names = new Set<string>();
   for (const file of files) {
-    let text: string;
+    /* A dotenv another account wrote while an older build left its folder
+     * open is left out, as cowork-server's chain leaves it out
+     * (env_file_may_be_read), so its names say nothing here
+     * (readOwnTextFileSync). */
+    let text: string | null;
     try {
-      if (!fs.existsSync(file)) continue;
-      text = String(fs.readFileSync(file, 'utf-8'));
+      text = readOwnTextFileSync(file);
     } catch {
       continue;
     }
+    if (text === null) continue;
     for (const name of dotenvAssignedNames(text)) names.add(name.toUpperCase());
   }
   return names;

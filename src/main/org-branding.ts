@@ -18,6 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app, BrowserWindow, nativeImage, type NativeImage } from 'electron';
 import { trustedAuthImageUrl } from '../shared/brand-image-url';
+import { readOwnFileSync, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 import { MINDS_AUTH_HOST } from './minds-urls';
 
 /** The org's image URLs, as the renderer got them from org-branding. */
@@ -82,11 +83,14 @@ export async function loadBrandImage(
   const key = crypto.createHash('sha256').update(slot.toString()).digest('hex').slice(0, 32);
   const file = path.join(dir, `${key}.img`);
   const source = path.join(dir, `${key}.src`);
+  /* The cache sits in the Cowork home. An entry another account wrote there
+   * while an older build left the home open reads as none
+   * (readOwnFileSync), and the fetch below replaces it. */
   try {
-    if (fs.readFileSync(source, 'utf8') === url) {
-      const cached = fs.readFileSync(file);
-      const type = sniffImageType(cached);
-      if (type && cached.length <= MAX_IMAGE_BYTES) return { bytes: cached, type };
+    if (readOwnTextFileSync(source) === url) {
+      const cached = readOwnFileSync(file);
+      const type = cached === null ? null : sniffImageType(cached);
+      if (cached !== null && type && cached.length <= MAX_IMAGE_BYTES) return { bytes: cached, type };
     }
   } catch { /* not cached yet */ }
   try {
@@ -98,8 +102,8 @@ export async function loadBrandImage(
     if (!type) return null;
     try {
       fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(file, bytes);
-      fs.writeFileSync(source, url);
+      writePrivateFileSync(file, bytes);
+      writePrivateFileSync(source, url);
     } catch { /* a cache that can't be written just means a fetch next time */ }
     return { bytes, type };
   } catch {

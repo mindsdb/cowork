@@ -12,6 +12,15 @@ vi.mock('./cowork-home', () => ({
   buildKind: () => h.kind,
 }));
 
+/* The uv override tests get their own temp folder in place of os.tmpdir(), so
+ * they can plant a file at the old fixed name without touching the real one. */
+const tmpState = vi.hoisted(() => ({ dir: '' }));
+vi.mock('os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('os')>();
+  const tmpdir = () => tmpState.dir || actual.tmpdir();
+  return { ...actual, tmpdir, default: { ...actual, tmpdir } };
+});
+
 import {
   writeUvOverrides,
   getCoworkServerBinary,
@@ -19,25 +28,62 @@ import {
   coworkUvToolDir,
   coworkUvBinDir,
   applyChannelUvIsolation,
+  channelUvFolders,
   getEnvPath,
   findOnPath,
+  privateInterpreterEnv,
 } from './uv-paths';
 
 describe('writeUvOverrides', () => {
-  it('returns {} for no overrides (nothing to force)', () => {
-    expect(writeUvOverrides([])).toEqual({});
+  const overrides = [
+    'anton-agent @ git+https://github.com/mindsdb/anton.git@feat/x',
+    'other-pkg @ /local/other',
+  ];
+
+  beforeEach(() => {
+    tmpState.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uv-overrides-test-'));
+  });
+  afterEach(() => {
+    fs.rmSync(tmpState.dir, { recursive: true, force: true });
+    tmpState.dir = '';
+  });
+
+  it('returns an empty env for no overrides (nothing to force)', () => {
+    const result = writeUvOverrides([]);
+    expect(result.env).toEqual({});
+    expect(() => result.remove()).not.toThrow();
   });
 
   it('writes the requirement lines to a file and points UV_OVERRIDE at it', () => {
-    const overrides = [
-      'anton-agent @ git+https://github.com/mindsdb/anton.git@feat/x',
-      'other-pkg @ /local/other',
-    ];
-    const env = writeUvOverrides(overrides);
+    const { env } = writeUvOverrides(overrides);
 
     expect(env.UV_OVERRIDE).toBeTruthy();
     const contents = fs.readFileSync(env.UV_OVERRIDE as string, 'utf8');
     expect(contents).toBe(overrides.join('\n') + '\n');
+  });
+
+  it('puts the file at 0600 in a fresh 0700 folder, never at the old fixed name', () => {
+    // On Linux the shared /tmp lets another account create this name first.
+    const oldFixedName = path.join(tmpState.dir, `cowork-uv-override-${process.pid}.txt`);
+    fs.writeFileSync(oldFixedName, 'planted by another account\n');
+
+    const result = writeUvOverrides(overrides);
+
+    expect(fs.readFileSync(oldFixedName, 'utf8')).toBe('planted by another account\n');
+    const file = result.env.UV_OVERRIDE as string;
+    expect(file).not.toBe(oldFixedName);
+    expect(path.dirname(path.dirname(file))).toBe(tmpState.dir);
+    expect(path.basename(path.dirname(file))).toMatch(/^cowork-uv-/);
+    if (process.platform !== 'win32') {
+      expect(fs.statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('removes its folder once the caller is done with uv', () => {
+    const { env, remove } = writeUvOverrides(overrides);
+    remove();
+    expect(fs.existsSync(path.dirname(env.UV_OVERRIDE as string))).toBe(false);
   });
 });
 
@@ -130,6 +176,53 @@ describe('uv-paths — per-channel isolation', () => {
     } finally {
       process.env.PATH = original;
     }
+  });
+});
+
+/* Every uv call that builds or updates the sidecar's tool environment passes
+ * this, so the environment runs on an interpreter of its own, never on one in
+ * uv's shared folder that another account could have changed. */
+describe('privateInterpreterEnv', () => {
+  let tools: string;
+  const originalPlatform = process.platform;
+  beforeEach(() => {
+    tools = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'uv-private-python-'))), 'uv', 'tools');
+    process.env.UV_TOOL_DIR = tools;
+  });
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: originalPlatform });
+    fs.rmSync(path.dirname(path.dirname(tools)), { recursive: true, force: true });
+    delete process.env.UV_TOOL_DIR;
+  });
+
+  it.skipIf(process.platform === 'win32')('points uv at a 0700 folder of its own beside this channel’s tool folder, only uv’s own interpreters, none linked into ~/.local/bin, and no active environment', async () => {
+    const env = await privateInterpreterEnv();
+
+    const dir = path.join(path.dirname(tools), '.cowork-python');
+    expect(env).toStrictEqual({
+      UV_PYTHON_PREFERENCE: 'only-managed',
+      UV_PYTHON_INSTALL_BIN: '0',
+      UV_PYTHON_INSTALL_DIR: dir,
+      VIRTUAL_ENV: undefined,
+      CONDA_PREFIX: undefined,
+    });
+    expect(fs.statSync(dir).mode & 0o777).toBe(0o700);
+  });
+
+  it('leaves uv’s own interpreter folder, in the profile, on Windows', async () => {
+    Object.defineProperty(process, 'platform', { value: 'win32' });
+
+    expect(await privateInterpreterEnv()).toEqual({ UV_PYTHON_PREFERENCE: 'only-managed', UV_PYTHON_INSTALL_BIN: '0' });
+    expect(fs.existsSync(path.join(path.dirname(tools), '.cowork-python'))).toBe(false);
+  });
+
+  it('names this channel’s tool folders the same before its isolation as after', () => {
+    delete process.env.UV_TOOL_DIR;
+    const before = channelUvFolders();
+    applyChannelUvIsolation();
+    expect(channelUvFolders()).toEqual(before);
+    expect(before).toEqual({ tools: coworkUvToolDir(), bin: coworkUvBinDir() });
+    delete process.env.UV_TOOL_BIN_DIR;
   });
 });
 

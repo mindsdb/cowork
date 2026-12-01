@@ -255,6 +255,37 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(installer.main(), 2)
             run.assert_not_called()
 
+    def test_tool_install_refuses_an_interpreter_outside_the_private_folder_before_it_changes_anything(self):
+        # The desktop app names its private interpreter folder; uv's shared one, which another account could change, is never built on.
+        with tempfile.TemporaryDirectory() as tools, tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"UV_PYTHON_INSTALL_DIR": folder}), patch.object(installer.subprocess, "check_output", return_value=tools), patch.object(installer.subprocess, "run") as run, patch.object(installer, "snapshot_installed") as snapshot:
+            with self.assertRaisesRegex(ValueError, "outside the private interpreter folder"):
+                installer.install("uv", ["tool", "install", "cowork-server==1.0.0"])
+            snapshot.assert_not_called()
+            run.assert_not_called()
+            # Exit 2: nothing was replaced, so the app can start the server it had.
+            with patch.object(sys, "argv", ["installer", "--", "tool", "install", "cowork-server==1.0.0"]):
+                self.assertEqual(installer.main(), 2)
+            run.assert_not_called()
+
+    def test_tool_install_goes_on_when_it_runs_on_an_interpreter_inside_the_private_folder(self):
+        folder = os.path.dirname(os.path.dirname(os.path.realpath(sys.executable)))
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {"UV_PYTHON_INSTALL_DIR": folder}), patch.object(installer.subprocess, "check_output", return_value=directory), patch.object(installer, "snapshot_installed", side_effect=ValueError("stop before install")) as snapshot:
+            with self.assertRaisesRegex(ValueError, "stop before install"):
+                installer.install("uv", ["tool", "install", "cowork-server==1.0.0"])
+            snapshot.assert_called_once()
+
+    def test_tool_install_passes_uv_the_private_interpreter_settings_it_was_given(self):
+        # Every uv call that builds the environment carries the app's three settings, and builds it on the interpreter running this.
+        folder = os.path.dirname(os.path.dirname(os.path.realpath(sys.executable)))
+        given = {"UV_PYTHON_INSTALL_DIR": folder, "UV_PYTHON_PREFERENCE": "only-managed", "UV_PYTHON_INSTALL_BIN": "0"}
+        release = installer.Release("/release/cowork_server-1.0.0-py3-none-any.whl", CONTRACT, version="1.0.0")
+        with tempfile.TemporaryDirectory() as tools, patch.dict(os.environ, {**given, "UV_OVERRIDE": ""}), patch.object(installer.subprocess, "check_output", return_value=tools), patch.object(installer, "snapshot_installed", return_value=Path(tools) / installer.CACHE_NAME), patch.object(installer, "prepare", return_value=release), patch.object(installer, "preflight"), patch.object(installer, "verify"), patch.object(installer.subprocess, "run") as run:
+            installer.install("uv", ["tool", "install", "cowork-server==1.0.0", "--python", ">=3.12,<3.14"])
+        builds = [call for call in run.call_args_list if call.args[0][:3] == ["uv", "tool", "install"]]
+        self.assertEqual(len(builds), 1)
+        self.assertEqual({key: builds[0].kwargs["env"].get(key) for key in given}, given)
+        self.assertEqual(builds[0].args[0][builds[0].args[0].index("--python") + 1], sys.executable)
+
     @unittest.skipUnless(shutil.which("uv"), "requires uv")
     def test_forced_colour_does_not_reach_the_tools_path(self):
         with tempfile.TemporaryDirectory() as directory:

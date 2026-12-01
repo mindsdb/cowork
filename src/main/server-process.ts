@@ -29,6 +29,9 @@ import {
   listOrgSegments,
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
+import { readOrCreateServerOwnerSecret } from './server-owner-secret';
+import { untilHomePassFinishes } from './home-pass-gate';
+import { refusalOfHome } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -77,35 +80,13 @@ const SLACK_CONNECTOR_BUILD_KINDS: ReadonlySet<string> = new Set(['stable', 'pre
 // Per-user port band: 26866..(26866+PORT_SPAN-1), clear of common dev ports.
 const PORT_SPAN = 2000;
 
-// Per-install owner token. Persisted under ~/.cowork (per-OS-user by
-// filesystem perms), passed to the server via COWORK_SERVER_OWNER, and
-// echoed back at /health so we can tell our own server from a foreign one.
+// Per-install owner token. Persisted under ~/.cowork
+// (readOrCreateServerOwnerSecret), passed to the server via
+// COWORK_SERVER_OWNER, and echoed back at /health so we can tell our own
+// server from a foreign one.
 let _ownerToken: string | null = null;
 function serverOwnerSecret(): string {
-  if (_ownerToken) return _ownerToken;
-  const tokenPath = path.join(coworkHome(), '.server_owner');
-  try {
-    if (fs.existsSync(tokenPath)) {
-      const existing = fs.readFileSync(tokenPath, 'utf-8').trim();
-      if (existing) { _ownerToken = existing; return _ownerToken; }
-    }
-  } catch {
-    // fall through and (re)create
-  }
-  const token = crypto.randomBytes(16).toString('hex');
-  try {
-    // Owner-only perms (0700 dir / 0600 file): the token decides which
-    // servers count as ours. macOS home dirs are commonly
-    // traversable, so a readable token would let another OS user pass their
-    // server off as ours, or have ours routed around as foreign. chmod after
-    // write pins the mode regardless of umask.
-    fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(tokenPath, token + '\n', { encoding: 'utf-8', mode: 0o600 });
-    fs.chmodSync(tokenPath, 0o600);
-  } catch {
-    // best-effort persistence; the token stays stable for this process at least
-  }
-  _ownerToken = token;
+  _ownerToken ??= readOrCreateServerOwnerSecret(coworkHome());
   return _ownerToken;
 }
 
@@ -807,6 +788,20 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
   // Before the port lookups and before the reap below clears the port.
   holdRequestsForStart(holdLimitMs);
 
+  /* On the launch whose home holds no pass marker, the sidecar starts only
+   * once the home's one-time pass has moved what another account left there
+   * aside (makeHomesPrivateAtBoot). A home that pass refused, for an entry it
+   * could not move, refuses the start, naming the entry and what to do. */
+  await untilHomePassFinishes();
+  const homeRefused = refusalOfHome(coworkHome());
+  if (homeRefused !== null) {
+    lastStartError = `${homeRefused.message}.`;
+    lastStartErrorKind = null;
+    lastPortHolderPid = null;
+    diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found an entry it could not move aside', homeRefused);
+    return { ok: false, reason: lastStartError };
+  }
+
   // Resolve the port unless a caller pins one. resolveServerPort picks a
   // per-OS-user port and, when a server is already running there, records
   // whether it's ours (ENG-439). Idempotent — a no-op if boot already
@@ -999,6 +994,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // page. Pin the origin to the port we actually spawned on. Google does
       // not validate the port for loopback (127.0.0.1) redirect URIs.
       COWORK_SERVER_ORIGIN: getServerOrigin(),
+      // The desktop owns its per-project folders. Managed servers retain the
+      // permissions selected by the operator for their mounted workspaces.
+      COWORK_PRIVATE_PROJECT_DIRS: 'true',
       // Lets anton's html artifact lint reuse the Chromium
       // we already ship instead of needing its own browser install.
       // `process.execPath` is the binary currently running us — correct in

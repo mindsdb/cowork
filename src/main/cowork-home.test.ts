@@ -23,6 +23,60 @@ vi.mock('electron', () => ({
   },
 }));
 
+/* Real fs, with two switches: a hard link that fails with an errno, the way
+ * exFAT on macOS (ENOTSUP) and vfat on Linux (EPERM) refuse one; and files
+ * whose descriptor, opened by their path, reads as another account's, as a
+ * file another account wrote into a 0775 ~/.anton reads. */
+const fsControl = vi.hoisted(() => ({ linkFailCode: null as string | null, beforeLink: null as ((target: string) => void) | null, interruptStage: false, anotherAccountOwns: new Set<string>() }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const linkSync = ((...args: Parameters<typeof actual.linkSync>) => {
+    fsControl.beforeLink?.(String(args[1]));
+    if (fsControl.linkFailCode !== null) {
+      throw Object.assign(new Error(`${fsControl.linkFailCode}: forced by test, link`), { code: fsControl.linkFailCode });
+    }
+    return actual.linkSync(...args);
+  }) as typeof actual.linkSync;
+  const opened = new Map<number, string>();
+  const openSync = ((...args: Parameters<typeof actual.openSync>) => {
+    const fd = actual.openSync(...args);
+    opened.set(fd, String(args[0]));
+    return fd;
+  }) as typeof actual.openSync;
+  const closeSync = (fd: number) => {
+    opened.delete(fd);
+    return actual.closeSync(fd);
+  };
+  const fstatSync = ((fd: number, options?: import('fs').StatOptions) => {
+    const seen = actual.fstatSync(fd, options as import('fs').StatOptions & { bigint?: false });
+    if (fsControl.anotherAccountOwns.has(opened.get(fd) ?? '')) {
+      if (typeof seen.uid === 'bigint') (seen as unknown as import('fs').BigIntStats).uid += 1n;
+      else seen.uid += 1;
+    }
+    return seen;
+  }) as typeof actual.fstatSync;
+  const writeFileSync: typeof actual.writeFileSync = (file, data, options) => {
+    if (fsControl.interruptStage && typeof file === 'string' && path.basename(path.dirname(file)).startsWith('.legacy-copy-')) {
+      actual.writeFileSync(file, 'abc', options);
+      throw Object.assign(new Error('full test volume'), { code: 'ENOSPC' });
+    }
+    actual.writeFileSync(file, data, options);
+  };
+  const mocked = { ...actual, linkSync, openSync, closeSync, fstatSync, writeFileSync };
+  return { ...mocked, default: mocked };
+});
+
+const diagnostics = vi.hoisted(() => ({ events: [] as string[] }));
+vi.mock('../shared/diagnostics', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/diagnostics')>();
+  return {
+    ...actual,
+    diagnostic: (...args: Parameters<typeof actual.diagnostic>) => {
+      diagnostics.events.push(args[2]);
+    },
+  };
+});
+
 import {
   accountDataRoot,
   buildKindStrict,
@@ -41,6 +95,11 @@ beforeEach(() => {
   delete process.env.COWORK_BUILD_KIND; // deterministic: ignore the dev's shell
   delete process.env.COWORK_DEV_HOME;
   appState.isPackaged = true;
+  fsControl.linkFailCode = null;
+  fsControl.beforeLink = null;
+  fsControl.interruptStage = false;
+  fsControl.anotherAccountOwns = new Set();
+  diagnostics.events.length = 0;
   resourcesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-res-'));
   originalResourcesPath = process.resourcesPath;
   // process.resourcesPath is where a packaged build's build-config.json lives.
@@ -249,21 +308,21 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{"from":"legacy"}');
   }
 
-  it('prod: copies legacy .env and state.json into an empty home', () => {
+  it('prod: copies legacy .env and state.json into an empty home', async () => {
     seedLegacy();
 
-    migrateLegacyHomeInto('prod', home, legacyHome);
+    await migrateLegacyHomeInto('prod', home, legacyHome);
 
     expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
     expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
   });
 
-  it('prod: never overwrites files already present in the home', () => {
+  it('prod: never overwrites files already present in the home', async () => {
     seedLegacy();
     fs.mkdirSync(home, { recursive: true });
     fs.writeFileSync(path.join(home, '.env'), 'ANTON_MINDS_URL=current');
 
-    migrateLegacyHomeInto('prod', home, legacyHome);
+    await migrateLegacyHomeInto('prod', home, legacyHome);
 
     expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=current');
     // The absent file is still filled in.
@@ -272,10 +331,10 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
 
   it.each(['dev', 'preview', 'stable'] as const)(
     '%s: creates the home dir but copies NOTHING from the legacy home',
-    (kind) => {
+    async (kind) => {
       seedLegacy();
 
-      migrateLegacyHomeInto(kind, home, legacyHome);
+      await migrateLegacyHomeInto(kind, home, legacyHome);
 
       expect(fs.existsSync(home)).toBe(true); // dir still ensured for every kind
       expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
@@ -283,11 +342,228 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     },
   );
 
-  it('prod with no legacy files: just ensures the home dir', () => {
-    migrateLegacyHomeInto('prod', home, legacyHome);
+  it('prod with no legacy files: just ensures the home dir', async () => {
+    await migrateLegacyHomeInto('prod', home, legacyHome);
 
     expect(fs.existsSync(home)).toBe(true);
     expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  const modeOf = (entry: string) => fs.lstatSync(entry).mode & 0o777;
+
+  it.each([0o022, 0o002])('creates a fresh home at 0700 under umask %o', async (mask) => {
+    const previous = process.umask(mask);
+    try {
+      await migrateLegacyHomeInto('stable', home, legacyHome);
+    } finally {
+      process.umask(previous);
+    }
+    expect(modeOf(home)).toBe(0o700);
+  });
+
+  it('prod: a 0644 legacy .env reaches the home at 0600, and the legacy pair is tightened first', async () => {
+    seedLegacy();
+    fs.chmodSync(legacyHome, 0o755);
+    fs.chmodSync(path.join(legacyHome, '.env'), 0o644);
+    fs.chmodSync(path.join(legacyHome, 'cowork', 'state.json'), 0o644);
+
+    fs.mkdirSync(home, { mode: 0o755 });
+    fs.chmodSync(home, 0o755);
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(modeOf(home)).toBe(0o700);
+    expect(modeOf(path.join(home, '.env'))).toBe(0o600);
+    expect(modeOf(path.join(home, 'state.json'))).toBe(0o600);
+    expect(modeOf(legacyHome)).toBe(0o700);
+    expect(modeOf(path.join(legacyHome, '.env'))).toBe(0o600);
+    // The legacy file stays where it is: the anton CLI still reads it.
+    expect(fs.readFileSync(path.join(legacyHome, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+  });
+
+  /* A link can lead to a file another account controls, so the import reads
+   * only a regular file the user owns. */
+  it('prod: imports no legacy .env that is a link, says so, and leaves the link target as it is', async () => {
+    fs.mkdirSync(path.join(legacyHome, 'cowork'), { recursive: true });
+    fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{"from":"legacy"}');
+    const target = path.join(root, 'real.env');
+    fs.writeFileSync(target, 'ANTON_MINDS_URL=prod');
+    fs.chmodSync(target, 0o644);
+    fs.symlinkSync(target, path.join(legacyHome, '.env'));
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+    expect(modeOf(target)).toBe(0o644);
+  });
+
+  /* Another account could write a 0775 ~/.anton under an older build, and
+   * the copy would make its .env the user's own private one. */
+  it('prod: imports no legacy .env another account owns, and still imports the user’s state.json', async () => {
+    seedLegacy();
+    fs.chmodSync(legacyHome, 0o775);
+    fs.writeFileSync(path.join(legacyHome, '.env'), 'PLANTED_BY=another-account');
+    fsControl.anotherAccountOwns = new Set([path.join(legacyHome, '.env')]);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+    // tightenLegacyHome found it, so the import never reads it.
+    expect(diagnostics.events).toContain('private_files_left_a_legacy_env_another_account_owns');
+    expect(diagnostics.events).not.toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+  });
+
+  it('prod: imports no legacy state.json another account owns, says so, and still imports the user’s .env', async () => {
+    seedLegacy();
+    fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{"provider":"another-account"}');
+    fsControl.anotherAccountOwns = new Set([path.join(legacyHome, 'cowork', 'state.json')]);
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(path.join(home, 'state.json'))).toBe(false);
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts');
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+  });
+
+  /* The import's own check judges the .env wherever tightenLegacyHome did
+   * not: on Windows, after a failure, or in a folder another account owns,
+   * which tightenLegacyHome leaves without looking inside. */
+  it('prod: imports no legacy .env another account owns in a folder tightenLegacyHome left alone, and says so', async () => {
+    seedLegacy();
+    fs.writeFileSync(path.join(legacyHome, '.env'), 'PLANTED_BY=another-account');
+    fsControl.anotherAccountOwns = new Set([legacyHome, path.join(legacyHome, '.env')]);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBeNull();
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(diagnostics.events).toContain('private_files_left_a_legacy_home_another_account_owns');
+    expect(diagnostics.events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+  });
+
+  it('a migration that throws midway has still created the home at 0700', async () => {
+    // A folder where the legacy .env should be makes the copy throw.
+    fs.mkdirSync(path.join(legacyHome, '.env'), { recursive: true });
+
+    await expect(migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).rejects.toThrow();
+    expect(modeOf(home)).toBe(0o700);
+  });
+
+  it.each(['dev', 'stable', 'preview'] as const)('packaged %s repairs the source without importing it', async (kind) => {
+    seedLegacy();
+    fs.chmodSync(legacyHome, 0o755);
+    fs.chmodSync(path.join(legacyHome, '.env'), 0o644);
+
+    await migrateLegacyHomeInto(kind, home, legacyHome, { platform: 'linux', packaged: true });
+
+    expect(modeOf(legacyHome)).toBe(0o700);
+    expect(modeOf(path.join(legacyHome, '.env'))).toBe(0o600);
+    expect(fs.readdirSync(home)).toEqual([]);
+  });
+
+  it('unpackaged development leaves the legacy home alone', async () => {
+    seedLegacy();
+    fs.chmodSync(legacyHome, 0o755);
+
+    expect(await migrateLegacyHomeInto('dev', home, legacyHome, { platform: 'linux' })).toBeNull();
+
+    expect(modeOf(legacyHome)).toBe(0o755);
+  });
+
+  it('returns the legacy folder it tightened, for the one-time hard-link cut', async () => {
+    seedLegacy();
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+  });
+
+  it.each(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV'])(
+    'prod: imports the legacy .env as an exclusive 0600 copy where a hard link fails with %s',
+    async (code) => {
+      seedLegacy();
+      fs.chmodSync(path.join(legacyHome, '.env'), 0o644);
+      fsControl.linkFailCode = code;
+
+      await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+      expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+      expect(modeOf(path.join(home, '.env'))).toBe(0o600);
+      expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+      expect(fs.readdirSync(home).sort()).toEqual(['.env', 'state.json']);
+    },
+  );
+
+  it('retries a full-disk staging write without exposing its partial destination', async () => {
+    seedLegacy();
+    fsControl.linkFailCode = 'ENOTSUP';
+    fsControl.interruptStage = true;
+    await expect(migrateLegacyHomeInto('prod', home, legacyHome)).rejects.toMatchObject({ code: 'ENOSPC' });
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+
+    fsControl.interruptStage = false;
+    await migrateLegacyHomeInto('prod', home, legacyHome);
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+  });
+
+  it('publishes the full file on restart with an interrupted staging copy left behind', async () => {
+    seedLegacy();
+    fsControl.linkFailCode = 'ENOTSUP';
+    fs.mkdirSync(home);
+    const abandoned = fs.mkdtempSync(path.join(home, '.legacy-copy-'));
+    fs.writeFileSync(path.join(abandoned, '.env'), 'abc');
+
+    await migrateLegacyHomeInto('prod', home, legacyHome);
+
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
+    expect(fs.readFileSync(path.join(abandoned, '.env'), 'utf8')).toBe('abc');
+  });
+
+  it('preserves a user file created just before publishing without hard links', async () => {
+    seedLegacy();
+    fsControl.linkFailCode = 'ENOTSUP';
+    fsControl.beforeLink = (target) => {
+      if (path.basename(target) === '.env') fs.writeFileSync(target, 'my settings', { flag: 'wx' });
+    };
+
+    await migrateLegacyHomeInto('prod', home, legacyHome);
+
+    expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('my settings');
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+  });
+
+  it('prod: still fails on a link error that is no missing hard-link support', async () => {
+    seedLegacy();
+    fsControl.linkFailCode = 'EIO';
+
+    await expect(migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).rejects.toThrow(/EIO/);
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+  });
+
+  it('prod: sweeps a stale copy folder a crash left holding the plaintext .env, and spares a fresh one', async () => {
+    seedLegacy();
+    fs.mkdirSync(home, { recursive: true });
+    const stale = path.join(home, '.legacy-copy-stale1');
+    fs.mkdirSync(stale);
+    fs.writeFileSync(path.join(stale, 'copy'), 'ANTON_MINDS_API_KEY=leaked');
+    fs.utimesSync(stale, new Date(0), new Date(0));
+    const fresh = path.join(home, '.legacy-copy-fresh1');
+    fs.mkdirSync(fresh);
+
+    await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' });
+
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(fs.existsSync(fresh)).toBe(true);
+  });
+});
+
+describe('migrateLegacyHome', () => {
+  it('logs a failure rather than swallowing it, and never throws', async () => {
+    process.env.COWORK_BUILD_KIND = 'prod-ish';
+    vi.resetModules();
+    const { migrateLegacyHome } = await import('./cowork-home');
+
+    expect(await migrateLegacyHome()).toBeNull();
+
+    expect(diagnostics.events).toContain('cowork_home_could_not_migrate_the_legacy_home');
   });
 });
 

@@ -24,12 +24,13 @@ vi.mock('./cowork-home', () => ({
   coworkHome: () => '/home/u/.cowork',
   buildKind: () => 'prod',
 }));
+const sourceState = vi.hoisted(() => ({ overrides: [] as string[] }));
 vi.mock('./server-source', () => ({
   getChannel: () => 'pypi',
   getInstallSpec: () => ({
     channel: 'pypi',
     package: 'cowork-server>=0.26.7.27.3',
-    overrides: [],
+    overrides: sourceState.overrides,
   }),
   getMinServerVersion: () => '0.26.7.27.3',
 }));
@@ -41,12 +42,22 @@ vi.mock('./server-process', () => ({
 vi.mock('./server-updater', () => ({
   resolvePypiInstallTarget: vi.fn(async () => ({ version: '0.26.8.2.1', withArgs: [] })),
 }));
+/* fs is mocked, so the private interpreters' folder is stood in for: the
+ * folder it makes and the refusals it may raise are tool-environment.test.ts's. */
+const PRIVATE_PYTHON = vi.hoisted(() => '/home/u/.local/share/uv/.cowork-python');
+vi.mock('./tool-environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./tool-environment')>()),
+  makePrivateInterpretersDir: vi.fn(async () => PRIVATE_PYTHON),
+}));
 
 import { IPC } from '../shared/ipc-channels';
 import { forgetServerCapability } from './server-process';
 import { resolvePypiInstallTarget } from './server-updater';
-import { runInstaller, inspectCoworkServerInstall } from './installer';
+import { runInstaller, inspectCoworkServerInstall, checkInstallStatus } from './installer';
+import { holdForHomePass } from './home-pass-gate';
 import { lockedServerInstallArgs } from './server-release-install';
+import { makePrivateInterpretersDir } from './tool-environment';
+import { PrivateFolderError } from './private-files';
 
 const EXT = process.platform === 'win32' ? '.exe' : '';
 // Where the astral bootstrap script / findUv probe expects uv, and where
@@ -130,8 +141,12 @@ function setupMachine(opts: MachineOpts) {
     return {} as never;
   }) as never);
 
+  const spawnUmasks: number[] = [];
   vi.mocked(cp.spawn).mockImplementation(((cmd: string, args: string[]) => {
     spawnCalls.push([cmd, ...args]);
+    const umask = process.umask(0);
+    process.umask(umask);
+    spawnUmasks.push(umask);
     const proc = new EventEmitter() as any;
     proc.stdout = new EventEmitter();
     proc.stderr = new EventEmitter();
@@ -158,7 +173,7 @@ function setupMachine(opts: MachineOpts) {
     return proc;
   }) as never);
 
-  return { state, spawnCalls };
+  return { state, spawnCalls, spawnUmasks };
 }
 
 beforeEach(() => {
@@ -167,7 +182,44 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  sourceState.overrides = [];
   vi.clearAllMocks();
+});
+
+describe('runInstaller: uv overrides file', () => {
+  it('hands uv the overrides file and removes its folder once uv exits', async () => {
+    sourceState.overrides = ['anton-agent @ git+https://github.com/mindsdb/anton.git@feat/x'];
+    vi.mocked(fs.mkdtempSync).mockImplementation(((prefix: string) => `${prefix}test`) as never);
+    setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+
+    await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+    const folder = vi.mocked(fs.mkdtempSync).mock.results[0]?.value as string;
+    const install = vi.mocked(cp.spawn).mock.calls.at(-1);
+    expect((install?.[2] as { env?: NodeJS.ProcessEnv })?.env?.UV_OVERRIDE).toBe(path.join(folder, 'overrides.txt'));
+    expect(fs.rmSync).toHaveBeenCalledWith(folder, { recursive: true, force: true });
+    const removed = vi.mocked(fs.rmSync).mock.invocationCallOrder.at(-1) ?? 0;
+    expect(removed).toBeGreaterThan(vi.mocked(cp.spawn).mock.invocationCallOrder.at(-1) ?? Infinity);
+  });
+});
+
+/* uv writes the tool environment, outside the home for prod, and the
+ * interpreter it runs on with the umask and no mode of its own. */
+describe.skipIf(process.platform === 'win32')('runInstaller: what the install writes', () => {
+  it('starts each step under a umask of 077, and leaves the app’s own umask as it was', async () => {
+    const before = process.umask(0o002);
+    try {
+      const { spawnCalls, spawnUmasks } = setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+
+      await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+      expect(spawnCalls.length).toBeGreaterThan(0);
+      expect(spawnUmasks).toEqual(spawnCalls.map(() => 0o077));
+      expect(process.umask(0o002)).toBe(0o002);
+    } finally {
+      process.umask(before);
+    }
+  });
 });
 
 describe('runInstaller — uv discovery scenarios', () => {
@@ -195,6 +247,71 @@ describe('runInstaller — uv discovery scenarios', () => {
     expect(log).not.toContain('binary not found');
     expect(errors).toEqual([]);
     expect(events).toContain(IPC.INSTALL_DONE);
+  });
+
+  /* The install builds the sidecar's environment after the first launch
+   * removed one another account could write. uv's package cache, which every
+   * channel and the user's own projects share, may hold a file another
+   * account changed, and uv links its files without hashing them again. */
+  it('installs the server without uv’s package cache', async () => {
+    const { spawnCalls } = setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+
+    await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+    expect(spawnCalls[0].slice(1, 3)).toEqual(['tool', 'install']);
+    expect(spawnCalls[0]).toContain('--no-cache');
+    expect(lockedServerInstallArgs).toHaveBeenCalledWith(PROBED_UV, expect.arrayContaining(['--no-cache']));
+  });
+
+  /* uv's shared interpreters folder keeps the modes of whoever installed into
+   * it, so another account could have changed an interpreter there, and the
+   * sidecar's environment built on it would run that as the user. */
+  it('builds the environment on an interpreter uv fetches into Cowork’s own folder, links none into ~/.local/bin, and says where', async () => {
+    setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+    const { win, logs } = fakeWindow();
+
+    await expect(runInstaller(win)).resolves.toBe(true);
+
+    const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: NodeJS.ProcessEnv }).env;
+    const expected = process.platform === 'win32'
+      ? { UV_PYTHON_PREFERENCE: 'only-managed', UV_PYTHON_INSTALL_BIN: '0', UV_PYTHON_INSTALL_DIR: undefined }
+      : { UV_PYTHON_PREFERENCE: 'only-managed', UV_PYTHON_INSTALL_BIN: '0', UV_PYTHON_INSTALL_DIR: PRIVATE_PYTHON };
+    expect({ UV_PYTHON_PREFERENCE: env.UV_PYTHON_PREFERENCE, UV_PYTHON_INSTALL_BIN: env.UV_PYTHON_INSTALL_BIN, UV_PYTHON_INSTALL_DIR: env.UV_PYTHON_INSTALL_DIR }).toEqual(expected);
+    if (process.platform !== 'win32') expect(logs.join('')).toContain(`in ${PRIVATE_PYTHON}`);
+  });
+
+  /* A launch from a shell with an active virtual or conda environment
+   * inherits it, and uv takes an active environment before
+   * UV_PYTHON_PREFERENCE and UV_PYTHON_INSTALL_DIR, so the release
+   * installer's `uv run` would run on that environment's interpreter. */
+  it.skipIf(process.platform === 'win32')('gives uv no active virtual or conda environment when Cowork was launched from one', async () => {
+    vi.stubEnv('VIRTUAL_ENV', '/home/u/project/.venv');
+    vi.stubEnv('CONDA_PREFIX', '/home/u/miniconda3/envs/work');
+    try {
+      setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+
+      await expect(runInstaller(fakeWindow().win)).resolves.toBe(true);
+
+      const env = (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: NodeJS.ProcessEnv }).env;
+      expect(env.UV_PYTHON_INSTALL_DIR).toBe(PRIVATE_PYTHON);
+      expect(env.VIRTUAL_ENV).toBeUndefined();
+      expect(env.CONDA_PREFIX).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it.skipIf(process.platform === 'win32')('installs nothing, and says why, when the private interpreters’ folder is refused', async () => {
+    const { spawnCalls } = setupMachine({ uvProbed: true, toolListVersion: '0.26.8.2.1' });
+    vi.mocked(makePrivateInterpretersDir).mockRejectedValueOnce(new PrivateFolderError('link', PRIVATE_PYTHON));
+    const { win, errors } = fakeWindow();
+
+    await expect(runInstaller(win)).resolves.toBe(false);
+
+    expect(spawnCalls).toEqual([]);
+    expect(errors).toEqual([`${PRIVATE_PYTHON} is a link Cowork does not follow`]);
+    const progress = vi.mocked(win.webContents.send).mock.calls.filter(([channel]) => channel === IPC.INSTALL_PROGRESS).at(-1)?.[1] as { id: string; status: string }[];
+    expect(progress.find((step) => step.id === 'cowork-server')?.status).toBe('error');
   });
 
   it('uv at a probed location is used via its absolute path', async () => {
@@ -391,5 +508,40 @@ describe('inspectCoworkServerInstall — binary candidate resolution', () => {
     }) as never);
 
     await expect(inspectCoworkServerInstall()).resolves.toEqual({ installed: true, binary: legacyBin });
+  });
+});
+
+/* The home's first pass can remove a tool environment another account could
+ * write, so the install check looks for cowork-server only after that pass. */
+describe('installer startup gate', () => {
+  afterEach(() => holdForHomePass(Promise.resolve()));
+
+  it('reports a cleanup failure before a manual install can start uv', async () => {
+    holdForHomePass(undefined, undefined, async () => { throw new Error('Tool cleanup failed'); });
+    const { win, errors } = fakeWindow();
+    await expect(runInstaller(win)).resolves.toBe(false);
+    expect(errors).toContain('Tool cleanup failed');
+    expect(cp.spawn).not.toHaveBeenCalled();
+    expect(cp.execFile).not.toHaveBeenCalled();
+  });
+
+  it('looks for cowork-server only once the home’s pass the boot step holds it for has finished', async () => {
+    let finishPass!: () => void;
+    holdForHomePass(new Promise<void>((resolve) => {
+      finishPass = resolve;
+    }));
+    vi.mocked(fs.existsSync).mockReturnValue(false);
+    vi.mocked(cp.execFile).mockImplementation(((_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
+      cb(new Error('not found'), '', '');
+      return {} as never;
+    }) as never);
+
+    const status = checkInstallStatus();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(fs.existsSync).not.toHaveBeenCalled();
+
+    finishPass();
+    await expect(status).resolves.toEqual({ antonInstalled: false, serverDepsReady: false });
+    expect(fs.existsSync).toHaveBeenCalled();
   });
 });

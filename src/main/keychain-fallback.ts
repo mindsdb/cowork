@@ -22,6 +22,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { coworkHome } from './cowork-home';
+import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 
 const FALLBACK_FILE = path.join(coworkHome(), 'keychain-fallback.json');
 
@@ -54,16 +55,23 @@ function decrypt(value: string): string {
   return Buffer.concat([decipher.update(encrypted), decipher.final()]).toString('utf8');
 }
 
+/* A store another account wrote while an older build left the home open, or a
+ * link to one, reads as empty (`readOwnTextFileSync`), and the next write
+ * replaces it with a file of the user's own (`writePrivateFileSync`), so no
+ * secret ever lands in a file another account made or holds a second name to.
+ * One whose owner Windows could not report may be the user's own, so this
+ * throws `OwnerUnread` for it: a read finds no entry there, and no write
+ * replaces the entries it holds. */
 function readStore(): Record<string, string> {
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(FALLBACK_FILE, 'utf8');
-  } catch (err: any) {
-    if (err?.code !== 'ENOENT') {
-      diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_read_fallback_store_treating_as_empty", '[keychain-fallback] could not read fallback store, treating as empty:', err);
-    }
+    raw = readOwnTextFileSync(FALLBACK_FILE);
+  } catch (err) {
+    if (err instanceof OwnerUnread) throw err;
+    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_could_not_read_fallback_store_treating_as_empty", '[keychain-fallback] could not read fallback store, treating as empty:', err);
     return {};
   }
+  if (raw === null) return {};
   try {
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
@@ -75,11 +83,18 @@ function readStore(): Record<string, string> {
 
 function writeStore(store: Record<string, string>): void {
   fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
-  fs.writeFileSync(FALLBACK_FILE, JSON.stringify(store), { mode: 0o600 });
+  writePrivateFileSync(FALLBACK_FILE, JSON.stringify(store));
 }
 
 export function getFallbackPassword(service: string, account: string): string | null {
-  const value = readStore()[entryKey(service, account)];
+  let store: Record<string, string>;
+  try {
+    store = readStore();
+  } catch (err) {
+    if (!(err instanceof OwnerUnread)) throw err;
+    return null;
+  }
+  const value = store[entryKey(service, account)];
   if (value === undefined) return null;
   try {
     return decrypt(value);
@@ -95,8 +110,17 @@ export function setFallbackPassword(service: string, account: string, value: str
   writeStore(store);
 }
 
+/* A store whose owner Windows could not report is left as it is, as one that
+ * holds no such entry is. */
 export function deleteFallbackPassword(service: string, account: string): void {
-  const store = readStore();
+  let store: Record<string, string>;
+  try {
+    store = readStore();
+  } catch (err) {
+    if (!(err instanceof OwnerUnread)) throw err;
+    diagnostic("main.keychain-fallback", "WARNING", "keychain_fallback_left_a_store_whose_owner_windows_could_not_report", '[keychain-fallback] left the fallback store as it is: Windows could not report who owns it', err);
+    return;
+  }
   const key = entryKey(service, account);
   if (!(key in store)) return;
   delete store[key];

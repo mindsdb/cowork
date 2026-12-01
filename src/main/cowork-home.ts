@@ -12,8 +12,32 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { app } from 'electron';
+import { updateEnvFile } from './dotenv-update';
 import { accountDataHome, readActiveAccount } from './account-data';
 import { BUILD_KINDS, CHANNELS, normalizeBuildKind, type BuildKind } from './channels';
+import { holdForHomePass } from './home-pass-gate';
+import {
+  ChangedWhileChecked,
+  CheckIncomplete,
+  OwnerUnread,
+  PrivateFolderError,
+  createPrivateAccountRoot,
+  cutForeignHardLinksOnce,
+  homePassIsDone,
+  pinAccountRoots,
+  pinPrivateDir,
+  publishStagedFile,
+  readOwnFile,
+  readOwnTextFileSync,
+  recordRefusedHome,
+  removeTreeOnParentMount,
+  restrictHomeOutsideProfile,
+  tightenHomeOnce,
+  tightenLegacyHome,
+  type OwnFileRead,
+  type PlatformOption,
+  type TightenedLegacyHome,
+} from './private-files';
 
 const LEGACY_HOME = path.join(os.homedir(), '.anton');
 
@@ -124,21 +148,199 @@ export function buildKindStrict(): BuildKind | null {
   }
 }
 
+/* Local desktop QA needs the same isolation guarantees as packaged channels,
+ * without writing into a developer's real ~/.cowork-dev. Keep this override
+ * deliberately unavailable to packaged applications and require an absolute
+ * path so a changed working directory can never redirect credentials/state. */
+function developmentHomeOverride(): string | null {
+  if (app?.isPackaged) return null;
+  const override = process.env.COWORK_DEV_HOME?.trim();
+  if (!override) return null;
+  if (!path.isAbsolute(override)) {
+    throw new Error('[cowork-home] COWORK_DEV_HOME must be an absolute path.');
+  }
+  return path.normalize(override);
+}
+
 export function coworkHome(): string {
-  // Local desktop QA needs the same isolation guarantees as packaged channels,
-  // without writing into a developer's real ~/.cowork-dev. Keep this override
-  // deliberately unavailable to packaged applications and require an absolute
-  // path so a changed working directory can never redirect credentials/state.
-  if (!app?.isPackaged) {
-    const override = process.env.COWORK_DEV_HOME?.trim();
-    if (override) {
-      if (!path.isAbsolute(override)) {
-        throw new Error('[cowork-home] COWORK_DEV_HOME must be an absolute path.');
-      }
-      return path.normalize(override);
+  return developmentHomeOverride() ?? path.join(os.homedir(), CHANNELS[buildKind()].homeDirName);
+}
+
+/**
+ * Every Cowork home on this computer that the boot pin covers.
+ *
+ * With the development override set, only that folder, so a dev or test run
+ * never touches the real homes. Otherwise each channel's home that exists,
+ * named from the channel table and never found by a glob, so a folder such as
+ * `~/.cowork-poc-x` that merely looks like a home is left alone.
+ */
+function privateHomePaths(): string[] {
+  const override = developmentHomeOverride();
+  if (override) return [override];
+  return BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName)).filter((home) =>
+    fs.existsSync(home),
+  );
+}
+
+/**
+ * Pin each Cowork home and each of its account roots to 0700, and return the
+ * homes it pinned. Synchronous, and run at boot before any sidecar can start:
+ * this pin is what keeps other accounts out. A failure logs and never blocks
+ * boot. An account root that cannot be pinned costs only itself: its home is
+ * still returned, so the home still gets its one-time pass.
+ */
+export function pinPrivateHomes(options: PlatformOption = {}): string[] {
+  const pinned: string[] = [];
+  let homes: string[];
+  try {
+    homes = privateHomePaths();
+  } catch (err) {
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_list_the_homes_to_pin", '[cowork-home] could not list the homes to pin', err);
+    return pinned;
+  }
+  for (const home of homes) {
+    try {
+      pinPrivateDir(home, options);
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_pin_a_home_to_its_owner", '[cowork-home] could not pin a home to its owner', err);
+      continue;
+    }
+    pinned.push(home);
+    try {
+      pinAccountRoots(home, options);
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_list_private_account_roots", '[cowork-home] could not pin account roots', err);
     }
   }
-  return path.join(os.homedir(), CHANNELS[buildKind()].homeDirName);
+  return pinned;
+}
+
+/**
+ * Run the one-time pass that strips group and other bits from every entry of
+ * each home `pinPrivateHomes` pinned, and moves each entry another account
+ * owns aside. One home at a time. Never rejects, so the boot step can start it
+ * without awaiting it: a failure in one home is logged, the next home still
+ * runs, and the pass runs again next launch. A home whose pass found an entry
+ * it could not move aside is recorded as refused (`recordRefusedHome`), so
+ * every later pin of it refuses it, and so does the sidecar's start, by that
+ * entry's name.
+ */
+export async function tightenPrivateHomes(homes: readonly string[], options: PlatformOption = {}): Promise<void> {
+  for (const home of homes) {
+    try {
+      const result = await tightenHomeOnce(home, options);
+      if (result.kind === 'tightened') {
+        diagnostic("main.cowork-home", "INFO", "cowork_home_tightened_the_modes_in_a_home", '[cowork-home] tightened the modes in a home', { count: result.changed });
+      }
+      if (result.kind === 'refused') {
+        const refusal = new PrivateFolderError(result.refusal, result.entry);
+        recordRefusedHome(home, refusal);
+        diagnostic("main.cowork-home", "WARNING", "cowork_home_refused_a_home_its_pass_could_not_clear", '[cowork-home] refused a home whose one-time pass found an entry it could not move aside', refusal);
+      }
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_tighten_the_modes_in_a_home", '[cowork-home] could not tighten the modes in a home', err);
+    }
+  }
+}
+
+/* The home this build's sidecar uses, among `homes`, or undefined. */
+function currentHomeAmong(homes: readonly string[]): string | undefined {
+  try {
+    const current = coworkHome();
+    return homes.find((home) => home === current);
+  } catch {
+    return undefined;
+  }
+}
+
+/* How long boot waits for the owner-only list of the homes outside the profile.
+ * A later boot only reads the list back, in a second or two. The first apply
+ * rewrites every entry below a home, which can take minutes on a large one. */
+const BOOT_WAIT_FOR_HOME_LISTS_MS = 10_000;
+
+/* On Windows, the owner-only list for each home whose real path is outside the
+ * profile, one home at a time, with how long they took. Never rejects. */
+async function restrictHomesOutsideProfile(homes: readonly string[], options: PlatformOption & { profile?: string }): Promise<void> {
+  const started = Date.now();
+  for (const home of homes) {
+    try {
+      await restrictHomeOutsideProfile(home, options);
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_restrict_a_home_outside_the_profile", '[cowork-home] could not restrict a home outside the profile to its owner', err);
+    }
+  }
+  if ((options.platform ?? process.platform) === 'win32') {
+    diagnostic("main.cowork-home", "INFO", "cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile", '[cowork-home] checked the access lists of the homes outside the profile', { ms: Date.now() - started });
+  }
+}
+
+/**
+ * The boot step that makes every Cowork home private. It resolves once each
+ * home and account root is pinned, and on Windows once a home whose real path
+ * is outside the profile has the owner-only list, so the caller awaits it
+ * before any sidecar can start. It never rejects: each failure is logged.
+ *
+ * Boot waits at most `BOOT_WAIT_FOR_HOME_LISTS_MS` for those lists, and logs
+ * that it went on while one is still being applied. That apply keeps running,
+ * and so does the walk of the home that follows it (`walkHomeOnWindows` in
+ * private-files.ts); an apply or a walk cut short runs again next launch.
+ * Until the walk has checked the home, a file there is read only once its own
+ * owner read accepts it (`readOwnFileSync`). Where Windows won't run the owner
+ * read at all, as where AppLocker blocks PowerShell, such a home gets no list
+ * and no walk, and is used as it is, after one warning
+ * (`restrictHomeOutsideProfile`). On Windows the sidecar's start,
+ * the install check and the OTA UI cache wait for those lists and walks, for
+ * at most three minutes (`HOME_PASS_WAIT_LIMIT_MS` in home-pass-gate.ts),
+ * since the walk moves what another account left in the home aside and
+ * removes the tool environment and the UI cache an older build left open
+ * (`untilHomePassFinishes`); a later launch, whose lists are already on, finds
+ * them done within the boot wait.
+ *
+ * The one-time passes are slow, so they run after it resolves, one after
+ * another: the pass of the home this build uses first, then each other home's
+ * (`tightenPrivateHomes`), then the hard-link cut of the legacy folder
+ * `migrateLegacyHome` tightened, if any. Neither rejects. On macOS and Linux,
+ * on a launch whose current home holds no pass marker (`homePassIsDone`), the
+ * sidecar's start, the install check and the OTA UI cache wait for that home's
+ * pass (`untilHomePassFinishes`), which moves what another account left there
+ * aside and removes the OTA UI cache in the home, and the tool environment
+ * there when another account could write it, for at most three minutes. On
+ * every launch they also wait for `toolEnvironmentCheck`, after that pass when
+ * it runs, which checks what uv keeps outside the home once, behind its own
+ * marker, and moves back this channel's old environment where a launch
+ * stopped during its rebuild onto the private interpreter
+ * (`checkToolEnvironmentsAtBoot` in uv-paths.ts). A tool-check failure blocks
+ * the sidecar. `profile` is an option only so tests can name one.
+ */
+export async function makeHomesPrivateAtBoot(
+  legacyFolder: string | null,
+  options: PlatformOption & { profile?: string; toolEnvironmentCheck?: () => Promise<void> } = {},
+): Promise<void> {
+  const homes = pinPrivateHomes(options);
+  const onWindows = (options.platform ?? process.platform) === 'win32';
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_boot_goes_on_while_a_home_outside_the_profile_gets_its_access_list", '[cowork-home] boot goes on while a home outside the profile still gets its owner-only access list');
+      resolve();
+    }, BOOT_WAIT_FOR_HOME_LISTS_MS);
+  });
+  const listed = restrictHomesOutsideProfile(homes, options);
+  if (onWindows) holdForHomePass(listed);
+  try {
+    await Promise.race([listed, waited]);
+  } finally {
+    clearTimeout(timer);
+  }
+  const current = currentHomeAmong(homes);
+  const firstLaunch = current !== undefined && !(await homePassIsDone(current, options));
+  const currentPass = current === undefined ? Promise.resolve() : tightenPrivateHomes([current], options);
+  if (!onWindows) holdForHomePass(firstLaunch ? currentPass : undefined, undefined, options.toolEnvironmentCheck);
+  void currentPass
+    .then(() => tightenPrivateHomes(homes.filter((home) => home !== current), options))
+    .then(async () => {
+      if (legacyFolder !== null) await cutForeignHardLinksOnce(legacyFolder, options);
+    });
 }
 
 /**
@@ -164,29 +366,10 @@ export function accountDataRoot(): string {
  * directory, so writing first would fail with ENOENT and lose the value.
  */
 export function ensureAccountDataRoot(): string {
+  const home = coworkHome();
   const root = accountDataRoot();
-  fs.mkdirSync(root, { recursive: true });
-  // Owner-only, and pinned past the umask with chmod the way installation-id
-  // pins its own file. A per-account root holds that account's database, files,
-  // connector vault and dotenv, so another OS user on the machine should not be
-  // able to read it. Leaf-level is enough: the ancestors only need to be
-  // traversable, and it is entering THIS directory that reading its contents
-  // requires.
-  //
-  // Only a root this feature created. The account that owns the default root
-  // uses coworkHome() itself, which predates all of this and carries whatever
-  // permissions the install already had; tightening it here would change
-  // existing state for a reason this ticket did not ask for.
-  if (root !== coworkHome()) {
-    try {
-      fs.chmodSync(root, 0o700);
-    } catch (err) {
-      // Best-effort: a root that cannot be tightened is still the right root,
-      // and failing the session over file modes would be worse than the
-      // exposure it guards against.
-      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_restrict_the_account_data_root", '[cowork-home] could not restrict the account data root', err);
-    }
-  }
+  pinPrivateDir(home);
+  if (root !== home) createPrivateAccountRoot(home, path.basename(root));
   return root;
 }
 
@@ -226,10 +409,23 @@ export function readEnvFile(): Record<string, string> {
   return readEnvFileAt(coworkEnvPath());
 }
 
+/* A dotenv another account wrote into a home an older build left open reads
+ * as none (`readOwnTextFileSync`), and so does one whose owner Windows could
+ * not report (`OwnerUnread`): this only reads, and `updateEnvFile` writes
+ * nothing over such a file. */
 export function readEnvFileAt(envPath: string): Record<string, string> {
+  let text: string | null;
+  try {
+    text = readOwnTextFileSync(envPath);
+  } catch (err) {
+    if (!(err instanceof OwnerUnread)) throw err;
+    text = null;
+  }
+  return parseEnv(text ?? '');
+}
+
+function parseEnv(content: string): Record<string, string> {
   const vars: Record<string, string> = {};
-  if (!fs.existsSync(envPath)) return vars;
-  const content = fs.readFileSync(envPath, 'utf-8');
   for (const line of content.split('\n')) {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith('#')) continue;
@@ -266,56 +462,174 @@ export function termsConsentToCarry(
  * cannot be copied costs one extra screen, where failing the decision would
  * cost the person the answer they just gave.
  */
-export function carryTermsConsentToFreshRoot(disclaimedHome: string): void {
+export async function carryTermsConsentToFreshRoot(disclaimedHome: string): Promise<void> {
   try {
     const envPath = path.join(ensureAccountDataRoot(), '.env');
-    const carry = termsConsentToCarry(
-      readEnvFileAt(path.join(disclaimedHome, '.env')),
-      readEnvFileAt(envPath),
-    );
-    const entries = Object.entries(carry);
-    if (!entries.length) return;
-    const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-    const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
-    fs.appendFileSync(envPath, prefix + entries.map(([k, v]) => `${k}=${v}`).join('\n') + '\n', {
-      encoding: 'utf-8',
-      mode: 0o600,
+    const source = readEnvFileAt(path.join(disclaimedHome, '.env'));
+    await updateEnvFile(envPath, (content) => {
+      const existing = content ?? '';
+      const entries = Object.entries(termsConsentToCarry(source, parseEnv(existing)));
+      if (!entries.length) return null;
+      const prefix = existing && !existing.endsWith('\n') ? '\n' : '';
+      return existing + prefix + entries.map(([key, value]) => `${key}=${value}`).join('\n') + '\n';
     });
   } catch (err) {
     diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_carry_the_terms_answer_onto_the_fresh_root", '[cowork-home] could not carry the terms answer onto the fresh root', err);
   }
 }
 
-// Copy the legacy `~/.anton/.env` and `~/.anton/cowork/state.json` to the
-// current config home when they don't exist there yet, so existing installs
-// keep their credentials + provider state. Idempotent and best-effort — never
-// block startup on it.
-export function migrateLegacyHome(): void {
+/* Copy the legacy `~/.anton/.env` and `~/.anton/cowork/state.json` to the
+ * current config home when they don't exist there yet, so existing installs
+ * keep their credentials + provider state. Idempotent and best-effort: never
+ * block startup on it, and never rejects. Resolves to the legacy folder it
+ * tightened, for `makeHomesPrivateAtBoot`'s hard-link cut, or null. */
+export async function migrateLegacyHome(): Promise<string | null> {
   try {
-    migrateLegacyHomeInto(buildKind(), coworkHome(), LEGACY_HOME);
-  } catch {
-    // best-effort migration; a failure here must not stop the app.
+    const home = coworkHome();
+    if (developmentHomeOverride() !== null) {
+      pinPrivateDir(home);
+      return null;
+    }
+    return await migrateLegacyHomeInto(buildKind(), home, LEGACY_HOME, { packaged: app?.isPackaged });
+  } catch (err) {
+    // Best-effort migration: a failure here must not stop the app.
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_migrate_the_legacy_home", '[cowork-home] could not migrate the legacy home', err);
+    return null;
   }
 }
 
-// The testable body of migrateLegacyHome (explicit kind + paths, so it's
-// unit-testable without Electron). Ensures the home dir exists for every kind,
-// but seeds legacy files into the PROD home only: ~/.anton predates the channel
-// split, so its .env carries prod-minted credentials and a prod ANTON_MINDS_URL —
-// seeding a non-prod home with it would leak prod URLs/credentials across envs.
-export function migrateLegacyHomeInto(kind: BuildKind, home: string, legacyHome: string): void {
-  if (!fs.existsSync(home)) fs.mkdirSync(home, { recursive: true });
-  if (kind !== 'prod') return;
+const LEGACY_COPY_PREFIX = '.legacy-copy-';
 
-  const newEnv = path.join(home, '.env');
-  const oldEnv = path.join(legacyHome, '.env');
-  if (!fs.existsSync(newEnv) && fs.existsSync(oldEnv)) {
-    fs.copyFileSync(oldEnv, newEnv);
-  }
+/* A crash between a copy and its cleanup leaves a `.legacy-copy-*` folder that
+ * holds the plaintext `.env`. One older than a few minutes is removed; a
+ * younger one may be a copy another launch is making right now. */
+const STALE_LEGACY_COPY_MS = 5 * 60 * 1000;
 
-  const newState = path.join(home, 'state.json');
-  const oldState = path.join(legacyHome, 'cowork', 'state.json');
-  if (!fs.existsSync(newState) && fs.existsSync(oldState)) {
-    fs.copyFileSync(oldState, newState);
+async function sweepStaleLegacyCopies(home: string, { platform = process.platform }: PlatformOption): Promise<void> {
+  let names: string[];
+  try {
+    names = fs.readdirSync(home);
+  } catch (err) {
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_list_stale_legacy_copies", '[cowork-home] could not list stale legacy copies', err);
+    return;
   }
+  const now = Date.now();
+  for (const name of names) {
+    if (!name.startsWith(LEGACY_COPY_PREFIX)) continue;
+    const entry = path.join(home, name);
+    try {
+      const seen = fs.lstatSync(entry);
+      if (seen.isDirectory() && now - seen.mtimeMs > STALE_LEGACY_COPY_MS) {
+        if (platform !== 'win32') {
+          await removeTreeOnParentMount(entry);
+        } else if (seen.dev === fs.statSync(home).dev &&
+                   !path.win32.relative(fs.realpathSync.native(entry), path.join(fs.realpathSync.native(home), name))) {
+          // The previous format used 'copy'. Never descend into another volume or a junction.
+          for (const file of ['copy', '.env', 'state.json']) {
+            const staged = path.join(entry, file);
+            if (fs.lstatSync(staged, { throwIfNoEntry: false })?.isFile()) fs.unlinkSync(staged);
+          }
+          fs.rmdirSync(entry);
+        }
+      }
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_remove_a_stale_legacy_copy", '[cowork-home] could not remove a stale legacy copy', err);
+    }
+  }
+}
+
+/* The errors a filesystem without hard links gives: exFAT on macOS (ENOTSUP),
+ * vfat on Linux (EPERM), and a staging folder on another device (EXDEV). */
+const HARD_LINK_UNSUPPORTED = new Set(['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'EXDEV']);
+
+/* A legacy file the production home imports once, and the event that names it
+ * when it is not imported. */
+interface LegacyImport {
+  source: string;
+  target: string;
+  notImportedEvent: string;
+}
+
+/** Publish a private, complete copy only if the destination is still absent.
+ *  Another account could write the legacy folder under an older build, so the
+ *  source is read only when it is a regular file the user owns
+ *  (`readOwnFile`). A link, or a file another account owns, is left out, with
+ *  a warning that names it, and the launch goes on. The copy is written in a
+ *  staging folder and linked into place, so the destination never holds half
+ *  a file. On a filesystem without hard links, a no-clobber move publishes
+ *  the same completed file without exposing a partial write. */
+async function copyLegacyFile({ source, target, notImportedEvent }: LegacyImport, options: PlatformOption & { profile?: string }): Promise<void> {
+  let read: OwnFileRead;
+  try {
+    read = await readOwnFile(source, options);
+  } catch (err) {
+    /* Windows could not say who owns the file, as where AppLocker blocks
+     * PowerShell, or the file changed while its owner was read. It is left
+     * out, and the next launch tries again. */
+    if (!(err instanceof CheckIncomplete || err instanceof ChangedWhileChecked)) throw err;
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_whose_owner_it_could_not_check", '[cowork-home] did not import a legacy file whose owner it could not check; the next launch tries again', err);
+    return;
+  }
+  if (read.kind === 'absent') return;
+  if (read.kind === 'refused') {
+    diagnostic("main.cowork-home", "WARNING", notImportedEvent, '[cowork-home] did not import a legacy file that is a link or another account’s');
+    return;
+  }
+  const contents = read.data;
+  const staging = fs.mkdtempSync(path.join(path.dirname(target), LEGACY_COPY_PREFIX));
+  const file = path.join(staging, path.basename(target));
+  try {
+    fs.writeFileSync(file, contents, { mode: 0o600, flag: 'wx', flush: true });
+    try {
+      fs.linkSync(file, target);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code ?? '';
+      if (code === 'EEXIST') return;
+      if (!HARD_LINK_UNSUPPORTED.has(code)) throw err;
+      await publishStagedFile(file, options);
+    }
+  } finally {
+    fs.rmSync(file, { force: true });
+    fs.rmdirSync(staging);
+  }
+}
+
+/** Packaged channels repair the legacy permissions. Only production imports
+ * the old credentials and provider state into its private destination, and
+ * never a `.env` `tightenLegacyHome` found another account owns. The pin
+ * refuses a home another account owns on POSIX. On Windows the boot step
+ * walks a home outside the profile after this runs. The import first verifies
+ * its owner-only access list before writing either copy. A legacy
+ * file whose owner Windows can't report is left out with a warning, and the
+ * next file is still imported (`copyLegacyFile`). Resolves to the legacy
+ * folder it tightened, or null. `profile` is an option only so tests can name
+ * one. */
+export async function migrateLegacyHomeInto(
+  kind: BuildKind,
+  home: string,
+  legacyHome: string,
+  options: PlatformOption & { packaged?: boolean; profile?: string } = {},
+): Promise<string | null> {
+  let tightened: TightenedLegacyHome = { folder: null, envOwnedByAnotherAccount: false };
+  if (options.packaged || kind === 'prod') {
+    try {
+      tightened = tightenLegacyHome(legacyHome, options);
+    } catch (err) {
+      diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_tighten_the_legacy_home", '[cowork-home] could not tighten the legacy home', err);
+    }
+  }
+  pinPrivateDir(home, options);
+  if (kind !== 'prod') return tightened.folder;
+  await sweepStaleLegacyCopies(home, options);
+  const imports: LegacyImport[] = [
+    // tightenLegacyHome has already said it leaves a .env another account owns.
+    ...(tightened.envOwnedByAnotherAccount
+      ? []
+      : [{ source: path.join(legacyHome, '.env'), target: path.join(home, '.env'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts' }]),
+    { source: path.join(legacyHome, 'cowork', 'state.json'), target: path.join(home, 'state.json'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts' },
+  ].filter(({ target }) => !fs.existsSync(target));
+  if (imports.length === 0) return tightened.folder;
+  await restrictHomeOutsideProfile(home, { ...options, beforeImport: true });
+  for (const legacy of imports) await copyLegacyFile(legacy, options);
+  return tightened.folder;
 }

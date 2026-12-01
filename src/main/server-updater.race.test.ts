@@ -38,6 +38,12 @@ vi.mock('child_process');
 vi.mock('./server-release-install', () => ({
   lockedServerInstallArgs: vi.fn((_uv: string, args: string[]) => args),
 }));
+/* fs is mocked, so the private interpreters' folder every install makes ready
+ * first is stood in for; tool-environment.test.ts covers it. */
+vi.mock('./tool-environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./tool-environment')>()),
+  makePrivateInterpretersDir: vi.fn(async () => '/fake/uv/.cowork-python'),
+}));
 
 import { startServer } from './server-process';
 import { repairServerInstall } from './server-updater';

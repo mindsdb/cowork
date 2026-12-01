@@ -14,6 +14,19 @@ const h = vi.hoisted(() => {
 vi.mock('electron', () => ({ app: { getPath: () => h.userData } }));
 vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
 
+/* The real reader, except where a test says Windows won't run the owner read
+ * of the store, as where AppLocker blocks PowerShell in a home outside the
+ * profile that the walk has not checked. */
+const unread = vi.hoisted(() => ({ store: false }));
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.store) throw new actual.OwnerUnread(String(file));
+    return actual.readOwnTextFileSync(file, options);
+  };
+  return { ...actual, readOwnTextFileSync };
+});
+
 import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
 
 const STORE_FILE = path.join(h.home, 'keychain-fallback.json');
@@ -25,6 +38,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unread.store = false;
   fs.rmSync(path.dirname(h.userData), { recursive: true, force: true });
 });
 
@@ -69,6 +83,23 @@ describe('keychain-fallback', () => {
 
   it('deleting an entry that never existed is a no-op, not an error', () => {
     expect(() => deleteFallbackPassword('cowork-oauth', 'never:set')).not.toThrow();
+  });
+
+  /* The store may be the user's own. Read as empty, a set would replace every
+   * other entry with its own. */
+  it('finds no entry, writes nothing and deletes nothing in a store whose owner Windows could not report', async () => {
+    setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'keep-me');
+    setFallbackPassword('cowork-oauth', 'linear:x@y.com', 'keep-me-too');
+    const before = fs.readFileSync(STORE_FILE, 'utf8');
+    unread.store = true;
+
+    expect(getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBeNull();
+    expect(() => setFallbackPassword('cowork-oauth', 'github:c@d.com', 'new')).toThrow((await import('./private-files')).OwnerUnread);
+    expect(() => deleteFallbackPassword('cowork-oauth', 'linear:x@y.com')).not.toThrow();
+
+    expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
+    unread.store = false;
+    expect(getFallbackPassword('cowork-oauth', 'linear:x@y.com')).toBe('keep-me-too');
   });
 
   it('treats a corrupt store file as empty rather than throwing', () => {

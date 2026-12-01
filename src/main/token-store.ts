@@ -20,6 +20,7 @@ import { accountIdFromToken, activeOrgIdFromToken } from './jwt';
 import { accountDataRoot, coworkHome } from './cowork-home';
 import { IPC } from '../shared/ipc-channels';
 import { retryOnTransientLock } from './fs-retry';
+import { readOwnFileSync } from './private-files';
 import { registerQuitFlush } from './quit-flush';
 
 // Persistence for the Keycloak refresh token.
@@ -94,9 +95,13 @@ function mtimeMs(file: string): number | null {
   try { return fs.statSync(file).mtimeMs; } catch { return null; }
 }
 
+/* The fallback file sits in the Cowork home. A token another account wrote
+ * there while an older build left the home open would sign the user in to that
+ * account, so one that is not the user's reads as none (readOwnFileSync). */
 function readFallbackFile(): string | null {
   try {
-    return decryptToken(fs.readFileSync(FALLBACK_FILE));
+    const data = readOwnFileSync(FALLBACK_FILE);
+    return data === null ? null : decryptToken(data);
   } catch (e: any) {
     if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_fallback_file_unreadable", '[token-store] fallback token file is unreadable', e);
     return null;

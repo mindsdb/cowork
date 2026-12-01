@@ -1,7 +1,20 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+
+/* The real reader, except for the files a test names: there it fails as it
+ * does where one owner read of a file in a Windows home outside the profile
+ * fails while PowerShell runs, before the walk has checked the home. */
+const unread = vi.hoisted(() => new Set<string>());
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.has(file)) throw new actual.OwnerUnread(file);
+    return actual.readOwnTextFileSync(file, options);
+  };
+  return { ...actual, readOwnTextFileSync };
+});
 
 // This module decides which account's data a session reads, so the whole
 // resolution table is enumerated below rather than sampled. Two cells carry the
@@ -15,7 +28,9 @@ import {
   claimDefaultRoot,
   clearActiveAccountRecord,
   claimForRecordedIncumbent,
+  clearOrganizationQuarantine,
   markActiveAccountUnresolved,
+  markOrganizationUnresolvedInMemory,
   hadPreExistingData,
   isOwnershipSettled,
   knownAccountRoots,
@@ -159,6 +174,12 @@ describe('observing whether the install already had data', () => {
       '# ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n',
       'utf-8',
     );
+    observePreExistingData(home);
+    expect(hadPreExistingData(home)).toBe(false);
+  });
+
+  it('records false for a folder at the dotenv name, which holds no credential', () => {
+    fs.mkdirSync(path.join(home, '.env'));
     observePreExistingData(home);
     expect(hadPreExistingData(home)).toBe(false);
   });
@@ -356,6 +377,11 @@ describe('the ownership question', () => {
     expect(needsOwnershipDecision(home, NEVER)).toBe(false);
   });
 
+  it('is not asked of a session whose id cannot name a root', () => {
+    upgraded();
+    expect(needsOwnershipDecision(home, signedIn('../escape'))).toBe(false);
+  });
+
   it('stops being asked after "start fresh", and leaves the data alone', () => {
     upgraded();
     settleOwnership(home);
@@ -546,6 +572,14 @@ describe('the active-account record', () => {
 
   it('keeps the account across a sign-out', async () => {
     await writeActiveAccount(home, A);
+    await writeActiveAccount(home, null);
+    expect(readActiveAccount(home)).toEqual(signedOut(A));
+  });
+
+  it('keeps the account across a second sign-out', async () => {
+    // Without it the account would fall back onto the owner's stores.
+    await writeActiveAccount(home, A);
+    await writeActiveAccount(home, null);
     await writeActiveAccount(home, null);
     expect(readActiveAccount(home)).toEqual(signedOut(A));
   });
@@ -811,6 +845,15 @@ describe('records that were hand-edited or written by an older build', () => {
     expect(readAccountClaim(home)).toEqual({ kind: 'unreadable' });
   });
 
+  it('a link at the claim name that leads nowhere reads as unreadable, never as free, and no claim is written through it', () => {
+    fresh();
+    const target = path.join(home, 'elsewhere');
+    fs.symlinkSync(target, path.join(home, '.account'));
+    expect(readAccountClaim(home)).toEqual({ kind: 'unreadable' });
+    expect(claimDefaultRoot(home, A)).toEqual({ kind: 'unreadable' });
+    expect(fs.existsSync(target)).toBe(false);
+  });
+
   it('a non-boolean observation reads as "had data"', () => {
     // Anything but an explicit false keeps an account off a root we cannot
     // vouch for, which is the safe direction.
@@ -823,6 +866,96 @@ describe('records that were hand-edited or written by an older build', () => {
   it('an explicit false is the only thing that means "fresh"', () => {
     write('.pre-existing-data', { hadData: false });
     expect(hadPreExistingData(home)).toBe(false);
+  });
+});
+
+// A claim or account record whose one owner read fails while PowerShell runs,
+// in a Windows home outside the profile that the walk has not checked yet.
+// Only the router may take that claim as free. Nothing writes over the claim,
+// and a sign-out writes nothing over the record.
+describe('a claim or record whose owner Windows could not report', () => {
+  // Whether this launch signed in another account lasts for the process, so
+  // each case loads the module as a new launch does.
+  let accounts: typeof import('./account-data');
+  let files: typeof import('./private-files');
+  const claimFile = () => path.join(home, '.account');
+  const recordFile = () => path.join(home, 'active-account.json');
+  // The account record an earlier launch left.
+  const recorded = (value: { accountId: string | null; lastAccountId: string | null }) => fs.writeFileSync(recordFile(), `${JSON.stringify(value)}\n`, 'utf-8');
+
+  beforeEach(async () => {
+    vi.resetModules();
+    accounts = await import('./account-data');
+    files = await import('./private-files');
+  });
+
+  afterEach(() => {
+    unread.clear();
+  });
+
+  it('routes the claim as unclaimed while the home has no account root but a quarantine one, so a single-account install stays on its default root', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: A, lastAccountId: A });
+    makeAccountRoot('_unresolved-deadbeef');
+    unread.add(claimFile());
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
+    // Signing in again as the account the record names changes no account.
+    accounts.writeActiveAccountSync(home, A);
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
+    // Every other reader takes the claim as unreadable, and no writer replaces it.
+    expect(accounts.readAccountClaim(home)).toEqual({ kind: 'unreadable' });
+    expect(accounts.claimDefaultRoot(home, B)).toEqual({ kind: 'unreadable' });
+    expect(JSON.parse(fs.readFileSync(claimFile(), 'utf-8'))).toEqual({ accountId: A });
+  });
+
+  it('routes the claim as unreadable once a second account has a root, so each account stays on its own', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: B, lastAccountId: B });
+    makeAccountRoot(B);
+    unread.add(claimFile());
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(B));
+    expect(accounts.resolveAccountRoot(home, NEVER)).toMatch(/^_unresolved-/);
+  });
+
+  it('routes the claim as unreadable once this launch signs in an account the record did not name, as at a second account\'s first sign-in', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: null, lastAccountId: A });
+    unread.add(claimFile());
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(home);
+
+    accounts.writeActiveAccountSync(home, B);
+
+    expect(accounts.accountDataHome(home, accounts.readActiveAccount(home))).toBe(accountRoot(B));
+  });
+
+  it('counts a sign-in over a record it could not read as a change of account, so that account stays off the default root', () => {
+    accounts.observePreExistingData(home);
+    accounts.claimDefaultRoot(home, A);
+    recorded({ accountId: null, lastAccountId: A });
+    unread.add(claimFile());
+    unread.add(recordFile());
+
+    accounts.writeActiveAccountSync(home, B);
+    unread.delete(recordFile()); // the sign-in replaced it with the user's own
+
+    expect(accounts.readActiveAccount(home)).toEqual(signedIn(B));
+    expect(accounts.accountDataHome(home, signedIn(B))).toBe(accountRoot(B));
+  });
+
+  it('writes nothing at a sign-out over a record it could not read, which may still name the account signing out', () => {
+    recorded({ accountId: B, lastAccountId: B });
+    const before = fs.readFileSync(recordFile(), 'utf-8');
+    unread.add(recordFile());
+
+    expect(accounts.readActiveAccount(home)).toEqual(NEVER);
+    expect(() => accounts.writeActiveAccountSync(home, null)).toThrow(files.OwnerUnread);
+    expect(fs.readFileSync(recordFile(), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(home).filter((n) => n.startsWith('active-account.json.tmp-'))).toEqual([]);
   });
 });
 
@@ -1032,6 +1165,19 @@ describe('recording which organization a session is operating as', () => {
   it('refuses a blank organization id rather than claiming for one', () => {
     expect(claimOrgRoot(root, '   ')).toEqual({ kind: 'unreadable' });
     expect(readOrgClaim(root)).toEqual({ kind: 'unclaimed' });
+  });
+
+  it('reads no organization while one the disk would not record is held in memory, and the record again once that is lifted', () => {
+    writeActiveOrgSync(root, 'org-aaaa');
+    markOrganizationUnresolvedInMemory();
+    try {
+      expect(readActiveOrg(root)).toBeNull();
+      expect(path.relative(root, orgStoreRoot(root, 'org-aaaa'))).toMatch(/^orgs[\\/]_unresolved-/);
+    } finally {
+      clearOrganizationQuarantine();
+    }
+    expect(readActiveOrg(root)).toBe('org-aaaa');
+    expect(orgStoreRoot(root, 'org-aaaa')).toBe(root);
   });
 });
 

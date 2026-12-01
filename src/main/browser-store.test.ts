@@ -4,17 +4,37 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_SAVED_TABS_PER_PROJECT } from '../shared/browser-contract';
 import { BROWSER_STORE_FILE, BrowserStore } from './browser-store';
+import { OwnerUnread } from './private-files';
 
-/* Fails reads of one file only. A write after the failed read would still
-   succeed, so the test sees that none happened. */
+/* The real reader, except for the one file a test names: there it fails as it
+   does where Windows won't run the owner read of a file in a home outside the
+   profile that the walk has not checked, as where AppLocker blocks PowerShell. */
+const unread = vi.hoisted(() => ({ file: '' }));
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.file !== '' && file === unread.file) throw new actual.OwnerUnread(file);
+    return actual.readOwnTextFileSync(file, options);
+  };
+  return { ...actual, readOwnTextFileSync };
+});
+
+/* Fails reads of one file only, by its path or by the descriptor the owner
+   check opens it with (readOwnTextFileSync). A write after the failed read
+   would still succeed, so the test sees that none happened. */
 const failRead = vi.hoisted(() => ({ file: '' }));
 vi.mock('fs', async (importActual) => {
   const actual = await importActual<typeof import('fs')>();
+  const emfile = () => Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
   const readFileSync = ((target: fs.PathOrFileDescriptor, options?: unknown) => {
-    if (target === failRead.file) throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
+    if (target === failRead.file) throw emfile();
     return actual.readFileSync(target, options as BufferEncoding);
   }) as typeof actual.readFileSync;
-  return { ...actual, default: { ...actual, readFileSync }, readFileSync };
+  const openSync = ((target: fs.PathLike, ...rest: unknown[]) => {
+    if (target === failRead.file) throw emfile();
+    return (actual.openSync as (...args: unknown[]) => number)(target, ...rest);
+  }) as typeof actual.openSync;
+  return { ...actual, default: { ...actual, readFileSync, openSync }, readFileSync, openSync };
 });
 
 let dir: string;
@@ -28,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   failRead.file = '';
+  unread.file = '';
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -83,6 +104,23 @@ describe('BrowserStore', () => {
     expect(() => store().saveTab('p-1', { name: 'New', url: 'https://n.test/', notes: '' })).toThrow(/too many open files/);
     expect(() => store().noteSite('github.com', '')).toThrow(/too many open files/);
     failRead.file = '';
+    expect(fs.readFileSync(file, 'utf-8')).toBe(before);
+  });
+
+  /* The store may be the user's own: read as empty, a save would replace
+     every other tab and site with its own. */
+  it('lists nothing from a store whose owner Windows could not report, and saves nothing over it', () => {
+    store().saveTab('p-1', { name: 'Report', url: 'https://a.test/', notes: '' });
+    store().noteSite('github.com', '');
+    const file = path.join(dir, BROWSER_STORE_FILE);
+    const before = fs.readFileSync(file, 'utf-8');
+    unread.file = file;
+
+    expect([store().savedTabs('p-1'), store().sites()]).toEqual([[], []]);
+    expect(() => store().saveTab('p-1', { name: 'New', url: 'https://n.test/', notes: '' })).toThrow(OwnerUnread);
+    expect(() => store().noteSite('linear.app', '')).toThrow(OwnerUnread);
+    expect(() => store().forgetSites()).toThrow(OwnerUnread);
+
     expect(fs.readFileSync(file, 'utf-8')).toBe(before);
   });
 

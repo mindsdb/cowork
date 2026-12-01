@@ -349,6 +349,25 @@ def preflight(uv: str, release: Release, directory: Path, contract: Path, enviro
         raise ValueError("Release metadata requires packages outside its reviewed contract")
 
 
+def require_private_interpreter() -> None:
+    """Refuse to build the tool environment on an interpreter outside the folder ``UV_PYTHON_INSTALL_DIR`` names.
+
+    The desktop app runs this script with ``uv run --python`` under
+    ``UV_PYTHON_PREFERENCE=only-managed`` and its own private
+    ``UV_PYTHON_INSTALL_DIR``, and every uv call below inherits all three, so
+    ``sys.executable`` is an interpreter in that folder, which the tool install
+    passes on as ``--python``. An interpreter anywhere else, such as uv's
+    shared folder, which another account could have changed, would run its
+    code in the sidecar as the user. Without the variable there is no such
+    folder to hold to.
+    """
+    folder = os.environ.get("UV_PYTHON_INSTALL_DIR")
+    if not folder:
+        return
+    if Path(os.path.realpath(folder)) not in Path(os.path.realpath(sys.executable)).parents:
+        raise ValueError(f"The release installer runs on {sys.executable}, outside the private interpreter folder {folder}")
+
+
 def install(uv: str, arguments: list[str], python: Path | None = None, state: InstallState | None = None) -> None:
     state = state or InstallState()
     if arguments[:2] != ["tool", "install"]:
@@ -362,6 +381,7 @@ def install(uv: str, arguments: list[str], python: Path | None = None, state: In
         # A forced-colour env (FORCE_COLOR, CLICOLOR_FORCE) wins over NO_COLOR in uv.
         tools_dir = Path(subprocess.check_output([uv, "tool", "dir", "--color", "never"], text=True).strip())
         state.changed = (contract_cache(tools_dir) / "install-incomplete").exists()
+        require_private_interpreter()
         cache = snapshot_installed(uv, tools_dir)
     with tempfile.TemporaryDirectory(prefix="cowork-release-") as temporary:
         directory = Path(temporary)

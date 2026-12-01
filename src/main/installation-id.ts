@@ -18,6 +18,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { coworkHome } from './cowork-home';
+import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 
 function installationIdPath(): string {
   return path.join(coworkHome(), '.installation_id');
@@ -39,33 +40,39 @@ export function getInstallationId(): string {
   if (_cached) return _cached;
 
   const idPath = installationIdPath();
+  let persist = true;
   try {
-    if (fs.existsSync(idPath)) {
-      const existing = fs.readFileSync(idPath, 'utf-8').trim().slice(0, 16);
-      if (HEX_ID.test(existing)) {
-        _cached = existing;
-        return _cached;
-      }
-      // Non-hex/corrupt contents: fall through and regenerate, overwriting it.
+    // An id another account wrote while an older build left the home open
+    // reads as none (readOwnTextFileSync), and is replaced below.
+    const existing = readOwnTextFileSync(idPath)?.trim().slice(0, 16);
+    if (existing !== undefined && HEX_ID.test(existing)) {
+      _cached = existing;
+      return _cached;
     }
-  } catch {
-    // fall through and (re)create
+    // Absent, or non-hex/corrupt contents: fall through and regenerate, replacing it.
+  } catch (err) {
+    /* One whose owner Windows could not report may be the user's own id, so it
+     * stays as it is, and this process uses a new one, as when persistence
+     * fails. Anything else falls through to (re)create it. */
+    if (err instanceof OwnerUnread) persist = false;
   }
 
   const id = crypto.randomBytes(8).toString('hex');
-  try {
-    // Owner-only perms, matching the server owner token (ENG-439 review): the
-    // id lives alongside secrets under ~/.cowork, so keep it readable only by
-    // this OS user (least-privilege hygiene — it's an opaque device id, not a
-    // credential). chmod pins the mode past umask / a pre-existing file.
-    fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(idPath, id + '\n', { encoding: 'utf-8', mode: 0o600 });
-    fs.chmodSync(idPath, 0o600);
-  } catch (err) {
-    // best-effort persistence; keep the id stable for at least this process.
-    // Warn so the orphaned-key-per-launch degradation is diagnosable in the
-    // field instead of silent.
-    diagnostic("main.installation-id", "WARNING", "installation_id_could_not_persist_device_id_to_s", '[installation-id] could not persist device id to %s', idPath, err);
+  if (persist) {
+    try {
+      // Owner-only perms, matching the server owner token (ENG-439 review): the
+      // id lives alongside secrets under ~/.cowork, so keep it readable only by
+      // this OS user (least-privilege hygiene: it's an opaque device id, not a
+      // credential). A new 0600 file is renamed over the name, so the id never
+      // lands in a file that was there before.
+      fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
+      writePrivateFileSync(idPath, id + '\n');
+    } catch (err) {
+      // best-effort persistence; keep the id stable for at least this process.
+      // Warn so the orphaned-key-per-launch degradation is diagnosable in the
+      // field instead of silent.
+      diagnostic("main.installation-id", "WARNING", "installation_id_could_not_persist_device_id_to_s", '[installation-id] could not persist device id to %s', idPath, err);
+    }
   }
   _cached = id;
   return _cached;
