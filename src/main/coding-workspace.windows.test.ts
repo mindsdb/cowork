@@ -359,7 +359,9 @@ describe.skipIf(!onWindows).each([
       fs.symlinkSync(theirs, myJunction, 'junction');
 
       const owners = await readLinkOwners([theirJunction, myJunction]);
-      expect(owners.owners).toEqual([{ kind: 'owner', sid: 'S-1-5-19' }, { kind: 'owner', sid: owners.user }]);
+      expect(owners.owners[0]).toEqual({ kind: 'owner', sid: 'S-1-5-19' });
+      // The runner is elevated, so what it makes may be owned by Administrators rather than by its own SID.
+      expect(owners.owners[1].kind === 'owner' && isAcceptedOwner(owners.owners[1].sid, owners.user)).toBe(true);
       constrained.on = true;
       expect((await readLinkOwners([theirJunction, myJunction])).owners).toEqual(owners.owners);
       constrained.on = false;
