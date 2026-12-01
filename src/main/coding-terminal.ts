@@ -154,7 +154,6 @@ export async function startCodingTerminal(
     cwd = worktree.path;
     isNewSession = worktree.isNew;
   } catch (err: any) {
-    // eslint-disable-next-line no-console
     diagnostic("main.coding-terminal", "ERROR", "coding_terminal_failed_to_set_up_task_worktree_falling_back_to_project_dir", '[coding-terminal] failed to set up task worktree, falling back to project dir', err?.message || err);
   }
 
@@ -198,7 +197,6 @@ export async function startCodingTerminal(
           sender.send(IPC.CODING_TERMINAL_EXIT, taskId, msg.exitCode);
           break;
         case 'error':
-          // eslint-disable-next-line no-console
           diagnostic("main.coding-terminal", "ERROR", "coding_terminal_host_process_error", '[coding-terminal] host process error', msg.where, msg.reason, msg.stack);
           finish({ ok: false, reason: msg.reason });
           break;
@@ -252,7 +250,6 @@ export async function startCodingTerminal(
       if (typeof v !== 'string') badFields.push(`env.${k}=${JSON.stringify(v)} (${typeof v})`);
     }
     if (badFields.length) {
-      // eslint-disable-next-line no-console
       diagnostic("main.coding-terminal", "ERROR", "coding_terminal_non_string_field_s_about_to_be_sent_to_pty_host", '[coding-terminal] non-string field(s) about to be sent to pty host:', badFields);
     }
 

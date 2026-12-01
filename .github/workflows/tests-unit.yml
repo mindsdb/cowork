@@ -133,6 +133,40 @@ jobs:
       - name: SPA wrapper route tests
         run: python -m unittest discover -s scripts -p test_spa_wrapper.py -v
 
+  # ESLint with the React hooks and React Compiler rules. Violations that
+  # predate the linter live in eslint-suppressions.json: a new one fails here,
+  # and so does a fixed one until `npm run lint:prune` drops it from the file,
+  # so the recorded count only goes down.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci --ignore-scripts
+      - run: npx eslint src
+      - name: Suppressed violations left
+        if: always()
+        run: |
+          node -e "
+          const s = require('./eslint-suppressions.json');
+          const byRule = {};
+          for (const rules of Object.values(s))
+            for (const [rule, { count }] of Object.entries(rules)) byRule[rule] = (byRule[rule] || 0) + count;
+          const total = Object.values(byRule).reduce((a, b) => a + b, 0);
+          console.log('## Lint suppressions: ' + total + ' in ' + Object.keys(s).length + ' files');
+          console.log('| Rule | Count |');
+          console.log('|---|---|');
+          Object.entries(byRule).sort((a, b) => b[1] - a[1]).forEach(([r, n]) => console.log('| ' + r + ' | ' + n + ' |'));
+          " >> "$GITHUB_STEP_SUMMARY"
+
   test:
     runs-on: ubuntu-latest # unit/component only — no native/Electron dep
     # 560 to 800 s on a typical runner; a slow one passes 900 s.

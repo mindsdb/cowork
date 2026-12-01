@@ -126,7 +126,7 @@ vi.mock('./components/doc/docApi', async (importOriginal) => ({
 vi.mock('./components/doc/DocPane', async () => {
   const { useEffect } = await import('react');
   return {
-    default: ({ artifactId, projectRef, onAskAgent, onViewChange }) => {
+    default: function DocPane({ artifactId, projectRef, onAskAgent, onViewChange }) {
       const view = { artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' };
       useEffect(() => {
         onViewChange?.({ artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' });
