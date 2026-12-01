@@ -391,10 +391,10 @@ describe.skipIf(!onWindows).each([
   /* Get-Acl reads what a junction leads to, so the walk reads each junction's
    * own owner through WMI (`readLinkOwners`). The user's own junctions stay:
    * cowork-server's skill junctions and a package manager's junctions in a Code
-   * workspace. The walk also removes the tool environment and the UI cache the
-   * drive's inherited list left open, without following a junction there out
-   * of the home. */
-  it('keeps the user’s own junctions in a home outside the profile, records its marker, and removes its tool environment and UI cache without following a junction', async () => {
+   * workspace. The walk also removes the tool environment, here one whose own
+   * list lets Users change it, and the UI cache, without following a junction
+   * there out of the home. */
+  it('keeps the user’s own junctions in a home outside the profile, records its marker, and removes its exposed tool environment and its UI cache without following a junction', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-outside-'));
@@ -412,6 +412,7 @@ describe.skipIf(!onWindows).each([
       fs.mkdirSync(path.dirname(tool), { recursive: true });
       fs.writeFileSync(tool, 'import os');
       fs.symlinkSync(outside, path.join(home, 'uv', 'tools', 'linked'), 'junction');
+      execFileSync(ICACLS, [path.join(home, 'uv'), '/grant', '*S-1-5-32-545:(OI)(CI)M', '/Q']);
       const bundle = path.join(home, 'ui-cache', 'current', 'index.html');
       fs.mkdirSync(path.dirname(bundle), { recursive: true });
       fs.writeFileSync(bundle, '<html></html>');
@@ -427,6 +428,26 @@ describe.skipIf(!onWindows).each([
       fs.rmSync(home, { recursive: true, force: true });
       fs.rmSync(profile, { recursive: true, force: true });
       fs.rmSync(outside, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* Proven exposure: a uv whose entries the user owns and whose lists admit
+   * no other account stays, and the installer has nothing to rebuild. */
+  it('keeps a tool environment no other account can write in a home outside the profile, and records its marker', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    try {
+      const tool = path.join(home, 'uv', 'tools', 'cowork-server', 'lib', 'site.py');
+      fs.mkdirSync(path.dirname(tool), { recursive: true });
+      fs.writeFileSync(tool, 'import os');
+
+      await restrictHomeOutsideProfile(home, { profile });
+
+      expect(fs.readFileSync(tool, 'utf8')).toBe('import os');
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true });
     }
   }, 60_000);
 

@@ -4275,6 +4275,9 @@ export interface WindowsOwners {
  *  (`grantingOthersOf`). */
 export interface WindowsSecurity extends WindowsOwners {
   grantingOthers: ReadonlySet<string>;
+  /** What the own list of each path the read reported a list for grants
+   *  other accounts (`grantsOfList`). */
+  lists: ReadonlyMap<string, ListGrants>;
 }
 
 /* The SIDs SDDL writes as fixed two-letter aliases, the same on every
@@ -4505,14 +4508,18 @@ function grantingOthersOf(paths: readonly string[], lines: readonly OwnerReadLin
  *  other is `unreached`. */
 export async function readWindowsOwners(paths: readonly string[]): Promise<WindowsSecurity> {
   const user = await readUserSid();
-  if (paths.length === 0) return { user, owners: [], grantingOthers: new Set() };
+  if (paths.length === 0) return { user, owners: [], grantingOthers: new Set(), lists: new Map() };
   const stdout = await withPathList(paths, (file) => runPowerShell(OWNERS_SCRIPT, { COWORK_PRIVATE_PATHS_FILE: file }, ownerReadLimits(paths.length)));
   const lines = ownersOfLines(stdout, paths.length, user);
   const owners = lines.map(({ owner }) => owner);
   for (const [index, owner] of owners.entries()) {
     if (owner.kind === 'gone' && (await stillThere(paths[index]))) owners[index] = { kind: 'unreached' };
   }
-  return { user, owners, grantingOthers: grantingOthersOf(paths, lines) };
+  const lists = new Map(paths.flatMap((entry, index): [string, ListGrants][] => {
+    const grants = lines[index].grants;
+    return grants === null ? [] : [[entry, grants]];
+  }));
+  return { user, owners, grantingOthers: grantingOthersOf(paths, lines), lists };
 }
 
 /* `readWindowsOwners`, blocking until Windows answers, for a reader that must
@@ -5009,6 +5016,40 @@ interface ListGrants {
   /** It passes an allow for another account down to the entries below it
    *  (`OI` or `CI`), whether that entry is its own or marked inherited. */
   passedDown: boolean;
+  /** It is protected from its folder's list (`P`). */
+  protected: boolean;
+  /** Whether it lets another account write the entry (`grantsWrite`), by an
+   *  allow entry of its own or one marked inherited, or admits everyone
+   *  (`some`); or it holds an entry this can't read, such as one with a
+   *  condition, or isn't there or can't be read whole (`unknown`). */
+  othersWrite: 'none' | 'some' | 'unknown';
+  /** It passes a write grant for another account down (`OI` or `CI`). */
+  passesDownWrite: boolean;
+}
+
+/* The rights SDDL writes by name that let an account change a file or a
+ * folder, or what it holds: full control and write, generic or file
+ * (`FA`, `FW`, `GA`, `GW`), delete, change the list or the owner (`SD`,
+ * `WD`, `WO`), and the directory-service names Windows writes for a file's
+ * write data, append, write extended attributes, delete child and write
+ * attributes bits (`DC`, `LC`, `RP`, `DT`, `CR`). */
+const WRITE_RIGHT_NAMES = new Set(['FA', 'FW', 'GA', 'GW', 'SD', 'WD', 'WO', 'DC', 'LC', 'RP', 'DT', 'CR']);
+
+/* The same rights as access mask bits: write data or add file, append or add
+ * subfolder, write extended attributes, delete child, write attributes,
+ * delete, change the list, take ownership, generic all and generic write. */
+const WRITE_RIGHT_BITS = 0x2 | 0x4 | 0x10 | 0x40 | 0x100 | 0x10000 | 0x40000 | 0x80000 | 0x10000000 | 0x40000000;
+
+/* CREATOR OWNER and CREATOR GROUP, which a list passes down as a grant to
+ * whoever makes each new entry, on that entry alone: no grant to another
+ * account over what the user made. A drive's root passes one down. */
+const CREATOR_SIDS = new Set(['CO', 'CG', 'S-1-3-0', 'S-1-3-1']);
+
+/* Whether `rights`, an ACE's rights as SDDL writes them, by name or as a hex
+ * mask, let an account write the entry. */
+function grantsWrite(rights: string): boolean {
+  if (/^0x[0-9a-f]+$/i.test(rights)) return (parseInt(rights, 16) & WRITE_RIGHT_BITS) !== 0;
+  return (rights.match(/.{2}/g) ?? []).some((name) => WRITE_RIGHT_NAMES.has(name));
 }
 
 /* What an entry's own list, in its security descriptor `sddl` as Get-Acl
@@ -5018,13 +5059,19 @@ interface ListGrants {
 function grantsOfList(sddl: string, userSid: string): ListGrants {
   const own = DESCRIPTOR_LIST.exec(sddl)?.[1];
   const list = own === undefined ? null : readSddlList(own);
-  if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return { ofItsOwn: true, inherited: false, passedDown: false };
+  if (list === null) return { ofItsOwn: true, inherited: false, passedDown: false, protected: false, othersWrite: 'unknown', passesDownWrite: false };
+  if (list.flags.includes('NO_ACCESS_CONTROL')) return { ofItsOwn: true, inherited: false, passedDown: false, protected: false, othersWrite: 'some', passesDownWrite: false };
   const others = list.entries.filter((entry): entry is SddlEntry => entry !== null && allowsAnotherAccount(entry, userSid));
   const inherited = others.some((entry) => entry.flags.has('ID'));
+  const writes = others.filter((entry) => grantsWrite(entry.rights) && !CREATOR_SIDS.has(entry.sid));
+  const passesDown = (entry: SddlEntry) => entry.flags.has('OI') || entry.flags.has('CI');
   return {
     ofItsOwn: list.entries.includes(null) || others.some((entry) => !entry.flags.has('ID')) || (inherited && list.flags.includes('P')),
     inherited,
-    passedDown: others.some((entry) => entry.flags.has('OI') || entry.flags.has('CI')),
+    passedDown: others.some(passesDown),
+    protected: list.flags.includes('P'),
+    othersWrite: writes.length > 0 ? 'some' : list.entries.includes(null) ? 'unknown' : 'none',
+    passesDownWrite: writes.some(passesDown),
   };
 }
 
@@ -5461,11 +5508,13 @@ function homeWalkIncomplete(err: unknown): void {
  * store root), and lists those folders without entering them
  * (`listTreeOnWindows`, which never enters a junction or symbolic link, and
  * hands each path to Windows with `\\?\`). Right after that listing, before
- * the owner read, which is slow, the home's `uv`, the sidecar's tool
- * environment outside prod, and its OTA UI cache are removed, and the
+ * the owner read of the rest, which is slow, the home's `uv`, the sidecar's
+ * tool environment outside prod, is removed on proven exposure
+ * (`toolEnvironmentExposedOnWindows`), and its OTA UI cache always, and the
  * installer and the next update check build them again (`discardOnWindows`):
- * under an older build the drive's inherited list let other accounts change
- * those files in place, which no owner shows. A removal that fails leaves the
+ * under an older build the drive's inherited list could let other accounts
+ * change those files in place, which no owner shows. A `uv` that exposure
+ * isn't proven for stays, and is judged with the rest. A removal that fails leaves the
  * walk incomplete, so the next launch walks again, and holds what is left for
  * the rest of this launch (`HomeHold`): the sidecar's start refuses a `uv` it
  * could not remove, naming it (`toolEnvironmentRefusal`), and the window
@@ -5514,7 +5563,8 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   if (listing.kind === 'refused') return homeWalkIncomplete(new PrivateFolderError(listing.refusal, listing.entry));
   const walk: HomeWalkOnWindows = { home, foreign: [], failure: null };
 
-  const discarded = [TOOLS_DIR, UI_CACHE_DIR].map((name) => path.join(home, name));
+  const discarded = [path.join(home, UI_CACHE_DIR)];
+  if (await toolEnvironmentExposedOnWindows(home, listing)) discarded.unshift(path.join(home, TOOLS_DIR));
   for (const dir of discarded) {
     try {
       await discardOnWindows(dir, listing);
@@ -5645,6 +5695,59 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
     if (unchanged !== null) walk.failure ??= unchanged.err;
   }
   return linkVerdicts !== null;
+}
+
+/* Whether another account can write the home's `uv`, the sidecar's tool
+ * environment, or could under an older build, by what the walk's `listing`
+ * holds: proven exposure, as POSIX judges `uv` (`judgeToolEnvironment`), in
+ * Windows' terms, cheapest evidence first. First one owner read of the
+ * home's folder above and `uv` itself: under an older build the home took
+ * its list from that folder, so when that folder passes a write grant to
+ * another account down (`ListGrants.passesDownWrite`) and `uv` isn't
+ * protected from its folder's list, that account could change `uv`'s files
+ * in place, which no owner shows. Otherwise one owner read of every entry in
+ * `uv`, and one of each junction and symbolic link there by its own owner
+ * (`readLinkOwners`): an entry another account owns, or whose own list lets
+ * another account write it (`ListGrants.othersWrite`), is exposure. An entry
+ * whose owner or list it can't read, or an owner read that fails, is not
+ * proven: `uv` stays, with a warning, as POSIX keeps one it could not read all
+ * of, and the walk judges its entries with the rest. A `uv` that is a link is
+ * judged with the rest too, by its own owner. */
+async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<TreeListing, { kind: 'listed' }>): Promise<boolean> {
+  const tools = path.join(home, TOOLS_DIR);
+  if (!listing.entries.includes(tools)) return false;
+  const notProven = (entry: string, err?: unknown) => {
+    diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, entry) }, ...(err === undefined ? [] : [err]));
+    return false;
+  };
+  const above = path.dirname(home);
+  let first: WindowsSecurity;
+  try {
+    first = await readWindowsOwners([above, tools]);
+  } catch (err) {
+    return notProven(tools, err);
+  }
+  if (first.lists.get(above)?.passesDownWrite && first.lists.get(tools)?.protected === false) return true;
+  const entries = listing.entries.filter((entry) => isInsideFolder(tools, entry));
+  const links = listing.unchecked.filter(({ refusal, entry }) => refusal === 'link' && isInsideFolder(tools, entry)).map(({ entry }) => entry);
+  let owners: WindowsSecurity;
+  let linkOwners: WindowsOwners;
+  try {
+    owners = await readWindowsOwners(entries);
+    const verdicts = verdictsOf(owners);
+    linkOwners = await readLinkOwners([...links, ...entries.filter((_, index) => verdicts[index] === 'link')]);
+  } catch (err) {
+    return notProven(tools, err);
+  }
+  const verdicts = verdictsOf(owners);
+  const linkVerdicts = verdictsOf(linkOwners);
+  if (verdicts.includes('another-owner') || linkVerdicts.includes('another-owner')) return true;
+  if (entries.some((entry) => owners.lists.get(entry)?.othersWrite === 'some')) return true;
+  const unread = entries.find((entry, index) => verdicts[index] === 'owner-unreadable' || (verdicts[index] === 'accepted' && owners.lists.get(entry)?.othersWrite !== 'none'));
+  const unreadLink = linkOwners.owners.findIndex((_, index) => linkVerdicts[index] === 'owner-unreadable');
+  if (unread !== undefined) return notProven(unread);
+  if (unreadLink >= 0) return notProven([...links, ...entries.filter((_, index) => verdicts[index] === 'link')][unreadLink]);
+  return false;
 }
 
 /* Remove only the entries the walk inventoried on the home's volume. Listing

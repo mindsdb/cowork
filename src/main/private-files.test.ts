@@ -5239,7 +5239,7 @@ describe('restrictToOwnerOnWindows', () => {
     const removed = path.join(dir, 'removed');
     windowsTools({ owners: { [dir]: 'gone', [removed]: 'gone' } });
 
-    expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }], grantingOthers: new Set() });
+    expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }], grantingOthers: new Set(), lists: new Map() });
   });
 
   it('refuses a folder Get-Acl reports gone while it is there, naming it as possibly another account’s, before the list', async () => {
@@ -6455,6 +6455,13 @@ describe('restrictToOwnerOnWindows', () => {
     let temp: string;
     let real: string;
     let linked: string;
+    /* The owners and lists that show the home's uv exposed: the folder above
+     * the home passes Authenticated Users a write grant down, as a drive's
+     * root does, and uv takes its list from its folder. */
+    const exposedTools = (): Record<string, FakeOwner> => ({
+      [path.dirname(real)]: { sddl: 'O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;0x1301bf;;;AU)' },
+      [path.join(real, 'uv')]: { sddl: `O:${USER}G:${USER}D:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${USER})` },
+    });
     beforeEach(() => {
       profile = folder(path.join(root, 'profile'), 0o700);
       temp = folder(path.join(profile, 'Temp'), 0o700);
@@ -6651,7 +6658,7 @@ describe('restrictToOwnerOnWindows', () => {
       // A link out of the home. A recursive removal on Windows can follow a junction Node takes for a folder.
       const junction = path.join(real, 'uv', 'tools', 'linked');
       fs.symlinkSync(path.dirname(outside), junction);
-      windowsTools({ saved: OWNER_ONLY });
+      windowsTools({ saved: OWNER_ONLY, owners: exposedTools() });
       const removedWhileLinked: string[] = [];
       const realRm = fs.promises.rm;
       const rm = vi.spyOn(fs.promises, 'rm').mockImplementation(async (target, options) => {
@@ -6676,6 +6683,77 @@ describe('restrictToOwnerOnWindows', () => {
       expect([fs.existsSync(tool), fs.existsSync(bundle)]).toEqual([true, true]);
     });
 
+    /* Proven exposure, as POSIX judges uv: the installer would otherwise
+     * rebuild an environment no other account could write, at every first
+     * walk. */
+    describe('the home’s uv, on proven exposure only', () => {
+      const DISCARDED_KEPT = 'private_files_kept_a_tool_environment_it_could_not_read_all_of';
+      let site: string;
+      beforeEach(() => {
+        site = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+      });
+
+      it('keeps a uv no other account could write, and records the marker', async () => {
+        windowsTools();
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+        expect(warnings(DISCARDED_KEPT)).toEqual([]);
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      });
+
+      it('keeps a uv whose folder above the home passes down only CREATOR OWNER’s grant, as a drive’s root does', async () => {
+        windowsTools({ owners: { ...exposedTools(), [path.dirname(real)]: { sddl: 'O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIIOID;FA;;;CO)(A;OICIID;0x1200a9;;;BU)' } } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(site)).toBe(true);
+      });
+
+      it('keeps a protected uv though the folder above the home passes another account a write grant down', async () => {
+        windowsTools({ owners: { ...exposedTools(), [path.join(real, 'uv')]: { sddl: `O:${USER}G:${USER}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})` } } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(site)).toBe(true);
+      });
+
+      it.each([
+        ['the folder above the home passes another account a write grant down, and uv takes its list from its folder', (): Record<string, FakeOwner> => exposedTools()],
+        ['another account owns an entry in it', (): Record<string, FakeOwner> => ({ [site]: ANOTHER_ACCOUNT })],
+        ['an entry’s own list lets another account write it', (): Record<string, FakeOwner> => ({ [site]: { sddl: `O:${USER}G:${USER}D:AI(A;;0x1301bf;;;BU)(A;ID;FA;;;${USER})` } })],
+        ['an entry’s own list lets everyone in', (): Record<string, FakeOwner> => ({ [site]: { sddl: `O:${USER}G:${USER}D:NO_ACCESS_CONTROL` } })],
+      ])('removes uv when %s, and records the marker', async (_case, owners) => {
+        windowsTools({ owners: owners() });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(path.join(real, 'uv'))).toBe(false);
+        expect(warnings(FOREIGN_EVENT)).toEqual([]);
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      });
+
+      it('removes uv when another account owns a link in it, wherever the link leads', async () => {
+        const link = path.join(real, 'uv', 'tools', 'linked');
+        fs.symlinkSync(path.dirname(site), link);
+        windowsTools({ linkOwners: { [link]: ANOTHER_ACCOUNT } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(path.join(real, 'uv'))).toBe(false);
+      });
+
+      it('keeps uv, with a warning, when an entry’s list holds an entry it can’t read, as one with a condition', async () => {
+        windowsTools({ owners: { [site]: { sddl: `O:${USER}G:${USER}D:PAI(A;;FA;;;${USER})(XA;;FA;;;WD;(Member_of {SID(WD)}))` } } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(site)).toBe(true);
+        expect(warnings(DISCARDED_KEPT)[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'lib', 'site.py') });
+      });
+    });
+
     it('preserves mounted data in a disposable Windows cache and keeps the walk pending', async () => {
       const mount = folder(path.join(real, 'ui-cache', 'volume'), 0o755);
       const note = write(path.join(mount, 'notes.txt'), 0o644, 'user data');
@@ -6694,7 +6772,7 @@ describe('restrictToOwnerOnWindows', () => {
      * may be ones that account changed. */
     it('writes no marker when it can’t remove the tool environment, walks again at the next launch, and refuses the sidecar’s start from that uv for this launch, naming it', async () => {
       const site = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
-      windowsTools();
+      windowsTools({ owners: exposedTools() });
       const rm = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
 
       try {
@@ -6916,7 +6994,7 @@ describe('restrictToOwnerOnWindows', () => {
     it('removes the tool environment before the owner read, so an owner read that outlasts the start’s wait removes nothing under uv once the start has gone on', async () => {
       write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
       const db = write(path.join(real, 'cowork.db'), 0o600);
-      windowsTools();
+      windowsTools({ owners: exposedTools() });
       const answer = execFile.getMockImplementation()!;
       let finishOwnerRead: (() => void) | null = null;
       let ownerReadStarted!: () => void;
