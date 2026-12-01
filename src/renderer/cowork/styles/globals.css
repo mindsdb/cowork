@@ -2089,6 +2089,18 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   color: var(--ink);
 }
 .app-sidebar .sidebar-rail__btn:disabled { opacity: 0.45; cursor: default; }
+/* The rail's New task, in the full sidebar's tinted New task treatment. */
+.app-sidebar .sidebar-rail__btn--primary {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.app-sidebar .sidebar-rail__btn--primary:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--accent-bg));
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--sh-1);
+}
 .sidebar-rail__divider {
   width: 20px;
   height: 1px;
@@ -2859,7 +2871,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 
 /* The drawer's newest chats, under its Chat row: a Recents line with See
    all at its end, then the chats as subitems on a guide line. */
-.mshell-recents { margin: 6px 0 10px 24px; }
+.mshell-recents { margin: 6px 0 10px 14px; }
 .mshell-recents__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 6px 14px; }
 .mshell-recents__label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
 .mshell-recents__more {
