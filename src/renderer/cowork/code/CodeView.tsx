@@ -317,16 +317,18 @@ export default function CodeView({
       coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
     })
     : null;
-  // One lip at a time, most blocking first; queued follow-ups come last.
+  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
   const lip = useComposerNotice(session ? [
     turnFailure,
     recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
-    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
     writesNotice(session),
     queueNotice(session),
+    // The account's usage warning comes last: it can hold for hours, and must
+    // not hide the task's own short-lived controls (Allow edits, the queue).
+    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
   ] : [], selectedId);
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null

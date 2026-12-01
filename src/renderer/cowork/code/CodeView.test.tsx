@@ -479,6 +479,46 @@ describe('CodeView session-list reconciliation', () => {
     expect(onOpenUsage).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the task's own controls ahead of an account usage warning", () => {
+    // A task held to reading on a folder without a commit, on an account that is nearly out.
+    const held: CodingSession = { ...session('task-1'), model: 'mindshub_air', status: 'completed', run_status: 'completed', last_error: null, writes_allowed: false };
+    mocks.useCodingSession.mockReturnValue({
+      session: held,
+      events: [],
+      latestEvents: {},
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 8, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <CodeView
+          sessions={[held]}
+          selectedId={held.id}
+          newTask={false}
+          defaultEngineId="codex"
+          defaultModel="mindshub_air"
+          models={[{ id: 'mindshub_air', name: 'MindsHub Air' }]}
+          modelMeta={{}}
+          onSessionsChange={vi.fn()}
+          onSelectionChange={vi.fn()}
+        />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Allow edits' })).toBeInTheDocument();
+    expect(screen.queryByText(/of your free allowance left/)).toBeNull();
+  });
+
   it('says a billing stop once: the failure, not the usage warning beside it', () => {
     const failed: CodingSession = { ...session('task-1'), model: 'mindshub_air', status: 'failed', run_status: 'failed', last_error: 'The turn failed.' };
     const allowance: CodingEvent = {
