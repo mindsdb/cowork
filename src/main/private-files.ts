@@ -3603,7 +3603,8 @@ export interface WindowsOwners {
 
 /** What one owner read (`readWindowsOwners`) found: the owners, and the paths
  *  among those asked about whose own list grants another account anything
- *  (`listGrantsAnotherAccount`). */
+ *  that a new list of the folder above would not take away
+ *  (`grantingOthersOf`). */
 export interface WindowsSecurity extends WindowsOwners {
   grantingOthers: ReadonlySet<string>;
 }
@@ -3779,12 +3780,12 @@ function ownerReadLimits(count: number): PowerShellLimits {
   };
 }
 
-/* What the owner read reported for one path: its owner, and whether its own
- * list grants another account anything (`listGrantsAnotherAccount`), which
- * only a `sddl:` line can say. */
+/* What the owner read reported for one path: its owner, and what its own list
+ * grants other accounts (`grantsOfList`), which only a `sddl:` line can say;
+ * null for any other line. */
 interface OwnerReadLine {
   owner: EntryOwner;
-  grantsToOthers: boolean;
+  grants: ListGrants | null;
 }
 
 /* The owner read's lines, one per path. A `gone` line is left as `gone` for
@@ -3793,13 +3794,40 @@ function ownersOfLines(stdout: string, count: number, user: string): OwnerReadLi
   const lines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length !== count) throw new Error('Windows did not report the owners');
   return lines.map((line): OwnerReadLine => {
-    if (line === 'link') return { owner: { kind: 'link' }, grantsToOthers: false };
-    if (line === 'denied') return { owner: { kind: 'denied' }, grantsToOthers: false };
-    if (line === 'gone') return { owner: { kind: 'gone' }, grantsToOthers: false };
+    if (line === 'link') return { owner: { kind: 'link' }, grants: null };
+    if (line === 'denied') return { owner: { kind: 'denied' }, grants: null };
+    if (line === 'gone') return { owner: { kind: 'gone' }, grants: null };
     if (!line.startsWith('sddl:')) throw new Error('Windows did not report the owners');
     const sddl = line.slice('sddl:'.length);
-    return { owner: { kind: 'owner', sid: ownerOfSddl(sddl, user) }, grantsToOthers: listGrantsAnotherAccount(sddl, user) };
+    return { owner: { kind: 'owner', sid: ownerOfSddl(sddl, user) }, grants: grantsOfList(sddl, user) };
   });
+}
+
+/* The paths among `paths` whose own list, as the owner read's `lines` report
+ * it, grants another account anything that a new list of the folder above
+ * would not take away: by an entry of its own (`ListGrants.ofItsOwn`), or by
+ * an entry marked inherited (`ID`) that the list of its folder, read in the
+ * same run, doesn't pass down. Windows writes an entry's inherited entries
+ * only from its folder's list, when the entry is made or that list is set, so
+ * such an entry was written as it is by an account that could change the
+ * list, or came with the entry from another folder. The `ID` mark alone
+ * doesn't show where an entry came from. A folder the run didn't read is one
+ * each caller has already given a list that passes down no grant to another
+ * account: the owner-only folder itself, `config` or `tasks` once
+ * `checkEntriesAfterList` has run, or a checkouts folder the first pass of a
+ * home's walk has judged. Where a folder's list does pass such a grant down,
+ * only the topmost entry that holds it changes, and Windows passes its new
+ * list to every entry below it that isn't protected from its folder's list.
+ * A protected list that holds such a grant counts on its own. */
+function grantingOthersOf(paths: readonly string[], lines: readonly OwnerReadLine[]): Set<string> {
+  const grantsAt = new Map(paths.map((entry, index) => [entry, lines[index].grants]));
+  return new Set(
+    paths.filter((entry, index) => {
+      const grants = lines[index].grants;
+      if (grants === null) return false;
+      return grants.ofItsOwn || (grants.inherited && !(grantsAt.get(path.dirname(entry))?.passedDown ?? false));
+    }),
+  );
 }
 
 /** Who runs Cowork, who owns each of `paths`, and which of them grant another
@@ -3816,7 +3844,7 @@ export async function readWindowsOwners(paths: readonly string[]): Promise<Windo
   for (const [index, owner] of owners.entries()) {
     if (owner.kind === 'gone' && (await stillThere(paths[index]))) owners[index] = { kind: 'unreached' };
   }
-  return { user, owners, grantingOthers: new Set(paths.filter((_, index) => lines[index].grantsToOthers)) };
+  return { user, owners, grantingOthers: grantingOthersOf(paths, lines) };
 }
 
 /* `readWindowsOwners`, blocking until Windows answers, for a reader that must
@@ -4294,19 +4322,38 @@ function allowsAnotherAccount(entry: SddlEntry, userSid: string): boolean {
  * its owner and its group, such as `O:BAG:SYD:AI(A;ID;FA;;;SY)`. */
 const DESCRIPTOR_LIST = /^(?:O:(?:S-1-\d+(?:-\d+)+|[A-Z]{2}))?(?:G:(?:S-1-\d+(?:-\d+)+|[A-Z]{2}))?(D:.*)$/;
 
-/* Whether an entry's own list, in its security descriptor `sddl` as Get-Acl
- * writes it, allows anything to another account (`allowsAnotherAccount`) by
- * an entry of its own, or holds an entry this can't read, such as a grant
- * with a condition, or isn't there or can't be read whole, or admits everyone
- * (`NO_ACCESS_CONTROL`). An inherited entry doesn't count: it comes from a
- * folder above, whose own entry the same walk finds, or from the owner-only
- * folder, whose list grants no other account, and Windows passes that
- * folder's new list down once its entry goes. */
-function listGrantsAnotherAccount(sddl: string, userSid: string): boolean {
+/* What an entry's own list grants accounts `grantedBelow` doesn't name
+ * (`grantsOfList`). */
+interface ListGrants {
+  /** The list must change whatever its folder's list passes down: it allows
+   *  another account something by an entry of its own, holds an entry this
+   *  can't read, such as a grant with a condition, isn't there or can't be
+   *  read whole, admits everyone (`NO_ACCESS_CONTROL`), or is protected from
+   *  its folder's list and still holds an allow for another account marked
+   *  inherited, which no new list of its folder reaches. */
+  ofItsOwn: boolean;
+  /** It holds an allow for another account marked inherited (`ID`). */
+  inherited: boolean;
+  /** It passes an allow for another account down to the entries below it
+   *  (`OI` or `CI`), whether that entry is its own or marked inherited. */
+  passedDown: boolean;
+}
+
+/* What an entry's own list, in its security descriptor `sddl` as Get-Acl
+ * writes it, grants other accounts (`allowsAnotherAccount`). Whether an entry
+ * marked inherited needs a change of its own depends on its folder's list too
+ * (`grantingOthersOf`). */
+function grantsOfList(sddl: string, userSid: string): ListGrants {
   const own = DESCRIPTOR_LIST.exec(sddl)?.[1];
   const list = own === undefined ? null : readSddlList(own);
-  if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return true;
-  return list.entries.some((entry) => entry === null || (!entry.flags.has('ID') && allowsAnotherAccount(entry, userSid)));
+  if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return { ofItsOwn: true, inherited: false, passedDown: false };
+  const others = list.entries.filter((entry): entry is SddlEntry => entry !== null && allowsAnotherAccount(entry, userSid));
+  const inherited = others.some((entry) => entry.flags.has('ID'));
+  return {
+    ofItsOwn: list.entries.includes(null) || others.some((entry) => !entry.flags.has('ID')) || (inherited && list.flags.includes('P')),
+    inherited,
+    passedDown: others.some((entry) => entry.flags.has('OI') || entry.flags.has('CI')),
+  };
 }
 
 /* `saved`, a list `icacls /save` wrote, without each entry that allows

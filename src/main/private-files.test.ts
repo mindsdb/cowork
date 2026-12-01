@@ -3373,13 +3373,10 @@ describe('checkPrivateTreeOnce', () => {
 
       /* OWNER RIGHTS stands for the entry's owner, whom the same read has
        * accepted, and Python's os.mkdir(mode=0o700) grants a folder's owner
-       * only through it. An inherited grant comes from a folder above, whose
-       * own grant this removes, and Windows then passes that folder's new
-       * list down. */
+       * only through it. */
       it.each([
         ['OWNER RIGHTS, as Python’s os.mkdir(mode=0o700) gives a folder', 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)'],
         ['SYSTEM, Administrators and the user, by their SIDs', `D:PAI(A;;FA;;;S-1-5-18)(A;;FA;;;S-1-5-32-544)(A;;FA;;;${USER})`],
-        ['another account, inherited from a folder above', `D:AI(A;ID;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`],
         ['a deny entry for another account', `D:AI(D;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`],
       ])('leaves a list that grants %s as it is', async (_case, list) => {
         const entry = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
@@ -3411,6 +3408,91 @@ describe('checkPrivateTreeOnce', () => {
           { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` },
           { parent: projects, name: '\ufeffp.jsonl', sddl: `D:AI${INHERITED_BELOW}` },
         ]);
+      });
+
+      /* What the icacls calls ran on, without the file each call saved to or
+       * restored from. */
+      const icaclsTargets = () => execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[])[0]);
+
+      /* Windows passes the folder's new list to each entry below it whose list
+       * isn't protected from its folder's, so an entry whose grant only comes
+       * from its folder's list needs no change of its own. */
+      it('removes a grant from the folder that passes it down, and changes nothing below that only inherits it', async () => {
+        const projects = folder(path.join(config, 'projects'), 0o700);
+        const session = write(path.join(projects, 'p.jsonl'), 0o600);
+        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`;
+        const fileList = `D:AI(A;ID;FA;;;LS)${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList) }, lists: { [projects]: folderList, [session]: fileList } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(icaclsTargets()).toEqual([projects, config]);
+        expect(restores).toEqual([{ parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` }]);
+      });
+
+      /* Windows writes an entry's inherited entries only from its folder's
+       * list, but the `ID` mark is a bit of the entry like any other, and an
+       * account that can change the entry's list can write it with the mark
+       * set. Here `projects` and `p` hold the user's own protected list, which
+       * passes no grant to another account down. */
+      it.each([
+        ['on a file whose folder\u2019s list passes no such grant down', `D:AI(A;ID;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+        ['on a file whose list is protected from its folder\u2019s', `D:PAI(A;ID;FA;;;${ANOTHER_ACCOUNT})(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})`, `D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})`],
+        ['to LOCAL SERVICE, by its alias, to pass down', `D:AI(A;OICIID;FA;;;LS)${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+      ])('removes a grant marked inherited %s, and records the marker', async (_case, list, kept) => {
+        const entry = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
+        ownerAnswers({ owners: { [entry]: descriptor(list) }, lists: { [entry]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: path.dirname(entry), name: '\ufeffsession.jsonl', sddl: kept }]);
+        expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(true);
+      });
+
+      /* config's own list was set before this check runs
+       * (`restrictToOwnerOnWindows`), so it passes no grant down. */
+      it('removes a grant marked inherited from an entry directly in config, whose list the check doesn\u2019t read', async () => {
+        const settings = write(path.join(config, 'settings.json'), 0o600);
+        const list = `D:AI(A;ID;0x1200a9;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [settings]: descriptor(list) }, lists: { [settings]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: config, name: '\ufeffsettings.json', sddl: `D:AI${INHERITED_BELOW}` }]);
+      });
+
+      /* A list protected from its folder's takes nothing from it, so a new
+       * list of the folder never replaces what that list holds, even when the
+       * folder holds the same grant. */
+      it('removes a grant marked inherited from a protected list below a folder that passes the same grant down, after the folder\u2019s', async () => {
+        const projects = folder(path.join(config, 'projects'), 0o700);
+        const session = write(path.join(projects, 'p.jsonl'), 0o600);
+        const folderList = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        const fileList = `D:PAI(A;ID;FA;;;${ANOTHER_ACCOUNT})(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})`;
+        ownerAnswers({ owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList) }, lists: { [projects]: folderList, [session]: fileList } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([
+          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` },
+          { parent: projects, name: '\ufeffp.jsonl', sddl: `D:PAI(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;${USER})` },
+        ]);
+      });
+
+      /* The protected folder passes the grant down to the entries below it,
+       * and its new list reaches them once the grant goes from it. */
+      it('removes a grant marked inherited from a protected folder, and changes nothing below it that inherits that grant from it', async () => {
+        const projects = folder(path.join(config, 'projects'), 0o700);
+        const p = folder(path.join(projects, 'p'), 0o700);
+        const session = write(path.join(p, 'session.jsonl'), 0o600);
+        const folderList = `D:PAI(A;OICIID;FA;;;LS)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`;
+        const fileList = `D:AI(A;ID;FA;;;LS)${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [p]: descriptor(folderList), [session]: descriptor(fileList) }, lists: { [p]: folderList, [session]: fileList } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(icaclsTargets()).toEqual([p, projects]);
+        expect(restores).toEqual([{ parent: projects, name: '\ufeffp', sddl: `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})` }]);
       });
 
       it.each([
@@ -4818,6 +4900,27 @@ describe('restrictToOwnerOnWindows', () => {
     ]);
   });
 
+  /* The `ID` mark is a bit any account that can change config's list can set
+   * on a grant of its own. On a list protected from the folder's, no new list
+   * of the folder ever replaces it; on any other, the folder's new list
+   * passes down no such grant. Either way Claude Code's files in config would
+   * inherit it. */
+  it.each([
+    ['a list protected from the folder’s', `D:PAI(A;OICIID;FA;;;LS)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`],
+    ['a list that takes the folder’s', `D:AI(A;OICIID;FA;;;${ANOTHER_ACCOUNT})(A;OICIID;FA;;;${USER})`, `D:AI(A;OICIID;FA;;;${USER})`],
+  ])('removes a grant to another account marked inherited on config, on %s', async (_case, list, kept) => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    windowsTools({ owners: { [config]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [config]: list } });
+
+    expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).toEqual(LISTED);
+
+    expect(restores).toEqual([
+      { name: `﻿${path.basename(dir)}`, sddl: OWNER_ONLY },
+      { name: '﻿config', sddl: kept },
+    ]);
+  });
+
   it('refuses config, naming it as a folder it could not give a private list, when Windows refuses the list without the grant', async () => {
     const dir = mindshub();
     const config = folder(path.join(dir, 'config'), 0o700);
@@ -5721,6 +5824,19 @@ describe('restrictToOwnerOnWindows', () => {
       expect(restores).toEqual([{ name: '\ufeffsettings.json', sddl: `D:AI(A;ID;FA;;;${USER})` }]);
     });
 
+    /* `.claude` holds the user's own list, which passes no grant to another
+     * account down, so a grant marked inherited on the settings below it was
+     * written there as it is. */
+    it('removes a grant to another account marked inherited on .claude/settings.json, which .claude\u2019s list doesn\u2019t pass down', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const list = `D:AI(A;ID;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [settings]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [settings]: list } });
+
+      expect(await checkTaskCheckout(checkout, WINDOWS)).toBe('reusable');
+
+      expect(restores).toEqual([{ name: '\ufeffsettings.json', sddl: `D:AI(A;ID;FA;;;${USER})` }]);
+    });
+
     it('refuses the checkout’s .claude/settings.json, naming it, when Windows refuses its list without the grant', async () => {
       const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
       const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
@@ -6106,6 +6222,19 @@ describe('restrictToOwnerOnWindows', () => {
       expect(applies().map(([, args]) => (args as string[])[0])).toEqual([path.dirname(real), real]);
       expect(restores.at(-1)).toEqual({ name: '\ufeff.env', sddl: `D:AI(A;ID;FA;;;${USER})` });
       expect(fs.readFileSync(env, 'utf8')).toBe('ANTON_MINDS_URL=prod\n');
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    /* The home's own owner-only list passes no grant to another account down,
+     * so one marked inherited on its dotenv was written there as it is. */
+    it('removes a grant to another account marked inherited on the home\u2019s dotenv, and records the marker', async () => {
+      const env = write(path.join(real, '.env'), 0o600, 'ANTON_MINDS_URL=prod\n');
+      const list = `D:AI(A;ID;0x1200a9;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [env]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [env]: list } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(restores.at(-1)).toEqual({ name: '\ufeff.env', sddl: `D:AI(A;ID;FA;;;${USER})` });
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
     });
 

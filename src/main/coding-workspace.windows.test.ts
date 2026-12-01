@@ -129,6 +129,52 @@ function addToList(folder: string, entry: string): void {
   }
 }
 
+/* A class that sets an entry's list as given, through SetFileSecurityW, which
+ * stores a list with its `ID` marks and its protection as they are written
+ * and passes nothing down to the entries below. icacls and Set-Acl go through
+ * SetNamedSecurityInfo, which works out an entry's inherited entries again
+ * from its folder's list. */
+const LIST_AS_GIVEN_TYPE = [
+  'using System;',
+  'using System.ComponentModel;',
+  'using System.Runtime.InteropServices;',
+  'public static class CoworkTestListAsGiven {',
+  '  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]',
+  '  static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out IntPtr descriptor, IntPtr size);',
+  '  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]',
+  '  static extern bool SetFileSecurityW(string path, uint information, IntPtr descriptor);',
+  '  [DllImport("kernel32.dll")]',
+  '  static extern IntPtr LocalFree(IntPtr memory);',
+  '  public static void Set(string path, string sddl) {',
+  '    IntPtr descriptor;',
+  '    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, out descriptor, IntPtr.Zero)) throw new Win32Exception();',
+  '    try {',
+  '      // DACL_SECURITY_INFORMATION',
+  '      if (!SetFileSecurityW(path, 4, descriptor)) throw new Win32Exception();',
+  '    } finally {',
+  '      LocalFree(descriptor);',
+  '    }',
+  '  }',
+  '}',
+].join('\n');
+
+/* Sets `entry`'s own list to `sddl` exactly as written, as an account with the
+ * right to change the entry's list could, in Full Language mode. A path long
+ * enough to need it gets `\\?\`. */
+function setListAsGiven(entry: string, sddl: string): void {
+  const command = [
+    "$ErrorActionPreference = 'Stop'",
+    'Add-Type -TypeDefinition $env:COWORK_TEST_TYPE',
+    '[CoworkTestListAsGiven]::Set($env:COWORK_TEST_ACL_PATH, $env:COWORK_TEST_SDDL)',
+  ].join('; ');
+  execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(command, 'utf16le').toString('base64')], {
+    env: { ...windowsPowerShellEnv(), COWORK_TEST_TYPE: LIST_AS_GIVEN_TYPE, COWORK_TEST_ACL_PATH: path.toNamespacedPath(entry), COWORK_TEST_SDDL: sddl },
+  });
+}
+
+/* An allow entry for LOCAL SERVICE marked inherited, as `icacls /save` writes it. */
+const INHERITED_GRANT_TO_ANOTHER_ACCOUNT = /\(A;[A-Z]*ID[A-Z]*;[A-Za-z0-9]+;;;(LS|S-1-5-19)\)/;
+
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const MOUNTVOL = path.win32.join(SYSTEM32, 'mountvol.exe');
@@ -514,6 +560,41 @@ describe.skipIf(!onWindows).each([
       fs.rmSync(repo, { recursive: true, force: true });
     }
   }, 60_000);
+
+  /* Windows writes an entry's inherited entries only from its folder's list,
+   * but the `ID` mark is a bit of the entry, and under an older build an
+   * account with full control of config could write a grant of its own with
+   * that mark set. On config's protected list, the owner-only list on
+   * `.claude-mindshub` never reaches it. On a file below a folder whose own
+   * protected list passes no such grant down, config's new list never
+   * reaches it either. The first task removes both, and every file Claude
+   * Code writes in config later inherits neither. */
+  it('removes grants another account wrote marked inherited, on a protected config and on a file below a protected folder that doesn’t pass them down', async () => {
+    const repo = makeRepo();
+    try {
+      const config = path.join(repo, '.claude-mindshub', 'config');
+      const sealed = path.join(config, 'projects', 'p');
+      const session = path.join(sealed, 'session.jsonl');
+      fs.mkdirSync(sealed, { recursive: true });
+      fs.writeFileSync(session, '{}');
+      const { user } = await readWindowsOwners([config]);
+      const own = `(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${user})`;
+      setListAsGiven(config, `D:PAI(A;OICIID;FA;;;LS)${own}`);
+      setListAsGiven(sealed, `D:PAI${own}`);
+      setListAsGiven(session, `D:AI(A;ID;FA;;;LS)(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;${user})`);
+      for (const entry of [config, session]) expect(listOf(entry)).toMatch(INHERITED_GRANT_TO_ANOTHER_ACCOUNT);
+      expect(listOf(config)).toMatch(/^D:PAI/m);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      for (const entry of [config, sealed, session]) expect(listOf(entry)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(listOf(config)).toMatch(/^D:PAI/m);
+      expect(fs.readFileSync(session, 'utf8')).toBe('{}');
+      expect(fs.existsSync(path.join(config, '.hard-links-cut'))).toBe(true);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   /* Claude Code runs the hooks a checkout's settings name, as the user, with
    * no prompt, so a grant another account placed there under an older build
