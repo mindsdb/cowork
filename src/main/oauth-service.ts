@@ -245,13 +245,13 @@ async function browserStep(opts: BrowserAuthorizeOpts, attempt: Attempt): Promis
   let port: number;
   try {
     port = opts.redirectPort ? await bindFixedPort(opts.redirectPort) : await findFreePort();
-  } catch (e: any) {
+  } catch (e) {
     if (attempt.cancelled) return { ok: false, reason: 'cancelled' };
     return {
       ok: false,
       reason: opts.redirectPort
         ? `Port ${opts.redirectPort} (required for this connector's redirect URI) is already in use — close whatever's using it and try again.`
-        : `Could not bind a loopback port: ${e?.message || e}`,
+        : `Could not bind a loopback port: ${(e as Error | null)?.message || e}`,
     };
   }
   if (attempt.cancelled) return { ok: false, reason: 'cancelled' };
@@ -335,9 +335,9 @@ async function browserStep(opts: BrowserAuthorizeOpts, attempt: Attempt): Promis
         res.setHeader('Content-Type', 'text/html');
         res.end(callbackPage("You're authorized!", 'You can close this tab and return to MindsHub Cowork.'));
         resolve(code);
-      } catch (e: any) {
+      } catch (e) {
         try { res.statusCode = 500; res.end('Internal callback error'); } catch {}
-        reject(e);
+        reject(e as Error);
       }
     });
   });
@@ -367,9 +367,9 @@ async function browserStep(opts: BrowserAuthorizeOpts, attempt: Attempt): Promis
   let code: string;
   try {
     code = await Promise.race([codePromise, timeoutPromise]);
-  } catch (e: any) {
+  } catch (e) {
     closeServer(server);
-    return { ok: false, reason: e?.message || 'OAuth flow failed.' };
+    return { ok: false, reason: (e as Error | null)?.message || 'OAuth flow failed.' };
   } finally {
     if (timeoutHandle) clearTimeout(timeoutHandle);
     // Tiny delay so the success page actually paints in the user's
@@ -446,9 +446,10 @@ async function exchangeCode(
       token_type: typeof data.token_type === 'string' ? data.token_type : undefined,
       extra: Object.fromEntries(Object.entries(data).filter(([k]) => !TOKEN_RESPONSE_FIELDS.has(k))),
     };
-  } catch (e: any) {
+  } catch (e) {
     if (isCancelled()) return { ok: false, reason: 'cancelled' };
-    if (e?.name === 'TimeoutError' || e?.name === 'AbortError') {
+    const name = (e as Error | null)?.name;
+    if (name === 'TimeoutError' || name === 'AbortError') {
       return { ok: false, reason: 'Token exchange timed out — check your network connection and try signing in again.' };
     }
     return { ok: false, reason: `Token exchange request failed: ${describeFetchError(e)}` };

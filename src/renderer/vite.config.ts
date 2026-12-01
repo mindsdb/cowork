@@ -1,4 +1,4 @@
-import { createLogger, defineConfig, loadEnv } from 'vite';
+import { createLogger, defineConfig, loadEnv, type ViteDevServer } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
 import path from 'path';
@@ -82,8 +82,8 @@ logger.error = (msg, options) => {
 // don't treat a dotted last segment as a file (ENG-1233).
 const webSpaFallback = {
   name: 'cowork-web-spa-fallback',
-  configureServer(server: any) {
-    server.middlewares.use((req: any, _res: any, next: any) => {
+  configureServer(server: ViteDevServer) {
+    server.middlewares.use((req, _res, next) => {
       if (isSpaNavigation(req)) req.url = `/${WEB_ENTRY}`;
       next();
     });

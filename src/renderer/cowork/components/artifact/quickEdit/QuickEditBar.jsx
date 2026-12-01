@@ -361,7 +361,7 @@ export function QuickEditBar({
     dismiss: (reply) => chooseResolve(reply.id, 'dismissed'),
     resolve: async (reply) => {
       chooseResolve(reply.id, 'resolving');
-      let ok = false;
+      let ok;
       try { ok = await onResolveThread(reply.threadId); } catch { ok = false; }
       chooseResolve(reply.id, ok === false ? 'failed' : 'resolved');
     },
@@ -474,7 +474,7 @@ export function QuickEditBar({
 
   const saveAndSend = useCallback(async () => {
     setConfirm('saving');
-    let revisionId = null;
+    let revisionId;
     try {
       revisionId = await onSaveUnsaved?.();
     } catch {

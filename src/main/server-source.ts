@@ -112,6 +112,7 @@ function _buildVal(key: string): string {
  *  instead of app.getVersion() everywhere the user-facing version is shown
  *  (About panel, IPC, settings). */
 export function getAppDisplayVersion(): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy so this module loads outside Electron; the tests stub it in the require cache
   const { app } = require('electron') as typeof import('electron');
   return _buildVal('BUILD_APP_VERSION') || app.getVersion();
 }

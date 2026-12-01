@@ -4,6 +4,7 @@ import { httpsGet } from './http-get';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
+import { execFile } from 'child_process';
 import { parseUiManifest, otaUiEnabled, otaCacheIsFresh, uiUpdateIsNewer, uiServerCompatSkipReason, type UIManifest } from './update-logic';
 import {
   readSignedBundleManifest,
@@ -100,7 +101,7 @@ const LATEST_REFUSAL_EVENT: Record<LatestRefusal, string> = {
 function otaEnabled(): boolean {
   // buildKindStrict() returns null (never prod) for a missing/malformed build
   // kind, so a mispackaged build can't accidentally enable production OTA.
-  let kind: string | null = null;
+  let kind: string | null;
   try { kind = buildKindStrict(); } catch { kind = null; }
   return otaUiEnabled({ buildKind: kind, envOverride: process.env.OTA_UI });
 }
@@ -403,7 +404,6 @@ export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void
   fs.writeFileSync(tmpFile, buf);
   // Async: a synchronous tar blocks the main process, freezing IPC and
   // repaints for as long as a slow disk or a virus scanner holds it.
-  const { execFile } = require('child_process');
   try {
     await new Promise<void>((resolve, reject) => {
       execFile('tar', ['xzf', tmpFile, '-C', targetDir], {

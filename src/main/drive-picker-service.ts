@@ -76,8 +76,8 @@ export async function openDrivePickerFlow(
   let port: number;
   try {
     port = await findFreePort();
-  } catch (e: any) {
-    return { ok: false, reason: `Could not bind a loopback port: ${e?.message || e}` };
+  } catch (e) {
+    return { ok: false, reason: `Could not bind a loopback port: ${(e as Error | null)?.message || e}` };
   }
 
   const state = base64UrlEncode(crypto.randomBytes(16));
@@ -180,7 +180,7 @@ export async function openDrivePickerFlow(
 
         res.statusCode = 404;
         res.end('Not found.');
-      } catch (e: any) {
+      } catch (e) {
         try { res.statusCode = 500; res.end('Internal error'); } catch {}
         reject(e instanceof Error ? e : new Error(String(e)));
       }
@@ -200,10 +200,10 @@ export async function openDrivePickerFlow(
   // immediately rather than silently waiting out the full PICKER_TIMEOUT_MS.
   try {
     await shell.openExternal(`http://127.0.0.1:${port}/?state=${state}`);
-  } catch (e: any) {
+  } catch (e) {
     closeServer(server);
     _activeAttempt = null;
-    return { ok: false, reason: `Could not open a browser for the Drive picker: ${e?.message || e}` };
+    return { ok: false, reason: `Could not open a browser for the Drive picker: ${(e as Error | null)?.message || e}` };
   }
 
   try {
@@ -213,8 +213,8 @@ export async function openDrivePickerFlow(
       `Picker timed out — no selection received within ${Math.round(PICKER_TIMEOUT_MS / 60000)} minutes.`,
     );
     return { ok: true, files };
-  } catch (e: any) {
-    const reason = buildPickerFailureReason(e?.message || 'Drive picker failed.', suspectedAccountMismatch, accountEmail);
+  } catch (e) {
+    const reason = buildPickerFailureReason((e as Error | null)?.message || 'Drive picker failed.', suspectedAccountMismatch, accountEmail);
     return { ok: false, reason };
   } finally {
     // Tiny delay so the confirmation state actually paints in the

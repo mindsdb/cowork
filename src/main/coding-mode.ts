@@ -63,8 +63,8 @@ export async function revealMindsBaseUrl(): Promise<string | null> {
     if (!res.ok) return null;
     const data = (await res.json()) as unknown;
     if (!Array.isArray(data)) return null;
-    const entry = data.find((item) => item && typeof item === 'object' && (item as any).key === 'minds_url');
-    const value = entry && typeof (entry as any).value === 'string' ? (entry as any).value : null;
+    const entry = data.find((item) => item && typeof item === 'object' && (item as { key?: unknown }).key === 'minds_url') as { value?: unknown } | undefined;
+    const value = entry && typeof entry.value === 'string' ? entry.value : null;
     return value && value.length > 0 ? value : null;
   } catch {
     return null;

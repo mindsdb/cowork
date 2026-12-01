@@ -541,7 +541,7 @@ describe('repairServerInstall (orchestration)', () => {
     process.env.UV_TOOL_DIR = '/fake/uv/tools';
     vi.mocked(fs.existsSync).mockReturnValue(true);
     vi.mocked(fs.readdirSync).mockReturnValue(['cowork_server-0.1.12.dist-info'] as never);
-    vi.mocked(fs.readFileSync).mockImplementation(((_p: string) =>
+    vi.mocked(fs.readFileSync).mockImplementation((() =>
       JSON.stringify({ vcs_info: { commit_id: 'a'.repeat(40), requested_revision: 'main' } })) as never);
 
     const execCalls: string[][] = [];

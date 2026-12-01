@@ -29,7 +29,9 @@ if (deniedSwitch) {
   process.stderr.write(`launch-guard: a packaged build does not start with --${deniedSwitch}\n`);
   app.exit(1);
 } else if (process.env.ANTON_HTML_LINT_TARGET) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded only for an HTML lint run, before the app module would boot
   (require('./html-lint-host') as typeof import('./html-lint-host')).runHtmlLint({ packaged });
 } else {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loading the app has side effects that must not run when the launch guard refuses or for an HTML lint run
   require('./app');
 }

@@ -49,7 +49,6 @@ import { useArtifactWebsites } from '../../../../lib/artifactWebsites';
 import { DatasourceApprovalNotice } from './DatasourceApprovalNotice';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
-const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
 
 // Has the editable draft diverged from what's currently live? Decides whether
 // the change-access view shows the "Update" button (changes to publish) or the

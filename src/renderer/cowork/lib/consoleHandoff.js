@@ -100,7 +100,7 @@ export function captureConsoleHandoff(loc = window.location, storage = sessionSt
 }
 
 function readHandoff(storage, now) {
-  let raw = null;
+  let raw;
   try { raw = storage?.getItem(STORAGE_KEY) ?? null; } catch { return null; }
   if (!raw) return null;
   let handoff;

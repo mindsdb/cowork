@@ -39,19 +39,6 @@ function sameStrings(left: string[] = [], right: string[] = []): boolean {
   return left.length === right.length && left.every((value, index) => value === right[index]);
 }
 
-function sameReferences(left: InputReference[] = [], right: InputReference[] = []): boolean {
-  return left.length === right.length && left.every((item, index) => (
-    item.name === right[index]?.name
-    && item.path === right[index]?.path
-    && item.kind === right[index]?.kind
-    && item.resource_id === right[index]?.resource_id
-    && item.relative_path === right[index]?.relative_path
-    && item.line_start === right[index]?.line_start
-    && item.line_end === right[index]?.line_end
-    && item.content_hash === right[index]?.content_hash
-  ));
-}
-
 function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): boolean {
   // CodeView recreates thin action closures as task data arrives, but those
   // closures are behaviorally identical until one of the session fields below

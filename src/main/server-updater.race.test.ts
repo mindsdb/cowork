@@ -24,7 +24,7 @@ vi.mock('./server-process', async () => {
     // Mirror the real server-process: startServer/stopServer enter the same
     // lifecycle queue, so an external start serializes behind a maintenance
     // transaction (and a nested one inside a transaction runs immediately).
-    startServer: (_opts?: unknown) =>
+    startServer: () =>
       withServerLifecycle(async () => {
         hooks.startSpawn();
         return { ok: true, port: 26866 };

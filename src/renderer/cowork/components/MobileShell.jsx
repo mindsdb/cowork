@@ -213,11 +213,6 @@ export default function MobileShell({
     onNavigate?.(key);
   }, [closeDrawer, onNavigate]);
 
-  const handleNewChat = useCallback(() => {
-    closeDrawer();
-    onNewTask?.();
-  }, [closeDrawer, onNewTask]);
-
   const title = titleForRoute(t, route, { selectedProject, currentTask });
 
   // FAB is the universal "create" affordance on mobile. Hidden on:
