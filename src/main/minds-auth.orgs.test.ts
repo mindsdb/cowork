@@ -56,6 +56,19 @@ vi.mock('./server-auth', () => ({
   authHeader: () => ({ Authorization: 'Bearer owner-token' }),
 }));
 
+/* The real reader, except for the one file a test names: there it fails as it
+ * does where Windows won't run the owner read of a file in a home outside the
+ * profile that the walk has not checked, as where AppLocker blocks PowerShell. */
+const unread = vi.hoisted(() => ({ file: '' }));
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.file !== '' && file === unread.file) throw new actual.OwnerUnread(file);
+    return actual.readOwnTextFileSync(file, options);
+  };
+  return { ...actual, readOwnTextFileSync };
+});
+
 import * as fs from 'fs';
 import { getAccessToken, getRefreshToken, isAccessTokenExpired, saveTokens } from './token-store';
 import { ensureActiveOrg, listMindsOrgs, selectEntitledOrg, switchMindsOrg } from './minds-auth';
@@ -313,6 +326,7 @@ describe('switchMindsOrg', () => {
     vi.mocked(sidecarIsOnCurrentStores).mockReturnValue(true);
   });
   afterEach(() => {
+    unread.file = '';
     fs.rmSync(TEST_HOME, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -352,6 +366,20 @@ describe('switchMindsOrg', () => {
     // An account-menu switch is a person acting, so it is recorded as chosen —
     // which is what stops the entitlement hunt revising it later (ENG-2199).
     expect(stored.preferences.mindsOrganization).toEqual({ sub: USER, orgId: ACME.id, chosenByUser: true });
+  });
+
+  /* state.json holds the provider state too. Read as empty, the pick's write
+   * would replace all of it with the pick alone. */
+  it('switches, but stores no pick and leaves state.json as it is, where Windows could not report who owns it', async () => {
+    const state = `${JSON.stringify({ preferences: { providers: [{ type: 'minds-cloud', isDefault: true }], modelMode: 'auto' } })}\n`;
+    fs.writeFileSync(`${TEST_HOME}/state.json`, state);
+    unread.file = `${TEST_HOME}/state.json`;
+    installRoutedFetch(routesFor({ current: PERSONAL }));
+
+    const result = await switchMindsOrg(ACME.id);
+
+    expect(result.ok).toBe(true);
+    expect(fs.readFileSync(`${TEST_HOME}/state.json`, 'utf-8')).toBe(state);
   });
 
   it('refuses an organization the person does not belong to', async () => {

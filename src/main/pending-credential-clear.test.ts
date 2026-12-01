@@ -1,7 +1,20 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+
+/* The real reader, except for the one file a test names: there it fails as it
+ * does where Windows won't run the owner read of a file in a home outside the
+ * profile that the walk has not checked, as where AppLocker blocks PowerShell. */
+const unread = vi.hoisted(() => ({ file: '' }));
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
+    if (unread.file !== '' && file === unread.file) throw new actual.OwnerUnread(file);
+    return actual.readOwnTextFileSync(file, options);
+  };
+  return { ...actual, readOwnTextFileSync };
+});
 
 // Which stores a sign-out marks for the sidecar to clear on its next start, run
 // against a real directory tree so the partition resolution is the shipped one.
@@ -34,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  unread.file = '';
   fs.rmSync(home, { recursive: true, force: true });
 });
 
@@ -224,6 +238,27 @@ describe('markers written before any server answered', () => {
     settleUnconfirmedClears(home, true);
 
     expect(hasPendingCredentialClear(held)).toBe(true);
+  });
+
+  /* The list may be the user's own: read as empty, the next sign-out would
+   * replace it with its own stores, and an answer would then settle none of
+   * the earlier ones. */
+  it('keeps the list and its markers when Windows could not report who owns the list', () => {
+    const earlier = store('earlier');
+    const next = store('next');
+    markStoresForCredentialClear([earlier], null);
+    holdUnconfirmedClears(home, [earlier]);
+    const list = path.join(home, '.pending-credential-clear-unconfirmed');
+    unread.file = list;
+
+    expect(holdUnconfirmedClears(home, [next])).toBe(false);
+    settleUnconfirmedClears(home, false);
+
+    expect(fs.readFileSync(list, 'utf-8')).toBe(`${earlier}\n`);
+    expect(hasPendingCredentialClear(earlier)).toBe(true);
+    unread.file = '';
+    settleUnconfirmedClears(home, false);
+    expect(hasPendingCredentialClear(earlier)).toBe(false);
   });
 
   it('settles each list once, so a later answer cannot take back a newer sign-out', () => {

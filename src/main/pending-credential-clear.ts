@@ -14,6 +14,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { readOwnTextFileSync, writePrivateFileSync } from './private-files';
 import {
   ORGS_DIR,
   accountDataHome,
@@ -111,13 +112,16 @@ export function storesToClearAtSignOut(
  * Args: `stores` from `storesToClearAtSignOut`; `activeStore` is the only one
  * whose directory may be created, because its sidecar is about to create it
  * anyway. Creating any other would read as a new partition.
- * Side effects: writes the marker files.
+ * Side effects: writes the marker files, each a new 0600 file renamed over its
+ * name (`writePrivateFileSync`), so a link or a file another account planted
+ * at that name, while an older build left the store open, is replaced rather
+ * than written through.
  */
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
     try {
       if (root === activeStore) fs.mkdirSync(root, { recursive: true });
-      fs.writeFileSync(path.join(root, PENDING_CLEAR_MARKER), '', { encoding: 'utf-8', mode: 0o600 });
+      writePrivateFileSync(path.join(root, PENDING_CLEAR_MARKER), '');
     } catch (err) {
       diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_mark_a_store_for_its_credential_clear_s", '[logout] could not mark a store for its credential clear: %s', root, err);
     }
@@ -133,13 +137,15 @@ export function hasPendingCredentialClear(storeRoot: string): boolean {
  * Record whether the server this install just started reads markers.
  *
  * Args: `home` is the shared Cowork home; `clears` what its /health said.
- * Side effects: writes one of two files in `home` and removes the other. Best
- * effort: a lost write only means one sign-out falls back to the previous answer.
+ * Side effects: writes one of two files in `home`, as a new 0600 file renamed
+ * over its name (`writePrivateFileSync`), which never writes through a link
+ * another account planted there, and removes the other. Best effort: a lost
+ * write only means one sign-out falls back to the previous answer.
  */
 export function recordServerClearsPendingCredentials(home: string, clears: boolean): void {
   const [keep, drop] = clears ? [SERVER_CLEARS_FILE, SERVER_IGNORES_FILE] : [SERVER_IGNORES_FILE, SERVER_CLEARS_FILE];
   try {
-    fs.writeFileSync(path.join(home, keep), '', { encoding: 'utf-8', mode: 0o600 });
+    writePrivateFileSync(path.join(home, keep), '');
     fs.rmSync(path.join(home, drop), { force: true });
   } catch (err) {
     diagnostic("main.pending-credential-clear", "WARNING", "server_could_not_record_whether_the_backend_clears_a_pending_store", '[server] could not record whether the backend clears a pending store', err);
@@ -160,15 +166,20 @@ export function installedServerClearsPendingCredentials(home: string): boolean |
  *
  * Args: `home` is the shared Cowork home; `stores` the roots to be marked.
  * Returns whether the list now holds them.
- * Side effects: appends to a file in `home`.
+ * Side effects: adds them to a file in `home`. The user's own list is read
+ * (`readOwnTextFileSync`, which reads one another account wrote, or a link to
+ * one, as none), and the merged list is a new 0600 file renamed over the name
+ * (`writePrivateFileSync`), so nothing is written through a link or into a
+ * file another account planted there. A list whose owner Windows could not
+ * report may be the user's own, so it stays as it is, and this returns false.
  */
 export function holdUnconfirmedClears(home: string, stores: string[]): boolean {
   if (stores.length === 0) return true;
   try {
-    fs.appendFileSync(path.join(home, UNCONFIRMED_CLEARS_FILE), stores.map((s) => `${s}\n`).join(''), {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    const file = path.join(home, UNCONFIRMED_CLEARS_FILE);
+    const held = readOwnTextFileSync(file) ?? '';
+    const separator = held === '' || held.endsWith('\n') ? '' : '\n';
+    writePrivateFileSync(file, `${held}${separator}${stores.map((s) => `${s}\n`).join('')}`);
     return true;
   } catch (err) {
     diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_record_the_stores_marked_before_the_backend_answered", '[logout] could not record the stores marked before the backend answered', err);
@@ -229,7 +240,10 @@ export function settleUnconfirmedClears(home: string, clears: boolean): void {
   if (!fs.existsSync(file)) return;
   try {
     if (!clears) {
-      const stores = fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
+      /* A list another account wrote while an older build left the home open
+       * names no store of the user's (readOwnTextFileSync). One whose owner
+       * Windows could not report throws, and stays, with its markers, for later. */
+      const stores = (readOwnTextFileSync(file) ?? '').split('\n').filter(Boolean);
       for (const root of stores) fs.rmSync(path.join(root, PENDING_CLEAR_MARKER), { force: true });
     }
     fs.rmSync(file, { force: true });

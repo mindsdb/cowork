@@ -78,6 +78,22 @@ vi.mock('./credential-provisioning', () => ({
   loadBundledServerCredentials: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('fs');
+/* The owner secret is read through the owner check (private-files.test.ts
+ * covers it on a real filesystem). On this fake fs the test home is the
+ * user's, so the check reads what the fake fs holds. */
+/* What the home's one-time pass refused, by home, as the boot step records it
+ * (recordRefusedHome); the fake fs has no real paths to key it by. */
+const homeRefusals = vi.hoisted(() => new Map<string, Error>());
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  const fakeFs = await import('fs');
+  return {
+    ...actual,
+    readOwnTextFileSync: (file: string) => (fakeFs.existsSync(file) ? String(fakeFs.readFileSync(file, 'utf-8')) : null),
+    writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
+    refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
+  };
+});
 vi.mock('child_process');
 vi.mock('http');
 vi.mock('net');
@@ -106,6 +122,8 @@ import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
 import { APP_SECRET_HEADER, appSecretHeader, isAppSecretProtected, isCustomMcpAvailable, serverMayReceiveTokens } from './app-secret';
 import { HANDOFF_PROTOCOL, WINDOW_PROOF_HEADER } from '../shared/server-launch';
+import { holdForHomePass } from './home-pass-gate';
+import { PrivateFolderError } from './private-files';
 import * as crypto from 'crypto';
 
 const PORT = 27903;
@@ -1386,6 +1404,53 @@ describe('adopting a sidecar across organizations', () => {
   });
 });
 
+/* The boot step holds the start on the launch whose home holds no pass
+ * marker, until the pass has moved what another account left there aside. */
+describe('the home’s one-time pass', () => {
+  afterEach(async () => {
+    holdForHomePass(Promise.resolve());
+    homeRefusals.clear();
+    if (isServerRunning()) await stopServer();
+  });
+
+  function spawnHealthy(): void {
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      const child = makeChild();
+      setTimeout(() => { healthOwner = spawnedOwner(); child.exitCode = 0; child.emit('exit', 0); }, 0);
+      return child as never;
+    }) as never);
+  }
+
+  it('spawns no sidecar until the pass the boot step holds the start for has finished', async () => {
+    let finishPass!: () => void;
+    holdForHomePass(new Promise<void>((resolve) => {
+      finishPass = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(cp.spawn).not.toHaveBeenCalled();
+
+    finishPass();
+    expect((await start).ok).toBe(true);
+    expect(cp.spawn).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses to start on a home the pass refused, naming the entry and what to do, and spawns nothing', async () => {
+    const refusal = new PrivateFolderError('cannot-move-aside', '/tmp/cowork-test-home/uv/tools/theirs');
+    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    spawnHealthy();
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
+    expect(result.reason).toContain('/tmp/cowork-test-home/uv/tools/theirs');
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
+});
+
 describe('a store with a pending credential clear', () => {
   const MARKER = path.join('/tmp/cowork-test-home', '.pending-credential-clear');
 
@@ -1524,7 +1589,7 @@ describe('a store with a pending credential clear', () => {
     healthCapabilities = ['coding', 'pending-credential-clear'];
     spawnHandingOff();
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
-    expect(fs.writeFileSync).toHaveBeenCalledWith(recordPath, '', expect.anything());
+    expect(fs.writeFileSync).toHaveBeenCalledWith(recordPath, '');
     await stopServer();
 
     healthOwner = null;
@@ -1651,6 +1716,7 @@ describe('app secret handoff', () => {
     for (const value of values) expect(value).toMatch(/^[0-9a-f]{64}$/);
     expect(new Set(values).size).toBe(3);
     expect(opts.env?.COWORK_APP_SECRET_STDIN).toBe('2');
+    expect(opts.env?.COWORK_PRIVATE_PROJECT_DIRS).toBe('true');
     expect(Object.values(opts.env ?? {}).some((v) => values.some((value) => String(v).includes(value)))).toBe(false);
     expect(appSecretHeader()).toEqual({ [APP_SECRET_HEADER]: handoff.app_secret });
     expect(authHeader()).toEqual({ Authorization: `Bearer ${handoff.auth_token}`, [WINDOW_PROOF_HEADER]: handoff.window_proof });

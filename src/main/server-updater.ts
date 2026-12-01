@@ -28,6 +28,7 @@ import * as path from 'path';
 import { buildKind } from './cowork-home';
 import { authHeader } from './server-auth';
 import { lockedServerInstallArgs } from './server-release-install';
+import { rebuildEnvironmentOffPrivateInterpreter, runsOffPrivateInterpreter, withPrivateUmask } from './tool-environment';
 import { forgetServerCapability, startServer, stopServer, isServerRunning, withServerMaintenance } from './server-process';
 import {
   getInstallSpec,
@@ -49,10 +50,13 @@ import {
 } from './update-logic';
 import {
   PYTHON_RANGE,
+  channelUvFolders,
   getEnvPath,
   resolveUv,
   getInstalledVersion,
   isSupportedPython,
+  privateInterpreterEnv,
+  privateUvCacheEnv,
   writeUvOverrides,
 } from './uv-paths';
 
@@ -187,17 +191,25 @@ function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promis
           resolve({ ok: false, stderr: error instanceof Error ? error.message : String(error), unchanged: true });
           return;
         }
-        // The install replaces the server whose answer is recorded.
-        forgetServerCapability();
-        execFile(
-          uv,
-          commandArgs,
-          { env: { ...process.env, PATH: getEnvPath(), UV_PYTHON_PREFERENCE: 'only-managed', ...extraEnv }, timeout: 180000 },
-          (err, _stdout, stderr) => resolve({
-            ok: !err, stderr: stderr || err?.message || '',
-            unchanged: !process.env.COWORK_SERVER_PACKAGE && err?.code === 2,
-          }),
-        );
+        privateInterpreterEnv().then((interpreterEnv) => {
+          // The install replaces the server whose answer is recorded.
+          forgetServerCapability();
+          /* What uv writes for the sidecar, outside the home for prod, is the
+           * user's alone, and so are the package cache it installs from and
+           * the interpreter it builds the environment on. */
+          withPrivateUmask(() => execFile(
+            uv,
+            commandArgs,
+            { env: { ...process.env, PATH: getEnvPath(), ...interpreterEnv, ...privateUvCacheEnv(), ...extraEnv }, timeout: 180000 },
+            (err, _stdout, stderr) => resolve({
+              ok: !err, stderr: stderr || err?.message || '',
+              unchanged: !process.env.COWORK_SERVER_PACKAGE && err?.code === 2,
+            }),
+          ));
+        }, (error) => {
+          // The interpreter's folder is refused before uv starts, so the prior server is unchanged.
+          resolve({ ok: false, stderr: error instanceof Error ? error.message : String(error), unchanged: true });
+        });
       }),
   );
 }
@@ -205,11 +217,12 @@ function runUv(uv: string, args: string[], extraEnv?: NodeJS.ProcessEnv): Promis
 /** Reinstall from a git spec (cowork-server + anton at the given refs). */
 function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
   const spec = getInstallSpec({ coworkRef, antonRef });
+  const overrides = writeUvOverrides(spec.overrides);
   return runUv(
     uv,
     ['tool', 'install', spec.package, '--force', '--reinstall', '--python', PYTHON_RANGE],
-    writeUvOverrides(spec.overrides),
-  );
+    overrides.env,
+  ).finally(() => overrides.remove());
 }
 
 /** Clean `--force --reinstall` on whatever source the venv actually came from
@@ -218,8 +231,17 @@ function installGit(uv: string, coworkRef?: string, antonRef?: string): Promise<
  *  repairs a corrupt or half-written venv — never clobbering one source onto
  *  the other. Shared by the unsupported-Python recreate and the boot repair. */
 async function reinstallFromSource(uv: string, toolsDir?: string): Promise<{ ok: boolean; stderr: string; unchanged?: boolean }> {
+  return (await reinstallFromSourceLater(uv, toolsDir))();
+}
+
+/* `reinstallFromSource`, with the source and the release read from the tool
+ * venv now, so the reinstall it returns can run once the venv has moved. */
+async function reinstallFromSourceLater(uv: string, toolsDir?: string): Promise<() => Promise<{ ok: boolean; stderr: string; unchanged?: boolean }>> {
   const installedGit = readVcsInfo('cowork_server', toolsDir);
-  if (installedGit) return installGit(uv, installedGit.commit, readVcsInfo('anton_agent', toolsDir)?.commit ?? 'main');
+  if (installedGit) {
+    const antonCommit = readVcsInfo('anton_agent', toolsDir)?.commit ?? 'main';
+    return () => installGit(uv, installedGit.commit, antonCommit);
+  }
   // Repair the version that IS installed, not whatever resolves today: a
   // bare package name resolves the latest stable, which on the staging rc
   // stream is a silent downgrade — and a downgraded server can face a
@@ -228,7 +250,7 @@ async function reinstallFromSource(uv: string, toolsDir?: string): Promise<{ ok:
   // This deliberately re-pins an off-stream pre-release on prod too: this
   // path has no health check, so the stream repair in _pypiUpdate owns that.
   const installed = await getInstalledVersion(uv);
-  return runUv(uv, [
+  return () => runUv(uv, [
     'tool', 'install', '--force', '--reinstall', '--python', PYTHON_RANGE,
     installed ? `${PACKAGE_NAME}==${installed}` : PACKAGE_NAME,
   ]);
@@ -380,6 +402,43 @@ export async function repairServerInstall(failureLog?: string): Promise<boolean>
     });
   } catch {
     return false;
+  }
+}
+
+/** On macOS and Linux, before the boot start of an installed sidecar: build
+ *  the sidecar's tool environment again on its private interpreter when it
+ *  runs on any other, as every environment an older build made runs on one in
+ *  uv's shared folder, and keep the old one in service until that has worked
+ *  (`rebuildEnvironmentOffPrivateInterpreter` in tool-environment.ts). It
+ *  reinstalls the release the environment holds, from the source it came
+ *  from, as the boot repair does (`reinstallFromSource`), read before the
+ *  environment moves aside. Offline, or where GitHub's Python downloads are
+ *  blocked, the old environment moves back, the sidecar starts on it, and the
+ *  next launch tries again. It holds the maintenance window throughout, so no
+ *  start, stop or install runs meanwhile, and it leaves an environment that a
+ *  sidecar already running uses to the next launch. The environment is this
+ *  channel's (`channelUvFolders`): prod's outside the home, a non-prod
+ *  channel's in its home. Never throws. */
+export async function rebuildServerOnPrivateInterpreter(): Promise<void> {
+  if (process.platform === 'win32') return;
+  const folders = channelUvFolders();
+  try {
+    if (!runsOffPrivateInterpreter(folders)) return;
+    const uv = await resolveUv();
+    if (!uv) {
+      diagnostic("main.server-updater", "WARNING", "server_updater_uv_not_found_on_the_system_cannot_rebuild_the_server_on_its_private_interpreter", '[server-updater] uv not found on the system; the server keeps running on the interpreter it used until now');
+      return;
+    }
+    await withServerMaintenance(async () => {
+      if (isServerRunning()) {
+        diagnostic("main.server-updater", "INFO", "server_updater_left_a_running_server_on_its_interpreter_until_the_next_launch", '[server-updater] the server is already running, so its environment is built again on its private interpreter at the next launch');
+        return;
+      }
+      const reinstall = await reinstallFromSourceLater(uv, folders.tools);
+      await rebuildEnvironmentOffPrivateInterpreter(folders, reinstall);
+    });
+  } catch (err) {
+    diagnostic("main.server-updater", "WARNING", "server_updater_could_not_rebuild_the_server_on_its_private_interpreter", '[server-updater] could not build the server environment again on its private interpreter; it keeps running on the interpreter it used until now', err);
   }
 }
 

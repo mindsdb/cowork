@@ -42,6 +42,8 @@ const h = vi.hoisted(() => ({
   shouldFailRename: null as ((from: string) => boolean) | null,
   // Every path writeFileSync wrote, so a test can show the extraction never began.
   writes: new Array<string>(),
+  // The build kind; outside prod the cache sits in the Cowork home, here userData.
+  kind: 'prod',
 }));
 
 // Real fs except renameSync, which h.shouldFailRename can force to fail, and
@@ -75,9 +77,9 @@ vi.mock('electron', () => ({
 // buildKind()==='prod' keeps getCacheDir() on the historical userData path these
 // tests set up (non-prod channels relocate the cache under coworkHome()).
 vi.mock('./cowork-home', () => ({
-  buildKindStrict: () => 'prod',
-  buildKind: () => 'prod',
-  coworkHome: () => '/tmp/cowork-home-unused',
+  buildKindStrict: () => h.kind,
+  buildKind: () => h.kind,
+  coworkHome: () => h.userData,
 }));
 vi.mock('./server-source', () => ({ getAppDisplayVersion: () => h.bundled }));
 vi.mock('./server-process', () => ({ fetchServerVersions: async () => ({ server: h.server, anton: null }) }));
@@ -167,6 +169,7 @@ beforeEach(() => {
   h.isPackaged = false;
   h.shouldFailRename = null;
   h.writes = [];
+  h.kind = 'prod';
   delete process.env.OTA_UI;
   process.env.COWORK_OTA_TEST_PUBLIC_KEY = trusted.publicKeyBase64;
 });
@@ -224,6 +227,51 @@ describe('serve gate (getRendererPath / isServingOta / getCachedVersion)', () =>
     const ui = await loadUpdater();
     expect(ui.getRendererPath()).toBe(bundledIndex());
     expect(fs.existsSync(dir)).toBe(true);
+  });
+});
+
+/* Outside prod the cache sits in the Cowork home, whose one-time pass removes
+ * it on the launch that finds no marker there (discardUiCache in
+ * private-files.ts): another account could hold a file there open for writing
+ * from when an older build left the cache group-writable. */
+describe('a cache in a Cowork home, while the home’s pass runs', () => {
+  const held = async () => {
+    const gate = await import('./home-pass-gate');
+    let finish: () => void = () => {};
+    gate.holdForHomePass(new Promise<void>((resolve) => {
+      finish = resolve;
+    }));
+    return () => finish();
+  };
+
+  it('serves the bundled renderer, and downloads nothing into the cache, until the pass has run', async () => {
+    h.kind = 'stable';
+    process.env.OTA_UI = 'on';
+    seedSlot('current', '2.26.7.13.1');
+    const ui = await loadUpdater();
+    const finish = await held();
+    stageRelease('2.26.7.14.1');
+    h.writes = [];
+
+    expect(ui.resolveRendererLoad()).toEqual({ kind: 'bundled', path: bundledIndex() });
+    let applied: boolean | null = null;
+    void ui.applyUIUpdate().then((ok) => {
+      applied = ok;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect([applied, h.writes]).toEqual([null, []]);
+
+    finish();
+    await vi.waitFor(() => expect(applied).toBe(true));
+    expect(ui.resolveRendererLoad()).toMatchObject({ kind: 'ota', version: '2.26.7.14.1' });
+  });
+
+  it('serves prod’s cache, which sits in userData, outside the home, while the pass runs', async () => {
+    seedSlot('current', '2.26.7.13.1');
+    const ui = await loadUpdater();
+    await held();
+
+    expect(ui.resolveRendererLoad()).toMatchObject({ kind: 'ota', version: '2.26.7.13.1' });
   });
 });
 
@@ -482,6 +530,32 @@ function stageRelease(
   };
   return h.manifest;
 }
+
+/* Outside prod the cache sits in the Cowork home, where another account could
+ * plant a link at a fixed name while an older build left the home open. */
+describe('the downloaded archive', () => {
+  it('goes to a new private file that tar reads, and never through a link planted at the old fixed name', async () => {
+    stageRelease('2.26.7.13.1');
+    fs.mkdirSync(cacheDir(), { recursive: true });
+    const victim = path.join(h.userData, 'notes.txt');
+    fs.writeFileSync(victim, 'KEEP');
+    const planted = path.join(cacheDir(), 'download.tar.gz');
+    fs.symlinkSync(victim, planted);
+    const ui = await loadUpdater();
+
+    await expect(ui.applyUIUpdate()).resolves.toBe(true);
+
+    expect(fs.readFileSync(victim, 'utf8')).toBe('KEEP');
+    expect(fs.readlinkSync(planted)).toBe(victim);
+    const written = h.writes.filter((file) => file.endsWith('download.tar.gz'));
+    expect(written).toHaveLength(1);
+    expect(path.dirname(path.dirname(written[0]))).toBe(cacheDir());
+    expect(path.basename(path.dirname(written[0]))).toMatch(/^\.download-/);
+    // Nothing of the download is left behind.
+    expect(fs.existsSync(path.dirname(written[0]))).toBe(false);
+    expect(ui.getCachedVersion()).toBe('2.26.7.13.1');
+  });
+});
 
 describe('applyUIUpdate (apply-time gate)', () => {
   it('activates a fresh constrained bundle AND opens the serve-gate in the same pass', async () => {

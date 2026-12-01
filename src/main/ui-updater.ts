@@ -25,6 +25,8 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
+import { readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
 
@@ -158,6 +160,14 @@ function getCacheDir(): string {
   return path.join(app.getPath('userData'), 'ui-cache');
 }
 
+/* Outside prod the cache sits in the Cowork home, and the home's one-time pass
+   removes it on the launch that finds no marker there (discardUiCache in
+   private-files.ts). Until that pass has run, the window serves its bundled
+   renderer and the updater writes nothing into the cache. */
+function cacheWaitsForHomePass(): boolean {
+  return buildKind() !== 'prod';
+}
+
 function getCurrentDir(): string {
   return path.join(getCacheDir(), 'current');
 }
@@ -243,6 +253,7 @@ function manifestIsServable(manifest: BundleManifest): boolean {
    nearly all of its cost. */
 function checkServableSlot(): VerifiedSlot | null {
   if (!otaEnabled()) return null;
+  if (cacheWaitsForHomePass() && homePassIsHeld()) return null;
   const root = getCurrentDir();
   if (!slotPresent(root)) return null;
   const signed = readSignedBundleManifest(root, trustedKeys());
@@ -253,9 +264,13 @@ function checkServableSlot(): VerifiedSlot | null {
   return { root, manifest: signed.manifest };
 }
 
+/* Outside prod the cache sits in the Cowork home. A record another account
+ * wrote there while an older build left the home open reads as none
+ * (readOwnTextFileSync), and a new record is a new file renamed over the name. */
 function getRejectedVersion(): string | null {
   try {
-    const data = JSON.parse(fs.readFileSync(getRejectedFile(), 'utf-8'));
+    const raw = readOwnTextFileSync(getRejectedFile());
+    const data = raw === null ? null : JSON.parse(raw);
     return typeof data?.version === 'string' && data.version ? data.version : null;
   } catch {
     return null;
@@ -265,7 +280,7 @@ function getRejectedVersion(): string | null {
 function recordRejectedVersion(version: string): void {
   try {
     fs.mkdirSync(getCacheDir(), { recursive: true });
-    fs.writeFileSync(getRejectedFile(), JSON.stringify({ version }), 'utf-8');
+    writePrivateFileSync(getRejectedFile(), JSON.stringify({ version }));
   } catch { /* best-effort — a re-activation loop is the only downside */ }
 }
 
@@ -396,15 +411,24 @@ const UI_DOWNLOAD_DEADLINE_MS = 300_000;
 const TAR_EXTRACT_TIMEOUT_MS = 60_000;
 
 /** Extracts a .tar.gz buffer into a target directory. Bounded so a wedged tar
- *  can't hang the caller; throws on failure/timeout. Exported for tests. */
+ *  can't hang the caller; throws on failure/timeout. Exported for tests.
+ *
+ *  The download goes to a new file in a new folder that mkdtemp makes in the
+ *  cache folder, and tar reads that file. Outside prod the cache folder sits
+ *  in the Cowork home, where another account could have planted a link at a
+ *  fixed name while an older build left the home open, and a write by that
+ *  name would follow it. */
 export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void> {
   fs.mkdirSync(targetDir, { recursive: true });
-  const tmpFile = path.join(getCacheDir(), 'download.tar.gz');
-  fs.writeFileSync(tmpFile, buf);
-  // Async: a synchronous tar blocks the main process, freezing IPC and
-  // repaints for as long as a slow disk or a virus scanner holds it.
-  const { execFile } = require('child_process');
+  const cacheDir = getCacheDir();
+  fs.mkdirSync(cacheDir, { recursive: true });
+  const downloadDir = fs.mkdtempSync(path.join(cacheDir, '.download-'));
   try {
+    const tmpFile = path.join(downloadDir, 'download.tar.gz');
+    fs.writeFileSync(tmpFile, buf, { mode: 0o600, flag: 'wx' });
+    // Async: a synchronous tar blocks the main process, freezing IPC and
+    // repaints for as long as a slow disk or a virus scanner holds it.
+    const { execFile } = require('child_process');
     await new Promise<void>((resolve, reject) => {
       execFile('tar', ['xzf', tmpFile, '-C', targetDir], {
         timeout: TAR_EXTRACT_TIMEOUT_MS,
@@ -412,7 +436,7 @@ export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void
       }, (error: Error | null) => (error ? reject(error) : resolve()));
     });
   } finally {
-    try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
+    try { fs.rmSync(downloadDir, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
   }
 }
 
@@ -589,6 +613,7 @@ export function applyUIUpdate(): Promise<boolean | null> {
 async function runApplyUIUpdate(): Promise<boolean | null> {
   _lastAttemptedVersion = null;
   if (!otaEnabled()) return false;
+  if (cacheWaitsForHomePass()) await untilHomePassFinishes();
   warnIfBundledVersionNotCalVer();
   const fetched = await fetchVerifiedRelease();
   if (!fetched.ok) return fetched.reason === 'unreachable' ? null : false;

@@ -9,7 +9,8 @@ import { getInstallationId } from './installation-id';
 import { authHeader } from './server-auth';
 import { hasUserSuppliedMindsCredential, isMindsCredentialSidecarReachable, syncMindsCredential, syncMindsCredentialSelection, syncUsableMindsCredential } from './minds-credential';
 import { beginMindsResumeCredentialGate, settleMindsResumeCredentialGate } from './minds-resume-gate';
-import { retryOnTransientLock } from './fs-retry';
+import { updateEnvFile } from './dotenv-update';
+import { OwnerUnread, readOwnTextFileSync, writeEnvFileAtomic, writePrivateFileSync } from './private-files';
 import { registerQuitFlush, registerQuitHold } from './quit-flush';
 import { isMindsBaseUrl } from '../shared/minds-endpoint';
 import { describeFetchError } from './fetch-error';
@@ -32,10 +33,8 @@ import {
   MINDS_AUTH_SERVICE_URL as AUTH_SERVICE_URL,
   MINDS_CONSOLE_HOST,
 } from './minds-urls';
-import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import * as crypto from 'crypto';
 
 const KEYCLOAK_BASE = MINDS_KEYCLOAK_BASE;
 const KEYCLOAK_REALM = 'mindsdb';
@@ -607,27 +606,40 @@ async function refreshAfterOrgSwitch(): Promise<string | null> {
 // `state.json` in the Cowork home, beside the provider preferences. The
 // decisions about the shape live in minds-orgs.ts; this is the file half.
 // Both directions are best-effort: losing the pick costs a ranked default,
-// never a working install.
+// never a working install. A state.json another account wrote while an older
+// build left the home open reads as none (readOwnTextFileSync), and each write
+// is a new file renamed over the name, never a write into the one there. One
+// whose owner Windows could not report may be the user's own: the pick reads
+// as none, and storing one writes nothing, so the rest of the file stays.
 
+/* state.json's JSON, or null when it is absent, unreadable or not JSON.
+ * Throws `OwnerUnread`, which a write must not take as an empty state. */
 function readCoworkState(): unknown {
   try {
-    const statePath = coworkStatePath();
-    if (!fs.existsSync(statePath)) return null;
-    return JSON.parse(fs.readFileSync(statePath, 'utf-8'));
-  } catch {
+    const raw = readOwnTextFileSync(coworkStatePath());
+    return raw === null ? null : JSON.parse(raw);
+  } catch (error) {
+    if (error instanceof OwnerUnread) throw error;
     return null;
   }
 }
 
 function readStoredOrgPreference(userId: string): StoredOrgPick | null {
-  return readOrgPreference(readCoworkState(), userId);
+  let state: unknown;
+  try {
+    state = readCoworkState();
+  } catch (error) {
+    if (!(error instanceof OwnerUnread)) throw error;
+    state = null;
+  }
+  return readOrgPreference(state, userId);
 }
 
 function storeOrgPreference(userId: string, orgId: string, chosenByUser: boolean): void {
   try {
     ensureAccountDataRoot();
     const next = writeOrgPreference(readCoworkState(), userId, orgId, chosenByUser);
-    fs.writeFileSync(coworkStatePath(), JSON.stringify(next, null, 2) + '\n', 'utf-8');
+    writePrivateFileSync(coworkStatePath(), JSON.stringify(next, null, 2) + '\n');
   } catch (error) {
     diagnostic("main.minds-auth", "WARNING", "minds_auth_failed_to_store_the_organization_pick", '[minds-auth] failed to store the organization pick', error);
   }
@@ -1375,51 +1387,6 @@ export function mindsSignInSettingWrites(
 }
 
 
-// Durable `.env` write for Windows: at sign-in finalize this runs while the old
-// server still holds the file open, which EPERM'd onboarding (ENG-1209). The fix
-// is the temp-write-then-atomic-rename with retry — the write lands on a fresh,
-// unlocked path and only the rename contends with the lock. Two things matter:
-//   1. Atomic — a torn/failed write must never truncate `.env` (it holds the
-//      user's OTHER credentials/consent flags), so it's data loss, not a lost key.
-//   2. mode 0o600 on the temp — it holds the full plaintext key and lives at
-//      that mode through every retry and any crash, so it must be owner-only from
-//      creation, not just after the trailing chmod on the final path. `mode` is
-//      accepted on Windows (it just has limited POSIX semantics) and the temp is
-//      unlocked, so it can't reintroduce the EPERM this write class hit.
-export async function writeEnvFileAtomic(
-  targetPath: string,
-  content: string,
-  opts: { attempts?: number; baseDelayMs?: number } = {},
-): Promise<void> {
-  const dir = path.dirname(targetPath);
-  const base = path.basename(targetPath);
-  // Sweep only STALE orphaned temps from a prior hard-kill / power-loss between
-  // the write and the rename — they hold the full plaintext key, so they must
-  // never linger. The age threshold is what lets this coexist with the random
-  // suffix below: a concurrent writer's in-flight temp is fresh and spared, so
-  // the sweep can't yank it out from under a live rename.
-  const STALE_TMP_MS = 5 * 60 * 1000;
-  try {
-    const now = Date.now();
-    for (const name of fs.readdirSync(dir)) {
-      if (!name.startsWith(`${base}.tmp-`)) continue;
-      const p = path.join(dir, name);
-      try {
-        if (now - fs.statSync(p).mtimeMs > STALE_TMP_MS) fs.rmSync(p, { force: true });
-      } catch { /* best-effort — gone already or unreadable */ }
-    }
-  } catch { /* dir unreadable — nothing to sweep */ }
-  // Random suffix (not pid alone) so two writers can never collide on the name.
-  const tmpPath = path.join(dir, `${base}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
-  fs.writeFileSync(tmpPath, content, { encoding: 'utf-8', mode: 0o600 });
-  try {
-    await retryOnTransientLock(() => fs.renameSync(tmpPath, targetPath), opts);
-  } catch (err) {
-    try { fs.rmSync(tmpPath, { force: true }); } catch { /* best-effort cleanup */ }
-    throw err;
-  }
-}
-
 /**
  * Commit a MindsHub sign-in: the non-credential config to disk and the DB, and
  * the credential itself to the sidecar's runtime holder.
@@ -1443,19 +1410,18 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
   // file beside the target, so writing first would ENOENT and drop the value.
   ensureAccountDataRoot();
   const envPath = coworkEnvPath();
-  const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-  // Decided from the .env as it was BEFORE this sign-in rewrote it, so the
-  // provider decision and the settings write agree.
-  const keepProvider = runsOwnEndpoint(existing, MINDS_API_HOST);
+  // Decide from the same contents that the queued write updates.
+  let keepProvider: boolean | undefined;
   // Atomic + lock-tolerant write that wedged onboarding on Windows (ENG-1209).
   let envWriteError: unknown = null;
   try {
-    await writeEnvFileAtomic(envPath, buildMindsEnvContent(existing, MINDS_API_HOST));
-    // The file no longer holds a MindsHub credential, but it still holds the
-    // user's other provider keys, so it stays owner-only. Best-effort, and a
-    // no-op on Windows.
-    try { fs.chmodSync(envPath, 0o600); } catch { /* best-effort */ }
+    await updateEnvFile(envPath, (content) => {
+      const existing = content ?? '';
+      keepProvider = runsOwnEndpoint(existing, MINDS_API_HOST);
+      return buildMindsEnvContent(existing, MINDS_API_HOST);
+    });
   } catch (err) {
+    if (keepProvider === undefined) throw err;
     envWriteError = err;
     diagnostic("main.minds-auth", "WARNING", "minds_auth_env_write_failed", '[minds-auth] .env write failed', err);
   }
@@ -1466,8 +1432,9 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
   const statePath = coworkStatePath();
   try {
     let state: any = { preferences: {} };
-    if (fs.existsSync(statePath)) {
-      try { state = JSON.parse(fs.readFileSync(statePath, 'utf-8')); } catch { state = { preferences: {} }; }
+    const raw = readOwnTextFileSync(statePath);
+    if (raw !== null) {
+      try { state = JSON.parse(raw); } catch { state = { preferences: {} }; }
     }
     if (!state.preferences) state.preferences = {};
     // Keep only minds-cloud; remove any other provider entries.
@@ -1476,7 +1443,8 @@ export async function commitMindsSignIn(): Promise<{ dataRootChanged: boolean }>
     mindsEntry.isDefault = true;
     state.preferences.providers = [mindsEntry];
     ensureAccountDataRoot();
-    fs.writeFileSync(statePath, JSON.stringify(state, null, 2) + '\n', 'utf-8');
+    // A new file renamed over the name, retried while a Windows reader holds it.
+    await writeEnvFileAtomic(statePath, JSON.stringify(state, null, 2) + '\n');
   } catch (error) {
     diagnostic("main.minds-auth", "WARNING", "minds_auth_failed_to_set_provider_state", '[minds-auth] failed to set provider state', error);
   }

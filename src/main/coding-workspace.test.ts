@@ -24,7 +24,10 @@ vi.mock('fs', () => ({
     fsStore.set(p, data);
   },
   rmSync: vi.fn(),
+  // The fake projects hold no links.
+  realpathSync: (p: string) => p,
   lstatSync: (p: string) => {
+    if (p.endsWith('/.claude-mindshub')) return { isDirectory: () => true, ino: 1n, dev: 1n };
     if (!lstatPaths.has(p)) {
       const err: any = new Error('ENOENT');
       err.code = 'ENOENT';
@@ -34,6 +37,26 @@ vi.mock('fs', () => ({
   },
   symlinkSync: symlinkSyncMock,
 }));
+
+/* The folder's modes and access list are checked on a real filesystem in
+ * coding-terminal.private-folder.test.ts; this file's fs is an in-memory fake. */
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  return {
+    PrivateFolderError: actual.PrivateFolderError,
+    CheckIncomplete: actual.CheckIncomplete,
+    ChangedWhileChecked: actual.ChangedWhileChecked,
+    // An earlier task's worktree is one this fake fs holds.
+    checkTaskCheckout: vi.fn(async (checkout: string) => (existsPaths.has(checkout) ? 'reusable' : 'absent')),
+    privateTreeMarkers: actual.privateTreeMarkers,
+    pinPrivateDir: vi.fn(() => ({ ownershipRecorded: true, closedThisRun: false })),
+    restrictToOwnerOnWindows: vi.fn(async () => ({ ownershipRecorded: true, closedThisRun: false, ownersAfterList: new Map() })),
+    checkPrivateEntries: vi.fn(async () => {}),
+    checkPrivateTreeOnce: vi.fn(async () => ({ kind: 'skipped', reason: 'missing' })),
+  };
+});
+
+import { ChangedWhileChecked, CheckIncomplete, PrivateFolderError, checkPrivateEntries, checkPrivateTreeOnce, checkTaskCheckout, pinPrivateDir, restrictToOwnerOnWindows } from './private-files';
 
 // execFile's callback signature is (err, stdout, stderr) — succeed by
 // default; individual tests override with mockImplementationOnce to
@@ -60,6 +83,257 @@ describe('coding-workspace', () => {
   });
 
   describe('ensureTaskWorktree', () => {
+    /* On a filesystem that records no owner, every entry reads as another
+     * account's, so the pin's finding must reach the entry checks. */
+    it('checks the entries without comparing owners when the pin finds the filesystem records none', async () => {
+      vi.mocked(pinPrivateDir).mockReturnValueOnce({ ownershipRecorded: false, closedThisRun: false });
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+
+      await ensureTaskWorktree('/proj', 'task-no-owners');
+
+      expect(vi.mocked(checkPrivateEntries)).toHaveBeenLastCalledWith(
+        '/proj/.claude-mindshub',
+        ['config', 'tasks'],
+        expect.objectContaining({ ownershipRecorded: false }),
+      );
+    });
+
+    it('refuses the folder, before any git step, when the check below config finds another account’s entry', async () => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({
+        kind: 'refused',
+        refusal: 'another-owner',
+        entry: '/proj/.claude-mindshub/config/settings.json',
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-their-settings')).rejects.toThrow(
+        new PrivateWorkspaceError('The project’s .claude-mindshub/config/settings.json belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.'),
+      );
+      expect(vi.mocked(checkPrivateTreeOnce)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/config', { ownershipRecorded: true, closedThisRun: false, markerOwners: new Map() });
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* Another account can make the check fail, so a check that can't finish
+     * must never let a task through. */
+    it.each([
+      [
+        'an entry it could not read',
+        { kind: 'entry', entry: '/proj/.claude-mindshub/config/projects', code: 'EIO' },
+        'Cowork could not finish checking what is inside the project’s .claude-mindshub/config, so it can’t tell whether another account put something there: it could not check .claude-mindshub/config/projects (EIO). Try again, and if this keeps happening, check that you can open .claude-mindshub/config/projects.',
+      ],
+      [
+        'Windows’ owner read running past its time limit',
+        { kind: 'owners', timedOut: true },
+        'Cowork could not finish checking what is inside the project’s .claude-mindshub/config, so it can’t tell whether another account put something there: Windows ran past the time limit while it reported who owns each entry. Try again.',
+      ],
+      [
+        'Windows’ owner read failing',
+        { kind: 'owners', timedOut: false },
+        'Cowork could not finish checking what is inside the project’s .claude-mindshub/config, so it can’t tell whether another account put something there: Windows could not report who owns each entry. Try again.',
+      ],
+    ] as const)('refuses the folder, before any git step, when the check below config could not finish because of %s, and says what failed', async (_case, failure, message) => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({ kind: 'incomplete', changed: 0, failures: 1, failure });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-incomplete-check')).rejects.toThrow(new PrivateWorkspaceError(message));
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    it('goes on when the check below config checked every entry but could not record its marker', async () => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'marker', code: 'ENOSPC' } });
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+
+      await ensureTaskWorktree('/proj', 'task-unrecorded-check');
+
+      expect(execFileMock).toHaveBeenCalled();
+    });
+
+    /* On a volume that keeps no access lists or records no owner, every entry
+     * reads as the same foreign owner, so the list's finding must reach both
+     * checks, and the marker owners read with config's reach the check below. */
+    /* A folder the pin had to close may hold what another account added
+     * while it was open, so the check below config must not trust its marker. */
+    it('tells the check below config that the pin closed the folder in this run', async () => {
+      vi.mocked(pinPrivateDir).mockReturnValueOnce({ ownershipRecorded: true, closedThisRun: true });
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+
+      await ensureTaskWorktree('/proj', 'task-reopened', { platform: 'linux' });
+
+      expect(vi.mocked(checkPrivateTreeOnce)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/config', { platform: 'linux', ownershipRecorded: true, closedThisRun: true, markerOwners: new Map() });
+    });
+
+    it('passes what the Windows list found to the entry checks and the check below config', async () => {
+      const ownersAfterList = new Map([['/proj/.claude-mindshub/config/.hard-links-cut', 'accepted' as const]]);
+      vi.mocked(restrictToOwnerOnWindows).mockResolvedValueOnce({ ownershipRecorded: false, closedThisRun: true, ownersAfterList });
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+
+      await ensureTaskWorktree('/proj', 'task-win-volume', { platform: 'win32' });
+
+      expect(vi.mocked(restrictToOwnerOnWindows)).toHaveBeenLastCalledWith('/proj/.claude-mindshub', {
+        platform: 'win32',
+        entries: ['config', 'tasks'],
+        alsoRead: ['/proj/.claude-mindshub/config/.hard-links-cut', '/proj/.claude-mindshub/config/.hard-links-cut.done'],
+      });
+      expect(vi.mocked(checkPrivateEntries)).toHaveBeenLastCalledWith('/proj/.claude-mindshub', ['config', 'tasks'], { platform: 'win32', ownershipRecorded: false });
+      expect(vi.mocked(checkPrivateTreeOnce)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/config', { platform: 'win32', ownershipRecorded: false, closedThisRun: true, markerOwners: ownersAfterList });
+    });
+
+    /* Cowork marks the checkout trusted, so Claude Code would run the hooks
+     * another account's settings name there as the user. */
+    it.each([
+      [
+        'another account owns its .claude/settings.json',
+        new PrivateFolderError('another-owner', '/proj/.claude-mindshub/tasks/task-1/.claude/settings.json'),
+        'The project’s .claude-mindshub/tasks/task-1/.claude/settings.json belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove it, or ask that account or an administrator to, then try again.',
+      ],
+      [
+        'it is a link',
+        new PrivateFolderError('link', '/proj/.claude-mindshub/tasks/task-1'),
+        'The project’s .claude-mindshub/tasks/task-1 is a link, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove the link, then try again.',
+      ],
+      [
+        'its .mcp.json links to another account’s file',
+        new PrivateFolderError('foreign-link', '/proj/.claude-mindshub/tasks/task-1/.mcp.json'),
+        'The project’s .claude-mindshub/tasks/task-1/.mcp.json is a link that belongs to another account, or that points at nothing or at something another account owns, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove the link, then try again.',
+      ],
+      [
+        'it is a file',
+        new PrivateFolderError('not-a-folder', '/proj/.claude-mindshub/tasks/task-1'),
+        'The project’s .claude-mindshub/tasks/task-1 is not a folder, so Cowork can’t start the task in it. Remove it, then try again.',
+      ],
+      [
+        'Windows could not report the owners in it',
+        new CheckIncomplete('/proj/.claude-mindshub/tasks/task-1', { kind: 'owners', timedOut: false }),
+        'Cowork could not finish checking what is inside the project’s .claude-mindshub/tasks/task-1, so it can’t tell whether another account put something there: Windows could not report who owns each entry. Try again.',
+      ],
+    ] as const)('refuses to reuse an earlier task’s checkout when %s, before any git step, and says what to do', async (_case, refusal, message) => {
+      vi.mocked(checkTaskCheckout).mockRejectedValueOnce(refusal);
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-1', { platform: 'linux' })).rejects.toThrow(new PrivateWorkspaceError(message));
+      expect(vi.mocked(checkTaskCheckout)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/tasks/task-1', { platform: 'linux', ownershipRecorded: true });
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    it('checks an earlier task’s checkout without comparing owners where the pin finds the filesystem records none', async () => {
+      vi.mocked(pinPrivateDir).mockReturnValueOnce({ ownershipRecorded: false, closedThisRun: false });
+      const { ensureTaskWorktree } = await import('./coding-workspace');
+
+      await ensureTaskWorktree('/proj', 'task-no-owners', { platform: 'linux' });
+
+      expect(vi.mocked(checkTaskCheckout)).toHaveBeenLastCalledWith('/proj/.claude-mindshub/tasks/task-no-owners', { platform: 'linux', ownershipRecorded: false });
+    });
+
+    /* Staging ran Claude Code in the project itself, with its trust prompt
+     * accepted, when it could not make the folder: that would run the hooks of
+     * a project another account controls. So these still refuse, and say why. */
+    it.each([
+      ['EACCES', 'mkdir'],
+      ['EPERM', 'mkdir'],
+      ['EROFS', 'mkdir'],
+      ['EROFS', 'fchmod'],
+    ])('refuses a project the user can’t write (%s on %s), and says to open a copy or get write access', async (code, syscall) => {
+      vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw Object.assign(new Error(`${code}: forced by test, ${syscall} '/proj/.claude-mindshub'`), { code, syscall, path: '/proj/.claude-mindshub' });
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-read-only')).rejects.toThrow(
+        new PrivateWorkspaceError('Code mode needs to write a .claude-mindshub folder in this project, and you can’t write to the project. Open a copy of the project that you can write to, or get write access to it, then try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* A read-only filesystem stops the check below config at its first
+     * fchmod, and trying again can't help there. */
+    it('names a read-only project, not a check to try again, when the check below config stops on EROFS', async () => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: '/proj/.claude-mindshub/config', code: 'EROFS' } });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-read-only-walk')).rejects.toThrow(
+        new PrivateWorkspaceError('Code mode needs to write a .claude-mindshub folder in this project, and you can’t write to the project. Open a copy of the project that you can write to, or get write access to it, then try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* With no checkout, the caller starts Claude Code in the project itself
+     * and marks it trusted, so Claude Code would run the hooks of a project
+     * another account controls. */
+    it.each([
+      [
+        'the project folder belongs to another account',
+        new PrivateFolderError('another-owner', '/proj'),
+        'The project folder belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, in the project itself or in a checkout made from it, which Cowork marks trusted. Cowork won’t start the task there. Open a copy of the project that you own, then try again.',
+      ],
+      [
+        'another account owns its .claude/settings.json',
+        new PrivateFolderError('another-owner', '/proj/.claude/settings.json'),
+        'The project’s .claude/settings.json belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, in the project itself or in a checkout made from it, which Cowork marks trusted. Cowork won’t start the task there. Remove it, or ask that account or an administrator to, then try again.',
+      ],
+      [
+        'Windows could not report the owners in it',
+        new CheckIncomplete('/proj', { kind: 'owners', timedOut: false }),
+        'Cowork could not finish checking what is inside the project folder, so it can’t tell whether another account put something there: Windows could not report who owns each entry. Try again.',
+      ],
+    ] as const)('refuses to fall back to the project itself when git fails and %s, and says why', async (_case, refusal, message) => {
+      execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) =>
+        args.includes('worktree') ? cb(new Error("fatal: detected dubious ownership in repository at '/proj'"), '', '') : cb(null, '', ''));
+      vi.mocked(checkTaskCheckout).mockResolvedValueOnce('absent').mockRejectedValueOnce(refusal);
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-1', { platform: 'linux' })).rejects.toThrow(new PrivateWorkspaceError(message));
+      expect(vi.mocked(checkTaskCheckout)).toHaveBeenLastCalledWith('/proj', { platform: 'linux', ownershipRecorded: true, projectItself: true });
+    });
+
+    /* The first commit of a project that is no repository yet takes in every
+     * file it holds, and the task's checkout, marked trusted, is made from it. */
+    it('refuses, before the first commit takes in its files, a project that is no repository yet and holds another account’s .claude/settings.json', async () => {
+      failOnce();
+      vi.mocked(checkTaskCheckout).mockResolvedValueOnce('absent').mockRejectedValueOnce(new PrivateFolderError('another-owner', '/proj/.claude/settings.json'));
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-1', { platform: 'linux' })).rejects.toThrow(
+        new PrivateWorkspaceError('The project’s .claude/settings.json belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, in the project itself or in a checkout made from it, which Cowork marks trusted. Cowork won’t start the task there. Remove it, or ask that account or an administrator to, then try again.'),
+      );
+      expect(execFileMock.mock.calls.map(([, args]) => (args as string[]).join(' '))).toEqual(['rev-parse --is-inside-work-tree']);
+      expect(vi.mocked(checkTaskCheckout)).toHaveBeenLastCalledWith('/proj', { platform: 'linux', ownershipRecorded: true, projectItself: true });
+    });
+
+    it('rejects with the git error, for the caller to fall back, once the project and its settings are the user’s', async () => {
+      execFileMock.mockImplementation((_cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) =>
+        args.includes('worktree') ? cb(new Error('git worktree failed'), '', '') : cb(null, '', ''));
+      vi.mocked(checkTaskCheckout).mockResolvedValueOnce('absent').mockResolvedValueOnce('reusable');
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      const refusal = await ensureTaskWorktree('/proj', 'task-1', { platform: 'linux' }).catch((err: unknown) => err);
+
+      expect(refusal).toBeInstanceOf(Error);
+      expect(refusal).not.toBeInstanceOf(PrivateWorkspaceError);
+      expect((refusal as Error).message).toBe('git worktree failed');
+      expect(vi.mocked(checkTaskCheckout)).toHaveBeenLastCalledWith('/proj', { platform: 'linux', ownershipRecorded: true, projectItself: true });
+    });
+
+    it('keeps the permissions message for an EACCES that is no mkdir', async () => {
+      vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw Object.assign(new Error("EACCES: forced by test, open '/proj/.claude-mindshub'"), { code: 'EACCES', syscall: 'open' });
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-unopenable')).rejects.toThrow(
+        new PrivateWorkspaceError('Cowork could not make the project’s .claude-mindshub folder private to you. Check that you can change that folder’s permissions, then try again.'),
+      );
+    });
+
+    it('says to try again when an entry changed while Cowork checked it', async () => {
+      vi.mocked(checkPrivateEntries).mockRejectedValueOnce(new ChangedWhileChecked('/proj/.claude-mindshub/config'));
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-swapped')).rejects.toThrow(
+        new PrivateWorkspaceError('The project’s .claude-mindshub/config changed while Cowork checked it, so Cowork stopped before starting the task. Try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
     it('reuses an existing worktree directory without touching git', async () => {
       existsPaths.add('/proj/.claude-mindshub/tasks/task-1');
       const { ensureTaskWorktree } = await import('./coding-workspace');

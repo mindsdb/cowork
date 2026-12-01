@@ -187,6 +187,28 @@ describe('primeLoginShellPath', () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 
+  /* The boot's tool-environment check primes it while app.ts goes on, and
+   * app.ts primes it again before the install check, often while the first
+   * probe is still running. */
+  it('starts one login shell for a second call made while the first probe runs', async () => {
+    if (process.platform === 'win32') return;
+    let answer!: () => void;
+    const execFile = vi.mocked(cp.execFile).mockImplementation(((
+      _cmd: string, _args: string[], _opts: unknown, cb: ExecCb,
+    ) => {
+      answer = () => cb(null, `${MARKER}/from/the/login/shell\n`, '');
+      return {} as never;
+    }) as never);
+
+    const first = primeLoginShellPath();
+    const second = primeLoginShellPath();
+    answer();
+    await Promise.all([first, second]);
+
+    expect(execFile).toHaveBeenCalledTimes(1);
+    expect(getEnvPath().split(path.delimiter)).toContain('/from/the/login/shell');
+  });
+
   it('resolves only once — a second call does not re-spawn', async () => {
     if (process.platform === 'win32') return;
     const execFile = vi.mocked(cp.execFile).mockImplementation(((

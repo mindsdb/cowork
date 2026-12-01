@@ -15,7 +15,7 @@ import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
 import { ensureSidecarOnCurrentAccountRoot, startServer, stopServer, forceReapServer, isServerRunning, isServerStarting, getServerPort, getServerDiagnostics, getServerLogPath, resolveServerPort, fetchServerVersions, setServerStartedHook, activeStoreRoot, activeAccountDataRoot, runningServerPort, serverClearsPendingCredentials, SERVER_STOP_CEILING_MS, untilServerStartSettles } from './server-process';
 import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credential-clear';
-import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
+import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall, rebuildServerOnPrivateInterpreter } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
@@ -83,12 +83,15 @@ import {
   settleOwnership,
   sweepStaleQuarantineRoots,
 } from './account-data';
-import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
+import { accountDataRoot, carryTermsConsentToFreshRoot, coworkHome, coworkEnvPath, coworkEnvPathIn, coworkStatePathIn, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHome, readEnvFile, buildKind, buildKindStrict } from './cowork-home';
+import { uvFoldersOutsideHome } from './tool-environment';
+import { updateEnvFile } from './dotenv-update';
+import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 import { usageEventsOn, writeUsageEventsPref } from './analytics-env';
 import { checkChannelConsistency } from './channels';
 import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
-import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
+import { applyChannelUvIsolation, checkToolEnvironmentsAtBoot, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
@@ -162,11 +165,15 @@ function getAntonEnvPath(): string {
   return coworkEnvPath();
 }
 
+/* A state.json another account wrote while an older build left the home open
+ * reads as none (readOwnTextFileSync), and the rewrite is a new file renamed
+ * over the name (writePrivateFileSync), never a write into the one there. One
+ * whose owner Windows could not report throws, and is left as it is. */
 function clearStoredProviderState(accountRoot: string): void {
   const statePath = coworkStatePathIn(accountRoot);
-  if (!fs.existsSync(statePath)) return;
   try {
-    const raw = fs.readFileSync(statePath, 'utf-8');
+    const raw = readOwnTextFileSync(statePath);
+    if (raw === null) return;
     const parsed = JSON.parse(raw) as { preferences?: Record<string, unknown> };
     if (!parsed || typeof parsed !== 'object') return;
     const prefs = parsed.preferences;
@@ -176,7 +183,7 @@ function clearStoredProviderState(accountRoot: string): void {
     delete prefs.modelOverrides;
     delete prefs.providerStatus;
     delete prefs.providerStatusDetails;
-    fs.writeFileSync(statePath, JSON.stringify(parsed, null, 2) + '\n', 'utf-8');
+    writePrivateFileSync(statePath, JSON.stringify(parsed, null, 2) + '\n');
   } catch (error) {
     diagnostic("main.app", "WARNING", "logout_failed_to_clear_provider_state", '[logout] failed to clear provider state', error);
   }
@@ -1467,8 +1474,9 @@ function setupIPC() {
       // terms screen — the same account being asked again, minutes after
       // answering, in a way that reads as having been signed out rather than as
       // having started fresh.
-      carryTermsConsentToFreshRoot(home);
+      const carryingConsent = carryTermsConsentToFreshRoot(home);
       settleOwnership(home);
+      await carryingConsent;
       await ensureSidecarOnCurrentAccountRoot();
       return { ok: true, keptExisting: false };
     }
@@ -1518,21 +1526,15 @@ function setupIPC() {
   });
 
   ipcMain.handle(IPC.SETTINGS_SAVE, async (_event, content: string) => {
-    const homeDir = coworkHome();
     ensureAccountDataRoot();
-    const envPath = coworkEnvPath();
-    const existing = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf-8') : '';
-    const merged = new Map<string, string>();
-    for (const line of existing.split('\n')) {
-      const eq = line.indexOf('=');
-      if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    for (const line of content.split('\n')) {
-      const eq = line.indexOf('=');
-      if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
-    }
-    const out = [...merged.entries()].map(([k, v]) => `${k}=${v}`).join('\n') + '\n';
-    fs.writeFileSync(envPath, out, 'utf-8');
+    await updateEnvFile(coworkEnvPath(), (existing) => {
+      const merged = new Map<string, string>();
+      for (const line of [...(existing ?? '').split('\n'), ...content.split('\n')]) {
+        const eq = line.indexOf('=');
+        if (eq > 0) merged.set(line.slice(0, eq), line.slice(eq + 1));
+      }
+      return [...merged.entries()].map(([key, value]) => `${key}=${value}`).join('\n') + '\n';
+    });
 
     // Analytics — fire-and-forget, never blocks
     if (content.includes('ANTON_TERMS_CONSENT=true')) {
@@ -1557,7 +1559,7 @@ function setupIPC() {
     if (typeof enabled !== 'boolean') return { ok: false };
     try {
       ensureAccountDataRoot();
-      writeUsageEventsPref(coworkEnvPath(), enabled);
+      await writeUsageEventsPref(coworkEnvPath(), enabled);
       return { ok: true };
     } catch (error) {
       diagnostic("main.app", "ERROR", "usage_events_failed_to_set_preference", '[usage-events] failed to set preference', error);
@@ -1735,8 +1737,29 @@ app.whenReady().then(async () => {
 
   diagnostic("main.app", "INFO", "boot_migrate_legacy_home", '[boot] migrate legacy home');
   // Consolidate the legacy ~/.anton global config into ~/.cowork before
-  // anything reads the env or starts the server. Best-effort + idempotent.
-  migrateLegacyHome();
+  // anything reads the env or starts the server. Best-effort + idempotent, and
+  // it never rejects.
+  const legacyFolder = await migrateLegacyHome();
+
+  diagnostic("main.app", "INFO", "boot_private_home_modes", '[boot] private home modes');
+  /* Every Cowork home and account root is owner-only before any sidecar can
+   * start and write into one: this step resolves once the pin is done, and
+   * the pin is what keeps other accounts out. The one-time passes over the
+   * entries already inside take seconds on a large home, so they run after
+   * it, in the background. On the launch that finds no pass marker in this
+   * build's home, the sidecar's start and the install check wait for that
+   * home's pass, for at most three minutes, which moves what another account
+   * left there aside (`untilHomePassFinishes`). On every launch they also wait
+   * for the check of what uv keeps for the sidecar outside the home, which
+   * runs once, behind its own marker, on prod's folders, with the uv the
+   * installer and the updater use, and for the step that moves back this
+   * channel's old environment where a launch stopped during its rebuild onto
+   * the private interpreter (`checkToolEnvironmentsAtBoot`).
+   * Prod's folders are read here, before `applyChannelUvIsolation` below
+   * points a non-prod build's uv at its own home, since the check runs after
+   * that. A failed tool check prevents use of the unchecked sidecar. */
+  const prodUvFolders = uvFoldersOutsideHome();
+  await makeHomesPrivateAtBoot(legacyFolder, { toolEnvironmentCheck: () => checkToolEnvironmentsAtBoot(prodUvFolders) });
 
   diagnostic("main.app", "INFO", "boot_account_data_root", '[boot] account data root');
   // Answer, once and before anything can create a database, whether this
@@ -1972,6 +1995,13 @@ app.whenReady().then(async () => {
       bootUpdateDone();  // no boot poll on this path — don't strand the gate
       return;
     }
+    /* An environment an older build made runs on uv's shared interpreters.
+     * It is built again on its private interpreter before the sidecar starts,
+     * and kept as it is when that fails, as offline, so the start below still
+     * finds it (`rebuildServerOnPrivateInterpreter`). One on an interpreter
+     * another account could change is gone by now, removed by the boot step
+     * before the install check. */
+    await rebuildServerOnPrivateInterpreter();
     // If MindsHub SSO tokens are stored, silently refresh before the Python
     // server starts — it reads .env at boot and needs a valid JWT.
     //
@@ -1991,10 +2021,17 @@ app.whenReady().then(async () => {
         // checkConfigured() returns false and the renderer routes
         // back to onboarding.
         const envPath = getAntonEnvPath();
-        if (fs.existsSync(envPath)) {
-          const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-            .filter(l => !l.startsWith('ANTON_OPENAI_API_KEY=') && !l.startsWith('ANTON_MINDS_API_KEY='));
-          fs.writeFileSync(envPath, lines.join('\n'), 'utf-8');
+        try {
+          await updateEnvFile(envPath, (existing) => {
+            if (existing === null) return null;
+            return existing.split('\n')
+              .filter(line => !line.startsWith('ANTON_OPENAI_API_KEY=') && !line.startsWith('ANTON_MINDS_API_KEY='))
+              .join('\n');
+          });
+        } catch (err) {
+          // A dotenv whose owner Windows could not report stays as it is, and the server still starts.
+          if (!(err instanceof OwnerUnread)) throw err;
+          diagnostic("main.app", "WARNING", "auth_left_stale_credentials_in_a_dotenv_whose_owner_windows_could_not_report", '[auth] left the dotenv as it is: Windows could not report who owns it', err);
         }
       } else if (outcome.status === 'transient') {
         diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');

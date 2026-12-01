@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
+import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -137,12 +138,15 @@ function dirHoldsEntries(dir: string): boolean {
  * nobody has configured. A credential key with a value does prove it.
  */
 function envHoldsCredential(root: string): boolean {
-  let text: string;
+  let text: string | null;
   try {
-    text = fs.readFileSync(path.join(root, ENV_FILE), 'utf-8');
+    // One another account wrote while an older build left the home open holds
+    // none of this user's credentials (readOwnTextFileSync).
+    text = readOwnTextFileSync(path.join(root, ENV_FILE));
   } catch {
-    return false; // missing or unreadable
+    return false; // unreadable
   }
+  if (text === null) return false; // missing, or not the user's
   return text.split('\n').some((line) => {
     const eq = line.indexOf('=');
     if (eq <= 0 || line.trimStart().startsWith('#')) return false;
@@ -185,7 +189,11 @@ function rootHoldsUserData(root: string): boolean {
 export function observePreExistingData(home: string, incumbentAccountId: string | null = null): void {
   const marker = path.join(home, PRE_EXISTING_FILE);
   try {
-    if (fs.existsSync(marker)) return;
+    /* Observed already only when the user's own record is there. A link at
+     * the name, one that leads nowhere included, or a record another account
+     * wrote while an older build left the home open, is replaced below,
+     * never written through. */
+    if (readPreExistingRecord(home) !== null) return;
     const hadData = rootHoldsUserData(home);
     // Only meaningful alongside data. On a fresh install the first account
     // claims the root through the ordinary path, so recording an identity here
@@ -194,10 +202,7 @@ export function observePreExistingData(home: string, incumbentAccountId: string 
       ? incumbentAccountId
       : null;
     fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(marker, JSON.stringify({ hadData, incumbent }) + '\n', {
-      encoding: 'utf-8',
-      mode: 0o600,
-    });
+    writePrivateFileSync(marker, JSON.stringify({ hadData, incumbent }) + '\n');
   } catch (err) {
     diagnostic("main.account-data", "WARNING", "account_data_could_not_record_whether_this_install_had_data", '[account-data] could not record whether this install had data', err);
   }
@@ -214,7 +219,8 @@ export function observePreExistingData(home: string, incumbentAccountId: string 
  */
 export function recordedIncumbent(home: string): string | null {
   try {
-    const raw = fs.readFileSync(path.join(home, PRE_EXISTING_FILE), 'utf-8');
+    const raw = readPreExistingRecord(home);
+    if (raw === null) return null;
     const value = (JSON.parse(raw) as { incumbent?: unknown }).incumbent;
     return typeof value === 'string' && isUsableAsPathSegment(value) ? value : null;
   } catch {
@@ -226,11 +232,20 @@ export function recordedIncumbent(home: string): string | null {
  *  root we cannot vouch for rather than onto it. */
 export function hadPreExistingData(home: string): boolean {
   try {
-    const raw = fs.readFileSync(path.join(home, PRE_EXISTING_FILE), 'utf-8');
+    const raw = readPreExistingRecord(home);
+    if (raw === null) return true;
     return (JSON.parse(raw) as { hadData?: unknown }).hadData !== false;
   } catch {
     return true;
   }
+}
+
+/* The record observePreExistingData wrote, or null when there is none. One
+ * another account wrote while an older build left the home open reads as
+ * unrecorded (readOwnTextFileSync), which keeps every account off the
+ * default root it can't vouch for. */
+function readPreExistingRecord(home: string): string | null {
+  return readOwnTextFileSync(path.join(home, PRE_EXISTING_FILE));
 }
 
 /** Every per-account root this install has created, by directory name. */
@@ -248,16 +263,27 @@ export function knownAccountRoots(home: string): string[] {
 /**
  * Who owns `home`. `unreadable` is distinct from `unclaimed` on purpose: a
  * corrupt claim must never read as free, or the next account to sign in would
- * adopt a root that already holds someone's data.
+ * adopt a root that already holds someone's data. `unread` is what a claim
+ * whose owner Windows could not report reads as (`OwnerUnread`): unreadable,
+ * except where `resolveAccountRoot` routes a session. It is asked only then.
  */
-function readClaimRecord(dir: string, file: string, key: string): ClaimRecord {
-  let raw: string;
+function readClaimRecord(
+  dir: string,
+  file: string,
+  key: string,
+  unread: () => ClaimRecord = () => ({ kind: 'unreadable' }),
+): ClaimRecord {
+  const claimPath = path.join(dir, file);
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(path.join(dir, file), 'utf-8');
+    raw = readOwnTextFileSync(claimPath);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { kind: 'unclaimed' };
-    return { kind: 'unreadable' };
+    return err instanceof OwnerUnread ? unread() : { kind: 'unreadable' };
   }
+  // Nothing there is free. A claim another account wrote while an older build
+  // left the folder open, or a link to one, is skipped (readOwnTextFileSync)
+  // but never reads as free.
+  if (raw === null) return fs.lstatSync(claimPath, { throwIfNoEntry: false }) === undefined ? { kind: 'unclaimed' } : { kind: 'unreadable' };
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     const id = typeof parsed?.[key] === 'string' ? (parsed[key] as string).trim() : '';
@@ -269,6 +295,33 @@ function readClaimRecord(dir: string, file: string, key: string): ClaimRecord {
 
 export function readAccountClaim(home: string): ClaimState {
   const claim = readClaimRecord(home, CLAIM_FILE, 'accountId');
+  return claim.kind === 'claimed' ? { kind: 'claimed', accountId: claim.id } : claim;
+}
+
+/* Whether this process recorded a sign-in of an account other than the one
+ * the account record named just before, or of any account where that record
+ * named none or could not be read (`stageActiveAccount`). The claim may then
+ * be another account's, though no second account has a root in `accounts`
+ * yet, as at a second account's first sign-in. Process-lifetime, as the owner
+ * read that failed stays failed for the launch. */
+let _accountChangedThisLaunch = false;
+
+/* The claim as `resolveAccountRoot` routes by it. One whose owner Windows could
+ * not report once, as when one owner read before the home's walk fails, routes
+ * as unclaimed, as it would were the file not there, only while the home holds
+ * no account root but a quarantine one and this launch has signed in no
+ * account other than the one the account record named
+ * (`_accountChangedThisLaunch`): a single-account install then stays on its
+ * default root rather than opening an empty one. Otherwise the claim may be
+ * another account's, so it routes as unreadable, which keeps each named
+ * account on its own root in `accounts`, an empty one for that launch for the
+ * account the claim names, and keeps the default root's stores out of a
+ * sign-out. Every other reader keeps reading it as unreadable, and nothing is
+ * written over it: each writer of the claim puts it in place exclusively
+ * (`writeClaimRecord`), which never replaces a file at the name. */
+function readAccountClaimForRouting(home: string): ClaimState {
+  const claim = readClaimRecord(home, CLAIM_FILE, 'accountId', () =>
+    _accountChangedThisLaunch || knownAccountRoots(home).some((name) => !name.startsWith(QUARANTINE_PREFIX)) ? { kind: 'unreadable' } : { kind: 'unclaimed' });
   return claim.kind === 'claimed' ? { kind: 'claimed', accountId: claim.id } : claim;
 }
 
@@ -370,15 +423,31 @@ export function clearInMemorySessionQuarantine(): void {
 }
 
 export function readActiveAccount(home: string): ActiveAccount {
+  try {
+    return readActiveAccountOrUnread(home);
+  } catch {
+    // A record whose owner Windows could not report (`OwnerUnread`).
+    return { kind: 'unknown' };
+  }
+}
+
+/* `readActiveAccount`, except that a record whose owner Windows could not
+ * report throws `OwnerUnread`, so a sign-out that has to keep the account the
+ * record names can tell that from no record. */
+function readActiveAccountOrUnread(home: string): ActiveAccount {
   // Ahead of the file, which is exactly what this exists to override.
   if (_sessionUnresolved) return { kind: 'unresolved' };
 
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = fs.readFileSync(path.join(home, ACTIVE_FILE), 'utf-8');
-  } catch {
+    // One another account wrote while an older build left the home open reads
+    // as none (readOwnTextFileSync); the next sign-in or sign-out replaces it.
+    raw = readOwnTextFileSync(path.join(home, ACTIVE_FILE));
+  } catch (err) {
+    if (err instanceof OwnerUnread) throw err;
     return { kind: 'unknown' };
   }
+  if (raw === null) return { kind: 'unknown' };
   try {
     const parsed = JSON.parse(raw) as {
       accountId?: unknown;
@@ -408,6 +477,22 @@ function stageUnresolved(home: string): { tmp: string; target: string } {
   return { tmp, target };
 }
 
+/* The account the record names, signed in or last, or null where it names
+ * none: unknown, unresolved, or one whose owner Windows could not report
+ * (`OwnerUnread`). */
+function namedByRecord(home: string): string | null {
+  let current: ActiveAccount;
+  try {
+    current = readActiveAccountOrUnread(home);
+  } catch (err) {
+    if (err instanceof OwnerUnread) return null;
+    throw err;
+  }
+  return current.kind === 'signed-in' ? current.accountId
+    : current.kind === 'signed-out' ? current.lastAccountId
+      : null;
+}
+
 function stageActiveAccount(
   home: string,
   accountId: string | null,
@@ -417,8 +502,11 @@ function stageActiveAccount(
     // A sign-out keeps the account it was, read from the record rather than
     // passed in, because the caller has cleared its tokens by the time it gets
     // here. Without it a non-owning account would fall back onto the OWNER's
-    // stores, and sign-out would then scrub the owner's credentials.
-    const current = readActiveAccount(home);
+    // stores, and sign-out would then scrub the owner's credentials. A record
+    // whose owner Windows could not report (`OwnerUnread`) may still name that
+    // account, so it throws here and nothing is written: the record left on
+    // disk resolves to the same root as the one this would write.
+    const current = readActiveAccountOrUnread(home);
     // Signing out does not make an unnameable session nameable, and a record
     // with no name in it resolves back onto the default root. That is the same
     // scrub, aimed at the incumbent.
@@ -431,6 +519,7 @@ function stageActiveAccount(
   } else {
     const trimmed = accountId.trim();
     assertUsableAsPathSegment(trimmed);
+    if (namedByRecord(home) !== trimmed) _accountChangedThisLaunch = true;
     record = { accountId: trimmed, lastAccountId: trimmed };
   }
   fs.mkdirSync(home, { recursive: true });
@@ -522,7 +611,7 @@ export function resolveAccountRoot(home: string, active: ActiveAccount): string 
   // root that belongs to somebody is the wrong one, the default root included.
   if (active.kind === 'unresolved') return QUARANTINE_ACCOUNT;
 
-  const claim = readAccountClaim(home);
+  const claim = readAccountClaimForRouting(home);
 
   const named =
     active.kind === 'signed-in' ? active.accountId
@@ -612,9 +701,10 @@ export function readActiveOrg(accountRoot: string): string | null {
   // against it and agrees, so the sidecar is never moved off those stores.
   if (_organizationUnresolved) return null;
   try {
-    const parsed = JSON.parse(
-      fs.readFileSync(path.join(accountRoot, ACTIVE_ORG_FILE), 'utf-8'),
-    ) as { orgId?: unknown };
+    // One another account wrote reads as none (readOwnTextFileSync).
+    const raw = readOwnTextFileSync(path.join(accountRoot, ACTIVE_ORG_FILE));
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { orgId?: unknown };
     const orgId = typeof parsed?.orgId === 'string' ? parsed.orgId.trim() : '';
     return orgId && isUsableAsPathSegment(orgId) ? orgId : null;
   } catch {
@@ -860,12 +950,14 @@ export function isOwnershipSettled(home: string): boolean {
  *
  * Adopting also lands a claim, which stops the question on its own; this is what
  * makes DECLINING final. Otherwise the next account to sign in would be offered
- * data the previous one had just disclaimed.
+ * data the previous one had just disclaimed. The record is a new 0600 file
+ * renamed over its name (`writePrivateFileSync`), so a link another account
+ * planted there is replaced, never written through.
  */
 export function settleOwnership(home: string): void {
   try {
     fs.mkdirSync(home, { recursive: true });
-    fs.writeFileSync(settledPath(home), '', { encoding: 'utf-8', mode: 0o600 });
+    writePrivateFileSync(settledPath(home), '');
   } catch (err) {
     // Worst case the question is asked once more; nothing is lost either way.
     diagnostic("main.account-data", "WARNING", "account_data_could_not_record_the_ownership_choice", '[account-data] could not record the ownership choice', err);

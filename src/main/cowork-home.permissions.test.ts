@@ -1,17 +1,43 @@
-// A per-account root holds that account's database, files, connector vault and
-// dotenv. Another OS user on the machine should not be able to read it, and
-// which OS user can must not depend on whichever code happened to create the
-// home first.
-//
-// Its own file because it needs coworkHome() and the root resolution both under
-// control: calling ensureAccountDataRoot() against an uncontrolled home would
-// mkdir into the developer's real ~/.cowork-*.
+/* A per-account root holds that account's database, files, connector vault and
+ * dotenv. Another OS user on the machine should not be able to read it, and
+ * which OS user can must not depend on whichever code happened to create the
+ * home first.
+ *
+ * Its own file because it needs coworkHome() and the root resolution both under
+ * control: calling ensureAccountDataRoot() against an uncontrolled home would
+ * mkdir into the developer's real ~/.cowork-*. For the same reason os.homedir()
+ * is a temp folder here, so the boot pin's "real homes" are fakes. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-vi.mock('electron', () => ({ app: { isPackaged: false, getPath: () => '' } }));
+const appState = vi.hoisted(() => ({ isPackaged: false }));
+vi.mock('electron', () => ({
+  app: {
+    get isPackaged() {
+      return appState.isPackaged;
+    },
+    getPath: () => '',
+  },
+}));
+
+const diagnostics = vi.hoisted(() => ({ diagnostic: vi.fn() }));
+vi.mock('../shared/diagnostics', () => diagnostics);
+
+/* whoami, icacls and PowerShell for the win32 boot cases; nothing else runs a tool. */
+const execFile = vi.hoisted(() => vi.fn());
+vi.mock('child_process', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('child_process')>()),
+  execFile,
+}));
+
+const fakeHome = vi.hoisted(() => ({ dir: '' }));
+vi.mock('os', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('os')>();
+  const homedir = () => fakeHome.dir || actual.homedir();
+  return { ...actual, homedir, default: { ...actual, homedir } };
+});
 
 /**
  * Which root the session resolves to; null means the default root.
@@ -27,7 +53,26 @@ vi.mock('./account-data', async (importOriginal) => ({
     (accountState.subdir ? `${home}/accounts/${accountState.subdir}` : home),
 }));
 
-import { accountDataRoot, coworkHome, ensureAccountDataRoot } from './cowork-home';
+/* The home pass, held until a test lets it run, or answered by a test. */
+const pass = vi.hoisted(() => ({
+  hold: null as Promise<void> | null,
+  answer: null as import('./private-files').OncePassResult | null,
+}));
+vi.mock('./private-files', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./private-files')>();
+  return {
+    ...actual,
+    tightenHomeOnce: async (...args: Parameters<typeof actual.tightenHomeOnce>) => {
+      if (pass.hold !== null) await pass.hold;
+      return pass.answer ?? actual.tightenHomeOnce(...args);
+    },
+  };
+});
+
+import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, tightenPrivateHomes } from './cowork-home';
+import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
+import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome } from './private-files';
+import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer } from '../../tests/helpers/windowsTools';
 
 let home: string;
 
@@ -35,6 +80,9 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-perm-'));
   process.env.COWORK_DEV_HOME = home;
   accountState.subdir = null;
+  appState.isPackaged = false;
+  pass.hold = null;
+  pass.answer = null;
 });
 
 afterEach(() => {
@@ -68,14 +116,493 @@ describe('per-account root permissions', () => {
     expect(modeOf(root)).toBe(0o700);
   });
 
-  it('leaves the shared home alone, which predates this and is not ours to change', () => {
-    // The account that owns the default root uses coworkHome() itself. Its
-    // permissions are whatever the install already had, and tightening them
-    // here would change existing state for a reason this did not ask for.
+  it('pins the shared home too, which the account that owns it uses as its root', () => {
     accountState.subdir = null;
     fs.chmodSync(home, 0o755);
 
     expect(ensureAccountDataRoot()).toBe(coworkHome());
+    expect(modeOf(home)).toBe(0o700);
+  });
+});
+
+/* The boot step: every Cowork home on the computer is owner-only before any
+ * sidecar starts. The channel homes below live under a fake os.homedir(). */
+describe('the boot pin of every home', () => {
+  let userHome: string;
+  const channelHomes = ['.cowork', '.cowork-dev', '.cowork-preview', '.cowork-stable'];
+
+  beforeEach(() => {
+    userHome = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-user-home-'));
+    fakeHome.dir = userHome;
+    for (const name of [...channelHomes, '.cowork-poc-x']) {
+      fs.mkdirSync(path.join(userHome, name), { mode: 0o755 });
+      fs.chmodSync(path.join(userHome, name), 0o755);
+    }
+  });
+
+  afterEach(() => {
+    fakeHome.dir = '';
+    fs.rmSync(userHome, { recursive: true, force: true });
+  });
+
+  it('pins only the override when it is set, leaving the sibling and the channel homes alone', async () => {
+    fs.chmodSync(home, 0o755);
+    const ownRoot = path.join(home, 'accounts', 'second-account');
+    fs.mkdirSync(ownRoot, { recursive: true });
+    fs.chmodSync(ownRoot, 0o755);
+    fs.writeFileSync(path.join(home, 'cowork.db'), 'x');
+    fs.chmodSync(path.join(home, 'cowork.db'), 0o644);
+    fs.writeFileSync(path.join(userHome, '.cowork', 'cowork.db'), 'x');
+    fs.chmodSync(path.join(userHome, '.cowork', 'cowork.db'), 0o644);
+
+    const pinned = pinPrivateHomes({ platform: 'linux' });
+    await tightenPrivateHomes(pinned, { platform: 'linux' });
+
+    expect(pinned).toEqual([path.normalize(home)]);
+    expect(modeOf(home)).toBe(0o700);
+    expect(modeOf(ownRoot)).toBe(0o700);
+    expect(modeOf(path.join(home, 'cowork.db'))).toBe(0o600);
+    for (const name of [...channelHomes, '.cowork-poc-x']) expect(modeOf(path.join(userHome, name))).toBe(0o755);
+    expect(modeOf(path.join(userHome, '.cowork', 'cowork.db'))).toBe(0o644);
+  });
+
+  it('pins each channel home by name without the override, never a look-alike', () => {
+    delete process.env.COWORK_DEV_HOME;
+    fs.rmSync(path.join(userHome, '.cowork-preview'), { recursive: true });
+    const ownRoot = path.join(userHome, '.cowork', 'accounts', 'second-account');
+    fs.mkdirSync(ownRoot, { recursive: true });
+    fs.chmodSync(ownRoot, 0o755);
+
+    const pinned = pinPrivateHomes({ platform: 'linux' });
+
+    expect(pinned.sort()).toEqual(['.cowork', '.cowork-dev', '.cowork-stable'].map((n) => path.join(userHome, n)).sort());
+    for (const name of ['.cowork', '.cowork-dev', '.cowork-stable']) expect(modeOf(path.join(userHome, name))).toBe(0o700);
+    expect(modeOf(ownRoot)).toBe(0o700);
+    expect(modeOf(path.join(userHome, '.cowork-poc-x'))).toBe(0o755);
+    expect(fs.existsSync(path.join(userHome, '.cowork-preview'))).toBe(false);
+  });
+
+  it('ignores the override in a packaged app', () => {
+    appState.isPackaged = true;
+
+    const pinned = pinPrivateHomes({ platform: 'linux' });
+
+    expect(pinned).not.toContain(path.normalize(home));
+    expect(modeOf(path.join(userHome, '.cowork-stable'))).toBe(0o700);
+  });
+
+  // Root can open a folder without its read bit, so the pin would not fail.
+  it.skipIf(process.getuid?.() === 0)('still returns, and so tightens, a home with an account root that cannot be pinned', async () => {
+    fs.chmodSync(home, 0o755);
+    const db = path.join(home, 'cowork.db');
+    fs.writeFileSync(db, 'x');
+    fs.chmodSync(db, 0o644);
+    // Without its owner's read bit, the pin's open fails with EACCES.
+    const unreadable = path.join(home, 'accounts', 'unreadable');
+    fs.mkdirSync(unreadable, { recursive: true });
+    fs.chmodSync(unreadable, 0o000);
+    try {
+      const pinned = pinPrivateHomes({ platform: 'linux' });
+      await tightenPrivateHomes(pinned, { platform: 'linux' });
+
+      expect(pinned).toEqual([path.normalize(home)]);
+      expect(modeOf(home)).toBe(0o700);
+      expect(modeOf(db)).toBe(0o600);
+    } finally {
+      fs.chmodSync(unreadable, 0o700);
+    }
+  });
+
+  it('never rejects, so the boot step can start the pass without awaiting it', async () => {
+    const getuid = vi.spyOn(process, 'getuid').mockImplementation(() => {
+      throw new Error('no user id');
+    });
+    try {
+      await expect(tightenPrivateHomes([home], { platform: 'linux' })).resolves.toBeUndefined();
+      expect(getuid).toHaveBeenCalled();
+    } finally {
+      getuid.mockRestore();
+    }
+  });
+
+  it('makes no chmod on win32', async () => {
+    fs.chmodSync(home, 0o755);
+    const pinned = pinPrivateHomes({ platform: 'win32' });
+    await tightenPrivateHomes(pinned, { platform: 'win32' });
     expect(modeOf(home)).toBe(0o755);
+  });
+});
+
+/* The boot step app.ts awaits before anything can start a sidecar. */
+describe('makeHomesPrivateAtBoot', () => {
+  let legacy: string;
+
+  beforeEach(() => {
+    legacy = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-legacy-anton-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(legacy, { recursive: true, force: true });
+  });
+
+  it('resolves with every home pinned, then runs each home’s pass and the legacy hard-link cut in the background', async () => {
+    fs.chmodSync(home, 0o755);
+    const db = path.join(home, 'cowork.db');
+    fs.writeFileSync(db, 'x');
+    fs.chmodSync(db, 0o644);
+    const memory = path.join(legacy, 'memory.md');
+    fs.writeFileSync(memory, 'notes');
+    // Group-writable, so even Linux's protected hard links let another account link it.
+    fs.chmodSync(memory, 0o664);
+    const planted = path.join(home, '..', `${path.basename(legacy)}-planted.md`);
+    fs.linkSync(memory, planted);
+
+    try {
+      await makeHomesPrivateAtBoot(legacy, { platform: 'linux' });
+
+      expect(modeOf(home)).toBe(0o700);
+      await vi.waitFor(() => {
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+        expect(fs.existsSync(path.join(legacy, HARD_LINKS_CUT_MARKER))).toBe(true);
+      });
+      expect(modeOf(db)).toBe(0o600);
+      // The legacy file now has its own 0600 inode; the planted name keeps the old one.
+      expect([modeOf(memory), fs.statSync(memory).nlink, fs.readFileSync(memory, 'utf8')]).toEqual([0o600, 1, 'notes']);
+      fs.appendFileSync(memory, ', and more');
+      expect(fs.readFileSync(planted, 'utf8')).toBe('notes');
+    } finally {
+      fs.rmSync(planted, { force: true });
+    }
+  });
+
+  it('cuts no legacy folder when the migration tightened none', async () => {
+    await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+
+    await vi.waitFor(() => expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true));
+    expect(fs.readdirSync(legacy)).toEqual([]);
+  });
+
+  /* The order: on the launch whose home holds no marker, the sidecar starts
+   * only once the pass has moved what another account left there aside. */
+  describe('the wait it sets for the sidecar’s start', () => {
+    let letPassRun: () => void;
+    const held = () => {
+      pass.hold = new Promise<void>((resolve) => {
+        letPassRun = resolve;
+      });
+    };
+    const settled = async (gate: Promise<void>) => {
+      let done = false;
+      void gate.then(() => {
+        done = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return done;
+    };
+
+    it('holds the start until the home’s pass finishes, on a launch whose home holds no marker', async () => {
+      held();
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+
+      expect(await settled(untilHomePassFinishes())).toBe(false);
+      letPassRun();
+      await untilHomePassFinishes();
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it('holds nothing on a later launch, even while a pass runs', async () => {
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+      await untilHomePassFinishes();
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      held();
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+
+      expect(await settled(untilHomePassFinishes())).toBe(true);
+      letPassRun();
+    });
+
+    it('lets the start go on after a pass that could not finish, which runs again next launch', async () => {
+      pass.answer = { kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: home, code: 'EIO' } };
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+
+      expect(await settled(untilHomePassFinishes())).toBe(true);
+      expect(refusalOfHome(home)).toBeNull();
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    /* The refusal path a home has at boot: the pin refuses it from then on,
+     * and so does the sidecar's start (refusalOfHome in server-process.ts). */
+    it('records a home whose pass found an entry it could not move, so every later pin refuses it by that entry', async () => {
+      const entry = path.join(home, 'theirs');
+      pass.answer = { kind: 'refused', refusal: 'cannot-move-aside', entry };
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+      await untilHomePassFinishes();
+
+      expect(refusalOfHome(home)).toEqual(new PrivateFolderError('cannot-move-aside', entry));
+      expect(() => pinPrivateDir(home, { platform: 'linux' })).toThrow(new PrivateFolderError('cannot-move-aside', entry));
+      expect(() => ensureAccountDataRoot()).toThrow(new PrivateFolderError('cannot-move-aside', entry));
+    });
+
+    /* Base checks a cached bundle before each load, but the window reads it
+     * after that check, from a folder an older build left as the umask made it.
+     * The window serves its bundled renderer while the hold lasts
+     * (homePassIsHeld, read by ui-updater's checkServableSlot). */
+    it('holds the OTA UI cache until the home’s pass has removed it, on the launch whose home holds no marker, and keeps it on a later launch', async () => {
+      const cache = path.join(home, 'ui-cache', 'current');
+      fs.mkdirSync(cache, { recursive: true });
+      fs.writeFileSync(path.join(cache, 'index.html'), '<html></html>');
+      held();
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+      expect(homePassIsHeld()).toBe(true);
+      letPassRun();
+      await untilHomePassFinishes();
+      expect([homePassIsHeld(), fs.existsSync(path.join(home, 'ui-cache'))]).toEqual([false, false]);
+
+      fs.mkdirSync(cache, { recursive: true });
+      fs.writeFileSync(path.join(cache, 'index.html'), '<html></html>');
+      await makeHomesPrivateAtBoot(null, { platform: 'linux' });
+      await untilHomePassFinishes();
+      expect([homePassIsHeld(), fs.existsSync(path.join(cache, 'index.html'))]).toEqual([false, true]);
+    });
+
+    /* What uv keeps for the sidecar outside the home is checked before the
+     * install check looks for it, on the first launch of whichever build finds
+     * it unchecked: a preview build that launched first wrote the pass marker
+     * in its own home, not prod's, so the check keeps its own marker. */
+    it('holds the start for the tool environment check after the pass, and for that check alone on a later launch', async () => {
+      const finishes: (() => void)[] = [];
+      const toolEnvironmentCheck = vi.fn(() => new Promise<void>((resolve) => {
+        finishes.push(resolve);
+      }));
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux', toolEnvironmentCheck });
+      await vi.waitFor(() => expect(toolEnvironmentCheck).toHaveBeenCalledTimes(1));
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      expect(await settled(untilHomePassFinishes())).toBe(false);
+      finishes[0]();
+      await untilHomePassFinishes();
+
+      await makeHomesPrivateAtBoot(null, { platform: 'linux', toolEnvironmentCheck });
+      expect(toolEnvironmentCheck).toHaveBeenCalledTimes(2);
+      expect(await settled(untilHomePassFinishes())).toBe(false);
+      finishes[1]();
+      expect(await settled(untilHomePassFinishes())).toBe(true);
+    });
+  });
+
+  /* A home a link moves out of the profile, as onto another drive. Its fake
+   * tools: whoami reports the user, PowerShell reports the owners, and the
+   * icacls apply answers when the test lets it. */
+  describe('on win32, with a home outside the profile', () => {
+    const USER = 'S-1-5-21-1-2-3-1001';
+    let profile: string;
+    let real: string;
+    let owners: Record<string, string>;
+    let finishApply: (() => void) | null;
+    let applyAnswers: 'at-once' | 'when-let';
+
+    beforeEach(() => {
+      diagnostics.diagnostic.mockClear();
+      profile = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-profile-')));
+      real = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-drive-')));
+      const linked = path.join(profile, '.cowork-dev');
+      fs.symlinkSync(real, linked);
+      process.env.COWORK_DEV_HOME = linked;
+      owners = {};
+      finishApply = null;
+      applyAnswers = 'at-once';
+      execFile.mockReset().mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd === ICACLS && args.includes('/save')) {
+          fs.writeFileSync(args[2], Buffer.from(`D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})`, 'utf16le'));
+          return cb(null);
+        }
+        if (cmd === ICACLS) {
+          if (applyAnswers === 'at-once') return cb(null);
+          finishApply = () => cb(null);
+          return undefined;
+        }
+        if (cmd === WHOAMI) return cb(null, whoamiAnswer(USER));
+        if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
+        const paths = ownerReadPaths(opts.env);
+        if (paths !== undefined) return cb(null, ownerReadAnswer(paths, (entry) => owners[entry] ?? USER));
+        return cb(null, 'True\r\n');
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+      fs.rmSync(profile, { recursive: true, force: true });
+      fs.rmSync(real, { recursive: true, force: true });
+    });
+
+    const applies = () => execFile.mock.calls.filter(([cmd, args]) => cmd === ICACLS && (args as string[]).includes('/inheritance:r'));
+    const logged = (level: string, event: string) =>
+      diagnostics.diagnostic.mock.calls.filter(([logger, seenLevel, seenEvent]) => logger === 'main.cowork-home' && seenLevel === level && seenEvent === event);
+
+    it('gives the home’s real path the owner-only list before it resolves', async () => {
+      await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+
+      expect(applies()).toEqual([[ICACLS, expect.arrayContaining([real, '/inheritance:r']), expect.anything(), expect.any(Function)]]);
+      expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toEqual([
+        [expect.anything(), 'INFO', expect.anything(), expect.anything(), { ms: expect.any(Number) }],
+      ]);
+    });
+
+    it('leaves a home inside the profile to the profile’s own list', async () => {
+      process.env.COWORK_DEV_HOME = fs.mkdtempSync(path.join(profile, '.cowork-dev-'));
+
+      await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    it('logs a home another account owns, applies no list, and still resolves', async () => {
+      owners[real] = 'S-1-5-21-9-9-9-1002';
+
+      await expect(makeHomesPrivateAtBoot(null, { platform: 'win32', profile })).resolves.toBeUndefined();
+
+      expect(applies()).toEqual([]);
+      expect(logged('WARNING', 'cowork_home_could_not_restrict_a_home_outside_the_profile')).toHaveLength(1);
+    });
+
+    /* POSIX's pin refuses a home another account owns at every write after
+     * boot (ensureAccountDataRoot), so Windows' pin refuses one by the boot
+     * step's verdict. */
+    it('then refuses every pin of that home, as POSIX’s pin refuses a home another account owns', async () => {
+      const linked = process.env.COWORK_DEV_HOME!;
+      expect(pinPrivateDir(linked, { platform: 'win32' })).toEqual({ ownershipRecorded: true, closedThisRun: false });
+      owners[real] = 'S-1-5-21-9-9-9-1002';
+
+      await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+
+      expect(() => pinPrivateDir(linked, { platform: 'win32' })).toThrow(new PrivateFolderError('another-owner', real));
+    });
+
+    /* The migration runs before the boot step, so it checks the owner of a
+     * home outside the profile itself before it imports anything there. */
+    describe('the legacy import', () => {
+      let legacyHome: string;
+      beforeEach(() => {
+        legacyHome = path.join(legacy, '.anton');
+        fs.mkdirSync(path.join(legacyHome, 'cowork'), { recursive: true });
+        fs.writeFileSync(path.join(legacyHome, '.env'), 'ANTON_MINDS_API_KEY=legacy-placeholder');
+        fs.writeFileSync(path.join(legacyHome, 'cowork', 'state.json'), '{}');
+      });
+
+      it('imports nothing into a home outside the profile another account owns, and refuses it', async () => {
+        owners[real] = 'S-1-5-21-9-9-9-1002';
+
+        await expect(migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, legacyHome, { platform: 'win32', profile })).rejects.toThrow(
+          new PrivateFolderError('another-owner', real),
+        );
+
+        expect(fs.readdirSync(real)).toEqual([]);
+        expect(applies()).toEqual([]);
+      });
+
+      it('protects and verifies the destination before staging any credentials', async () => {
+        applyAnswers = 'when-let';
+        const result = migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, legacyHome, { platform: 'win32', profile });
+        await vi.waitFor(() => expect(finishApply).not.toBeNull());
+        expect(fs.readdirSync(real)).toEqual([]);
+        finishApply!();
+        await result;
+
+        expect(fs.readFileSync(path.join(real, 'state.json'), 'utf8')).toBe('{}');
+        expect(applies()).toHaveLength(1);
+      });
+
+      it('defers the import if Windows does not confirm the private ACL', async () => {
+        const answer = execFile.getMockImplementation()!;
+        execFile.mockImplementation((cmd: string, args: string[], opts: unknown, cb: (err: Error | null) => void) =>
+          cmd === ICACLS && args.includes('/save') ? cb(new Error('ACL unavailable')) : answer(cmd, args, opts, cb));
+        await expect(migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, legacyHome, { platform: 'win32', profile })).rejects.toMatchObject({ refusal: 'access-list' });
+        expect(fs.readdirSync(real)).toEqual([]);
+      });
+
+      /* Where AppLocker blocks PowerShell outright, an owner read rejects. */
+      it('leaves out a legacy file whose owner read fails, says so, and still imports the next file', async () => {
+        const answer = execFile.getMockImplementation()!;
+        execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null) => void) =>
+          cmd === POWERSHELL && ownerReadPaths(opts.env)?.includes(path.join(legacyHome, '.env')) ? cb(new Error('powershell.exe was blocked')) : answer(cmd, args, opts, cb));
+
+        await migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, legacyHome, { platform: 'win32', profile });
+
+        expect(fs.existsSync(path.join(real, '.env'))).toBe(false);
+        expect(fs.readFileSync(path.join(real, 'state.json'), 'utf8')).toBe('{}');
+        expect(logged('WARNING', 'cowork_home_did_not_import_a_legacy_file_whose_owner_it_could_not_check')).toHaveLength(1);
+      });
+
+      /* The profile's list admits only the user, SYSTEM and Administrators. */
+      it('reads a legacy file inside the profile with no owner read of its own', async () => {
+        const insideProfile = path.join(profile, '.anton');
+        fs.mkdirSync(path.join(insideProfile, 'cowork'), { recursive: true });
+        fs.writeFileSync(path.join(insideProfile, '.env'), 'ANTON_MINDS_API_KEY=legacy-placeholder');
+        fs.writeFileSync(path.join(insideProfile, 'cowork', 'state.json'), '{}');
+        const ownerReads: string[][] = [];
+        const answer = execFile.getMockImplementation()!;
+        execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null) => void) => {
+          const paths = cmd === POWERSHELL ? ownerReadPaths(opts.env) : undefined;
+          if (paths !== undefined) ownerReads.push(paths);
+          return answer(cmd, args, opts, cb);
+        });
+
+        await migrateLegacyHomeInto('prod', process.env.COWORK_DEV_HOME!, insideProfile, { platform: 'win32', profile });
+
+        expect(fs.readFileSync(path.join(real, '.env'), 'utf8')).toBe('ANTON_MINDS_API_KEY=legacy-placeholder');
+        expect(fs.readFileSync(path.join(real, 'state.json'), 'utf8')).toBe('{}');
+        // The home's own owner read, and none for the legacy files.
+        expect(ownerReads).toEqual([[real]]);
+      });
+    });
+
+    it('waits at most ten seconds for a slow apply, says so, and lets the apply finish', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      applyAnswers = 'when-let';
+      let resolved = false;
+      const boot = makeHomesPrivateAtBoot(null, { platform: 'win32', profile }).then(() => {
+        resolved = true;
+      });
+
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(applies()).toHaveLength(1);
+      expect(resolved).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(1);
+      await boot;
+      expect(logged('WARNING', 'cowork_home_boot_goes_on_while_a_home_outside_the_profile_gets_its_access_list')).toHaveLength(1);
+      expect(fs.readdirSync(real)).toEqual([]);
+      // The sidecar's start, the install check and the UI cache wait for the list and the walk.
+      expect(homePassIsHeld()).toBe(true);
+
+      finishApply!();
+      // The apply records its marker, and the walk of the home its own.
+      await vi.waitFor(() => expect(fs.readdirSync(real).sort()).toEqual(['.owner-only-list', PRIVATE_MODES_MARKER]));
+      expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toHaveLength(1);
+      await vi.waitFor(() => expect(homePassIsHeld()).toBe(false));
+    });
+
+    it('holds nothing once the lists are on within the boot wait', async () => {
+      await makeHomesPrivateAtBoot(null, { platform: 'win32', profile });
+      await Promise.resolve();
+
+      expect(homePassIsHeld()).toBe(false);
+    });
+  });
+
+  it('is awaited in app.ts before the IPC that can start a sidecar is set up, a window opens, or the sidecar starts', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'app.ts'), 'utf-8');
+    const boot = source.slice(source.indexOf('app.whenReady().then(async () => {'));
+    const pin = boot.indexOf('await makeHomesPrivateAtBoot(');
+
+    expect(pin).toBeGreaterThan(-1);
+    for (const later of ['setupIPC();', 'createWindow();', 'startServer(']) {
+      expect({ later, after: boot.indexOf(later) > pin }).toEqual({ later, after: true });
+    }
   });
 });
