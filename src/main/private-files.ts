@@ -1352,18 +1352,15 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * names an entry another account owns on the home's device
  * (`PassRun.foreign`), leaves one on another device or at a mount top as it
  * is, never enters the home's `.moved-aside` or a `uv` it moved out of the
- * way, leaves the home's `uv` to its own judgment (`walkToolEnvironment`),
+ * way when they are the user's (another account's is named as any other),
+ * leaves the home's `uv` to its own judgment (`walkToolEnvironment`),
  * and, while `run.deferring`, leaves
  * the checkouts folders to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
-    if (run.home && logical === run.root) {
-      // Judged on its own, before anything in it changes (`judgeToolEnvironment`).
-      if (name === TOOLS_DIR) continue;
-      // Being removed (`removeDiscardedToolEnvironments`), and never read.
-      if (name.startsWith(DISCARDED_TOOLS_PREFIX)) continue;
-    }
+    // Judged on its own, before anything in it changes (`judgeToolEnvironment`).
+    if (run.home && logical === run.root && name === TOOLS_DIR) continue;
     await visitEntry(anchor, logical, name, role, run);
   }
 }
@@ -1387,8 +1384,12 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
       return;
     }
     if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) return;
-    // What an earlier build's pass moved there stays as it is.
-    if (run.home && logical === run.root && name === MOVED_ASIDE_DIR) return;
+    if (run.home && logical === run.root) {
+      // What an earlier build's pass moved there stays as it is.
+      if (name === MOVED_ASIDE_DIR) return;
+      // Being removed (`removeDiscardedToolEnvironments`), and never read.
+      if (name.startsWith(DISCARDED_TOOLS_PREFIX)) return;
+    }
     if (seen.isSymbolicLink()) return;
     if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
       rewriteAsSingleName(entry, seen);

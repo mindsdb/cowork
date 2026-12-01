@@ -1726,6 +1726,31 @@ describe('tightenHomeOnce', () => {
       expect(discardedIn(home)).toEqual([]);
     });
 
+    /* What a removal left there can be a folder another account planted below
+     * uv/tools that the user can't empty; the pass gave up uv for it. */
+    it('never enters a uv it moved out of the way that a later launch still could not remove', async () => {
+      const leftover = folder(path.join(home, '.cowork-discarded-uv-20261101T000000.000Z'), 0o755);
+      const stuck = write(path.join(leftover, 'tools', 'zz_planted.pth'), 0o666);
+      control.lstatFails = new Map([[stuck, 'EIO']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      control.lstatFails = new Map();
+      expect([modeOf(stuck), modeOf(leftover)]).toEqual([0o666, 0o755]);
+      expect(warnings('private_files_could_not_remove_a_discarded_tool_environment')).toHaveLength(1);
+    });
+
+    it('names another account’s folder at a name it gives a uv it moved out of the way, as any other entry of that account’s', async () => {
+      const theirs = folder(path.join(home, '.cowork-discarded-uv-planted'), 0o755);
+      const below = write(path.join(theirs, 'x'), 0o644);
+      control.ownedByAnotherAccount = new Set([theirs]);
+      // As Linux won't let the user empty another account's folder.
+      control.lstatFails = new Map([[below, 'EACCES']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([theirs]));
+      expect(fs.existsSync(below)).toBe(true);
+    });
+
     it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
       const tools = path.join(home, 'uv');
       control.renameFails = new Map([[tools, 'EBUSY']]);
