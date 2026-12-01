@@ -9,6 +9,7 @@ import { billingActions } from '../lib/billingLinks';
 import { useUsageBarDismiss } from '../lib/usageBarDismiss';
 import { useTranslation } from '../../lib/i18n';
 import { useUsageActions } from '../hooks/useUpgradeOffer';
+import { useAccountUser } from '../hooks/useAccountUser';
 
 // The usage bar above the chat input (ENG-1782): a tab tucked behind the
 // composer's top edge, so it reads as part of the input rather than a system
@@ -38,7 +39,9 @@ const keyOf = (d) => d.dismissKey ?? d.kind;
 export default function UsageBar({ warning, isBillingOwner = false, usageKnown = false, trigger = 'usage_notice', onViewUsage = null }) {
   const { t } = useTranslation('shell');
   const consoleLink = useConsoleLink();
+  const organizationId = useAccountUser(false)?.orgId ?? null;
   const [dismissed, dismiss] = useUsageBarDismiss({
+    scope: organizationId,
     // Closed warnings are forgotten once the bar is empty. Not while a warning
     // is up, even one the person has closed, or "healthy" would just mean
     // "closed".

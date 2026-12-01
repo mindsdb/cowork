@@ -137,6 +137,25 @@ describe('UsageBar', () => {
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
   });
 
+  it('keeps a dismissal to the organization it was made in', async () => {
+    const user = userEvent.setup();
+    accountMock.user = { orgId: 'org-a', sub: 'u1' };
+    const first = render(<UsageBar warning={freeLow} />);
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    first.unmount();
+
+    accountMock.user = { orgId: 'org-b', sub: 'u1' };
+    const second = render(<UsageBar warning={freeLow} />);
+    expect(document.querySelector('[data-usage-notice="free_low"]')).not.toBeNull();
+    second.unmount();
+
+    accountMock.user = { orgId: 'org-a', sub: 'u1' };
+    render(<UsageBar warning={freeLow} />);
+    expect(document.querySelector('[data-usage-notice="free_low"]')).toBeNull();
+    accountMock.user = { orgId: 'org-1', sub: 'u1' };
+  });
+
   it('forgets dismissals once usage is known to be healthy', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<UsageBar warning={freeLow} usageKnown />);

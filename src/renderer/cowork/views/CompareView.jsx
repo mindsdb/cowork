@@ -41,6 +41,7 @@ import {
   trackComparisonVerdictRecorded,
 } from '../lib/analytics';
 import { useUsageBarDismiss } from '../lib/usageBarDismiss';
+import { useAccountUser } from '../hooks/useAccountUser';
 import {
   cancelResponse,
   continueComparisonSide,
@@ -154,13 +155,14 @@ function openBilling(action, isBillingOwner, trigger, consoleLink) {
 
 const NOTICE_VARIANT = { danger: 'danger', warning: 'warning', info: 'info' };
 
-// Closing shares the composer bar's store and keys, so a warning closed on
-// either screen stays closed on both. One that blocks Start has no close: it
+// Closing shares the composer bar's store, keys and organization scope, so a
+// warning closed on either screen stays closed on both. One that blocks Start has no close: it
 // is the only explanation for the disabled button.
 function CreditNotice({ notice, isBillingOwner, trigger }) {
   const { t } = useTranslation('artifacts');
   const consoleLink = useConsoleLink();
-  const [dismissed, dismiss] = useUsageBarDismiss();
+  const organizationId = useAccountUser(false)?.orgId ?? null;
+  const [dismissed, dismiss] = useUsageBarDismiss({ scope: organizationId });
   const usageActions = useUsageActions();
   if (!notice) return null;
   if (!offersBilling()) {
