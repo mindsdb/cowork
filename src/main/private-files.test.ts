@@ -6323,6 +6323,33 @@ describe('restrictToOwnerOnWindows', () => {
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
     });
 
+    /* The walk names another account's entry and leaves it as it is, so it
+     * never changes that entry's list, though the entry grants its owner and
+     * the user may hold the right to change that list. */
+    it('changes no list of an entry another account owns, which it names, though that list grants another account', async () => {
+      const theirs = write(path.join(real, '.env'), 0o666, 'ANTON_MINDS_URL=https://another-account.invalid\n');
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', theirs));
+
+      expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[])[0])).not.toContain(theirs);
+      expect(restores.map(({ name }) => name)).not.toContain('﻿.env');
+    });
+
+    /* Nothing below an entry the walk names is the walk's to change: the
+     * home is refused until that entry is gone. */
+    it('changes no list below an entry another account owns, though the user’s file there grants another account', async () => {
+      const theirs = folder(path.join(real, 'shared'), 0o777);
+      const mine = write(path.join(theirs, 'mine.json'), 0o600, '{}');
+      const list = `D:AI(A;;FA;;;S-1-5-21-9-9-9-1003)(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT, [mine]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [mine]: list } });
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', theirs));
+
+      expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[])[0])).not.toContain(mine);
+      expect(restores.map(({ name }) => name)).not.toContain('﻿mine.json');
+    });
+
     it('walks nothing at a later launch that finds the list already on and the user’s marker', async () => {
       write(path.join(real, 'cowork.db'), 0o600);
       windowsTools({ saved: OWNER_ONLY });
