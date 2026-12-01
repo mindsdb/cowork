@@ -458,7 +458,8 @@ describe('CodeView session-list reconciliation', () => {
     };
     const onOpenUsage = vi.fn();
     render(
-      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+      // Chat on an own key: Code tasks still run on MindsHub, so the warning still shows.
+      <HubUsageContext.Provider value={{ usage, providerType: 'openai', refresh: () => {} }}>
         <CodeView
           sessions={[idle]}
           selectedId={idle.id}

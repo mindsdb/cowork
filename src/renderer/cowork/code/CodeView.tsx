@@ -311,7 +311,8 @@ export default function CodeView({
   // stops, and left out once a billing failure already says why it stopped.
   const usageWarning = session && hubUsage && !turnFailure?.billingTrigger
     ? deriveComposerWarning(hubUsage.usage, {
-      providerType: hubUsage.providerType,
+      // Code tasks always run on MindsHub, whatever provider chat uses.
+      providerType: 'minds-cloud',
       model: session.model,
       coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
     })
