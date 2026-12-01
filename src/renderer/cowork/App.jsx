@@ -3999,7 +3999,13 @@ function AppCore() {
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   // `model` and `coveredByTier` are the pick the current view sends with, so
   // the rail's usage gauge can say when the balance, not the allowance, pays.
-  const gaugeModelId = typeof currentTaskModel === 'string' ? currentTaskModel : currentTaskModel?.id ?? null;
+  // In Code that is the open Code task's model, or the default for a new one.
+  const gaugeCodingSession = effectiveWorkspaceMode === 'code' && activeCodingSessionId
+    ? codingSessions.find((s) => s.id === activeCodingSessionId) ?? null
+    : null;
+  const gaugeModelId = effectiveWorkspaceMode === 'code'
+    ? gaugeCodingSession?.model || settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL
+    : typeof currentTaskModel === 'string' ? currentTaskModel : currentTaskModel?.id ?? null;
   const gaugeCoveredByTier = gaugeModelId ? settings.modelCoveredByTier?.[gaugeModelId] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
