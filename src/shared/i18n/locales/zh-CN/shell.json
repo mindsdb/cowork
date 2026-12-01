@@ -339,7 +339,9 @@
     "help": "帮助与反馈",
     "manageOrg": "管理组织",
     "logout": "退出登录",
-    "signingOut": "正在退出登录…"
+    "signingOut": "正在退出登录…",
+    "appearance": "外观",
+    "installApp": "获取桌面应用"
   },
   "sidebar": {
     "soon": "即将推出",

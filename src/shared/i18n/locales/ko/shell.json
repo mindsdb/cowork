@@ -339,7 +339,9 @@
     "help": "도움말 및 피드백",
     "manageOrg": "조직 관리",
     "logout": "로그아웃",
-    "signingOut": "로그아웃하는 중…"
+    "signingOut": "로그아웃하는 중…",
+    "appearance": "모양",
+    "installApp": "데스크톱 앱 받기"
   },
   "sidebar": {
     "soon": "곧 제공",

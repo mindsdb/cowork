@@ -339,7 +339,9 @@
     "help": "Help & Feedback",
     "manageOrg": "Manage organization",
     "logout": "Logout",
-    "signingOut": "Signing out…"
+    "signingOut": "Signing out…",
+    "appearance": "Appearance",
+    "installApp": "Get the Desktop app"
   },
   "sidebar": {
     "soon": "Soon",

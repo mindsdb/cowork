@@ -339,7 +339,9 @@
     "help": "Guida e feedback",
     "manageOrg": "Gestisci organizzazione",
     "logout": "Esci",
-    "signingOut": "Disconnessione…"
+    "signingOut": "Disconnessione…",
+    "appearance": "Aspetto",
+    "installApp": "Scarica l’app desktop"
   },
   "sidebar": {
     "soon": "Presto",

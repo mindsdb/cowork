@@ -546,6 +546,22 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     expect(await screen.findByRole('button', { name: /Backend status/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Hazem Ahmed/ })).toBeNull();
   });
+
+  it('ends the collapsed rail with the account avatar instead of the cog, its menu holding Settings and Appearance (ENG-4923)', async () => {
+    hostMock.isWeb = false;
+    const onNavigate = vi.fn();
+    const onOpenDisplaySettings = vi.fn();
+    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onOpenDisplaySettings={onOpenDisplaySettings} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    const avatar = await within(rail).findByRole('button', { name: 'Account' });
+    expect(within(rail).queryByRole('button', { name: 'Settings' })).toBeNull();
+    fireEvent.click(avatar);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Appearance/ }));
+    expect(onOpenDisplaySettings).toHaveBeenCalledOnce();
+    fireEvent.click(avatar);
+    fireEvent.click(screen.getByRole('menuitem', { name: /Settings/ }));
+    expect(onNavigate).toHaveBeenCalledWith('settings');
+  });
 });
 
 describe('Sidebar — where the MindsHub workspace control sits', () => {

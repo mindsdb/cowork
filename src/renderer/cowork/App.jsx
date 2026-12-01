@@ -7481,6 +7481,7 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)

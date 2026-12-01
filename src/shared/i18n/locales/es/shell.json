@@ -339,7 +339,9 @@
     "help": "Ayuda y comentarios",
     "manageOrg": "Administrar organización",
     "logout": "Cerrar sesión",
-    "signingOut": "Cerrando sesión…"
+    "signingOut": "Cerrando sesión…",
+    "appearance": "Apariencia",
+    "installApp": "Obtener la app de escritorio"
   },
   "sidebar": {
     "soon": "Pronto",

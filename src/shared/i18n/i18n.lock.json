@@ -196043,6 +196043,40 @@
       "text": "5f600b307b4e"
     }
   },
+  "shell:userMenu.appearance": {
+    "de": {
+      "from": "3907fa7f8072",
+      "text": "1da7a3b4eea2"
+    },
+    "es": {
+      "from": "3907fa7f8072",
+      "text": "e3e9cbaccaec"
+    },
+    "fr": {
+      "from": "3907fa7f8072",
+      "text": "04140bf2a113"
+    },
+    "it": {
+      "from": "3907fa7f8072",
+      "text": "f9ce8fd2b603"
+    },
+    "ja": {
+      "from": "3907fa7f8072",
+      "text": "997bdc9ac0e8"
+    },
+    "ko": {
+      "from": "3907fa7f8072",
+      "text": "f1cd655a5837"
+    },
+    "pt-BR": {
+      "from": "3907fa7f8072",
+      "text": "04f9f0a78dbe"
+    },
+    "zh-CN": {
+      "from": "3907fa7f8072",
+      "text": "86a63f23a076"
+    }
+  },
   "shell:userMenu.billing": {
     "de": {
       "from": "4a8dadef8e96",
@@ -196143,6 +196177,40 @@
     "zh-CN": {
       "from": "561e96349ecc",
       "text": "39f619842755"
+    }
+  },
+  "shell:userMenu.installApp": {
+    "de": {
+      "from": "4a62cc9f0fab",
+      "text": "294353d1d60c"
+    },
+    "es": {
+      "from": "4a62cc9f0fab",
+      "text": "c3b35f535793"
+    },
+    "fr": {
+      "from": "4a62cc9f0fab",
+      "text": "5629dcf26225"
+    },
+    "it": {
+      "from": "4a62cc9f0fab",
+      "text": "b947c7bc2a10"
+    },
+    "ja": {
+      "from": "4a62cc9f0fab",
+      "text": "817b261c8f51"
+    },
+    "ko": {
+      "from": "4a62cc9f0fab",
+      "text": "fec9bffe685b"
+    },
+    "pt-BR": {
+      "from": "4a62cc9f0fab",
+      "text": "fe9c6a228f20"
+    },
+    "zh-CN": {
+      "from": "4a62cc9f0fab",
+      "text": "377b494ea4a4"
     }
   },
   "shell:userMenu.logout": {

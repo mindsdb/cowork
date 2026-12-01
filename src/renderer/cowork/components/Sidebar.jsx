@@ -273,6 +273,8 @@ export default function Sidebar({
   serverBusy = false,
   serverBusyKind = 'starting', // 'starting' | 'stopping'
   onNavigate,
+  // Opens Display settings (theme and style), from the account menu.
+  onOpenDisplaySettings,
   onWorkspaceChange = () => {},
   onSelectTask,
   onNewTask,
@@ -598,13 +600,18 @@ export default function Sidebar({
           onClick={onShowServerHelp}
         />
       )}
-      <RailButton
-        icon={Ico.settings(16)}
-        label={t('sidebar.settings')}
-        onClick={() => onNavigate('settings')}
-        active={settingsActive}
-      />
-      {showsUserMenu && <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} />}
+      {/* Signed in, the account avatar ends the rail and its menu holds
+          Settings (ENG-4923); otherwise the cog does. */}
+      {showsUserMenu ? (
+        <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
+      ) : (
+        <RailButton
+          icon={Ico.settings(16)}
+          label={t('sidebar.settings')}
+          onClick={() => onNavigate('settings')}
+          active={settingsActive}
+        />
+      )}
     </nav>
   );
 
@@ -1150,6 +1157,7 @@ export default function Sidebar({
                 <UserMenu
                   user={accountUser}
                   onOpenSettings={() => onNavigate('settings')}
+                  onOpenAppearance={onOpenDisplaySettings}
                 />
                 {/* Quick shortcut — kept visible even with the user menu
                     present, so Settings stays one click away rather than

@@ -339,7 +339,9 @@
     "help": "Aide et commentaires",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
-    "signingOut": "Déconnexion…"
+    "signingOut": "Déconnexion…",
+    "appearance": "Apparence",
+    "installApp": "Obtenir l’application de bureau"
   },
   "sidebar": {
     "soon": "Bientôt",

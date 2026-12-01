@@ -339,7 +339,9 @@
     "help": "ヘルプとフィードバック",
     "manageOrg": "組織を管理",
     "logout": "サインアウト",
-    "signingOut": "サインアウト中…"
+    "signingOut": "サインアウト中…",
+    "appearance": "外観",
+    "installApp": "デスクトップアプリを入手"
   },
   "sidebar": {
     "soon": "近日公開",

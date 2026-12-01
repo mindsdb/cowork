@@ -339,7 +339,9 @@
     "help": "Ajuda e feedback",
     "manageOrg": "Gerenciar organização",
     "logout": "Sair",
-    "signingOut": "Saindo…"
+    "signingOut": "Saindo…",
+    "appearance": "Aparência",
+    "installApp": "Baixar o app para desktop"
   },
   "sidebar": {
     "soon": "Em breve",
