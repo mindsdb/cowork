@@ -77,13 +77,15 @@ vi.mock('fs', async (importOriginal) => {
   return { ...mocked, default: mocked };
 });
 
-const diagnostics = vi.hoisted(() => ({ events: [] as string[] }));
+/* Each diagnostic's event name, and each whole call, in order. */
+const diagnostics = vi.hoisted(() => ({ events: [] as string[], calls: [] as unknown[][] }));
 vi.mock('../shared/diagnostics', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../shared/diagnostics')>();
   return {
     ...actual,
     diagnostic: (...args: Parameters<typeof actual.diagnostic>) => {
       diagnostics.events.push(args[2]);
+      diagnostics.calls.push(args);
     },
   };
 });
@@ -112,6 +114,7 @@ beforeEach(() => {
   fsControl.anotherAccountOwns = new Set();
   fsControl.rootOwns = new Set();
   diagnostics.events.length = 0;
+  diagnostics.calls.length = 0;
   resourcesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-res-'));
   originalResourcesPath = process.resourcesPath;
   // process.resourcesPath is where a packaged build's build-config.json lives.
@@ -485,7 +488,10 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
     expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
     expect(modeOf(legacyHome)).toBe(0o700);
-    expect(diagnostics.events).toContain('cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read');
+    // It names the file, and gives the command that makes ~/.anton the user's.
+    expect(diagnostics.calls.filter(([, , event]) => event === 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read')).toEqual([
+      ['main.cowork-home', 'WARNING', 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read', expect.stringContaining('sudo chown -R "$USER" ~/.anton'), { entry: '.env' }],
+    ]);
     expect(diagnostics.events).not.toContain('cowork_home_could_not_tighten_the_legacy_home');
   });
 
