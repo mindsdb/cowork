@@ -207,4 +207,36 @@ describe('UsageGaugeBar', () => {
     );
     expect(screen.getByText('Weekly limit · 15% left')).toBeInTheDocument();
   });
+
+  const renderBar = (usage) => render(
+    <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+      <UsageGaugeBar onManage={vi.fn()} />
+    </HubUsageContext.Provider>,
+  );
+
+  it('draws a used-up limit red when nothing can carry the next task', () => {
+    renderBar(plusRead(100, 40, 0));
+    expect(screen.getByRole('progressbar')).toHaveClass('bg-danger');
+  });
+
+  it('keeps the track plain while the balance carries on past a used-up limit', () => {
+    renderBar(plusRead(100, 40, 30));
+    expect(screen.getByRole('progressbar')).not.toHaveClass('bg-danger');
+  });
+});
+
+describe('UsagePanel: the balance figure', () => {
+  const balanceFigure = async (usage) => {
+    renderRail(usage);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    return screen.findByText('$0.00');
+  };
+
+  it('is red when it is empty and the next task would stop', async () => {
+    expect(await balanceFigure(plusRead(100, 40, 0))).toHaveClass('text-danger');
+  });
+
+  it('stays plain when it is empty but the plan still covers the next task', async () => {
+    expect(await balanceFigure(plusRead(30, 10, 0))).not.toHaveClass('text-danger');
+  });
 });

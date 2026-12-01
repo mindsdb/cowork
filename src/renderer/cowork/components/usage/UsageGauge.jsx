@@ -204,7 +204,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
       {gauge.balance && copy.showsMoney && (
         <div className="px-4 py-2.5 flex justify-between items-baseline border-t border-b-0 border-x-0 border-solid border-line text-[13px]">
           <span className="text-ink">{t('usageGauge.balance')}</span>
-          <span className={`tabular-nums font-medium ${gauge.balancePays && gauge.tone === 'danger' ? 'text-danger' : gauge.balancePays && gauge.tone === 'warn' ? 'text-warning-text' : 'text-ink'}`}>
+          <span className={`tabular-nums font-medium ${(gauge.balancePays && gauge.tone === 'danger') || (gauge.willStop && gauge.balance.empty) ? 'text-danger' : gauge.balancePays && gauge.tone === 'warn' ? 'text-warning-text' : 'text-ink'}`}>
             {formatUsd(gauge.balance.usd)}
           </span>
         </div>
@@ -355,7 +355,12 @@ export function UsageGaugeBar({ onManage }) {
               {gauge.balancePays && <span className={`usage-gauge__badge is-inline is-${gauge.tone}`} aria-hidden="true">$</span>}
             </span>
             {showMeter && (
-              <Meter value={gauge.tightest.fractionLeft} tone={METER_TONE[tone]} label={title} className="h-1" />
+              <Meter
+                value={gauge.tightest.fractionLeft}
+                tone={METER_TONE[tone]}
+                label={title}
+                className={gauge.tightest.fractionLeft <= 0 && gauge.willStop ? 'h-1 bg-danger' : 'h-1'}
+              />
             )}
             {sub && <span className="text-[11.5px] text-ink-3 truncate w-full text-left">{sub}</span>}
           </button>
