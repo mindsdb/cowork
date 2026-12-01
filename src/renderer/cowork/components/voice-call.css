@@ -150,9 +150,9 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
 /* In the collapsed sidebar's icon rail, above the avatar (ENG-4923). */
 .voice-launcher--rail { position: relative; left: auto; bottom: auto; display: flex; margin: 2px 0 4px; }
 .voice-launcher--rail .voice-launcher__button { width: 36px; height: 36px; box-shadow: none; }
-/* The rail holds the corner, so the call's card floats just past it, above
-   the Cowork | Code switch. Rail: 60px, 78px under the macOS traffic lights. */
-[data-sidebar-rail] .voice-call { left: calc(9px + 60px + 10px); bottom: 60px; }
+/* The rail holds the corner, so the call's card floats just past it.
+   Rail: 60px, 78px under the macOS traffic lights. */
+[data-sidebar-rail] .voice-call { left: calc(9px + 60px + 10px); }
 [data-sidebar-rail="lights"] .voice-call { left: calc(9px + 78px + 10px); }
 .voice-launcher__button {
   width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center;

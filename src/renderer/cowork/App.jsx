@@ -7519,6 +7519,12 @@ function AppCore() {
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
           railCall={railVoiceCall ? voiceCallShortcut : null}
+          // A new task is where Cowork or Code gets chosen, so only there
+          // does the folded sidebar float its switch, left of the Display
+          // button (18px from the edge, 32px wide, 8px apart) or in its place.
+          floatingSwitchRight={(effectiveWorkspaceMode === 'code' ? (codeNewTask && !codeManagementRoute) : route === 'home')
+            ? (displayToggle ? 18 + 32 + 8 : 18)
+            : null}
           callCard={dockVoiceCall ? (
             <>
               <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />

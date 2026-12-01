@@ -392,6 +392,9 @@ export default function Sidebar({
   callCard = null,
   // The voice call's button while folded to the icon rail (ENG-4923).
   railCall = null,
+  // Folded, on a new task: how far from the right edge the floating Cowork |
+  // Code switch sits (clear of the Display button). Null hides it.
+  floatingSwitchRight = null,
   onToggleCollapsed,
   onPinTask,
   onUnpinTask,
@@ -614,11 +617,11 @@ export default function Sidebar({
   // nothing: the same destinations as the full sidebar, one click away, with
   // the expand control at the top and the account at the bottom.
   const showsDesktopSwitch = !host.isWeb && showWorkspaceSwitch;
-  const floatingSwitch = (showsDesktopSwitch || desktopOfferAvailable()) ? (
+  const floatingSwitch = (floatingSwitchRight != null && (showsDesktopSwitch || desktopOfferAvailable())) ? (
     <div
       className="workspace-float [-webkit-app-region:no-drag]"
-      // Clear of the rail: the shell's 9px padding, the rail, then a gap.
-      style={{ left: 9 + (hasTrafficLights ? 78 : 60) + 10 }}
+      // Beside the Display button in the bottom-right corner (App measures).
+      style={{ right: floatingSwitchRight }}
     >
       {showsDesktopSwitch ? (
         <WorkspaceModeSwitch iconOnly value={activeWorkspace} onChange={onWorkspaceChange} />
@@ -1292,10 +1295,11 @@ export default function Sidebar({
       </>
       )}
 
-      {/* Collapsed, the Cowork | Code switch floats at the bottom-left,
-          opposite the Display button at the bottom-right (ENG-4923). It is
-          the same switch as the full sidebar's, so every theme and skin
-          styles it the same way. Fixed-positioned: the aside sets no
+      {/* Collapsed, on a new task, the Cowork | Code switch floats in the
+          bottom-right corner, just left of the Display button (ENG-4923):
+          where work is about to start is the one place the choice matters.
+          It is the same switch as the full sidebar's, so every theme and
+          skin styles it the same way. Fixed-positioned: the aside sets no
           transform or filter, so it escapes the rail's overflow clip. */}
       {collapsed && floatingSwitch}
 

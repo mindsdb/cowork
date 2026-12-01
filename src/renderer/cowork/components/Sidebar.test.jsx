@@ -180,7 +180,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
   it('floats the Cowork | Code switch outside the rail (ENG-4923)', () => {
     hostMock.isWeb = false;
     const onWorkspaceChange = vi.fn();
-    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} />);
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={onWorkspaceChange} floatingSwitchRight={58} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
     expect(within(rail).queryByRole('button', { name: 'Code' })).toBeNull();
 
@@ -192,7 +192,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
 
   it('shows only icons in the floating switch, each named on hover (ENG-4923)', async () => {
     hostMock.isWeb = false;
-    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={vi.fn()} floatingSwitchRight={58} />);
     const float = container.querySelector('.workspace-float');
     const code = within(float).getByRole('button', { name: 'Code' });
     expect(float).toHaveTextContent(/^$/);
@@ -255,16 +255,25 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(within(rail).queryByRole('button', { name: /^Notifications/ })).toBeNull();
   });
 
+  it('floats the switch beside the Display button, and only where App asks for it (ENG-4923)', () => {
+    hostMock.isWeb = false;
+    const { container, rerender } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={vi.fn()} floatingSwitchRight={58} />);
+    expect(container.querySelector('.workspace-float')).toHaveStyle({ right: '58px' });
+    // Not a new task: no switch.
+    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
+    expect(container.querySelector('.workspace-float')).toBeNull();
+  });
+
   it('floats no switch while the sidebar is expanded (ENG-4923)', () => {
     hostMock.isWeb = false;
-    const { container } = render(<Sidebar {...baseProps} showWorkspaceSwitch onWorkspaceChange={vi.fn()} />);
+    const { container } = render(<Sidebar {...baseProps} showWorkspaceSwitch onWorkspaceChange={vi.fn()} floatingSwitchRight={58} />);
     expect(container.querySelector('.workspace-float')).toBeNull();
   });
 
   it('on the web, the floating Code only offers the desktop app (ENG-4923)', async () => {
     hostMock.isWeb = true;
     const onWorkspaceChange = vi.fn();
-    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} />);
+    const { container } = render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} showWorkspaceSwitch={false} onWorkspaceChange={onWorkspaceChange} floatingSwitchRight={58} />);
     const code = within(container.querySelector('.workspace-float')).getByRole('button', { name: 'Code' });
     await userEvent.hover(code);
     expect(await screen.findByText('Code mode runs in the Desktop app')).toBeInTheDocument();
