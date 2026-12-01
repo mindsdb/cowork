@@ -3360,6 +3360,7 @@ describe('checkPrivateTreeOnce', () => {
         ['another account’s SID, on a file', `D:AI(A;;0x1200a9;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
         ['LOCAL SERVICE, by its alias, inherited below a folder', `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
         ['every account, by a condition', `D:AI(XA;;FA;;;WD;(Member_of {SID(WD)}))${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+        ['every account, by a deny entry with a condition, which goes as an entry this can’t read', `D:AI(D;;0x2;;;NS)(XD;;FA;;;WD;(Member_of {SID(WD)}))${INHERITED_BELOW}`, `D:AI(D;;0x2;;;NS)${INHERITED_BELOW}`],
         ['every account, by a list that admits everyone', 'D:NO_ACCESS_CONTROL', 'D:'],
         ['another account, on a list protected from its folder’s', `D:PAI(A;;FA;;;${ANOTHER_ACCOUNT})(A;;FA;;;${USER})`, `D:PAI(A;;FA;;;${USER})`],
       ])('removes a grant to %s', async (_case, list, kept) => {

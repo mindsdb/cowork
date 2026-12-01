@@ -4363,10 +4363,11 @@ function grantsOfList(sddl: string, userSid: string): ListGrants {
 /* `saved`, a list `icacls /save` wrote for a folder (`folder`) or a file,
  * without each entry that allows anything to another account
  * (`allowsAnotherAccount`), inherited or not, or that this can't read, such
- * as a grant with a condition; null when it holds none. The rest stays as it
- * was: the list's flags, so a list protected from its folder's stays
- * protected, its deny entries, and its grants to SYSTEM, Administrators, the
- * user and OWNER RIGHTS. When what stays gives the user's own SID no full
+ * as one with a condition, a conditional or callback deny entry included,
+ * since this can't tell whom it admits; null when it holds none. The rest
+ * stays as it was: the list's flags, so a list protected from its folder's
+ * stays protected, its deny entries this reads, and its grants to SYSTEM,
+ * Administrators, the user and OWNER RIGHTS. When what stays gives the user's own SID no full
  * control (`userHasFullControl`), as a list that admitted the user only
  * through a group, such as Users or Authenticated Users, gives once that
  * group's grant goes, the user's own full control joins the list's own
