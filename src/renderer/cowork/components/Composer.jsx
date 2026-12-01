@@ -38,6 +38,7 @@ import { deriveComposerWarning } from '../lib/usageWarnings';
 import { connectionMuteKey } from '../lib/connectionMutes';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
+import { useFitTextarea } from './chat/useFitTextarea';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -84,14 +85,6 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
-
-// Auto-resize the textarea up to a max height; past that it scrolls.
-export const COMPOSER_MAX_HEIGHT = 220;
-export function fitTextarea(ta) {
-  if (!ta) return;
-  ta.style.height = 'auto';
-  ta.style.height = Math.min(COMPOSER_MAX_HEIGHT, ta.scrollHeight) + 'px';
-}
 
 /* The model pill while App re-fetches an empty MindsHub list
    (useModelListRetry): "Loading models" with a spinner and `aria-busy`, then,
@@ -623,27 +616,9 @@ export default function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsClaudeCodeModel, codingModelDefault, modelPickerOptions]);
 
-  // Auto-resize the textarea up to a max height; past that it scrolls.
   // The overlay is absolutely positioned with `inset: 0`, so it follows
-  // the shell (which sizes to the textarea) automatically — no separate
-  // height bookkeeping needed here.
-  useEffect(() => { fitTextarea(taRef.current); }, [value]);
-  // Measured again when its width changes. Measured once at mount, a box
-  // that first laid out narrow (a phone while the page settles) wrapped the
-  // placeholder onto many lines and kept that height, up to the cap, until
-  // something was typed (ENG-4923).
-  useEffect(() => {
-    const ta = taRef.current;
-    if (!ta || typeof ResizeObserver === 'undefined') return undefined;
-    let width = ta.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (ta.clientWidth === width) return;
-      width = ta.clientWidth;
-      fitTextarea(ta);
-    });
-    observer.observe(ta);
-    return () => observer.disconnect();
-  }, []);
+  // the shell (which sizes to the textarea) with no height bookkeeping here.
+  useFitTextarea(taRef, value);
 
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
