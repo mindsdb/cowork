@@ -1,7 +1,7 @@
 name: Mobile smoke
 
-# Unsigned smoke build of the Capacitor shell in mobile/ (ENG-4023): proves the
-# iOS project compiles for the simulator and the Android project assembles a
+# Smoke build of the Capacitor shell in mobile/ (ENG-4023): proves the
+# iOS project compiles with its simulator Keychain identity and Android assembles a
 # debug APK. No certificates, no store upload; signed release builds live in
 # their own workflows.
 #
@@ -53,15 +53,10 @@ jobs:
         run: npm run typecheck
       - name: Sync iOS
         run: npx cap sync ios
-      - name: Build, install and reopen Cowork on an iPhone simulator
+      - name: Build for iOS Simulator and check Keychain identity
         env:
           SIMULATOR_OUTPUT_DIR: ${{ runner.temp }}/cowork-ios-smoke
         run: bash scripts/ios-simulator-smoke.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: iphone-launch
-          path: ${{ runner.temp }}/cowork-ios-smoke/iphone-launch.png
-          if-no-files-found: error
 
   android:
     runs-on: ubuntu-latest

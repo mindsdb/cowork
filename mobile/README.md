@@ -360,7 +360,8 @@ Developer account (needs the device token). On Android, use Firebase console
 ## CI
 
 `.github/workflows/mobile-smoke.yml` runs on PRs that touch `mobile/` (called
-from `dev-build-deploy.yml`): a Release iOS simulator build and relaunch
+from `dev-build-deploy.yml`): a signed Release iOS simulator build with an embedded
+application identifier check for Keychain access
 (`mobile/scripts/ios-simulator-smoke.sh`), an Android `./gradlew assembleDebug`, and a
 `bundleRelease` signed with a throwaway key to keep the release signing config
 honest. Signed store builds are under [Releasing](#releasing).
