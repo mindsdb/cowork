@@ -667,14 +667,14 @@ export async function readOwnFile(
     // The kernel keeps the user out, whatever root's modes say.
     if (errorCode(err) === 'EACCES' && inAntonHome) {
       const seen = fs.lstatSync(file, { bigint: true });
-      if (seen.uid === ROOT_UID) return (await rootsFileInAntonHome(file, seen)) === 'another-owner' ? { kind: 'refused', refusal: 'another-owner' } : { kind: 'roots-unreadable' };
+      if (seen.uid === ROOT_UID) return rootsFileInAntonHome(file, seen, await hardLinksAreProtected()) === 'another-owner' ? { kind: 'refused', refusal: 'another-owner' } : { kind: 'roots-unreadable' };
     }
     throw err;
   }
   try {
     const seen = fs.fstatSync(fd, { bigint: true });
     if (seen.uid !== BigInt(currentUid())) {
-      const taken = inAntonHome ? await rootsFileInAntonHome(file, seen) : 'another-owner';
+      const taken = inAntonHome ? rootsFileInAntonHome(file, seen, await hardLinksAreProtected()) : 'another-owner';
       if (taken === 'roots-unreadable') return { kind: 'roots-unreadable' };
       if (taken === 'another-owner' && folderRecordsOwners(path.dirname(file))) return { kind: 'refused', refusal: 'another-owner' };
     }
@@ -696,10 +696,11 @@ export async function readOwnFile(
  * account's: a file root owns with another name, which any account can give
  * root's file on macOS, anything but a regular file, and any file in a folder
  * that isn't the user's. anton's `_root_made` and cowork-server's
- * `_roots_file_in_the_anton_home` take a file there by the same rule. */
-async function rootsFileInAntonHome(file: string, seen: fs.BigIntStats): Promise<'the-users' | 'roots-unreadable' | 'another-owner'> {
+ * `_roots_file_in_the_anton_home` take a file there by the same rule.
+ * `hardLinksProtected` is Linux's setting (`hardLinksAreProtected`). */
+function rootsFileInAntonHome(file: string, seen: fs.BigIntStats, hardLinksProtected: boolean): 'the-users' | 'roots-unreadable' | 'another-owner' {
   if (seen.uid !== ROOT_UID || !seen.isFile() || fs.statSync(path.dirname(file), { bigint: true }).uid !== BigInt(currentUid())) return 'another-owner';
-  const made = rootMade(seen, await hardLinksAreProtected());
+  const made = rootMade(seen, hardLinksProtected);
   if (made === 'kept') return 'the-users';
   return made === 'passed-over' ? 'roots-unreadable' : 'another-owner';
 }
@@ -799,12 +800,19 @@ function judgedNotTheUsersOnWindows(file: string): boolean {
 }
 
 /* Whether the file open at `fd`, or the link at `file` it was reached by, is
- * another account's, where the folder records owners. */
-function notTheUsersOnPosix(file: string, fd: number): boolean {
-  const uid = currentUid();
-  const named = fs.lstatSync(file);
-  const theirs = fs.fstatSync(fd).uid !== uid || (named.isSymbolicLink() && named.uid !== uid);
-  return theirs && folderRecordsOwners(path.dirname(file));
+ * another account's, where the folder records owners. With `inAntonHome`, a
+ * file directly in the legacy `~/.anton`, root's regular file at `file`
+ * itself, never one a link leads to, is the user's when root made it and the
+ * user can read it (`rootsFileInAntonHome`), as `readOwnFile` takes it: the
+ * open has shown that the kernel lets the user read it too. */
+function notTheUsersOnPosix(file: string, fd: number, inAntonHome: boolean): boolean {
+  const uid = BigInt(currentUid());
+  const named = fs.lstatSync(file, { bigint: true });
+  const opened = fs.fstatSync(fd, { bigint: true });
+  if (opened.uid === uid && (!named.isSymbolicLink() || named.uid === uid)) return false;
+  const rootMadeHere = inAntonHome && !named.isSymbolicLink() && named.dev === opened.dev && named.ino === opened.ino;
+  if (rootMadeHere && rootsFileInAntonHome(file, opened, hardLinksAreProtectedSync()) === 'the-users') return false;
+  return folderRecordsOwners(path.dirname(file));
 }
 
 /**
@@ -817,6 +825,9 @@ function notTheUsersOnPosix(file: string, fd: number): boolean {
  * user's own file is read, as before. The owner compared is that of the
  * descriptor read. Where the folder records no owner (`folderOwnership`'s
  * probe), every file reports the same foreign one, so no owner is compared.
+ * With `inAntonHome`, for the legacy `~/.anton/.env`, root's file there counts
+ * as the user's when root made it and the user can read it, as anton and
+ * cowork-server read it (`notTheUsersOnPosix`).
  *
  * On Windows the profile's list keeps other accounts out of a home inside it,
  * so a file there is read as it is. A home outside it gets the owner-only list
@@ -839,7 +850,7 @@ function notTheUsersOnPosix(file: string, fd: number): boolean {
  * as on a volume with no access lists. `profile` is an option only so tests
  * can name one.
  */
-export function readOwnFileSync(file: string, { platform = process.platform, profile = os.homedir() }: PlatformOption & { profile?: string } = {}): Buffer | null {
+export function readOwnFileSync(file: string, { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {}): Buffer | null {
   if (platform === 'win32') {
     const unchecked = homeNotWalked(file, profile);
     if (unchecked !== null) return readOwnerCheckedFileSync(file, unchecked);
@@ -852,7 +863,7 @@ export function readOwnFileSync(file: string, { platform = process.platform, pro
     throw err;
   }
   try {
-    if (platform === 'win32' ? judgedNotTheUsersOnWindows(file) : notTheUsersOnPosix(file, fd)) {
+    if (platform === 'win32' ? judgedNotTheUsersOnWindows(file) : notTheUsersOnPosix(file, fd, inAntonHome)) {
       warnSkippedInHome();
       return null;
     }
@@ -957,7 +968,7 @@ function ownerReadSync(file: string): OwnerReadBeforeWalk {
 }
 
 /** `readOwnFileSync`'s bytes as UTF-8 text. Throws `OwnerUnread` as it does. */
-export function readOwnTextFileSync(file: string, options: PlatformOption & { profile?: string } = {}): string | null {
+export function readOwnTextFileSync(file: string, options: PlatformOption & { profile?: string; inAntonHome?: boolean } = {}): string | null {
   return readOwnFileSync(file, options)?.toString('utf-8') ?? null;
 }
 
@@ -1109,6 +1120,15 @@ const PROTECTED_HARDLINKS_SETTING = '/proc/sys/fs/protected_hardlinks';
 async function hardLinksAreProtected(): Promise<boolean> {
   try {
     return (await fs.promises.readFile(PROTECTED_HARDLINKS_SETTING, 'utf8')).trim() === '1';
+  } catch {
+    return false;
+  }
+}
+
+/* `hardLinksAreProtected`, for a reader that must answer at once (`readOwnFileSync`). */
+function hardLinksAreProtectedSync(): boolean {
+  try {
+    return fs.readFileSync(PROTECTED_HARDLINKS_SETTING, 'utf8').trim() === '1';
   } catch {
     return false;
   }

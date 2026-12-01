@@ -423,6 +423,7 @@ import {
 import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredEntryList, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredEntryList, type RestoredList } from '../../tests/helpers/windowsTools';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
 import { readEnvFileAt } from './cowork-home';
+import { antonDotenvNames } from './analytics-env';
 import { updateEnvFile } from './dotenv-update';
 
 const LINUX = { platform: 'linux' as const };
@@ -4094,6 +4095,57 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
     control.ownedByAnotherAccount = new Set([env]);
 
     expect(readEnvFileAt(env)).toEqual({});
+  });
+
+  /* Running anton with sudo leaves `~/.anton/.env` root's. anton and
+   * cowork-server read such a file when root made it and the user can read
+   * it, so the analytics reader leaves the names it sets to anton too. */
+  describe('with inAntonHome, for a ~/.anton/.env root owns', () => {
+    let anton: string;
+    let antonEnv: string;
+    beforeEach(() => {
+      anton = folder(path.join(home, '.anton'), 0o700);
+      antonEnv = path.join(anton, '.env');
+    });
+
+    it('reads root’s file with one name that the user can read, and skips it, with a warning, without inAntonHome', () => {
+      write(antonEnv, 0o644, 'ANTON_DEPLOYMENT_ENV=custom\n');
+      control.ownedByRoot = new Set([antonEnv]);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBe('ANTON_DEPLOYMENT_ENV=custom\n');
+      expect(warnings(SKIPPED)).toEqual([]);
+      expect(readOwnTextFileSync(antonEnv, LINUX)).toBeNull();
+      expect(warnings(SKIPPED)).toHaveLength(1);
+    });
+
+    it('gives the analytics reader the names root’s file sets, so nothing injected at spawn outranks them', () => {
+      write(antonEnv, 0o644, 'ANTON_DEPLOYMENT_ENV=custom\n');
+      control.ownedByRoot = new Set([antonEnv]);
+
+      expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set(['ANTON_DEPLOYMENT_ENV']));
+      expect(warnings(SKIPPED)).toEqual([]);
+    });
+
+    /* A group-writable file is no hard link only the user can have made,
+     * even where Linux protects hard links. */
+    it.each([
+      ['with a second name', () => fs.linkSync(antonEnv, path.join(root, 'second-name'))],
+      ['in a folder another account owns', () => control.ownedByAnotherAccount.add(anton)],
+      ['reached through root’s link', () => {
+        const elsewhere = write(path.join(root, 'elsewhere.env'), 0o664, 'ANTON_DEPLOYMENT_ENV=planted\n');
+        fs.rmSync(antonEnv);
+        fs.symlinkSync(elsewhere, antonEnv);
+        control.ownedByRoot.add(elsewhere);
+      }],
+    ])('skips root’s file %s, with a warning, and the analytics reader takes no name from it', (_case, arrange) => {
+      write(antonEnv, 0o664, 'ANTON_DEPLOYMENT_ENV=planted\n');
+      control.ownedByRoot = new Set([antonEnv]);
+      arrange();
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      expect(antonDotenvNames(path.join(root, 'cwd'), home)).toEqual(new Set());
+      expect(warnings(SKIPPED)).toHaveLength(2);
+    });
   });
 });
 

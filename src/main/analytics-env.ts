@@ -144,15 +144,18 @@ export function antonDotenvNames(cwd: string, home: string = os.homedir()): Set<
     path.join(home, '.anton', '.env'),
     path.join(home, '.cowork', '.env'),
   ];
+  const antonHomeEnv = path.join(home, '.anton', '.env');
   const names = new Set<string>();
   for (const file of files) {
     /* A dotenv another account wrote while an older build left its folder
      * open is left out, as cowork-server's chain leaves it out
      * (env_file_may_be_read), so its names say nothing here
-     * (readOwnTextFileSync). */
+     * (readOwnTextFileSync). A `~/.anton/.env` root made, as running anton
+     * with sudo leaves one, that the user can read is the user's, as anton and
+     * that chain read it (`inAntonHome`). */
     let text: string | null;
     try {
-      text = readOwnTextFileSync(file);
+      text = readOwnTextFileSync(file, { inAntonHome: file === antonHomeEnv });
     } catch {
       continue;
     }
