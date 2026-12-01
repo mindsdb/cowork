@@ -399,6 +399,7 @@ import {
   checkTaskCheckout,
   createPrivateAccountRoot,
   cutForeignHardLinksOnce,
+  homePassIsDone,
   isAcceptedOwner,
   pinAccountRoots,
   pinPrivateDir,
@@ -982,6 +983,22 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
     expect(modeOf(path.join(home, PRIVATE_MODES_MARKER))).toBe(0o600);
+  });
+
+  /* A marker counts only when the user owns it, as in anton and
+   * cowork-server: root's file at the marker's name, as a sudo run could
+   * leave one, is taken as the user's entry but never as the marker. */
+  it('does not count a marker root owns: the pass runs, and records its own under the second name', async () => {
+    const roots = write(path.join(home, PRIVATE_MODES_MARKER), 0o644, MARKER_BODY);
+    const database = write(path.join(home, 'cowork.db'), 0o644);
+    control.ownedByRoot = new Set([roots]);
+
+    expect(await homePassIsDone(home, LINUX)).toBe(false);
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+    expect(modeOf(database)).toBe(0o600);
+    expect(fs.readFileSync(path.join(home, `${PRIVATE_MODES_MARKER}.done`), 'utf8')).toContain('tightenedAt');
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
   });
 
   it('does not count a second name of one of the user’s files at the marker’s name', async () => {
@@ -2480,6 +2497,19 @@ describe('cutForeignHardLinksOnce', () => {
     expect(fs.existsSync(marker())).toBe(false);
   });
 
+  /* anton counts its walk's marker only when the user owns it. */
+  it('does not count a marker root owns, and records none over it', async () => {
+    const roots = write(marker(), 0o600, MARKER_BODY);
+    control.ownedByRoot = new Set([roots]);
+    const lessons = write(path.join(legacy, 'lessons.md'), 0o644);
+    fs.linkSync(lessons, path.join(root, 'planted.md'));
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).not.toEqual({ kind: 'already-tightened' });
+
+    expect(fs.lstatSync(lessons).nlink).toBe(1);
+    expect(fs.existsSync(`${marker()}.done`)).toBe(false);
+  });
+
   it('does not count a marker another account planted, records none while it is there, and records its own once it is gone', async () => {
     const planted = write(marker(), 0o666, MARKER_BODY);
     control.ownedByAnotherAccount = new Set([planted]);
@@ -2836,6 +2866,14 @@ describe('checkPrivateTreeOnce', () => {
       failure: { kind: 'entry', entry: transcript, code: 'EIO' },
     });
     expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+  });
+
+  it('does not count a marker root owns, and refuses it as an entry that isn’t the user’s', async () => {
+    const roots = write(path.join(config, HARD_LINKS_CUT_MARKER), 0o600, MARKER_BODY);
+    control.ownedByRoot = new Set([roots]);
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: roots });
+    expect(fs.existsSync(path.join(config, `${HARD_LINKS_CUT_MARKER}.done`))).toBe(false);
   });
 
   it('does not count a marker another account planted, and refuses it as an entry of theirs', async () => {
