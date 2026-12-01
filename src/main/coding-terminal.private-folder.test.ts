@@ -38,7 +38,7 @@ const fake = vi.hoisted(() => ({
   languageMode: 'FullLanguage',
   /* Owners PowerShell reports by path, `denied` for a path whose security the
    * user may not read; every other path is `everyOwner`'s, or the user's. */
-  owners: {} as Record<string, string>,
+  owners: {} as Record<string, FakeOwner>,
   everyOwner: null as string | null,
   /* Every owner read fails, as Get-Acl can on a volume that keeps no security. */
   ownerReadsFail: false,
@@ -63,7 +63,7 @@ vi.mock('child_process', async (importOriginal) => ({
 import { killAllCodingTerminals, startCodingTerminal } from './coding-terminal';
 import { PrivateWorkspaceError, ensureTaskWorktree } from './coding-workspace';
 import { HARD_LINKS_CUT_MARKER } from './private-files';
-import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList } from '../../tests/helpers/windowsTools';
+import { ICACLS, POWERSHELL, WHOAMI, ownerReadAnswer, ownerReadPaths, whoamiAnswer, writeSavedList, type FakeOwner } from '../../tests/helpers/windowsTools';
 
 const USER = 'S-1-5-21-1-2-3-1001';
 const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
@@ -331,7 +331,7 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
   it('stops before checkout when the access list fails, says so, and retries on the next task', async () => {
     fake.icaclsFails = true;
     await expect(ensureTaskWorktree(repo, 'task-acl-failed', { platform: 'win32' })).rejects.toThrow(
-      new PrivateWorkspaceError('Windows could not give the project’s .claude-mindshub an access list that admits only you. Check that you can change that folder’s permissions, then try again.'),
+      new PrivateWorkspaceError('Windows could not give the project’s .claude-mindshub an access list that admits only you. Check that you can change its permissions, then try again.'),
     );
     expect(checkouts()).toHaveLength(0);
 
@@ -339,6 +339,24 @@ describe('the .claude-mindshub folder a coding terminal uses', () => {
     await ensureTaskWorktree(repo, 'task-acl-retry', { platform: 'win32' });
     expect(checkouts()).toHaveLength(1);
     expect(icaclsCalls()).toHaveLength(2);
+  });
+
+  /* Under an older build another account could add a grant of its own to a
+   * file below config, which the folder's owner-only list doesn't replace.
+   * The check below config removes it; one Windows won't remove refuses the
+   * task, naming the file. */
+  it('refuses the task, naming the file below config whose grant to another account Windows won’t remove, and starts no checkout', async () => {
+    const settings = writeBelowConfig('settings.json');
+    fake.owners = { [settings]: { sddl: `O:${USER}G:${USER}D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})` } };
+    fake.duringIcacls = () => {
+      const last = fake.steps.at(-1);
+      fake.icaclsFails = last?.kind === 'icacls' && last.args[0] === path.join(mindshub, 'config');
+    };
+
+    await expect(ensureTaskWorktree(repo, 'task-grant-kept', { platform: 'win32' })).rejects.toThrow(
+      new PrivateWorkspaceError(`Windows could not give the project’s ${path.join('.claude-mindshub', 'config', 'settings.json')} an access list that admits only you. Check that you can change its permissions, then try again.`),
+    );
+    expect(checkouts()).toHaveLength(0);
   });
 
   it('refuses on win32 a folder another account owns, before any list or checkout, and says whose it is', async () => {

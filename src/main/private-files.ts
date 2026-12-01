@@ -1150,7 +1150,7 @@ function wantedMode(role: FolderRole, name: string, seen: fs.BigIntStats, hardLi
  *  is refused (`checkPrivateTreeOnce`), or the first entry another account
  *  owns in a Cowork home (`tightenHomeOnce`). */
 export interface RefusedEntry {
-  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'another-owner-in-home' | 'cannot-remove-shared-folder'>;
+  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'access-list' | 'another-owner-in-home' | 'cannot-remove-shared-folder'>;
   entry: string;
 }
 
@@ -2892,7 +2892,10 @@ export interface PrivateTreeOptions extends PlatformOption {
  * On Windows Node lists every entry, which reaches paths past Windows' 260
  * characters (`listTreeOnWindows`), and one PowerShell run reads every owner
  * (`readWindowsOwners`), with a time limit that grows with the number of
- * entries. A link is refused, since Get-Acl would read its target's owner.
+ * entries. That read also shows each entry's own list, and a grant to another
+ * account placed on an entry is removed from it (`removeGrantsToOthers`); an
+ * entry whose list can't be changed is refused as `access-list`. A link is
+ * refused, since Get-Acl would read its target's owner.
  * That includes a junction that leads to a volume name, which Node's lstat
  * follows as a folder. An entry another account owns is refused too, and so is
  * one whose owner Windows won't show the user, as possibly another account's.
@@ -2926,7 +2929,7 @@ export async function checkPrivateTreeOnce(
   if (listing.kind === 'refused') return { kind: 'refused', refusal: listing.refusal, entry: listing.entry };
   if (listing.kind === 'failed') return incomplete(listing.failure, listing.err);
   if (ownershipRecorded && listing.entries.length > 0) {
-    let owners: WindowsOwners;
+    let owners: WindowsSecurity;
     try {
       owners = await readWindowsOwners(listing.entries);
     } catch (err) {
@@ -2934,6 +2937,8 @@ export async function checkPrivateTreeOnce(
     }
     const refused = firstRefused(listing.entries, verdictsOf(owners));
     if (refused !== null) return { kind: 'refused', ...refused };
+    const unchanged = await removeGrantsToOthers(listing.entries.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+    if (unchanged !== null) return { kind: 'refused', refusal: 'access-list', entry: unchanged.entry };
   }
   try {
     // Every entry has just been checked, any file at a marker name included.
@@ -3281,16 +3286,18 @@ async function missingTargetInside(folder: string, link: string): Promise<boolea
  * Windows the owners are judged as everywhere else (`isAcceptedOwner`), and
  * every link is refused, as below `config` (`listTreeOnWindows`); a second
  * name there shares the file's own access list, which the owner-only list
- * above closes. Where the filesystem records no owner (`ownershipRecorded`
- * false), no owner is compared, and on Windows only links are refused. A check
- * that can't look at every entry throws `CheckIncomplete`. Resolves to
- * `absent` when nothing is at `checkout`, so the caller makes a new one.
+ * above closes, and a grant to another account placed on an entry in a
+ * managed checkout is removed (`removeGrantsToOthers`). Where the filesystem
+ * records no owner (`ownershipRecorded` false), no owner is compared, and on
+ * Windows only links are refused. A check that can't look at every entry
+ * throws `CheckIncomplete`. Resolves to `absent` when nothing is at
+ * `checkout`, so the caller makes a new one.
  */
 export async function checkTaskCheckout(
   checkout: string,
   { platform = process.platform, ownershipRecorded = true, projectItself = false }: TaskCheckoutOptions = {},
 ): Promise<TaskCheckout> {
-  if (platform === 'win32') return checkTaskCheckoutOnWindows(checkout, ownershipRecorded);
+  if (platform === 'win32') return checkTaskCheckoutOnWindows(checkout, ownershipRecorded, projectItself);
   const uid = BigInt(currentUid());
   const hardLinksProtected = await hardLinksAreProtected();
   const theirs = (seen: fs.BigIntStats) => ownershipRecorded && seen.uid !== uid;
@@ -3403,8 +3410,12 @@ export async function checkTaskCheckout(
 }
 
 /* The Windows form of `checkTaskCheckout`: Node lists the entries, without
- * following a link or a junction, and one owner read judges them all. */
-async function checkTaskCheckoutOnWindows(checkout: string, ownershipRecorded: boolean): Promise<TaskCheckout> {
+ * following a link or a junction, and one owner read judges them all. That
+ * read also shows each entry's own list, and in a managed checkout a grant to
+ * another account placed on one of them is removed (`removeGrantsToOthers`),
+ * or the entry is refused as `access-list`. In the project itself, the user's
+ * repository, which a team may share, no list changes. */
+async function checkTaskCheckoutOnWindows(checkout: string, ownershipRecorded: boolean, projectItself: boolean): Promise<TaskCheckout> {
   // No task has made the folder that holds the checkouts yet.
   if (fs.lstatSync(path.dirname(checkout), { throwIfNoEntry: false }) === undefined) return 'absent';
   const [present] = await presentEntries(path.dirname(checkout), [path.basename(checkout)]);
@@ -3420,7 +3431,7 @@ async function checkTaskCheckoutOnWindows(checkout: string, ownershipRecorded: b
     entries.push(...listing.entries);
   }
   if (!ownershipRecorded) return 'reusable';
-  let owners: WindowsOwners;
+  let owners: WindowsSecurity;
   try {
     owners = await readWindowsOwners(entries);
   } catch (err) {
@@ -3428,6 +3439,9 @@ async function checkTaskCheckoutOnWindows(checkout: string, ownershipRecorded: b
   }
   const refused = firstRefused(entries, verdictsOf(owners));
   if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
+  if (projectItself) return 'reusable';
+  const unchanged = await removeGrantsToOthers(entries.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+  if (unchanged !== null) throw new PrivateFolderError('access-list', unchanged.entry, { cause: unchanged.err });
   return 'reusable';
 }
 
@@ -3519,6 +3533,8 @@ const SID = /^S-1-\d+(?:-\d+)+$/;
 const SYSTEM_SID = 'S-1-5-18';
 const ADMINISTRATORS_SID = 'S-1-5-32-544';
 const EVERYONE_SID = 'S-1-1-0';
+/* OWNER RIGHTS: whoever owns the entry whose list names it. */
+const OWNER_RIGHTS_SID = 'S-1-3-4';
 
 /* whoami prints the SID of its own token, which it inherits from Cowork, so
  * this reads the process token. It runs by its full System32 path, so a copy
@@ -3565,6 +3581,13 @@ export interface WindowsOwners {
   owners: EntryOwner[];
 }
 
+/** What one owner read (`readWindowsOwners`) found: the owners, and the paths
+ *  among those asked about whose own list grants another account anything
+ *  (`listGrantsAnotherAccount`). */
+export interface WindowsSecurity extends WindowsOwners {
+  grantingOthers: ReadonlySet<string>;
+}
+
 /* The SIDs SDDL writes as fixed two-letter aliases, the same on every
  * computer. The user's own SID can be written `LA` or `LG` too (`sddlForms`).
  * An alias for a domain's own group, such as `DA`, is kept as it is: it names
@@ -3573,7 +3596,7 @@ const OWNER_ALIASES: Record<string, string> = {
   WD: EVERYONE_SID,
   CO: 'S-1-3-0',
   CG: 'S-1-3-1',
-  OW: 'S-1-3-4',
+  OW: OWNER_RIGHTS_SID,
   NU: 'S-1-5-2',
   IU: 'S-1-5-4',
   SU: 'S-1-5-6',
@@ -3736,33 +3759,44 @@ function ownerReadLimits(count: number): PowerShellLimits {
   };
 }
 
-/* The owner read's lines, one per path, as `EntryOwner`s. A `gone` line is
- * left as `gone` for the caller to confirm. Throws on anything else. */
-function ownersOfLines(stdout: string, count: number, user: string): EntryOwner[] {
+/* What the owner read reported for one path: its owner, and whether its own
+ * list grants another account anything (`listGrantsAnotherAccount`), which
+ * only a `sddl:` line can say. */
+interface OwnerReadLine {
+  owner: EntryOwner;
+  grantsToOthers: boolean;
+}
+
+/* The owner read's lines, one per path. A `gone` line is left as `gone` for
+ * the caller to confirm. Throws on anything else. */
+function ownersOfLines(stdout: string, count: number, user: string): OwnerReadLine[] {
   const lines = stdout.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length !== count) throw new Error('Windows did not report the owners');
-  return lines.map((line): EntryOwner => {
-    if (line === 'link') return { kind: 'link' };
-    if (line === 'denied') return { kind: 'denied' };
-    if (line === 'gone') return { kind: 'gone' };
-    if (line.startsWith('sddl:')) return { kind: 'owner', sid: ownerOfSddl(line.slice('sddl:'.length), user) };
-    throw new Error('Windows did not report the owners');
+  return lines.map((line): OwnerReadLine => {
+    if (line === 'link') return { owner: { kind: 'link' }, grantsToOthers: false };
+    if (line === 'denied') return { owner: { kind: 'denied' }, grantsToOthers: false };
+    if (line === 'gone') return { owner: { kind: 'gone' }, grantsToOthers: false };
+    if (!line.startsWith('sddl:')) throw new Error('Windows did not report the owners');
+    const sddl = line.slice('sddl:'.length);
+    return { owner: { kind: 'owner', sid: ownerOfSddl(sddl, user) }, grantsToOthers: listGrantsAnotherAccount(sddl, user) };
   });
 }
 
-/** Who runs Cowork, and who owns each of `paths`, in one PowerShell run.
- *  Rejects when Windows can't say, so the caller refuses rather than guess.
- *  Get-Acl's `gone` stands only for a path Node can't find either
- *  (`stillThere`); any other is `unreached`. */
-export async function readWindowsOwners(paths: readonly string[]): Promise<WindowsOwners> {
+/** Who runs Cowork, who owns each of `paths`, and which of them grant another
+ *  account anything by their own list, in one PowerShell run. Rejects when
+ *  Windows can't say, so the caller refuses rather than guess. Get-Acl's
+ *  `gone` stands only for a path Node can't find either (`stillThere`); any
+ *  other is `unreached`. */
+export async function readWindowsOwners(paths: readonly string[]): Promise<WindowsSecurity> {
   const user = await readUserSid();
-  if (paths.length === 0) return { user, owners: [] };
+  if (paths.length === 0) return { user, owners: [], grantingOthers: new Set() };
   const stdout = await withPathList(paths, (file) => runPowerShell(OWNERS_SCRIPT, { COWORK_PRIVATE_PATHS_FILE: file }, ownerReadLimits(paths.length)));
-  const owners = ownersOfLines(stdout, paths.length, user);
+  const lines = ownersOfLines(stdout, paths.length, user);
+  const owners = lines.map(({ owner }) => owner);
   for (const [index, owner] of owners.entries()) {
     if (owner.kind === 'gone' && (await stillThere(paths[index]))) owners[index] = { kind: 'unreached' };
   }
-  return { user, owners };
+  return { user, owners, grantingOthers: new Set(paths.filter((_, index) => lines[index].grantsToOthers)) };
 }
 
 /* `readWindowsOwners`, blocking until Windows answers, for a reader that must
@@ -3771,7 +3805,7 @@ export async function readWindowsOwners(paths: readonly string[]): Promise<Windo
 function readWindowsOwnersSync(paths: readonly string[]): WindowsOwners {
   const user = readUserSidSync();
   const stdout = withPathListSync(paths, (file) => runPowerShellSync(OWNERS_SCRIPT, { COWORK_PRIVATE_PATHS_FILE: file }, ownerReadLimits(paths.length)));
-  return { user, owners: ownersOfLines(stdout, paths.length, user) };
+  return { user, owners: ownersOfLines(stdout, paths.length, user).map(({ owner }) => owner) };
 }
 
 /* One line for each path in the file $env:COWORK_LINK_PATHS_FILE, each a
@@ -4168,39 +4202,139 @@ export function sddlIsOwnerOnly(sddl: string, userSid: string): boolean {
  *  (`readSddlList`), which may hold deny entries the result would drop; a
  *  `current` with no list at all holds none. */
 export function ownerOnlySddl(current: string, userSid: string): string {
-  const list = readSddlList(current);
-  if (list === null && /^D:/m.test(current)) throw new Error('Windows saved an access list Cowork can’t read whole');
-  const denials = (list?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
+  const denials = (readSavedList(current)?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
   const grants = [...OWNER_ONLY_GRANTEES, userSid].map((sid) => `(A;OICI;FA;;;${sid})`);
   return `D:PAI${denials.map((entry) => entry.text).join('')}${grants.join('')}`;
 }
 
+/* The list in `saved`, what `icacls /save` wrote (`readSddlList`), or null
+ * when it holds no list at all. Throws when it holds a list this can't read
+ * whole, which may hold deny entries a list made from it would drop. */
+function readSavedList(saved: string): SddlList | null {
+  const list = readSddlList(saved);
+  if (list === null && /^D:/m.test(saved)) throw new Error('Windows saved an access list Cowork can’t read whole');
+  return list;
+}
+
 /* Replace `dir`'s own list whole with the owner-only one for `userSid`
- * (`ownerOnlySddl`), in one icacls call. `icacls /save` writes the folder's
- * name in its parent, then its list in SDDL, in UTF-16, to a file only the
- * user can change (`scratchParent`). Only the list in that file changes: the
- * name stays as icacls wrote it. `icacls /restore`, run on the parent, then
- * sets the list from the file, and Windows passes its grants to every file
- * and folder below. `/L` saves and sets a link's own list, never its
- * target's. A grant placed on an entry below stays: this replaces only the
- * folder's own list, as anton's and cowork-server's applies do. A list that
- * can't be saved, or read whole once saved (`ownerOnlySddl`), rejects, and the
- * caller refuses the folder: the list that replaced it would drop its deny
- * entries. */
-async function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
+ * (`ownerOnlySddl`), in one icacls call (`replaceOwnList`). This replaces only
+ * the folder's own list, as anton's and cowork-server's applies do; each walk
+ * below the folder removes a grant to another account placed on an entry
+ * there (`removeGrantsToOthers`). A list that can't be saved, or read whole
+ * once saved (`ownerOnlySddl`), rejects, and the caller refuses the folder:
+ * the list that replaced it would drop its deny entries. */
+function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
+  return replaceOwnList(dir, (saved) => ownerOnlySddl(saved, userSid));
+}
+
+/* Replace `entry`'s own list with what `rewrite` makes of it, in one icacls
+ * call, or leave it as it is when `rewrite` returns null. `icacls /save`
+ * writes the entry's name in its folder, then its list in SDDL, in UTF-16, to
+ * a file only the user can change (`scratchParent`). Only the list in that
+ * file changes: the name stays as icacls wrote it. `icacls /restore`, run on
+ * the folder that holds the entry, then sets the list from the file, and
+ * Windows passes what it grants to every file and folder below. `/L` saves
+ * and sets a link's own list, never its target's. A path long enough to need
+ * `\\?\` gets it, as the owner read's do (`ownerReadPath`). */
+async function replaceOwnList(entry: string, rewrite: (saved: string) => string | null): Promise<void> {
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-acl-'));
   try {
     const file = path.join(folder, 'acl');
-    await runIcacls([dir, '/save', file, '/L', '/Q']);
+    await runIcacls([ownerReadPath(entry), '/save', file, '/L', '/Q']);
     const saved = fs.readFileSync(file).toString('utf16le');
     const nameEnds = saved.indexOf('\r\n');
     if (nameEnds < 0) throw new Error('icacls saved no access list');
-    const name = saved.slice(0, nameEnds);
-    fs.writeFileSync(file, Buffer.from(`${name}\r\n${ownerOnlySddl(saved.slice(nameEnds + 2), userSid)}\r\n`, 'utf16le'));
-    await runIcacls([path.dirname(dir), '/restore', file, '/L', '/Q']);
+    const list = rewrite(saved.slice(nameEnds + 2));
+    if (list === null) return;
+    fs.writeFileSync(file, Buffer.from(`${saved.slice(0, nameEnds)}\r\n${list}\r\n`, 'utf16le'));
+    await runIcacls([ownerReadPath(path.dirname(entry)), '/restore', file, '/L', '/Q']);
   } finally {
     fs.rmSync(folder, { recursive: true, force: true });
   }
+}
+
+/* The accounts an entry below an owner-only folder may grant anything, as
+ * SDDL writes them: SYSTEM, Administrators, the user, and OWNER RIGHTS, which
+ * stands for the entry's own owner, one the same owner read has accepted
+ * (`isAcceptedOwner`) before anything acts on the entry's list. Python's
+ * `os.mkdir(mode=0o700)` gives a folder a list that grants its owner only
+ * through OWNER RIGHTS, so that entry stays. The owner-only folder's own list
+ * holds none (`ownerOnlySddl`). */
+function grantedBelow(userSid: string): string[] {
+  return ['SY', SYSTEM_SID, 'BA', ADMINISTRATORS_SID, 'OW', OWNER_RIGHTS_SID, ...sddlForms(userSid)];
+}
+
+/* Whether `entry` allows anything to an account `grantedBelow` doesn't name.
+ * A deny entry only takes rights away. */
+function allowsAnotherAccount(entry: SddlEntry, userSid: string): boolean {
+  return !SDDL_DENY_KINDS.has(entry.kind) && !grantedBelow(userSid).includes(entry.sid);
+}
+
+/* The `D:` list of a security descriptor as Get-Acl's `Sddl` writes it, after
+ * its owner and its group, such as `O:BAG:SYD:AI(A;ID;FA;;;SY)`. */
+const DESCRIPTOR_LIST = /^(?:O:(?:S-1-\d+(?:-\d+)+|[A-Z]{2}))?(?:G:(?:S-1-\d+(?:-\d+)+|[A-Z]{2}))?(D:.*)$/;
+
+/* Whether an entry's own list, in its security descriptor `sddl` as Get-Acl
+ * writes it, allows anything to another account (`allowsAnotherAccount`) by
+ * an entry of its own, or holds an entry this can't read, such as a grant
+ * with a condition, or isn't there or can't be read whole, or admits everyone
+ * (`NO_ACCESS_CONTROL`). An inherited entry doesn't count: it comes from a
+ * folder above, whose own entry the same walk finds, or from the owner-only
+ * folder, whose list grants no other account, and Windows passes that
+ * folder's new list down once its entry goes. */
+function listGrantsAnotherAccount(sddl: string, userSid: string): boolean {
+  const own = DESCRIPTOR_LIST.exec(sddl)?.[1];
+  const list = own === undefined ? null : readSddlList(own);
+  if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return true;
+  return list.entries.some((entry) => entry === null || (!entry.flags.has('ID') && allowsAnotherAccount(entry, userSid)));
+}
+
+/* `saved`, a list `icacls /save` wrote, without each entry that allows
+ * anything to another account (`allowsAnotherAccount`), inherited or not, or
+ * that this can't read, such as a grant with a condition; null when it holds
+ * none. The rest stays as it was: the list's flags, so a list protected from
+ * its folder's stays protected, its deny entries, and its grants to SYSTEM,
+ * Administrators, the user and OWNER RIGHTS. A list that admits everyone
+ * (`NO_ACCESS_CONTROL`), or no list at all, becomes an empty list that takes
+ * what its folder passes down. Throws when the list can't be read whole
+ * (`readSavedList`). */
+function withoutGrantsToOthers(saved: string, userSid: string): string | null {
+  const list = readSavedList(saved);
+  if (list === null || list.flags.includes('NO_ACCESS_CONTROL')) return 'D:';
+  const kept = list.entries.filter((entry): entry is SddlEntry => entry !== null && !allowsAnotherAccount(entry, userSid));
+  if (kept.length === list.entries.length) return null;
+  return `D:${list.flags.join('')}${kept.map((entry) => entry.text).join('')}`;
+}
+
+/* What kept `removeGrantsToOthers` from changing an entry's list. */
+interface ListNotChanged {
+  entry: string;
+  err: unknown;
+}
+
+/* Remove each grant to another account that the own list of each of
+ * `entries`, entries below an owner-only folder, holds
+ * (`withoutGrantsToOthers`). Any account that could change an entry's list
+ * while an older build left the folder open, as an inherited full-control
+ * grant allows, could have added such a grant, and the owner-only list
+ * replaces only the folder's own list. Windows' default bypass traverse
+ * checking would let that account open the entry by its full path. One entry
+ * at a time, in the order given, which puts a folder before what it holds: a
+ * folder's new list reaches what is below it too, so an entry whose saved
+ * list no longer holds such a grant is left as it is. Stops at the first
+ * entry whose list it can't change, and returns it. */
+async function removeGrantsToOthers(entries: readonly string[], userSid: string): Promise<ListNotChanged | null> {
+  if (entries.length === 0) return null;
+  diagnostic(LOGGER, 'WARNING', 'private_files_removes_grants_to_other_accounts_below_a_private_folder', '[private-files] removing grants to other accounts from entries below a private folder', { count: entries.length });
+  for (const entry of entries) {
+    try {
+      await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, userSid));
+    } catch (err) {
+      diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_grant_to_another_account', '[private-files] could not remove a grant to another account from an entry below a private folder', err);
+      return { entry, err };
+    }
+  }
+  return null;
 }
 
 /* The ways SDDL can write a SID: the account with RID 500 is `LA` and the one
@@ -4372,7 +4506,10 @@ function isRegularFile(entry: string): boolean {
  * its right to add entries after the list. Making each entry now takes its name
  * before any such handle can. mkdir reports EEXIST for whatever holds a name,
  * so each entry must then lstat as a real folder, or it is refused as
- * `not-a-folder`. Each of `alsoRead` that
+ * `not-a-folder`. A grant to another account placed on one of them, such as an
+ * inheritable one on `config` that would reach every file Claude Code writes
+ * there, is removed (`removeGrantsToOthers`), or the entry is refused as
+ * `access-list`. Each of `alsoRead` that
  * exists as a regular file has its owner read in the same run, and its verdict
  * is returned. */
 async function checkEntriesAfterList(dir: string, entries: readonly string[], alsoRead: readonly string[]): Promise<ReadonlyMap<string, OwnerVerdict>> {
@@ -4382,14 +4519,17 @@ async function checkEntriesAfterList(dir: string, entries: readonly string[], al
   const files = alsoRead.filter(isRegularFile);
   const read = new Map<string, OwnerVerdict>();
   if (present.length + files.length > 0) {
-    let verdicts: (OwnerVerdict | 'gone')[];
+    let owners: WindowsSecurity;
     try {
-      verdicts = verdictsOf(await readWindowsOwners([...present, ...files]));
+      owners = await readWindowsOwners([...present, ...files]);
     } catch (err) {
       throw new PrivateFolderError('access-list', dir, { cause: err });
     }
+    const verdicts = verdictsOf(owners);
     const refused = firstRefused(present, verdicts.slice(0, present.length));
     if (refused !== null) throw new PrivateFolderError(refused.refusal, refused.entry);
+    const unchanged = await removeGrantsToOthers(present.filter((entry) => owners.grantingOthers.has(entry)), owners.user);
+    if (unchanged !== null) throw new PrivateFolderError('access-list', unchanged.entry, { cause: unchanged.err });
     files.forEach((file, index) => {
       const verdict = verdicts[present.length + index];
       if (verdict !== 'gone') read.set(file, verdict);
@@ -4423,14 +4563,16 @@ const USED_AS_IT_IS: WindowsListedFolder = { ownershipRecorded: false, closedThi
  *  (`checkEntriesAfterList`). The list replaces the folder's own list whole
  *  (`applyOwnerOnlyList`): every grant to another account goes, OWNER RIGHTS
  *  included, whoever added it, and only the folder's own plain deny entries
- *  stay (`ownerOnlySddl`). Runs on every use: inheritance can come back, or a grant be added,
- *  between tasks. A list that already is owner-only, on a folder whose marker
- *  shows that a whole apply finished, is left alone: applying it again makes
- *  Windows rewrite every entry below, every task checkout included. The
- *  marker's owner is read with the folder's, and it counts only as the user's,
- *  Administrators' or SYSTEM's (`ownerOnlyMarkerMatches`). A volume with no
- *  access lists is used as it is, with a warning. Its asynchronous completion
- *  gates checkout. A credential import verifies the applied list before publishing any data. */
+ *  stay (`ownerOnlySddl`). A grant to another account placed on one of
+ *  `entries` is removed too (`checkEntriesAfterList`). Runs on every use:
+ *  inheritance can come back, or a grant be added, between tasks. A list that
+ *  already is owner-only, on a folder whose marker shows that a whole apply
+ *  finished, is left alone: applying it again makes Windows rewrite every
+ *  entry below, every task checkout included. The marker's owner is read with
+ *  the folder's, and it counts only as the user's, Administrators' or SYSTEM's
+ *  (`ownerOnlyMarkerMatches`). A volume with no access lists is used as it is,
+ *  with a warning. Its asynchronous completion gates checkout. A credential
+ *  import verifies the applied list before publishing any data. */
 export async function restrictToOwnerOnWindows(
   dir: string,
   { platform = process.platform, entries = [], alsoRead = [], verifyList = false }: PlatformOption & { entries?: readonly string[]; alsoRead?: readonly string[]; verifyList?: boolean } = {},
@@ -4555,7 +4697,10 @@ function homeWalkIncomplete(err: unknown): void {
  * - a junction or symbolic link is judged by its own owner, wherever it
  *   leads: the user's own, such as cowork-server's skill links below
  *   `projects/<project>/skills` or a package manager's junctions in a Code
- *   workspace, stays, and another account's is named.
+ *   workspace, stays, and another account's is named;
+ * - a grant to another account placed on any other entry on the home's
+ *   volume, which the home's own list doesn't replace, is removed from that
+ *   entry's list (`removeGrantsToOthers`).
  * When it names any entry, the home is recorded as refused
  * (`recordRefusedHome`) as soon as the store roots are judged, so the
  * sidecar's start refuses it when they are judged before it stops waiting
@@ -4643,15 +4788,21 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * owner read, by the link's own owner (`readLinkOwners`), as
  * `walkHomeOnWindows` says. Each entry that is not shown to be the user's,
  * Administrators' or SYSTEM's is named in `walk.foreign`, unless it sits on
- * another volume and is no link, or sits below an entry already named.
- * Resolves false when Windows can't report the owners, with the failure in
- * `walk.failure`, so the walk writes no marker: having named nothing when the
- * owner read fails, and, when only the link owner read fails, having named
- * what the owner read found and left the links unjudged. */
+ * another volume and is no link, or sits below an entry already named. A
+ * grant to another account placed on any other entry, on the home's volume,
+ * is removed (`removeGrantsToOthers`); an entry whose list can't be changed
+ * is the walk's failure, so the walk writes no marker and runs again at the
+ * next launch. Resolves false when Windows can't report the owners, with the
+ * failure in `walk.failure`, so the walk writes no marker: having named
+ * nothing when the owner read fails, and, when only the link owner read
+ * fails, having named what the owner read found and left the links
+ * unjudged. */
 async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>): Promise<boolean> {
+  let owners: WindowsSecurity | null;
   let verdicts: (OwnerVerdict | 'gone')[];
   try {
-    verdicts = entries.length === 0 ? [] : verdictsOf(await readWindowsOwners(entries));
+    owners = entries.length === 0 ? null : await readWindowsOwners(entries);
+    verdicts = owners === null ? [] : verdictsOf(owners);
   } catch (err) {
     walk.failure ??= err;
     return false;
@@ -4693,6 +4844,11 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
     .sort((a, b) => a.length - b.length || a.localeCompare(b));
   for (const entry of named) {
     if (!walk.foreign.some((above) => isInsideFolder(above, entry))) walk.foreign.push(entry);
+  }
+  if (owners !== null) {
+    const granting = entries.filter((entry, index) => verdicts[index] === 'accepted' && owners.grantingOthers.has(entry) && !onAnotherVolume.has(entry) && !walk.foreign.some((above) => isInsideFolder(above, entry)));
+    const unchanged = await removeGrantsToOthers(granting, owners.user);
+    if (unchanged !== null) walk.failure ??= unchanged.err;
   }
   return linkVerdicts !== null;
 }

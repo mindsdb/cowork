@@ -49,6 +49,10 @@ const POWERSHELL = path.win32.join(SYSTEM32, 'WindowsPowerShell', 'v1.0', 'power
  * The runner is elevated, so icacls can hand a folder to it. */
 const ANOTHER_ACCOUNT = '*S-1-5-19';
 
+/* An allow entry for LOCAL SERVICE, of its own or inherited, as `icacls
+ * /save` writes it. */
+const GRANTED_TO_ANOTHER_ACCOUNT = /\(A;[^()]*;;;(LS|S-1-5-19)\)/;
+
 /* Windows PowerShell ships with the OS. Let it initialize its own module
  * paths when the test runner was started by PowerShell 7. */
 const windowsPowerShellEnv = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toUpperCase() !== 'PSMODULEPATH'));
@@ -453,7 +457,7 @@ describe.skipIf(!onWindows).each([
    * the folder's own deny entry stays, since it only takes rights away. */
   it.each([
     ['OWNER RIGHTS', (container: string) => execFileSync(ICACLS, [container, '/grant', '*S-1-3-4:(OI)(CI)F']), /;;;(OW|S-1-3-4)\)/],
-    ['LOCAL SERVICE', (container: string) => execFileSync(ICACLS, [container, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)R`]), /\(A;[^()]*;;;(LS|S-1-5-19)\)/],
+    ['LOCAL SERVICE', (container: string) => execFileSync(ICACLS, [container, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)R`]), GRANTED_TO_ANOTHER_ACCOUNT],
     ['every account, by a condition', (container: string) => addToList(container, '(XA;OICI;FA;;;WD;(Member_of {SID(WD)}))'), /\(XA;/],
   ])('removes a grant to %s added to an owner-only .claude-mindshub at the next task, and keeps the folder’s deny entry', async (_case, addGrant, granted) => {
     const repo = makeRepo();
@@ -474,6 +478,84 @@ describe.skipIf(!onWindows).each([
       expect(sddlIsOwnerOnly(sddl, user)).toBe(true);
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* Under an older build, an account with full control of the project's
+   * parent could change the lists below `.claude-mindshub` and add grants of
+   * its own: on config, which every file Claude Code writes there inherits,
+   * and on a file and a folder below it. The first task's owner-only list
+   * replaces only `.claude-mindshub`'s own list, so the task removes each of
+   * those grants from the entry it sits on, and Windows passes each new list
+   * down. The file's deny entry stays. */
+  it('removes the grants another account placed on config and on entries below it before the first task, and keeps an entry’s deny entry', async () => {
+    const repo = makeRepo();
+    try {
+      const config = path.join(repo, '.claude-mindshub', 'config');
+      const settings = path.join(config, 'settings.json');
+      const project = path.join(config, 'projects', 'p');
+      const session = path.join(project, 'session.jsonl');
+      fs.mkdirSync(project, { recursive: true });
+      fs.writeFileSync(settings, '{}');
+      fs.writeFileSync(session, '{}');
+      execFileSync(ICACLS, [config, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)R`]);
+      execFileSync(ICACLS, [settings, '/grant', `${ANOTHER_ACCOUNT}:F`]);
+      execFileSync(ICACLS, [settings, '/deny', '*S-1-5-20:(W)']);
+      execFileSync(ICACLS, [project, '/grant', `${ANOTHER_ACCOUNT}:(OI)(CI)F`]);
+      for (const entry of [config, settings, project, session]) expect(listOf(entry)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+
+      await ensureTaskWorktree(repo, 'example');
+
+      for (const entry of [config, settings, project, session]) expect(listOf(entry)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(listOf(settings)).toMatch(/\(D;[A-Z]*;[A-Za-z0-9]+;;;(NS|S-1-5-20)\)/);
+      expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
+      expect(fs.existsSync(path.join(config, '.hard-links-cut'))).toBe(true);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* Claude Code runs the hooks a checkout's settings name, as the user, with
+   * no prompt, so a grant another account placed there under an older build
+   * goes before the task starts in that checkout again. */
+  it('removes a grant to another account placed on a checkout’s Claude Code settings, and reuses the checkout', async () => {
+    const repo = makeRepo();
+    try {
+      const task = await ensureTaskWorktree(repo, 'example');
+      const settings = path.join(task.path, '.claude', 'settings.json');
+      fs.mkdirSync(path.dirname(settings), { recursive: true });
+      fs.writeFileSync(settings, '{}');
+      execFileSync(ICACLS, [settings, '/grant', `${ANOTHER_ACCOUNT}:F`]);
+      expect(listOf(settings)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+
+      expect((await ensureTaskWorktree(repo, 'example')).isNew).toBe(false);
+
+      expect(listOf(settings)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  /* A home a link moves out of the profile kept the drive's inherited list
+   * under an older build, so another account could add a grant of its own to
+   * a file there, which the home's own list doesn't replace. */
+  it('removes a grant to another account placed on a file in a home outside the profile, and records its marker', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    try {
+      const env = path.join(home, '.env');
+      fs.writeFileSync(env, 'ANTON_MINDS_URL=prod\n');
+      execFileSync(ICACLS, [env, '/grant', `${ANOTHER_ACCOUNT}:R`]);
+      expect(listOf(env)).toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+
+      await restrictHomeOutsideProfile(home, { profile });
+
+      expect(listOf(env)).not.toMatch(GRANTED_TO_ANOTHER_ACCOUNT);
+      expect(fs.readFileSync(env, 'utf8')).toBe('ANTON_MINDS_URL=prod\n');
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true });
     }
   }, 60_000);
 

@@ -233,7 +233,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'unlistable':
       return `Cowork can’t open the project’s ${entry} to check what is inside it, so it can’t tell whether another account put something there. Give yourself permission to open that folder, or remove it, then try again.`;
     case 'access-list':
-      return `Windows could not give the project’s ${entry} an access list that admits only you. Check that you can change that folder’s permissions, then try again.`;
+      return `Windows could not give the project’s ${entry} an access list that admits only you. Check that you can change its permissions, then try again.`;
     case 'constrained-language':
       return `Windows reports Everyone as the owner of the project’s ${entry}, or could not give it an access list that admits only you, and PowerShell’s Constrained Language mode on this computer keeps Cowork from checking whether that drive keeps access lists at all, as FAT and exFAT drives don’t. Move the project to an NTFS drive, or check that you can change that folder’s permissions, then try again.`;
     case 'writable-outside-checkout':

@@ -22,8 +22,8 @@ export function whoamiAnswer(sid: string): string {
 /** What an owner read reports for one path: its owner's SID or SDDL alias,
  *  `link` when PowerShell names it a junction or a symbolic link, `denied`
  *  when the user may not read its security, `gone` when it was removed before
- *  the read. */
-export type FakeOwner = string | 'link' | 'denied' | 'gone';
+ *  the read, or `{ sddl }`, Get-Acl's whole security descriptor for it. */
+export type FakeOwner = string | 'link' | 'denied' | 'gone' | { sddl: string };
 
 /** The paths an owner read asks about, read from its list file while the call
  *  runs, or undefined for any other PowerShell script. */
@@ -32,10 +32,13 @@ export function ownerReadPaths(env: Record<string, string> | undefined): string[
   return file === undefined ? undefined : fs.readFileSync(file, 'utf8').split('\n');
 }
 
-/** The owner read's output for `paths`, one line each, as Get-Acl's SDDL. */
+/** The owner read's output for `paths`, one line each, as Get-Acl's SDDL:
+ *  for an owner alone, a list that grants SYSTEM, Administrators and that
+ *  owner. */
 export function ownerReadAnswer(paths: readonly string[], ownerOf: (entry: string) => FakeOwner): string {
   const lines = paths.map((entry) => {
     const owner = ownerOf(entry);
+    if (typeof owner === 'object') return `sddl:${owner.sddl}`;
     if (owner === 'link' || owner === 'denied' || owner === 'gone') return owner;
     return `sddl:O:${owner}G:${owner}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${owner})`;
   });
@@ -64,7 +67,7 @@ export function linkOwnerReadAnswer(paths: readonly string[], ownerOf: (entry: s
   }).join('\r\n')}\r\n`;
 }
 
-/** What `icacls <folder> /save <file>` writes to its file: the folder's name,
+/** What `icacls <entry> /save <file>` writes to its file: the entry's name,
  *  then its access list `sddl`, each on a line of its own, in UTF-16 with a
  *  byte order mark, as icacls writes them. */
 export function writeSavedList(args: readonly string[], sddl: string): void {
@@ -72,8 +75,8 @@ export function writeSavedList(args: readonly string[], sddl: string): void {
 }
 
 /** What an `icacls <parent> /restore <file>` call sets: the name of the
- *  folder in `parent` whose list it replaces, as the file holds it, and that
- *  list in SDDL (`applyOwnerOnlyList` in src/main/private-files.ts). */
+ *  entry in `parent` whose list it replaces, as the file holds it, and that
+ *  list in SDDL (`replaceOwnList` in src/main/private-files.ts). */
 export interface RestoredList {
   name: string;
   sddl: string;
@@ -85,4 +88,16 @@ export function restoredList(args: readonly string[]): RestoredList | undefined 
   if (!args.includes('/restore')) return undefined;
   const [name, sddl] = fs.readFileSync(args[2]).toString('utf16le').split('\r\n');
   return { name, sddl };
+}
+
+/** A `/restore` call's list, with the folder it ran on, which holds the
+ *  entry the list is for. */
+export interface RestoredEntryList extends RestoredList {
+  parent: string;
+}
+
+/** `restoredList`, with the folder the call ran on. */
+export function restoredEntryList(args: readonly string[]): RestoredEntryList | undefined {
+  const restored = restoredList(args);
+  return restored === undefined ? undefined : { parent: args[0], ...restored };
 }

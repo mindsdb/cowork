@@ -420,7 +420,7 @@ import {
   writeEnvFileAtomic,
   writePrivateFileSync,
 } from './private-files';
-import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredList } from '../../tests/helpers/windowsTools';
+import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredEntryList, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredEntryList, type RestoredList } from '../../tests/helpers/windowsTools';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
 import { readEnvFileAt } from './cowork-home';
 import { updateEnvFile } from './dotenv-update';
@@ -2925,10 +2925,13 @@ describe('checkPrivateTreeOnce', () => {
     const ANOTHER_ACCOUNT = 'S-1-5-21-9-9-9-1002';
     let originalSystemRoot: string | undefined;
     let ownerReads: string[][];
+    /* What each `icacls /restore` set, with the folder it ran on. */
+    let restores: RestoredEntryList[];
     beforeEach(() => {
       originalSystemRoot = process.env.SystemRoot;
       process.env.SystemRoot = 'C:\\Windows';
       ownerReads = [];
+      restores = [];
     });
     afterEach(() => {
       if (originalSystemRoot === undefined) delete process.env.SystemRoot;
@@ -2938,9 +2941,21 @@ describe('checkPrivateTreeOnce', () => {
     /* whoami reports the user. PowerShell's owner read reports each path's
      * owner, the user's unless `owners` names another, or fails with
      * `failure`. Each of `removed` is removed while the read runs, and
-     * reported `gone`. */
-    function ownerAnswers({ owners = {}, removed = [], failure = null }: { owners?: Record<string, FakeOwner>; removed?: string[]; failure?: Error | string | null } = {}): void {
-      execFile.mockImplementation((cmd: string, _args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+     * reported `gone`. `icacls /save` writes the list `lists` gives the
+     * entry, and `icacls /restore` records what it set in `restores`, or
+     * fails when `restoreFails`. */
+    function ownerAnswers({ owners = {}, removed = [], failure = null, lists = {}, restoreFails = false }: { owners?: Record<string, FakeOwner>; removed?: string[]; failure?: Error | string | null; lists?: Record<string, string>; restoreFails?: boolean } = {}): void {
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd === ICACLS && args.includes('/save')) {
+          if (lists[args[0]] === undefined) return cb(new Error(`no list for ${args[0]}`));
+          writeSavedList(args, lists[args[0]]);
+          return cb(null);
+        }
+        if (cmd === ICACLS) {
+          const restored = restoredEntryList(args);
+          if (restored !== undefined) restores.push(restored);
+          return cb(restoreFails ? new Error('icacls failed') : null);
+        }
         if (cmd === WHOAMI) return cb(null, whoamiAnswer(USER));
         if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
         const paths = ownerReadPaths(opts.env);
@@ -3309,6 +3324,119 @@ describe('checkPrivateTreeOnce', () => {
     it('does nothing for a missing folder', async () => {
       expect(await checkPrivateTreeOnce(path.join(root, 'missing'), WINDOWS)).toEqual({ kind: 'skipped', reason: 'missing' });
       expect(execFile).not.toHaveBeenCalled();
+    });
+
+    describe('a grant to another account placed on an entry below', () => {
+      /* What an entry below inherits from the owner-only folder. */
+      const INHERITED_BELOW = `(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;${USER})`;
+      /* Get-Acl's descriptor for an entry the user owns whose own list is `list`. */
+      const descriptor = (list: string) => ({ sddl: `O:${USER}G:${USER}${list}` });
+      const REMOVING = 'private_files_removes_grants_to_other_accounts_below_a_private_folder';
+
+      /* An inherited full-control grant includes the right to change an
+       * entry's list, so another account could add a grant of its own to an
+       * entry below config while an older build left the folder open. The
+       * owner-only list replaces only the folder's own list, and Windows' default
+       * bypass traverse checking would let that account open the entry by its
+       * full path, and add a hook to Claude Code's settings. */
+      it('removes it from that entry’s own list, keeps the entry’s deny entry and what it inherits, and records the marker', async () => {
+        const settings = write(path.join(config, 'settings.json'), 0o600);
+        const list = `D:AI(D;;0x2;;;NS)(A;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [settings]: descriptor(list) }, lists: { [settings]: list } });
+
+        expect(await checkPrivateTreeOnce(config, { ...WINDOWS, closedThisRun: true })).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: config, name: '\ufeffsettings.json', sddl: `D:AI(D;;0x2;;;NS)${INHERITED_BELOW}` }]);
+        expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[]).filter((arg) => !arg.includes(`${path.sep}cowork-acl-`)))).toEqual([
+          [settings, '/save', '/L', '/Q'],
+          [config, '/restore', '/L', '/Q'],
+        ]);
+        expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(true);
+        expect(warnings(REMOVING).map((call) => call[4])).toEqual([{ count: 1 }]);
+      });
+
+      it.each([
+        ['another account’s SID, on a file', `D:AI(A;;0x1200a9;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+        ['LOCAL SERVICE, by its alias, inherited below a folder', `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+        ['every account, by a condition', `D:AI(XA;;FA;;;WD;(Member_of {SID(WD)}))${INHERITED_BELOW}`, `D:AI${INHERITED_BELOW}`],
+        ['every account, by a list that admits everyone', 'D:NO_ACCESS_CONTROL', 'D:'],
+        ['another account, on a list protected from its folder’s', `D:PAI(A;;FA;;;${ANOTHER_ACCOUNT})(A;;FA;;;${USER})`, `D:PAI(A;;FA;;;${USER})`],
+      ])('removes a grant to %s', async (_case, list, kept) => {
+        const entry = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
+        ownerAnswers({ owners: { [entry]: descriptor(list) }, lists: { [entry]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: path.dirname(entry), name: '\ufeffsession.jsonl', sddl: kept }]);
+      });
+
+      /* OWNER RIGHTS stands for the entry's owner, whom the same read has
+       * accepted, and Python's os.mkdir(mode=0o700) grants a folder's owner
+       * only through it. An inherited grant comes from a folder above, whose
+       * own grant this removes, and Windows then passes that folder's new
+       * list down. */
+      it.each([
+        ['OWNER RIGHTS, as Python’s os.mkdir(mode=0o700) gives a folder', 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)'],
+        ['SYSTEM, Administrators and the user, by their SIDs', `D:PAI(A;;FA;;;S-1-5-18)(A;;FA;;;S-1-5-32-544)(A;;FA;;;${USER})`],
+        ['another account, inherited from a folder above', `D:AI(A;ID;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`],
+        ['a deny entry for another account', `D:AI(D;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`],
+      ])('leaves a list that grants %s as it is', async (_case, list) => {
+        const entry = write(path.join(config, 'projects', 'p', 'session.jsonl'), 0o600);
+        ownerAnswers({ owners: { [entry]: descriptor(list) }, lists: { [entry]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS)).toEqual([]);
+        expect(warnings(REMOVING)).toEqual([]);
+      });
+
+      /* A folder's new list reaches every entry below it. An entry whose
+       * saved list no longer holds the grant, as when it was removed after
+       * the owner read, is left as it is. */
+      it('removes the grant from a folder before the entries below it, and leaves one whose saved list no longer holds one', async () => {
+        const projects = folder(path.join(config, 'projects'), 0o700);
+        const session = write(path.join(projects, 'p.jsonl'), 0o600);
+        const removedSince = write(path.join(projects, 'q.jsonl'), 0o600);
+        const folderList = `D:AI(A;OICI;FA;;;LS)${INHERITED_BELOW}`;
+        const fileList = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;LS)${INHERITED_BELOW}`;
+        ownerAnswers({
+          owners: { [projects]: descriptor(folderList), [session]: descriptor(fileList), [removedSince]: descriptor(fileList) },
+          lists: { [projects]: folderList, [session]: fileList, [removedSince]: `D:AI${INHERITED_BELOW}` },
+        });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([
+          { parent: config, name: '\ufeffprojects', sddl: `D:AI${INHERITED_BELOW}` },
+          { parent: projects, name: '\ufeffp.jsonl', sddl: `D:AI${INHERITED_BELOW}` },
+        ]);
+      });
+
+      it.each([
+        ['Windows refuses its new list', { restoreFails: true }, 1],
+        ['its saved list can’t be read whole', {}, 0],
+      ])('refuses the entry, naming it as one it could not give a private list, and records no marker, when %s', async (_case, tools, restoreCount) => {
+        const settings = write(path.join(config, 'settings.json'), 0o600);
+        const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        ownerAnswers({ owners: { [settings]: descriptor(list) }, lists: { [settings]: restoreCount === 0 ? `${list}X` : list }, ...tools });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: settings });
+
+        expect(restores).toHaveLength(restoreCount);
+        expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+        expect(warnings('private_files_could_not_remove_a_grant_to_another_account')).toHaveLength(1);
+      });
+
+      it('gives icacls `\\\\?\\` on an entry, and on its folder, whose path needs it', async () => {
+        const deep = write(path.join(config, 'projects', 'p'.repeat(120), 's'.repeat(120), 'session.jsonl'), 0o600);
+        const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
+        namespacedPaths.asOnWindows = true;
+        ownerAnswers({ owners: { [`\\\\?\\${deep}`]: descriptor(list) }, lists: { [`\\\\?\\${deep}`]: list } });
+
+        expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+
+        expect(restores).toEqual([{ parent: `\\\\?\\${path.dirname(deep)}`, name: '\ufeffsession.jsonl', sddl: `D:AI${INHERITED_BELOW}` }]);
+      });
     });
   });
 });
@@ -4141,7 +4269,12 @@ describe('restrictToOwnerOnWindows', () => {
     /* The folder's list, which `icacls /save` writes, or null when the save
      * fails. A folder under C:\ inherits its list, so the first visit applies. */
     saved?: string | null;
+    /* The list `icacls /save` writes for an entry, by its path, in place of
+     * `saved`. */
+    lists?: Record<string, string>;
     applyFails?: boolean;
+    /* The entry, by its path, whose list a `/restore` fails to set. */
+    restoreFailsFor?: string;
     languageMode?: string;
     keepsAccessLists?: boolean | null;
     duringApply?: () => void;
@@ -4182,18 +4315,20 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, applyFails = false, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
-        if (saved === null) return cb(new Error('no list'));
-        writeSavedList(args, saved);
+        const list = lists[args[0]] ?? saved;
+        if (list === null) return cb(new Error('no list'));
+        writeSavedList(args, list);
         return cb(null);
       }
       if (cmd === ICACLS) {
         const restored = restoredList(args);
         if (restored !== undefined) restores.push(restored);
         duringApply?.();
-        return cb(applyFails ? new Error('icacls failed') : null);
+        const failsHere = restored !== undefined && path.join(args[0], restored.name.replace(/^\ufeff/, '')) === restoreFailsFor;
+        return cb(applyFails || failsHere ? new Error('icacls failed') : null);
       }
       if (cmd === WHOAMI) return cb(null, user === null ? 'INFO: no user\r\n' : whoamiAnswer(user));
       if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
@@ -4405,7 +4540,8 @@ describe('restrictToOwnerOnWindows', () => {
     const dir = mindshub();
     windowsTools({ user: 'S-1-5-21-1-2-3-500', owners: { [dir]: written } });
 
-    expect(await readWindowsOwners([dir])).toEqual({ user: 'S-1-5-21-1-2-3-500', owners: [{ kind: 'owner', sid }] });
+    const { user, owners } = await readWindowsOwners([dir]);
+    expect({ user, owners }).toEqual({ user: 'S-1-5-21-1-2-3-500', owners: [{ kind: 'owner', sid }] });
   });
 
   /* Get-Acl reports a path it can't find as gone, as it would one whose name
@@ -4416,7 +4552,7 @@ describe('restrictToOwnerOnWindows', () => {
     const removed = path.join(dir, 'removed');
     windowsTools({ owners: { [dir]: 'gone', [removed]: 'gone' } });
 
-    expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }] });
+    expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }], grantingOthers: new Set() });
   });
 
   it('refuses a folder Get-Acl reports gone while it is there, naming it as possibly another account’s, before the list', async () => {
@@ -4609,6 +4745,34 @@ describe('restrictToOwnerOnWindows', () => {
 
     await expect(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).rejects.toThrow(new PrivateFolderError('not-a-folder', config));
     expect(applies()).toHaveLength(1);
+  });
+
+  /* Another account that could change config's list while the folder was
+   * open could give itself a grant there that every file Claude Code writes
+   * in config later inherits, and the folder's own list doesn't replace it. */
+  it.each(['config', 'tasks'])('removes a grant to another account placed on %s, read once the folder’s own list is on, and keeps what it inherits', async (name) => {
+    const dir = mindshub();
+    const entry = folder(path.join(dir, name), 0o700);
+    const inherited = `(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;${USER})`;
+    const list = `D:AI(A;OICI;FA;;;LS)${inherited}`;
+    windowsTools({ owners: { [entry]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [entry]: list } });
+
+    expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).toEqual(LISTED);
+
+    expect(applies().map(([, args]) => (args as string[])[0])).toEqual([path.dirname(dir), dir]);
+    expect(restores).toEqual([
+      { name: `\ufeff${path.basename(dir)}`, sddl: OWNER_ONLY },
+      { name: `\ufeff${name}`, sddl: `D:AI${inherited}` },
+    ]);
+  });
+
+  it('refuses config, naming it as a folder it could not give a private list, when Windows refuses the list without the grant', async () => {
+    const dir = mindshub();
+    const config = folder(path.join(dir, 'config'), 0o700);
+    const list = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})(A;OICIID;FA;;;${USER})`;
+    windowsTools({ owners: { [config]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [config]: list }, restoreFailsFor: config });
+
+    await expect(restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).rejects.toThrow(new PrivateFolderError('access-list', config));
   });
 
   /* A share that records no owner leaves the owners uncompared, never a link. */
@@ -5491,6 +5655,39 @@ describe('restrictToOwnerOnWindows', () => {
       await expect(checkTaskCheckout(checkout, WINDOWS)).rejects.toMatchObject({ name: 'CheckIncomplete', folder: checkout, failure: { kind: 'owners', timedOut: false } });
     });
 
+    /* A checkout an older build made while `.claude-mindshub` was open could
+     * have gained a grant of another account's on its settings, which Claude
+     * Code runs the hooks of, as the user, with no prompt. */
+    it('removes a grant to another account placed on .claude/settings.json in a checkout, and reuses the checkout', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [settings]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [settings]: list } });
+
+      expect(await checkTaskCheckout(checkout, WINDOWS)).toBe('reusable');
+
+      expect(applies().map(([, args]) => (args as string[])[0])).toEqual([path.dirname(settings)]);
+      expect(restores).toEqual([{ name: '\ufeffsettings.json', sddl: `D:AI(A;ID;FA;;;${USER})` }]);
+    });
+
+    it('refuses the checkout’s .claude/settings.json, naming it, when Windows refuses its list without the grant', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [settings]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [settings]: list }, restoreFailsFor: settings });
+
+      await expect(checkTaskCheckout(checkout, WINDOWS)).rejects.toThrow(new PrivateFolderError('access-list', settings));
+    });
+
+    /* The project is the user's repository, which a team may share. */
+    it('changes no list in the project itself', async () => {
+      const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
+      const list = `D:AI(A;;FA;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [settings]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [settings]: list } });
+
+      expect(await checkTaskCheckout(checkout, { ...WINDOWS, projectItself: true })).toBe('reusable');
+
+      expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS)).toEqual([]);
+    });
+
     it('reads the owner of .claude/worktrees itself, and of nothing below it', async () => {
       const settings = write(path.join(checkout, '.claude', 'settings.json'), 0o644);
       const worktrees = path.join(checkout, '.claude', 'worktrees');
@@ -5840,6 +6037,49 @@ describe('restrictToOwnerOnWindows', () => {
       expect(ownerReads.at(-1)).not.toContain(earlier);
       expect(fs.existsSync(mount)).toBe(true);
       expect(warnings(FOREIGN_EVENT)).toEqual([]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    /* Under an older build the drive's inherited full-control grant let
+     * another account add a grant of its own to an entry in the home, and the
+     * home's own list doesn't replace it, so that account could still open
+     * the file by its full path. */
+    it('removes a grant to another account placed on the home’s dotenv, keeps what it inherits, and records the marker', async () => {
+      const env = write(path.join(real, '.env'), 0o600, 'ANTON_MINDS_URL=prod\n');
+      const list = `D:AI(A;;0x1200a9;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [env]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [env]: list } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(applies().map(([, args]) => (args as string[])[0])).toEqual([path.dirname(real), real]);
+      expect(restores.at(-1)).toEqual({ name: '\ufeff.env', sddl: `D:AI(A;ID;FA;;;${USER})` });
+      expect(fs.readFileSync(env, 'utf8')).toBe('ANTON_MINDS_URL=prod\n');
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it('writes no marker, and walks again at the next launch, when Windows refuses an entry’s list without the grant', async () => {
+      const env = write(path.join(real, '.env'), 0o600, 'ANTON_MINDS_URL=prod\n');
+      const list = `D:AI(A;;0x1200a9;;;${ANOTHER_ACCOUNT})(A;ID;FA;;;${USER})`;
+      windowsTools({ owners: { [env]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [env]: list }, restoreFailsFor: env });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(warnings('private_files_could_not_remove_a_grant_to_another_account')).toHaveLength(1);
+    });
+
+    /* The walk leaves an entry on another volume as it is, as it leaves its
+     * owner. */
+    it('leaves a grant on an entry on another volume as it is', async () => {
+      const mount = folder(path.join(real, 'mounted'), 0o755);
+      control.onAnotherDevice = new Set([mount]);
+      const list = `D:AI(A;OICI;FA;;;${ANOTHER_ACCOUNT})(A;OICI;FA;;;${USER})`;
+      windowsTools({ owners: { [mount]: { sddl: `O:${USER}G:${USER}${list}` } }, lists: { [mount]: list } });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(applies().map(([, args]) => (args as string[])[0])).toEqual([path.dirname(real)]);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
     });
 
