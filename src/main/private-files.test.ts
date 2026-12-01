@@ -5041,6 +5041,25 @@ describe('restrictToOwnerOnWindows', () => {
       expect(refusalOfHome(linked)).toBeNull();
     });
 
+    /* The link owner read asks WMI, which can fail where Get-Acl works, as
+     * when its repository is damaged or its service is stopped. */
+    it('still refuses the home for another account’s file the owner read found when only the link owner read fails, and writes no marker', async () => {
+      const skill = folder(path.join(real, 'skills', 'summarize'), 0o700);
+      const skillLink = path.join(folder(path.join(real, 'projects', 'p', 'skills'), 0o700), 'summarize');
+      fs.symlinkSync(skill, skillLink);
+      const theirs = write(path.join(real, 'projects', 'p', 'skills', 'evil', 'SKILL.md'), 0o666, '# planted');
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT }, linkOwnerReadFails: true });
+
+      const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
+
+      expect(refused).toEqual(new PrivateFolderError('another-owner-in-home', theirs));
+      expect(refused).toMatchObject({ named: { entries: [theirs], count: 1 } });
+      expect(refusalOfHome(linked)).toBe(refused);
+      expect(linkOwnerReads).toEqual([[skillLink]]);
+      expect([fs.readFileSync(theirs, 'utf8'), fs.readlinkSync(skillLink)]).toEqual(['# planted', skill]);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
     /* Under an older build the drive's inherited list let other accounts
      * change the sidecar's tool environment and the cached UI bundle in place,
      * which no owner shows, so the first walk removes both. */

@@ -4312,19 +4312,25 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * `walkHomeOnWindows` says. Each entry that is not shown to be the user's,
  * Administrators' or SYSTEM's is named in `walk.foreign`, unless it sits on
  * another volume and is no link, or sits below an entry already named.
- * Resolves false, having named nothing, when Windows can't report the
- * owners. */
+ * Resolves false when Windows can't report the owners, with the failure in
+ * `walk.failure`, so the walk writes no marker: having named nothing when the
+ * owner read fails, and, when only the link owner read fails, having named
+ * what the owner read found and left the links unjudged. */
 async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>): Promise<boolean> {
   let verdicts: (OwnerVerdict | 'gone')[];
-  let links: string[];
-  let linkVerdicts: (OwnerVerdict | 'gone')[];
   try {
     verdicts = entries.length === 0 ? [] : verdictsOf(await readWindowsOwners(entries));
-    links = [...unchecked.filter(({ refusal }) => refusal === 'link').map(({ entry }) => entry), ...entries.filter((_, index) => verdicts[index] === 'link')];
-    linkVerdicts = links.length === 0 ? [] : verdictsOf(await readLinkOwners(links));
   } catch (err) {
     walk.failure ??= err;
     return false;
+  }
+  const links = [...unchecked.filter(({ refusal }) => refusal === 'link').map(({ entry }) => entry), ...entries.filter((_, index) => verdicts[index] === 'link')];
+  let linkVerdicts: (OwnerVerdict | 'gone')[] | null;
+  try {
+    linkVerdicts = links.length === 0 ? [] : verdictsOf(await readLinkOwners(links));
+  } catch (err) {
+    walk.failure ??= err;
+    linkVerdicts = null;
   }
   const notTheUsers: RefusedEntry[] = unchecked.filter(({ refusal }) => refusal !== 'link');
   const judge = (entry: string, verdict: OwnerVerdict | 'gone') => {
@@ -4334,7 +4340,9 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   entries.forEach((entry, index) => {
     if (verdicts[index] !== 'link') judge(entry, verdicts[index]);
   });
-  links.forEach((entry, index) => judge(entry, linkVerdicts[index]));
+  if (linkVerdicts !== null) {
+    for (const [index, entry] of links.entries()) judge(entry, linkVerdicts[index]);
+  }
   for (const { entry } of notTheUsers) {
     let identity: string | null;
     try {
@@ -4354,7 +4362,7 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   for (const entry of named) {
     if (!walk.foreign.some((above) => isInsideFolder(above, entry))) walk.foreign.push(entry);
   }
-  return true;
+  return linkVerdicts !== null;
 }
 
 /* Remove only the entries the walk inventoried on the home's volume. Listing
