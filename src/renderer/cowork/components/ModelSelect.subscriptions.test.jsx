@@ -120,6 +120,29 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
   });
 
   it.each([
+    ['a free model whose allowance is spent', 'mindshub_air', 'free', 'included_allowance_exhausted'],
+    ['an admin-restricted model', 'glm-5.3', 'plus', 'model_restricted'],
+    ['a model whose budget is spent', 'glm-5.3', 'plus', 'budget_exceeded'],
+  ])('names no plan on %s', async (_label, id, tier, reason) => {
+    const meta = {
+      modelEnabled: { mindshub_air: true, 'glm-5.3': true, opus: false, [id]: false },
+      modelDisabledReasons: { [id]: reason },
+      modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro', [id]: tier },
+    };
+    const usage = { reachable: true, isBillingOwner: true, plan: plan('free') };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="opus" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, meta)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    const name = MODELS.find((m) => m.id === id).name.replace('.', '\\.');
+    const row = await screen.findByRole('option', { name: new RegExp(name) });
+    expect(within(row).queryByText(/Included in/)).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+  });
+
+  it.each([
     ['no plan on the read', null, true],
     ['a team organization', plan('free'), false],
   ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal) => {
