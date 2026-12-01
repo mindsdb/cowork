@@ -112,6 +112,13 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
     expect(analyticsSpies.trackUpgradeClicked).toHaveBeenCalledWith('model_picker', 'pro', 'free');
   });
 
+  it('on Plus, says nothing about a plan on a row the wallet alone locks', async () => {
+    const { opus } = await openFree(plan('plus'));
+    expect(within(opus).queryByText(/Included in/)).toBeNull();
+    expect(within(opus).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+    expect(within(opus).getByText('Needs credits')).toBeInTheDocument();
+  });
+
   it.each([
     ['no plan on the read', null, true],
     ['a team organization', plan('free'), false],
