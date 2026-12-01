@@ -2542,7 +2542,9 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * `NAMED_ENTRIES_CAP`, with their count, and records no marker. It also
  * records the home as refused itself as soon as the store roots are done
  * (`recordRefusedHome`), so the sidecar's start refuses the home, with that
- * message, even when it stops waiting before the pass ends. One root made is
+ * message, when the store roots are done before it stops waiting for the pass
+ * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts).
+ * One root made is
  * left where it is, and walked as the user's, and one the user can't read is
  * left as it is and named in a warning; root's file or link that has a second
  * name, which another account can make on macOS, counts as another account's
@@ -4226,8 +4228,8 @@ function homeWalkIncomplete(err: unknown): void {
  *   workspace, stays, and another account's is named.
  * When it names any entry, the home is recorded as refused
  * (`recordRefusedHome`) as soon as the store roots are judged, so the
- * sidecar's start refuses it even when it stops waiting before the walk
- * ends, and once the checkouts folders are judged too, the refusal names
+ * sidecar's start refuses it when they are judged before it stops waiting
+ * for the walk, and once the checkouts folders are judged too, the refusal names
  * every such entry, up to `NAMED_ENTRIES_CAP`, with their count, and this
  * rejects. The home's `.moved-aside`, where an earlier build moved such
  * entries, is judged itself but never entered. A walk that can't finish

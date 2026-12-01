@@ -1481,6 +1481,25 @@ describe('the home’s one-time pass', () => {
     toolRefusals.set('/tmp/cowork-test-home', Promise.resolve(null));
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
   });
+
+  /* The start stops waiting for a slow pass and waits for the verdict on uv,
+   * and the pass may find another account's entry meanwhile. */
+  it('refuses to start on a home the pass refused while the start waited for the verdict on uv, and spawns nothing', async () => {
+    let decide!: (refusal: Error | null) => void;
+    toolRefusals.set('/tmp/cowork-test-home', new Promise<Error | null>((resolve) => {
+      decide = resolve;
+    }));
+    spawnHealthy();
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const refusal = new PrivateFolderError('another-owner-in-home', '/tmp/cowork-test-home/projects/p/skills/x/SKILL.md');
+    homeRefusals.set('/tmp/cowork-test-home', refusal);
+    decide(null);
+
+    expect(await start).toEqual({ ok: false, reason: `${refusal.message}.` });
+    expect(cp.spawn).not.toHaveBeenCalled();
+  });
 });
 
 describe('a store with a pending credential clear', () => {

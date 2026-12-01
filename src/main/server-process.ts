@@ -31,7 +31,7 @@ import {
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
-import { refusalOfHome, toolEnvironmentRefusal } from './private-files';
+import { type PrivateFolderError, refusalOfHome, toolEnvironmentRefusal } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -790,10 +790,22 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
 
   /* On the launch whose home holds no pass marker, the sidecar starts only
    * once the home's one-time pass has checked what another account left there
-   * (makeHomesPrivateAtBoot). A home that pass refused, for entries another
-   * account owns, refuses the start, naming them and what to do. */
+   * (makeHomesPrivateAtBoot), or once the start stops waiting for it. A home
+   * that pass refused, for entries another account owns, refuses the start,
+   * naming them and what to do. Nor does the sidecar start from the home's
+   * `uv` before the pass, or the start itself when the pass is slow, has
+   * judged it, or from one another account could write that the pass could
+   * not move out of the way. The refusal of the home is read again once that
+   * verdict is made, since the pass may have recorded it meanwhile; a pass
+   * still walking the store roots after both waits can record it only after
+   * the sidecar has started. */
   await untilHomePassFinishes();
-  const homeRefused = refusalOfHome(coworkHome());
+  let homeRefused = refusalOfHome(coworkHome());
+  let toolsRefused: PrivateFolderError | null = null;
+  if (homeRefused === null) {
+    toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
+    homeRefused = refusalOfHome(coworkHome());
+  }
   if (homeRefused !== null) {
     lastStartError = `${homeRefused.message}.`;
     lastStartErrorKind = null;
@@ -801,10 +813,6 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     diagnostic("main.server-process", "ERROR", "server_refused_to_start_on_a_home_its_pass_refused", '[server] refused to start on a home whose one-time pass found entries another account owns', homeRefused);
     return { ok: false, reason: lastStartError };
   }
-  /* Nor does it start from the home's `uv` before the pass, or the start
-   * itself when the pass is slow, has judged it, or from one another account
-   * could write that the pass could not move out of the way. */
-  const toolsRefused = await toolEnvironmentRefusal(coworkHome(), { limitMs: HOME_PASS_WAIT_LIMIT_MS });
   if (toolsRefused !== null) {
     lastStartError = `${toolsRefused.message}.`;
     lastStartErrorKind = null;
