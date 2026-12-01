@@ -2078,7 +2078,8 @@ describe('cutForeignHardLinksOnce', () => {
   });
 
   it('records its marker over a folder of root’s the user can search but not list, naming it in a warning, as anton passes it over', async () => {
-    const searchOnly = folder(path.join(legacy, 'data_vault'), 0o751);
+    // The same bits for its group and others, whichever the user is in.
+    const searchOnly = folder(path.join(legacy, 'data_vault'), 0o711);
     control.ownedByRoot = new Set([searchOnly]);
 
     expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
