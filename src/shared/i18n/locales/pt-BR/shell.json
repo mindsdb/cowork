@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Código",
-    "switchToCowork": "Mudar para o Cowork",
-    "switchToCode": "Mudar para o Code",
-    "switchToCompare": "Mudar para Comparar modelos"
+    "coworkHint": "Modo Cowork: atribua tarefas",
+    "codeHint": "Modo Code: programe com IA",
+    "compareHint": "Modo Comparar: compare o desempenho dos modelos em uma tarefa"
   },
   "search": {
     "label": "Pesquisar no {product}",

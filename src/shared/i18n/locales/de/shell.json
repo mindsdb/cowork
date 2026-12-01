@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Code",
-    "switchToCowork": "Zu Cowork wechseln",
-    "switchToCode": "Zu Code wechseln",
-    "switchToCompare": "Zu Modelle vergleichen wechseln"
+    "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
+    "codeHint": "Code-Modus: Mit KI programmieren",
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
   },
   "search": {
     "label": "{product} durchsuchen",
