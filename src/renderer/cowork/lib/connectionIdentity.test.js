@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from './connectionIdentity';
+import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine, listedConnectionIdentity } from './connectionIdentity';
 
 // Fixtures mirror real records observed in ~/.cowork/data-vault — the shapes
 // the summary endpoint actually returns, not invented ones.
@@ -242,6 +242,35 @@ describe('connectionIdentity — custom MCP server', () => {
     ['A very long server name that keeps going', 'a-very-long-server-name-9b3022'],
   ])('reads %j as a slug of the name and the id tail', (label, tail) => {
     expect(connectionIdentity({ engine: 'custom_mcp', name: NAME, user_label: label }).subtitle).toBe(`MCP server · ${tail}`);
+  });
+});
+
+describe('listedConnectionIdentity', () => {
+  const MINDSDB = { engine: 'mindsdb', label: 'MindsDB', name: 'paul-mindsdb-com-ce246b94' };
+
+  it('leaves out a generated slug when the app alone names the connection', () => {
+    expect(listedConnectionIdentity(MINDSDB, [MINDSDB])).toEqual({ title: 'MindsDB', subtitle: null });
+  });
+
+  it('keeps the label and drops the slug after it', () => {
+    const c = { ...MINDSDB, user_label: 'Prod' };
+    expect(listedConnectionIdentity(c, [c])).toEqual({ title: 'MindsDB', subtitle: 'Prod' });
+  });
+
+  it('keeps the slug to tell two connections of one app apart', () => {
+    const other = { ...MINDSDB, name: 'paul-mindsdb-com-77aa01' };
+    expect(listedConnectionIdentity(MINDSDB, [MINDSDB, other]).subtitle).toBe('paul-mindsdb-com-ce246b94');
+  });
+
+  it('drops the slug when labels already tell two connections apart', () => {
+    const a = { ...MINDSDB, user_label: 'Prod' };
+    const b = { ...MINDSDB, name: 'paul-mindsdb-com-77aa01', user_label: 'Staging' };
+    expect(listedConnectionIdentity(a, [a, b]).subtitle).toBe('Prod');
+  });
+
+  it('keeps a database name, which a person chose', () => {
+    const db = { engine: 'postgres', name: 'Analytics', datasourceId: 7 };
+    expect(listedConnectionIdentity(db, [db])).toEqual({ title: 'Postgres', subtitle: 'Analytics' });
   });
 });
 

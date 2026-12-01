@@ -16,6 +16,8 @@ import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { Alert, Button, Checkbox, Field, Select, Input, Textarea, Tooltip } from '../ui';
 import { connectionMuteKey } from '../../lib/connectionMutes';
+import { listedConnectionIdentity } from '../../lib/connectionIdentity';
+import { ConnectionLabel } from '../connector/ConnectionCard';
 import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
 import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
 import {
@@ -410,6 +412,7 @@ export default function ScheduleTaskModal({
                 {connectors.map((c) => {
                   const key = c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name);
                   const used = !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors));
+                  const { title, subtitle } = listedConnectionIdentity(c, connectors);
                   return (
                     <label key={key} className="flex items-center gap-2 text-[13px] cursor-pointer">
                       <Checkbox
@@ -417,8 +420,7 @@ export default function ScheduleTaskModal({
                         checked={used}
                         onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
                       />
-                      <span className="text-ink">{c.name}</span>
-                      <span className="text-ink-3">{c.display_name || c.engine}</span>
+                      <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                     </label>
                   );
                 })}

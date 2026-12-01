@@ -247,21 +247,21 @@ describe('ScheduleTaskModal — connections', () => {
   it('uses every connection unless one is left out', async () => {
     const { onSubmit } = renderModal({ connectors: CONNECTORS });
     prompt('send the digest');
-    expect(screen.getByRole('checkbox', { name: /Work mail/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Gmail/ })).toBeChecked();
     expect((await submitted(onSubmit)).disabled_connections).toEqual([]);
   });
 
   it('sends the connections left out', async () => {
     const { onSubmit } = renderModal({ connectors: CONNECTORS });
     prompt('send the digest');
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: /CRM/ }));
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /Hubspot/ }));
     expect((await submitted(onSubmit)).disabled_connections).toEqual([{ engine: 'hubspot', name: 'CRM' }]);
   });
 
   it('starts an edit from the task’s left-out connections, and can give one back', async () => {
     const task = { id: 's1', prompt: 'digest', cadence: 'daily', disabledConnections: [{ engine: 'gmail', name: 'Work mail' }] };
     const { onSubmit } = renderModal({ connectors: CONNECTORS, task });
-    const mail = screen.getByRole('checkbox', { name: /Work mail/ });
+    const mail = screen.getByRole('checkbox', { name: /Gmail/ });
     expect(mail).not.toBeChecked();
     await userEvent.setup().click(mail);
     expect((await submitted(onSubmit, /Save changes/i)).disabled_connections).toEqual([]);

@@ -85,3 +85,22 @@ export function connectionIdentity(connection) {
     : (details.length ? `${details.join(' · ')} · ${slug}` : slug);
   return { title, subtitle };
 }
+
+// A picking list names a connection by app and account alone. Its slug stays
+// only when a person chose it (a database's or custom connection's name), or
+// to tell apart two connections that would otherwise read the same.
+function withoutSlug(connection) {
+  const own = connectionIdentity(connection);
+  const slug = connection?.name || connection?.slug;
+  if (!slug || connection.datasourceId != null || connection.custom) return own;
+  return { title: own.title, subtitle: own.subtitle === slug ? null : own.subtitle.replace(` · ${slug}`, '') };
+}
+
+export function listedConnectionIdentity(connection, list) {
+  const short = withoutSlug(connection);
+  const same = (other) => {
+    const o = withoutSlug(other);
+    return o.title === short.title && o.subtitle === short.subtitle;
+  };
+  return (list || []).some((other) => other !== connection && same(other)) ? connectionIdentity(connection) : short;
+}
