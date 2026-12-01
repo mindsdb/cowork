@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import { Textarea } from '../components/ui/Input';
+import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { useTranslation } from '../../lib/i18n';
 import type { CodeProject, CreateCodeTaskInput, SkillLibraryItem, TaskMode } from './api';
@@ -101,6 +102,7 @@ export function NewTaskPanel({
     projectResources, resourceIds, setResourceIds, resourceStates,
     computers, allComputers, computerId, setComputerId, executionLoading, refreshComputers,
   } = draft;
+  useFitTextarea(promptRef, prompt);
   const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
   const canPlan = localTarget && draft.supportsPlanning;
