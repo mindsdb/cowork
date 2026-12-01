@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen, within, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GalleryColumn from './GalleryColumn';
@@ -160,6 +161,18 @@ describe('GalleryColumn list', () => {
     await user.keyboard('{Escape}');
     expect(onHide).toHaveBeenLastCalledWith('escape');
   });
+
+  it('opened before the list has loaded, keeps focus in the column, then puts it in the search box', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { onHide, onStart: vi.fn(), onRetry: vi.fn(), focusSearch: true };
+    const { rerender } = render(<GalleryColumn manifest={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
 });
 
 describe('GalleryColumn example', () => {
@@ -202,6 +215,17 @@ describe('GalleryColumn example', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
     await user.keyboard('{Escape}');
     expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('reopened on an example before the list has loaded, puts focus on the example once it arrives', () => {
+    const props = {
+      onHide: vi.fn(), onStart: vi.fn(), focusSearch: true, onPlaceChange: vi.fn(),
+      place: { query: '', category: ALL_CATEGORIES, openId: 'research-a-prospect-and-draft-outreach' },
+    };
+    const { rerender } = render(<GalleryColumn manifest={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
   });
 
   it('opened on the list, puts focus in the search box', () => {
@@ -375,6 +399,27 @@ describe('GalleryColumn example', () => {
     await user.click(startHere);
     await user.click(screen.getByRole('button', { name: 'All examples' }));
     expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('going back from a Start here example after a fold still returns to that row', async () => {
+    const user = userEvent.setup();
+    function Folding() {
+      const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null });
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setShown((v) => !v)}>Fold</button>
+          {shown && <GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} place={place} onPlaceChange={setPlace} />}
+        </>
+      );
+    }
+    render(<Folding />);
+    await user.click(rows()[0]);
+    await user.click(screen.getByRole('button', { name: 'Fold' }));
+    await user.click(screen.getByRole('button', { name: 'Fold' }));
+    await user.click(screen.getByRole('button', { name: 'All examples' }));
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0]).toHaveTextContent('Plan a project rollout timeline');
   });
 
   it('jumps to a category from the breadcrumb', async () => {

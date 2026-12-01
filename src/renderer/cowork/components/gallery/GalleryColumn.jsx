@@ -183,7 +183,7 @@ export default function GalleryColumn({
   reserveCorner = false,
 }) {
   const { t } = useTranslation('shell');
-  const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null });
+  const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null, openedFrom: null });
   const place = placeProp ?? ownPlace;
   const placeRef = useRef(place);
   placeRef.current = place;
@@ -195,22 +195,25 @@ export default function GalleryColumn({
   const { query, category, openId } = place;
   const setQuery = (value) => update({ query: value });
   const setCategory = (value) => update({ category: value });
-  const setOpenId = (value) => update({ openId: value });
   const [focusDetail, setFocusDetail] = useState(0);
   const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
   const asideRef = useRef(null);
   const listRef = useRef(null);
-  const openedFromRef = useRef(null);
   const statusRef = useRef(null);
   const focusOnLoadRef = useRef(false);
 
   // When the gallery opens, move the cursor into it so Escape and the arrows work.
   // If an example is open, it covers the search box, so use the example's title.
   // This only runs on open, because picking an example already moves the cursor.
+  // Before the list has loaded there is neither; the loading message holds focus
+  // until the list arrives.
   useEffect(() => {
     if (!focusSearch) return;
-    if (openId) setFocusDetail((n) => n + 1);
+    if (!manifest) {
+      focusOnLoadRef.current = true;
+      statusRef.current?.focus();
+    } else if (openId) setFocusDetail((n) => n + 1);
     else searchRef.current?.focus();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
@@ -218,7 +221,8 @@ export default function GalleryColumn({
   // Leaving an example removes the control that had focus. Put focus back on the
   // row of the example the person left, or the search box when that row is not
   // in the list now, so Escape and Tab keep working inside the column. A Start
-  // here example is listed twice; return to the copy the person opened.
+  // here example is listed twice; return to the copy the person opened, which
+  // is kept with the opened example so it survives a fold.
   useEffect(() => {
     if (!focusList || openId) return;
     const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])]
@@ -228,15 +232,16 @@ export default function GalleryColumn({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusList]);
 
-  // Try again hides itself while the list loads, and the list replaces the
-  // loading message; focus follows to the message, then to the search box,
-  // unless the person has since moved focus out of the column.
+  // The list replaces the loading message (and Try again, which hides itself
+  // while the list loads); focus follows to the search box, or the opened
+  // example's title, unless the person has since moved focus out of the column.
   useEffect(() => {
     if (!manifest || !focusOnLoadRef.current) return;
     focusOnLoadRef.current = false;
     const active = document.activeElement;
     if (active && active !== document.body && !asideRef.current?.contains(active)) return;
-    searchRef.current?.focus();
+    if (placeRef.current.openId) setFocusDetail((n) => n + 1);
+    else searchRef.current?.focus();
   }, [manifest]);
   const retry = () => {
     focusOnLoadRef.current = true;
@@ -265,15 +270,14 @@ export default function GalleryColumn({
   const index = opened ? list.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
-    setOpenId(entry.id);
-    openedFromRef.current = from;
+    update({ openId: entry.id, openedFrom: from });
     if (from !== 'step') setFocusDetail((n) => n + 1);
     trackGalleryExampleOpened(entry.id, from);
   };
   const leave = (patch = {}) => {
-    const from = openId;
-    update({ ...patch, openId: null });
-    setFocusList({ id: from, startHere: openedFromRef.current === 'start_here' });
+    const { openId: from, openedFrom } = placeRef.current;
+    update({ ...patch, openId: null, openedFrom: null });
+    setFocusList({ id: from, startHere: openedFrom === 'start_here' });
   };
   // Landing on the first or last example disables the step button that was
   // pressed or focused, which drops focus to the page; the heading takes it.
