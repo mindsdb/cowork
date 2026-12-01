@@ -814,7 +814,10 @@
     "allowMicrophone": "Permita o microfone no seu navegador para iniciar uma chamada de voz.",
     "noMicrophone": "Nenhum microfone encontrado.",
     "couldNotStart": "Não foi possível iniciar a chamada de voz.",
-    "endedReason": "A chamada terminou ({reason})."
+    "endedReason": "A chamada terminou ({reason}).",
+    "needsCredits": "Você precisa adicionar créditos à sua conta para usar o modo de voz.",
+    "needsCreditsMobile": "O modo de voz precisa de créditos na sua conta.",
+    "addCredits": "Adicionar créditos"
   },
   "connectorDraft": {
     "notSaved": "Modelo de conector · não salvo",

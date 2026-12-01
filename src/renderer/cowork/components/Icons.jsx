@@ -53,6 +53,7 @@ import {
   KeyRound,
   LayoutGrid,
   Link,
+  Plug,
   List,
   Lock,
   Maximize2,
@@ -204,6 +205,7 @@ const Ico = {
   userPlus: ico(UserPlus),
   robot:    ico(Bot),
   link:     ico(Link),
+  plug:     ico(Plug),
   // Isometric cube — a discrete composable unit; Skills library nav.
   cube:     ico(Box),
   // External link — "opens in browser" affordance.

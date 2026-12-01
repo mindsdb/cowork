@@ -814,7 +814,10 @@
     "allowMicrophone": "Allow the microphone in your browser to start a voice call.",
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
-    "endedReason": "The call ended ({reason})."
+    "endedReason": "The call ended ({reason}).",
+    "needsCredits": "You need to add credits to your account to use voice mode.",
+    "needsCreditsMobile": "Voice mode needs credits on your account.",
+    "addCredits": "Add credits"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

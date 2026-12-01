@@ -33,6 +33,12 @@ import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import GalleryStarters from './components/gallery/GalleryStarters';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
+import { galleryOffered } from './components/gallery/galleryRules';
+import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
@@ -105,7 +111,7 @@ import { useHubUsage } from './hooks/useHubUsage';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -2222,7 +2228,6 @@ function AppCore() {
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
   } = useSidebarNav({ isNarrow });
   const orgMode = useOrgMode();
@@ -2322,9 +2327,7 @@ function AppCore() {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        // Cowork mirrors Main's task-only affordance; Code treats the whole
-        // workspace as one collapsible navigation scope.
-        if (!sidebarCollapsibleRoutes.has(routeRef.current)) return;
+        // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
       } else if (key === 'k') {
@@ -2341,7 +2344,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sidebarCollapsibleRoutes]);
+  }, []);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2507,7 +2510,20 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
-  const gallery = useHomeGallery({ onHome: route === 'home' && effectiveWorkspaceMode === 'cowork', tasks, tasksStatus });
+  // The mode switch's own state (ENG-4923): Compare reached from it opens a
+  // new comparison; Code chosen from it on the web offers the desktop app.
+  const [compareOpensNew, setCompareOpensNew] = useState(false);
+  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  const gallery = useHomeGallery({
+    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
+    wanted: route === 'artifacts',
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
+    tasks,
+    tasksStatus,
+  });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
   // with content; the home stage keeps the full ambient motion.
@@ -2521,12 +2537,9 @@ function AppCore() {
     window.gravityField?.setFrameRate?.(denseWorkspace ? 1 : 4);
     return () => document.body.classList.remove('gf-quiet');
   }, [effectiveWorkspaceMode, route]);
-  // Cowork preserves Main's focused task-only collapse behavior. Code's
-  // project, connector, skill, new-task, and task surfaces all share one
-  // stable desktop navigation pane, so collapse is available throughout the
-  // workspace. Narrow/tablet layouts continue to use the overlay drawer.
-  const activeSidebarRoute = effectiveWorkspaceMode === 'code' ? 'code' : route;
-  const sidebarCanCollapse = !sidebarPopout && sidebarCollapsibleRoutes.has(activeSidebarRoute);
+  // The docked sidebar collapses to its icon rail on every route, in Cowork
+  // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
+  const sidebarCanCollapse = !sidebarPopout;
   const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
@@ -5732,6 +5745,9 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
+  // Folded to its icon rail, the sidebar holds the call's button above the
+  // account avatar (ENG-4923), and the card floats just past the rail.
+  const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
   // On a phone, in a task, the card sits at the top of the chat, above the
   // browser (ChatView's phone dock).
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
@@ -7244,14 +7260,16 @@ function AppCore() {
   // One shell-owned top inset the content header uses to clear the macOS
   // traffic lights and the floating open-sidebar button when neither is
   // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout) and a collapsed sidebar on the chat route. Reserving
+  // off-canvas popout). Reserving
   // the space on TOP (not the left) keeps every header's title/crumb aligned
   // with the body beneath it and uses the full width, instead of shoving the
   // header right into a lopsided gutter. Both the lights and the hamburger
   // sit within the top ~44px, so 52 clears them on either platform (web has
   // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
   // on <main> and consumed by PageHeader / view headers.
-  const contentChromeExposed = sidebarPopout || sidebarCollapsedEffective;
+  // A collapsed sidebar is a rail that still covers the traffic lights and
+  // holds the expand control (ENG-4923), so it exposes neither.
+  const contentChromeExposed = sidebarPopout;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -7325,12 +7343,40 @@ function AppCore() {
     },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);
       else setOffTaskBrowserOpen(true);
     } : null,
   };
+
+  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
+  // each new-task screen under its box, opposite its project picker. Only
+  // folded: open, the sidebar has its own switch at the top. On the web,
+  // Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    if (next === 'compare') setCompareOpensNew(true);
+    navigate(next === 'compare' ? 'compare' : 'home');
+  };
+  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+    <WorkspaceModeSwitch
+      iconOnly
+      withCompare={showCompare}
+      codeOffersDesktop={codeOffered}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      onChange={switchToMode}
+    />
+  ) : null;
 
   // Desktop corner button. Each Appearance switch gates only its own control
   // (ENG-3201): both on opens Display settings, one on flips just that one.
@@ -7365,7 +7411,7 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
-    <div style={{
+    <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
       ...appStyle, ...accentCss,
       display: 'flex', gap: 9, padding: 9,
       position: 'relative',
@@ -7484,6 +7530,7 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
@@ -7510,6 +7557,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
+          railCall={railVoiceCall ? voiceCallShortcut : null}
           callCard={dockVoiceCall ? (
             <>
               <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
@@ -7580,8 +7628,8 @@ function AppCore() {
         isMobile={isMobile}
         mainBg={mainBg}
         titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout ? !navPopoutOpen : sidebarCollapsedEffective}
-        onOpenSidebar={sidebarPopout ? () => setNavPopoutOpen(true) : () => setSidebarCollapsed(false)}
+        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
+        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
@@ -7599,6 +7647,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -7949,6 +7998,23 @@ function AppCore() {
           <ConversationTranscriptsContext.Provider value={artifactTranscripts}>
           <RoutedArtifactsView
             artifacts={artifacts}
+            // No artifacts yet: the gallery's examples under the empty card,
+            // each opening on Home in the gallery (ENG-4923).
+            starters={gallery.available ? (
+              <GalleryStarters
+                manifest={gallery.manifest}
+                onOpen={(entry) => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: entry.id });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+                onOpenAll={() => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: null });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+              />
+            ) : null}
             onArtifactChanged={handleArtifactChanged}
             onRefreshArtifacts={reloadArtifacts}
             loading={!artifactsLoaded}
@@ -8024,6 +8090,8 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
+            modeSwitch={modeSwitch}
+            opensNew={compareOpensNew}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -8049,6 +8117,7 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
+              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -8249,6 +8318,13 @@ function AppCore() {
         }}
       />
 
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
+      />
+
       <ThemeModal
         open={themeModalOpen}
         onClose={() => setThemeModalOpen(false)}
@@ -8281,7 +8357,7 @@ function AppCore() {
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
       {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
+      {!dockVoiceCall && !railVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

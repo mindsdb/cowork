@@ -790,6 +790,10 @@ function ArtifactRow({ artifact, projects, onOpenViewer, onOpenComments, openCom
 
 export default function ArtifactsView({
   artifacts: cards = EMPTY_ARTIFACTS,
+  // Shown under the empty state, for someone with no artifacts yet: the Use
+  // Case Gallery's examples to start from (ENG-4923). A node, so this page
+  // does not need to know the gallery.
+  starters = null,
   // App owns the list (it also feeds the sidebar count), so publish-state
   // changes go up rather than into a local copy that the next prop would reset.
   // Deletes reach App on their own through artifactsStore.onArtifactDeleted.
@@ -1303,7 +1307,10 @@ export default function ArtifactsView({
               {artifactsNote && <span className="block mt-2 text-ink-4">{artifactsNote}</span>}
             </>
           ),
-          className: 'mx-8 mb-8',
+          className: 'mx-8 mb-6',
+          // Shorter than other pages' empty state: the gallery's examples
+          // sit under it (ENG-4923).
+          style: starters ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
       >
         {effectiveView === 'grid' ? (
@@ -1350,6 +1357,7 @@ export default function ArtifactsView({
           )
         )}
       </CollectionState>
+      {bodyReady && total === 0 && starters}
       </ArtifactOwnerNamesProvider>
       </ArtifactStatusTeams.Provider>
       </ArtifactStatusOrgName.Provider>

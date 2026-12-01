@@ -84,6 +84,15 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
+
+// Auto-resize the textarea up to a max height; past that it scrolls.
+export const COMPOSER_MAX_HEIGHT = 220;
+export function fitTextarea(ta) {
+  if (!ta) return;
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(COMPOSER_MAX_HEIGHT, ta.scrollHeight) + 'px';
+}
+
 /* The model pill while App re-fetches an empty MindsHub list
    (useModelListRetry): "Loading models" with a spinner and `aria-busy`, then,
    once App's retries have run out, "Couldn't load models" with neither. A
@@ -120,6 +129,8 @@ function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
 }
 
 export default function Composer({
+  // Drawn at the end of the row under the box, opposite the project picker.
+  metaEnd = null,
   onSend,
   project,
   onProjectChange,
@@ -613,11 +624,23 @@ export default function Composer({
   // The overlay is absolutely positioned with `inset: 0`, so it follows
   // the shell (which sizes to the textarea) automatically — no separate
   // height bookkeeping needed here.
+  useEffect(() => { fitTextarea(taRef.current); }, [value]);
+  // Measured again when its width changes. Measured once at mount, a box
+  // that first laid out narrow (a phone while the page settles) wrapped the
+  // placeholder onto many lines and kept that height, up to the cap, until
+  // something was typed (ENG-4923).
   useEffect(() => {
-    if (!taRef.current) return;
-    taRef.current.style.height = 'auto';
-    taRef.current.style.height = Math.min(220, taRef.current.scrollHeight) + 'px';
-  }, [value]);
+    const ta = taRef.current;
+    if (!ta || typeof ResizeObserver === 'undefined') return undefined;
+    let width = ta.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (ta.clientWidth === width) return;
+      width = ta.clientWidth;
+      fitTextarea(ta);
+    });
+    observer.observe(ta);
+    return () => observer.disconnect();
+  }, []);
 
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
@@ -1784,6 +1807,9 @@ export default function Composer({
               options={harnessPickerOptions}
             />
           )}
+          {/* Opposite the project picker: Home's Cowork | Compare | Code
+              switch while the sidebar is folded (ENG-4923). */}
+          {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}
         </div>
       )}
 

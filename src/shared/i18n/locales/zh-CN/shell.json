@@ -256,7 +256,10 @@
     "triggerAriaLabel": "工作区：{name}"
   },
   "workspaceMode": {
-    "code": "代码"
+    "code": "代码",
+    "switchToCowork": "切换到 Cowork",
+    "switchToCode": "切换到 Code",
+    "switchToCompare": "切换到对比模型"
   },
   "search": {
     "label": "搜索 {product}",
@@ -337,7 +340,9 @@
     "help": "帮助与反馈",
     "manageOrg": "管理组织",
     "logout": "退出登录",
-    "signingOut": "正在退出登录…"
+    "signingOut": "正在退出登录…",
+    "appearance": "外观",
+    "installApp": "获取桌面应用"
   },
   "sidebar": {
     "soon": "即将推出",
@@ -349,6 +354,7 @@
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
     "collapse": "收起边栏",
+    "rail": "导航",
     "newTask": "新建任务",
     "newCodeTask": "新建代码任务",
     "nav": {
@@ -386,7 +392,8 @@
       "offline": "离线"
     },
     "settings": "设置",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "more": "更多"
   },
   "mobile": {
     "tasks": "任务",
@@ -525,6 +532,7 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
-    "ownFile": "使用我自己的文件"
+    "ownFile": "使用我自己的文件",
+    "makeSomethingNew": "创建新内容"
   }
 }

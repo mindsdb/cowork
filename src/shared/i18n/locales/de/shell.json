@@ -256,7 +256,10 @@
     "triggerAriaLabel": "Arbeitsbereich: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "switchToCowork": "Zu Cowork wechseln",
+    "switchToCode": "Zu Code wechseln",
+    "switchToCompare": "Zu Modelle vergleichen wechseln"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -337,7 +340,9 @@
     "help": "Hilfe und Feedback",
     "manageOrg": "Organisation verwalten",
     "logout": "Abmelden",
-    "signingOut": "Abmeldung läuft…"
+    "signingOut": "Abmeldung läuft…",
+    "appearance": "Darstellung",
+    "installApp": "Desktop-App holen"
   },
   "sidebar": {
     "soon": "Bald",
@@ -349,6 +354,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
     "nav": {
@@ -386,7 +392,8 @@
       "offline": "offline"
     },
     "settings": "Einstellungen",
-    "openSettings": "Einstellungen öffnen"
+    "openSettings": "Einstellungen öffnen",
+    "more": "Mehr"
   },
   "mobile": {
     "tasks": "Aufgaben",
@@ -525,6 +532,7 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
-    "ownFile": "Eigene Datei verwenden"
+    "ownFile": "Eigene Datei verwenden",
+    "makeSomethingNew": "Etwas Neues erstellen"
   }
 }

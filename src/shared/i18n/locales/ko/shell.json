@@ -256,7 +256,10 @@
     "triggerAriaLabel": "워크스페이스: {name}"
   },
   "workspaceMode": {
-    "code": "코드"
+    "code": "코드",
+    "switchToCowork": "Cowork로 전환",
+    "switchToCode": "Code로 전환",
+    "switchToCompare": "모델 비교로 전환"
   },
   "search": {
     "label": "{product} 검색",
@@ -337,7 +340,9 @@
     "help": "도움말 및 피드백",
     "manageOrg": "조직 관리",
     "logout": "로그아웃",
-    "signingOut": "로그아웃하는 중…"
+    "signingOut": "로그아웃하는 중…",
+    "appearance": "모양",
+    "installApp": "데스크톱 앱 받기"
   },
   "sidebar": {
     "soon": "곧 제공",
@@ -349,6 +354,7 @@
     "scheduledTask": "예약된 작업",
     "expand": "사이드바 펼치기",
     "collapse": "사이드바 접기",
+    "rail": "탐색",
     "newTask": "새 작업",
     "newCodeTask": "새 코드 작업",
     "nav": {
@@ -386,7 +392,8 @@
       "offline": "오프라인"
     },
     "settings": "설정",
-    "openSettings": "설정 열기"
+    "openSettings": "설정 열기",
+    "more": "더 보기"
   },
   "mobile": {
     "tasks": "작업",
@@ -525,6 +532,7 @@
     "tryIt": "이 예시 실행해 보기",
     "startNote": "메시지를 입력란에 넣습니다. 보내기를 누르기 전에는 아무것도 실행되지 않습니다.",
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
-    "ownFile": "내 파일 사용"
+    "ownFile": "내 파일 사용",
+    "makeSomethingNew": "새로 만들기"
   }
 }

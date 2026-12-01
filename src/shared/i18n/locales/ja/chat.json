@@ -814,7 +814,10 @@
     "allowMicrophone": "音声通話を始めるには、ブラウザでマイクを許可してください。",
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
-    "endedReason": "通話が終了しました（{reason}）。"
+    "endedReason": "通話が終了しました（{reason}）。",
+    "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
+    "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
+    "addCredits": "クレジットを追加"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

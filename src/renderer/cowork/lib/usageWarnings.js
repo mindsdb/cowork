@@ -281,6 +281,15 @@ function isWalletEmpty(usage) {
   return typeof usage?.walletCanConsume === 'boolean' ? !usage.walletCanConsume : isBalanceEmpty(usage?.balance);
 }
 
+/** Whether a usage read says the paid wallet can cover a paid-only model
+ *  such as live voice (ENG-4923): money in it, or auth's own yes when the
+ *  read carries no balance. An unread or unreachable usage is a no, so a
+ *  surface that offers voice up front waits until it knows. */
+export function walletCanPay(usage) {
+  if (!usage?.reachable || isWalletEmpty(usage)) return false;
+  return isBalanceUsable(usage.balance) || (!usage.balance && usage.walletCanConsume === true);
+}
+
 /** What in a usage read decides model locks, as a comparable string (null if unknown). Reads
  *  the wallet through `isWalletEmpty`, so `walletCanConsume` (set for members too; never shown
  *  in UI) wins over the balance (ENG-4147). */
