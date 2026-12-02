@@ -2095,8 +2095,11 @@ describe('tightenHomeOnce', () => {
       return entry;
     };
 
-    it('lists none of the home’s own entries, and judges none before the pass tightens them, when root’s link leads to the folder that holds the home', async () => {
+    /* The pass takes the user's own link as it is (`visitEntry`), wherever it leads. */
+    it('lists none of the home’s own entries, and judges none, when root’s link leads to the folder that holds the home', async () => {
       const own = write(path.join(home, 'files', 'a.txt'), 0o666);
+      // Root's 0666 device, which refuses root's link to it.
+      fs.symlinkSync('/dev/null', path.join(home, 'quiet.log'));
       rootsLink(path.join(build, 'up'), root);
       const listed: string[] = [];
       const readdir = fs.promises.readdir;
