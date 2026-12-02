@@ -1234,9 +1234,11 @@ export async function fetchProjects() {
 // `path` points the project at a folder the user already has, instead of
 // letting the server allocate one under its projects root. Desktop only: the
 // server refuses it on an org deployment and off loopback.
-export async function createProject(name, path) {
-  const body = path ? { name, path } : { name };
-  return req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+export async function createProject(name, path, repositories) {
+  const body = { name, ...(path && { path }), ...(repositories?.length && { repositories }) };
+  const project = await req('/projects/', { method: 'POST', body: JSON.stringify(body) });
+  window.dispatchEvent(new Event('anton:projects-changed'));
+  return project;
 }
 
 // Rename — backed by PATCH /api/v1/projects/{id}. Server moves the
@@ -1502,6 +1504,7 @@ export async function deleteProject(projectOrName) {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
+  if (res.ok || res.status === 404) window.dispatchEvent(new Event('anton:projects-changed'));
   if (res.status === 404) return { status: 'gone', name };
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);

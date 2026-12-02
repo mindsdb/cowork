@@ -26,6 +26,7 @@ import { NewTaskPanel } from './NewTaskPanel';
 import { PreviewPanel } from './PreviewPanel';
 import { ReviewPanel } from './ReviewPanel';
 import { RuntimeControlsModal } from './RuntimeControlsModal';
+import NewProjectModal from '../components/project/NewProjectModal';
 import { DeleteProjectModal } from './DeleteProjectModal';
 import { ProjectSettingsModal } from './ProjectSettingsModal';
 import type { CodeTaskListActions } from './useCodeTaskMenu';
@@ -457,6 +458,7 @@ export default function CodeView({
         ) : connectorsOpen && !draftSuspended ? null : projectsOpen ? (
           <CodeProjectsView
             projects={projects.projects}
+            unified={projects.unified}
             loading={projects.loading}
             error={projects.error}
             onOpen={onOpenTasks}
@@ -471,6 +473,7 @@ export default function CodeView({
             sessions={sessions}
             projects={projects.projects}
             projectId={tasksProjectId}
+            unified={projects.unified}
             loading={taskList.loading || projects.loading}
             error={taskList.error || projects.error}
             onOpen={(id) => onSelectionChange(id, false)}
@@ -794,7 +797,22 @@ export default function CodeView({
             }}
           />
         )}
-        <ProjectSettingsModal
+        {projectEditor && !projectEditor.id && projects.unified ? (
+          <NewProjectModal
+            open={!connectorsOpen && !skillsOpen}
+            suspended={connectorsOpen || skillsOpen}
+            onClose={() => setProjectEditor(null)}
+            unified
+            connections={connections}
+            onCreated={(project: { id: string }) => projects.setSelectedId(project.id)}
+            onOpenConnectors={() => {
+              resumeProjectEditor.current = projectEditor;
+              setConnectorReturn({ projectId: null, destination: 'settings' });
+              onOpenConnectors();
+            }}
+          />
+        ) : <ProjectSettingsModal
+          unified={projects.unified}
           open={projectEditor !== null && !connectorsOpen && !skillsOpen}
           suspended={projectEditor !== null && (connectorsOpen || skillsOpen)}
           project={projectEditor?.id ? projects.projects.find((project) => project.id === projectEditor.id) || null : null}
@@ -838,14 +856,14 @@ export default function CodeView({
             setProjectEditor(null);
             onOpenSkills();
           }}
-        />
+        />}
         <DeleteProjectModal
+          unified={projects.unified}
           open={deletingProjectId !== null}
           onClose={() => setDeletingProjectId(null)}
           onDelete={async () => {
             await projects.remove(deletingProjectId!);
-            // The project's own page has nothing left to show.
-            if (tasksOpen && tasksProjectId === deletingProjectId) onOpenProjects();
+            if (!projects.unified && tasksOpen && tasksProjectId === deletingProjectId) onOpenProjects();
           }}
         />
         {session && can('extensions') && (

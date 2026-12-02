@@ -98,6 +98,15 @@ describe('ProjectSettingsModal', () => {
     })));
   });
 
+  it('saves an empty resource list on the unified store', async () => {
+    const onSave = vi.fn(async () => project);
+    render(<ProjectSettingsModal open unified busy={false} project={{ ...project, resources: [], folders: [] }}
+      connections={[]} onClose={vi.fn()} onSave={onSave} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ resources: [] })));
+  });
+
   it.each([undefined, false, true])('preserves saved clone authentication (%s) without inferring it from the connection', async (useConnector) => {
     const user = userEvent.setup();
     const onSave = vi.fn(async (values) => ({ ...project, ...values } as CodeProject));

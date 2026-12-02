@@ -424,6 +424,15 @@
     "backToSettings": "返回项目设置",
     "backToTask": "返回任务"
   },
+  "projectMerge": {
+    "repositories": "代码仓库",
+    "addResources": "添加文件夹或代码仓库",
+    "noFolder": "未选择文件夹",
+    "remove": "移除代码配置",
+    "removeFailed": "无法移除 Code 设置。",
+    "removeDescription": "这会清除代码仓库和代码设置。项目、聊天和文件夹将保留。请先移除此项目中的代码任务。",
+    "notice": "{count, plural, other {# 个代码项目已加入你的项目列表}}"
+  },
   "projectActions": {
     "settings": "项目设置",
     "delete": "删除项目",

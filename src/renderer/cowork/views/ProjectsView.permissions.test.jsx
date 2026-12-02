@@ -30,6 +30,8 @@ vi.mock('../components/project/NewProjectModal', () => ({ default: () => null })
 vi.mock('../../platform/host', () => ({ host: { isWeb: true }, getAccessToken: async () => null }));
 
 import ProjectsView from './ProjectsView';
+import { UnifiedProjectsContext } from '../code/UnifiedProjectsContext';
+import { codingApi } from '../code/api';
 
 const setViewportWidth = (width) => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
@@ -76,6 +78,34 @@ afterEach(() => {
 });
 
 describe('ProjectsView shared-resource permissions', () => {
+  it('shows the current Project’s repository address and ignores a late load from the previous Project', async () => {
+    const first = { ...lockedProject, id: 'first', name: 'first' };
+    const second = { ...lockedProject, id: 'second', name: 'second' };
+    let rejectFirst;
+    const read = vi.spyOn(codingApi, 'project').mockImplementation((id) => id === first.id
+      ? new Promise((_, reject) => { rejectFirst = reject; })
+      : Promise.resolve({ resources: [
+        { kind: 'repository', id: 'repo', name: 'source', source_url: 'https://github.com/example/shop.git', default_branch: 'main' },
+        { kind: 'local_folder', id: 'folder', name: 'notes', path: '/workspace/notes' },
+      ] }));
+    const detail = (project) => <UnifiedProjectsContext.Provider value={{ enabled: true, connections: [] }}>
+      <ProjectsView projects={[first, second]} selectedProject={project} />
+    </UnifiedProjectsContext.Provider>;
+    try {
+      const view = render(detail(first));
+      expect(read).toHaveBeenCalledWith(first.id);
+      view.rerender(detail(second));
+      expect(await screen.findByText('https://github.com/example/shop.git')).toBeInTheDocument();
+      expect(screen.getByText('/workspace/notes')).toBeInTheDocument();
+      expect(screen.getByText('main')).toBeInTheDocument();
+      await act(async () => rejectFirst(new Error('Old project failed')));
+      expect(screen.queryByText('Old project failed')).toBeNull();
+      expect(screen.getByText('No folder selected')).toBeInTheDocument();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it('keeps a project readable while disabling forbidden rename and delete', () => {
     render(<ProjectsView projects={[lockedProject]} />);
 
@@ -240,6 +270,25 @@ describe('ProjectsView shared-resource permissions', () => {
     }));
     expect(screen.getByText(`Context and instructions for ${second.name}`))
       .toBeInTheDocument();
+  });
+
+  it('renames a chosen folder’s display label while keeping its slug and working path', async () => {
+    const user = userEvent.setup();
+    const alpha = {
+      ...lockedProject, name: 'alpha', display_name: 'Alpha work', path: '/chosen/alpha',
+      capabilities: { ...lockedProject.capabilities, directoryIsExternal: true, canRename: true },
+    };
+    apiMocks.renameProject.mockResolvedValue({ ...alpha, display_name: 'alpha' });
+    render(<ProjectsView projects={[alpha]} selectedProject={alpha} />);
+    await user.click(screen.getByRole('button', { name: 'Project menu' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
+    const name = screen.getByRole('textbox');
+    expect(name).toHaveValue('Alpha work');
+    await user.clear(name);
+    await user.type(name, 'alpha{Enter}');
+    expect(apiMocks.renameProject).toHaveBeenCalledWith(alpha, 'alpha');
+    expect(await screen.findByText('alpha', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('Context and instructions for alpha')).toBeInTheDocument();
   });
 
   it('keeps a completed rename when a stale list response lands after it', async () => {

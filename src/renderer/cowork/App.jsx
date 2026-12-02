@@ -56,6 +56,8 @@ import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
 import CompareView from './views/CompareView';
 import CodeView from './code/CodeView';
+import { codingApi } from './code/api';
+import { UnifiedProjectsContext } from './code/UnifiedProjectsContext';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
@@ -2617,6 +2619,32 @@ function AppCore() {
   }, [health.status]);
 
   const toastManager = useToastManager();
+  const [unifiedProjects, setUnifiedProjects] = useState(false);
+  const desktopProjects = host.isElectron && !orgMode && (health.status === 'ok' || codeFixtureActive);
+  useEffect(() => {
+    if (!desktopProjects) {
+      setUnifiedProjects(false);
+      return;
+    }
+    let active = true;
+    void codingApi.projects().then(async (page) => {
+      if (!active) return;
+      const merged = page.unified_projects === true;
+      setUnifiedProjects(merged);
+      if (merged) {
+        const { count } = await codingApi.consumeProjectImportNotice();
+        if (count > 0) toastManagerRef.current?.add({
+          title: i18n.t('projectMerge.notice', { ns: 'code', count }),
+          type: 'success',
+          timeout: 0,
+        });
+      }
+    }).catch(() => { /* Older sidecars and desktop servers without Code keep their existing UI. */ });
+    return () => { active = false; };
+  }, [desktopProjects]);
+  const projectMergeContext = useMemo(() => ({
+    enabled: desktopProjects && unifiedProjects, connections: connectors,
+  }), [desktopProjects, unifiedProjects, connectors]);
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
   const {
     updateState,
@@ -8591,9 +8619,11 @@ function AppCore() {
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
-          <CoworkProvider value={coworkValue}>
-            <CoworkRouterProvider router={routerRef.current} />
-          </CoworkProvider>
+          <UnifiedProjectsContext.Provider value={projectMergeContext}>
+            <CoworkProvider value={coworkValue}>
+              <CoworkRouterProvider router={routerRef.current} />
+            </CoworkProvider>
+          </UnifiedProjectsContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>

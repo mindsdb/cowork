@@ -37,14 +37,14 @@ import { ToastProvider } from '../ui/Toast';
 
 const CHOOSE = 'Use an existing folder';
 
-function open() {
+function open(props = {}) {
   const onClose = vi.fn();
   const onCreated = vi.fn();
   /* The dialog calls useToastManager(), which throws outside a provider. The
      real tree always has one (App wraps AppCore), so the test wraps it too. */
   render(
     <ToastProvider>
-      <NewProjectModal open onClose={onClose} onCreated={onCreated} />
+      <NewProjectModal open onClose={onClose} onCreated={onCreated} {...props} />
     </ToastProvider>,
   );
   fireEvent.change(screen.getByPlaceholderText('acme-engineering'), {
@@ -94,6 +94,24 @@ describe('NewProjectModal folder selection', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createProject).toHaveBeenCalledWith('billing'));
+  });
+
+  it('creates the project and its optional repositories in one request', async () => {
+    open({ unified: true });
+    fireEvent.click(screen.getByRole('button', { name: /Clone a repository/ }));
+    const url = screen.getByRole('textbox', { name: 'Git repository URL' });
+    fireEvent.change(url, { target: { value: 'https://github.com/example/first.git' } });
+    fireEvent.keyDown(url, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: /Add repository/ }));
+    const second = screen.getByRole('textbox', { name: 'Git repository URL' });
+    fireEvent.change(second, { target: { value: 'https://github.com/example/second.git' } });
+    fireEvent.keyDown(second, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(api.createProject).toHaveBeenCalledWith('billing', undefined, [
+      expect.objectContaining({ name: 'first', kind: 'repository', local_path: null }),
+      expect.objectContaining({ name: 'second', kind: 'repository', local_path: null }),
+    ]));
+    expect(api.createProject).toHaveBeenCalledTimes(1);
   });
 
   it('clearing the folder goes back to a server-allocated one', async () => {

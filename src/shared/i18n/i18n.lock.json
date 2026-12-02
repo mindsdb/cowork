@@ -75717,6 +75717,244 @@
       "text": "e5dae29f1092"
     }
   },
+  "code:projectMerge.addResources": {
+    "de": {
+      "from": "3c15771d9458",
+      "text": "c794d69452f4"
+    },
+    "es": {
+      "from": "3c15771d9458",
+      "text": "39309973eb19"
+    },
+    "fr": {
+      "from": "3c15771d9458",
+      "text": "0ae13f93b473"
+    },
+    "it": {
+      "from": "3c15771d9458",
+      "text": "9262b80fe94d"
+    },
+    "ja": {
+      "from": "3c15771d9458",
+      "text": "ee91a51d7089"
+    },
+    "ko": {
+      "from": "3c15771d9458",
+      "text": "8121d221ba25"
+    },
+    "pt-BR": {
+      "from": "3c15771d9458",
+      "text": "ffa9eebd300e"
+    },
+    "zh-CN": {
+      "from": "3c15771d9458",
+      "text": "0a79d64e58eb"
+    }
+  },
+  "code:projectMerge.noFolder": {
+    "de": {
+      "from": "d987e033568e",
+      "text": "a09e463d8ab6"
+    },
+    "es": {
+      "from": "d987e033568e",
+      "text": "218173618b14"
+    },
+    "fr": {
+      "from": "d987e033568e",
+      "text": "ec02ef3cf3d3"
+    },
+    "it": {
+      "from": "d987e033568e",
+      "text": "d83bd5d9bef2"
+    },
+    "ja": {
+      "from": "d987e033568e",
+      "text": "44a6f15f0791"
+    },
+    "ko": {
+      "from": "d987e033568e",
+      "text": "99d233db0aae"
+    },
+    "pt-BR": {
+      "from": "d987e033568e",
+      "text": "0909f66f4be0"
+    },
+    "zh-CN": {
+      "from": "d987e033568e",
+      "text": "3e63f76752fe"
+    }
+  },
+  "code:projectMerge.notice": {
+    "de": {
+      "from": "30d6d949db34",
+      "text": "4adebc0d7bd3"
+    },
+    "es": {
+      "from": "30d6d949db34",
+      "text": "c5b03cb629ae"
+    },
+    "fr": {
+      "from": "30d6d949db34",
+      "text": "88e3080a0716"
+    },
+    "it": {
+      "from": "30d6d949db34",
+      "text": "6de0cdfdd6c4"
+    },
+    "ja": {
+      "from": "30d6d949db34",
+      "text": "e3d1c0a96742"
+    },
+    "ko": {
+      "from": "30d6d949db34",
+      "text": "d8b36aa87799"
+    },
+    "pt-BR": {
+      "from": "30d6d949db34",
+      "text": "fe855ce5df7a"
+    },
+    "zh-CN": {
+      "from": "30d6d949db34",
+      "text": "b1eb135f3972"
+    }
+  },
+  "code:projectMerge.remove": {
+    "de": {
+      "from": "3175a0a0a917",
+      "text": "0695375ebec7"
+    },
+    "es": {
+      "from": "3175a0a0a917",
+      "text": "b318bd26fbb4"
+    },
+    "fr": {
+      "from": "3175a0a0a917",
+      "text": "36feaa44c691"
+    },
+    "it": {
+      "from": "3175a0a0a917",
+      "text": "7eed2dc85072"
+    },
+    "ja": {
+      "from": "3175a0a0a917",
+      "text": "fb25a58733fb"
+    },
+    "ko": {
+      "from": "3175a0a0a917",
+      "text": "3a8a29b2279d"
+    },
+    "pt-BR": {
+      "from": "3175a0a0a917",
+      "text": "62697739e693"
+    },
+    "zh-CN": {
+      "from": "3175a0a0a917",
+      "text": "e62e150abbcd"
+    }
+  },
+  "code:projectMerge.removeDescription": {
+    "de": {
+      "from": "202d689f929d",
+      "text": "25312f63fa77"
+    },
+    "es": {
+      "from": "202d689f929d",
+      "text": "043cbfc1a692"
+    },
+    "fr": {
+      "from": "202d689f929d",
+      "text": "94f42653ef57"
+    },
+    "it": {
+      "from": "202d689f929d",
+      "text": "c45948f76daf"
+    },
+    "ja": {
+      "from": "202d689f929d",
+      "text": "07f19aa88224"
+    },
+    "ko": {
+      "from": "202d689f929d",
+      "text": "e991d9f42294"
+    },
+    "pt-BR": {
+      "from": "202d689f929d",
+      "text": "9d59032429db"
+    },
+    "zh-CN": {
+      "from": "202d689f929d",
+      "text": "1334bc738fbd"
+    }
+  },
+  "code:projectMerge.removeFailed": {
+    "de": {
+      "from": "6dbcfb7cb1db",
+      "text": "2a7370f39868"
+    },
+    "es": {
+      "from": "6dbcfb7cb1db",
+      "text": "2cf4e65ee793"
+    },
+    "fr": {
+      "from": "6dbcfb7cb1db",
+      "text": "b888c9bc5789"
+    },
+    "it": {
+      "from": "6dbcfb7cb1db",
+      "text": "65b5f2eb6a11"
+    },
+    "ja": {
+      "from": "6dbcfb7cb1db",
+      "text": "b783795a1268"
+    },
+    "ko": {
+      "from": "6dbcfb7cb1db",
+      "text": "60a0ba0f58aa"
+    },
+    "pt-BR": {
+      "from": "6dbcfb7cb1db",
+      "text": "a6755bcd279d"
+    },
+    "zh-CN": {
+      "from": "6dbcfb7cb1db",
+      "text": "6f1d984c6b46"
+    }
+  },
+  "code:projectMerge.repositories": {
+    "de": {
+      "from": "1e32af87ea74",
+      "text": "1e32af87ea74"
+    },
+    "es": {
+      "from": "1e32af87ea74",
+      "text": "b6ea5b4727d9"
+    },
+    "fr": {
+      "from": "1e32af87ea74",
+      "text": "3c6b958abebd"
+    },
+    "it": {
+      "from": "1e32af87ea74",
+      "text": "13d6ff07b8a5"
+    },
+    "ja": {
+      "from": "1e32af87ea74",
+      "text": "2e3a1f472254"
+    },
+    "ko": {
+      "from": "1e32af87ea74",
+      "text": "514880f82297"
+    },
+    "pt-BR": {
+      "from": "1e32af87ea74",
+      "text": "a3cf276c132a"
+    },
+    "zh-CN": {
+      "from": "1e32af87ea74",
+      "text": "401d607fd021"
+    }
+  },
   "code:projectPicker.ariaLabel": {
     "de": {
       "from": "7fda0235ecb5",

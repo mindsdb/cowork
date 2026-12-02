@@ -14,11 +14,13 @@ import { diagnostic } from '../../../../shared/diagnostics';
 // — we show a status line if a step fails but don't roll back the
 // already-completed steps. The user can finish the rest manually.
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Alert, Button, Field, Input, Textarea, Tooltip } from '../ui';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { useToastManager } from '../ui/Toast';
+import { applyCommandDrafts, ProjectResourcesEditor } from '../../code/ProjectResourcesEditor';
+import { UnifiedProjectsContext } from '../../code/UnifiedProjectsContext';
 import { projectLabel } from '../../lib/projectLabel';
 import { notUploadedSentence } from '../../lib/projectUploads';
 import {
@@ -67,7 +69,13 @@ function FileList({ files, onRemove }) {
   );
 }
 
-export default function NewProjectModal({ open, onClose, onCreated }) {
+export default function NewProjectModal({ open, suspended = false, onClose, onCreated, onOpenConnectors, unified, connections }) {
+  const shared = useContext(UnifiedProjectsContext);
+  const unifiedProjects = unified ?? shared.enabled;
+  const { t: tCode } = useTranslation('code');
+  const [repositories, setRepositories] = useState([]);
+  const [commandDrafts, setCommandDrafts] = useState({});
+  const initialized = useRef(false);
   const { t } = useTranslation('projects');
   const toastManager = useToastManager();
   const [name, setName] = useState('');
@@ -84,7 +92,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
   // machine as the folder, and it refuses the path in org mode anyway. Hidden
   // rather than offered and refused.
   const orgMode = useOrgMode();
-  const canChooseFolder = host.isElectron && !orgMode;
+  const canChooseFolder = (host.isElectron || unified === true) && !orgMode;
   // The web build keeps the field, and its button offers the desktop app.
   const offersFolder = !canChooseFolder && desktopOfferAvailable();
   const [folderOfferOpen, setFolderOfferOpen] = useState(false);
@@ -92,7 +100,14 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
   // Reset everything when the modal opens — `open` flipping false→true
   // should always present a clean form.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (!suspended) initialized.current = false;
+      return;
+    }
+    if (initialized.current) return;
+    initialized.current = true;
+    setRepositories([]);
+    setCommandDrafts({});
     setName('');
     setInstructions('');
     setFiles([]);
@@ -103,7 +118,7 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
     setFolderOfferOpen(false);
     const id = requestAnimationFrame(() => nameRef.current?.focus());
     return () => cancelAnimationFrame(id);
-  }, [open]);
+  }, [open, suspended]);
 
   // Esc, backdrop and X dismissal are <Modal>'s job (suppressed while busy
   // via `dismissible`). The name field auto-focuses on open.
@@ -143,9 +158,11 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
       //    is the canonical name the rest of the steps must use.
       // Called with the name alone when no folder was chosen, so the
       // request body stays exactly what it was before this option existed.
-      const result = folderPath
-        ? await createProject(trimmed, folderPath)
-        : await createProject(trimmed);
+      const resources = applyCommandDrafts(repositories, commandDrafts);
+      let result;
+      if (resources.length) result = await createProject(trimmed, folderPath || undefined, resources);
+      else if (folderPath) result = await createProject(trimmed, folderPath);
+      else result = await createProject(trimmed);
       const finalName = result?.name || trimmed;
 
       // A server without this capability drops the unknown `path` and
@@ -279,6 +296,23 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
               }}
             />
           </Field>
+
+          {canChooseFolder && unifiedProjects && (
+            <ProjectResourcesEditor
+              title={<>{tCode('projectMerge.addResources')} <span className="font-normal text-ink-4">{t('newProjectModal.optional')}</span></>}
+              resources={repositories}
+              connections={connections ?? shared.connections}
+              onOpenConnectors={onOpenConnectors}
+              computers={[]}
+              availability={[]}
+              commandDrafts={commandDrafts}
+              disabled={busy}
+              onChange={setRepositories}
+              onCommandChange={(id, phase, value) => setCommandDrafts((current) => ({ ...current, [`${id}:${phase}`]: value }))}
+              onFirstResource={(resourceName) => setName((current) => current || resourceName)}
+              onError={setError}
+            />
+          )}
 
           <Field
             label={t('newProjectModal.instructionsLabel')}

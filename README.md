@@ -15,6 +15,12 @@ The frontend and backend are developed and released independently. At runtime, t
 
 ---
 
+## Desktop projects
+
+On a desktop sidecar that supports unified projects, chat, Projects, and Code mode use the same project list. On first launch, Cowork imports existing Code projects and reports how many joined. Open Project settings in the Repositories section to add local folders or Git repositories and configure their branches and commands. A project works for chat before it has any repositories. Add a folder or repository to start a Code task in it.
+
+“Remove Code setup” clears a project's repositories and Code settings after its coding tasks have been removed. The project, chats, and folders remain available. Use Projects to delete the whole project.
+
 ## Shared projects
 
 On deployments with selective project sharing, a recipient sees shared projects in Projects with a read-only file view. Files are addressed by project UUID, so an owned project with the same name stays separate. Received projects show the last eight characters of that UUID on their cards and file views, with the full project ID in a tooltip, to distinguish equal names without revealing owner identities. Shared projects are excluded from task, schedule and move pickers, and send handlers reject them. HTML is shown as text; downloads use authenticated requests. The view rechecks access on focus and every 15 seconds, clearing its contents if access is revoked or a recheck gets no answer within 10 seconds. The server enforces these restrictions and must support `/shared-projects/{id}/files`; older deployments keep their existing project behavior.

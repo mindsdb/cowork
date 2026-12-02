@@ -424,6 +424,15 @@
     "backToSettings": "Voltar às configurações do projeto",
     "backToTask": "Voltar à tarefa"
   },
+  "projectMerge": {
+    "repositories": "Repositórios",
+    "addResources": "Adicionar pasta ou repositório",
+    "noFolder": "Nenhuma pasta selecionada",
+    "remove": "Remover configuração de Código",
+    "removeFailed": "Não foi possível remover a configuração do Code.",
+    "removeDescription": "Os repositórios e as configurações de Código serão removidos. O projeto, as conversas e as pastas serão preservados. Remova primeiro as tarefas de código do projeto.",
+    "notice": "{count, plural, one {# projeto de Código foi adicionado aos seus projetos} other {# projetos de Código foram adicionados aos seus projetos}}"
+  },
   "projectActions": {
     "settings": "Configurações do projeto",
     "delete": "Excluir projeto",

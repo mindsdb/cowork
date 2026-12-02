@@ -31,14 +31,13 @@ import {
   ReasoningEffort,
   type WorkspaceMode,
 } from './api';
-import { formatCommandLine, parseCommandLine } from './commandLine';
 import { DEFAULT_CODING_AGENT_MODEL, preferredCodingModel } from './defaults';
 import { isPermissionMode, permissionOptions } from './permissions';
 import { DEFAULT_WORKSPACE_MODE_VALUE, isWorkspaceMode, projectWorkspaceModeOptions, offersWorkspaceChoice } from './workspaceMode';
 import { MODEL_DEFAULT_VALUE, effortLevelsFor, projectEffortOptions } from './reasoning';
 import { parseEnvironmentVariables, parsePortNames } from './projectDefaults';
 import { ProjectConnectedTools } from './ProjectConnectedTools';
-import { ProjectResourcesEditor } from './ProjectResourcesEditor';
+import { applyCommandDrafts, ProjectResourcesEditor } from './ProjectResourcesEditor';
 import { ProjectSkillSelector } from './ProjectSkillSelector';
 import { openCodePath, openCodeRepository } from './shellLinks';
 import { useCodingCatalog, type CodingCatalog } from './useCodingCatalog';
@@ -49,11 +48,6 @@ const supportedProviders = new Set(['github', 'linear']);
 
 type CommandPhase = ProjectCommand['phase'];
 
-function command(id: string, phase: CommandPhase): ProjectCommand {
-  const labels: Record<CommandPhase, string> = { setup: 'Set up', validate: 'Validate', run: 'Run' };
-  return { id, label: labels[phase], argv: [], phase };
-}
-
 function repositoryLabel(repository: string): string {
   const normalized = repository.replace(/[\\/]+$/, '').replace(/\.git$/i, '');
   return normalized.split(/[\\/]/).filter(Boolean).at(-1) || repository;
@@ -61,6 +55,7 @@ function repositoryLabel(repository: string): string {
 
 export function ProjectSettingsModal({
   open,
+  unified = false,
   suspended = false,
   project,
   connections,
@@ -76,6 +71,7 @@ export function ProjectSettingsModal({
   catalog,
 }: {
   open: boolean;
+  unified?: boolean;
   suspended?: boolean;
   project: CodeProject | null;
   connections: ConnectorConnection[];
@@ -179,11 +175,7 @@ export function ProjectSettingsModal({
       commands: folder.commands,
     }));
     setResources(nextResources);
-    setCommandDrafts(Object.fromEntries(nextResources.flatMap((resource) => [
-      [`${resource.id}:setup`, formatCommandLine(resource.commands.find((item) => item.phase === 'setup')?.argv || [])],
-      [`${resource.id}:validate`, formatCommandLine(resource.commands.find((item) => item.phase === 'validate')?.argv || [])],
-      [`${resource.id}:run`, formatCommandLine(resource.commands.find((item) => item.phase === 'run')?.argv || [])],
-    ])));
+    setCommandDrafts({});
     setSelectedConnections((project?.connections || []).map((item) => `${item.provider}:${item.name}`));
     setSelectedSkillSources((project?.skill_sources || []).map((source) => ({
       ...source,
@@ -276,18 +268,10 @@ export function ProjectSettingsModal({
 
   const save = async () => {
     if (!name.trim()) { setError(t('projectSettings.errors.nameRequired')); return; }
-    if (!resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
+    if (!unified && !resources.length) { setError(t('projectSettings.errors.resourceRequired')); return; }
     setSkillsSaving(true);
     try {
-      const normalizedResources = resources.map((resource) => {
-        const commands = (['setup', 'validate', 'run'] as const).flatMap((phase) => {
-          const value = commandDrafts[`${resource.id}:${phase}`]?.trim() || '';
-          if (!value) return [];
-          const existing = resource.commands.find((item) => item.phase === phase) || command(`${resource.id}-${phase}`, phase);
-          return [{ ...existing, argv: parseCommandLine(value) }];
-        });
-        return { ...resource, commands };
-      });
+      const normalizedResources = applyCommandDrafts(resources, commandDrafts);
       const projectConnections = availableConnections.filter((item) => selectedConnections.includes(`${item.engine}:${item.name}`)).map((item) => ({
         provider: item.engine as 'github' | 'linear' | 'slack',
         name: item.name,
@@ -350,6 +334,7 @@ export function ProjectSettingsModal({
             onCommandChange={updateCommand}
             onFirstResource={(resourceName) => { if (!name) setName(resourceName); }}
             onError={setError}
+            title={unified ? t('projectMerge.repositories') : undefined}
             allowMultiple={!!project}
           />
 
@@ -485,7 +470,7 @@ export function ProjectSettingsModal({
         </div>
       </ModalBody>
       <ModalFooter cancel={<Button variant="subtle" onClick={onClose} disabled={busy || skillsSaving}>{t('projectSettings.cancel')}</Button>}>
-        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || !name.trim() || !resources.length}>
+        <Button variant="primary" onClick={() => void save()} disabled={busy || skillsSaving || playbookBusy || !name.trim() || (!unified && !resources.length)}>
           {busy || skillsSaving || playbookBusy
             ? (project ? t('projectSettings.saving') : t('projectSettings.creating'))
             : project ? t('projectSettings.save') : <>{Ico.plus(14)} {t('projectSettings.create')}</>}

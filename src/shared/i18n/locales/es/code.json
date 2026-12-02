@@ -424,6 +424,15 @@
     "backToSettings": "Volver a la configuración del proyecto",
     "backToTask": "Volver a la tarea"
   },
+  "projectMerge": {
+    "repositories": "Repositorios",
+    "addResources": "Añadir carpeta o repositorio",
+    "noFolder": "Ninguna carpeta seleccionada",
+    "remove": "Quitar la configuración de Código",
+    "removeFailed": "No se pudo quitar la configuración de Code.",
+    "removeDescription": "Se borrarán los repositorios y la configuración de Código. Se conservarán el proyecto, los chats y las carpetas. Quita primero las tareas de Código del proyecto.",
+    "notice": "{count, plural, one {Se ha incorporado # proyecto de Código a tus proyectos} other {Se han incorporado # proyectos de Código a tus proyectos}}"
+  },
   "projectActions": {
     "settings": "Configuración del proyecto",
     "delete": "Eliminar proyecto",

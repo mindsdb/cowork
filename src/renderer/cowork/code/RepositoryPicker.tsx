@@ -20,7 +20,7 @@ function RepositoryResults({ connectionName, query, existing, disabled, onChoose
   existing: string[];
   disabled: boolean;
   onChoose: (repository: GitHubRepository) => void;
-  onOpenConnectors: () => void;
+  onOpenConnectors?: () => void;
 }) {
   const { t } = useTranslation('code');
   const term = query.trim().toLowerCase();
@@ -48,7 +48,7 @@ function RepositoryResults({ connectionName, query, existing, disabled, onChoose
     {page.error && <div className="code-repository-picker__message">
       <p role="alert">{page.error}</p>
       <Button size="sm" variant="subtle" onClick={page.retry} disabled={disabled}>{t('repositoryPicker.tryAgain')}</Button>
-      <Button size="sm" variant="subtle" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageConnection')}</Button>
+      {onOpenConnectors && <Button size="sm" variant="subtle" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageConnection')}</Button>}
     </div>}
     {!term && page.hasMore && !page.loading && !page.error && <Button size="sm" variant="subtle" onClick={page.loadMore} disabled={disabled}>{t('repositoryPicker.loadMore')}</Button>}
   </>;
@@ -60,7 +60,7 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
   disabled?: boolean;
   onChoose: (repository: GitHubRepository) => void;
   onAddUrl: (url: string) => void;
-  onOpenConnectors: () => void;
+  onOpenConnectors?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation('code');
@@ -69,7 +69,7 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
   const account = accounts.find((item) => item.name === chosenAccount) || accounts[0];
   const [query, setQuery] = useState('');
   const [url, setUrl] = useState('');
-  const [urlOpen, setUrlOpen] = useState(false);
+  const [urlOpen, setUrlOpen] = useState(!account && !onOpenConnectors);
   const unavailable = account?.status === 'needs_reconnect' || account?.status === 'missing';
   return <section className="code-repository-picker" aria-label={t('repositoryPicker.ariaLabel')} onKeyDown={(event) => {
     if (event.key === 'Escape') { event.stopPropagation(); onClose(); }
@@ -81,14 +81,14 @@ export function RepositoryPicker({ connections, existingUrls, disabled = false, 
     {accounts.length > 1 && <Select value={account.name} onValueChange={(value) => { setChosenAccount(value); setQuery(''); }}
       options={accounts.map((item) => ({ value: item.name, label: item.user_label || item.display_name || item.name }))}
       ariaLabel={t('repositoryPicker.accountAriaLabel')} menuLabel={t('repositoryPicker.accountMenuLabel')} size="sm" disabled={disabled} />}
-    {!account || unavailable ? <div className="code-repository-picker__message">
+    {!account || unavailable ? onOpenConnectors && <div className="code-repository-picker__message">
       <p>{unavailable ? t('repositoryPicker.reconnectHint') : t('repositoryPicker.connectHint')}</p>
       <Button size="sm" variant="tinted" onClick={onOpenConnectors} disabled={disabled}>{unavailable ? t('repositoryPicker.reconnect') : t('repositoryPicker.connect')}</Button>
     </div> : <>
       <Input value={query} onChange={setQuery} leading={Ico.search(14)} placeholder={t('repositoryPicker.searchPlaceholder')} aria-label={t('repositoryPicker.searchAriaLabel')} disabled={disabled} autoFocus />
       <RepositoryResults key={account.name} connectionName={account.name} query={query} existing={existingUrls.map(repositoryKey)}
         disabled={disabled} onChoose={onChoose} onOpenConnectors={onOpenConnectors} />
-      <p className="code-repository-picker__hint">{t('repositoryPicker.missingHint')} <button type="button" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageAccess')}</button></p>
+      {onOpenConnectors && <p className="code-repository-picker__hint">{t('repositoryPicker.missingHint')} <button type="button" onClick={onOpenConnectors} disabled={disabled}>{t('repositoryPicker.manageAccess')}</button></p>}
     </>}
     <div className="code-repository-picker__url">
       <Button size="sm" variant="subtle" onClick={() => setUrlOpen((value) => !value)} disabled={disabled} aria-expanded={urlOpen}>

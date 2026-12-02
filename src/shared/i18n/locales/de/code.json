@@ -424,6 +424,15 @@
     "backToSettings": "Zurück zu den Projekteinstellungen",
     "backToTask": "Zurück zur Aufgabe"
   },
+  "projectMerge": {
+    "repositories": "Repositories",
+    "addResources": "Ordner oder Repository hinzufügen",
+    "noFolder": "Kein Ordner ausgewählt",
+    "remove": "Code-Konfiguration entfernen",
+    "removeFailed": "Die Code-Einrichtung konnte nicht entfernt werden.",
+    "removeDescription": "Repositories und Code-Einstellungen werden entfernt. Das Projekt, seine Chats und Ordner bleiben erhalten. Entferne zuerst die Code-Aufgaben des Projekts.",
+    "notice": "{count, plural, one {# Code-Projekt wurde zu deinen Projekten hinzugefügt} other {# Code-Projekte wurden zu deinen Projekten hinzugefügt}}"
+  },
   "projectActions": {
     "settings": "Projekteinstellungen",
     "delete": "Projekt löschen",

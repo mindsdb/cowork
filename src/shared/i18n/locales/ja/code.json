@@ -424,6 +424,15 @@
     "backToSettings": "プロジェクト設定に戻る",
     "backToTask": "タスクに戻る"
   },
+  "projectMerge": {
+    "repositories": "リポジトリ",
+    "addResources": "フォルダーまたはリポジトリを追加",
+    "noFolder": "フォルダー未選択",
+    "remove": "コード設定を削除",
+    "removeFailed": "Code の設定を削除できませんでした。",
+    "removeDescription": "リポジトリとコード設定を削除します。プロジェクト、チャット、フォルダーは保持されます。先にこのプロジェクトのコードタスクを削除してください。",
+    "notice": "{count, plural, other {# 件のコードプロジェクトが「プロジェクト」に追加されました}}"
+  },
   "projectActions": {
     "settings": "プロジェクト設定",
     "delete": "プロジェクトを削除",

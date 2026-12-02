@@ -424,6 +424,15 @@
     "backToSettings": "프로젝트 설정으로 돌아가기",
     "backToTask": "작업으로 돌아가기"
   },
+  "projectMerge": {
+    "repositories": "저장소",
+    "addResources": "폴더 또는 저장소 추가",
+    "noFolder": "선택한 폴더 없음",
+    "remove": "코드 설정 제거",
+    "removeFailed": "Code 설정을 제거하지 못했습니다.",
+    "removeDescription": "저장소와 코드 설정을 지웁니다. 프로젝트, 채팅, 폴더는 유지됩니다. 프로젝트의 코드 작업을 먼저 제거하세요.",
+    "notice": "{count, plural, other {코드 프로젝트 #개가 프로젝트 목록에 추가되었습니다}}"
+  },
   "projectActions": {
     "settings": "프로젝트 설정",
     "delete": "프로젝트 삭제",

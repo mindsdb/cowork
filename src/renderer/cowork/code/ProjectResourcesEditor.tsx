@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import Ico from '../components/Icons';
 import Button from '../components/ui/Button';
@@ -19,6 +19,7 @@ import {
   type GitHubRepository,
 } from './api';
 import { useTranslation } from '../../lib/i18n';
+import { formatCommandLine, parseCommandLine } from './commandLine';
 
 
 function resourceId(value: string): string {
@@ -28,7 +29,7 @@ function resourceId(value: string): string {
 }
 
 
-function resourceLocation(resource: ProjectResource): string {
+export function resourceLocation(resource: ProjectResource): string {
   return resource.kind === 'repository'
     ? resource.source_url || resource.local_path || resource.name
     : resource.path;
@@ -40,10 +41,36 @@ function repositoryName(url: string): string {
 }
 
 
+// Matches the sidecar's limit for new resources. Larger imported lists stay editable.
+const MAX_PROJECT_RESOURCES = 24;
+
 type CommandPhase = ProjectCommand['phase'];
 
-function commandValue(commands: ProjectCommand[], phase: CommandPhase): string[] {
-  return commands.find((item) => item.phase === phase)?.argv || [];
+function commandValue(commands: ProjectCommand[], phase: CommandPhase): string {
+  return formatCommandLine(commands.find((item) => item.phase === phase)?.argv || []);
+}
+
+// Preserve additional commands in imported resources. The editor changes only
+// the first command in a phase and only when the user edited that field.
+export function applyCommandDrafts(resources: ProjectResource[], drafts: Record<string, string>): ProjectResource[] {
+  return resources.map((resource) => {
+    const commands = [...resource.commands];
+    for (const phase of ['setup', 'validate', 'run'] as const) {
+      const value = drafts[`${resource.id}:${phase}`];
+      if (value === undefined) continue;
+      const index = commands.findIndex((entry) => entry.phase === phase);
+      const previous = commands[index];
+      if (previous && value === formatCommandLine(previous.argv)) continue;
+      if (!value.trim()) {
+        if (index >= 0) commands.splice(index, 1);
+      } else {
+        const argv = parseCommandLine(value);
+        if (previous) commands[index] = { ...previous, argv };
+        else commands.push({ id: `${resource.id}-${phase}`, phase, label: { setup: 'Set up', validate: 'Validate', run: 'Run' }[phase], argv });
+      }
+    }
+    return { ...resource, commands };
+  });
 }
 
 
@@ -61,6 +88,7 @@ export function ProjectResourcesEditor({
   onRepositoryConnection,
   onOpenConnectors,
   allowMultiple = true,
+  title,
 }: {
   resources: ProjectResource[];
   computers: CodeComputer[];
@@ -69,11 +97,12 @@ export function ProjectResourcesEditor({
   disabled?: boolean;
   onChange: (resources: ProjectResource[]) => void;
   onCommandChange: (resourceId: string, phase: CommandPhase, value: string) => void;
-  onFirstResource: (name: string) => void;
+  onFirstResource?: (name: string) => void;
   onError: (message: string) => void;
   connections: ConnectorConnection[];
-  onRepositoryConnection: (name: string) => void;
-  onOpenConnectors: () => void;
+  onRepositoryConnection?: (name: string) => void;
+  onOpenConnectors?: () => void;
+  title?: ReactNode;
   // Creating a project takes one source; more are added from Project settings.
   allowMultiple?: boolean;
 }) {
@@ -110,7 +139,7 @@ export function ProjectResourcesEditor({
         id: resourceId(result.path), name, path: result.path, base_branch: null, commands: [],
       });
       onChange([...resources, resource]);
-      if (!resources.length) onFirstResource(name);
+      if (!resources.length) onFirstResource?.(name);
       onError('');
     } catch (reason) {
       onError(reason instanceof Error ? reason.message : t('projectResources.errors.inspectFolder'));
@@ -142,8 +171,8 @@ export function ProjectResourcesEditor({
       checkout_strategy: 'clone',
       commands: [],
     }]);
-    if (repository) onRepositoryConnection(repository.connection_name);
-    if (!resources.length) onFirstResource(name);
+    if (repository) onRepositoryConnection?.(repository.connection_name);
+    if (!resources.length) onFirstResource?.(name);
     setRepositoryOpen(false);
     setFocusTrigger(true);
     onError('');
@@ -170,7 +199,7 @@ export function ProjectResourcesEditor({
   );
 
   return (
-    <FieldSet legend={t('projectResources.title')}>
+    <FieldSet legend={title ?? t('projectResources.title')}>
 
       {resources.length ? (
         <div className="code-project-list">
@@ -185,7 +214,7 @@ export function ProjectResourcesEditor({
                 ? t('projectResources.status.anyComputer')
                 : (owner?.name ? t('projectResources.status.only', { computer: owner.name }) : t('projectResources.status.onlyThisComputer'));
             const commandsVisible = commandsOpen.has(resource.id);
-            const phases = (['setup', 'validate', 'run'] as const).filter((phase) => (commandDrafts[`${resource.id}:${phase}`] ?? commandValue(resource.commands, phase).join(' ')).trim());
+            const phases = (['setup', 'validate', 'run'] as const).filter((phase) => (commandDrafts[`${resource.id}:${phase}`] ?? commandValue(resource.commands, phase)).trim());
             const commandsSummary = [resource.kind === 'repository' ? resource.default_branch : '', ...phases].filter(Boolean).join(' · ');
             return (
               <div className="code-project-resource" key={resource.id}>
@@ -222,15 +251,15 @@ export function ProjectResourcesEditor({
                     <span className="code-project-resource__commands-label">{t('projectResources.commands')} <span className="code-project-optional">{t('projectResources.optional')}</span></span>
                     <label>
                       <span>{t('projectResources.setup')}</span>
-                      <Input size="sm" variant="mono" aria-label={t('projectResources.setupAriaLabel')} value={commandDrafts[`${resource.id}:setup`] ?? commandValue(resource.commands, 'setup').join(' ')} onChange={(value) => onCommandChange(resource.id, 'setup', value)} placeholder="npm install" />
+                      <Input size="sm" variant="mono" aria-label={t('projectResources.setupAriaLabel')} value={commandDrafts[`${resource.id}:setup`] ?? commandValue(resource.commands, 'setup')} onChange={(value) => onCommandChange(resource.id, 'setup', value)} placeholder="npm install" />
                     </label>
                     <label>
                       <span>{t('projectResources.validate')}</span>
-                      <Input size="sm" variant="mono" aria-label={t('projectResources.validateAriaLabel')} value={commandDrafts[`${resource.id}:validate`] ?? commandValue(resource.commands, 'validate').join(' ')} onChange={(value) => onCommandChange(resource.id, 'validate', value)} placeholder="npm test" />
+                      <Input size="sm" variant="mono" aria-label={t('projectResources.validateAriaLabel')} value={commandDrafts[`${resource.id}:validate`] ?? commandValue(resource.commands, 'validate')} onChange={(value) => onCommandChange(resource.id, 'validate', value)} placeholder="npm test" />
                     </label>
                     <label>
                       <span>{t('projectResources.run')}</span>
-                      <Input size="sm" variant="mono" aria-label={t('projectResources.runAriaLabel')} value={commandDrafts[`${resource.id}:run`] ?? commandValue(resource.commands, 'run').join(' ')} onChange={(value) => onCommandChange(resource.id, 'run', value)} placeholder="npm run dev" />
+                      <Input size="sm" variant="mono" aria-label={t('projectResources.runAriaLabel')} value={commandDrafts[`${resource.id}:run`] ?? commandValue(resource.commands, 'run')} onChange={(value) => onCommandChange(resource.id, 'run', value)} placeholder="npm run dev" />
                     </label>
                 </Collapsible>
                 <Tooltip content={t('projectResources.remove')}>
@@ -241,7 +270,7 @@ export function ProjectResourcesEditor({
               </div>
             );
           })}
-          {allowMultiple && <div className="code-project-list__actions">
+          {allowMultiple && resources.length < MAX_PROJECT_RESOURCES && <div className="code-project-list__actions">
             <Button size="sm" variant="subtle" disabled={disabled || adding} onClick={() => void addFromComputer()}>
               {Ico.folder(14)} {adding ? t('projectResources.adding') : t('projectResources.addFolder')}
             </Button>
@@ -263,7 +292,7 @@ export function ProjectResourcesEditor({
         </div>
       )}
 
-      {repositoryForm}
+      {resources.length < MAX_PROJECT_RESOURCES && repositoryForm}
     </FieldSet>
   );
 }
