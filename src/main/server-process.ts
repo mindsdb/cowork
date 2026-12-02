@@ -732,8 +732,8 @@ export async function serverStartIsRefused(): Promise<boolean> {
  * the profile another account owns (`refusalOfHome`), or what the home's
  * one-time pass or Windows walk recorded (`startRefusalOfHome`), the entries
  * another account owns there, the top of each FUSE mount another account
- * made in the home that the pass names, by the mount table read now, or a
- * Windows `uv` the walk could not remove. */
+ * made in the home, at or below `uv` included, by the mount table read now,
+ * or a Windows `uv` the walk could not remove. */
 function recordedHomeRefusal(): PrivateFolderError | null {
   const home = coworkHome();
   return refusalOfHome(home) ?? startRefusalOfHome(home);
