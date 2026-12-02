@@ -595,6 +595,9 @@ function refusedFor(entries: string[], count = entries.length): OncePassResult {
 
 const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
 
+/* The home pass's warning about root's leftovers, which names every reason it passes one over. */
+const ROOTS_LEFT_MESSAGE = '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, a group only you and administrators are in can write them or what they lead to, or they lead to no file or to one that is neither a file nor a folder; the command in this entry makes them yours';
+
 /* The command the home pass's warning about root's leftovers gives: the
  * home's own folder, with a trailing slash. */
 const chownHome = () => `sudo chown -R "$USER" "${home}${path.sep}"`;
@@ -1893,7 +1896,7 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
     expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'], command: chownHome() });
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0].slice(3)).toEqual([ROOTS_LEFT_MESSAGE, { count: 1, entries: ['root.env'], command: chownHome() }]);
     expect(warnings(FOREIGN_EVENT)).toEqual([]);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
@@ -2258,7 +2261,7 @@ describe('tightenHomeOnce', () => {
     expect(modeOf(rootsFile)).toBe(0o664);
     const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
     expect(left[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
-    expect(left[0][3]).toBe('[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, or a group only you and administrators are in can write them; the command in this entry makes them yours');
+    expect(left[0][3]).toBe(ROOTS_LEFT_MESSAGE);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
