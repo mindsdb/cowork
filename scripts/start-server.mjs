@@ -31,7 +31,8 @@ let unexpectedExitCallback = null;
 
 /* The launch contract, as src/shared/server-launch.ts holds it for desktop
    main: the stdin flag, the protocol, and the hand-off line with its keys
-   app_secret, auth_token and window_proof (launchStdinLine below). This
+   app_secret, auth_token, window_proof and stdin_held_open (launchStdinLine
+   below). This
    script cannot import TypeScript, so it keeps a copy, and
    src/shared/server-launch.test.ts pins the two equal. cowork-server's
    cowork/app_secret.py mirrors the same values. */
@@ -50,12 +51,13 @@ export function newLaunchHandoff() {
 }
 
 /** The one stdin line the server reads at startup: a JSON object with exactly
- *  the keys app_secret, auth_token and window_proof. */
+ *  the keys app_secret, auth_token, window_proof and stdin_held_open. */
 export function launchStdinLine(handoff) {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    stdin_held_open: true,
   })}\n`;
 }
 
@@ -311,11 +313,13 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
   const exited = new Promise((resolve) => {
     child.on('exit', (code, signal) => { exit = { code, signal }; resolve(); });
   });
-  // One line, then EOF, so processes the server starts inherit a closed stdin.
+  /* One line, and the pipe stays open while this script runs: the server
+     moves it off its stdin before it starts any process, and exits when it
+     closes, so a dev server doesn't outlive the script that started it. */
   child.stdin.on('error', (err) => {
     console.error(`[cowork-server] could not write the launch hand-off: ${err.message}`);
   });
-  child.stdin.end(launchStdinLine(handoff));
+  child.stdin.write(launchStdinLine(handoff));
 
   child.stdout.on('data', (d) => {
     process.stdout.write(`[cowork-server] ${d.toString()}`);

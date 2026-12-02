@@ -8,12 +8,13 @@ import { diagnostic } from '../shared/diagnostics';
 // at startup, before it binds, whenever it finds one
 // (`cowork/services/pending_credential_clear.py`, same marker name).
 //
-// Main only writes markers. It reads them for two decisions: never adopting a
-// running sidecar for a marked store, since an adopted process never re-runs
-// its startup, and writing a store's marker again when a database restore puts
-// back a copy taken before the server consumed it (migration-backup.ts). For
-// the second it also counts, per store, the marks this app run made, so a
-// restore sees a sign-out that marked the store while its server was starting.
+// Main only writes markers. It reads them for two things: the message when a
+// start can't stop the server an earlier launch left running, which says the
+// store's saved keys could not be cleared; and writing a store's marker again
+// when a database restore puts back a copy taken before the server consumed it
+// (migration-backup.ts). For the second it also counts, per store, the marks
+// this app run made, so a restore sees a sign-out that marked the store while
+// its server was starting.
 
 import * as fs from 'fs';
 import * as path from 'path';

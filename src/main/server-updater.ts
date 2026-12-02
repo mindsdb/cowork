@@ -621,7 +621,9 @@ export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
 function probeAuthMismatch(port: number, timeoutMs = 3000): Promise<boolean> {
   return new Promise((resolve) => {
     const req = http.request(
-      { hostname: '127.0.0.1', port, path: '/api/v1/conversations/', timeout: timeoutMs, headers: authHeader() },
+      // Its own connection: a pooled one could lead to a process other than
+      // the server, which would receive the bearer token.
+      { hostname: '127.0.0.1', port, path: '/api/v1/conversations/', timeout: timeoutMs, headers: authHeader(), agent: false },
       (res) => { res.resume(); resolve(res.statusCode === 401); },
     );
     req.on('error', () => resolve(false));

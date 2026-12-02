@@ -34,10 +34,10 @@ describe('the server launch contract', () => {
     expect(SERVER_REFUSAL_PREFIX).toBe('cowork-server: ');
   });
 
-  it('writes the hand-off as one JSON line with exactly the three keys the server reads', () => {
+  it('writes the hand-off as one JSON line with exactly the keys the server reads, and says the pipe stays open', () => {
     const line = launchStdinLine(HANDOFF);
 
-    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}"}\n`);
+    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}","stdin_held_open":true}\n`);
     expect(line.indexOf('\n')).toBe(line.length - 1);
   });
 

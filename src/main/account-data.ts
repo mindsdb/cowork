@@ -498,8 +498,8 @@ export function clearActiveAccountRecord(home: string): void {
  * Which account's stores this session uses. `null` means the default root and
  * therefore no override at all.
  *
- * A pure read, so the probe paths that decide whether to adopt a running server
- * reach the same answer as the spawn path without either writing a claim.
+ * A pure read, so the restart check and the spawn path reach the same answer
+ * without either writing a claim.
  *
  * | claim                    | signed in        | signed out        | never signed in |
  * |--------------------------|------------------|-------------------|-----------------|
@@ -906,18 +906,4 @@ export function sweepStaleQuarantineRoots(home: string): void {
   for (const name of knownAccountRoots(home)) {
     reapQuarantineRoot(path.join(home, ACCOUNTS_DIR, name), name);
   }
-}
-
-/**
- * Bind a server-owner secret to an account.
- *
- * Adoption matches on this value, and the secret alone is one value per OS user
- * per build — so without the account in it, an orphan sidecar still holding the
- * PREVIOUS account's database matches and gets adopted. HMAC so the secret is
- * never exposed by what we publish at /health, and the secret unchanged when
- * there is no account, so default-root installs keep today's token exactly.
- */
-export function accountOwnerToken(secret: string, accountId: string | null): string {
-  if (!accountId) return secret;
-  return crypto.createHmac('sha256', secret).update(accountId).digest('hex');
 }

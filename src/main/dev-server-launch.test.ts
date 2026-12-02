@@ -70,7 +70,8 @@ function fakeChild() {
     written: '',
     ended: false,
     on: vi.fn(),
-    end: (chunk: string) => { stdin.written += chunk; stdin.ended = true; health.launchedStdin = stdin.written; },
+    write: (chunk: string) => { stdin.written += chunk; health.launchedStdin = stdin.written; return true; },
+    end: (chunk?: string) => { if (chunk) stdin.written += chunk; stdin.ended = true; health.launchedStdin = stdin.written; },
   };
   return Object.assign(new EventEmitter(), { stdin, stdout: { on: vi.fn() }, stderr: { on: vi.fn() }, kill: vi.fn() });
 }
@@ -119,7 +120,7 @@ afterEach(() => {
 });
 
 describe('the dev server launch', () => {
-  it('writes the three-value hand-off on stdin, sets the flag to 2, and keeps the values out of the env', async () => {
+  it('writes the hand-off on stdin, keeps the pipe open, sets the flag to 2, and keeps the values out of the env', async () => {
     vi.stubEnv('COWORK_AUTH_TOKEN', 'ab'.repeat(32));
     const child = prepare();
     health.body = { app_secret_protocol: 2 };
@@ -132,9 +133,11 @@ describe('the dev server launch', () => {
     expect(options.stdio).toEqual(['pipe', 'pipe', 'pipe']);
     expect(options.env.COWORK_APP_SECRET_STDIN).toBe('2');
     expect(options.env).not.toHaveProperty('COWORK_AUTH_TOKEN');
-    expect(child.stdin.ended).toBe(true);
+    // The server exits when the pipe closes, so the script keeps it open.
+    expect(child.stdin.ended).toBe(false);
     expect(child.stdin.written.endsWith('\n')).toBe(true);
-    const handoff = JSON.parse(child.stdin.written) as Record<string, string>;
+    const { stdin_held_open: heldOpen, ...handoff } = JSON.parse(child.stdin.written) as Record<string, string>;
+    expect(heldOpen).toBe(true);
     expect(Object.keys(handoff).sort()).toEqual(['app_secret', 'auth_token', 'window_proof']);
     for (const value of Object.values(handoff)) {
       expect(value).toMatch(/^[0-9a-f]{64}$/);
