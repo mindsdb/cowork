@@ -7,7 +7,7 @@
 // click, Enter or Space anywhere outside the actions.
 
 import { useEffect, useRef, useState } from 'react';
-import { projectLabel } from '../../lib/projectLabel';
+import { projectEditableName, projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
@@ -128,6 +128,9 @@ function useProjectSlots({
   onMenuOpen,
   onRenameSubmit,
   onRenameCancel,
+  // Who can see it, in MindsHub mode (ENG-4943): the access tag on the
+  // caller's own project, or who shared someone else's. Null otherwise.
+  sharingTag = null,
 }) {
   const { t } = useTranslation('projects');
   const stats = useProjectStats(project, { tasks, scheduled });
@@ -156,7 +159,7 @@ function useProjectSlots({
   }, [editing]);
 
   const submitRename = () => {
-    const next = renameInputRef.current?.value ?? projectLabel(project);
+    const next = renameInputRef.current?.value ?? projectEditableName(project);
     onRenameSubmit?.(next);
   };
 
@@ -164,7 +167,7 @@ function useProjectSlots({
     <input
       ref={renameInputRef}
       type="text"
-      defaultValue={projectLabel(project)}
+      defaultValue={projectEditableName(project)}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -232,6 +235,7 @@ function useProjectSlots({
     leading: Ico.folder(14),
     title,
     actions: actions || undefined,
+    badges: sharingTag || undefined,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),

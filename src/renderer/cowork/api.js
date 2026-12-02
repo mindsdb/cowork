@@ -1508,6 +1508,51 @@ export async function deleteProject(projectOrName) {
   return res.json();
 }
 
+// ── Project sharing (ENG-4943) ───────────────────────────────────
+// In MindsHub mode a project is private to its owner until shared. The
+// bodies are built in lib/sharingContract (projectAccessRequest).
+
+/** `GET /projects/{id}/sharing` → `{ access, capabilities: { canShare } }`. */
+export function fetchProjectSharing(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, { cache: 'no-store' });
+}
+
+/** `PUT /projects/{id}/sharing`, owner only; answers as the GET does. */
+export function setProjectSharing(projectId, body) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Keeps the sharing a migration chose and clears its one-time notice. */
+export function dismissProjectSharingNotice(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing/notice/dismiss`, { method: 'POST' });
+}
+
+/**
+ * Removes someone else's artifact from the caller's project: `delete` it, or
+ * `return` it to its creator's own `personal-<project>`.
+ * Answers `{ action, moved_to_project_id? }`.
+ */
+export function removeProjectArtifact(projectId, artifactRef, action) {
+  return req(
+    `/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactRef)}/remove`,
+    { method: 'POST', body: JSON.stringify({ action }) },
+  );
+}
+
+/**
+ * What deleting a project gives back to other members instead of deleting:
+ * `{ returned: [{ user_id, conversations, artifacts }] }`.
+ */
+export function fetchProjectDeleteImpact(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/delete-impact`, {
+    cache: 'no-store',
+    timeoutMs: SHORT_REQUEST_TIMEOUT_MS,
+  });
+}
+
 // ── Project files ────────────────────────────────────────────────
 //
 // Most paths are relative to the project root. Project instructions

@@ -1021,5 +1021,29 @@
       "description": "Un rapport d’avancement le lundi tiré de Slack et de tes outils de suivi, plus les actions extraites des transcriptions de réunions.",
       "prompt": "Rédige le point d’avancement de l’équipe pour cette semaine. Rassemble les mises à jour de Slack et de mes outils de suivi de projet : ce qui a été livré la semaine dernière, ce qui est en cours, ce qui est bloqué et qui en est responsable. Ajoute les actions ouvertes issues des transcriptions des réunions de la semaine dernière, avec responsables et échéances. Mets-le en forme pour que je puisse le coller dans Slack."
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Qui peut ouvrir ce projet",
+    "sharedBy": "Partagé par {name}",
+    "restrictedHint": "Partagé avec des équipes et des personnes choisies",
+    "ownerOnly": "Seul son propriétaire peut changer avec qui il est partagé.",
+    "changeFailed": "Impossible de changer qui peut ouvrir ce projet.",
+    "notice": {
+      "message": "Après une mise à jour, ce projet est partagé avec tout le monde chez {org}.",
+      "change": "Modifier",
+      "keep": "Conserver",
+      "keepFailed": "Impossible d'enregistrer. Réessayez."
+    },
+    "remove": {
+      "menuItem": "Retirer du projet",
+      "title": "Retirer « {name} » de ce projet ?",
+      "message": "{owner} l'a créé. Supprimez-le, ou rendez-le-lui dans son propre projet privé.",
+      "delete": "Le supprimer",
+      "giveBack": "Le rendre à {owner}",
+      "failed": "Impossible de le retirer. Réessayez.",
+      "deleted": "Supprimé",
+      "givenBack": "Rendu"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} et # autre personne} other {{names} et # autres personnes}} ont aussi travaillé ici. Leurs conversations et artefacts leur seront rendus, pas supprimés."
   }
 }

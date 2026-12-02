@@ -137,12 +137,17 @@ export function mindsHubRetryHelps(failure) {
 }
 
 /** What sharing with everyone at the org needs, per kind of thing shared. */
-export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact' });
+export const SHARED_KIND = Object.freeze({ SKILL: 'skill', ARTIFACT: 'artifact', PROJECT: 'project' });
+
+/* A project shares with everyone under the same permission an artifact does
+   (ENG-4943: cowork-server refuses it with the same code). */
+const sharesLikeArtifact = (kind) => kind === SHARED_KIND.ARTIFACT || kind === SHARED_KIND.PROJECT;
 
 /** Whether the caller may share `kind` with everyone at the org:
-    `canShareSkillsOrg` for a skill, `canShareArtifactsOrg` for an artifact. */
+    `canShareSkillsOrg` for a skill, `canShareArtifactsOrg` for an artifact
+    or a project. */
 export function canShareWithOrg(capabilities, kind) {
-  return kind === SHARED_KIND.ARTIFACT
+  return sharesLikeArtifact(kind)
     ? capabilities?.canShareArtifactsOrg === true
     : capabilities?.canShareSkillsOrg === true;
 }
@@ -152,7 +157,7 @@ export function canShareWithOrg(capabilities, kind) {
 export function orgShareLockReason(capabilities, kind) {
   if (canShareWithOrg(capabilities, kind)) return null;
   if (permissionsUnknown(capabilities)) return mindsHubUnreachableHint();
-  return kind === SHARED_KIND.ARTIFACT ? orgArtifactShareWithheldHint() : orgAdminOnlyHint();
+  return sharesLikeArtifact(kind) ? orgArtifactShareWithheldHint() : orgAdminOnlyHint();
 }
 
 /* The audience cards both Share panels offer, private → public. The same
@@ -181,8 +186,9 @@ export const onlyMeTitle = () => tr('onlyMeTitle');
 export const ONLY_ME_DESC = Object.freeze({
   [SHARED_KIND.SKILL]: 'Nobody else can use it',
   [SHARED_KIND.ARTIFACT]: 'Nobody else can open this',
+  [SHARED_KIND.PROJECT]: 'Nobody else can open this',
 });
-export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.ARTIFACT ? 'onlyMeDesc.artifact' : 'onlyMeDesc.skill');
+export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 /** "Specific teams and people", and its second line: an artifact also takes
     outside emails. */
 export const SPECIFIC_TITLE = 'Specific teams and people';
@@ -190,6 +196,8 @@ export const specificTitle = () => tr('specificTitle');
 export const SPECIFIC_DESC = Object.freeze({
   [SHARED_KIND.SKILL]: 'Pick teams or colleagues',
   [SHARED_KIND.ARTIFACT]: 'Pick teams, colleagues or outside emails',
+  // A project reaches only people in the org, like a skill.
+  [SHARED_KIND.PROJECT]: 'Pick teams or colleagues',
 });
 export const specificDesc = (kind) => tr(kind === SHARED_KIND.ARTIFACT ? 'specificDesc.artifact' : 'specificDesc.skill');
 
@@ -523,6 +531,120 @@ export function groupArtifactsBySection(artifacts) {
   return ARTIFACT_SECTIONS
     .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), artifacts: buckets[id] }))
     .filter((group) => group.artifacts.length > 0);
+}
+
+/* ── Projects (ENG-4943) ───────────────────────────────────────────────
+   In MindsHub mode a project is private to its owner until they share it,
+   the way an artifact is: the Projects page and the picker group them the
+   same way ("Yours", "Shared by others") and tag the caller's own with who
+   can see it. Every project payload carries `access` (readProjectAccess). */
+
+/**
+ * A project's `access`, as cowork-server sends it on every project payload,
+ * or null when it sends none (desktop, an older server, the personal
+ * partition): nothing about sharing is then shown. The project schema is
+ * snake_case; a camelCase spelling is read as a fallback.
+ *
+ * @returns {{ mode: 'private' | 'org' | 'specific', ownerUserId: string | null,
+ *   isOwner: boolean, orgAllowed: boolean, allowedTeamIds: string[],
+ *   allowedUserIds: string[], sharedNotice: boolean } | null}
+ */
+export function readProjectAccess(project) {
+  const access = project?.access;
+  if (!access || typeof access !== 'object') return null;
+  const pick = (snake, camel) => (access[snake] !== undefined ? access[snake] : access[camel]);
+  const ids = (value) => (Array.isArray(value) ? value.filter((id) => typeof id === 'string' && id) : []);
+  const orgAllowed = pick('org_allowed', 'orgAllowed') === true;
+  const allowedTeamIds = ids(pick('allowed_team_ids', 'allowedTeamIds'));
+  const allowedUserIds = ids(pick('allowed_user_ids', 'allowedUserIds'));
+  const said = access.mode;
+  const mode = said === AUDIENCE_CHOICE.PRIVATE || said === AUDIENCE_CHOICE.ORG || said === AUDIENCE_CHOICE.SPECIFIC
+    ? said
+    : (orgAllowed ? AUDIENCE_CHOICE.ORG
+      : (allowedTeamIds.length || allowedUserIds.length ? AUDIENCE_CHOICE.SPECIFIC : AUDIENCE_CHOICE.PRIVATE));
+  const ownerUserId = pick('owner_user_id', 'ownerUserId');
+  return {
+    mode,
+    ownerUserId: typeof ownerUserId === 'string' && ownerUserId ? ownerUserId : null,
+    // Fail closed: only an explicit true makes the caller the owner.
+    isOwner: pick('is_owner', 'isOwner') === true,
+    orgAllowed,
+    allowedTeamIds,
+    allowedUserIds,
+    sharedNotice: pick('shared_notice', 'sharedNotice') === true,
+  };
+}
+
+/** Whether project sharing shows: sharing on, and the server says who can
+    see its projects. */
+export function isProjectSharingOn(capabilities, projects) {
+  return isOrgSharingOn(capabilities) && (projects || []).some((project) => readProjectAccess(project) !== null);
+}
+
+/** "mine" for the caller's own project, "shared_with_me" for anyone else's
+    (a project shared to them read-only, `project.shared`, included). */
+export function projectSection(project) {
+  if (project?.shared) return 'shared_with_me';
+  const access = readProjectAccess(project);
+  return !access || access.isOwner ? 'mine' : 'shared_with_me';
+}
+
+/**
+ * The Projects page's and the picker's groups: the caller's own first, then
+ * what others shared, empty ones left out, each in the order given. The
+ * same titles as the Artifacts page.
+ *
+ * @returns {Array<{ id: string, title: string, projects: object[] }>}
+ */
+export function groupProjectsBySection(projects) {
+  const buckets = { mine: [], shared_with_me: [] };
+  for (const project of projects || []) buckets[projectSection(project)].push(project);
+  return ARTIFACT_SECTIONS
+    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), projects: buckets[id] }))
+    .filter((group) => group.projects.length > 0);
+}
+
+/** Who can see a project, as the AUDIENCE_CHOICE its tag shows: Only you,
+    Restricted (teams or people) or Everyone at ‹org›. Null without access. */
+export function projectAudienceChoice(project, { teams = [] } = {}) {
+  const access = readProjectAccess(project);
+  if (!access) return null;
+  if (access.mode === AUDIENCE_CHOICE.ORG || access.orgAllowed || namesDefaultTeam(access.allowedTeamIds, teams)) {
+    return AUDIENCE_CHOICE.ORG;
+  }
+  return access.mode === AUDIENCE_CHOICE.SPECIFIC ? AUDIENCE_CHOICE.SPECIFIC : AUDIENCE_CHOICE.PRIVATE;
+}
+
+/**
+ * Whether a project is shared and how, for its Share button:
+ * `{ shared, kind: 'private' | 'org' | 'specific', hint }`.
+ */
+export function projectShareState(project, { teams = [], orgName = null } = {}) {
+  const access = readProjectAccess(project);
+  const choice = projectAudienceChoice(project, { teams });
+  if (!access || choice === AUDIENCE_CHOICE.PRIVATE) {
+    return { shared: false, kind: 'private', hint: onlyMeDesc(SHARED_KIND.PROJECT) };
+  }
+  if (choice === AUDIENCE_CHOICE.ORG) return { shared: true, kind: 'org', hint: sharedWithEveryoneHint(orgName) };
+  const phrase = audienceCountsPhrase({
+    teams: withoutDefaultTeam(access.allowedTeamIds, teams).length,
+    people: access.allowedUserIds.length,
+  });
+  return { shared: true, kind: 'specific', hint: phrase ? tr('share.with', { phrase }) : tr('share.shared') };
+}
+
+/**
+ * Whether the caller, as `project`'s owner, may remove someone else's
+ * artifact from it, deleting it or giving it back (ENG-4943). Never their own
+ * (that is an ordinary delete), never one whose owner nobody recorded (there
+ * is nobody to give it back to), and only in the project the artifact is in.
+ */
+export function canRemoveFromProject(artifact, project) {
+  const access = readProjectAccess(project);
+  if (!access?.isOwner || !artifact) return false;
+  if (artifact.projectId && project?.id && artifact.projectId !== project.id) return false;
+  const capabilities = artifact.capabilities || null;
+  return capabilities?.role === 'reviewer' && capabilities?.ownerUnknown !== true;
 }
 
 /* ── Who an artifact reaches ──────────────────────────────────────────

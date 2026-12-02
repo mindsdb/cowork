@@ -1021,5 +1021,29 @@
       "description": "A Monday status report built from Slack and your project trackers, plus action items swept from meeting transcripts.",
       "prompt": "Write this week's team status report. Pull updates from Slack and my project trackers: what shipped last week, what's in progress, what's blocked and who owns it. Add the open action items from last week's meeting transcripts, with owners and due dates. Format it so I can paste it into Slack."
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Who can open this project",
+    "sharedBy": "Shared by {name}",
+    "restrictedHint": "Shared with chosen teams and people",
+    "ownerOnly": "Only its owner can change who it's shared with.",
+    "changeFailed": "Couldn't change who can open this project.",
+    "notice": {
+      "message": "After an update, this project is shared with everyone at {org}.",
+      "change": "Change",
+      "keep": "Keep",
+      "keepFailed": "Couldn't save that. Try again."
+    },
+    "remove": {
+      "menuItem": "Remove from project",
+      "title": "Remove \"{name}\" from this project?",
+      "message": "{owner} made this. Delete it, or give it back to them in their own private project.",
+      "delete": "Delete it",
+      "giveBack": "Give it back to {owner}",
+      "failed": "Couldn't remove it. Try again.",
+      "deleted": "Deleted",
+      "givenBack": "Given back"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} and # other} other {{names} and # others}} worked here too. Their conversations and artifacts will be given back to them, not deleted."
   }
 }

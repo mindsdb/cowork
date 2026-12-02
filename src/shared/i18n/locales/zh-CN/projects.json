@@ -1021,5 +1021,29 @@
       "description": "每周一根据 Slack 和项目管理工具整理的进展报告，以及从会议记录中提取的待办事项。",
       "prompt": "写本周的团队进展报告。从 Slack 和我的项目管理工具中整理：上周交付了什么、正在进行什么、哪些被阻塞以及负责人是谁。加上上周会议记录中尚未完成的待办事项，注明负责人和截止日期。排版成可以直接粘贴到 Slack 的格式。"
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "谁可以打开此项目",
+    "sharedBy": "由 {name} 共享",
+    "restrictedHint": "已与所选团队和人员共享",
+    "ownerOnly": "只有所有者可以更改共享对象。",
+    "changeFailed": "无法更改谁可以打开此项目。",
+    "notice": {
+      "message": "更新后，此项目已与 {org} 的所有人共享。",
+      "change": "更改",
+      "keep": "保留",
+      "keepFailed": "无法保存，请重试。"
+    },
+    "remove": {
+      "menuItem": "从项目中移除",
+      "title": "要从此项目中移除“{name}”吗？",
+      "message": "这是 {owner} 创建的。你可以删除它，或将它归还到对方自己的私有项目中。",
+      "delete": "删除",
+      "giveBack": "归还给 {owner}",
+      "failed": "无法移除，请重试。",
+      "deleted": "已删除",
+      "givenBack": "已归还"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 等 # 人}}也在此处工作过。他们的对话和工件将归还给他们，而不会被删除。"
   }
 }

@@ -48,7 +48,9 @@ import {
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { deleteArtifactAndSync, onArtifactRenamed } from '../../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import { canRemoveFromProject } from '../../lib/orgSharing';
+import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
 import { withArtifactTitle } from '../../lib/artifactList';
 import { reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { stopSharingNotice } from '../artifact/publish/linkLeftLive';
@@ -104,6 +106,7 @@ export function WorkingFolderLive({
   onOpenDoc,
 }) {
   const { t } = useTranslation('shell');
+  const { t: tp } = useTranslation('projects');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   // Re-read when a turn starts or ends; the end is when the agent launches an app.
@@ -288,6 +291,8 @@ export function WorkingFolderLive({
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
+  // Someone else's artifact the project's owner is removing (ENG-4943).
+  const [removeTarget, setRemoveTarget] = useState(null);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   const [docArt, setDocArt] = useState(null);
@@ -378,6 +383,13 @@ export function WorkingFolderLive({
       a.capabilities?.canEdit !== false && {
         label: t('common.delete'), icon: Ico.trash(14), danger: true, disabled: busy,
         onClick: () => setPendingDeleteArtifact(a),
+      },
+      // Someone else's artifact in the caller's own project: delete it or
+      // give it back (ENG-4943).
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && { divider: true },
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && {
+        label: tp('projectSharing.remove.menuItem'), icon: Ico.trash(14), danger: true, disabled: busy,
+        onClick: () => setRemoveTarget(a),
       },
     ].filter(Boolean);
   };
@@ -696,6 +708,18 @@ export function WorkingFolderLive({
           const target = pendingDeleteArtifact;
           setPendingDeleteArtifact(null);
           if (target) onDeleteArtifact(target);
+        }}
+      />
+
+      <RemoveArtifactDialog
+        artifact={removeTarget}
+        project={effectiveProject}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(action) => {
+          const target = removeTarget;
+          setArtifacts((prev) => prev.filter((r) => r.path !== target?.path));
+          if (action === REMOVE_ACTION.DELETE && target) noteArtifactDeleted(target);
+          revalidate().catch(() => {});
         }}
       />
 

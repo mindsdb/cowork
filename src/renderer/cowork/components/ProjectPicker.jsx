@@ -13,6 +13,10 @@ import { Tooltip } from './ui';
 import NewProjectModal from './project/NewProjectModal';
 import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel';
 import { useTranslation } from '../../lib/i18n';
+import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
+import { groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess } from '../lib/orgSharing';
+import { ProjectAccessTag, ProjectOwnerTag } from './project/ProjectAccessTag';
+import { ownerDisplayName } from './project/ProjectShareMenu';
 
 export default function ProjectPicker({
   projects = [],
@@ -86,6 +90,28 @@ export default function ProjectPicker({
     : null;
   const _canCreateFromSearch = !!onCreateProject && !!_projectSearchTrimmed && !_projectExactMatch;
 
+  // MindsHub mode (ENG-4943): "Yours" and "Shared by others", with the same
+  // tags as the Projects page. Read only while the menu is open.
+  const sharingOn = isProjectSharingOn(useSharingCapabilities(open).capabilities, projects);
+  const orgName = useSharingOrgName(open && sharingOn);
+  const teams = useMindsHubTeams(open && sharingOn).teams;
+  const ownerIds = open && sharingOn
+    ? [...new Set(_filteredProjects
+      .filter((p) => projectSection(p) === 'shared_with_me')
+      .map((p) => readProjectAccess(p)?.ownerUserId)
+      .filter(Boolean))]
+    : [];
+  const { people: owners } = useKnownPeople(ownerIds);
+  const sections = sharingOn
+    ? groupProjectsBySection(_filteredProjects)
+    : [{ id: 'all', title: null, projects: _filteredProjects }];
+  const sharingTagOf = (p) => {
+    if (!sharingOn) return null;
+    if (projectSection(p) === 'mine') return <ProjectAccessTag project={p} orgName={orgName} teams={teams} />;
+    const id = readProjectAccess(p)?.ownerUserId;
+    return id ? <ProjectOwnerTag ownerName={ownerDisplayName(owners.find((person) => person.id === id))} /> : null;
+  };
+
   const createProjectFromSearch = async () => {
     if (!_canCreateFromSearch || projectMenuBusy) return;
     setProjectMenuBusy(true);
@@ -107,7 +133,8 @@ export default function ProjectPicker({
     // when it's not at the top, e.g. an alphabetised list where the
     // exact "acme" sits below "acme-engineering" / "acme-marketing").
     if (_filteredProjects.length > 0) {
-      const pick = _projectExactMatch || _filteredProjects[0];
+      // The top row as shown: sections reorder the list.
+      const pick = _projectExactMatch || sections[0]?.projects[0] || _filteredProjects[0];
       onChange?.(pick);
       setOpen(false);
       return;
@@ -211,16 +238,26 @@ export default function ProjectPicker({
                   ? t('projectPicker.noMatch', { query: _projectSearchTrimmed })
                   : t('projectPicker.noProjects')}
               </div>
-            ) : _filteredProjects.map((p) => (
-              <button
-                key={p.name}
-                className={`menu-item${project?.name === p.name ? ' checked' : ''}`}
-                onClick={() => { onChange?.(p); setOpen(false); }}
-              >
-                <span className="inline-flex text-ink-2">{Ico.folder(14)}</span>
-                <span className="flex-1 truncate">{projectLabel(p)}</span>
-                {project?.name === p.name && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
-              </button>
+            ) : sections.map((section) => (
+              <div key={section.id} role={section.title ? 'group' : undefined} aria-label={section.title || undefined}>
+                {section.title && (
+                  <div className="pt-1.5 pb-0.5 px-3 text-[11px] font-semibold text-ink-3" data-testid="picker-section">
+                    {section.title}
+                  </div>
+                )}
+                {section.projects.map((p) => (
+                  <button
+                    key={p.name}
+                    className={`menu-item${project?.name === p.name ? ' checked' : ''}`}
+                    onClick={() => { onChange?.(p); setOpen(false); }}
+                  >
+                    <span className="inline-flex text-ink-2">{Ico.folder(14)}</span>
+                    <span className="flex-1 truncate">{projectLabel(p)}</span>
+                    {sharingTagOf(p)}
+                    {project?.name === p.name && <span className="text-[var(--primary-700)]">{Ico.check(14)}</span>}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
 

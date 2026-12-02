@@ -1021,5 +1021,29 @@
       "description": "Um relatório de status às segundas montado a partir do Slack e das suas ferramentas de projeto, mais os itens de ação extraídos das transcrições de reuniões.",
       "prompt": "Escreva o relatório de status da equipe desta semana. Reúna atualizações do Slack e das minhas ferramentas de projeto: o que foi entregue na semana passada, o que está em andamento, o que está bloqueado e quem é o responsável. Acrescente os itens de ação em aberto das transcrições das reuniões da semana passada, com responsáveis e prazos. Formate para eu colar no Slack."
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Quem pode abrir este projeto",
+    "sharedBy": "Compartilhado por {name}",
+    "restrictedHint": "Compartilhado com equipes e pessoas escolhidas",
+    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
+    "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
+    "notice": {
+      "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",
+      "change": "Mudar",
+      "keep": "Manter",
+      "keepFailed": "Não foi possível salvar. Tente de novo."
+    },
+    "remove": {
+      "menuItem": "Remover do projeto",
+      "title": "Remover \"{name}\" deste projeto?",
+      "message": "{owner} criou isto. Exclua ou devolva para o projeto privado dessa pessoa.",
+      "delete": "Excluir",
+      "giveBack": "Devolver para {owner}",
+      "failed": "Não foi possível remover. Tente de novo.",
+      "deleted": "Excluído",
+      "givenBack": "Devolvido"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e mais # pessoa} other {{names} e mais # pessoas}} também trabalharam aqui. As conversas e os artefatos delas serão devolvidos, não excluídos."
   }
 }

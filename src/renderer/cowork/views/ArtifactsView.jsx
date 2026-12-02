@@ -29,7 +29,8 @@ import { projectNameOf } from '../lib/artifactProject';
 import {
   noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable, needsClientUnpublishBeforeDelete,
 } from '../lib/artifactActions';
-import { deleteArtifactAndSync } from '../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../lib/liveAppSharing';
@@ -50,7 +51,7 @@ import { ArtifactViewer } from '../components/artifact';
 import DocModal from '../components/doc/DocModal';
 import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn,
+  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
@@ -904,6 +905,7 @@ export default function ArtifactsView({
   // descendant to the card itself instead of the viewport.
   const [menuFor, setMenuFor] = useState(null); // { artifact, rect }
   const { t } = useTranslation('artifacts');
+  const { t: tp } = useTranslation('projects');
   const sortOptions = SORT_IDS.map((id) => ({ id, label: t(`artifactsView.sort.${id}`) }));
   const isMacPlatform = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
   // Toast surfaces publish/unpublish results — primarily so failures
@@ -1063,6 +1065,9 @@ export default function ArtifactsView({
   // goes the way a single delete does, and one toast sums it up. A shared
   // link a delete left live still gets its own warning.
   const [pendingBulkDelete, setPendingBulkDelete] = useState([]);
+  // Someone else's artifact the caller is removing from their own project
+  // (ENG-4943): `{ artifact, project }`.
+  const [removeTarget, setRemoveTarget] = useState(null);
   const deleteSelected = async (paths) => {
     const chosen = paths.map((path) => (list || []).find((a) => a.path === path)).filter(Boolean);
     const outcomes = await Promise.all(chosen.map((a) => trashOne(a)));
@@ -1460,6 +1465,17 @@ export default function ArtifactsView({
           } : undefined}
         />
       )}
+      <RemoveArtifactDialog
+        artifact={removeTarget?.artifact || null}
+        project={removeTarget?.project || null}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(action) => {
+          const target = removeTarget?.artifact;
+          if (action === REMOVE_ACTION.DELETE && target) noteArtifactDeleted(target);
+          revalidate().catch(() => {});
+          showToast({ kind: 'ok', message: tp(action === REMOVE_ACTION.DELETE ? 'projectSharing.remove.deleted' : 'projectSharing.remove.givenBack') });
+        }}
+      />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
@@ -1635,6 +1651,20 @@ export default function ArtifactsView({
               danger: true,
               disabled: busyA,
               onClick: () => handleTrash(a),
+            });
+          }
+          // Someone else's artifact in the caller's own project: delete it or
+          // give it back (ENG-4943).
+          const home = !canManage && a.projectId ? (projects || []).find((p) => p.id === a.projectId) : null;
+          if (home && canRemoveFromProject(a, home)) {
+            items.push({ separator: true });
+            items.push({
+              id: 'remove-from-project',
+              label: tp('projectSharing.remove.menuItem'),
+              icon: Ico.trash(14),
+              danger: true,
+              disabled: busyA,
+              onClick: () => setRemoveTarget({ artifact: a, project: home }),
             });
           }
           // Same mode gate the list view's menu applies — see lib/artifactActions.

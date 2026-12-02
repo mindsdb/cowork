@@ -26,6 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ProjectDeleteImpactNote } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -8445,6 +8446,8 @@ function AppCore() {
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
             : tApp('deleteProject.message')
         }
+        // Other members' work in it is given back to them, not deleted (ENG-4943).
+        note={pendingDeleteProject ? <ProjectDeleteImpactNote project={pendingDeleteProject} /> : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}
         destructive

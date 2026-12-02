@@ -1021,5 +1021,29 @@
       "description": "Un report di stato il lunedì costruito da Slack e dai tuoi strumenti di progetto, più le azioni estratte dalle trascrizioni delle riunioni.",
       "prompt": "Scrivi il report di stato del team di questa settimana. Raccogli gli aggiornamenti da Slack e dai miei strumenti di gestione progetti: cosa è stato rilasciato la settimana scorsa, cosa è in corso, cosa è bloccato e chi ne è responsabile. Aggiungi le azioni aperte dalle trascrizioni delle riunioni della settimana scorsa, con responsabili e scadenze. Formattalo in modo che possa incollarlo su Slack."
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Chi può aprire questo progetto",
+    "sharedBy": "Condiviso da {name}",
+    "restrictedHint": "Condiviso con team e persone scelti",
+    "ownerOnly": "Solo il proprietario può cambiare con chi è condiviso.",
+    "changeFailed": "Impossibile cambiare chi può aprire questo progetto.",
+    "notice": {
+      "message": "Dopo un aggiornamento, questo progetto è condiviso con tutti in {org}.",
+      "change": "Cambia",
+      "keep": "Mantieni",
+      "keepFailed": "Impossibile salvare. Riprova."
+    },
+    "remove": {
+      "menuItem": "Rimuovi dal progetto",
+      "title": "Rimuovere \"{name}\" da questo progetto?",
+      "message": "L'ha creato {owner}. Eliminalo o restituiscilo nel suo progetto privato.",
+      "delete": "Eliminalo",
+      "giveBack": "Restituiscilo a {owner}",
+      "failed": "Impossibile rimuoverlo. Riprova.",
+      "deleted": "Eliminato",
+      "givenBack": "Restituito"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e # altra persona} other {{names} e altre # persone}} hanno lavorato anche qui. Le loro conversazioni e i loro artefatti verranno restituiti, non eliminati."
   }
 }
