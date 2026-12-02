@@ -477,9 +477,38 @@ describe.skipIf(!onWindows).each([
     }
   }, 120_000);
 
+  /* A home on a network share reaches Windows as `\\?\UNC\server\share\...`,
+   * which the link owner read hands WMI as `\\server\share\...`. The runner
+   * is an administrator, so the computer's own administrative share reaches a
+   * folder on its drive. A junction can't be made through a share, so it is
+   * made through the folder's local path. */
+  it('keeps the user’s own junction in a home on a network share, read through the share, and records its marker', async () => {
+    const local = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-share-'));
+    const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
+    try {
+      const target = path.join(local, 'coding', 'task-1', 'repo', 'node_modules', '.pnpm', 'left-pad');
+      fs.mkdirSync(target, { recursive: true });
+      const junction = path.join(path.dirname(path.dirname(target)), 'left-pad');
+      fs.symlinkSync(target, junction, 'junction');
+      const { root } = path.win32.parse(local);
+      const shared = path.win32.join(`\\\\localhost\\${root[0]}$`, local.slice(root.length));
+      expect(fs.existsSync(path.win32.join(shared, 'coding'))).toBe(true);
+
+      await restrictHomeOutsideProfile(shared, { profile });
+
+      expect(fs.lstatSync(junction).isSymbolicLink()).toBe(true);
+      expect(fs.existsSync(path.join(local, PRIVATE_MODES_MARKER))).toBe(true);
+    } finally {
+      fs.rmSync(local, { recursive: true, force: true });
+      fs.rmSync(profile, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   /* The link owner read runs one WMI query per junction, and its time limit
-   * grows with their count (`ownerReadLimits`); a workspace holds thousands. */
-  it('reads the owners of a workspace’s two thousand junctions within the owner read’s limit, and records its marker', async () => {
+   * grows with their count (`ownerReadLimits`); a workspace holds thousands.
+   * It runs in Constrained Language mode alone, the stricter of the two, so
+   * the job stays well inside its time limit. */
+  it.runIf(constrainedLanguage)('reads the owners of a workspace’s two thousand junctions within the owner read’s limit, and records its marker', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-outside-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
     try {
