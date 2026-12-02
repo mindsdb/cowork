@@ -25,9 +25,9 @@ vi.mock('child_process', async (importOriginal) => ({
  * fails it; entries that read as another account's (lstat, stat and the
  * descriptor of an entry opened by its path) or as on another device (the
  * pass's lstat); a filesystem that records no owner, where every descriptor
- * reads as another account's; an entry that is replaced between the pass's
- * lstat and its open, the way the sidecar's temp-and-rename writes replace
- * one; the Linux hard-link setting (null where there is none, as on macOS);
+ * reads as another account's; an entry that is replaced, or removed, between
+ * the pass's lstat and its open, the way the sidecar's temp-and-rename writes
+ * replace one; the Linux hard-link setting (null where there is none, as on macOS);
  * and renames that fail, the way a Windows lock fails them. Each listing
  * records the mode its folder had then. An openSync whose
  * flags carry libuv's UV_FS_O_EXLOCK (0x10000000 on Windows) opens without
@@ -50,7 +50,7 @@ const control = vi.hoisted(() => ({
   ownershipNotRecorded: false,
   onAnotherDevice: new Set<string>(),
   lstatCalls: [] as string[],
-  replaceBeforeOpen: null as { entry: string; by: 'file' | { linkTo: string } } | null,
+  replaceBeforeOpen: null as { entry: string; by: 'file' | { linkTo: string } | 'nothing' } | null,
   protectedHardlinks: null as string | null,
   forbidWholeFileRead: null as string | null,
   mountInfo: null as string | null,
@@ -144,14 +144,16 @@ vi.mock('fs', async (importOriginal) => {
     const replace = control.replaceBeforeOpen;
     if (replace !== null && logical === replace.entry) {
       control.replaceBeforeOpen = null;
+      // No rename puts a file or a link over a folder, so a folder goes first.
+      if (actual.lstatSync(replace.entry, { throwIfNoEntry: false })?.isDirectory()) actual.rmSync(replace.entry, { recursive: true });
       const replacement = `${replace.entry}.replacement`;
       if (replace.by === 'file') {
         actual.writeFileSync(replacement, 'replaced');
         actual.chmodSync(replacement, 0o644);
-      } else {
+      } else if (replace.by !== 'nothing') {
         actual.symlinkSync(replace.by.linkTo, replacement);
       }
-      actual.renameSync(replacement, replace.entry);
+      if (replace.by !== 'nothing') actual.renameSync(replacement, replace.entry);
     }
     if (control.openDenied.has(logical)) {
       throw Object.assign(new Error(`${control.openDeniedCode}: permission denied, open '${logical}'`), { code: control.openDeniedCode });
@@ -453,6 +455,7 @@ import {
   pinPrivateDir,
   provenExposure,
   readOwnFile,
+  readLinkOwners,
   readOwnTextFileSync,
   readWindowsOwners,
   refusalOfHome,
@@ -2937,6 +2940,25 @@ describe('provenExposure', () => {
 
     expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-exposed' });
     expect(await provenExposure(dir, { ...LINUX, rootsEntries: 'root-made' })).toEqual({ kind: 'exposed', entry: admins, reason: 'another-owner' });
+  });
+
+  /* Whoever can write `dir` can swap a folder in it for a link, or remove
+   * it, between the walk's lstat and its open: the walk neither follows the
+   * link nor fails, and judges the rest. */
+  it.each([
+    ['swapped for a link to a folder another account could write', (entry: string) => ({ entry, by: { linkTo: folder(path.join(root, 'open'), 0o777) } })],
+    ['swapped for a file', (entry: string) => ({ entry, by: 'file' as const })],
+    ['removed', (entry: string) => ({ entry, by: 'nothing' as const })],
+  ])('judges the rest of a folder whose child folder is %s between its lstat and its open', async (_case, replace) => {
+    const child = folder(path.join(dir, 'a-child'), 0o755);
+    write(path.join(child, 'site.py'), 0o644);
+    write(path.join(dir, 'z-kept.py'), 0o644);
+    control.replaceBeforeOpen = replace(child);
+
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-exposed' });
+
+    expect(control.replaceBeforeOpen).toBeNull();
+    expect(control.lstatCalls).toContain(path.join(dir, 'z-kept.py'));
   });
 
   it('never enters a mount point it is told of', async () => {
@@ -5681,6 +5703,9 @@ describe('restrictToOwnerOnWindows', () => {
      * user's unless set: a SID, or `denied`. */
     linkOwners?: Record<string, string>;
     linkOwnerReadFails?: boolean;
+    /* The link owner read's whole output for the links it asks about, in
+     * place of one line per link. */
+    linkOwnerReadOutput?: (links: string[]) => string;
   };
 
   let originalSystemRoot: string | undefined;
@@ -5711,7 +5736,7 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false, linkOwnerReadOutput }: Tools = {}): void {
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
         const list = lists[args[0]] ?? saved;
@@ -5735,6 +5760,7 @@ describe('restrictToOwnerOnWindows', () => {
       if (links !== undefined) {
         linkOwnerReads.push(links);
         if (linkOwnerReadFails) return cb(new Error('powershell failed'));
+        if (linkOwnerReadOutput !== undefined) return cb(null, linkOwnerReadOutput(links));
         return cb(null, linkOwnerReadAnswer(links, (entry) => linkOwners[entry] ?? USER));
       }
       const paths = ownerReadPaths(opts.env);
@@ -5951,6 +5977,21 @@ describe('restrictToOwnerOnWindows', () => {
     windowsTools({ owners: { [dir]: 'gone', [removed]: 'gone' } });
 
     expect(await readWindowsOwners([dir, removed])).toEqual({ user: USER, owners: [{ kind: 'unreached' }, { kind: 'gone' }], grantingOthers: new Set(), lists: new Map() });
+  });
+
+  /* Anything but one `denied`, `gone` or `sid:<SID>` line for each link is
+   * no answer, so the walk names nothing by it and runs again. */
+  it.each([
+    ['one line too few', (links: string[]) => linkOwnerReadAnswer(links.slice(1), () => USER)],
+    ['one line too many', (links: string[]) => linkOwnerReadAnswer([...links, links[0]], () => USER)],
+    ['a line that is no owner', () => `sid:${USER}\r\nWARNING: the owner could not be read\r\n`],
+    ['an owner that is no SID', () => `sid:${USER}\r\nsid:LOCAL SERVICE\r\n`],
+  ])('rejects a link owner read whose output has %s', async (_case, output) => {
+    const dir = mindshub();
+    windowsTools({ linkOwnerReadOutput: output });
+
+    await expect(readLinkOwners([path.join(dir, 'a'), path.join(dir, 'b')])).rejects.toThrow('Windows did not report the owners of the links');
+    expect(linkOwnerReads).toHaveLength(1);
   });
 
   it('refuses a folder Get-Acl reports gone while it is there, naming it as possibly another account’s, before the list', async () => {
@@ -8036,6 +8077,38 @@ describe('restrictToOwnerOnWindows', () => {
       } finally {
         rm.mockRestore();
       }
+    });
+
+    /* The checkouts folders are listed last, each on its own, and only while
+     * it is the user's own folder: nothing below another account's folder,
+     * or below a link, is the user's to judge. */
+    it('lists nothing below a coding folder another account owns, and names that folder alone', async () => {
+      const coding = folder(path.join(real, 'coding'), 0o700);
+      write(path.join(coding, 'task-1', 'README.md'), 0o600);
+      windowsTools({ owners: { [coding]: ANOTHER_ACCOUNT } });
+
+      const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
+
+      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: [coding], count: 1 } });
+      expect(ownerReads.flat().filter((entry) => entry.startsWith(`${coding}${path.sep}`))).toEqual([]);
+    });
+
+    it('lists nothing below a coding folder that became a link after the walk listed it', async () => {
+      const coding = folder(path.join(real, 'coding'), 0o700);
+      const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
+      write(path.join(elsewhere, 'README.md'), 0o600);
+      windowsTools({
+        duringOwnerRead: (paths) => {
+          if (!paths.includes(coding) || fs.lstatSync(coding).isSymbolicLink()) return;
+          fs.rmdirSync(coding);
+          fs.symlinkSync(elsewhere, coding);
+        },
+      });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(fs.lstatSync(coding).isSymbolicLink()).toBe(true);
+      expect(ownerReads.flat().filter((entry) => entry.startsWith(`${coding}${path.sep}`))).toEqual([]);
     });
 
     it('refuses the home for what another account left at the store roots before it reads the owners below coding/, under the home and an account root alike, and names what it finds there too', async () => {
