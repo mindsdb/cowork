@@ -5297,8 +5297,10 @@ function userHasFullControl(entry: SddlEntry, userSid: string, folder: boolean):
  * list and its attributes. Nothing holds the file open at a rename, which
  * Windows refuses over an open file. Throws when the name no longer holds
  * that file, when a rename fails, and then the name holds the file it held,
- * and when the aside name can't be removed, and then the name holds the copy;
- * the copy is removed whenever the name doesn't hold it. */
+ * unless renaming it back fails too, and then the file has only its aside
+ * name, which a warning gives, and when the aside name can't be removed, and
+ * then the name holds the copy; the copy is removed whenever the name doesn't
+ * hold it. */
 function giveOwnCopyOnWindows(entry: string, seen: fs.BigIntStats): void {
   const suffix = crypto.randomBytes(6).toString('hex');
   const copy = `${entry}.${suffix}.tmp`;
@@ -5315,8 +5317,14 @@ function giveOwnCopyOnWindows(entry: string, seen: fs.BigIntStats): void {
   try {
     fs.renameSync(copy, entry);
   } catch (err) {
-    fs.renameSync(aside, entry);
-    fs.rmSync(copy, { force: true });
+    try {
+      fs.renameSync(aside, entry);
+    } catch (back) {
+      // The file now has only the name it was set aside under, which the warning gives.
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_a_file_under_the_name_it_set_it_aside_under', '[private-files] could not put a file back under its own name below a private folder after its copy could not take that name; it is under the name in this entry, and renaming it back restores it', { entry, now: aside }, back);
+    } finally {
+      fs.rmSync(copy, { force: true });
+    }
     throw err;
   }
   fs.rmSync(aside);

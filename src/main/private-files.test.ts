@@ -4045,6 +4045,20 @@ describe('checkPrivateTreeOnce', () => {
           expect(leftovers()).toEqual([]);
         });
 
+        it('leaves no copy, and names where the file is, when neither the copy nor the name it set aside can take the name', async () => {
+          control.renameFailCode = 'EBUSY';
+          control.renameFailSkip = 1;
+          control.renameFailTimes = 2;
+
+          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+
+          const [aside] = leftovers();
+          expect(leftovers()).toEqual([aside]);
+          expect(aside).toMatch(/\.old$/);
+          expect([fs.lstatSync(path.join(config, aside)).ino, fs.readFileSync(path.join(config, aside), 'utf8')]).toEqual([fs.lstatSync(shared).ino, 'team notes\n']);
+          expect(warnings('private_files_left_a_file_under_the_name_it_set_it_aside_under')[0][4]).toEqual({ entry: notes, now: path.join(config, aside) });
+        });
+
         it('refuses the entry, with the copy in its place, when the name it renamed aside can’t be removed', async () => {
           control.rmFailSuffix = '.old';
 
