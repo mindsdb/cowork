@@ -131,12 +131,14 @@ const control = vi.hoisted(() => ({
   /* Runs once before the next copyFileSync, by the path it copies, as another
    * account swaps a name between a check and a copy. */
   beforeCopyFile: null as ((source: string) => void) | null,
-  /* Entries whose every synchronous lookup (mkdirSync, lstatSync, statSync,
-   * realpathSync, existsSync, openSync, readlinkSync) fails with EIO, as
-   * another account's FUSE daemon can fail one at its mount's top; existsSync
-   * answers false, as it does for any error. */
+  /* Entries at or below which every synchronous lookup (mkdirSync, lstatSync,
+   * statSync, realpathSync, existsSync, openSync, readlinkSync, readdirSync,
+   * rmSync, unlinkSync) fails with EIO, as another account's FUSE daemon can
+   * fail one at its mount's top or below it; existsSync answers false, as it
+   * does for any error. */
   syncLookupsFail: new Set<string>(),
-  /* Each synchronous lookup of a `syncLookupsFail` entry, as `<call> <path>`. */
+  /* Each synchronous lookup at or below a `syncLookupsFail` entry, as
+   * `<call> <path>`. */
   syncLookups: [] as string[],
   /* The path of each readlinkSync, in order. */
   readlinks: [] as string[],
@@ -288,9 +290,12 @@ vi.mock('fs', async (importOriginal) => {
     control.lastWriteOpts = args[2];
     return actual.writeFileSync(...args);
   };
-  /* Fails a synchronous lookup of a `syncLookupsFail` entry, and records it. */
+  /* Whether `entry` is a `syncLookupsFail` entry or sits below one. */
+  const failsSyncLookups = (entry: fs.PathLike) =>
+    [...control.syncLookupsFail].some((failing) => String(entry) === failing || String(entry).startsWith(failing + path.sep));
+  /* Fails a synchronous lookup at or below a `syncLookupsFail` entry, and records it. */
   const failSyncLookup = (call: string, entry: fs.PathLike | number) => {
-    if (typeof entry === 'number' || !control.syncLookupsFail.has(String(entry))) return;
+    if (typeof entry === 'number' || !failsSyncLookups(entry)) return;
     control.syncLookups.push(`${call} ${String(entry)}`);
     throw Object.assign(new Error(`EIO: i/o error, ${call} '${String(entry)}'`), { code: 'EIO' });
   };
@@ -299,7 +304,7 @@ vi.mock('fs', async (importOriginal) => {
     return actual.mkdirSync(...args);
   }) as typeof actual.mkdirSync;
   const existsSync = (entry: fs.PathLike) => {
-    if (control.syncLookupsFail.has(String(entry))) {
+    if (failsSyncLookups(entry)) {
       control.syncLookups.push(`exists ${String(entry)}`);
       return false;
     }
@@ -317,6 +322,7 @@ vi.mock('fs', async (importOriginal) => {
     if (held !== undefined) throw Object.assign(new Error(`EBUSY: resource busy or locked, '${held}'`), { code: 'EBUSY' });
   };
   const rmSync = (...args: Parameters<typeof actual.rmSync>) => {
+    failSyncLookup('rm', args[0]);
     refuseHeld(args[0]);
     if (control.rmFailSuffix !== null && String(args[0]).endsWith(control.rmFailSuffix)) {
       throw Object.assign(new Error(`EPERM: forced by test, unlink '${String(args[0])}'`), { code: 'EPERM' });
@@ -363,6 +369,7 @@ vi.mock('fs', async (importOriginal) => {
     });
   }) as typeof actual.promises.readdir;
   const readdirSync = ((...args: Parameters<typeof actual.readdirSync>) => {
+    failSyncLookup('readdir', args[0]);
     const code = control.readdirFails.get(String(args[0]));
     if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code });
     return actual.readdirSync(...args);
@@ -476,7 +483,11 @@ vi.mock('fs', async (importOriginal) => {
     }
     return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
   }) as typeof actual.readFileSync;
-  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync, copyFileSync, mkdirSync, existsSync, readlinkSync };
+  const unlinkSync = ((...args: Parameters<typeof actual.unlinkSync>) => {
+    failSyncLookup('unlink', args[0]);
+    return actual.unlinkSync(...args);
+  }) as typeof actual.unlinkSync;
+  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, unlinkSync, fchmodSync, accessSync, copyFileSync, mkdirSync, existsSync, readlinkSync };
   return { ...mocked, default: mocked };
 });
 
@@ -2035,9 +2046,10 @@ describe('tightenHomeOnce', () => {
 
     /* The account records and the browser store write their own temp file
      * and rename or link it into place, and pin nothing first. */
-    it('writes no account record and no browser store in a home that is itself its top', async () => {
+    it('writes no account record and no browser store in a home that is itself its top, and looks nothing up there', async () => {
       const account = folder(path.join(home, 'accounts', 'a'), 0o700);
       control.mountInfo = fuseLine(home, theirs());
+      control.syncLookupsFail = new Set([home]);
 
       await asLinuxProcess(() => {
         expect(() => writeActiveAccountSync(home, 'acct-1')).toThrow(`Another account owns ${home}`);
@@ -2046,6 +2058,9 @@ describe('tightenHomeOnce', () => {
         expect(claimOrgRoot(account, 'org-1')).toEqual({ kind: 'unreadable' });
         expect(() => BrowserStore.forAccountRoot(account).saveTab('p', { name: 't', url: 'https://example.test/', notes: '' })).toThrow(`Another account owns ${home}`);
       });
+      // The claim's cleanup of its temp name included.
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
       expect(fs.readdirSync(home)).toEqual(['accounts']);
       expect(fs.readdirSync(account)).toEqual([]);
     });

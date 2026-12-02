@@ -276,6 +276,10 @@ function readClaimRecord(
   const claimPath = path.join(dir, file);
   let raw: string | null;
   try {
+    /* Another account's FUSE mount, or a refused home, holds no claim of the
+     * user's, and never one that reads as free, which the look for a file at
+     * the name below would ask that daemon. */
+    throwIfFileRefused(claimPath);
     raw = readOwnTextFileSync(claimPath);
   } catch (err) {
     return err instanceof OwnerUnread ? unread() : { kind: 'unreadable' };
@@ -333,10 +337,16 @@ function writeClaimRecord(dir: string, file: string, key: string, id: string): C
   // every account to its own root and can never be repaired, so this file is one
   // that must not be writable in a partial state.
   const target = path.join(dir, file);
+  try {
+    /* Another account's FUSE mount, or a refused home, gets no claim, which
+     * then reads as unreadable. Before the temp name below, whose cleanup
+     * would look it up there. */
+    throwIfFileRefused(target);
+  } catch {
+    return { kind: 'unreadable' };
+  }
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   try {
-    // Another account's FUSE mount gets no claim, which then reads as unreadable.
-    throwIfFileRefused(target);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(tmp, JSON.stringify({ [key]: id }) + '\n', {
       encoding: 'utf-8',
