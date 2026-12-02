@@ -2144,7 +2144,7 @@ describe('tightenHomeOnce', () => {
       ['a link below it leads to root’s 0775 folder outside the home, whose group holds only an administrator, that holds another account’s file', () => {
         const more = folder(path.join(root, 'opt', 'more'), 0o775);
         control.ownedByRoot.add(more);
-        // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+        // Another account is the user's uid plus 1 here (`foreign`), and the administrator plus 2.
         linuxAccounts({ team: ['ops'], teamGid: fs.statSync(more).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
         control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
         rootsLink(path.join(outside, 'more'), more);
@@ -2333,7 +2333,7 @@ describe('tightenHomeOnce', () => {
     beforeEach(() => {
       outside = folder(path.join(root, 'opt', 'lib'), 0o775);
       control.ownedByRoot.add(outside);
-      // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+      // Another account is the user's uid plus 1 here (`foreign`), and the administrator plus 2.
       linuxAccounts({ team: ['ops'], teamGid: fs.statSync(outside).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
       control.ownedByRoot.add(write(path.join(outside, 'site.py'), 0o644));
       link = path.join(folder(path.join(home, 'build'), 0o700), 'lib');
@@ -3395,7 +3395,7 @@ describe('provenExposure', () => {
     const outside = folder(path.join(root, 'opt', 'lib'), 0o775);
     const locked = folder(path.join(outside, 'locked'), 0o755);
     control.ownedByRoot = new Set([outside, locked]);
-    // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+    // Another account is the user's uid plus 1 here (`foreign`), and the administrator plus 2.
     linuxAccounts({ team: ['ops'], teamGid: fs.statSync(outside).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
     const toOutside = path.join(dir, 'site-packages');
     fs.symlinkSync(outside, toOutside);

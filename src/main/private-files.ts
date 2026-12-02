@@ -1993,7 +1993,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         if (reached !== null) return { kind: 'exposed', reason: reached };
         unread = true;
       }
-      // A folder passed over for a write bit no other account can use is read through the link too.
+      // A folder passed over for a write bit no other account uses is read through the link too.
       if ('seen' in taken) {
         const leaves = await folderWalkLeaves(taken, walked);
         if (leaves !== null) pending.push({ folder: leaves, seen: taken.seen });
@@ -3596,11 +3596,11 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
  * another account can write, by its name under `named`, or null. It never
  * follows a link, and passes every link over where links count for nothing
  * (`ExposureJudgment.linksCount`), and uv's own lock files where
- * `judgment.uvLocks` says uv keeps them (`isUvLockFile`). It stays on the device it started on,
- * never enters a mount point, and reaches each child through its open folder
- * (`openDirectoryPath`). An entry the kernel keeps it out of
- * (`DENIED_CODES`), as macOS's privacy protection does with EPERM, is noted
- * in `judgment.notProven`, and the walk goes on. */
+ * `judgment.uvLocks` says uv keeps them (`isUvLockFile`). It stays on the
+ * device it started on, never enters a mount point, and reaches each child
+ * through its open folder (`openDirectoryPath`). An entry the kernel keeps
+ * it out of (`DENIED_CODES`), as macOS's privacy protection does with EPERM,
+ * is noted in `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
   if (!judgment.linksCount && seen.isSymbolicLink()) return null;
   if (isUvLockFile(named, seen, judgment.uid, judgment.uvLocks)) return null;
@@ -3673,9 +3673,9 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * with mode 0666 and never reads (`isUvLockFile`). An entry it can't read,
  * as the kernel denies it with EACCES or EPERM, is not proven either way
  * (`not-proven`), and an exposure found on a filesystem that keeps no modes
- * or records no owner, which a probe file shows, is `modes-not-kept`. It changes no mode. Rejects on any other
- * error, such as EIO, or an entry swapped while it is read
- * (`ChangedWhileChecked`).
+ * or records no owner, which a probe file shows, is `modes-not-kept`. It
+ * changes no mode. Rejects on any other error, such as EIO, or an entry
+ * swapped while it is read (`ChangedWhileChecked`).
  *
  * Root's entry, and an administrator's, counts as theirs, not another
  * account's, as `ExposureOptions.rootsEntries` says: every one by default,
