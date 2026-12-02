@@ -210,6 +210,13 @@ describe('canRunNextStep', () => {
     expect(canRunNextStep({ ...spent, freeTokens: { limit: 100, remaining: 40 } })).toBe(true);
   });
 
+  it('lets an organization member whose wallet can pay keep the step', () => {
+    // A member can't read billing details: no balance, only the wallet's own yes.
+    const member = { reachable: true, freeTokens: { limit: 100, remaining: 0 }, balance: null, walletCanConsume: true };
+    expect(canRunNextStep(member)).toBe(true);
+    expect(canRunNextStep({ ...member, walletCanConsume: false })).toBe(false);
+  });
+
   it('never hides a step on a figure that cannot be read', () => {
     expect(canRunNextStep({ reachable: false })).toBe(true);
   });

@@ -2719,14 +2719,13 @@ export default function ChatView({
       const m = visibleMessages[i];
       if (m.role !== 'assistant') continue;
       const step = [...(m.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
-      if (step) {
-        handleArtifactShare(artifactStepToCard(step, artifactProjectPath));
-        return;
-      }
-      if (m.artifact) {
-        handleArtifactShare(normalizeArtifactRecord(m.artifact, artifactProjectPath));
-        return;
-      }
+      const card = step ? artifactStepToCard(step, artifactProjectPath)
+        : m.artifact ? normalizeArtifactRecord(m.artifact, artifactProjectPath) : null;
+      if (!card) continue;
+      // A doc shares from its own pane: open it with that pane's Share panel open.
+      if (isDocArtifact(card)) docSide.open(card, { share: true });
+      else handleArtifactShare(card);
+      return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shareRequest, task?.id, task?.messagesStatus]);

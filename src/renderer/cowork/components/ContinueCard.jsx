@@ -42,7 +42,7 @@ export default function ContinueCard({ task, card, canRun = true, moreCount = 0,
   }, [task, state, step, resultKind]);
 
   const runStep = () => {
-    trackContinueClicked({ action: 'step', state, step });
+    trackContinueClicked(task.id, { action: 'step', state, step });
     if (continueStepTakesFiles(step)) {
       fileInputRef.current?.click();
       return;
@@ -77,7 +77,7 @@ export default function ContinueCard({ task, card, canRun = true, moreCount = 0,
           variant="subtle"
           aria-label={t('home.continue.dismiss')}
           onClick={() => {
-            trackContinueDismissed({ state, step });
+            trackContinueDismissed(task.id, { state, step });
             onDismiss?.(task.id);
           }}
         >
@@ -120,7 +120,7 @@ export default function ContinueCard({ task, card, canRun = true, moreCount = 0,
           variant="subtle"
           size="sm"
           onClick={() => {
-            trackContinueClicked({ action: 'open', state, step });
+            trackContinueClicked(task.id, { action: 'open', state, step });
             onOpen?.(task.id);
           }}
         >
@@ -132,7 +132,7 @@ export default function ContinueCard({ task, card, canRun = true, moreCount = 0,
             variant="subtle"
             size="sm"
             onClick={() => {
-              trackContinueClicked({ action: 'all_tasks', state, step });
+              trackContinueClicked(task.id, { action: 'all_tasks', state, step });
               onAllTasks();
             }}
           >

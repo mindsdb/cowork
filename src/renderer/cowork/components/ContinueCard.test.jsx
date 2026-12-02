@@ -36,7 +36,7 @@ describe('ContinueCard', () => {
     const { onStep } = setup({ state: CONTINUE_STATE.ANSWER, excerpt: 'Five spaces…', step: NEXT_STEP.MAKE_PAGE });
     fireEvent.click(screen.getByRole('button', { name: 'Turn it into a page' }));
     expect(onStep).toHaveBeenCalledWith(NEXT_STEP.MAKE_PAGE, []);
-    expect(analytics.trackContinueClicked).toHaveBeenCalledWith({ action: 'step', state: 'answer', step: 'make_page' });
+    expect(analytics.trackContinueClicked).toHaveBeenCalledWith('t1', { action: 'step', state: 'answer', step: 'make_page' });
   });
 
   it('asks for files first on a file step, then hands them over with the step', () => {
@@ -67,7 +67,7 @@ describe('ContinueCard', () => {
     expect(screen.getByText(/free allowance is used up/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
     expect(onOpen).toHaveBeenCalledWith('t1');
-    expect(analytics.trackContinueClicked).toHaveBeenCalledWith({ action: 'open', state: 'artifact', step: null });
+    expect(analytics.trackContinueClicked).toHaveBeenCalledWith('t1', { action: 'open', state: 'artifact', step: null });
   });
 
   it('links to all tasks when there are others', () => {
@@ -85,6 +85,6 @@ describe('ContinueCard', () => {
     const { onDismiss } = setup({ state: CONTINUE_STATE.ANSWER, step: CONTINUE_STEP.KEEP_GOING });
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(onDismiss).toHaveBeenCalledWith('t1');
-    expect(analytics.trackContinueDismissed).toHaveBeenCalledWith({ state: 'answer', step: 'keep_going' });
+    expect(analytics.trackContinueDismissed).toHaveBeenCalledWith('t1', { state: 'answer', step: 'keep_going' });
   });
 });
