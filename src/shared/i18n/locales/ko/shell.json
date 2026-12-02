@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "코드",
-    "switchToCowork": "Cowork로 전환",
-    "switchToCode": "Code로 전환",
-    "switchToCompare": "모델 비교로 전환"
+    "coworkHint": "Cowork 모드: 작업 맡기기",
+    "codeHint": "Code 모드: AI와 코딩하기",
+    "compareHint": "비교 모드: 작업에서 모델 성능 비교하기"
   },
   "search": {
     "label": "{product} 검색",

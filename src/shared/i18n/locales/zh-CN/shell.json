@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "代码",
-    "switchToCowork": "切换到 Cowork",
-    "switchToCode": "切换到 Code",
-    "switchToCompare": "切换到对比模型"
+    "coworkHint": "Cowork 模式：分配任务",
+    "codeHint": "Code 模式：用 AI 编程",
+    "compareHint": "对比模式：比较模型在任务上的表现"
   },
   "search": {
     "label": "搜索 {product}",
