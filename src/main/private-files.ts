@@ -451,10 +451,11 @@ export function recordForeignEntries(home: string, refusal: PrivateFolderError):
  *  (`othersFuseInHomeRefusal`); the entries another account owns there that
  *  the pass or the Windows walk recorded in this process
  *  (`recordForeignEntries`); on Linux, the top of each FUSE mount another
- *  account made in the home that the pass names, by the mount table read now,
- *  so a mount the pass has not reached, or one made after it read the
- *  table, refuses the start too; or else, on Windows, a `uv` the walk could
- *  not remove (`toolEnvironmentRefusal`). */
+ *  account made in the home, at or below `uv` included, by the mount table
+ *  read now, so a mount the pass has not reached, one made after it read the
+ *  table, and one at `uv` in a home whose marker shows refuse the start too;
+ *  or else, on Windows, a `uv` the walk could not remove
+ *  (`toolEnvironmentRefusal`). */
 export function startRefusalOfHome(home: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   const othersFuse = othersFuseInHomeRefusal(home, platform);
   if (othersFuse?.refusal === 'another-owner') return othersFuse;
@@ -2799,14 +2800,23 @@ async function nameOthersFuseInHome(run: PassRun): Promise<void> {
 
 /* Whether the home pass names the top of a FUSE mount another account made,
  * at the real path `mountPoint`, as that account's entry in the home at the
- * real path `root` (`nameOthersFuseInHome`), and the sidecar's start refuses
- * the home for it (`startRefusalOfHome`): it sits below the home, but not at
- * or below its `uv`, which the verdict on `uv` judges
- * (`judgeToolEnvironment`), nor below a name the pass never enters
- * (`unwalkedInHome`). */
+ * real path `root` (`nameOthersFuseInHome`): it sits in the home
+ * (`othersFuseInHome`), but not at or below its `uv`, which the verdict on
+ * `uv` judges (`judgeToolEnvironment`). */
 function othersFuseNamedInHome(root: string, mountPoint: string): boolean {
   const tools = path.join(root, TOOLS_DIR);
-  if (!mountPoint.startsWith(root + path.sep) || mountPoint === tools || mountPoint.startsWith(tools + path.sep)) return false;
+  return othersFuseInHome(root, mountPoint) && mountPoint !== tools && !mountPoint.startsWith(tools + path.sep);
+}
+
+/* Whether the top of a FUSE mount another account made, at the real path
+ * `mountPoint`, sits in the home at the real path `root` where Cowork reads,
+ * writes or runs anything: below the home, but not below a name the pass
+ * never enters (`unwalkedInHome`), as a `uv` the pass moved out of the way.
+ * The sidecar's start refuses the home for each one (`startRefusalOfHome`),
+ * one at or below `uv` included, which the verdict on `uv` judges only while
+ * the home's marker is missing. */
+function othersFuseInHome(root: string, mountPoint: string): boolean {
+  if (!mountPoint.startsWith(root + path.sep)) return false;
   const [first, ...below] = path.relative(root, mountPoint).split(path.sep);
   return !(below.length > 0 && unwalkedInHome(first));
 }
@@ -4313,18 +4323,19 @@ function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | n
  * mount table read now, whether or not the home's pass has run or reached
  * such a mount: `another-owner` for a home at or below the top of a FUSE
  * mount another account made (`othersFuseHolding`), or else
- * `another-owner-in-home` naming the top of each such mount in the home that
- * the pass names (`othersFuseNamedInHome`), as one made after the pass read
- * the table, whose daemon may never answer the pass's look at it. Null off
- * Linux, at once while the table lists no FUSE mount another account could
- * have made, and where the table or the home can't be read. */
+ * `another-owner-in-home` naming the top of each such mount in the home
+ * (`othersFuseInHome`), as one made after the pass read the table, whose
+ * daemon may never answer the pass's look at it, or one at or below `uv` in
+ * a home whose marker shows, where no verdict on `uv` runs. Null off Linux,
+ * at once while the table lists no FUSE mount another account could have
+ * made, and where the table or the home can't be read. */
 function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): PrivateFolderError | null {
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
     const resolved = resolveBesideOthersFuse(home, fuse);
     if ('top' in resolved) return new PrivateFolderError('another-owner', resolved.top);
-    const mounted = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseNamedInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
+    const mounted = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted.length === 0 ? null : foreignEntriesRefusal(mounted);
   } catch {
     return null;

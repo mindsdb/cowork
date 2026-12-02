@@ -2259,8 +2259,25 @@ describe('tightenHomeOnce', () => {
       expect(pinRefusals.map(([, , , , err]) => String(err))).toEqual([`PrivateFolderError: Another account owns ${prodHome}`]);
     });
 
+    /* The verdict on `uv` runs only while the home's marker is missing, and
+     * a marker an earlier build wrote, or a home the user opened after its
+     * pin, would let the sidecar start from an interpreter that account's
+     * daemon serves. */
     it.each([
-      ['at the home’s uv, which the verdict on uv judges', () => folder(path.join(home, 'uv'), 0o700)],
+      ['at the home’s uv', 'uv'],
+      ['below the home’s uv', path.join('uv', 'tools', 'cowork-server', 'bin')],
+    ])('refuses the start for a mount %s in a home whose marker shows, by the table read at the start', async (_case, at) => {
+      const mounted = folder(path.join(home, at), 0o700);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      control.mountInfo = fuseLine(mounted, theirs());
+
+      expect(await homePassIsDone(home, LINUX)).toBe(true);
+      expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: mounted, named: { entries: [mounted], count: 1 } });
+      expect(refusalOfHome(home, LINUX)).toBeNull();
+    });
+
+    it.each([
+      ['below a uv the pass moved out of the way, which it never enters', () => folder(path.join(home, '.cowork-discarded-uv-20261101T000000.000Z', 'tools'), 0o700)],
       ['below the home’s .moved-aside, which the pass never enters', () => folder(path.join(home, MOVED_ASIDE_DIR, 'x'), 0o700)],
       ['outside the home', () => folder(path.join(root, 'elsewhere'), 0o700)],
     ])('leaves the start to the rest of its checks for a mount %s', (_case, arrange) => {
