@@ -372,6 +372,18 @@ function fixtureState(name: string) {
   } else if (name === 'stopped') {
     primary = session({ status: 'cancelled' });
     events = BASE_EVENTS.slice(0, 8);
+  } else if (name === 'interrupted-preparation') {
+    primary = session({
+      status: 'interrupted',
+      run_status: 'interrupted',
+      computer_id: 'fixture-computer',
+      computer_is_local: true,
+      workspace_path: '',
+      engine_session_id: null,
+      last_error: 'The app stopped before the task workspace was ready. Start the task again.',
+    });
+    events = [BASE_EVENTS[1]];
+    files = [];
   } else if (name === 'interrupted') {
     primary = session({
       status: 'interrupted',
@@ -566,7 +578,7 @@ export function getCodeFixtureApi() {
     capabilities: {
       platform: 'darwin', architecture: 'arm64', runtime_version: '2.0.7',
       protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash', 'zsh'],
-      has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4,
+      has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null,
     },
   };
   const recoveryComputer: CodeComputer = {

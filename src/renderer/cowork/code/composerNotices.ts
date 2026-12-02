@@ -95,7 +95,9 @@ const ACTIVE_RUNS = ['queued', 'preparing', 'ready', 'running', 'awaiting_approv
 
 /** A task on this computer whose workspace could not be prepared. */
 export function taskNeverStarted(session: CodingSession): boolean {
-  return session.run_status === 'failed' && session.computer_is_local !== false && !session.workspace_path;
+  return (session.run_status === 'failed' || session.run_status === 'interrupted')
+    && session.computer_is_local !== false
+    && !session.workspace_path;
 }
 
 
