@@ -2507,6 +2507,52 @@ describe('tightenHomeOnce', () => {
       expect([fs.existsSync(below), fs.existsSync(theirFile), fs.existsSync(path.dirname(path.dirname(mine)))]).toEqual([true, true, false]);
     });
 
+    /* The pass lists the home before it moves `uv`, so it never visits the
+     * name it gives it, and each later launch removes only a folder the user
+     * owns at such a name. A rename keeps a folder's owner, and the fake
+     * reads owners by path, so each case names the new path once the pass
+     * has moved `uv`. */
+    describe('another account’s uv the pass moved out of the way and could not remove', () => {
+      const removalFails = () => vi.spyOn(fs.promises, 'rmdir').mockRejectedValueOnce(Object.assign(new Error('EACCES: permission denied, rmdir'), { code: 'EACCES' }));
+
+      it('stays there, unread and named by no later pass, while the marker of the pass that moved it holds', async () => {
+        control.ownedByAnotherAccount = new Set([path.join(home, 'uv')]);
+        const rmdir = removalFails();
+        try {
+          expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+        } finally {
+          rmdir.mockRestore();
+        }
+        const [discarded] = discardedIn(home);
+        control.ownedByAnotherAccount = new Set([path.join(home, discarded)]);
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'already-tightened' });
+
+        expect(discardedIn(home)).toEqual([discarded]);
+        expect(modeOf(path.join(home, discarded, 'tools', 'cowork-server', 'lib', 'site.py'))).toBe(0o664);
+      });
+
+      /* That pass records no marker when it fails, or refuses the home for
+       * another entry, so the next launch lists the home again. */
+      it('is named by the next pass, which refuses the home for it, when the pass that moved it recorded no marker', async () => {
+        const theirFile = write(path.join(home, 'notes.md'), 0o644);
+        control.ownedByAnotherAccount = new Set([path.join(home, 'uv'), theirFile]);
+        const rmdir = removalFails();
+        try {
+          expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { entries: [theirFile], count: 1 } });
+        } finally {
+          rmdir.mockRestore();
+        }
+        const [discarded] = discardedIn(home);
+        control.ownedByAnotherAccount = new Set([path.join(home, discarded), theirFile]);
+
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'refused', refusal: 'another-owner-in-home', named: { entries: expect.arrayContaining([theirFile, path.join(home, discarded)]), count: 2 } });
+
+        expect(discardedIn(home)).toEqual([discarded]);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+    });
+
     /* fusermount lets any account that can write a folder mount its own
      * filesystem there, and the kernel can't move a mount top. */
     it('refuses the sidecar’s start from a uv that is the top of a FUSE mount another account made, and keeps one the user made', async () => {

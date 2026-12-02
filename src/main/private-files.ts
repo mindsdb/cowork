@@ -2097,7 +2097,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     if (run.home && logical === run.root) {
       // What an earlier build's pass moved there stays as it is.
       if (name === MOVED_ASIDE_DIR) return;
-      // Being removed (`removeDiscardedToolEnvironments`), and never read.
+      // One that counts as the user's: never read, and removed when the user owns it (`removeDiscardedToolEnvironments`).
       if (name.startsWith(DISCARDED_TOOLS_PREFIX)) return;
     }
     if (seen.isSymbolicLink()) return;
@@ -2807,9 +2807,11 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
  * can't remove, such as a folder another account owns that the user can't
  * empty, stays, unread, with a warning. Each later launch tries again when the
  * user owns `name` itself (`removeDiscardedToolEnvironments`); another
- * account's `uv` that the pass moved there stays for good, and that warning
- * is the only one that names it, since the pass that moved it writes its
- * marker. */
+ * account's `uv` that the pass moved there stays, unread. That pass listed
+ * the home before the move, so it never visits `name`: while its marker
+ * holds, this warning is the only one that names it, and when it records no
+ * marker, the next pass names it among that account's entries and refuses
+ * the home. */
 async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, home: string, name: string, dev: bigint): Promise<void> {
   try {
     await removeOnHomeMount(handle, home, name, dev, await directoryMountId(handle.fd));
@@ -2821,11 +2823,11 @@ async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, ho
 /* Removes, as far as it can, each `uv` an earlier pass moved out of the way in
  * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, whether or
  * not the home pass runs. It removes only the user's own: an entry another
- * account owns at such a name stays where it is. One that account planted
- * there before a pass is named by that pass as any other of its entries;
- * another account's `uv` that the pass itself moved there is named only by
- * the warning of the launch that moved it (`removeDiscardedToolEnvironment`).
- * Never rejects. */
+ * account owns at such a name stays where it is, and each pass that lists the
+ * home names it as any other of that account's entries. The pass that moved
+ * another account's `uv` there never visits the new name, so while that
+ * pass's marker holds, only the warning of the launch that moved it names it
+ * (`removeDiscardedToolEnvironment`). Never rejects. */
 async function removeDiscardedToolEnvironments(home: string): Promise<void> {
   let handle: fs.promises.FileHandle;
   let real: string;
