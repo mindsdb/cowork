@@ -893,25 +893,32 @@ describe.skipIf(!onWindows).each([
 
   /* A list that admits everyone (`D:NO_ACCESS_CONTROL`) becomes an empty list
    * that takes what its folder passes down, so the user keeps full control
-   * through config's list and no other account keeps any. */
-  it('gives a file below config that admits everyone the list its folder passes down, before the first task', async () => {
+   * through its folder's list and no other account keeps any. The file sits
+   * below a folder whose own list is protected and passes down only SYSTEM,
+   * Administrators and the user, so the owner-only list the task gives
+   * `.claude-mindshub` never reaches it: only the check below config can
+   * change its list. */
+  it('gives a file below a protected folder in config that admits everyone the list its folder passes down, before the first task', async () => {
     const repo = makeRepo();
     try {
       const config = path.join(repo, '.claude-mindshub', 'config');
-      const settings = path.join(config, 'settings.json');
-      fs.mkdirSync(config, { recursive: true });
-      fs.writeFileSync(settings, '{}');
-      setListAsGiven(settings, 'D:NO_ACCESS_CONTROL');
-      expect(listOf(settings)).toMatch(/^D:NO_ACCESS_CONTROL/m);
+      const sealed = path.join(config, 'projects', 'p');
+      const session = path.join(sealed, 'session.jsonl');
+      fs.mkdirSync(sealed, { recursive: true });
+      fs.writeFileSync(session, '{}');
+      const { user } = await readWindowsOwners([config]);
+      setListAsGiven(sealed, `D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${user})`);
+      setListAsGiven(session, 'D:NO_ACCESS_CONTROL');
+      expect(listOf(session)).toMatch(/^D:NO_ACCESS_CONTROL/m);
 
       await ensureTaskWorktree(repo, 'example');
 
-      const { user } = await readWindowsOwners([config]);
-      const sddl = listOf(settings);
+      const sddl = listOf(session);
       expect(sddl).not.toContain('NO_ACCESS_CONTROL');
       expect(sddl).toMatch(new RegExp(`\\(A;ID;FA;;;(${escaped(user)}|LA)\\)`));
       expect(sddl).not.toMatch(/\(A;[^()]*;;;(WD|S-1-1-0)\)/);
-      expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
+      expect(listOf(sealed)).toMatch(/^D:PAI/m);
+      expect(fs.readFileSync(session, 'utf8')).toBe('{}');
     } finally {
       fs.rmSync(repo, { recursive: true, force: true });
     }
