@@ -178,25 +178,35 @@ jobs:
           }
           $node = (Get-Command node).Source
           $log = Join-Path $out 'vitest.log'
-          $exitFile = Join-Path $out 'exit-code.txt'
           $runner = Join-Path $out 'run.cmd'
+          # cmd exits with vitest's status, and Task Scheduler records that
+          # status as the task's last result.
           Set-Content -LiteralPath $runner -Encoding ascii -Value @(
             '@echo off',
             "set `"PATH=$(Split-Path $node);%PATH%`"",
             "set `"COWORK_STANDARD_USER_DIR=$work`"",
             "cd /d `"$env:GITHUB_WORKSPACE`"",
             "`"$node`" node_modules\vitest\vitest.mjs run --project main src/main/private-files.standard-user.windows.test.ts > `"$log`" 2>&1",
-            "echo %ERRORLEVEL%> `"$exitFile`""
+            'exit %ERRORLEVEL%'
           )
+          $task = 'cowork-standard-account-check'
           $action = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\cmd.exe" -Argument "/c `"$runner`""
-          Register-ScheduledTask -TaskName 'cowork-standard-account-check' -Action $action -User $name -Password $password -RunLevel Limited | Out-Null
-          Start-ScheduledTask -TaskName 'cowork-standard-account-check'
+          Register-ScheduledTask -TaskName $task -Action $action -User $name -Password $password -RunLevel Limited | Out-Null
+          Start-ScheduledTask -TaskName $task
+          # Until the task has run, its last result reads 0x41303 (not yet
+          # run) or 0x41301 (running). A logon Windows refuses, such as one
+          # without the batch logon right, ends the task at once, with the
+          # reason as its result.
           $deadline = (Get-Date).AddMinutes(10)
-          while (-not (Test-Path -LiteralPath $exitFile) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+          do {
+            Start-Sleep -Seconds 5
+            $state = (Get-ScheduledTask -TaskName $task).State
+            $result = (Get-ScheduledTaskInfo -TaskName $task).LastTaskResult
+            $ended = $state -ne 'Running' -and $state -ne 'Queued' -and $result -ne 0x41303 -and $result -ne 0x41301
+          } until ($ended -or (Get-Date) -gt $deadline)
           if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
-          if (-not (Test-Path -LiteralPath $exitFile)) { throw "The check as $name did not finish within ten minutes" }
-          $exit = (Get-Content -LiteralPath $exitFile -Raw).Trim()
-          if ($exit -ne '0') { throw "The check as $name failed with exit code $exit" }
+          if (-not $ended) { throw ("The check as $name did not finish within ten minutes: the task is {0}, with last result 0x{1:X8}" -f $state, $result) }
+          if ($result -ne 0) { throw ("The check as $name failed with result 0x{0:X8}" -f $result) }
           $mindshub = Join-Path $work '.claude-mindshub'
           $allowed = @('SY', 'S-1-5-18', 'BA', 'S-1-5-32-544', $sid)
           foreach ($entry in @($mindshub, (Join-Path $mindshub 'config\settings.json'))) {
