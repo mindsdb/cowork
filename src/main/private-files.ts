@@ -2759,11 +2759,11 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * (`DISCARDED_TOOLS_PREFIX`): the parent stays the same, so the rename needs
  * no write access on `uv`, and what `uv` holds, such as a folder another
  * account owns or a mount, does not matter. Then it removes that folder as
- * far as it can, and a later pass removes what is left
- * (`removeDiscardedToolEnvironments`). When the rename fails, as for a mount
- * top or on EIO, every mode in `uv` stays as it was, so the next launch
- * judges it again, and the verdict refuses the sidecar's start from it. A
- * judgment that fails refuses the start too. It changes no mode. */
+ * far as it can, and each later launch removes what is left of it when the
+ * user owns that folder (`removeDiscardedToolEnvironments`). When the rename
+ * fails, as for a mount top or on EIO, every mode in `uv` stays as it was, so
+ * the next launch judges it again, and the verdict refuses the sidecar's start
+ * from it. A judgment that fails refuses the start too. It changes no mode. */
 async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Promise<ToolEnvironmentVerdict> {
   const logical = path.join(home, TOOLS_DIR);
   let handle: fs.promises.FileHandle | undefined;
@@ -2805,20 +2805,27 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
 /* Removes `name`, a `uv` the home pass moved out of the way, from the home
  * open at `handle`, without crossing a mount (`removeOnHomeMount`). What it
  * can't remove, such as a folder another account owns that the user can't
- * empty, stays, with a warning, and a later pass tries again. */
+ * empty, stays, unread, with a warning. Each later launch tries again when the
+ * user owns `name` itself (`removeDiscardedToolEnvironments`); another
+ * account's `uv` that the pass moved there stays for good, and that warning
+ * is the only one that names it, since the pass that moved it writes its
+ * marker. */
 async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, home: string, name: string, dev: bigint): Promise<void> {
   try {
     await removeOnHomeMount(handle, home, name, dev, await directoryMountId(handle.fd));
   } catch (err) {
-    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and the next launch tries again', { entry: name }, err);
+    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and each later launch tries again when you own the folder', { entry: name }, err);
   }
 }
 
 /* Removes, as far as it can, each `uv` an earlier pass moved out of the way in
  * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, whether or
  * not the home pass runs. It removes only the user's own: an entry another
- * account owns at such a name stays where it is, for the pass to name as any
- * other of that account's entries. Never rejects. */
+ * account owns at such a name stays where it is. One that account planted
+ * there before a pass is named by that pass as any other of its entries;
+ * another account's `uv` that the pass itself moved there is named only by
+ * the warning of the launch that moved it (`removeDiscardedToolEnvironment`).
+ * Never rejects. */
 async function removeDiscardedToolEnvironments(home: string): Promise<void> {
   let handle: fs.promises.FileHandle;
   let real: string;
@@ -2838,7 +2845,7 @@ async function removeDiscardedToolEnvironments(home: string): Promise<void> {
       await removeDiscardedToolEnvironment(handle, real, name, seen.dev);
     }
   } catch (err) {
-    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and the next launch tries again', err);
+    diagnostic(LOGGER, 'WARNING', 'private_files_could_not_remove_a_discarded_tool_environment', '[private-files] could not remove all of a tool environment it moved out of the way; nothing reads it, and each later launch tries again when you own the folder', err);
   } finally {
     await handle.close();
   }
