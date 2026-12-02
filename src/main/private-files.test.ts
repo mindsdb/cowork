@@ -56,6 +56,10 @@ const control = vi.hoisted(() => ({
   mountInfo: null as string | null,
   /* The errno each read of /proc/self/mountinfo fails with, or null to read it. */
   mountInfoFails: null as string | null,
+  /* The errnos the next reads of /proc/self/mountinfo fail with, one each, first. */
+  mountInfoFailures: [] as string[],
+  /* How many times /proc/self/mountinfo was read, at once or not. */
+  mountInfoReads: 0,
   /* What each read of /proc/self/fdinfo/<fd> gives: its text, as a kernel
    * with no mount IDs writes it, or the errno the read fails with; null to
    * read the real file. */
@@ -242,11 +246,19 @@ vi.mock('fs', async (importOriginal) => {
     }
     return seen;
   }) as typeof actual.promises.stat;
+  /* What a read of /proc/self/mountinfo gives, at once or not: the table the
+   * test names, or null to read the real one. */
+  const mountInfo = (): string | null => {
+    control.mountInfoReads += 1;
+    const failure = control.mountInfoFailures.shift() ?? control.mountInfoFails;
+    if (failure !== null) throw Object.assign(new Error(`${failure}: forced by test, open '/proc/self/mountinfo'`), { code: failure });
+    return control.mountInfo;
+  };
   const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
-    if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfoFails !== null) {
-      throw Object.assign(new Error(`${control.mountInfoFails}: forced by test, open '/proc/self/mountinfo'`), { code: control.mountInfoFails });
+    if (String(args[0]) === '/proc/self/mountinfo') {
+      const table = mountInfo();
+      if (table !== null) return table;
     }
-    if (String(args[0]) === '/proc/self/mountinfo' && control.mountInfo !== null) return control.mountInfo;
     if (String(args[0]).startsWith('/proc/self/fdinfo/') && control.fdInfo !== null) {
       if (typeof control.fdInfo === 'string') return control.fdInfo;
       throw Object.assign(new Error(`${control.fdInfo.code}: forced by test, open '${String(args[0])}'`), { code: control.fdInfo.code });
@@ -411,6 +423,10 @@ vi.mock('fs', async (importOriginal) => {
     native: ((entry: fs.PathLike, options?: fs.EncodingOption) => control.networkShares.get(String(entry)) ?? actual.realpathSync.native(entry, options)) as typeof actual.realpathSync.native,
   }) as typeof actual.realpathSync;
   const readFileSync = ((entry: fs.PathOrFileDescriptor, options?: BufferEncoding) => {
+    if (entry === '/proc/self/mountinfo') {
+      const table = mountInfo();
+      if (table !== null) return table;
+    }
     if (typeof entry === 'number' && control.forbidWholeFileRead &&
         actual.fstatSync(entry).ino === actual.statSync(control.forbidWholeFileRead).ino) {
       throw new Error('unexpected unbounded read of an artifact');
@@ -485,7 +501,7 @@ import {
 } from './private-files';
 import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredEntryList, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredEntryList, type RestoredList } from '../../tests/helpers/windowsTools';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
-import { readEnvFileAt } from './cowork-home';
+import { migrateLegacyHomeInto, readEnvFileAt } from './cowork-home';
 import { antonDotenvNames } from './analytics-env';
 import { updateEnvFile } from './dotenv-update';
 
@@ -537,6 +553,8 @@ beforeEach(() => {
     forbidWholeFileRead: null,
     mountInfo: null,
     mountInfoFails: null,
+    mountInfoFailures: [],
+    mountInfoReads: 0,
     fdInfo: null,
     renameFailCode: null,
     renameFailTimes: 0,
@@ -1748,7 +1766,7 @@ describe('tightenHomeOnce', () => {
       expect(await homePassIsDone(home, LINUX)).toBe(false);
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
 
-      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
       expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
     });
@@ -1764,7 +1782,7 @@ describe('tightenHomeOnce', () => {
       expect(await homePassIsDone(home, LINUX)).toBe(false);
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
     });
 
     /* That account's daemon can fail Cowork's lookups and still serve the
@@ -1787,7 +1805,22 @@ describe('tightenHomeOnce', () => {
       expect(await homePassIsDone(home, LINUX)).toBe(false);
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+    });
+
+    /* Boot pins the home, and the legacy migration then writes into it,
+     * before any pass has run. */
+    it('refuses every pin of a home that is itself its top before any lookup of it, with no pass, so the migration writes no legacy .env there', async () => {
+      const legacy = folder(path.join(root, '.anton'), 0o700);
+      fs.writeFileSync(path.join(legacy, '.env'), 'ANTON_API_KEY=secret\n', { mode: 0o600 });
+      control.mountInfo = fuseLine(home, theirs());
+      failsLookupsOf(home);
+
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
+      await expect(migrateLegacyHomeInto('prod', home, legacy, LINUX)).rejects.toThrow(`Another account owns ${home}`);
+      expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
     });
 
     /* A daemon can also hold a lookup for good, as one that never answers an
@@ -1805,7 +1838,7 @@ describe('tightenHomeOnce', () => {
       stallsLookupsOf(home);
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
       expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
     });
 
@@ -1822,15 +1855,10 @@ describe('tightenHomeOnce', () => {
 
     it('refuses a home that is itself its top when the pass’s first read of the table fails and its next one reads it', async () => {
       control.mountInfo = fuseLine(home, theirs());
-      const readFile = fs.promises.readFile;
-      let reads = 0;
-      vi.spyOn(fs.promises, 'readFile').mockImplementation((async (...args: Parameters<typeof fs.promises.readFile>) => {
-        if (String(args[0]) === '/proc/self/mountinfo' && (reads += 1) === 1) throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
-        return readFile(...args);
-      }) as typeof fs.promises.readFile);
+      control.mountInfoFailures = ['EMFILE'];
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(reads).toBe(2);
+      expect(control.mountInfoReads).toBe(2);
     });
 
     it('judges a home the table lists twice by its last line', async () => {
@@ -1848,7 +1876,7 @@ describe('tightenHomeOnce', () => {
 
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
       expect(await homePassIsDone(home, LINUX)).toBe(true);
-      expect(refusalOfHome(home)).toBeNull();
+      expect(refusalOfHome(home, LINUX)).toBeNull();
     });
   });
 
