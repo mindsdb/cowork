@@ -112,8 +112,9 @@ const control = vi.hoisted(() => ({
    * pass's lstat, and to a descriptor opened on them, as a Docker bind mount
    * or a sudo run leaves them. */
   ownedByRoot: new Set<string>(),
-  /* /etc/nsswitch.conf, or null where there is none, as on macOS. */
-  nsswitch: null as string | null,
+  /* /etc/nsswitch.conf, or null where there is none, as on macOS, or the
+   * errno each read of it fails with. */
+  nsswitch: null as string | { code: string } | null,
   /* Runs before and after each openSync, by the path it opens, as another
    * account swaps an entry between a check and an open. */
   onOpenSync: null as ((entry: string, phase: 'before' | 'after') => void) | null,
@@ -247,6 +248,7 @@ vi.mock('fs', async (importOriginal) => {
     }
     if (String(args[0]) === '/etc/nsswitch.conf') {
       if (control.nsswitch === null) throw Object.assign(new Error('ENOENT: no such file'), { code: 'ENOENT' });
+      if (typeof control.nsswitch !== 'string') throw Object.assign(new Error(`${control.nsswitch.code}: forced by test, open '/etc/nsswitch.conf'`), { code: control.nsswitch.code });
       return control.nsswitch;
     }
     if (String(args[0]) !== '/proc/sys/fs/protected_hardlinks') return actual.promises.readFile(...args);
@@ -2365,6 +2367,18 @@ describe('tightenHomeOnce', () => {
 
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(!removed);
       if (removed) expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
+    });
+
+    /* A host can keep /etc/nsswitch.conf from the user, and the file may then
+     * name a directory service, so the cautious answer is that it does. */
+    it('on Linux, removes a group-writable tool environment whose group only the user is in, as group-unknown, when the name services can’t be read', async () => {
+      control.nsswitch = { code: 'EACCES' };
+      linuxAccounts({});
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect((warnings(DISCARDED)[0][4] as { reason: string }).reason).toBe('group-unknown');
     });
 
     /* `group` names the group the file below uv/tools has. opendirectoryd
