@@ -7790,6 +7790,35 @@ describe('restrictToOwnerOnWindows', () => {
       }
     });
 
+    /* On a large home, the owner read of everything outside uv can outlast
+     * the start's wait for the verdict on uv, which the walk has made by
+     * then. */
+    it('settles the start’s wait for the verdict on uv right after the uv step, while the owner read of the rest of the home still runs', async () => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+      const db = write(path.join(real, 'cowork.db'), 0o600);
+      windowsTools();
+      const answer = execFile.getMockImplementation()!;
+      let finishOwnerRead: (() => void) | null = null;
+      let ownerReadStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        ownerReadStarted = resolve;
+      });
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd !== POWERSHELL || finishOwnerRead !== null || !ownerReadPaths(opts.env)?.includes(db)) return answer(cmd, args, opts, cb);
+        finishOwnerRead = () => answer(cmd, args, opts, cb);
+        ownerReadStarted();
+        return undefined;
+      });
+
+      const walk = restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      await started;
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toBeNull();
+      expect(fs.existsSync(path.join(real, 'uv'))).toBe(true);
+      finishOwnerRead!();
+      await walk;
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
     /* A boot step that stops before its walk judges uv settles the start's
      * wait at once: an entry it can't read is not proven either way, so the
      * sidecar starts from that uv, with a warning that names it, and the next
