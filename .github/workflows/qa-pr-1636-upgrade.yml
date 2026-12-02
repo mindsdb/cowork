@@ -69,7 +69,7 @@ jobs:
           mkdir "$RUNNER_TEMP/expanded"
           ditto -x -k "$zip" "$RUNNER_TEMP/expanded"
           next="$RUNNER_TEMP/expanded/${app##*/}"
-          codesign --verify --deep --strict -R "$(cat "$RUNNER_TEMP/baseline-requirement")" "$next"
+          codesign --verify --deep --strict -R "=$(cat "$RUNNER_TEMP/baseline-requirement")" "$next"
           spctl -a -t exec -vv "$next"
           xcrun stapler validate "$next"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$next/Contents/Info.plist" | grep gb2e2a5d
