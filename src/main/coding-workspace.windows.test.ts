@@ -481,8 +481,9 @@ describe.skipIf(!onWindows).each([
    * which the link owner read hands WMI as `\\server\share\...`. The runner
    * is an administrator, so the computer's own administrative share reaches a
    * folder on its drive. A junction can't be made through a share, so it is
-   * made through the folder's local path. */
-  it('keeps the user’s own junction in a home on a network share, read through the share, and records its marker', async () => {
+   * made through the folder's local path. A runner that serves no such share
+   * skips the case, so a red step names the walk, not the runner. */
+  it('keeps the user’s own junction in a home on a network share, read through the share, and records its marker', async (ctx) => {
     const local = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-home-share-'));
     const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-other-profile-'));
     try {
@@ -492,7 +493,7 @@ describe.skipIf(!onWindows).each([
       fs.symlinkSync(target, junction, 'junction');
       const { root } = path.win32.parse(local);
       const shared = path.win32.join(`\\\\localhost\\${root[0]}$`, local.slice(root.length));
-      expect(fs.existsSync(path.win32.join(shared, 'coding'))).toBe(true);
+      ctx.skip(!fs.existsSync(path.win32.join(shared, 'coding')), `this runner serves no administrative share at ${shared}`);
 
       await restrictHomeOutsideProfile(shared, { profile });
 
