@@ -53,7 +53,10 @@ const control = vi.hoisted(() => ({
   replaceBeforeOpen: null as { entry: string; by: 'file' | { linkTo: string } | 'nothing' } | null,
   protectedHardlinks: null as string | null,
   forbidWholeFileRead: null as string | null,
-  mountInfo: null as string | null,
+  /* What each read of /proc/self/mountinfo gives, or what gives it at each
+   * read, as a table that lists a mount made since an earlier read; null to
+   * read the real one. */
+  mountInfo: null as string | (() => string) | null,
   /* The errno each read of /proc/self/mountinfo fails with, or null to read it. */
   mountInfoFails: null as string | null,
   /* The errnos the next reads of /proc/self/mountinfo fail with, one each, first. */
@@ -252,7 +255,7 @@ vi.mock('fs', async (importOriginal) => {
     control.mountInfoReads += 1;
     const failure = control.mountInfoFailures.shift() ?? control.mountInfoFails;
     if (failure !== null) throw Object.assign(new Error(`${failure}: forced by test, open '/proc/self/mountinfo'`), { code: failure });
-    return control.mountInfo;
+    return typeof control.mountInfo === 'function' ? control.mountInfo() : control.mountInfo;
   };
   const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
     if (String(args[0]) === '/proc/self/mountinfo') {
@@ -1684,6 +1687,25 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
     });
 
+    /* A mount made after the pass read the table sits on another device, as
+     * any mount does, and the pass leaves any other one as it is. */
+    it('refuses the home for its top when it is made after the pass read the table, by the table read again when the pass finds it', async () => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      control.onAnotherDevice.add(streams);
+      control.mountInfo = () => (control.lstatCalls.includes(streams) ? fuseLine(streams, theirs()) : '');
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+      expect(fs.existsSync(marker())).toBe(false);
+    });
+
+    it('leaves an entry on another device that the table, read again, names as no such mount, as a subvolume', async () => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      control.onAnotherDevice.add(streams);
+      control.mountInfo = () => (control.lstatCalls.includes(streams) ? fuseLine(streams, process.getuid!()) : '');
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    });
+
     it.each([
       ['fails it with EIO', 'EIO'],
       ['denies it', 'EACCES'],
@@ -2570,6 +2592,14 @@ describe('tightenHomeOnce', () => {
         expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
       });
 
+      it('refuses the home for root’s link when that mount is made after the pass read the table, by the table read again', async () => {
+        const line = control.mountInfo as string;
+        control.onAnotherDevice.add(drop);
+        control.mountInfo = () => (control.lstatCalls.includes(drop) ? line : '');
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      });
+
       it('removes the tool environment where root’s link there leads to that folder', async () => {
         fs.unlinkSync(link);
         write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o700);
@@ -3222,6 +3252,20 @@ describe('tightenHomeOnce', () => {
     it('removes a uv that holds the top of a FUSE mount another account made below it', async () => {
       const mounted = folder(path.join(home, 'uv', 'tools', 'x'), 0o755);
       control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'x'), reason: 'another-owner' });
+    });
+
+    /* A mount made after the verdict read the table sits on another device,
+     * as any mount does, and its daemon reports the user's own folder. */
+    it('removes a uv that holds the top of a FUSE mount another account made below it after the verdict read the table', async () => {
+      fs.chmodSync(site, 0o644);
+      const mounted = folder(path.join(home, 'uv', 'tools', 'x'), 0o700);
+      control.onAnotherDevice.add(mounted);
+      control.mountInfo = () => (control.lstatCalls.includes(mounted) ? `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n` : '');
 
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
 

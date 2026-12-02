@@ -1920,11 +1920,12 @@ function isOutsideFolder(inside: string, entry: string): boolean {
  * `.moved-aside` (`unwalkedInHome`), and the tops of the FUSE mounts another
  * account made, in that folder and outside it (`MountsBelow.othersFuse`),
  * which a look below a link of root's takes as that account's entries
- * without looking at them. */
+ * without looking at them, with the platform whose mount table named them. */
 interface WalkedFolder {
   root: string;
   unwalked: (name: string) => boolean;
   othersFuse: ReadonlySet<string>;
+  platform: NodeJS.Platform;
 }
 
 /* A walk that enters every name in its folder, as a judgment of `uv` does. */
@@ -1975,7 +1976,9 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * it, and must otherwise be one another account neither owns nor can write.
  * The top of a FUSE mount another account made (`WalkedFolder.othersFuse`)
  * counts as that account's entry, with no look at it, whatever its daemon
- * would answer. Each link there is resolved (`resolveRootsLink`) and taken by
+ * would answer, and so does one the table names so when it is read again for
+ * a mount top found below a folder there (`isOthersFuseTopNow`), as one made
+ * since the first read. Each link there is resolved (`resolveRootsLink`) and taken by
  * the entry it reaches, as the link was, and a folder it reaches that the
  * walk leaves, by its name on disk (`folderWalkLeaves`), is looked into too,
  * one it passes over for a write bit no other account can use included. The
@@ -2022,6 +2025,8 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         unread = true;
         continue;
       }
+      // A mount made since the table was read (`isOthersFuseTopNow`).
+      if (entrySeen.dev !== next.seen.dev && (await isOthersFuseTopNow(entry, walked.platform, directory))) return { kind: 'exposed', reason: 'another-owner' };
       if (!entrySeen.isSymbolicLink()) {
         const entryExposure = entrySeen.uid === uid ? null : await exposureWith(entrySeen, uid, directory);
         if (entryExposure !== null) return { kind: 'exposed', reason: entryExposure };
@@ -2097,7 +2102,7 @@ async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, r
   if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
-  const walked: WalkedFolder = { root: run.root, unwalked: unwalkedInHome, othersFuse: run.othersFuse };
+  const walked: WalkedFolder = { root: run.root, unwalked: unwalkedInHome, othersFuse: run.othersFuse, platform: run.platform };
   const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory, run.othersFuse), walked, run.uid, run.directory);
   if (judged.kind === 'exposed') return 'not-root-made';
   return judged.kind === 'kept' ? 'kept' : 'passed-over';
@@ -2230,13 +2235,11 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   const logicalEntry = path.join(logical, name);
   try {
     // Its daemon answers an lstat there as it likes, or never (`isFuseMountOfAnotherAccount`).
-    if (run.othersFuse.has(logicalEntry)) {
-      if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
-      else if (!run.foreign.includes(logicalEntry)) run.foreign.push(logicalEntry);
-      return;
-    }
+    if (run.othersFuse.has(logicalEntry)) return takeOthersFuseTop(run, logicalEntry);
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
+    // A mount made since the table was read, which sits on another device as any mount does.
+    if ((seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) && (await isOthersFuseTopNow(logicalEntry, run.platform, run.directory))) return takeOthersFuseTop(run, logicalEntry);
     const owner = await ownerOfEntry(run, entry, logical, seen);
     if (owner === 'roots-unread') {
       run.rootsUnread.push(logicalEntry);
@@ -2287,6 +2290,14 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   } catch (err) {
     recordFailure(run, err, logicalEntry);
   }
+}
+
+/* Takes the entry at `entry`, the top of a FUSE mount another account made,
+ * as that account's, never looked at: the home pass names it
+ * (`PassRun.foreign`), and any other pass leaves it unchecked. */
+function takeOthersFuseTop(run: PassRun, entry: string): void {
+  if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry });
+  else if (!run.foreign.includes(entry)) run.foreign.push(entry);
 }
 
 async function enterFolder(entry: string, logical: string, seen: fs.BigIntStats, mode: number, role: FolderRole, run: PassRun): Promise<void> {
@@ -2858,6 +2869,19 @@ function mountsOnTop(lines: readonly MountInfoLine[]): Map<string, MountInfoLine
 async function isFuseMountOfAnotherAccount(mount: MountInfoLine, directory: DirectoryOnce): Promise<boolean> {
   const maker = fuseMountMaker(mount);
   return maker !== null && (!/^\d+$/.test(maker) || !countsLikeRoot(BigInt(maker), await directory()));
+}
+
+/* Whether the mount on top at the real path `mountPoint` is a FUSE mount
+ * another account made, by the Linux mount table read again now: for a
+ * mount top that a pass or a judgment finds on another device, or where the
+ * table listed another mount, after its first read of the table named no
+ * such mount there, as one another account made since then
+ * (`MountsBelow.othersFuse`). Btrfs's subvolumes sit on another device
+ * without being mounts, so such an entry alone proves nothing. False off
+ * Linux; rejects where the table can't be read, as the first read does. */
+async function isOthersFuseTopNow(mountPoint: string, platform: NodeJS.Platform, directory: DirectoryOnce): Promise<boolean> {
+  const mount = mountsOnTop(await linuxMountTable(platform)).get(mountPoint);
+  return mount !== undefined && (await isFuseMountOfAnotherAccount(mount, directory));
 }
 
 /* `isFuseMountOfAnotherAccount`, for a check that must answer at once
@@ -3703,16 +3727,22 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
  * follows a link, and passes every link over where links count for nothing
  * (`ExposureJudgment.linksCount`), and uv's own lock files where
  * `judgment.uvLocks` says uv keeps them (`isUvLockFile`). It stays on the
- * device it started on, never enters a mount point, and reaches each child
+ * device it started on and never enters a mount point; a mount top it finds
+ * there is exposure when the mount table, read again, names it as a FUSE
+ * mount another account made (`isOthersFuseTopNow`), as one made since the
+ * caller read the table. It reaches each child
  * through its open folder (`openDirectoryPath`). An entry the kernel keeps
  * it out of (`DENIED_CODES`), as macOS's privacy protection does with EPERM,
  * is noted in `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
   if (!judgment.linksCount && seen.isSymbolicLink()) return null;
   if (isUvLockFile(named, seen, judgment.uid, judgment.uvLocks)) return null;
+  const mountTop = seen.dev !== judgment.dev || judgment.mountPoints.has(named);
+  // A mount made since the table was read, which sits on another device as any mount does.
+  if (mountTop && (await isOthersFuseTopNow(named, judgment.walked.platform, judgment.directory))) return { kind: 'exposed', entry: named, reason: 'another-owner' };
   const reason = await exposureOf(entry, named, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
-  if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
+  if (!seen.isDirectory() || mountTop) return null;
   const unread = () => {
     judgment.notProven ??= named;
     return null;
@@ -3806,7 +3836,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     rootsEntries,
     linksCount: true,
     uvLocks,
-    walked: { root: named, unwalked: ENTERS_EVERY_NAME, othersFuse },
+    walked: { root: named, unwalked: ENTERS_EVERY_NAME, othersFuse, platform },
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
@@ -3876,7 +3906,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     rootsEntries: 'every-entry',
     linksCount: false,
     uvLocks: {},
-    walked: { root, unwalked: ENTERS_EVERY_NAME, othersFuse: run.othersFuse },
+    walked: { root, unwalked: ENTERS_EVERY_NAME, othersFuse: run.othersFuse, platform: run.platform },
     dev: run.dev,
     mountPoints: run.mountPoints,
     hardLinksProtected: run.hardLinksProtected,
