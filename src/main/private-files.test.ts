@@ -1636,17 +1636,103 @@ describe('tightenHomeOnce', () => {
 
   /* fusermount lets any account that can write a folder mount its own
    * filesystem there, as an older build's group-writable folders let one,
-   * and its daemon reports whatever owner and mode it likes. */
-  it('refuses the home for the top of a FUSE mount another account made anywhere in it, naming it, and leaves one the user made', async () => {
-    const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
-    const mountedBy = (uid: number) => `36 25 0:50 / ${streams} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${uid},group_id=${uid},allow_other\n`;
-    control.mountInfo = mountedBy(process.getuid!() + 1);
+   * and its daemon answers each lookup there as it likes: with any owner and
+   * mode, with an error, or never. So the pass names such a mount's top from
+   * the mount table, and never looks at it. */
+  describe('a FUSE mount another account made in the home', () => {
+    const fuseLine = (mountPoint: string, uid: number) => `36 25 0:50 / ${mountPoint} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${uid},group_id=${uid},allow_other\n`;
+    const theirs = () => process.getuid!() + 1;
+    const marker = () => path.join(home, PRIVATE_MODES_MARKER);
 
-    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
-    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    it('refuses the home for its top anywhere in it, naming it, and leaves one the user made', async () => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      control.mountInfo = fuseLine(streams, theirs());
 
-    control.mountInfo = mountedBy(process.getuid!());
-    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+      expect(fs.existsSync(marker())).toBe(false);
+
+      control.mountInfo = fuseLine(streams, process.getuid!());
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+    });
+
+    it.each([
+      ['fails it with EIO', 'EIO'],
+      ['denies it', 'EACCES'],
+    ])('refuses the home for its top without the lstat its daemon %s, and records the refusal for the start', async (_case, code) => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      control.mountInfo = fuseLine(streams, theirs());
+      control.lstatFails = new Map([[streams, code]]);
+      // What the pass had looked at below the home's top when it first recorded the refusal.
+      const lookedAt: string[][] = [];
+      setHomeRefusedHook(() => lookedAt.push(control.lstatCalls.filter((entry) => entry.startsWith(path.join(home, 'accounts')))));
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+      } finally {
+        setHomeRefusedHook(null);
+      }
+
+      expect(control.lstatCalls).not.toContain(streams);
+      expect(lookedAt[0]).toEqual([]);
+      expect(startRefusalOfHome(home)).toMatchObject({ refusal: 'another-owner-in-home', entry: streams });
+      expect(fs.existsSync(marker())).toBe(false);
+    });
+
+    it('refuses the home for its top below .claude-mindshub/tasks, which the pass never enters', async () => {
+      const mounted = folder(path.join(home, 'accounts', 'a', 'projects', 'p', '.claude-mindshub', 'tasks', 't1', 'src'), 0o700);
+      control.mountInfo = fuseLine(mounted, theirs());
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([mounted]));
+      expect(fs.existsSync(marker())).toBe(false);
+    });
+
+    it.each([
+      ['at the user’s .moved-aside, which it names', () => path.join(home, MOVED_ASIDE_DIR), true],
+      ['below the user’s .moved-aside, which nothing reads', () => path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z'), false],
+      ['below a uv the user’s pass moved out of the way, which nothing reads', () => path.join(home, '.cowork-discarded-uv-20261101T000000.000Z', 'tools'), false],
+    ])('takes its top %s', async (_case, top, named) => {
+      const mounted = folder(top(), 0o700);
+      fs.chmodSync(path.join(home, path.relative(home, mounted).split(path.sep)[0]), 0o700);
+      control.mountInfo = fuseLine(mounted, theirs());
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(named ? refusedFor([mounted]) : { kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    /* The kernel shows only the mount on top at a mount point, which the
+     * table lists last. */
+    it.each([
+      ['another account’s on top of the user’s', () => [process.getuid!(), theirs()], true],
+      ['the user’s on top of another account’s', () => [theirs(), process.getuid!()], false],
+    ])('judges a mount point the table lists twice by its last line: %s', async (_case, owners, refused) => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      control.mountInfo = owners().map((uid) => fuseLine(streams, uid)).join('');
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject(refused ? refusedFor([streams]) : { kind: 'tightened' });
+      expect(fs.existsSync(marker())).toBe(!refused);
+    });
+
+    /* Everything Cowork reads or writes there goes to that account's daemon,
+     * which serves a marker as readily as anything else. */
+    it('refuses a home that is itself its top, whatever marker the daemon serves, with every later pin of it and the start', async () => {
+      write(path.join(home, 'accounts', 'a', '.env'), 0o600);
+      fs.writeFileSync(marker(), MARKER_BODY, { mode: 0o600 });
+      control.mountInfo = fuseLine(home, theirs());
+
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+
+      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+    });
+
+    it('passes a home that is the top of the user’s own FUSE mount', async () => {
+      control.mountInfo = fuseLine(home, process.getuid!());
+      folder(home, 0o700);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(await homePassIsDone(home, LINUX)).toBe(true);
+      expect(refusalOfHome(home)).toBeNull();
+    });
   });
 
   it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {

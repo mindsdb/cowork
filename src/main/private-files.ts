@@ -285,14 +285,18 @@ export interface PinnedFolder {
  * on Windows, a home outside the profile that `restrictHomeOutsideProfile`
  * found another account owns. POSIX's pin reads a home's owner every time,
  * but on Windows that takes a PowerShell run, so the pin refuses by this
- * record instead (`pinPrivateDir`), and so does the sidecar's start. A home
- * whose pass or walk found entries another account owns is not here: that
- * refuses only the sidecar's start (`HomeHold.foreignEntries`). */
+ * record instead (`pinPrivateDir`), and so does the sidecar's start. On
+ * Linux, a home that is itself the top of a FUSE mount another account made,
+ * whose daemon reports whatever owner it likes to the pin, is here too
+ * (`refuseHomeOnOthersFuse`). A home whose pass or walk found entries
+ * another account owns is not here: that refuses only the sidecar's start
+ * (`HomeHold.foreignEntries`). */
 const refusedHomes = new Map<string, PrivateFolderError>();
 
 /** Record that the home at `home` is refused, with `refusal`, so every later
  *  pin of it and the sidecar's start refuse it in this process: on Windows, a
- *  home outside the profile that another account owns. */
+ *  home outside the profile that another account owns, and on Linux, a home
+ *  that is the top of a FUSE mount another account made. */
 export function recordRefusedHome(home: string, refusal: PrivateFolderError): void {
   refusedHomes.set(fs.realpathSync.native(home), refusal);
 }
@@ -465,9 +469,11 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
  * (`recordRefusedHome`) is refused again, so nothing Cowork writes afterwards
  * goes there: on Windows, where the pin changes no mode, a home outside the
  * profile that another account owns, as POSIX's pin refuses a home another
- * account owns. A home whose one-time pass found entries another account owns
- * is pinned as any other: that refuses the sidecar's start
- * (`startRefusalOfHome`), not sign-in or a settings write. */
+ * account owns, and on Linux, once the home pass has read the mount table, a
+ * home that is the top of a FUSE mount another account made
+ * (`refuseHomeOnOthersFuse`). A home whose one-time pass found entries
+ * another account owns is pinned as any other: that refuses the sidecar's
+ * start (`startRefusalOfHome`), not sign-in or a settings write. */
 export function pinPrivateDir(
   dir: string,
   options: PlatformOption & { allowHomeLink?: boolean } = {},
@@ -1568,8 +1574,10 @@ interface PassRun {
   dev: bigint;
   root: string;
   mountPoints: ReadonlySet<string>;
-  /* The mount points below the root of the FUSE mounts another account made
-   * (`MountsBelow.othersFuse`), which count as that account's entries. */
+  /* The mount points at and below the root of the FUSE mounts another
+   * account made (`MountsBelow.othersFuse`), which count as that account's
+   * entries. The home pass names them from the mount table, and never looks
+   * at one (`nameOthersFuseInHome`). */
   othersFuse: ReadonlySet<string>;
   compareOwners: boolean;
   hardLinksProtected: boolean;
@@ -2141,14 +2149,14 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * what it reads nothing from (`ownerOfEntry`); the legacy pass leaves every
  * entry root owns to anton's walk (`LEGACY_ANTON_CUT`). The home pass
  * names an entry another account owns on the home's device, and the top of
- * a FUSE mount another account made anywhere (`PassRun.foreign`,
- * `PassRun.othersFuse`), leaves any other entry of another account's on
- * another device or at a mount top as it is, never enters the home's
- * `.moved-aside` or a `uv` it moved out of the way when they are the user's
- * (`unwalkedInHome`; another account's is named as any other), leaves the
- * home's `uv` to its own judgment (`walkToolEnvironment`), and, while
- * `run.deferring`, leaves the checkouts folders to be entered later
- * (`DeferredFolder`). */
+ * a FUSE mount another account made, which it never looks at
+ * (`PassRun.foreign`, `nameOthersFuseInHome`), leaves any other entry of
+ * another account's on another device or at a mount top as it is, never
+ * enters the home's `.moved-aside` or a `uv` it moved out of the way when
+ * they are the user's (`unwalkedInHome`; another account's is named as any
+ * other), leaves the home's `uv` to its own judgment
+ * (`walkToolEnvironment`), and, while `run.deferring`, leaves the checkouts
+ * folders to be entered later (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
@@ -2163,11 +2171,15 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   const entry = path.join(anchor, name);
   const logicalEntry = path.join(logical, name);
   try {
+    // Its daemon answers an lstat there as it likes, or never (`isFuseMountOfAnotherAccount`).
+    if (run.othersFuse.has(logicalEntry)) {
+      if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
+      else if (!run.foreign.includes(logicalEntry)) run.foreign.push(logicalEntry);
+      return;
+    }
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
-    // Its daemon reports the owner and mode there, so they say nothing (`isFuseMountOfAnotherAccount`).
-    const othersFuse = run.othersFuse.has(logicalEntry);
-    const owner = othersFuse ? 'another-accounts' : await ownerOfEntry(run, entry, logical, seen);
+    const owner = await ownerOfEntry(run, entry, logical, seen);
     if (owner === 'roots-unread') {
       run.rootsUnread.push(logicalEntry);
       run.skipped += 1;
@@ -2175,7 +2187,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     }
     if (owner === 'another-accounts') {
       if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
-      else if (othersFuse || (seen.dev === run.dev && !run.mountPoints.has(logicalEntry))) run.foreign.push(logicalEntry);
+      else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry)) run.foreign.push(logicalEntry);
       return;
     }
     if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) return;
@@ -2550,9 +2562,12 @@ async function runOncePass(
     if (compareOwners && rootStat.uid !== run.uid) return { kind: 'skipped', reason: 'another-owner' };
     const anchor = openDirectoryPath(rootHandle.fd, root);
     run.root = root;
+    ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
+    // Before the marker: that account's daemon serves the marker there too.
+    if (pass.home && run.othersFuse.has(root)) return refuseHomeOnOthersFuse(dir);
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
-    ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
+    if (pass.home) nameOthersFuseInHome(run);
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
     if (pass.home && toolEnvironmentJudgments.get(root)?.made) toolEnvironmentJudgments.delete(root);
@@ -2612,6 +2627,39 @@ async function runOncePass(
   }
 }
 
+/* The home pass's refusal of the home at `home` when it is itself the top of
+ * a FUSE mount another account made (`isFuseMountOfAnotherAccount`), whatever
+ * owner, mode and marker that account's daemon reports there: everything
+ * Cowork reads or writes in the home goes to that daemon, sign-in and
+ * settings writes included. So the home counts as that account's folder, as
+ * the pin refuses one another account owns, and every later pin of it
+ * refuses it too (`recordRefusedHome`), as does the sidecar's start. */
+function refuseHomeOnOthersFuse(home: string): OncePassResult {
+  recordRefusedHome(home, new PrivateFolderError('another-owner', home));
+  return { kind: 'refused', refusal: 'another-owner', entry: home };
+}
+
+/* Names in `run.foreign`, straight from the mount table, the top of each FUSE
+ * mount another account made below the home (`PassRun.othersFuse`), so the
+ * pass never looks at one (`visitEntry`): that account's daemon answers a
+ * lookup there as it likes, and could fail or stall the pass's lstat, and a
+ * mount below a folder the pass never enters, as `.claude-mindshub/tasks`,
+ * would go unseen. It leaves one at or below the home's `uv`, which the
+ * verdict on `uv` judges (`judgeToolEnvironment`), and one below a name the
+ * pass never enters (`unwalkedInHome`), which nothing reads. It records them
+ * at once, so the sidecar's start refuses the home before the walk ends
+ * (`recordForeignEntries`). */
+function nameOthersFuseInHome(run: PassRun): void {
+  const tools = path.join(run.root, TOOLS_DIR);
+  for (const mountPoint of [...run.othersFuse].sort()) {
+    if (mountPoint === run.root || mountPoint === tools || mountPoint.startsWith(tools + path.sep)) continue;
+    const [first, ...below] = path.relative(run.root, mountPoint).split(path.sep);
+    if (below.length > 0 && unwalkedInHome(first)) continue;
+    run.foreign.push(mountPoint);
+  }
+  if (run.foreign.length > 0) recordForeignEntries(run.root, foreignEntriesRefusal(run.foreign));
+}
+
 /* The walk of a one-time pass from its open root. The home pass visits every
  * entry outside the checkouts folders and the home's `uv` first. When it finds
  * entries another account owns there, it records them at once
@@ -2646,34 +2694,36 @@ async function enterDeferred(run: PassRun): Promise<void> {
   }
 }
 
-/* The mounts below a folder on Linux (`linuxMountsBelow`): every mount
- * point, which a pass or a judgment never enters, and those of them that are
- * a FUSE mount another account made (`isFuseMountOfAnotherAccount`). */
+/* The mounts at and below a folder on Linux (`linuxMountsBelow`): every
+ * mount point below it, which a pass or a judgment never enters, and every
+ * mount point, the folder's own included, where the mount on top is a FUSE
+ * mount another account made (`isFuseMountOfAnotherAccount`). */
 interface MountsBelow {
   mountPoints: ReadonlySet<string>;
   othersFuse: ReadonlySet<string>;
 }
 
-/* The mounts below the real path `root`, by their mount points. A Linux bind
- * mount, including a mount of a single file, can report the same device as
- * its parent, so its path is skipped before the initial mode pass touches
- * it. mountinfo escapes whitespace and backslashes in its mount-point field,
- * and its last line for a mount point is the mount on top. Where there is no
- * /proc, no mount is listed, and the device number the pass compares is the
- * only boundary (`directoryMountId`). Any other failure to read the table
- * rejects, so the pass reports itself incomplete rather than enter a mount it
- * could have listed. The account directory is read, through `directory`, only
- * for a FUSE mount whose account is neither the user nor root. */
+/* The mounts at and below the real path `root`, by their mount points. A
+ * Linux bind mount, including a mount of a single file, can report the same
+ * device as its parent, so its path is skipped before the initial mode pass
+ * touches it. mountinfo escapes whitespace and backslashes in its mount-point
+ * field, and its last line for a mount point is the mount on top, which alone
+ * decides. Where there is no /proc, no mount is listed, and the device number
+ * the pass compares is the only boundary (`directoryMountId`). Any other
+ * failure to read the table rejects, so the pass reports itself incomplete
+ * rather than enter a mount it could have listed. The account directory is
+ * read, through `directory`, only for a FUSE mount whose account is neither
+ * the user nor root. */
 async function linuxMountsBelow(root: string, platform: NodeJS.Platform, directory: DirectoryOnce): Promise<MountsBelow> {
   const tops = new Map<string, MountInfoLine>();
   for (const line of await linuxMountTable(platform)) {
-    if (line.mountPoint.startsWith(root + path.sep)) tops.set(line.mountPoint, line);
+    if (line.mountPoint === root || line.mountPoint.startsWith(root + path.sep)) tops.set(line.mountPoint, line);
   }
   const othersFuse = new Set<string>();
   for (const [mountPoint, mount] of tops) {
     if (await isFuseMountOfAnotherAccount(mount, directory)) othersFuse.add(mountPoint);
   }
-  return { mountPoints: new Set(tops.keys()), othersFuse };
+  return { mountPoints: new Set([...tops.keys()].filter((mountPoint) => mountPoint !== root)), othersFuse };
 }
 
 /* One line of /proc/self/mountinfo: where the mount is, its filesystem type,
@@ -2803,8 +2853,9 @@ export async function removeTreeOnParentMount(entry: string): Promise<void> {
  *  write it, so it was moved out of the way to be removed, and the installer
  *  builds it again. `refused`: the sidecar must not start from it, for
  *  `refusal`: another account could write it and it could not be moved
- *  (`cannot-remove-shared-folder`), or it could not be judged
- *  (`tool-environment-unchecked`). */
+ *  (`cannot-remove-shared-folder`), it could not be judged
+ *  (`tool-environment-unchecked`), or the home is itself the top of a FUSE
+ *  mount another account made (`another-owner`). */
 export type ToolEnvironmentVerdict =
   | { kind: 'kept' }
   | { kind: 'discarded' }
@@ -2868,17 +2919,22 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * fails for good where it holds what the user can't remove. When the rename
  * fails, as for a mount top or on EIO, every mode in `uv` stays as it was, so
  * the next launch judges it again, and the verdict refuses the sidecar's start
- * from it. A judgment that fails refuses the start too. It changes no mode. */
+ * from it. A judgment that fails refuses the start too, and so does a home
+ * that is itself the top of a FUSE mount another account made, whatever `uv`
+ * holds, since that account's daemon serves it (`refuseHomeOnOthersFuse`).
+ * It changes no mode. */
 async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Promise<ToolEnvironmentVerdict> {
   const logical = path.join(home, TOOLS_DIR);
   let handle: fs.promises.FileHandle | undefined;
   try {
+    const { mountPoints, othersFuse } = await linuxMountsBelow(home, platform, directoryOnce(platform));
+    // Its daemon serves `uv` and what the installer writes there (`refuseHomeOnOthersFuse`).
+    if (othersFuse.has(home)) return { kind: 'refused', refusal: new PrivateFolderError('another-owner', home) };
     handle = await fs.promises.open(home, openNoFollowFlags(fs.constants.O_DIRECTORY));
     const homeStat = await handle.stat({ bigint: true });
     const anchor = openDirectoryPath(handle.fd, home);
     throwIfPastPathMax(anchor, TOOLS_DIR);
     const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
-    const { mountPoints, othersFuse } = await linuxMountsBelow(home, platform, directoryOnce(platform));
     if (tools === undefined) return { kind: 'kept' };
     const mountTop = tools.dev !== homeStat.dev || mountPoints.has(logical);
     const othersMount = [...othersFuse].sort().find((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
@@ -3824,9 +3880,14 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * the home, and one the pass can't read passes the link over.
  * One on another device, or at a mount top on the home's own device, which
  * only the user or an administrator can make, is left as it is, except the
- * top of a FUSE mount another account made, whose daemon reports any owner
- * it likes: that counts as that account's entry wherever it is
- * (`isFuseMountOfAnotherAccount`). The home's
+ * top of a FUSE mount another account made (`isFuseMountOfAnotherAccount`),
+ * whose daemon answers each lookup there as it likes: the pass names it from
+ * the mount table, without looking at it, wherever it sits in the home,
+ * `.claude-mindshub/tasks` included, apart from `uv`, which the verdict on
+ * `uv` judges, and below a name the pass never enters
+ * (`nameOthersFuseInHome`). A home that is itself the top of such a mount is
+ * refused as that account's folder, whatever marker it holds, and so is
+ * every later pin of it (`refuseHomeOnOthersFuse`). The home's
  * `.moved-aside`, where an earlier build moved such entries, is never
  * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
@@ -3858,8 +3919,13 @@ export async function tightenHomeOnce(home: string, { platform = process.platfor
  * nothing. Also true wherever the pass walks nothing for another reason: on
  * Windows, which has its own walk of a home outside the profile, for a home
  * that is not there, and for one another account owns, which the pin refuses.
- * True too when the home can't be opened to look, since the pass could not
- * walk it either, and a pass that can't finish never holds the start.
+ * True too when the home or the Linux mount table can't be read to look,
+ * since the pass could not walk it either, and a pass that can't finish never
+ * holds the start. False for a home that is itself the top of a FUSE mount
+ * another account made, whatever marker that account's daemon serves there,
+ * so the start waits for the pass, which refuses the home
+ * (`refuseHomeOnOthersFuse`), and judges `uv` itself
+ * (`toolEnvironmentRefusal`).
  */
 export async function homePassIsDone(home: string, { platform = process.platform }: PlatformOption = {}): Promise<boolean> {
   if (platform === 'win32') return true;
@@ -3874,6 +3940,13 @@ export async function homePassIsDone(home: string, { platform = process.platform
   try {
     const uid = BigInt(currentUid());
     if ((await handle.stat({ bigint: true })).uid !== uid) return true;
+    let mounts: MountsBelow;
+    try {
+      mounts = await linuxMountsBelow(real, platform, directoryOnce(platform));
+    } catch {
+      return true;
+    }
+    if (mounts.othersFuse.has(real)) return false;
     return await hasMarker(openDirectoryPath(handle.fd, real), HOME_PASS.marker, { uid, checkModes: true });
   } finally {
     await handle.close();
