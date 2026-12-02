@@ -40221,6 +40221,74 @@
       "text": "37aa6ad6a36d"
     }
   },
+  "chat:chatView.cards.planNowActive": {
+    "de": {
+      "from": "d80de4cc6139",
+      "text": "e0f6ddb8adf6"
+    },
+    "es": {
+      "from": "d80de4cc6139",
+      "text": "0601f3ddc11c"
+    },
+    "fr": {
+      "from": "d80de4cc6139",
+      "text": "90726762fcfa"
+    },
+    "it": {
+      "from": "d80de4cc6139",
+      "text": "5e7f2d7ad2e6"
+    },
+    "ja": {
+      "from": "d80de4cc6139",
+      "text": "5f628de7ef36"
+    },
+    "ko": {
+      "from": "d80de4cc6139",
+      "text": "a2801f8b2a21"
+    },
+    "pt-BR": {
+      "from": "d80de4cc6139",
+      "text": "d00b8728462b"
+    },
+    "zh-CN": {
+      "from": "d80de4cc6139",
+      "text": "56a2596b43fb"
+    }
+  },
+  "chat:chatView.cards.planOffer": {
+    "de": {
+      "from": "0ed825fa52c7",
+      "text": "2cf296bed2e3"
+    },
+    "es": {
+      "from": "0ed825fa52c7",
+      "text": "5c7340b0e689"
+    },
+    "fr": {
+      "from": "0ed825fa52c7",
+      "text": "c77aafce1e38"
+    },
+    "it": {
+      "from": "0ed825fa52c7",
+      "text": "c0ec654e95e1"
+    },
+    "ja": {
+      "from": "0ed825fa52c7",
+      "text": "8fcd5f2f2101"
+    },
+    "ko": {
+      "from": "0ed825fa52c7",
+      "text": "dd7c77e89024"
+    },
+    "pt-BR": {
+      "from": "0ed825fa52c7",
+      "text": "04ae3af3b601"
+    },
+    "zh-CN": {
+      "from": "0ed825fa52c7",
+      "text": "382d70912b02"
+    }
+  },
   "chat:chatView.cards.providerLimitBody": {
     "de": {
       "from": "a2a7d0b33cbb",
