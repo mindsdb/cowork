@@ -5259,11 +5259,13 @@ function readSavedList(saved: string): SddlList | null {
 
 /* Replace `dir`'s own list whole with the owner-only one for `userSid`
  * (`ownerOnlySddl`), in one icacls call (`replaceOwnList`). This replaces only
- * the folder's own list, as anton's and cowork-server's applies do; each walk
- * below the folder removes a grant to another account placed on an entry
- * there (`removeGrantsToOthers`). A list that can't be saved, or read whole
- * once saved (`ownerOnlySddl`), rejects, and the caller refuses the folder:
- * the list that replaced it would drop its deny entries. */
+ * the folder's own list, as anton's and cowork-server's applies do. Removing a
+ * grant to another account placed on an entry below the folder is Cowork's
+ * alone: each check here that reads the owners below such a folder does it
+ * (`removeGrantsToOthers`), and anton and cowork-server leave such a grant as
+ * it is. A list that can't be saved, or read whole once saved
+ * (`ownerOnlySddl`), rejects, and the caller refuses the folder: the list that
+ * replaced it would drop its deny entries. */
 function applyOwnerOnlyList(dir: string, userSid: string): Promise<void> {
   return replaceOwnList(dir, (saved) => ownerOnlySddl(saved, userSid));
 }
