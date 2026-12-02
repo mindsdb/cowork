@@ -4038,10 +4038,13 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * the mount table, without looking at it, wherever it sits in the home,
  * `.claude-mindshub/tasks` included, apart from `uv`, which the verdict on
  * `uv` judges, and below a name the pass never enters
- * (`nameOthersFuseInHome`). A home that is itself the top of such a mount is
- * refused as that account's folder before any lookup of it, whatever owner,
- * marker or error its daemon gives, and so is every later pin of it
- * (`refuseHomeOnOthersFuse`). The home's
+ * (`nameOthersFuseInHome`); one the pass finds on another device that the
+ * table did not name when the pass read it, as one made since, counts by the
+ * table read again (`isOthersFuseTopNow`). A home that is itself the top of
+ * such a mount is refused as that account's folder before any lookup of it,
+ * the removal of a moved `uv` included, whatever owner, marker or error its
+ * daemon gives, and so is every pin of it, from boot's first on, by the same
+ * reading of the table (`refuseHomeOnOthersFuse`, `refusalOfHome`). The home's
  * `.moved-aside`, where an earlier build moved such entries, is never
  * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
@@ -4064,7 +4067,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
  */
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
-  // Before any lookup of the home, the removal's included: that account's daemon answers it, or never does.
+  // Before any lookup of the home, the removal's included, which that daemon may never answer.
   if (othersFuseTopOf(home, platform) !== null) return refuseHomeOnOthersFuse(home);
   await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
@@ -4136,7 +4139,7 @@ function othersFuseTopOf(dir: string, platform: NodeJS.Platform): string | null 
       if (mount !== undefined && isFuseMountOfAnotherAccountSync(mount, directory)) return top;
       // Only now that `top` is no such mount does a lookup of it leave that account's daemon out.
       const target = fs.readlinkSync(top);
-      // As the link's text gives it, so each `..` after a link in it is the kernel's, not path.resolve's.
+      // As the text gives it, so each `..` after a link is the kernel's, not path.resolve's.
       at = path.isAbsolute(target) ? target : `${path.dirname(top)}${path.sep}${target}`;
     }
   } catch {

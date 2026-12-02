@@ -727,8 +727,9 @@ export async function serverStartIsRefused(): Promise<boolean> {
 }
 
 /* Why the sidecar must not run on the current Cowork home, from what this
- * process recorded, or null: on Windows a home outside the profile another
- * account owns (`refusalOfHome`), or what the home's one-time pass or Windows
+ * process recorded or the Linux mount table shows, or null: a home that is
+ * another account's FUSE mount, or on Windows a home outside the profile
+ * another account owns (`refusalOfHome`), or what the home's one-time pass or Windows
  * walk recorded (`startRefusalOfHome`), the entries another account owns
  * there, or a Windows `uv` the walk could not remove. */
 function recordedHomeRefusal(): PrivateFolderError | null {
@@ -861,10 +862,10 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * the pass may have recorded it meanwhile; a pass still walking the store
    * roots after both waits can record it only after the sidecar has started,
    * and then stops it (`stopOnLateHomeRefusal`).
-   * Only the start is refused: the home's pins, and so sign-in and settings
-   * writes, go on (`startRefusalOfHome`), except in a home that is another
-   * account's FUSE mount, which every pin refuses once the pass has found it
-   * (`refuseHomeOnOthersFuse` in private-files.ts). */
+   * Only the start is refused: the home's pins, and so settings writes, go
+   * on (`startRefusalOfHome`), except in a home that is another account's
+   * FUSE mount, which every pin refuses from boot's first on, by the mount
+   * table (`refusalOfHome` in private-files.ts). */
   await untilHomePassFinishes();
   let homeRefused = recordedHomeRefusal();
   let toolsRefused: PrivateFolderError | null = null;

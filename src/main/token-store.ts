@@ -121,7 +121,7 @@ const STORE_FILES = {
 // check and the rename. Resolves false when a newer one made this write stale.
 async function writeStore(kind: StoreKind, token: string, data: Buffer, generation: number): Promise<boolean> {
   const { file, tmp } = STORE_FILES[kind];
-  // The fallback file sits in the Cowork home, and a refused one, as another account's FUSE mount, gets no token.
+  // In the Cowork home; a refused one, as another account's FUSE mount, gets no token.
   if (kind === 'fallback') throwIfHomeRefused(path.dirname(file));
   // Removing the other kind's file keeps an older token there from shadowing
   // this one once the stores change roles.
