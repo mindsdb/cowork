@@ -89,7 +89,10 @@ const homeRefusals = vi.hoisted(() => new Map<string, Error>());
  * sidecar's start, by home (startRefusalOfHome), such as entries another
  * account owns there. */
 const startRefusals = vi.hoisted(() => new Map<string, Error>());
-/* What server-process registers to hear of a refusal recorded after the start (setHomeRefusedHook). */
+/* What server-process registers to hear of a refusal recorded after the start
+ * (setHomeRefusedHook): the first registration, which is the module these
+ * tests import. A fresh module a test imports after vi.resetModules
+ * registers its own, which must not take its place. */
 const lateRefusal = vi.hoisted(() => ({ hook: null as (() => void) | null }));
 /* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
  * by home; private-files.test.ts covers it on a real filesystem. */
@@ -104,7 +107,7 @@ vi.mock('./private-files', async (importOriginal) => {
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
     startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
     setHomeRefusedHook: (hook: (() => void) | null) => {
-      lateRefusal.hook = hook;
+      lateRefusal.hook ??= hook;
     },
     toolEnvironmentRefusal: (home: string) => toolRefusals.get(home) ?? Promise.resolve(null),
   };
