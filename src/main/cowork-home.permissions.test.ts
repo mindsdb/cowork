@@ -53,10 +53,12 @@ vi.mock('./account-data', async (importOriginal) => ({
     (accountState.subdir ? `${home}/accounts/${accountState.subdir}` : home),
 }));
 
-/* The home pass, held until a test lets it run, or answered by a test. */
+/* The home pass, held until a test lets it run, or answered by a test; and
+ * each home the Windows list and walk were asked for, in order. */
 const pass = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   answer: null as import('./private-files').OncePassResult | null,
+  restricted: [] as string[],
 }));
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
@@ -65,6 +67,10 @@ vi.mock('./private-files', async (importOriginal) => {
     tightenHomeOnce: async (...args: Parameters<typeof actual.tightenHomeOnce>) => {
       if (pass.hold !== null) await pass.hold;
       return pass.answer ?? actual.tightenHomeOnce(...args);
+    },
+    restrictHomeOutsideProfile: (...args: Parameters<typeof actual.restrictHomeOutsideProfile>) => {
+      pass.restricted.push(args[0]);
+      return actual.restrictHomeOutsideProfile(...args);
     },
   };
 });
@@ -84,6 +90,7 @@ beforeEach(() => {
   appState.isPackaged = false;
   pass.hold = null;
   pass.answer = null;
+  pass.restricted = [];
 });
 
 afterEach(() => {
@@ -231,6 +238,28 @@ describe('the boot pin of every home', () => {
     const pinned = pinPrivateHomes({ platform: 'win32' });
     await tightenPrivateHomes(pinned, { platform: 'win32' });
     expect(modeOf(home)).toBe(0o755);
+  });
+
+  /* The sidecar's start waits for the walk's verdict on its home's uv only
+   * once the boot step has started on that home, so a home that waits behind
+   * another channel's slow first list would let the start run ahead of it. */
+  it('gives the current home its Windows list and walk first, whatever its channel’s place among the channels', async () => {
+    delete process.env.COWORK_DEV_HOME;
+    const kind = process.env.COWORK_BUILD_KIND;
+    process.env.COWORK_BUILD_KIND = 'prod';
+    vi.resetModules();
+    try {
+      // A fresh module, so the build kind resolves as prod, the last channel.
+      const fresh = await import('./cowork-home');
+
+      await fresh.makeHomesPrivateAtBoot(null, { platform: 'win32', profile: userHome });
+
+      expect(pass.restricted[0]).toBe(path.join(userHome, '.cowork'));
+      expect([...pass.restricted].sort()).toEqual(channelHomes.map((name) => path.join(userHome, name)).sort());
+    } finally {
+      if (kind === undefined) delete process.env.COWORK_BUILD_KIND;
+      else process.env.COWORK_BUILD_KIND = kind;
+    }
   });
 });
 

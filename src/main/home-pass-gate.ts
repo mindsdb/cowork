@@ -42,9 +42,11 @@ export function holdForHomePass(pass: Promise<void>, limitMs = HOME_PASS_WAIT_LI
 /** Resolves once what `holdForHomePass` holds for has run, the current home's
  *  one-time pass on a launch that found no marker, or once its wait ran out.
  *  Never rejects. A pass that could not finish resolves it too: it logs, and
- *  runs again next launch. What the pass refused is `refusalOfHome` in
- *  private-files.ts, and the sidecar's start also waits for the pass's
- *  verdict on the home's `uv` there (`toolEnvironmentRefusal`). */
+ *  runs again next launch. What the pass or the Windows walk refused is
+ *  `startRefusalOfHome` in private-files.ts (and `refusalOfHome` for a Windows
+ *  home another account owns), and the sidecar's start also waits for the
+ *  pass's or the walk's verdict on the home's `uv` there
+ *  (`toolEnvironmentRefusal`). */
 export function untilHomePassFinishes(): Promise<void> {
   return homePass;
 }

@@ -390,6 +390,40 @@ function holdOfHome(home: string): HomeHold | null {
   }
 }
 
+/* On Windows, the walk's verdict on a home's `uv` that is still to come in
+ * this process, by the home's real path: from the moment the boot step starts
+ * on a home outside the profile (`restrictHomeOutsideProfile`) until its walk
+ * has judged `uv`, and removed it on proven exposure, or has stopped before
+ * that. The sidecar's start waits for it (`toolEnvironmentRefusal`), as
+ * POSIX's start waits for the pass's verdict. */
+interface ToolEnvironmentWalk {
+  judged: Promise<void>;
+  settle: () => void;
+}
+
+const toolEnvironmentWalks = new Map<string, ToolEnvironmentWalk>();
+
+/* Record that the walk's verdict on `<home>/uv`, `home` a real path, is still
+ * to come, and return what settles it. Settling it twice does nothing. */
+function expectToolEnvironmentVerdict(home: string): () => void {
+  let settle!: () => void;
+  const judged = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const due: ToolEnvironmentWalk = { judged, settle };
+  toolEnvironmentWalks.set(home, due);
+  return () => {
+    due.settle();
+    if (toolEnvironmentWalks.get(home) === due) toolEnvironmentWalks.delete(home);
+  };
+}
+
+/* The walk of `home`, a real path, has made its verdict on `uv`
+ * (`expectToolEnvironmentVerdict`). */
+function toolEnvironmentJudged(home: string): void {
+  toolEnvironmentWalks.get(home)?.settle();
+}
+
 /** Whether the pass or the Windows walk of the home at `home` could not remove
  *  its OTA UI cache in this process, so the window serves its bundled renderer
  *  and the updater writes nothing there for the rest of the launch. The next
@@ -2664,14 +2698,19 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * `tool-environment-unchecked`, as when an lstat in `uv` blocks on a dead
  * mount. A refused verdict refuses the start, for this launch only: it never
  * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
- * itself goes on. On
- * Windows, whose home walk removes an exposed `uv` before anything waits on
- * it, this is the refusal that walk recorded when it could not remove `uv`
- * (`cannot-remove-shared-folder`, `HomeHold`), for this launch only too, or
- * null.
+ * itself goes on.
+ *
+ * On Windows the home walk judges `uv` (`walkHomeOnWindows`), after the
+ * home's list and a listing of the home, and an owner read of `uv` that can
+ * outlast the start's wait for the walk. While the boot step's walk of the
+ * home has that verdict still to come (`expectToolEnvironmentVerdict`), the
+ * start waits for it, and past `limitMs` refuses with
+ * `tool-environment-unchecked` too. Then this is the refusal the walk
+ * recorded when it could not remove `uv` (`cannot-remove-shared-folder`,
+ * `HomeHold`), for this launch only too, or null.
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
-  if (platform === 'win32') return holdOfHome(home)?.toolEnvironment ?? null;
+  if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
@@ -2679,15 +2718,36 @@ export async function toolEnvironmentRefusal(home: string, { platform = process.
   } catch {
     return null;
   }
+  const verdict = await withinLimit(toolEnvironmentVerdict(real, platform), limitMs);
+  if (verdict === 'past-limit') return new PrivateFolderError('tool-environment-unchecked', path.join(real, TOOLS_DIR));
+  return verdict.kind === 'refused' ? verdict.refusal : null;
+}
+
+/* `toolEnvironmentRefusal` on Windows: the walk's verdict on `<home>/uv`,
+ * once it is made, or `tool-environment-unchecked` when it is still to come
+ * past `limitMs`. */
+async function toolEnvironmentRefusalOnWindows(home: string, limitMs: number): Promise<PrivateFolderError | null> {
+  let real: string;
+  try {
+    real = fs.realpathSync.native(home);
+  } catch (err) {
+    if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return null;
+    throw err;
+  }
+  const due = toolEnvironmentWalks.get(real);
+  if (due !== undefined && (await withinLimit(due.judged, limitMs)) === 'past-limit') return new PrivateFolderError('tool-environment-unchecked', path.join(real, TOOLS_DIR));
+  return holdOfHome(real)?.toolEnvironment ?? null;
+}
+
+/* What `promise` resolves to, or `past-limit` when `limitMs` passes first. */
+async function withinLimit<T>(promise: Promise<T>, limitMs: number): Promise<T | 'past-limit'> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pastLimit = new Promise<'past-limit'>((resolve) => {
     timer = setTimeout(() => resolve('past-limit'), limitMs);
     timer.unref?.();
   });
   try {
-    const verdict = await Promise.race([toolEnvironmentVerdict(real, platform), pastLimit]);
-    if (verdict === 'past-limit') return new PrivateFolderError('tool-environment-unchecked', path.join(real, TOOLS_DIR));
-    return verdict.kind === 'refused' ? verdict.refusal : null;
+    return await Promise.race([promise, pastLimit]);
   } finally {
     clearTimeout(timer);
   }
@@ -5544,7 +5604,9 @@ export async function restrictToOwnerOnWindows(
  *  link of another account's included, is refused, naming those entries: the
  *  sidecar's start refuses it (`startRefusalOfHome`), and its pins go on. A
  *  credential import verifies the list before writing.
- *  The boot pass does the walk. Where Windows
+ *  The boot pass does the walk. From the moment the boot pass starts on the
+ *  home until its walk has judged the home's `uv`, the sidecar's start waits
+ *  for that verdict (`toolEnvironmentRefusal`). Where Windows
  *  won't run the owner read at all, as where AppLocker blocks PowerShell
  *  (`ownerReadsCannotRun`), the home is used as Cowork uses a volume with no
  *  access lists: with one warning, no list and no walk, and its files are read
@@ -5561,19 +5623,25 @@ export async function restrictHomeOutsideProfile(
     if (beforeImport) throw new PrivateFolderError('access-list', real);
     return;
   }
-  let listed: WindowsListedFolder;
+  // Set before the first await, so the sidecar's start, which reads it, never runs ahead of it.
+  const verdictMade = beforeImport ? null : expectToolEnvironmentVerdict(real);
   try {
-    listed = await restrictToOwnerOnWindows(real, { platform, verifyList: beforeImport, alsoRead: beforeImport ? [] : homePassMarkers(real) });
-  } catch (err) {
-    if (err instanceof PrivateFolderError && err.refusal === 'another-owner' && err.entry === real) recordRefusedHome(real, err);
-    if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
-    throw err;
-  }
-  if (beforeImport && !listed.ownershipRecorded) throw new PrivateFolderError('access-list', real);
-  // When the import tightened a reopened home, a previous walk marker is stale.
-  // Run the new walk now so the subsequent boot cannot mistake it for complete.
-  if (!beforeImport || (listed.closedThisRun && homePassMarkers(real).some(isRegularFile))) {
-    await walkHomeOnWindows(real, listed);
+    let listed: WindowsListedFolder;
+    try {
+      listed = await restrictToOwnerOnWindows(real, { platform, verifyList: beforeImport, alsoRead: beforeImport ? [] : homePassMarkers(real) });
+    } catch (err) {
+      if (err instanceof PrivateFolderError && err.refusal === 'another-owner' && err.entry === real) recordRefusedHome(real, err);
+      if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
+      throw err;
+    }
+    if (beforeImport && !listed.ownershipRecorded) throw new PrivateFolderError('access-list', real);
+    // When the import tightened a reopened home, a previous walk marker is stale.
+    // Run the new walk now so the subsequent boot cannot mistake it for complete.
+    if (!beforeImport || (listed.closedThisRun && homePassMarkers(real).some(isRegularFile))) {
+      await walkHomeOnWindows(real, listed);
+    }
+  } finally {
+    verdictMade?.();
   }
 }
 
@@ -5608,7 +5676,11 @@ function homeWalkIncomplete(err: unknown): void {
  * serves its bundled renderer instead of a UI cache it could not remove
  * (`uiCacheIsHeld`). The sidecar's start, the install
  * check and the UI cache wait for this walk (`holdForHomePass`) for at most
- * three minutes, so the removals land while they still wait. Then one
+ * three minutes. The owner read of a large `uv` can take longer, so the start
+ * and the install check then wait for this walk's verdict on `uv` alone
+ * (`expectToolEnvironmentVerdict`), for at most three minutes more, and refuse
+ * past that with `tool-environment-unchecked`: they never run from a `uv` the
+ * walk has not judged. Then one
  * PowerShell run reads the owner of every other entry listed, CLM-safe, with a
  * time limit that grows with the number of entries (`readWindowsOwners`), and
  * a second one reads the owner of each junction and symbolic link itself,
@@ -5662,6 +5734,7 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
       else holdHome(home, (hold) => { hold.uiCacheHeld = true; });
     }
   }
+  toolEnvironmentJudged(home);
   // What a removal that failed left is judged with the rest.
   const left = (entry: string) => !discarded.some((dir) => isInsideFolder(dir, entry)) || fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined;
   const judged = await judgeOnWindows(walk, listing.entries.filter(left), listing.unchecked.filter(({ entry }) => left(entry)), listing.onAnotherVolume);

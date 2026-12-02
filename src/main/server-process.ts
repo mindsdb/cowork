@@ -855,7 +855,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * naming them and what to do. Nor does the sidecar start from the home's
    * `uv` before the pass, or the start itself when the pass is slow, has
    * judged it, or from one another account could write that the pass could
-   * not move out of the way, or, on Windows, one the walk could not remove.
+   * not move out of the way, or, on Windows, before the walk has judged it, or
+   * one the walk could not remove.
    * The refusal of the home is read again once that verdict is made, since
    * the pass may have recorded it meanwhile; a pass still walking the store
    * roots after both waits can record it only after the sidecar has started,

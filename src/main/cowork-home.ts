@@ -292,9 +292,12 @@ async function restrictHomesOutsideProfile(homes: readonly string[], options: Pl
  * the install check and the OTA UI cache wait for those lists and walks, for
  * at most three minutes (`HOME_PASS_WAIT_LIMIT_MS` in home-pass-gate.ts),
  * since the walk refuses a home that holds what another account left there,
- * and removes the home's `uv` and the UI cache an older build left open
- * (`untilHomePassFinishes`); a later launch, whose lists are already on, finds
- * them done within the boot wait.
+ * and removes the UI cache and, when another account could write it, the
+ * home's `uv` an older build left open (`untilHomePassFinishes`); a later
+ * launch, whose lists are already on, finds them done within the boot wait.
+ * The current home's list and walk run first, and the start and the install
+ * check then wait for its walk's verdict on `uv`, for at most three minutes
+ * more (`toolEnvironmentRefusal` in private-files.ts).
  *
  * The one-time passes are slow, so they run after it resolves, one after
  * another: the pass of the home this build uses first, then each other home's
@@ -314,6 +317,7 @@ export async function makeHomesPrivateAtBoot(
   options: PlatformOption & { profile?: string } = {},
 ): Promise<void> {
   const homes = pinPrivateHomes(options);
+  const current = currentHomeAmong(homes);
   const onWindows = (options.platform ?? process.platform) === 'win32';
   let timer: ReturnType<typeof setTimeout> | undefined;
   const waited = new Promise<void>((resolve) => {
@@ -322,14 +326,14 @@ export async function makeHomesPrivateAtBoot(
       resolve();
     }, BOOT_WAIT_FOR_HOME_LISTS_MS);
   });
-  const listed = restrictHomesOutsideProfile(homes, options);
+  // The current home first, so the walk's verdict on its `uv` is due before anything can start the sidecar.
+  const listed = restrictHomesOutsideProfile(current === undefined ? homes : [current, ...homes.filter((home) => home !== current)], options);
   if (onWindows) holdForHomePass(listed);
   try {
     await Promise.race([listed, waited]);
   } finally {
     clearTimeout(timer);
   }
-  const current = currentHomeAmong(homes);
   const firstLaunch = current !== undefined && !(await homePassIsDone(current, options));
   const currentPass = current === undefined ? Promise.resolve() : tightenPrivateHomes([current], options);
   if (!onWindows && firstLaunch) holdForHomePass(currentPass);

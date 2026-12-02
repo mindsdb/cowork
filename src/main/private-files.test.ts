@@ -7182,6 +7182,62 @@ describe('restrictToOwnerOnWindows', () => {
       }
     });
 
+    /* Where the folder above the home proves nothing, the walk reads the
+     * owner of every entry in uv before it can tell, and on a large uv that
+     * read outlasts the start's wait for the walk. */
+    it('refuses the sidecar’s start from a uv whose owner read outlasts both of the start’s waits, and lets it go on once the walk has removed that uv', async () => {
+      const site = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+      windowsTools({ owners: { [site]: ANOTHER_ACCOUNT } });
+      const answer = execFile.getMockImplementation()!;
+      let finishOwnerRead: (() => void) | null = null;
+      let ownerReadStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        ownerReadStarted = resolve;
+      });
+      execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+        if (cmd !== POWERSHELL || finishOwnerRead !== null || !ownerReadPaths(opts.env)?.includes(site)) return answer(cmd, args, opts, cb);
+        finishOwnerRead = () => answer(cmd, args, opts, cb);
+        ownerReadStarted();
+        return undefined;
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const walk = restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+        holdForHomePass(walk.catch(() => undefined));
+        await started;
+        vi.advanceTimersByTime(HOME_PASS_WAIT_LIMIT_MS);
+        await untilHomePassFinishes();
+
+        const verdict = toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: HOME_PASS_WAIT_LIMIT_MS });
+        await vi.advanceTimersByTimeAsync(HOME_PASS_WAIT_LIMIT_MS);
+        expect(await verdict).toEqual(new PrivateFolderError('tool-environment-unchecked', path.join(real, 'uv')));
+        expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+
+        finishOwnerRead!();
+        await walk;
+        expect(fs.existsSync(path.join(real, 'uv'))).toBe(false);
+        expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 1_000 })).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('lets the sidecar’s start wait for the walk’s verdict on uv from the moment the boot step starts on the home, and refuses it when the walk then can’t remove uv', async () => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
+      windowsTools({ owners: exposedTools() });
+      const rm = vi.spyOn(fs.promises, 'unlink').mockRejectedValueOnce(Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }));
+
+      try {
+        const walk = restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+        // Asked before the home has its list, as a start that stopped waiting for a slow list apply asks.
+        const verdict = toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 60_000 });
+        await walk;
+        expect(await verdict).toEqual(new PrivateFolderError('cannot-remove-shared-folder', path.join(real, 'uv')));
+      } finally {
+        rm.mockRestore();
+      }
+    });
+
     it('refuses the home for what another account left at the store roots before it reads the owners below coding/, under the home and an account root alike, and names what it finds there too', async () => {
       const theirs = write(path.join(real, 'files', 'upload.txt'), 0o666, 'planted');
       const checkout = write(path.join(real, 'coding', 'task-1', 'repo', 'README.md'), 0o600);
