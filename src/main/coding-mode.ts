@@ -6,10 +6,16 @@ import { execFile } from 'child_process';
 import { sanitizedParentEnv } from './agent-env';
 import { findOnPath, getEnvPath } from './uv-paths';
 
-/* The oldest Claude Code whose interactive `--resume` takes a transcript's
-   path. An older one reads the path as a session name and opens its session
-   picker instead of the saved conversation. */
-export const MIN_RELAUNCH_VERSION = '2.1.119';
+/* The oldest Claude Code that resumes a transcript MindsHub's models wrote.
+   Before 2.1.119, interactive `--resume` reads a transcript's path as a
+   session name and opens its session picker instead of the saved
+   conversation. Up to 2.1.281, Claude Code sends the search results and
+   citations MindsHub made up as saved, and some older versions, such as
+   2.1.119, also send thinking blocks whose signatures Anthropic can't
+   verify: an empty one, another provider's or an altered one. Anthropic then
+   refuses the whole request. 2.1.282 and later leave such blocks out, or
+   send the request again without them after the refusal. */
+export const MIN_RELAUNCH_VERSION = '2.1.282';
 
 const VERSION_TIMEOUT_MS = 10_000;
 

@@ -70,9 +70,11 @@ describe.skipIf(process.platform === 'win32')('claudeCodeVersion', () => {
 
 describe('isOlderVersion', () => {
   it('compares each part as a number', () => {
-    expect(isOlderVersion('2.1.118', MIN_RELAUNCH_VERSION)).toBe(true);
-    expect(isOlderVersion('2.1.119', MIN_RELAUNCH_VERSION)).toBe(false);
-    expect(isOlderVersion('2.1.322', MIN_RELAUNCH_VERSION)).toBe(false);
+    expect(MIN_RELAUNCH_VERSION).toBe('2.1.282');
+    expect(isOlderVersion('2.1.119', MIN_RELAUNCH_VERSION)).toBe(true);
+    expect(isOlderVersion('2.1.281', MIN_RELAUNCH_VERSION)).toBe(true);
+    expect(isOlderVersion('2.1.282', MIN_RELAUNCH_VERSION)).toBe(false);
+    expect(isOlderVersion('2.1.1000', MIN_RELAUNCH_VERSION)).toBe(false);
     expect(isOlderVersion('2.0.999', MIN_RELAUNCH_VERSION)).toBe(true);
     expect(isOlderVersion('10.0.0', MIN_RELAUNCH_VERSION)).toBe(false);
   });

@@ -241,11 +241,15 @@ export function realProjectPath(projectPath: string): string {
   return real;
 }
 
-/* The task's worktree under the project, if an earlier build made one. */
-export function taskFolder(projectPath: string, taskId: string): TaskFolder {
+function checkTaskId(taskId: string): void {
   if (!TASK_ID.test(taskId)) {
     throw new TaskFolderRefused('badTaskId', taskId, `Cowork can't use the task id "${taskId}" as a folder name.`);
   }
+}
+
+/* The task's worktree under the project, if an earlier build made one. */
+export function taskFolder(projectPath: string, taskId: string): TaskFolder {
+  checkTaskId(taskId);
   const project = realProjectPath(projectPath);
   const worktree = pathWithoutLinks(project, [MINDSHUB_DIRNAME, TASKS_SUBDIR, taskId]);
   if (!worktree) return { kind: 'none', projectPath: project };
@@ -253,6 +257,13 @@ export function taskFolder(projectPath: string, taskId: string): TaskFolder {
     throw new TaskFolderRefused('notAFolder', worktree, `Cowork won't use ${worktree}, because it isn't a folder.`);
   }
   return { kind: 'worktree', projectPath: project, path: worktree };
+}
+
+/* Where the task's worktree sits, or sat before a delete removed it: the
+   real path a relaunch in that worktree runs in. */
+export function taskWorktreePath(projectPath: string, taskId: string): string {
+  checkTaskId(taskId);
+  return path.join(realProjectPath(projectPath), MINDSHUB_DIRNAME, TASKS_SUBDIR, taskId);
 }
 
 /* `<project>/.claude-mindshub/config`, where earlier builds pointed Claude

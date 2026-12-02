@@ -5,6 +5,8 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  forgetRepairedFolder,
+  forgetRepairedTranscripts,
   forgetSessionId,
   managedSettingsDir,
   mindshubConfigDir,
@@ -12,6 +14,7 @@ import {
   planRelaunch,
   readSessionIds,
   recordSessionId,
+  repairedTranscriptPath,
   SessionRecordUnreadable,
   transcriptFolderName,
   userModel,
@@ -128,6 +131,7 @@ beforeEach(() => {
     legacy: path.join(root, 'project', '.claude-mindshub', 'config'),
     mindshub: path.join(root, 'cowork-home', 'claude-mindshub', 'project-1'),
     own: path.join(root, 'own-claude'),
+    repaired: path.join(root, 'cowork-home', 'accounts', 'a', 'claude-code'),
   };
 });
 
@@ -167,6 +171,14 @@ describe("the relaunch's first resume", () => {
 
     expect(planRelaunch({ cwd: worktree, inWorktree: true, folders, recordedSessionIds: [] }))
       .toEqual({ kind: 'resume', sessionId: SESSION_B, transcript: newest, savedIn: 'legacy' });
+  });
+
+  it("takes the repaired copy of that transcript's session when one exists, since a relaunch whose record was lost may have written it", () => {
+    transcript(folders.legacy!, folder, SESSION_A, 10);
+    const copy = transcript(folders.repaired, folder, SESSION_A, 300);
+
+    expect(planRelaunch({ cwd: worktree, inWorktree: true, folders, recordedSessionIds: [] }))
+      .toEqual({ kind: 'resume', sessionId: SESSION_A, transcript: copy, savedIn: 'repaired' });
   });
 
   it("never takes another task's transcript, however new", () => {
@@ -268,6 +280,16 @@ describe('every later relaunch', () => {
 
     expect(planRelaunch({ cwd: worktree, inWorktree: true, folders, recordedSessionIds: [SESSION_A] }))
       .toEqual({ kind: 'resume', sessionId: SESSION_A, transcript: newest, savedIn: newestIn });
+  });
+
+  it("resumes the session's repaired copy, though its transcript in another folder changed later", () => {
+    const copy = transcript(folders.repaired, folder, SESSION_A, 300);
+    transcript(folders.legacy!, folder, SESSION_A, 10);
+    transcript(folders.own, folder, SESSION_A, 5);
+
+    expect(copy).toBe(repairedTranscriptPath(folders.repaired, worktree, SESSION_A));
+    expect(planRelaunch({ cwd: worktree, inWorktree: true, folders, recordedSessionIds: [SESSION_A] }))
+      .toEqual({ kind: 'resume', sessionId: SESSION_A, transcript: copy, savedIn: 'repaired' });
   });
 
   it('resumes the recorded session in the project folder, for a task with no worktree', () => {
@@ -694,6 +716,68 @@ describe("the MindsHub-backed mode's folder", () => {
   });
 });
 
+describe("removing a deleted task's repaired copies", () => {
+  it("removes the copies of the task's sessions in every folder and each folder left empty, and keeps the other sessions' copies", () => {
+    const task1 = transcriptFolderName('/repo/.claude-mindshub/tasks/task-1');
+    const task2 = transcriptFolderName('/repo/.claude-mindshub/tasks/task-2');
+    const removed = transcript(folders.repaired, task1, SESSION_A, 10);
+    const alsoRemoved = transcript(folders.repaired, task2, SESSION_A, 10);
+    const kept = transcript(folders.repaired, task2, SESSION_B, 10);
+    const notACopy = path.join(folders.repaired, 'projects', 'stray-file');
+    fs.writeFileSync(notACopy, 'x');
+
+    forgetRepairedTranscripts(folders.repaired, [SESSION_A, '../../escape']);
+
+    expect(fs.existsSync(removed)).toBe(false);
+    expect(fs.existsSync(path.dirname(removed))).toBe(false);
+    expect(fs.existsSync(alsoRemoved)).toBe(false);
+    expect(fs.existsSync(kept)).toBe(true);
+    expect(fs.existsSync(notACopy)).toBe(true);
+  });
+
+  it("removes the temporary file of a copy whose write never finished, and keeps another session's", () => {
+    const folder = path.join(folders.repaired, 'projects', transcriptFolderName('/repo/.claude-mindshub/tasks/task-1'));
+    fs.mkdirSync(folder, { recursive: true });
+    const unfinished = path.join(folder, `${SESSION_A}.jsonl.4242.tmp`);
+    const otherUnfinished = path.join(folder, `${SESSION_B}.jsonl.4242.tmp`);
+    fs.writeFileSync(unfinished, '{}\n');
+    fs.writeFileSync(otherUnfinished, '{}\n');
+
+    forgetRepairedTranscripts(folders.repaired, [SESSION_A]);
+
+    expect(fs.existsSync(unfinished)).toBe(false);
+    expect(fs.existsSync(otherUnfinished)).toBe(true);
+  });
+
+  it('keeps an empty folder it took nothing from, such as one a relaunch just made for its copy', () => {
+    transcript(folders.repaired, transcriptFolderName('/repo/.claude-mindshub/tasks/task-1'), SESSION_A, 10);
+    const fresh = path.join(folders.repaired, 'projects', transcriptFolderName('/repo/.claude-mindshub/tasks/task-2'));
+    fs.mkdirSync(fresh, { recursive: true });
+
+    forgetRepairedTranscripts(folders.repaired, [SESSION_A]);
+
+    expect(fs.existsSync(fresh)).toBe(true);
+  });
+
+  it("removes the folder named for a task's worktree with every copy in it, and keeps another task's folder", () => {
+    const worktree = '/repo/.claude-mindshub/tasks/task-1';
+    const removed = transcript(folders.repaired, transcriptFolderName(worktree), SESSION_A, 10);
+    const alsoRemoved = transcript(folders.repaired, transcriptFolderName(worktree), SESSION_B, 10);
+    const kept = transcript(folders.repaired, transcriptFolderName('/repo/.claude-mindshub/tasks/task-2'), SESSION_A, 10);
+
+    forgetRepairedFolder(folders.repaired, worktree);
+
+    expect(fs.existsSync(path.dirname(removed))).toBe(false);
+    expect(fs.existsSync(alsoRemoved)).toBe(false);
+    expect(fs.existsSync(kept)).toBe(true);
+  });
+
+  it('does nothing when Cowork never wrote a copy', () => {
+    expect(() => forgetRepairedTranscripts(folders.repaired, [SESSION_A])).not.toThrow();
+    expect(fs.existsSync(folders.repaired)).toBe(false);
+  });
+});
+
 describe("Cowork's record of each task's sessions", () => {
   let file: string;
   beforeEach(() => {
@@ -723,11 +807,13 @@ describe("Cowork's record of each task's sessions", () => {
     expect(tmpFiles()).toEqual([]);
   });
 
-  it('keeps at most five session ids per task, newest first, with none twice', async () => {
-    for (const digit of [1, 2, 3, 4, 5, 6]) await recordSessionId(file, 'task-1', sessionId(digit));
-    await recordSessionId(file, 'task-1', sessionId(3));
+  it('keeps at most five session ids per task, newest first, with none twice, and returns the ids it drops', async () => {
+    const dropped: string[][] = [];
+    for (const digit of [1, 2, 3, 4, 5, 6]) dropped.push(await recordSessionId(file, 'task-1', sessionId(digit)));
+    dropped.push(await recordSessionId(file, 'task-1', sessionId(3)));
 
     expect(readSessionIds(file)['task-1']).toEqual([3, 6, 5, 4, 2].map(sessionId));
+    expect(dropped).toEqual([[], [], [], [], [], [sessionId(1)], []]);
   });
 
   it("raises on a record it can't read, naming the file and saying to move it aside, and leaves the file as it was", async () => {

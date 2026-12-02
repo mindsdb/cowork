@@ -9,7 +9,9 @@ import { diagnostic } from '../shared/diagnostics';
  * it, and writes nothing into the project or the user's Claude config. It
  * starts only when the user picks it in the task view, and it never types the
  * task's first message again. Which conversation it resumes is
- * coding-resume.ts's, and which folder it runs in is coding-workspace.ts's.
+ * coding-resume.ts's, the repaired copy it may resume instead is
+ * coding-transcript-repair.ts's, and which folder it runs in is
+ * coding-workspace.ts's.
  *
  * The PTY itself lives in a separate `utilityProcess` (coding-pty-host.ts),
  * not inline here: node-pty's native spawn crashed the whole app when called
@@ -29,16 +31,20 @@ import { MIN_RELAUNCH_VERSION, claudeCodeVersion, detectClaudeCode, isOlderVersi
 import {
   SessionRecordUnreadable,
   envKey,
+  forgetRepairedFolder,
+  forgetRepairedTranscripts,
   forgetSessionId,
   mindshubConfigDir,
   ownClaudeConfig,
   planRelaunch,
   readSessionIds,
   recordSessionId,
+  repairedTranscriptPath,
   transcriptFolderName,
   userModel,
   type RelaunchPlan,
 } from './coding-resume';
+import { writeRepairedTranscript } from './coding-transcript-repair';
 import {
   TaskFolderRefused,
   TaskRemovalFailed,
@@ -49,6 +55,7 @@ import {
   repositoryKey,
   taskBranchName,
   taskFolder,
+  taskWorktreePath,
   type TaskFolder,
   type TaskFolderRefusal,
   type TaskWork,
@@ -71,6 +78,8 @@ const SESSION_END_HOOKS_MAX_MS = 60_000;
 const SESSION_END_MARGIN_MS = 5_000;
 const CLAUDE_EXIT_WAIT_MS = SESSION_END_HOOKS_MAX_MS + SESSION_END_MARGIN_MS;
 const SESSIONS_FILE = 'claude-code-sessions.json';
+/* Cowork's folder of repaired transcripts, in the account's data folder. */
+const REPAIRED_DIR = 'claude-code';
 
 export interface CodingTerminalOptions {
   readonly projectPath: string;
@@ -155,9 +164,9 @@ export interface StopResult {
 interface PreparedRelaunch {
   readonly plan: RelaunchPlan;
   readonly sessionsFile: string;
+  readonly repairedDir: string;
   readonly cwd: string;
-  readonly args: readonly string[];
-  readonly notice: RelaunchNotice;
+  readonly ownConfigDir: string;
   readonly env: NodeJS.ProcessEnv;
 }
 
@@ -215,13 +224,19 @@ function sessionsFile(): string {
   return path.join(ensureAccountDataRoot(), SESSIONS_FILE);
 }
 
+/* Cowork's folder of repaired transcripts, in the signed-in account's own
+   data folder, outside every project and the user's Claude config. */
+function repairedDir(): string {
+  return path.join(ensureAccountDataRoot(), REPAIRED_DIR);
+}
+
 /* A transcript saved by the MindsHub-backed mode, or by an earlier build in
-   the legacy folder, names a MindsHub model, and a resume keeps the saved
-   model unless --model says otherwise. So such a resume names the user's own
-   model, read from their environment and their Claude Code settings for
-   `cwd` without writing anything, or `default`, the account's own default
-   model, when they named none. A transcript in the user's own folder keeps the
-   user's pick. */
+   the legacy folder, names a MindsHub model, and so does the repaired copy of
+   one. A resume keeps the saved model unless --model says otherwise, so such
+   a resume names the user's own model, read from their environment and their
+   Claude Code settings for `cwd` without writing anything, or `default`, the
+   account's own default model, when they named none. A transcript in the
+   user's own folder keeps the user's pick. */
 function launchArgs(plan: RelaunchPlan, env: NodeJS.ProcessEnv, ownConfigDir: string, cwd: string): string[] {
   if (plan.kind === 'new') return ['--session-id', plan.sessionId];
   if (plan.savedIn === 'own') return ['--resume', plan.transcript];
@@ -258,6 +273,7 @@ function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedR
 
   const cwd = folder.kind === 'worktree' ? folder.path : folder.projectPath;
   const file = sessionsFile();
+  const repaired = repairedDir();
   const plan = planRelaunch({
     cwd,
     inWorktree: folder.kind === 'worktree',
@@ -265,17 +281,41 @@ function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedR
       legacy: legacyConfigDir(folder.projectPath),
       mindshub: mindshubConfigDir(coworkHome(), opts.projectId),
       own: own.dir,
+      repaired,
     },
     recordedSessionIds: readSessionIds(file)[taskId] ?? [],
   });
   return {
     plan,
     sessionsFile: file,
+    repairedDir: repaired,
     cwd,
-    args: launchArgs(plan, env, own.dir, cwd),
-    notice: noticeFor(plan),
+    ownConfigDir: own.dir,
     env: { ...env, PATH: getEnvPath(), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   };
+}
+
+/* `plan` with its resume pointed at a repaired copy of its transcript, which
+   coding-transcript-repair.ts writes when a transcript saved through
+   MindsHub, in the legacy folder or the MindsHub-backed mode's, holds a call
+   id Anthropic's API refuses or a repeated one. Only those can hold one: the
+   user's own sign-in writes Anthropic's ids, in the user's own folder and in
+   a copy alike, so neither is read. The transcript itself is never changed. */
+async function withRepairedTranscript(plan: RelaunchPlan, launch: PreparedRelaunch, state: StartState): Promise<RelaunchPlan> {
+  if (plan.kind !== 'resume' || (plan.savedIn !== 'legacy' && plan.savedIn !== 'mindshub')) return plan;
+  const copy = repairedTranscriptPath(launch.repairedDir, launch.cwd, plan.sessionId);
+  if (!(await writeRepairedTranscript(plan.transcript, copy, () => state.stopped))) return plan;
+  return { ...plan, transcript: copy, savedIn: 'repaired' };
+}
+
+/* Removes the repaired copies of `sessionIds`. A copy only helps a later
+   relaunch, so a failure only goes to the log. */
+function forgetCopies(repaired: string, sessionIds: readonly string[], which: string): void {
+  try {
+    forgetRepairedTranscripts(repaired, sessionIds);
+  } catch (err: any) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', `[coding-terminal] could not remove the repaired copies ${which}`, err?.message || err);
+  }
 }
 
 /* A relaunch that couldn't be prepared or recorded, as an answer. */
@@ -355,17 +395,20 @@ async function relaunch(
   } catch (err) {
     return notPrepared(err);
   }
+  if (state.stopped) return STOPPED;
   /* Only a resume needs the floor, since an older claude reads a transcript's
-     path as a session name. A new session's --session-id works on any
-     version, and an older claude resumes a transcript in the user's own
-     config folder by its session id. A version that can't be read doesn't
-     block: the worst an older CLI does is open its session picker. */
-  let args = launch.args;
+     path as a session name and sends what MindsHub's models wrote as saved.
+     A new session's --session-id works on any version, and an older claude
+     resumes a transcript in the user's own config folder by its session id.
+     A version that can't be read doesn't block: the worst an older CLI does
+     is open its session picker or fail the first turn. The floor comes before
+     the repair, so a refused relaunch writes no copy. */
+  let olderArgs: string[] | null = null;
   if (launch.plan.kind === 'resume') {
     const version = await claudeCodeVersion(detection.path);
     if (version && isOlderVersion(version, MIN_RELAUNCH_VERSION)) {
-      const byId = olderClaudeResumeArgs(launch.plan, launch.cwd);
-      if (!byId) {
+      olderArgs = olderClaudeResumeArgs(launch.plan, launch.cwd);
+      if (!olderArgs) {
         return {
           ok: false,
           reason: `Claude Code ${version} can't reopen a saved conversation. Update it to ${MIN_RELAUNCH_VERSION} or later.`,
@@ -374,20 +417,38 @@ async function relaunch(
           minimum: MIN_RELAUNCH_VERSION,
         };
       }
-      args = byId;
     }
   }
   if (state.stopped) return STOPPED;
 
-  /* Recorded right before the fork, so a refused relaunch records nothing,
-     and the next relaunch finds this session even when this one ends before
-     Claude Code writes its first line. */
+  /* Recorded before the repair and the fork, so a refused relaunch records
+     nothing, a delete finds the copy by its session id while the record
+     names it, and the next relaunch finds this session even when this one
+     ends before Claude Code writes its first line. A session the record drops
+     is never resumed again, so its copy goes at once. */
+  let dropped: string[];
   try {
-    await recordSessionId(launch.sessionsFile, taskId, launch.plan.sessionId);
+    dropped = await recordSessionId(launch.sessionsFile, taskId, launch.plan.sessionId);
   } catch (err) {
     return notPrepared(err);
   }
+  forgetCopies(launch.repairedDir, dropped, 'dropped from the record');
   if (state.stopped) return STOPPED;
+
+  /* The repair stops within one read block once the start is stopped. A stop
+     that came while it ran, such as a delete's, may have looked for the copy
+     before it was written, so the relaunch removes the copy it wrote. */
+  let plan: RelaunchPlan;
+  try {
+    plan = await withRepairedTranscript(launch.plan, launch, state);
+  } catch (err) {
+    return state.stopped ? STOPPED : notPrepared(err);
+  }
+  if (state.stopped) {
+    if (plan !== launch.plan) forgetCopies(launch.repairedDir, [plan.sessionId], 'of a stopped relaunch');
+    return STOPPED;
+  }
+  const args = olderArgs ?? launchArgs(plan, launch.env, launch.ownConfigDir, launch.cwd);
 
   const host = forkHost(claudeExitWaitMs(launch.env));
   state.host = host;
@@ -426,7 +487,7 @@ async function relaunch(
             break;
           }
           sessions.set(taskId, host);
-          finish({ ok: true, notice: launch.notice });
+          finish({ ok: true, notice: noticeFor(plan) });
           break;
         case 'data':
           if (sessions.get(taskId) === host) notify(sender, IPC.CODING_TERMINAL_DATA, taskId, msg.data);
@@ -655,11 +716,24 @@ async function keptOnDisk(projectPath: string, taskId: string): Promise<{ readon
   };
 }
 
-/* The record only helps a later relaunch, so a failure to edit it never
-   changes what the removal answers. */
-async function forgetSessions(taskId: string): Promise<void> {
+/* Removes the folder of repaired copies named for the task's worktree, the
+   copies of the task's recorded sessions, and then the task's record. The
+   worktree's folder holds only this task's copies, so it goes even when the
+   record can't name them. All of these only help a later relaunch, so a
+   failure to remove them never changes what the removal answers; the log
+   says what failed. When the record can't be read, it stays, and so do the
+   copies of a task that ran in the project folder. */
+async function forgetSessions(taskId: string, projectPath: string): Promise<void> {
+  const repaired = repairedDir();
   try {
-    await forgetSessionId(sessionsFile(), taskId);
+    forgetRepairedFolder(repaired, taskWorktreePath(projectPath, taskId));
+  } catch (err: any) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_repaired_copy_not_removed', "[coding-terminal] could not remove the repaired copies in a deleted task's folder", err?.message || err);
+  }
+  try {
+    const file = sessionsFile();
+    forgetRepairedTranscripts(repaired, readSessionIds(file)[taskId] ?? []);
+    await forgetSessionId(file, taskId);
   } catch (err: any) {
     diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_session_ids_not_forgotten', "[coding-terminal] could not forget a deleted task's session ids", err?.message || err);
   }
@@ -691,7 +765,7 @@ async function removeStoppedTask(
        so the disk, not the check, says what stays. */
     result = failed.step === 'worktree' ? { ...failed, ...(await keptOnDisk(projectPath, taskId)) } : failed;
   }
-  await forgetSessions(taskId);
+  await forgetSessions(taskId, projectPath);
   return result;
 }
 
@@ -718,7 +792,7 @@ export async function removeCodingTask(
     /* The confirmed work names what stays. Under a failed check, which
        named nothing, the disk does. */
     const kept = confirmed ? keptFolders(confirmed) : await keptOnDisk(projectPath, taskId);
-    await forgetSessions(taskId);
+    await forgetSessions(taskId, projectPath);
     return {
       ok: false,
       step: 'worktree',

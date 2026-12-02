@@ -8,8 +8,11 @@
  * name over 200 characters is cut to 200 and followed by "-" and a hash of the
  * full path, which transcriptFolderName computes the same way. A resume by path
  * keeps the session id, and Claude Code writes the new turns into the same
- * file, wherever it sits. Cowork reads only the names and modification times of
- * these files, never their content.
+ * file, wherever it sits. Cowork reads these files' names and modification
+ * times. coding-transcript-repair.ts also reads the content of a transcript
+ * saved through MindsHub that a relaunch resumes, to write a repaired copy
+ * into Cowork's own folder when it holds a tool call id Anthropic's API
+ * refuses or a repeated one.
  */
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
@@ -27,8 +30,9 @@ const PROJECT_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SESSIONS_KEPT = 5;
 
 /* Where a transcript sits: an earlier build's folder in the project, the
-   MindsHub-backed mode's folder, or the user's own config folder. */
-export type ConfigFolderKind = 'legacy' | 'mindshub' | 'own';
+   MindsHub-backed mode's folder, the user's own config folder, or Cowork's
+   folder of repaired copies. */
+export type ConfigFolderKind = 'legacy' | 'mindshub' | 'own' | 'repaired';
 
 export interface ConfigFolders {
   /* `<project>/.claude-mindshub/config`, checked for links, or null. */
@@ -36,6 +40,9 @@ export interface ConfigFolders {
   /* The MindsHub-backed mode's config folder for this project, or null. */
   readonly mindshub: string | null;
   readonly own: string;
+  /* Cowork's folder of repaired copies, laid out as a config folder: a copy
+     sits at `projects/<folder>/<session id>.jsonl`. */
+  readonly repaired: string;
 }
 
 export type RelaunchPlan =
@@ -153,25 +160,30 @@ function newest(transcripts: readonly (Transcript | null)[]): Transcript | null 
   return best;
 }
 
-/* The newest transcript of `sessionId` across the three config folders. In
-   each, the task's own folder comes first, and the folders that share its
-   long name's first 200 characters only when that folder lacks the session. */
-function findSession(folders: ConfigFolders, realCwd: string, sessionId: string): Transcript | null {
-  const kinds: [ConfigFolderKind, string | null][] = [['legacy', folders.legacy], ['mindshub', folders.mindshub], ['own', folders.own]];
+/* The newest transcript of `sessionId` in one config folder: in the task's
+   own folder, or in the folders that share its long name's first 200
+   characters when that folder lacks the session. */
+function findSessionIn(dir: string | null, kind: ConfigFolderKind, realCwd: string, sessionId: string): Transcript | null {
+  const projects = dir ? projectsFolder(dir, kind) : null;
+  if (!projects) return null;
   const file = `${sessionId}${TRANSCRIPT_SUFFIX}`;
-  const found: (Transcript | null)[] = [];
-  for (const [kind, dir] of kinds) {
-    const projects = dir ? projectsFolder(dir, kind) : null;
-    if (!projects) continue;
-    const exact = exactTranscriptFolder(projects, realCwd, kind);
-    const inExact = exact ? transcriptAt(path.join(exact, file), kind) : null;
-    if (inExact) {
-      found.push(inExact);
-      continue;
-    }
-    for (const folder of sameStartFolders(projects, realCwd, kind)) found.push(transcriptAt(path.join(folder, file), kind));
-  }
-  return newest(found);
+  const exact = exactTranscriptFolder(projects, realCwd, kind);
+  const inExact = exact ? transcriptAt(path.join(exact, file), kind) : null;
+  if (inExact) return inExact;
+  return newest(sameStartFolders(projects, realCwd, kind).map((folder) => transcriptAt(path.join(folder, file), kind)));
+}
+
+/* The transcript of `sessionId` a relaunch resumes. A repaired copy comes
+   first, since it holds the turns typed on the user's own sign-in since the
+   copy was made, and its source may change later without them. Otherwise it
+   is the newest of the session's transcripts in the other three folders. */
+function findSession(folders: ConfigFolders, realCwd: string, sessionId: string): Transcript | null {
+  return findSessionIn(folders.repaired, 'repaired', realCwd, sessionId)
+    ?? newest([
+      findSessionIn(folders.legacy, 'legacy', realCwd, sessionId),
+      findSessionIn(folders.mindshub, 'mindshub', realCwd, sessionId),
+      findSessionIn(folders.own, 'own', realCwd, sessionId),
+    ]);
 }
 
 /* The newest transcript in the task's own folder of the legacy config. Only
@@ -189,17 +201,17 @@ function newestLegacyTranscript(legacy: string, realCwd: string): Transcript | n
 
 /* A task with recorded sessions resumes whichever of them changed last,
    wherever its transcript sits, so a session that a CLAUDE_CONFIG_DIR change
-   hid for a while comes back. Its first relaunch takes the newest transcript
-   in its own folder of the legacy config. Otherwise it starts a new session
-   under an id Cowork picks, so the next relaunch can find it. */
+   hid for a while comes back. Its first relaunch takes the session of the
+   newest transcript in its own folder of the legacy config. Either way, a
+   session with a repaired copy resumes the copy. Otherwise the task starts a
+   new session under an id Cowork picks, so the next relaunch can find it. */
 export function planRelaunch(input: RelaunchInput, newSessionId: () => string = randomUUID): RelaunchPlan {
   const { cwd, inWorktree, folders, recordedSessionIds } = input;
   const recorded = recordedSessionIds.length > 0;
+  const firstLegacy = !recorded && inWorktree && folders.legacy ? newestLegacyTranscript(folders.legacy, cwd) : null;
   const found = recorded
     ? newest(recordedSessionIds.map((sessionId) => findSession(folders, cwd, sessionId)))
-    : inWorktree && folders.legacy
-      ? newestLegacyTranscript(folders.legacy, cwd)
-      : null;
+    : firstLegacy && findSession(folders, cwd, firstLegacy.sessionId);
   if (found) return { kind: 'resume', sessionId: found.sessionId, transcript: found.path, savedIn: found.savedIn };
   return { kind: 'new', sessionId: newSessionId(), reason: inWorktree || recorded ? 'no-transcript' : 'project-folder' };
 }
@@ -374,6 +386,42 @@ export function userModel(
     || null;
 }
 
+/* Where Cowork writes the repaired copy of `sessionId`'s transcript for a
+   relaunch in `realCwd`: the path findSession looks in first. */
+export function repairedTranscriptPath(repairedDir: string, realCwd: string, sessionId: string): string {
+  return path.join(repairedDir, 'projects', transcriptFolderName(realCwd), `${sessionId}${TRANSCRIPT_SUFFIX}`);
+}
+
+/* Removes the repaired copies of `sessionIds`, in every folder under
+   `projects`, along with the temporary files of copies a write never
+   finished, and each folder that the removal leaves empty. A session id names
+   one copy, `<id>.jsonl`, and its temporary files, `<id>.jsonl.<pid>.tmp`.
+   Only an id of the record's form is used. */
+export function forgetRepairedTranscripts(repairedDir: string, sessionIds: readonly string[]): void {
+  const names = sessionIds.filter((id) => SESSION_ID.test(id)).map((id) => `${id}${TRANSCRIPT_SUFFIX}`);
+  if (!names.length) return;
+  const isCopy = (entry: string) => names.some((name) => entry === name || (entry.startsWith(`${name}.`) && entry.endsWith('.tmp')));
+  const projects = path.join(repairedDir, 'projects');
+  for (const entry of readDirIfPresent(projects)) {
+    const folder = path.join(projects, entry);
+    if (!lstatIfPresent(folder)?.isDirectory()) continue;
+    const copies = readDirIfPresent(folder).filter(isCopy);
+    if (!copies.length) continue;
+    for (const file of copies) fs.rmSync(path.join(folder, file), { force: true });
+    try {
+      fs.rmdirSync(folder);
+    } catch { /* the folder still holds another session's copy */ }
+  }
+}
+
+/* Removes the folder of repaired copies for relaunches in `realCwd`, with
+   every copy in it. A task's own worktree names a folder that no other task
+   uses, so a delete can remove the folder even when the record can't name
+   the task's sessions. */
+export function forgetRepairedFolder(repairedDir: string, realCwd: string): void {
+  fs.rmSync(path.join(repairedDir, 'projects', transcriptFolderName(realCwd)), { recursive: true, force: true });
+}
+
 /* The MindsHub-backed mode's config folder for a project, outside the repository. */
 export function mindshubConfigDir(coworkHome: string, projectId: string | null | undefined): string | null {
   if (!projectId || !PROJECT_ID.test(projectId)) return null;
@@ -460,14 +508,20 @@ function changeSessionIds(file: string, change: (record: Record<string, string[]
 }
 
 /* Puts `sessionId` first in the task's list, which keeps at most
-   SESSIONS_KEPT ids and no id twice. */
-export async function recordSessionId(file: string, taskId: string, sessionId: string): Promise<void> {
+   SESSIONS_KEPT ids and no id twice. Returns the ids the list dropped, which
+   no relaunch looks up again. */
+export async function recordSessionId(file: string, taskId: string, sessionId: string): Promise<string[]> {
+  let dropped: string[] = [];
   await changeSessionIds(file, (record) => {
     const ids = record[taskId] ?? [];
+    dropped = [];
     if (ids[0] === sessionId) return false;
-    record[taskId] = [sessionId, ...ids.filter((id) => id !== sessionId)].slice(0, SESSIONS_KEPT);
+    const kept = [sessionId, ...ids.filter((id) => id !== sessionId)];
+    record[taskId] = kept.slice(0, SESSIONS_KEPT);
+    dropped = kept.slice(SESSIONS_KEPT);
     return true;
   });
+  return dropped;
 }
 
 export async function forgetSessionId(file: string, taskId: string): Promise<void> {

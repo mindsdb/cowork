@@ -156,9 +156,9 @@ describe("a saved Claude Code task's view", () => {
   });
 
   it('asks for a Claude Code update, naming both versions, when the installed Claude Code is too old', async () => {
-    await refusedWith({ ok: false, reason: 'The English sentence main wrote.', code: 'oldClaudeCode', version: '2.1.118', minimum: '2.1.119' });
+    await refusedWith({ ok: false, reason: 'The English sentence main wrote.', code: 'oldClaudeCode', version: '2.1.281', minimum: '2.1.282' });
 
-    expect(await screen.findByText("Claude Code 2.1.118 can't reopen a saved conversation. Update Claude Code to 2.1.119 or later, then relaunch.")).toBeTruthy();
+    expect(await screen.findByText("Claude Code 2.1.281 can't reopen a saved conversation. Update Claude Code to 2.1.282 or later, then relaunch.")).toBeTruthy();
     expect(screen.queryByText('The English sentence main wrote.')).toBeNull();
   });
 

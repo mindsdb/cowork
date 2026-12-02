@@ -143,6 +143,26 @@ function sessionsRecord(): string {
   return path.join(homes.account, 'claude-code-sessions.json');
 }
 
+/* Where Cowork writes the repaired copy of a session's transcript for a task
+   folder. */
+function repairedCopy(cwd: string, sessionId: string): string {
+  return path.join(homes.account, 'claude-code', 'projects', transcriptFolderName(cwd), `${sessionId}.jsonl`);
+}
+
+/* A legacy transcript as Claude Code 2.1.322 saved it while MindsHub served a
+   Gemini model: one tool call whose id MindsHub built as
+   "gsig.<hex>.<signature>", which Anthropic's API refuses, and its result. */
+function geminiTranscript(worktree: string, sessionId: string): string {
+  const file = path.join(project, '.claude-mindshub', 'config', 'projects', transcriptFolderName(worktree), `${sessionId}.jsonl`);
+  const id = 'gsig.1a2b3c4d.EnMKcQEBcm9vdF9zaWduYXR1cmU';
+  write(file, [
+    { parentUuid: null, type: 'user', uuid: 'u1', sessionId, message: { role: 'user', content: 'Remember PELICAN.' } },
+    { parentUuid: 'u1', type: 'assistant', uuid: 'a1', sessionId, message: { role: 'assistant', model: 'gemini-flash', content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'ls' } }] }, wireToolInputs: { [id]: { command: 'ls' } } },
+    { parentUuid: 'a1', type: 'user', uuid: 'r1', sessionId, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'README.md' }] }, sourceToolAssistantUUID: 'a1' },
+  ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+  return file;
+}
+
 /* A project as an earlier build left it: a repository with its `.gitignore`
    entries, a task worktree on `claude/<taskId>`, and the legacy config whose
    `.claude.json` already marks the worktree as trusted. */
@@ -441,6 +461,159 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     expect(git(project, 'branch', '--list')).toBe(branchesBefore);
   });
 
+  it("resumes a repaired copy in the account's data folder when the legacy transcript holds a call id Anthropic refuses, and changes neither the transcript, the project nor the user's Claude config", async () => {
+    const worktree = savedTask('task-1');
+    const legacy = geminiTranscript(worktree, SESSION_A);
+    const legacyText = fs.readFileSync(legacy, 'utf8');
+    const statusBefore = git(project, 'status', '--porcelain', '--ignored');
+    const projectBefore = snapshot(project);
+    const ownBefore = snapshot(ownConfig);
+
+    const { result, start } = await relaunch('task-1');
+
+    const copy = repairedCopy(worktree, SESSION_A);
+    expect(result).toEqual({ ok: true, notice: 'resumed' });
+    expect(start.args).toEqual(['--resume', copy, '--model', 'default']);
+    const lines = fs.readFileSync(copy, 'utf8').trim().split('\n').map((text) => JSON.parse(text));
+    const id = lines[1].message.content[0].id;
+    expect(id).toMatch(/^[a-zA-Z0-9_-]+$/);
+    expect(lines[2].message.content[0].tool_use_id).toBe(id);
+    expect(fs.readFileSync(legacy, 'utf8')).toBe(legacyText);
+    expect(snapshot(project)).toEqual(projectBefore);
+    expect(snapshot(ownConfig)).toEqual(ownBefore);
+    expect(git(project, 'status', '--porcelain', '--ignored')).toBe(statusBefore);
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({ 'task-1': [SESSION_A] });
+  });
+
+  it('resumes the repaired copy on every later relaunch, though the legacy transcript changed after it', async () => {
+    const worktree = savedTask('task-1');
+    const legacy = geminiTranscript(worktree, SESSION_A);
+    await relaunch('task-1');
+    const { killCodingTerminal } = await import('./coding-terminal');
+    killCodingTerminal('task-1');
+    const copy = repairedCopy(worktree, SESSION_A);
+    fs.appendFileSync(copy, `${JSON.stringify({ parentUuid: 'r1', type: 'user', uuid: 'u2', sessionId: SESSION_A, message: { role: 'user', content: 'A turn on the user\'s own sign-in.' } })}\n`);
+    const later = Date.now() / 1000 + 60;
+    fs.utimesSync(legacy, later, later);
+    const copyText = fs.readFileSync(copy, 'utf8');
+
+    const { start } = await relaunch('task-1');
+
+    expect(start.args).toEqual(['--resume', copy, '--model', 'default']);
+    expect(fs.readFileSync(copy, 'utf8')).toBe(copyText);
+  });
+
+  it("resumes a transcript in the user's own folder in place, with no copy and no --model, though Claude Code's request records repeat its call ids", async () => {
+    const worktree = savedTask('task-1');
+    const own = path.join(ownConfig, 'projects', transcriptFolderName(worktree), `${SESSION_A}.jsonl`);
+    const id = 'toolu_01LMyVod8Mduk5YfJiXxk573';
+    const toolUse = { type: 'tool_use', id, name: 'Edit', input: { file_path: 'README.md', old_string: 'a', new_string: 'b' } };
+    write(own, [
+      { parentUuid: null, type: 'user', uuid: 'u1', sessionId: SESSION_A, message: { role: 'user', content: 'Edit the README.' } },
+      { parentUuid: 'u1', type: 'assistant', uuid: 'a1', sessionId: SESSION_A, message: { role: 'assistant', content: [toolUse] }, wireToolInputs: { [id]: toolUse.input } },
+      { parentUuid: 'a1', type: 'user', uuid: 'r1', sessionId: SESSION_A, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'Edited.' }] }, sourceToolAssistantUUID: 'a1' },
+      { type: 'api-request-blob', sessionId: SESSION_A, hash: 'h1', message: { role: 'assistant', content: [toolUse] } },
+    ].map((line) => JSON.stringify(line)).join('\n') + '\n');
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
+    const open = vi.spyOn(fs.promises, 'open');
+
+    try {
+      const { start } = await relaunch('task-1');
+
+      expect(start.args).toEqual(['--resume', own]);
+      expect(open.mock.calls.map(([file]) => String(file))).not.toContain(own);
+      expect(fs.existsSync(repairedCopy(worktree, SESSION_A))).toBe(false);
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('removes the copy it wrote when it is stopped during the repair, so a later delete leaves no copy behind', async () => {
+    const worktree = savedTask('task-1');
+    geminiTranscript(worktree, SESSION_A);
+    const { killCodingTerminal, removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const copy = repairedCopy(worktree, SESSION_A);
+    const rename = fs.promises.rename;
+    const stopAtRename = vi.spyOn(fs.promises, 'rename').mockImplementation(async (from, to) => {
+      if (String(to) === copy) killCodingTerminal('task-1');
+      return rename(from, to);
+    });
+
+    try {
+      const { result } = await relaunch('task-1');
+
+      expect(result).toMatchObject({ ok: false, code: 'stopped' });
+      expect(stopAtRename).toHaveBeenCalled();
+      expect(forkMock).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.dirname(copy))).toBe(false);
+    } finally {
+      stopAtRename.mockRestore();
+    }
+    expect(await removeCodingTask('task-1', project, await inspectTaskWork(project, 'task-1'))).toEqual({ ok: true });
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({});
+  });
+
+  it('stops reading the transcript once the relaunch is stopped, and opens no copy', async () => {
+    const worktree = savedTask('task-1');
+    geminiTranscript(worktree, SESSION_A);
+    const { killCodingTerminal } = await import('./coding-terminal');
+    const open = fs.promises.open;
+    const opened: string[] = [];
+    const stopAtRead = vi.spyOn(fs.promises, 'open').mockImplementation((async (file: any, ...rest: any[]) => {
+      opened.push(String(file));
+      if (String(file).includes(`${path.sep}.claude-mindshub${path.sep}config${path.sep}`)) killCodingTerminal('task-1');
+      return open(file, ...rest);
+    }) as any);
+
+    try {
+      const { result } = await relaunch('task-1');
+
+      expect(result).toMatchObject({ ok: false, code: 'stopped' });
+      expect(opened.some((file) => file.endsWith(`${SESSION_A}.jsonl`))).toBe(true);
+      expect(opened.filter((file) => file.endsWith('.tmp'))).toEqual([]);
+      expect(fs.existsSync(repairedCopy(worktree, SESSION_A))).toBe(false);
+    } finally {
+      stopAtRead.mockRestore();
+    }
+  });
+
+  it("removes a session's copy once the record drops the session, since no relaunch looks it up again", async () => {
+    const worktree = savedTask('task-1');
+    geminiTranscript(worktree, SESSION_A);
+    await relaunch('task-1');
+    const { killCodingTerminal } = await import('./coding-terminal');
+    killCodingTerminal('task-1');
+    const copy = repairedCopy(worktree, SESSION_A);
+    expect(fs.existsSync(copy)).toBe(true);
+    const newer = [1, 2, 3, 4].map((digit) => `0000000${digit}-0000-4000-8000-00000000000${digit}`);
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [...newer, SESSION_A] }));
+    /* With the worktree gone, the task runs in the project folder, where no
+       transcript of its sessions sits, so it starts a new session. */
+    fs.rmSync(worktree, { recursive: true, force: true });
+
+    const { start } = await relaunch('task-1');
+
+    expect(start.args[0]).toBe('--session-id');
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))['task-1']).toEqual([start.args[1], ...newer]);
+    expect(fs.existsSync(copy)).toBe(false);
+  });
+
+  it("says the relaunch couldn't be prepared, and starts nothing, when the transcript to repair can't be read", async () => {
+    const worktree = savedTask('task-1');
+    const legacy = geminiTranscript(worktree, SESSION_A);
+    if (process.getuid?.() === 0) return;
+    fs.chmodSync(legacy, 0o000);
+
+    const { result } = await relaunch('task-1');
+
+    fs.chmodSync(legacy, 0o600);
+    expect(result).toMatchObject({ ok: false, code: 'prepareFailed', detail: expect.stringContaining('EACCES') });
+    expect(forkMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(repairedCopy(worktree, SESSION_A))).toBe(false);
+  });
+
   it.each([
     ['a Git repository', true],
     ['a plain folder', false],
@@ -520,16 +693,17 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     expect(result).toEqual({ ok: false, reason: 'Claude Code CLI not found on PATH.', code: 'notInstalled' });
   });
 
-  it('refuses to resume on a Claude Code too old to resume a saved conversation by its file, and starts and records nothing', async () => {
+  it.each(['2.1.118', '2.1.281'])('refuses to resume on Claude Code %s, which can\'t resume a transcript MindsHub\'s models wrote, and starts, records and copies nothing', async (version) => {
     const worktree = savedTask('task-1');
-    transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10);
-    claudeCodeVersionMock.mockResolvedValue('2.1.118');
+    geminiTranscript(worktree, SESSION_A);
+    claudeCodeVersionMock.mockResolvedValue(version);
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.118', minimum: '2.1.119' });
+    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version, minimum: '2.1.282' });
     expect(forkMock).not.toHaveBeenCalled();
     expect(fs.existsSync(sessionsRecord())).toBe(false);
+    expect(fs.existsSync(repairedCopy(worktree, SESSION_A))).toBe(false);
   });
 
   it("resumes a transcript in the user's own config folder by its session id on a Claude Code too old to resume by file", async () => {
@@ -557,7 +731,7 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.100', minimum: '2.1.119' });
+    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.100', minimum: '2.1.282' });
     expect(forkMock).not.toHaveBeenCalled();
   });
 
@@ -790,6 +964,43 @@ describe('removing a deleted task', () => {
     expect(fs.existsSync(worktree)).toBe(false);
     expect(git(project, 'branch', '--list', 'claude/task-1')).toBe('');
     expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({});
+  });
+
+  it("removes the repaired copies of its sessions, and keeps another task's", async () => {
+    const worktree = savedTask('task-1');
+    geminiTranscript(worktree, SESSION_A);
+    await relaunch('task-1');
+    const copy = repairedCopy(worktree, SESSION_A);
+    const otherTask = path.join(project, '.claude-mindshub', 'tasks', 'task-2');
+    const otherCopy = repairedCopy(otherTask, SESSION_B);
+    write(otherCopy, '{}\n');
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A], 'task-2': [SESSION_B] }));
+    expect(fs.existsSync(copy)).toBe(true);
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+
+    const result = await removeCodingTask('task-1', project, await inspectTaskWork(project, 'task-1'));
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(copy)).toBe(false);
+    expect(fs.existsSync(otherCopy)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({ 'task-2': [SESSION_B] });
+  });
+
+  it("removes the copies in its worktree's folder even when the record no longer names them, as after the user moved it aside", async () => {
+    const worktree = savedTask('task-1');
+    geminiTranscript(worktree, SESSION_A);
+    await relaunch('task-1');
+    const copy = repairedCopy(worktree, SESSION_A);
+    expect(fs.existsSync(copy)).toBe(true);
+    fs.renameSync(sessionsRecord(), `${sessionsRecord()}.aside`);
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+
+    const result = await removeCodingTask('task-1', project, await inspectTaskWork(project, 'task-1'));
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(path.dirname(copy))).toBe(false);
   });
 
   it('waits for claude itself to exit before it checks the worktree again, and keeps what claude wrote as it exited', async () => {
