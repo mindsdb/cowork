@@ -110,6 +110,14 @@ function sameCommand(record: RecordedServer, expected: ServerCommand): boolean {
     && record.args.every((arg, i) => arg === expected.args[i]);
 }
 
+/* A record whose process could not be checked moves here, beside the
+   record, so the next launch checks it again: the spawn that follows writes
+   its own record over the old one. One slot; a later unchecked record
+   replaces it. */
+function uncheckedFile(file: string): string {
+  return `${file}.unchecked`;
+}
+
 /**
  * Stop the server an earlier app process recorded, with its children, if that
  * process is still the one main spawned. Returns the pid that is still running
@@ -117,29 +125,55 @@ function sameCommand(record: RecordedServer, expected: ServerCommand): boolean {
  *
  * Main stops it only when all of these hold:
  * - the record names this build's server command (`expected`);
- * - the process still runs that command;
- * - it started when the record says, so the OS has not given its id to a later
- *   process that happens to run the same command.
+ * - the process is the one main spawned: it started when the record says
+ *   (the pid and its start time name one process, through an `exec` of a
+ *   version-manager shim too), or, for a record without a start time, it
+ *   still runs the recorded command.
+ *
+ * A process whose start time or command line can't be read is left running,
+ * and its record is kept for the next launch (uncheckedFile).
+ *
+ * A record whose process is gone is forgotten. Its process group is not
+ * signaled: once the group dies out, the OS can give its id to an unrelated
+ * process's group. The server stops its own children before it exits, also
+ * on a forced exit.
  */
 export async function stopRecordedServer(file: string, expected: ServerCommand | null): Promise<number | null> {
-  const record = readServerRecord(file);
+  const earlier = await stopOne(uncheckedFile(file), file, expected);
+  const survivor = await stopOne(file, file, expected);
+  return survivor ?? earlier;
+}
+
+async function stopOne(source: string, file: string, expected: ServerCommand | null): Promise<number | null> {
+  const record = readServerRecord(source);
   if (!record) return null;
   if (!isAlive(record.pid)) {
-    clearServerRecord(file, record.pid);
+    clearServerRecord(source, record.pid);
     return null;
   }
   const leave = (why: string): null => {
     diagnostic('main.server-record', 'INFO', 'server_record_names_another_process', `[server] pid ${record.pid} ${why}; leaving it`);
-    clearServerRecord(file, record.pid);
+    clearServerRecord(source, record.pid);
     return null;
   };
   if (!expected || !sameCommand(record, expected)) return leave('was recorded with another server command than this build runs');
   const identity = await processIdentity(record.pid);
-  if (identity === null || !runsRecordedCommand(identity.commandLine, record)) return leave('no longer runs the recorded server');
-  if (record.startedAt !== null && identity.startedAt !== record.startedAt) return leave('started after the recorded server');
+  if (identity === null || (record.startedAt !== null && identity.startedAt === null)) {
+    diagnostic('main.server-record', 'WARNING', 'server_record_process_unchecked', `[server] pid ${record.pid} could not be checked; leaving it, and checking it again at the next launch`);
+    if (source !== uncheckedFile(file)) {
+      writeServerRecord(uncheckedFile(file), record);
+      clearServerRecord(source, record.pid);
+    }
+    return null;
+  }
+  if (record.startedAt !== null) {
+    if (identity.startedAt !== record.startedAt) return leave('started after the recorded server');
+  } else if (!runsRecordedCommand(identity.commandLine, record)) {
+    return leave('no longer runs the recorded server');
+  }
   diagnostic('main.server-record', 'INFO', 'server_stopping_recorded_server', `[server] stopping the server an earlier launch left running (pid ${record.pid})`);
   if (await stopProcessTree(record.pid)) {
-    clearServerRecord(file, record.pid);
+    clearServerRecord(source, record.pid);
     return null;
   }
   return record.pid;

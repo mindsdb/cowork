@@ -642,12 +642,17 @@ describe('startServer failure diagnostics', () => {
     }) as never);
     expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
     execCalls = [];
+    let pipeClosedBeforeExit: boolean | null = null;
+    child.once('exit', () => { pipeClosedBeforeExit = child.stdin.ended; });
 
     await stopServer();
 
     // The server alone gets SIGTERM, beside a SIGCONT to its group, so its own
     // shutdown ends its children; its group had nothing left after it.
     expect(signals).toEqual([[-4242, 'SIGCONT'], [4242, 'SIGTERM']]);
+    // The pipe closes with the SIGTERM, so the server drains for 1 s and
+    // exits within 3.5 s of it, not after uvicorn's 5 s drain.
+    expect(pipeClosedBeforeExit).toBe(true);
     expect(execCalls.filter((c) => c.cmd === 'lsof' || c.cmd === 'taskkill' || c.cmd === 'netstat')).toEqual([]);
     expect(child.stdin.ended).toBe(true);
   });

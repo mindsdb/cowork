@@ -23,12 +23,15 @@ function run(cmd: string, args: string[], timeoutMs: number, env?: NodeJS.Proces
 
 /* Windows PowerShell 5.1 loads its modules from PSModulePath. Cowork started
    from a PowerShell 7 terminal inherits PowerShell 7's value, and 5.1 then
-   cannot load Get-CimInstance. Without the variable, 5.1 builds its own. */
+   cannot load Get-CimInstance. Without the variable, 5.1 builds its own. Its
+   redirected output defaults to the OEM code page; UTF-8 keeps a command line
+   with non-ASCII characters (a user folder's name) readable here. */
 function powershell(command: string, timeoutMs: number): Promise<string | null> {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => name.toUpperCase() !== 'PSMODULEPATH'),
   );
-  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command], timeoutMs, env);
+  const utf8 = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ';
+  return run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', utf8 + command], timeoutMs, env);
 }
 
 /* Linux: the inodes of the sockets listening on `port`, from /proc/net/tcp and

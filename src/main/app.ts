@@ -113,18 +113,38 @@ import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { markDownloaded } from './download-quarantine';
+import { secondLaunchHandler, whyLockRefused } from './single-instance';
 
 /* One Cowork per build kind. A second launch hands over to the first window and
    exits before it is ready, so it never starts a server of its own or stops the
    first one's. Electron keys the lock on the userData folder, which
    ./app-identity sets per build kind, so a release build and a development
    build still run side by side. index.ts sends the headless HTML lint run
-   elsewhere before this module loads, so an artifact check never takes it. */
+   elsewhere before this module loads, so an artifact check never takes it.
+   Electron also refuses the lock when it can't write the userData folder,
+   and that launch says so instead of exiting as if Cowork were open. */
 if (!app.requestSingleInstanceLock()) {
-  diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
-  app.exit(0);
+  const userData = app.getPath('userData');
+  if (whyLockRefused(userData) === 'unwritable') {
+    diagnostic("main.app", "ERROR", "boot_user_data_unwritable", `[boot] Cowork can't write its data folder ${userData}`);
+    dialog.showErrorBox(
+      "MindsHub Cowork can't start",
+      `Cowork can't write to its data folder:\n${userData}\n\nMake sure this folder belongs to you and is writable, then open Cowork again.`,
+    );
+    app.exit(1);
+  } else {
+    diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
+    app.exit(0);
+  }
 }
-app.on('second-instance', () => handOverToFirstWindow());
+app.on('second-instance', secondLaunchHandler({
+  quitting: () => _quitDrained,
+  shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
+  relaunch: () => app.relaunch(),
+  window: () => mainWindow,
+  reopenHidden: () => reopenMainWindow?.() ?? false,
+  focus: () => focusMainWindow(),
+}));
 
 installMainErrorDialog();
 
@@ -418,28 +438,6 @@ function focusMainWindow() {
       app.focus({ steal: true }); // macOS: steal focus from the browser
     }
   } catch {}
-}
-
-/* A second launch (the lock at the top of this module) hands over here.
-   During the quit drain no window may be left to focus (Windows and Linux quit
-   with the last window) and this process is about to exit, so the app
-   relaunches once it has quit: once, and not while a shell update is staged,
-   since that installs as the app exits. Otherwise the first window comes
-   forward by the Dock's rule: a window that closing hid comes back, and one
-   that has not shown yet shows itself once it has painted (ready-to-show). */
-let relaunchQueued = false;
-function handOverToFirstWindow(): void {
-  if (_quitDrained) {
-    const phase = getShellAutoUpdateSnapshot().phase;
-    if (!relaunchQueued && phase !== 'ready-to-install' && phase !== 'installing') {
-      relaunchQueued = true;
-      app.relaunch();
-    }
-    return;
-  }
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (!reopenMainWindow?.() && !mainWindow.isVisible() && !mainWindow.isMinimized()) return;
-  focusMainWindow();
 }
 
 // One-shot self-heal for the boot OTA load: if the activated bundle's main

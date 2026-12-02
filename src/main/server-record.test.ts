@@ -102,6 +102,13 @@ describe.skipIf(process.platform === 'win32')('stopRecordedServer against real p
     return child.pid as number;
   }
 
+  /** A detached process that runs `command` with no arguments. */
+  function startDetachedCommand(command: string): number {
+    const child = spawn(command, [], { detached: true, stdio: 'ignore' });
+    child.unref();
+    return child.pid as number;
+  }
+
   /** This build's server command, as the test's processes run it. */
   const NODE = { command: process.execPath, args: ['-e'] };
 
@@ -158,6 +165,21 @@ describe.skipIf(process.platform === 'win32')('stopRecordedServer against real p
     } finally {
       process.kill(pid, 'SIGKILL');
     }
+  });
+
+  it('stops a recorded server that a version-manager shim started and then exec-ed into', async () => {
+    // The live command line names the real program, not the recorded shim;
+    // the pid and its start time still name the process main spawned.
+    const shim = path.join(home, 'uv-shim');
+    fs.writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" -e 'setInterval(() => {}, 1000)'\n`, { mode: 0o755 });
+    const pid = startDetachedCommand(shim);
+    await new Promise((r) => setTimeout(r, 300));
+    writeServerRecord(file, { pid, command: shim, args: [], port: 0, startedAt: await processStartedAt(pid) });
+
+    const survivor = await stopRecordedServer(file, { command: shim, args: [] });
+
+    expect(survivor).toBeNull();
+    expect(alive(pid)).toBe(false);
   });
 
   it('forgets a record whose process is gone', async () => {

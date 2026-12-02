@@ -416,9 +416,13 @@ function killTree(proc: ChildProcess, signal: 'SIGTERM' | 'SIGKILL'): void {
 }
 
 /* Stop a server process this app spawned and wait for it: SIGTERM, then
-   SIGKILL once `graceMs` passes, waiting `killGraceMs` more. On macOS and
-   Linux, what is left of its group once it exited gets the same two steps
-   within `killGraceMs`, so no member outlives a stop whose record is gone. */
+   SIGKILL once `graceMs` passes, waiting `killGraceMs` more. The pipe closes
+   right after the SIGTERM: a server that watches it then waits 1 s for open
+   responses, not 5 s, since the window's event streams never end by
+   themselves, and it exits 3.5 s after the close whatever its shutdown is
+   doing. On macOS and Linux, what is left of its group once it exited gets
+   the same two steps within `killGraceMs`, so no member outlives a stop whose
+   record is gone. */
 async function endChild(proc: ChildProcess, graceMs: number, killGraceMs: number): Promise<void> {
   const running = () => proc.exitCode === null && proc.signalCode === null;
   const exited = new Promise<void>((resolve) => {
@@ -426,6 +430,7 @@ async function endChild(proc: ChildProcess, graceMs: number, killGraceMs: number
     proc.once('exit', () => resolve());
   });
   killTree(proc, 'SIGTERM');
+  proc.stdin?.destroy();
   await Promise.race([exited, sleep(graceMs)]);
   if (running()) {
     killTree(proc, 'SIGKILL');
@@ -1297,8 +1302,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // Node never emits 'exit' for one that never existed, so the wait below
       // would spend its full 2s on an event that cannot arrive — on the one
       // failure path whose entire point is that it reports immediately.
+      // endChild also closes the pipe, which ends this child through its own
+      // watch too.
       if (!childExited && !spawnError) await endChild(child, 2_000, 1_000);
-      // Closing the pipe ends this child through its own watch too.
       child.stdin?.destroy();
       // Whatever still holds the port is a real, nameable cause the user can
       // act on. Main never stops it: it may be another user's or a
@@ -1420,10 +1426,6 @@ async function stopServerUnlocked(): Promise<void> {
   _runningOrgStoreRoot = undefined;
 
   await endChild(proc, SIGTERM_GRACE_MS, SIGKILL_GRACE_MS);
-  /* Only now: a pipe that closes while the server shuts down on SIGTERM would
-     cut its drain to the closed-pipe path's 1 s. A server that outlived the
-     stop exits on its own once the pipe closes. */
-  proc.stdin?.destroy();
 
   // Clear the slot only if it still points at the same child — a
   // concurrent startServer() may have replaced it (shouldn't happen
