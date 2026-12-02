@@ -1472,7 +1472,7 @@ describe('the home’s one-time pass', () => {
 
     expect(result).toEqual({ ok: false, reason: `${refusal.message}.`, refused: true });
     expect(getServerDiagnostics()).toMatchObject({ lastError: `${refusal.message}.`, lastErrorKind: null });
-    expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder, or can change where they lead. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads.');
+    expect(result.reason).toBe('Another account owns /tmp/cowork-test-home/projects/theirs, /tmp/cowork-test-home/files/upload.txt and 1 more in your Cowork folder, or can change what they lead to. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to.');
     expect(cp.spawn).not.toHaveBeenCalled();
   });
 

@@ -72,8 +72,9 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  whether the volume keeps access lists at all. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
  *  `another-owner-in-home`: entries another account owns in a Cowork home,
- *  or root's or an administrator's links whose resolution another account
- *  can change, which the home pass found, named up to `NAMED_ENTRIES_CAP`.
+ *  or root's or an administrator's links whose resolution, or the entry it
+ *  reaches, another account can change, which the home pass found, named up
+ *  to `NAMED_ENTRIES_CAP`.
  *  `writable-outside-checkout`: a link in a task's checkout reaches a folder
  *  outside the checkout that the group or others can write.
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
@@ -125,12 +126,13 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
   'access-list': (entry) => `Could not give ${entry} an access list that admits only its user`,
   'constrained-language': (entry) => `Windows reports Everyone as the owner of ${entry}, or could not give it an access list that admits only its user, and Constrained Language mode keeps Cowork from asking whether its volume keeps access lists at all, as FAT and exFAT drives keep none`,
   /* A link among them may be root's, through a folder another account can
-   * write: once it is the user's, the pass takes it without following it, and
-   * it still leads where that account decides, so a link must go. */
+   * write or to an entry another account can write: once it is the user's,
+   * the pass takes it without following it, and what it leads to is still
+   * that account's to change, so a link must go. */
   'another-owner-in-home': (_entry, named) => {
     const them = named.count === 1 ? 'it' : 'them';
     const lead = named.count === 1 ? 'it leads' : 'they lead';
-    return `Another account owns ${listOfEntries(named)} in your Cowork folder, or can change where ${lead}. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`;
+    return `Another account owns ${listOfEntries(named)} in your Cowork folder, or can change what ${lead} to. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`;
   },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
@@ -1686,20 +1688,25 @@ function kernelLetsReadSync(entry: string, folder: boolean): boolean {
  * - `kept`: it counts as the user's. `seen` is the lstat of the entry it
  *   resolves to, which a reader that opens the link compares with what it
  *   opened.
- * - `passed-over`: nothing is read through it, and it is named with the chown
- *   command. `reason` says why: the entry it resolves to is root's or an
- *   administrator's and its group or others can write it (`writable`, with
- *   that entry's lstat in `seen`), the user can't read it (`unreadable`), it
- *   is neither a regular file nor a folder (`not-a-file-or-folder`), or the
- *   resolution stopped at a folder that passed, with ENOENT, ENOTDIR or
- *   EACCES, or past `MAX_LINKS_FOLLOWED` links (`unresolved`).
+ * - `passed-over`: the `~/.anton` readers read nothing through it, and it is
+ *   named with the chown command. `reason` says why: the entry it resolves to
+ *   is root's or an administrator's and is neither a regular file nor a folder
+ *   (`not-a-file-or-folder`), or its group or others can write it
+ *   (`writable`), each with that entry's lstat in `seen`; the user can't read
+ *   it (`unreadable`); or the resolution stopped at a folder that passed, with
+ *   ENOENT, ENOTDIR or EACCES, or past `MAX_LINKS_FOLLOWED` links
+ *   (`unresolved`). The sidecar and anton read a Cowork home's entries by
+ *   their path, through such a link too, so the home pass (`rootMadeAt`) and
+ *   the judgment of the home's `uv` (`exposureOfRootsLink`) take a link whose
+ *   `seen` another account can write (decision 3's test, `exposureWith`) as
+ *   another account's.
  * - `refused`: it counts as another account's: a folder on the way is one
  *   another account can write, or another account owns the entry it resolves
  *   to. */
 type RootsLink =
   | { kind: 'kept'; seen: fs.BigIntStats }
-  | { kind: 'passed-over'; reason: 'writable'; seen: fs.BigIntStats }
-  | { kind: 'passed-over'; reason: 'unreadable' | 'not-a-file-or-folder' | 'unresolved' }
+  | { kind: 'passed-over'; reason: 'not-a-file-or-folder' | 'writable'; seen: fs.BigIntStats }
+  | { kind: 'passed-over'; reason: 'unreadable' | 'unresolved' }
   | { kind: 'refused' };
 
 const REFUSED_LINK: RootsLink = { kind: 'refused' };
@@ -1735,7 +1742,7 @@ function passesExposedFolder(here: fs.BigIntStats, exposure: ExposureReason, nex
 function finalOfLink(seen: fs.BigIntStats, uid: bigint, directory: AccountDirectory | null): RootsLink | 'kernel' {
   if (seen.uid === uid) return { kind: 'kept', seen };
   if (!countsLikeRoot(seen.uid, directory)) return REFUSED_LINK;
-  if (!seen.isFile() && !seen.isDirectory()) return { kind: 'passed-over', reason: 'not-a-file-or-folder' };
+  if (!seen.isFile() && !seen.isDirectory()) return { kind: 'passed-over', reason: 'not-a-file-or-folder', seen };
   if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return { kind: 'passed-over', reason: 'writable', seen };
   const need = seen.isDirectory() ? 0o5 : 0o4;
   return (usersAccess(seen) & need) === need ? 'kernel' : { kind: 'passed-over', reason: 'unreadable' };
@@ -1849,15 +1856,23 @@ function resolveRootsLinkSync(link: string, folder: string, uid: bigint, directo
 }
 
 /* `rootMade` for root's entry at `entry`, a path through its open folder, by
- * its lstat `seen`, in the folder whose real path is `folder`: root's link
- * with one name is taken by its resolution (`resolveRootsLink`), and an
- * entry the bits keep must pass the kernel's answer too (`kernelLetsRead`). */
+ * its lstat `seen`, in the folder whose real path is `folder`, for the home
+ * pass: an entry the bits keep must pass the kernel's answer too
+ * (`kernelLetsRead`), and root's link with one name is taken by its
+ * resolution (`resolveRootsLink`). The sidecar and anton read a Cowork home's
+ * entries by their path, so the pass reads nothing for them: a link the
+ * resolution passes over at an entry another account can write (decision 3's
+ * test, `exposureWith`), as root's 0666 file or a folder such as /tmp, counts
+ * as another account's, and the home is refused for it, where one whose write
+ * bits no other account can use, as a root:admin 0775 folder whose group
+ * holds only administrators, is passed over and named in the warning. */
 async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, run: PassRun): Promise<RootEntry> {
   const made = rootMade(seen, run.hardLinksProtected);
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
   const taken = await resolveRootsLink(entry, folder, run.uid, run.directory);
   if (taken.kind === 'refused') return 'not-root-made';
+  if (taken.kind === 'passed-over' && 'seen' in taken && (await exposureWith(taken.seen, run.uid, run.directory)) !== null) return 'not-root-made';
   return taken.kind;
 }
 
@@ -3200,6 +3215,12 @@ function exposureBy(seen: fs.BigIntStats, uid: bigint, directory: AccountDirecto
   return others === 'some' ? 'group-write' : 'group-unknown';
 }
 
+/* `exposureBy`, reading the account directory through `directory`, at most
+ * once, only when `needsDirectory` says the entry `seen` needs it. */
+async function exposureWith(seen: fs.BigIntStats, uid: bigint, directory: DirectoryOnce): Promise<ExposureReason | null> {
+  return exposureBy(seen, uid, needsDirectory(seen, uid) ? await directory() : null);
+}
+
 /* One `provenExposure` judgment: the user, the device it stays on, the mount
  * points it never enters, the accounts it reads once, when an owner or a
  * group-writable entry first needs them, and the first entry it could not
@@ -3218,17 +3239,18 @@ interface ExposureJudgment {
  * named `named`, which root or an administrator owns, leads to, under
  * `root-made` (`ExposureOptions.rootsEntries`), by its resolution
  * (`resolveRootsLink`): nothing when it is kept; `another-owner` when it is
- * refused; and, when it is passed over, decision 3's test of the entry it
- * reached for root's or an administrator's entry its group or others can
- * write (`exposureBy`), or else not proven: the judgment notes it
- * (`ExposureJudgment.notProven`), and the caller warns and keeps the
+ * refused; and, when it is passed over at an entry the resolution reached,
+ * root's or an administrator's entry its group or others can write or one
+ * that is neither a regular file nor a folder, as a pipe, decision 3's test
+ * of that entry (`exposureWith`). Otherwise it is not proven: the judgment
+ * notes it (`ExposureJudgment.notProven`), and the caller warns and keeps the
  * folder, since nothing shows whether another account can write what it
  * could not reach or read. */
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
   const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory);
   if (taken.kind === 'kept') return null;
   if (taken.kind === 'refused') return 'another-owner';
-  if (taken.reason === 'writable') return exposureBy(taken.seen, judgment.uid, needsDirectory(taken.seen, judgment.uid) ? await judgment.directory() : null);
+  if ('seen' in taken) return exposureWith(taken.seen, judgment.uid, judgment.directory);
   judgment.notProven ??= named;
   return null;
 }
@@ -3248,7 +3270,7 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
     if (seen.uid === ROOT_UID ? rootMade(seen, judgment.hardLinksProtected) === 'not-root-made' : !(oneNameLink && countsLikeRoot(seen.uid, await judgment.directory()))) return 'another-owner';
     if (oneNameLink) return exposureOfRootsLink(entry, named, judgment);
   }
-  return exposureBy(seen, judgment.uid, needsDirectory(seen, judgment.uid) ? await judgment.directory() : null);
+  return exposureWith(seen, judgment.uid, judgment.directory);
 }
 
 /* The first entry at or below `entry`, which lstat read as `seen`, that

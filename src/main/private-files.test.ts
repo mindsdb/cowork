@@ -1520,12 +1520,12 @@ describe('tightenHomeOnce', () => {
     expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
     expect(theirs).toEqual(expect.arrayContaining([...named.entries]));
     expect(new PrivateFolderError('another-owner-in-home', named.entries[0], { named }).message).toBe(
-      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change where they lead. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`,
+      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change what they lead to. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
     );
     expect(new PrivateFolderError('another-owner-in-home', theirs[0]).message).toBe(
-      `Another account owns ${theirs[0]} in your Cowork folder, or can change where it leads. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`,
+      `Another account owns ${theirs[0]} in your Cowork folder, or can change what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
     );
-    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change where they lead. Delete them`);
+    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change what they lead to. Delete them`);
     expect(theirs.every((entry) => fs.existsSync(entry))).toBe(true);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
@@ -1828,29 +1828,31 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
   });
 
-  /* Nothing is read through such a link, and every folder on its way passed,
-   * so refusing the home would stop the use without stopping any harm: the
-   * pass leaves it, names it with the command that makes it the user's, and
-   * records the marker. */
+  /* Every folder on its way passed, and no other account can write what it
+   * reaches, if it reaches anything, so refusing the home would stop the use
+   * without stopping any harm: the pass leaves it, names it with the command
+   * that makes it the user's, and records the marker. */
   it.each([
     ['root’s file the user can’t read', () => {
       const rootsFile = write(path.join(root, 'root-only.env'), 0o600);
       control.ownedByRoot.add(rootsFile);
       return rootsFile;
     }],
-    ['root’s folder others can write, as /tmp', () => {
-      const shared = folder(path.join(root, 'shared'), 0o777);
-      control.ownedByRoot.add(shared);
-      return shared;
-    }],
-    ['root’s file its group can write', () => {
+    ['root’s file its group can write, whose group holds only the user and an administrator', () => {
       const rootsFile = write(path.join(root, 'group.env'), 0o664);
       control.ownedByRoot.add(rootsFile);
+      linuxAccounts({ team: ['ops'], teamGid: fs.statSync(rootsFile).gid, admins: [{ name: 'ops', uid: process.getuid!() + 1 }] });
       return rootsFile;
+    }],
+    // As python.org's root:admin framework folders on macOS.
+    ['root’s 0775 folder whose group holds only an administrator', () => {
+      const rootsFolder = folder(path.join(root, 'framework'), 0o775);
+      control.ownedByRoot.add(rootsFolder);
+      linuxAccounts({ team: ['ops'], teamGid: fs.statSync(rootsFolder).gid, admins: [{ name: 'ops', uid: process.getuid!() + 1 }] });
+      return rootsFolder;
     }],
     ['nothing, in a folder no other account can write', () => path.join(root, 'missing')],
     ['a name below a file, in a folder no other account can write', () => path.join(write(path.join(root, 'plain.txt'), 0o600), 'below')],
-    ['root’s device, as /dev/null', () => '/dev/null'],
     ['root’s 0644 pipe, which is neither a file nor a folder', () => rootsPipe(path.join(root, 'pipe'))],
   ])('passes over root’s one-name link to %s, names it in a warning with the command that makes it the user’s, and records the marker', async (_case, make) => {
     const link = path.join(folder(home, 0o700), 'root.env');
@@ -1863,6 +1865,52 @@ describe('tightenHomeOnce', () => {
     expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'], command: chownHome() });
     expect(warnings(FOREIGN_EVENT)).toEqual([]);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* The sidecar and anton read the home's entries by their path, through
+   * such a link too, so passing it over would let them read what another
+   * account writes there, at every later launch, since the marker would
+   * stand: the pass refuses the home for it, as for another account's entry,
+   * and leaves the link as it is. */
+  it.each([
+    ['root’s folder others can write, as /tmp', () => {
+      const shared = folder(path.join(root, 'shared'), 0o1777);
+      control.ownedByRoot.add(shared);
+      return shared;
+    }],
+    ['root’s file others can write', () => {
+      const rootsFile = write(path.join(root, 'shared.md'), 0o666);
+      control.ownedByRoot.add(rootsFile);
+      return rootsFile;
+    }],
+    ['root’s file its group can write, whose group holds another account', () => {
+      const rootsFile = write(path.join(root, 'group.md'), 0o664);
+      control.ownedByRoot.add(rootsFile);
+      linuxAccounts({ team: ['mallory'], teamGid: fs.statSync(rootsFile).gid });
+      return rootsFile;
+    }],
+    ['root’s file its group can write, whose members can’t be read', () => {
+      const rootsFile = write(path.join(root, 'group.md'), 0o664);
+      control.ownedByRoot.add(rootsFile);
+      execFile.mockImplementation((cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null) => void) => cb(new Error(`not found: ${cmd}`)));
+      return rootsFile;
+    }],
+    ['root’s device others can write, as /dev/null', () => '/dev/null'],
+    ['root’s pipe others can write', () => {
+      const pipe = rootsPipe(path.join(root, 'pipe'));
+      fs.chmodSync(pipe, 0o666);
+      return pipe;
+    }],
+  ])('refuses the home for root’s one-name link to %s, as another account’s entry, and leaves the link as it is', async (_case, make) => {
+    const link = path.join(folder(path.join(home, 'projects'), 0o700), 'notes.md');
+    fs.symlinkSync(make(), link);
+    control.ownedByRoot.add(link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+
+    expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')).toEqual([]);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
   });
 
   /* A venv a sudo run made links bin/python3 to python3.12, and that to the
@@ -2722,6 +2770,21 @@ describe('provenExposure', () => {
     } finally {
       fs.chmodSync(locked, 0o755);
     }
+  });
+
+  /* A pipe is no file the walk can judge by its bytes, but decision 3's test
+   * still reads who can write it. */
+  it.each([
+    ['exposed when others can write it', 0o666, (toPipe: string) => ({ kind: 'exposed', entry: toPipe, reason: 'other-write' })],
+    ['not exposed when no other account can write it', 0o644, () => ({ kind: 'not-exposed' })],
+  ])('judges root’s one-name link under root-made to root’s pipe by who can write the pipe: %s', async (_case, mode, expected) => {
+    const pipe = rootsPipe(path.join(root, 'pipe'));
+    fs.chmodSync(pipe, mode);
+    const toPipe = path.join(dir, 'to-pipe');
+    fs.symlinkSync(pipe, toPipe);
+    control.ownedByRoot.add(toPipe);
+
+    expect(await provenExposure(toPipe, { ...LINUX, rootsEntries: 'root-made' })).toEqual(expected(toPipe));
   });
 
   /* An administrator can already act as root. */
