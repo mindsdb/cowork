@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "만든 사람: {name}",
-    "lastModifiedBy": "마지막으로 수정한 사람: {name}"
+    "lastModifiedBy": "마지막으로 수정한 사람: {name}",
+    "createdByYou": "만든 사람: 나",
+    "lastModifiedByYou": "마지막으로 수정한 사람: 나"
   },
   "share": {
     "shared": "공유됨",

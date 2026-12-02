@@ -53,6 +53,7 @@ import {
   KeyRound,
   LayoutGrid,
   Link,
+  Plug,
   List,
   Lock,
   Maximize2,
@@ -110,6 +111,30 @@ import { Icon } from './ui/Icon';
 
 // (Component, default size) → the old call-style drawer fn.
 const ico = (Cmp, d = 16) => (s = d) => <Icon of={Cmp} size={s} />;
+
+// Connect Apps and Data: lucide's layout-grid with its bottom-right tile
+// swapped for a plug with a bolt for a cord (after plug-zap), drawn on the same 24px grid and
+// stroke as every other glyph, so it reads no larger than Projects' folder.
+// Takes the lucide props <Icon> hands it.
+function ConnectAppsGlyph({ size = 24, strokeWidth = 2, absoluteStrokeWidth, color = 'currentColor', className, ...rest }) {
+  const sw = absoluteStrokeWidth ? (Number(strokeWidth) * 24) / Number(size) : strokeWidth;
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24"
+      fill="none" stroke={color} strokeWidth={sw} strokeLinecap="round" strokeLinejoin="round"
+      className={className} aria-hidden="true" {...rest}
+    >
+      <rect width="7" height="7" x="3" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="3" rx="1" />
+      <rect width="7" height="7" x="3" y="14" rx="1" />
+      {/* The fourth tile: an upright plug whose cord is plug-zap's bolt. */}
+      <path d="M16 13.5V15" />
+      <path d="M19 13.5V15" />
+      <path d="M14.5 15h6v2a3 3 0 0 1-6 0Z" />
+      <path d="m18 19-1 1.5h1.5l-1 1.5" />
+    </svg>
+  );
+}
 
 const Ico = {
   search:   ico(Search),
@@ -204,6 +229,8 @@ const Ico = {
   userPlus: ico(UserPlus),
   robot:    ico(Bot),
   link:     ico(Link),
+  plug:     ico(Plug),
+  connectApps: ico(ConnectAppsGlyph),
   // Isometric cube — a discrete composable unit; Skills library nav.
   cube:     ico(Box),
   // External link — "opens in browser" affordance.

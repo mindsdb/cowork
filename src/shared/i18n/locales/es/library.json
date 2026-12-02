@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "Creado por {name}",
-    "lastModifiedBy": "Última modificación por {name}"
+    "lastModifiedBy": "Última modificación por {name}",
+    "createdByYou": "Creado por ti",
+    "lastModifiedByYou": "Modificado por última vez por ti"
   },
   "share": {
     "shared": "Compartido",

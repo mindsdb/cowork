@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Connect Notion?",
     "connectMessage": "You need to connect your Notion workspace to add pages from Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Delete # task?} other {Delete # tasks?}}",
+    "message": "Their conversation history and any per-task scratchpad cells will be removed. This can't be undone."
   }
 }

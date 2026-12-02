@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "由 {name} 创建",
-    "lastModifiedBy": "最后由 {name} 修改"
+    "lastModifiedBy": "最后由 {name} 修改",
+    "createdByYou": "由你创建",
+    "lastModifiedByYou": "最后由你修改"
   },
   "share": {
     "shared": "已分享",

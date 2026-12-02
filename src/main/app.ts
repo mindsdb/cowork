@@ -24,6 +24,7 @@ import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
 import { oauthConnect, cancelCurrentOAuth } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
+import { signInMethodForSpec } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
@@ -42,7 +43,7 @@ import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } f
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
-import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
+import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
   gateMindsResponseCreationRequest,
@@ -59,7 +60,8 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
-import { MINDS_API_HOST } from './minds-urls';
+import { MINDS_API_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
+import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
   validateAnthropic,
   validateMinds,
@@ -88,6 +90,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
+import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -112,6 +115,38 @@ import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { markDownloaded } from './download-quarantine';
+import { secondLaunchHandler, whyLockRefused } from './single-instance';
+
+/* One Cowork per build kind. A second launch hands over to the first window and
+   exits before it is ready, so it never starts a server of its own or stops the
+   first one's. Electron keys the lock on the userData folder, which
+   ./app-identity sets per build kind, so a release build and a development
+   build still run side by side. index.ts sends the headless HTML lint run
+   elsewhere before this module loads, so an artifact check never takes it.
+   Electron also refuses the lock when it can't write the userData folder,
+   and that launch says so instead of exiting as if Cowork were open. */
+if (!app.requestSingleInstanceLock()) {
+  const userData = app.getPath('userData');
+  if (whyLockRefused(userData) === 'unwritable') {
+    diagnostic("main.app", "ERROR", "boot_user_data_unwritable", `[boot] Cowork can't write its data folder ${userData}`);
+    dialog.showErrorBox(
+      "MindsHub Cowork can't start",
+      `Cowork can't write to its data folder:\n${userData}\n\nMake sure this folder belongs to you and is writable, then open Cowork again.`,
+    );
+    app.exit(1);
+  } else {
+    diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
+    app.exit(0);
+  }
+}
+app.on('second-instance', secondLaunchHandler({
+  quitting: () => _quitDrained,
+  shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
+  relaunch: () => app.relaunch(),
+  window: () => mainWindow,
+  reopenHidden: () => reopenMainWindow?.() ?? false,
+  focus: () => focusMainWindow(),
+}));
 
 installMainErrorDialog();
 
@@ -438,6 +473,8 @@ function createWindow() {
   // used below so the loopback-token webRequest hook can also cover API calls
   // proxied through Vite's own port, not just direct calls to the sidecar port.
   const viteDevPort = devMode === 'live' || isDev ? process.env.VITE_RENDERER_PORT || '5173' : null;
+  // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
+  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -498,6 +535,7 @@ function createWindow() {
       windowProof: getWindowProof,
       mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),
       viteDevPort,
+      viteProxyPort,
       gate: gatesInOrder(
         holdWhileServerStarts(getServerPort, untilServerStartSettles),
         (details, settle) => gateMindsResponseCreationRequest(
@@ -785,10 +823,10 @@ function setupIPC() {
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
   ipcMain.handle('server:start', async () => {
-    // startServer is also the health-aware ensure path. Do not short-circuit on
-    // isServerRunning(): an adopted sidecar can disappear without an exit
-    // event, leaving that synchronous flag stale until startServer re-probes
-    // it. If a start is already in progress, startServer awaits it.
+    // Call startServer even when the server runs: a start that finds it
+    // running still runs the post-start hook, which hands the server the
+    // MindsHub credential and the in-app browser's key again. If a start is
+    // already in progress, startServer awaits it.
     const result = await startServer();
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
@@ -871,11 +909,9 @@ function setupIPC() {
         // hardcoded 'browser_oauth_builtin' checks (methodHero.js,
         // DataVaultFormPanel.jsx) during code review — this is main-process
         // code, not renderer, so that pass never looked here.
-        const builtinMethod = spec?.form?.methods?.find(
-          (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
-        );
-        oauthBlock = builtinMethod?.oauth;
-        oauthMethodId = builtinMethod?.id;
+        const builtinMethod = signInMethodForSpec(spec);
+        oauthBlock = builtinMethod?.oauth ?? {};
+        oauthMethodId = builtinMethod?.id ?? '';
         if (!oauthBlock?.auth_url || !oauthBlock?.token_url || !Array.isArray(oauthBlock?.scopes)) {
           return { ok: false, reason: `Connector spec for "${engine}" is missing OAuth configuration.` };
         }
@@ -1320,6 +1356,16 @@ function setupIPC() {
   // renderer cannot reach Keycloak: auth's ingress names console origins in
   // its CORS allowlist and no Cowork host is among them.
   ipcMain.handle(IPC.MINDSHUB_LIST_ORGS, () => listMindsOrgs());
+  // Whether the active organization lets this person share an artifact with
+  // everyone in it, for the Share panel. Read here for the same CORS reason
+  // as the organization list.
+  const artifactSharePermission = createArtifactSharePermissionReader({
+    userSuppliedCredential: hasUserSuppliedMindsCredential,
+    accessToken: freshAccessToken,
+    fetch: (url, init) => fetch(url, { signal: AbortSignal.timeout(10_000), ...init }),
+    authServiceUrl: MINDS_AUTH_SERVICE_URL,
+  });
+  ipcMain.handle(IPC.MINDSHUB_ARTIFACT_SHARE_PERMISSION, () => artifactSharePermission.read());
 
   // Move this install to another organization: switch the session, mint and
   // commit a key there, remember the pick, and retire the key left behind.
@@ -1537,7 +1583,7 @@ function setupIPC() {
     return true;
   });
 
-  // The agent's anonymous usage events, the shared browser's included:
+  // The agent's usage events, the shared browser's included:
   // COWORK_USAGE_EVENTS in the account's dotenv, written only when off.
   // server-process.ts passes ANTON_ANALYTICS_ENABLED=false to the sidecar it
   // starts next, so a change applies from the next server start.
@@ -2184,9 +2230,7 @@ async function startOrphanRefreshLoops(): Promise<void> {
         const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
         if (!specRes.ok) continue;
         const spec = await specRes.json() as Record<string, any>;
-        const oauthBlock = spec?.form?.methods?.find(
-          (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
-        )?.oauth;
+        const oauthBlock = signInMethodForSpec(spec, detail.method)?.oauth;
         if (oauthBlock?.supports_refresh === false) continue;
         const tokenUrl = oauthBlock?.token_url;
         if (!tokenUrl) continue;

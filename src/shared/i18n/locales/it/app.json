@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Collegare Notion?",
     "connectMessage": "Devi collegare il tuo workspace Notion per aggiungere pagine da Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Eliminare # attività?} other {Eliminare # attività?}}",
+    "message": "La cronologia delle conversazioni e le celle di appunti di ogni attività verranno rimosse. L'operazione non può essere annullata."
   }
 }

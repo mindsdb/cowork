@@ -565,3 +565,20 @@ describe('CodeComposer drafts', () => {
     expect(input).toHaveAttribute('placeholder', 'Reopen the task, then say how to continue…');
   });
 });
+
+describe('CodeComposer prompt height', () => {
+  it('grows with a long prompt, like the chat composer', () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) { return this.value.split('\n').length * 20; },
+    });
+    try {
+      renderComposer();
+      const box = screen.getByRole('textbox', { name: /message|prompt|follow/i }) as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: 'one\ntwo\nthree\nfour\nfive\nsix' } });
+      expect(box.style.height).toBe('120px');
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+});

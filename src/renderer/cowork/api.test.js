@@ -312,6 +312,43 @@ describe('fetchRecommendedModels', () => {
   });
 });
 
+/* App keeps retrying a MindsHub list the server marked as stored, so the
+   settings load has to carry the marker, and a save must never send it. */
+describe('fetchSettings carries where the MindsHub list came from', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const stub = (recommended) => {
+    const puts = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      const u = String(url);
+      if (u.includes('/settings/recommended-models')) return jsonRes(recommended);
+      if (method === 'PUT' && u.endsWith('/settings/')) {
+        puts.push(JSON.parse(options.body).values);
+        return jsonRes({ updated: [] });
+      }
+      if (method === 'GET' && u.endsWith('/settings/')) return jsonRes([{ key: 'nav_title', value: 'Cowork' }]);
+      return jsonRes({});
+    }));
+    return puts;
+  };
+
+  it('marks a stored list "stored" and a live one "live"', async () => {
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    expect((await fetchSettings()).mindsCatalog).toBe('stored');
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'live' });
+    expect((await fetchSettings()).mindsCatalog).toBe('live');
+  });
+
+  it('never writes the marker back to the server', async () => {
+    const puts = stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    const settings = await fetchSettings();
+    await updateSettings({ ...settings, mindsCatalog: 'live', navTitle: 'Renamed' });
+    expect(puts).toHaveLength(1);
+    expect(Object.keys(puts[0])).toEqual(['nav_title']);
+  });
+});
+
 describe('testProviders', () => {
   afterEach(() => {
     vi.unstubAllGlobals();

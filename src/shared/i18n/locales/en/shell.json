@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Selection",
+      "select": "Select",
+      "done": "Done",
+      "clear": "Clear",
+      "selectAll": "Select all",
+      "clearAll": "Clear selection",
+      "count": "{count, plural, one {# selected} other {# selected}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Workspace: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "switchToCowork": "Switch to Cowork",
+    "switchToCode": "Switch to Code",
+    "switchToCompare": "Switch to Compare Models"
   },
   "search": {
     "label": "Search {product}",
@@ -337,7 +349,9 @@
     "help": "Help & Feedback",
     "manageOrg": "Manage organization",
     "logout": "Logout",
-    "signingOut": "Signing out…"
+    "signingOut": "Signing out…",
+    "appearance": "Appearance",
+    "installApp": "Get the Desktop app"
   },
   "sidebar": {
     "soon": "Soon",
@@ -349,6 +363,7 @@
     "scheduledTask": "Scheduled task",
     "expand": "Expand sidebar",
     "collapse": "Collapse sidebar",
+    "rail": "Navigation",
     "newTask": "New task",
     "newCodeTask": "New code task",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Pinned",
-    "viewAllTasks": "View all tasks",
+    "viewAllTasks": "View all tasks and conversations",
     "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
@@ -386,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Settings",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "more": "More"
   },
   "mobile": {
     "tasks": "Tasks",
@@ -404,8 +420,8 @@
     "newProject": "New project",
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
-    "chat": "Chat",
-    "chatSubtitle": "Start or continue a conversation",
+    "chat": "New Chat",
+    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
@@ -525,6 +541,7 @@
     "tryIt": "Try this example",
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
-    "ownFile": "Use my own file"
+    "ownFile": "Use my own file",
+    "makeSomethingNew": "Make something new"
   }
 }

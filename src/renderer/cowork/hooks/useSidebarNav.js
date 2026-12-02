@@ -1,17 +1,39 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 
-// Nav-shell layout state: whether the docked sidebar is collapsed, whether
-// the off-canvas popout is open, which workspace scopes allow collapsing,
-// and the derived "use the popout instead of the docked rail" flag.
+// Where the collapsed/expanded choice is kept, per device (ENG-4923).
+export const SIDEBAR_COLLAPSED_KEY = 'cowork.sidebarCollapsed';
+
+function readCollapsed() {
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCollapsed(collapsed) {
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+  } catch {
+    // Storage blocked (private window, quota): the choice lasts this session.
+  }
+}
+
+// Nav-shell layout state: whether the docked sidebar is collapsed to its icon
+// rail, whether the off-canvas popout is open, and the derived "use the popout
+// instead of the docked sidebar" flag.
 //
 // Narrow band (640–900): the docked sidebar becomes an off-canvas popout
 // opened by the floating hamburger. Docked ≥900; MobileShell owns <640.
-// `sidebarCollapsibleRoutes` is returned (not just consumed here) because
-// the global Cmd+B shortcut, which lives with the other shortcuts in
-// App.jsx, gates on it too.
+//
+// The docked sidebar collapses on every route (ENG-4923): collapsed, it is a
+// slim rail of icons rather than nothing, so navigation stays one click away
+// wherever the person is. The choice is remembered across routes and reloads.
 export function useSidebarNav({ isNarrow }) {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsedState] = useState(readCollapsed);
   const [navPopoutOpen, setNavPopoutOpen] = useState(false);
+
+  useEffect(() => { writeCollapsed(sidebarCollapsed); }, [sidebarCollapsed]);
 
   // Close the popout on Escape (no-op outside the narrow band, where it stays
   // closed). Backdrop-click and navigation close it too.
@@ -22,23 +44,15 @@ export function useSidebarNav({ isNarrow }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [navPopoutOpen]);
 
-  // Cowork keeps Main's focused task-only collapse behavior. Code is itself a
-  // workspace scope rather than one of Cowork's routes, so one key covers its
-  // new-task, task, project, connector, and skill surfaces consistently.
-  const sidebarCollapsibleRoutes = useMemo(() => new Set(['task', 'code']), []);
-
-  // Only the genuine narrow/tablet band uses an overlay drawer. Code now uses
-  // the same docked, collapsible desktop sidebar as Cowork; the old
-  // codingModeEnabled-derived drawer rule made navigation disappear across
-  // both workspaces and bypassed the canonical collapse/reopen controls.
+  // Only the genuine narrow/tablet band uses an overlay drawer. Code uses the
+  // same docked, collapsible sidebar as Cowork.
   const sidebarPopout = isNarrow;
 
   return {
     sidebarCollapsed,
-    setSidebarCollapsed,
+    setSidebarCollapsed: setSidebarCollapsedState,
     navPopoutOpen,
     setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
   };
 }

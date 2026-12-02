@@ -713,6 +713,10 @@
     "project": "Projet",
     "model": "Modèle",
     "connections": "Connexions",
+    "connectionsAll": "{count, plural, one {# connexion} other {Toutes les # connexions}}",
+    "connectionsSome": "{used} sur {total, plural, one {# connexion} other {# connexions}}",
+    "connectionsChange": "Modifier",
+    "connectionsDone": "Terminé",
     "accountDefault": "Par défaut du compte",
     "cancel": "Annuler",
     "saveAndRunOnce": "Enregistrer et exécuter une fois",
@@ -921,7 +925,9 @@
     "cancel": "Annuler",
     "moving": "Déplacement…",
     "moveTo": "Déplacer vers {name}",
-    "move": "Déplacer"
+    "move": "Déplacer",
+    "subtitleMany": "{count, plural, one {Déplacer # tâche et son travail} other {Déplacer # tâches et leur travail}}",
+    "alreadyInMany": "Ces tâches sont déjà dans « {name} »."
   },
   "projectsView": {
     "newProject": "Nouveau projet",
@@ -966,6 +972,54 @@
       "title": "Aucun projet pour l’instant",
       "description": "Créez votre premier projet pour regrouper conversations et résultats.",
       "action": "Créer votre premier projet"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Partir d’une idée",
+    "competitiveIntel": {
+      "title": "Veille concurrentielle et tarifaire",
+      "description": "Analyse les sites, pages de tarifs, offres d’emploi et lancements Product Hunt des concurrents, compare avec la dernière exécution et ne signale que les changements importants.",
+      "prompt": "Consulte les sites web de mes concurrents, leurs pages de tarifs, leurs offres d’emploi et leurs lancements récents sur Product Hunt. Compare ce que tu trouves avec l’exécution précédente de cette tâche et signale uniquement les changements importants : tarifs ou offres nouveaux ou modifiés, nouveaux produits ou fonctionnalités, recrutements ou postes notables, et lancements. Pour chaque changement, indique ce qui a changé, quand, et pourquoi c’est important. Si rien d’important n’a changé, dis-le en une ligne. Si tu ne connais pas encore mes concurrents, demande-les-moi une fois et retiens-les."
+    },
+    "morningBriefing": {
+      "title": "Briefing matinal personnalisé",
+      "description": "Un récapitulatif quotidien à l’heure de ton choix : actualité du secteur, marchés, dépôts SEC, météo et résultats sportifs.",
+      "prompt": "Prépare mon briefing du matin. Couvre les principales actualités de mon secteur, les mouvements boursiers des entreprises et indices que je suis, les nouveaux dépôts SEC à connaître, la météo du jour là où je suis et les résultats d’hier soir de mes équipes. Quelques puces par section, le plus important d’abord, avec des liens vers les sources. Si tu ne connais pas encore mon secteur, mes valeurs, ma ville ou mes équipes, demande-les-moi une fois et retiens-les."
+    },
+    "pipelineWatchdog": {
+      "title": "Surveillance du pipeline et des SLA",
+      "description": "Vérifie Salesforce, Linear ou GitHub pour repérer les affaires au point mort, et alerte l’équipe si un déploiement ou une échéance est manqué.",
+      "prompt": "Passe en revue mes outils connectés (Salesforce, Linear, GitHub) pour repérer tout ce qui est bloqué ou à risque : affaires sans activité depuis plus d’une semaine, tickets en retard ou bloqués, pull requests en attente de revue depuis plus de deux jours, et déploiements ou échéances prévus qui ont été manqués. Liste chaque élément avec son responsable, depuis combien de temps il est bloqué et une prochaine étape suggérée. Commence par le plus urgent."
+    },
+    "priceTracking": {
+      "title": "Suivi dynamique des prix et de l’énergie",
+      "description": "Surveille des prix qui varient dans la journée, comme le tarif local de l’électricité pour recharger ta voiture électrique la nuit, et alerte par e-mail ou Slack.",
+      "prompt": "Vérifie les tarifs d’électricité du jour dans ma région et indique-moi le créneau le moins cher cette nuit pour recharger ma voiture électrique, avec le prix attendu par rapport au tarif habituel. Alerte-moi par e-mail ou Slack si les prix sont inhabituellement hauts ou bas. Si tu ne connais pas encore ma région ou mon fournisseur, demande-les-moi une fois et retiens-les."
+    },
+    "inboxBrief": {
+      "title": "Brief du matin : agenda et boîte de réception",
+      "description": "Un résumé à 8 h qui croise ton agenda, signale les e-mails prioritaires et liste ce qui est dû aujourd’hui.",
+      "prompt": "Prépare mon brief du matin. Parcours l’agenda du jour et mes e-mails non lus. Liste les réunions du jour avec une ligne de contexte chacune, signale les e-mails qui demandent mon attention aujourd’hui et pourquoi, et liste les actions dues aujourd’hui. Assez court pour être lu en deux minutes."
+    },
+    "fileOrganization": {
+      "title": "Rangement des fichiers et dossiers locaux",
+      "description": "Un rangement hebdomadaire qui trie ton dossier Téléchargements, renomme les reçus et classe les notes éparses dans des dossiers.",
+      "prompt": "Range mon dossier Téléchargements. Trie les fichiers dans des dossiers par type et par usage, renomme les reçus et factures avec la date, le fournisseur et le montant, et déplace les notes éparses dans un dossier Notes, par sujet. Ne supprime rien. Une fois terminé, liste ce que tu as déplacé et ce dont tu n’étais pas sûr."
+    },
+    "crmHygiene": {
+      "title": "Hygiène du CRM et du pipeline commercial",
+      "description": "Trie chaque jour les nouveaux leads, rédige des relances pour les leads inactifs ou les paiements échoués, et envoie un instantané du pipeline le lundi.",
+      "prompt": "Trie les leads entrants d’hier dans mon CRM : note-les, signale les meilleurs et indique les informations manquantes. Rédige des e-mails de relance pour les leads sans réponse depuis plus d’une semaine et pour les clients dont le paiement a échoué, que je relirai avant envoi. Le lundi, ajoute un instantané du pipeline par étape avec l’évolution par rapport à la semaine précédente."
+    },
+    "financialRollup": {
+      "title": "Bilan hebdomadaire de l’activité et des finances",
+      "description": "Un rapport du vendredi qui reporte les transactions de Stripe ou des relevés bancaires dans tes tableaux de suivi et de comptabilité.",
+      "prompt": "Établis mon bilan financier de la semaine. Récupère les transactions de cette semaine depuis Stripe et ma banque ou mes relevés connectés, puis mets à jour mon suivi du chiffre d’affaires, mon registre des abonnements et ma feuille de comptabilité mensuelle. Résume le chiffre d’affaires, les remboursements, les abonnements nouveaux et résiliés et les dépenses notables par rapport à la semaine dernière, et signale tout ce qui sort de l’ordinaire."
+    },
+    "teamStatus": {
+      "title": "Point d’équipe et préparation des réunions",
+      "description": "Un rapport d’avancement le lundi tiré de Slack et de tes outils de suivi, plus les actions extraites des transcriptions de réunions.",
+      "prompt": "Rédige le point d’avancement de l’équipe pour cette semaine. Rassemble les mises à jour de Slack et de mes outils de suivi de projet : ce qui a été livré la semaine dernière, ce qui est en cours, ce qui est bloqué et qui en est responsable. Ajoute les actions ouvertes issues des transcriptions des réunions de la semaine dernière, avec responsables et échéances. Mets-le en forme pour que je puisse le coller dans Slack."
     }
   }
 }

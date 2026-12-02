@@ -4,7 +4,7 @@
 // restyle the page without changing what it does. Queries go by role, label
 // and visible text, never by class.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openFilterFacet, orderOf, pickFilter, pickOption } from '../../../../tests/helpers/pickOption';
 
@@ -165,5 +165,34 @@ describe('TasksView long list', () => {
     setup({ tasks: many(40), schedules: [] });
     expect(screen.queryByRole('toolbar')).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument();
+  });
+});
+
+describe('TasksView — select several (ENG-4937)', () => {
+  it('deletes and moves the selected tasks, never a schedule group', async () => {
+    const onMoveTaskToProject = vi.fn();
+    const { user, props } = setup({ onMoveTaskToProject });
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getAllByRole('checkbox', { name: /^Select (?!all$)/ })).toHaveLength(3);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select Gamma idea' }));
+    await user.click(screen.getByRole('button', { name: 'Beta notes' }));
+    expect(props.onOpenTask).not.toHaveBeenCalled();
+
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+    // In the order the list shows them: Beta notes is newer.
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t2', 't3']);
+    await user.click(within(bar).getByRole('button', { name: 'Move to project…' }));
+    expect(onMoveTaskToProject).toHaveBeenCalledWith([TASKS[1], TASKS[2]]);
+  });
+
+  it('selects all of what the project filter shows', async () => {
+    const { user, props } = setup();
+    await pickFilter(user, 'Project', 'Ops');
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
   });
 });

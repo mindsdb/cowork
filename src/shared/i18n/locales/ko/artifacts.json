@@ -338,6 +338,8 @@
       "restrictedDesc": "링크를 열 수 있는 사람을 아직 알 수 없습니다",
       "specificTitle": "특정 사용자",
       "specificDesc": "지정한 사람만",
+      "orgAlsoHasAccess": "조직 구성원도 열 수 있습니다.",
+      "orgAlsoHasAccessHint": "이를 중지하려면 나만, 비밀번호 보호 또는 공개를 선택하세요.",
       "websiteTitle": "공개 웹사이트",
       "websiteDesc": "자체 웹 주소로, 인터넷상의 누구나 열 수 있습니다"
     },
@@ -500,6 +502,13 @@
     "openFailed": "열지 못했습니다",
     "conflict": "이 초안이 다른 곳에서 변경되었습니다. 작성한 텍스트는 그대로 있습니다. 저장하기 전에 최신 리비전을 다시 불러오세요.",
     "linkExpired": "이 미리 보기의 링크가 만료되어 지금부터 여는 페이지와 파일은 로드되지 않을 수 있습니다. 새 링크를 받으려면 다시 불러오세요.",
+    "publishedSessionEnded": "이 미리 보기의 세션이 종료되었습니다. 앱을 계속 사용하려면 다시 불러오세요.",
+    "publishedNoAccess": "이 앱의 게시된 페이지에 대한 액세스 권한이 없습니다.",
+    "publishedPassword": "이 앱의 게시된 페이지는 비밀번호로 보호되어 있습니다.",
+    "publishedUpdateNeeded": "이 앱의 미리 보기에는 더 최신의 게시 링크가 필요합니다. 링크는 앱이 다음에 변경될 때 생성됩니다.",
+    "publishedRetry": "앱 미리 보기를 불러오지 못했습니다. 잠시 후 다시 시도하세요.",
+    "publishedUnavailable": "이 앱의 미리 보기는 여기에서 사용할 수 없습니다.",
+    "openPublishedPage": "게시된 페이지 열기",
     "suggestionSuperseded": "마지막 편집 전에 받은 에이전트 제안이 아직 열려 있습니다.",
     "suggestionWaiting": "에이전트 제안이 결정을 기다리고 있습니다.",
     "openSuggestionFailed": "해당 제안을 열지 못했습니다.",
@@ -560,7 +569,12 @@
       "allAccess": "모든 액세스 수준"
     },
     "openComments": "{count, plural, other {열린 댓글 #개}}",
-    "openCommentsHint": "댓글이 열린 상태로 미리 보기 열기"
+    "openCommentsHint": "댓글이 열린 상태로 미리 보기 열기",
+    "selectItem": "{title} 선택",
+    "bulkDeleteTitle": "{count, plural, other {아티팩트 #개를 삭제할까요?}}",
+    "bulkDeleteMessage": "공유 링크가 먼저 작동을 멈추고, 그다음 파일이 삭제됩니다. 되돌릴 수 없습니다.",
+    "bulkDeleted": "{count, plural, other {아티팩트 #개를 삭제했습니다.}}",
+    "bulkDeleteFailed": "{total}개 중 {failed}개를 삭제하지 못했습니다: {message}"
   },
   "compare": {
     "refused": "이쪽은 마지막 턴을 아직 처리하는 중이어서 메시지를 받지 못했습니다. 메시지는 아래 입력란에 다시 넣어 두었습니다.",

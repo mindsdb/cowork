@@ -118,7 +118,7 @@ describe('the main window wiring in app.ts', () => {
   });
 
   it('registers serverTokenListener with the guard and the per-request port, token and proof getters', () => {
-    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,']) {
+    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
       expect(listener).toContain(dep);
     }
   });

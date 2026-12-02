@@ -42,7 +42,7 @@ const stripDisambiguationCounter = (value) => value.replace(/\s+\d+$/, '');
 // Lead with the app; follow with the user's label and account, without
 // repeating either. Keep the slug as a last resort for records with no human
 // identity, so otherwise indistinguishable connections still have a name.
-export function connectionIdentity(connection) {
+function formatConnectionIdentity(connection, includeFallbackSlug) {
   const c = connection || {};
   const slug = c.name || c.slug || 'unnamed';
   // A custom MCP server is known by the name its user gave it; its engine
@@ -75,13 +75,28 @@ export function connectionIdentity(connection) {
   const details = [userLabel, identityValue].filter((value, index, values) => (
     value != null && values.findIndex((other) => other != null && other.toLowerCase() === value.toLowerCase()) === index
   ));
-  // `identity` comes from the provider and is effectively unique per account;
-  // `user_label` is free text a user can reuse across connections. Only trust
-  // the join to be collision-free when identity backs it — otherwise append
-  // the slug (the one field guaranteed unique per connection) so two
-  // same-engine connections sharing just a label never render identical cards.
-  const subtitle = identityValue
-    ? (details.join(' · ') || slug)
-    : (details.length ? `${details.join(' · ')} · ${slug}` : slug);
-  return { title, subtitle };
+  if (includeFallbackSlug && !identityValue) details.push(slug);
+  return { title, subtitle: details.join(' · ') || null };
+}
+
+export function connectionIdentity(connection) {
+  return formatConnectionIdentity(connection, true);
+}
+
+// Database and custom connection names are chosen by the user.
+function pickerIdentity(connection) {
+  const keepName = connection?.datasourceId != null || connection?.custom;
+  return formatConnectionIdentity(connection, keepName);
+}
+
+export function listedConnectionIdentity(connection, list) {
+  const short = pickerIdentity(connection);
+  const same = (other) => {
+    const o = pickerIdentity(other);
+    return o.title === short.title && o.subtitle === short.subtitle;
+  };
+  if (!(list || []).some((other) => other !== connection && same(other))) return short;
+  const slug = connection?.name || connection?.slug;
+  if (!slug || short.subtitle === slug) return short;
+  return { title: short.title, subtitle: short.subtitle ? `${short.subtitle} · ${slug}` : slug };
 }

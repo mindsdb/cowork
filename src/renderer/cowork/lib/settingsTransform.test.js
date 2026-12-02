@@ -681,6 +681,46 @@ describe('mergeRecommendedModels', () => {
       expect(merged.modelDisabledReasons).toEqual({ sonnet: 'model_restricted' });
     });
   });
+
+  /* cowork-server marks the MindsHub list `stored` when the listing failed
+     and it served the ids its last good listing stored. App retries while the
+     marker reads stored, so the marker has to follow the list it describes. */
+  describe('mindsCatalog moves with the MindsHub list', () => {
+    const STORED = { recommendedModels: { 'minds-cloud': ['sonnet', 'mindshub_air'] }, mindsCatalog: 'stored' };
+    const heldStored = { ...held, mindsCatalog: 'stored' };
+
+    it('takes "stored" from a response that served the stored list', () => {
+      const merged = mergeRecommendedModels(held, STORED);
+      expect(merged.mindsCatalog).toBe('stored');
+      expect(merged.recommendedModels['minds-cloud']).toEqual(['sonnet', 'mindshub_air']);
+    });
+
+    it('clears "stored" when a live list arrives, so the retries stop', () => {
+      const merged = mergeRecommendedModels(heldStored, {
+        recommendedModels: { 'minds-cloud': ['mindshub_air', 'sonnet'] },
+        mindsCatalog: 'live',
+      });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('reads a list from a server that sends no marker as live', () => {
+      const merged = mergeRecommendedModels(heldStored, { recommendedModels: { 'minds-cloud': ['sonnet'] } });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+
+    it('keeps the held marker when the response carries no MindsHub list, since the held list stays', () => {
+      const empty = { recommendedModels: { 'minds-cloud': [], anthropic: ['claude-opus-5'] } };
+      expect(mergeRecommendedModels(heldStored, empty).mindsCatalog).toBe('stored');
+      expect(mergeRecommendedModels(heldStored, empty).recommendedModels['minds-cloud']).toEqual(held.recommendedModels['minds-cloud']);
+      expect(mergeRecommendedModels({ ...held, mindsCatalog: 'live' }, empty).mindsCatalog).toBe('live');
+      expect(mergeRecommendedModels({}, empty).mindsCatalog).toBe('live');
+    });
+
+    it('reads an unknown marker as live', () => {
+      const merged = mergeRecommendedModels({}, { recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'cached' });
+      expect(merged.mindsCatalog).toBe('live');
+    });
+  });
 });
 
 describe('effectiveRoleModel / effectiveRoleProvider — canonical fields, never model_overrides (ENG-739 reopen)', () => {

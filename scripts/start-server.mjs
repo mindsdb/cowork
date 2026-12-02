@@ -31,7 +31,8 @@ let unexpectedExitCallback = null;
 
 /* The launch contract, as src/shared/server-launch.ts holds it for desktop
    main: the stdin flag, the protocol, and the hand-off line with its keys
-   app_secret, auth_token and window_proof (launchStdinLine below). This
+   app_secret, auth_token, window_proof and stdin_held_open (launchStdinLine
+   below). This
    script cannot import TypeScript, so it keeps a copy, and
    src/shared/server-launch.test.ts pins the two equal. cowork-server's
    cowork/app_secret.py mirrors the same values. */
@@ -50,13 +51,50 @@ export function newLaunchHandoff() {
 }
 
 /** The one stdin line the server reads at startup: a JSON object with exactly
- *  the keys app_secret, auth_token and window_proof. */
+ *  the keys app_secret, auth_token, window_proof and stdin_held_open. */
 export function launchStdinLine(handoff) {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    stdin_held_open: true,
   })}\n`;
+}
+
+/* The security settings desktop main sets in every launch environment, as
+   serverSecuritySwitches in src/shared/server-launch.ts builds them, copied
+   for the same reason as the contract above. src/shared/server-launch.test.ts
+   pins the two equal. Set after the inherited variables, they outrank any
+   .env line, which code the agent runs can write. */
+const DEFAULT_RENDERER_PORT = 5173;
+
+/** The renderer port from `env`, under the names cowork-server reads, in its
+ *  order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+ *  DEFAULT_RENDERER_PORT. */
+function rendererPort(env) {
+  return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
+}
+
+/** localhost and 127.0.0.1 on the server's port, then on the renderer's port,
+ *  in the order cowork-server's own default builds them. */
+function serverAllowedOrigins(serverPort, renderer) {
+  return [
+    `http://localhost:${serverPort}`,
+    `http://127.0.0.1:${serverPort}`,
+    `http://localhost:${renderer}`,
+    `http://127.0.0.1:${renderer}`,
+  ];
+}
+
+/** COWORK_REQUIRE_AUTH, COWORK_TENANCY_MODE, COWORK_TRUST_IDENTITY_HEADERS and
+ *  COWORK_ALLOWED_ORIGINS for a server on `serverPort` that inherits `env`. */
+export function serverSecuritySwitches({ serverPort, env }) {
+  return {
+    COWORK_REQUIRE_AUTH: 'true',
+    COWORK_TENANCY_MODE: 'local',
+    COWORK_TRUST_IDENTITY_HEADERS: 'false',
+    COWORK_ALLOWED_ORIGINS: JSON.stringify(serverAllowedOrigins(serverPort, rendererPort(env))),
+  };
 }
 
 // The non-production PostHog project (NON_PROD_POSTHOG_KEY in
@@ -254,6 +292,9 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     COWORK_SERVER_HOST: SERVER_HOST,
     // The hand-off itself goes over stdin below; only the flag goes here.
     [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
+    // After the inherited variables, so no .env line decides them. The inherited
+    // environment is trusted here, as it already is for PYTHONPATH.
+    ...serverSecuritySwitches({ serverPort: DEFAULT_PORT, env: inheritedEnv }),
   };
   const handoff = newLaunchHandoff();
 
@@ -272,11 +313,13 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
   const exited = new Promise((resolve) => {
     child.on('exit', (code, signal) => { exit = { code, signal }; resolve(); });
   });
-  // One line, then EOF, so processes the server starts inherit a closed stdin.
+  /* One line, and the pipe stays open while this script runs: the server
+     moves it off its stdin before it starts any process, and exits when it
+     closes, so a dev server doesn't outlive the script that started it. */
   child.stdin.on('error', (err) => {
     console.error(`[cowork-server] could not write the launch hand-off: ${err.message}`);
   });
-  child.stdin.end(launchStdinLine(handoff));
+  child.stdin.write(launchStdinLine(handoff));
 
   child.stdout.on('data', (d) => {
     process.stdout.write(`[cowork-server] ${d.toString()}`);

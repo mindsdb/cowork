@@ -277,5 +277,9 @@
   "notion": {
     "connectTitle": "Notion verbinden?",
     "connectMessage": "Sie müssen Ihren Notion-Workspace verbinden, um Seiten aus Notion hinzuzufügen."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
+    "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
   }
 }

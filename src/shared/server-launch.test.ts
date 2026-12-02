@@ -5,6 +5,7 @@ import {
   HANDOFF_PROTOCOL,
   launchStdinLine,
   SERVER_REFUSAL_PREFIX,
+  serverSecuritySwitches,
   STDIN_FLAG,
   WINDOW_PROOF_HEADER,
 } from './server-launch';
@@ -17,6 +18,14 @@ import {
 
 const HANDOFF = { appSecret: 'a1'.repeat(32), authToken: 'b2'.repeat(32), windowProof: 'c3'.repeat(32) };
 
+/* Launch environments for the security settings: no renderer port, the name
+   cowork-server reads first beside the second, and the second alone. */
+const SWITCH_INPUTS = [
+  { serverPort: 27903, env: {} },
+  { serverPort: 27903, env: { COWORK_RENDERER_PORT: '5199', VITE_RENDERER_PORT: '5288' } },
+  { serverPort: 26866, env: { VITE_RENDERER_PORT: '5288' } },
+];
+
 describe('the server launch contract', () => {
   it('names the stdin flag, the protocol its value and /health carry, the proof header and the refusal prefix', () => {
     expect(STDIN_FLAG).toBe('COWORK_APP_SECRET_STDIN');
@@ -25,10 +34,10 @@ describe('the server launch contract', () => {
     expect(SERVER_REFUSAL_PREFIX).toBe('cowork-server: ');
   });
 
-  it('writes the hand-off as one JSON line with exactly the three keys the server reads', () => {
+  it('writes the hand-off as one JSON line with exactly the keys the server reads, and says the pipe stays open', () => {
     const line = launchStdinLine(HANDOFF);
 
-    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}"}\n`);
+    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}","stdin_held_open":true}\n`);
     expect(line.indexOf('\n')).toBe(line.length - 1);
   });
 
@@ -39,6 +48,28 @@ describe('the server launch contract', () => {
   });
 });
 
+describe('the security settings a launch environment carries', () => {
+  it("pins auth on, local tenancy, no identity headers, and the loopback origins cowork-server's own default lists", () => {
+    expect(serverSecuritySwitches({ serverPort: 27903, env: { COWORK_ALLOWED_ORIGINS: '["*"]' } })).toEqual({
+      COWORK_REQUIRE_AUTH: 'true',
+      COWORK_TENANCY_MODE: 'local',
+      COWORK_TRUST_IDENTITY_HEADERS: 'false',
+      COWORK_ALLOWED_ORIGINS: '["http://localhost:27903","http://127.0.0.1:27903","http://localhost:5173","http://127.0.0.1:5173"]',
+    });
+  });
+
+  it('takes the renderer port from COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, as cowork-server does', () => {
+    const origins = (env: Record<string, string>) =>
+      JSON.parse(serverSecuritySwitches({ serverPort: 26866, env }).COWORK_ALLOWED_ORIGINS) as string[];
+
+    expect(origins({ COWORK_RENDERER_PORT: '5199', VITE_RENDERER_PORT: '5288' }).slice(2)).toEqual([
+      'http://localhost:5199',
+      'http://127.0.0.1:5199',
+    ]);
+    expect(origins({ VITE_RENDERER_PORT: '5288' }).slice(2)).toEqual(['http://localhost:5288', 'http://127.0.0.1:5288']);
+  });
+});
+
 describe("scripts/start-server.mjs's copy of the contract", () => {
   it('holds the same values and writes the same line', async () => {
     const script = await import(/* @vite-ignore */ path.resolve('scripts/start-server.mjs'));
@@ -46,5 +77,11 @@ describe("scripts/start-server.mjs's copy of the contract", () => {
     expect(script.STDIN_FLAG).toBe(STDIN_FLAG);
     expect(script.HANDOFF_PROTOCOL).toBe(HANDOFF_PROTOCOL);
     expect(script.launchStdinLine(HANDOFF)).toBe(launchStdinLine(HANDOFF));
+  });
+
+  it.each(SWITCH_INPUTS)('sets the same security settings for a server on $serverPort with renderer env $env', async (input) => {
+    const script = await import(/* @vite-ignore */ path.resolve('scripts/start-server.mjs'));
+
+    expect(script.serverSecuritySwitches(input)).toEqual(serverSecuritySwitches(input));
   });
 });
