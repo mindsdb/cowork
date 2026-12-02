@@ -2488,6 +2488,7 @@ describe('tightenHomeOnce', () => {
       ['a lock file in the folder of its commands', path.join('bin', '.lock'), 'file', 'other-write'],
       ['another file right in uv’s tool folder', path.join('tools', '.gitignore'), 'file', 'other-write'],
       ['a folder at the lock file’s name', path.join('tools', '.lock'), 'folder', 'other-write'],
+      ['a pipe at the lock file’s name', path.join('tools', '.lock'), 'pipe', 'other-write'],
       ['a lock file with a second name', path.join('tools', '.lock'), 'second-name', 'other-write'],
       ['a lock file another account owns', path.join('tools', '.lock'), 'another-owner', 'another-owner'],
     ])('removes a tool environment beside uv’s own lock file when other accounts can write %s', async (_case, name, kind, reason) => {
@@ -2497,6 +2498,9 @@ describe('tightenHomeOnce', () => {
       if (kind === 'folder') {
         fs.rmSync(exposed);
         folder(exposed, 0o777);
+      } else if (kind === 'pipe') {
+        fs.rmSync(exposed);
+        expect(spawnSync('mkfifo', ['-m', '666', exposed]).status).toBe(0);
       } else {
         write(exposed, 0o666, '');
       }
