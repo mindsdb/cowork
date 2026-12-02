@@ -111,6 +111,16 @@ vi.mock('./server-os', async (importOriginal) => ({
   isAlive: vi.fn(() => osState.alive),
   stopProcessTree: vi.fn(async () => osState.stopWorks),
 }));
+/* The restore and cleanup of a store's pre-migration backup. Their file work
+   runs against a real directory in migration-backup.test.ts; these tests cover
+   when a start calls them, with which database, and what it does with the
+   answer. Reading the database from the spawn environment stays real. */
+vi.mock('./migration-backup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./migration-backup')>()),
+  finishInterruptedRestore: vi.fn(async () => ({ status: 'not-needed', reason: 'no-restore-intent' })),
+  restoreMigrationBackup: vi.fn(async () => ({ status: 'restored' })),
+  cleanUpMigrationBackup: vi.fn(() => ({ status: 'discarded' })),
+}));
 vi.mock('fs');
 vi.mock('child_process');
 vi.mock('http');
@@ -135,7 +145,11 @@ import {
   runningServerPort,
   forceReapServer,
   untilServerStartSettles,
+  acceptMigrationBackup,
+  restoreMigrationBackupAfterStop,
 } from './server-process';
+import { cleanUpMigrationBackup, finishInterruptedRestore, restoreMigrationBackup } from './migration-backup';
+import { credentialClearState } from './pending-credential-clear';
 import { NON_PROD_POSTHOG_KEY } from './analytics-env';
 import { authHeader, getServerAuthToken, getWindowProof } from './server-auth';
 import { holdWhileServerStarts, serverTokenListener } from './server-token-listener';
@@ -251,7 +265,11 @@ function proofFor(challenge: string): string | undefined {
 
 /** Records every execFile call and lets a test decide what each one returns. */
 let execCalls: Array<{ cmd: string; args: string[] }> = [];
-let execHandler: (cmd: string, args: string[]) => { err: Error | null; stdout: string };
+let execHandler: (cmd: string, args: string[]) => { err: Error | null; stdout: string; stderr?: string };
+
+/** What execFile hands back when lsof finds nothing listening: exit status 1,
+ *  with nothing on stdout or stderr. */
+const nothingListens = (): Error => Object.assign(new Error('Command failed: lsof'), { code: 1 });
 
 const originalPlatform = process.platform;
 function setPlatform(value: string): void {
@@ -281,7 +299,7 @@ beforeEach(() => {
   execCalls = [];
   // lsof exits 1 when nothing listens on the port.
   execHandler = (cmd) => (cmd === 'lsof'
-    ? { err: Object.assign(new Error('exit 1'), { code: 1 }), stdout: '' }
+    ? { err: nothingListens(), stdout: '' }
     : { err: new Error('nothing found'), stdout: '' });
   uvState.resolveUv = '/usr/bin/uv';
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200 }));
@@ -346,8 +364,8 @@ beforeEach(() => {
 
   vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], _opts: unknown, cb: unknown) => {
     execCalls.push({ cmd, args });
-    const { err, stdout } = execHandler(cmd, args);
-    if (typeof cb === 'function') setTimeout(() => (cb as (e: Error | null, o: string, s: string) => void)(err, stdout, ''), 0);
+    const { err, stdout, stderr = '' } = execHandler(cmd, args);
+    if (typeof cb === 'function') setTimeout(() => (cb as (e: Error | null, o: string, s: string) => void)(err, stdout, stderr), 0);
     return {} as never;
   }) as never);
 
@@ -2491,5 +2509,247 @@ describe("the window's requests to the server across a start and an exit", () =>
     expect(heldDuringStart).toBe(true);
     expect(await held.sent).toEqual(withNeither);
     expect(untilServerStartSettles()).toBeNull();
+  });
+});
+
+describe('the pre-migration backup around a start', () => {
+  const DB = '/tmp/cowork-test-home/orgs/org-b/cowork.db';
+
+  beforeEach(() => {
+    accountState.orgEnv = { DATABASE_URI: `sqlite:///${DB}` };
+  });
+
+  afterEach(async () => {
+    await stopServer();
+  });
+
+  /* A sidecar that answers /health as the one this start spawned, and exits
+     on the stop's signal (the default process.kill stub). */
+  function spawnHealthy(): ReturnType<typeof makeChild> {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    return child;
+  }
+
+  function spawnExiting(): ReturnType<typeof makeChild> {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { child.exitCode = 1; child.emit('exit', 1); }, 0);
+      return child as never;
+    }) as never);
+    return child;
+  }
+
+  /* The proof that no server is left, which the start handed
+     finishInterruptedRestore. */
+  function noServerLeftProofOfLastStart(): () => Promise<boolean> {
+    return vi.mocked(finishInterruptedRestore).mock.calls.at(-1)![1];
+  }
+
+  /* A recorded server whose process could not be checked, left beside the
+     record by an earlier launch. */
+  function leaveUncheckedServer(): void {
+    const read = vi.mocked(fs.readFileSync).getMockImplementation() as (...args: unknown[]) => never;
+    vi.mocked(fs.readFileSync).mockImplementation(((p: unknown, ...rest: unknown[]) => (String(p) === `${RECORD_FILE}.unchecked`
+      ? recordOf(777, 'Mon Dec  1 09:00:00 2026') as never
+      : read(p, ...rest))) as never);
+  }
+
+  it('puts back the backup a failed start took, once its server is gone', async () => {
+    spawnExiting();
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result).toMatchObject({ ok: false, databaseRestore: { status: 'restored' } });
+    expect(restoreMigrationBackup).toHaveBeenCalledOnce();
+    const [spawn, moment, serverStopped, credentialClearOf] = vi.mocked(restoreMigrationBackup).mock.calls[0];
+    expect(spawn).toEqual({
+      databasePath: DB,
+      credentialClearAtSpawn: { markerPath: path.join(path.dirname(DB), '.pending-credential-clear'), marked: false, markSequence: 0 },
+      copyAtSpawn: null,
+    });
+    expect(moment).toBe('start-failed');
+    expect(serverStopped).toBe(true);
+    expect(credentialClearOf).toBe(credentialClearState);
+    expect(cleanUpMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it('counts the server as not gone while something still holds its port after its stop', async () => {
+    setPlatform('darwin');
+    spawnExiting();
+    execHandler = (cmd) => (cmd === 'lsof' ? { err: null, stdout: '9999\n' } : { err: new Error('nothing found'), stdout: '' });
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+  });
+
+  it.each([
+    ['lsof is missing', () => ({ err: Object.assign(new Error('spawn lsof ENOENT'), { code: 'ENOENT' }), stdout: '' })],
+    ['lsof times out', () => ({ err: Object.assign(new Error('Command failed: lsof'), { killed: true, signal: 'SIGTERM', code: null }), stdout: '' })],
+    ['lsof reports an error', () => ({ err: nothingListens(), stdout: '', stderr: 'lsof: status error on /dev: Permission denied\n' })],
+  ])('counts the server as not gone when the port lookup fails: %s', async (_label, lsof) => {
+    setPlatform('darwin');
+    spawnExiting();
+    execHandler = (cmd) => (cmd === 'lsof' ? lsof() : { err: nothingListens(), stdout: '' });
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+    // The diagnostics still name no holder, as before.
+    expect(getServerDiagnostics().portHolderPid).toBeNull();
+  });
+
+  it('counts the server as not gone on Windows when netstat fails', async () => {
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { child.exitCode = 1; child.emit('exit', 1); }, 0);
+      return child as never;
+    }) as never);
+    execHandler = () => ({ err: new Error('netstat failed'), stdout: '' });
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+  });
+
+  it('counts the server as not gone while a recorded server that could not be checked is left', async () => {
+    spawnExiting();
+    leaveUncheckedServer();
+
+    await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(false);
+  });
+
+  it('restores after a start that answered /health but failed the app-secret proof', async () => {
+    spawnHealthy();
+    healthProof = 'wrong';
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(result).toMatchObject({ ok: false, databaseRestore: { status: 'restored' } });
+    expect(getServerDiagnostics().lastError).toBe('The backend did not prove it was started by this app, so Cowork stopped it.');
+    const [, moment, serverStopped] = vi.mocked(restoreMigrationBackup).mock.calls[0];
+    expect([moment, serverStopped]).toEqual(['start-failed', true]);
+  });
+
+  it('finishes an owed restore before the spawn, and refuses the spawn when it cannot', async () => {
+    spawnExiting();
+    vi.mocked(finishInterruptedRestore).mockResolvedValueOnce({ status: 'failed', reason: 'backup-missing' });
+
+    const result = await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+
+    expect(finishInterruptedRestore).toHaveBeenCalledWith(DB, expect.any(Function));
+    expect(result).toMatchObject({ ok: false, databaseRestore: { status: 'failed', reason: 'backup-missing' } });
+    expect(cp.spawn).not.toHaveBeenCalled();
+    expect(getServerDiagnostics().lastError).toContain('pre-migration backup');
+  });
+
+  it('finishes an owed restore only after the stop of a recorded server, and only when no server is left', async () => {
+    setPlatform('darwin');
+    recordText = recordOf(777, 'Mon Dec  1 09:00:00 2026');
+    osState.alive = true;
+    osState.commandLine = '/usr/bin/python3 /fake/bin/cowork-server';
+    osState.startedAt = 'Mon Dec  1 09:00:00 2026';
+    spawnExiting();
+
+    await startServer({ readyTimeoutMs: 5_000 });
+
+    expect(vi.mocked(serverOs.stopProcessTree).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(finishInterruptedRestore).mock.invocationCallOrder[0]);
+    const proof = noServerLeftProofOfLastStart();
+    await expect(proof()).resolves.toBe(true);
+    execHandler = () => ({ err: null, stdout: '9999\n' });
+    await expect(proof()).resolves.toBe(false);
+    execHandler = () => ({ err: Object.assign(new Error('spawn lsof ENOENT'), { code: 'ENOENT' }), stdout: '' });
+    await expect(proof()).resolves.toBe(false);
+    execHandler = () => ({ err: nothingListens(), stdout: '' });
+    leaveUncheckedServer();
+    await expect(proof()).resolves.toBe(false);
+  });
+
+  it('reports an owed restore it finished before the spawn when the failed start had nothing to put back', async () => {
+    spawnExiting();
+    vi.mocked(finishInterruptedRestore).mockResolvedValueOnce({ status: 'restored' });
+    vi.mocked(restoreMigrationBackup).mockResolvedValueOnce({ status: 'not-needed', reason: 'stale' });
+
+    expect(await startServer({ port: PORT, readyTimeoutMs: 5_000 })).toMatchObject({ ok: false, databaseRestore: { status: 'restored' } });
+
+    spawnExiting();
+    vi.mocked(finishInterruptedRestore).mockResolvedValueOnce({ status: 'restored' });
+    vi.mocked(restoreMigrationBackup).mockResolvedValueOnce({ status: 'failed', reason: 'replace', error: 'EBUSY' });
+
+    expect(await startServer({ port: PORT, readyTimeoutMs: 5_000 }))
+      .toMatchObject({ ok: false, databaseRestore: { status: 'failed', reason: 'replace' } });
+  });
+
+  it('deletes the backup after a start nothing holds', async () => {
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    expect(vi.mocked(finishInterruptedRestore).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(cp.spawn).mock.invocationCallOrder[0]);
+    expect(cleanUpMigrationBackup).toHaveBeenCalledExactlyOnceWith(DB, { kind: 'start-succeeded', held: false });
+    expect(restoreMigrationBackup).not.toHaveBeenCalled();
+  });
+
+  it('keeps the backup the updater holds, and deletes it when the updater accepts the build', async () => {
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000, holdMigrationBackup: true })).ok).toBe(true);
+    expect(cleanUpMigrationBackup).toHaveBeenCalledExactlyOnceWith(DB, { kind: 'start-succeeded', held: true });
+
+    await acceptMigrationBackup();
+
+    expect(cleanUpMigrationBackup).toHaveBeenLastCalledWith(DB, { kind: 'update-accepted' });
+  });
+
+  it('puts back the backup of a build the updater stopped after rejecting it', async () => {
+    spawnHealthy();
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000, holdMigrationBackup: true })).ok).toBe(true);
+    await stopServer();
+
+    await expect(restoreMigrationBackupAfterStop()).resolves.toEqual({ status: 'restored' });
+
+    const [spawn, moment, serverStopped, credentialClearOf] = vi.mocked(restoreMigrationBackup).mock.calls[0];
+    expect(spawn.databasePath).toBe(DB);
+    expect([moment, serverStopped]).toEqual(['update-rejected', true]);
+    expect(credentialClearOf).toBe(credentialClearState);
+  });
+
+  it('waits on Windows for the tree kill to finish before it touches the database', async () => {
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => child) as never);
+    let finishTaskkill: () => void = () => {};
+    vi.mocked(cp.execFile).mockImplementation(((cmd: string, args: string[], _opts: unknown, cb: (e: Error | null, o: string, s: string) => void) => {
+      execCalls.push({ cmd, args });
+      if (cmd === 'taskkill') {
+        // The launcher exits at once; its python goes only when taskkill ends.
+        child.exitCode = 0;
+        setTimeout(() => child.emit('exit', 0), 0);
+        finishTaskkill = () => cb(null, '', '');
+      } else {
+        // netstat with no listener on any port: its header only.
+        setTimeout(() => cb(null, '\r\nActive Connections\r\n\r\n  Proto  Local Address          Foreign Address        State           PID\r\n', ''), 0);
+      }
+      return {} as never;
+    }) as never);
+
+    const start = startServer({ port: PORT, readyTimeoutMs: 0 });
+    await vi.waitFor(() => expect(execCalls.some((c) => c.cmd === 'taskkill')).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const restoredBeforeTaskkillEnded = vi.mocked(restoreMigrationBackup).mock.calls.length;
+    finishTaskkill();
+
+    expect((await start).databaseRestore).toEqual({ status: 'restored' });
+    expect(restoredBeforeTaskkillEnded).toBe(0);
+    expect(vi.mocked(restoreMigrationBackup).mock.calls[0][2]).toBe(true);
   });
 });

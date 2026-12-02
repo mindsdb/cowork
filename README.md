@@ -387,6 +387,7 @@ src/
     installer.ts         # First-run installer for cowork-server (uv; plus git + Xcode CLT on git-channel builds only)
     server-process.ts    # FastAPI sidecar lifecycle (start/stop/health)
     server-updater.ts    # OTA server update (PyPI check, upgrade, rollback)
+    migration-backup.ts  # Puts a store's pre-migration database backup back after a failed start or rollback
     ui-updater.ts        # OTA UI update system (fetch, verify, cache, rollback)
     updater.ts           # Update orchestrator (couples server + UI, shell notice)
     shell-auto-update-runtime.ts # Shell (Electron app) auto-update via electron-updater
@@ -1146,7 +1147,7 @@ The server updater detects how `cowork-server` was installed (from the tool venv
 - **git install** — re-pulls the configured branch/tag HEAD for `cowork-server` **and** `anton` (trigger: changed remote commit SHA via `git ls-remote`)
 - **PyPI install** — version comparison against [PyPI](https://pypi.org/project/cowork-server/), then `uv tool install --upgrade`
 
-After an upgrade the server is restarted and probed via `/health`; on failure the previous version is reinstalled automatically, and the rollback itself is health-verified (a still-broken rollback raises a critical notification rather than being reported as recovered). If the server is **down**, an available server update is applied immediately regardless of update mode — recovery, not routine maintenance. Set `COWORK_SERVER_DISABLE_AUTOUPDATE=1` to opt out.
+After an upgrade the server is restarted and probed via `/health` and an authenticated route; on failure the previous version is reinstalled automatically, and the rollback itself is health-verified (a still-broken rollback raises a critical notification rather than being reported as recovered). A new build that fails after migrating its database does not strand the previous one: cowork-server copies the database to `cowork.db.pre-migration` before a pending migration, and the app puts that copy back before the previous version starts (`src/main/migration-backup.ts`; see [docs/update-behavior.md](docs/update-behavior.md#the-pre-migration-database-backup) for when it restores and deletes the copy). If the server is **down**, an available server update is applied immediately regardless of update mode — recovery, not routine maintenance. Set `COWORK_SERVER_DISABLE_AUTOUPDATE=1` to opt out.
 
 See `src/main/server-updater.ts` for the implementation.
 

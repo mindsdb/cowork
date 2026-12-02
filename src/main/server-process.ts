@@ -49,12 +49,23 @@ import {
   readServerRecord,
   serverRecordFile,
   stopRecordedServer,
+  uncheckedServerLeft,
   writeServerRecord,
   type RecordedServer,
   type ServerCommand,
 } from './server-record';
 import { decideStartWait, serverStartRefusal, startFailureMessage } from './update-logic';
 import {
+  cleanUpMigrationBackup,
+  finishInterruptedRestore,
+  migrationSpawnOf,
+  migrationTargetFromEnv,
+  restoreMigrationBackup,
+  type MigrationRestoreResult,
+  type MigrationSpawn,
+} from './migration-backup';
+import {
+  credentialClearState,
   hasPendingCredentialClear,
   installedServerClearsPendingCredentials,
   forgetServerClearsPendingCredentials,
@@ -368,6 +379,11 @@ function writeLog(text: string): void {
   logStream?.write(text);
 }
 
+/* The Windows tree kills still running. The launcher's exit does not mean its
+   python is gone, so a database restore waits for these before it touches the
+   store's files. Never rejects. */
+let treeKills: Promise<void> = Promise.resolve();
+
 /*
  * Signal a server process this app spawned, with its children.
  *
@@ -398,11 +414,15 @@ function killTree(proc: ChildProcess, signal: 'SIGTERM' | 'SIGKILL'): void {
   if (process.platform === 'win32') {
     if (pid) {
       // Numeric PID via execFile, no shell, nothing interpolated.
-      execFile('taskkill', ['/F', '/T', '/PID', String(pid)], { timeout: 4000 }, (err) => {
-        // taskkill also errors when the tree is already gone; the fallback is
-        // a no-op then. Only reached when taskkill itself is unusable.
-        if (err) { try { proc.kill(signal); } catch {} }
+      const killed = new Promise<void>((resolve) => {
+        execFile('taskkill', ['/F', '/T', '/PID', String(pid)], { timeout: 4000 }, (err) => {
+          // taskkill also errors when the tree is already gone; the fallback is
+          // a no-op then. Only reached when taskkill itself is unusable.
+          if (err) { try { proc.kill(signal); } catch {} }
+          resolve();
+        });
       });
+      treeKills = Promise.all([treeKills, killed]).then(() => undefined);
       return;
     }
   } else if (pid) {
@@ -813,6 +833,89 @@ export interface StartServerResult {
   ok: boolean;
   reason?: string;
   port?: number;
+  /** What a failed start did with its store's pre-migration backup, or the
+   *  owed restore that kept it from spawning. When the failed start had
+   *  nothing to put back, an owed restore it finished before its spawn.
+   *  Absent when the start named no SQLite database or never reached the
+   *  spawn. */
+  databaseRestore?: MigrationRestoreResult;
+}
+
+export interface StartServerOptions {
+  port?: number;
+  readyTimeoutMs?: number;
+  /** The updater starting a new build: a successful start keeps the store's
+   *  pre-migration backup, which the updater deletes once it accepts the build
+   *  (acceptMigrationBackup) or puts back once it rejects it
+   *  (restoreMigrationBackupAfterStop). */
+  holdMigrationBackup?: boolean;
+}
+
+/* The database the last spawned sidecar was given, for the restore and the
+   cleanup around its start. `exited` turns true once that process's exit is
+   seen. */
+interface MigrationStart {
+  readonly spawn: MigrationSpawn;
+  exited: boolean;
+}
+let _lastMigrationStart: MigrationStart | null = null;
+
+function trackMigrationStart(spawn: MigrationSpawn | null, child: ChildProcess): MigrationStart | null {
+  _lastMigrationStart = spawn && { spawn, exited: false };
+  const start = _lastMigrationStart;
+  if (start) child.once('exit', () => { start.exited = true; });
+  return start;
+}
+
+/* Whether no server of this app is left to hold the store's database, from
+   the port's listeners (listenerPids): a lookup that answered found none, and
+   no server an earlier launch recorded was left unchecked, since that one may
+   listen on another port. A lookup that can't answer proves nothing. */
+function noServerLeft(portHolders: number[] | null): boolean {
+  return portHolders !== null && portHolders.length === 0 && !uncheckedServerLeft(recordFile());
+}
+
+/* Before a spawn, after the stop of a recorded server: finish a restore an
+   earlier start owes, once any Windows tree kill of an earlier server has
+   finished and no server is left (noServerLeft). */
+async function finishRestoreBeforeSpawn(databasePath: string): Promise<MigrationRestoreResult> {
+  await treeKills;
+  return finishInterruptedRestore(databasePath, async () => noServerLeft(await listenerPids(serverPort)));
+}
+
+/* A start whose store holds a restore that could not be finished: no server
+   may open that database, so the spawn does not happen. */
+function refuseSpawnOverRestore(databaseRestore: MigrationRestoreResult): StartServerResult {
+  lastStartError = 'The backend was not started because a restore of its database from the pre-migration backup could not be finished.';
+  lastStartErrorKind = null;
+  diagnostic("main.server-process", "ERROR", "server_not_started_over_an_unfinished_database_restore");
+  return { ok: false, reason: lastStartError, port: serverPort, databaseRestore };
+}
+
+/* After a failed start's stop: put back the backup that start took. The
+   server counts as gone only when its exit was seen and no server is left
+   (noServerLeft); on Windows the tree kill must also have finished. Otherwise the
+   restore is only owed, and the next spawn finishes it. */
+async function restoreAfterFailedStart(start: MigrationStart | null, serverStopped: boolean): Promise<MigrationRestoreResult | null> {
+  if (!start) return null;
+  await treeKills;
+  return restoreMigrationBackup(start.spawn, 'start-failed', serverStopped, credentialClearState);
+}
+
+/* What a failed start reports about its database: its own restore, unless that
+   had nothing to do and the start finished an owed restore before its spawn. */
+function failedStartDatabaseRestore(
+  own: MigrationRestoreResult | null,
+  beforeSpawn: MigrationRestoreResult | null,
+): MigrationRestoreResult | null {
+  if (own && own.status !== 'not-needed') return own;
+  return beforeSpawn?.status === 'restored' ? beforeSpawn : own;
+}
+
+/* After a successful start: delete the store's backup unless the updater
+   holds it. */
+function settleMigrationBackupAfterStart(start: MigrationStart, held: boolean): void {
+  cleanUpMigrationBackup(start.spawn.databasePath, { kind: 'start-succeeded', held });
 }
 
 /**
@@ -834,7 +937,7 @@ export function setServerStartedHook(hook: (() => Promise<unknown>) | null): voi
   _startedHook = hook;
 }
 
-export async function startServer(opts: { port?: number; readyTimeoutMs?: number } = {}): Promise<StartServerResult> {
+export async function startServer(opts: StartServerOptions = {}): Promise<StartServerResult> {
   const result = await withServerLifecycle(async () => {
     try {
       return await startServerUnlocked(opts);
@@ -868,7 +971,7 @@ export async function startServer(opts: { port?: number; readyTimeoutMs?: number
   return result;
 }
 
-async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: number }): Promise<StartServerResult> {
+async function startServerUnlocked(opts: StartServerOptions): Promise<StartServerResult> {
   /* Outlasts the start's own cap on the wait for /health, the time before
      the spawn included. */
   const holdLimitMs = (opts.readyTimeoutMs ?? SERVER_START_CAP_MS) + 60_000;
@@ -1082,6 +1185,14 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       }),
     };
 
+    /* A restore an earlier start owes, or one that stopped part-way, is
+       finished before a server opens the store, after the stop of a recorded
+       server above. */
+    const migrationTarget = migrationTargetFromEnv(env, credentialClearState);
+    const interrupted = migrationTarget ? await finishRestoreBeforeSpawn(migrationTarget.databasePath) : null;
+    if (interrupted?.status === 'failed') return refuseSpawnOverRestore(interrupted);
+    const migrationSpawn = migrationTarget ? migrationSpawnOf(migrationTarget) : null;
+
     // detached: true on POSIX puts the child in its own process group so
     // we can kill the entire tree (uv + grandchild python) with a single
     // process.kill(-pid). Without this, SIGTERM only reaches `uv` and
@@ -1099,6 +1210,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });
+    const migrationStart = trackMigrationStart(migrationSpawn, child);
     /* One line, and the pipe stays open until main stops this server or
        exits. The server moves the pipe off its stdin before it starts any
        process, and exits when the pipe closes (`stdin_held_open`), so a server
@@ -1311,7 +1423,8 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // Whatever still holds the port is a real, nameable cause the user can
       // act on. Main never stops it: it may be another user's or a
       // cowork-server started from a terminal.
-      lastPortHolderPid = (await listenerPids(serverPort))?.[0] ?? null;
+      const portHolders = await listenerPids(serverPort);
+      lastPortHolderPid = portHolders?.[0] ?? null;
       /* An answer without the protocol from a process other than this start's
          server is that process speaking, not an old server of this app's. */
       if (lastStartErrorKind === 'incompatible' && lastPortHolderPid !== null) {
@@ -1322,10 +1435,16 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       if (serverProcess === child) serverProcess = null;
       // Whatever holds the port now gets no bearer token or window proof.
       clearServerCredentials();
+      /* The server is gone once its exit was seen and no server is left. A
+         process that answered in its place and still listens keeps the
+         restore owed. */
+      const ownRestore = await restoreAfterFailedStart(migrationStart, childExited && noServerLeft(portHolders));
+      const databaseRestore = failedStartDatabaseRestore(ownRestore, interrupted);
       return {
         ok: false,
         reason: lastStartError,
         port: serverPort,
+        ...(databaseRestore ? { databaseRestore } : {}),
       };
     }
     /* The server proved the secret. From here the request listener and
@@ -1338,6 +1457,7 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
     _runningAccountDataRoot = accountDataRootAtSpawn;
     _runningOrgStoreRoot = orgStoreRootAtSpawn;
     noteServerClearsPendingCredentials(clearsPendingCredentials);
+    if (migrationStart) settleMigrationBackupAfterStart(migrationStart, opts.holdMigrationBackup === true);
     // How long the start actually took. Only failures used to say anything,
     // which meant a slow-but-successful boot — the case this budget exists for
     // — left no trace at all, and a support log could not distinguish "came up
@@ -1502,6 +1622,36 @@ export function activeAccountDataRoot(): string | null {
   if (isServerRunning()) return _runningAccountDataRoot ?? null;
   if (isServerStarting()) return _startingAccountDataRoot ?? null;
   return null;
+}
+
+/**
+ * Put back the pre-migration backup of the build the updater stopped after it
+ * rejected that build. Call after stopServer(), inside the update's
+ * maintenance window. Restores only a backup that build's start wrote. Unless
+ * the stop saw that server's exit (and, on Windows, its tree kill finished),
+ * the restore is only owed, and the rollback's start
+ * finishes it before its spawn. Null when the last spawn named no SQLite
+ * database.
+ */
+export async function restoreMigrationBackupAfterStop(): Promise<MigrationRestoreResult | null> {
+  return withServerLifecycle(async () => {
+    const start = _lastMigrationStart;
+    if (!start) return null;
+    await treeKills;
+    const serverStopped = start.exited && !isServerRunning();
+    return restoreMigrationBackup(start.spawn, 'update-rejected', serverStopped, credentialClearState);
+  });
+}
+
+/**
+ * Delete the pre-migration backup of the build the updater started, once the
+ * updater accepts that build: after its health check and its auth probe pass.
+ */
+export async function acceptMigrationBackup(): Promise<void> {
+  return withServerLifecycle(async () => {
+    const start = _lastMigrationStart;
+    if (start) cleanUpMigrationBackup(start.spawn.databasePath, { kind: 'update-accepted' });
+  });
 }
 
 /**

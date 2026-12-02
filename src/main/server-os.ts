@@ -136,11 +136,15 @@ async function lookUpListeners(port: number): Promise<{ pids: number[]; hidden: 
     const { pids, found } = linuxPidsHolding(inodes);
     return { pids, hidden: found.size < inodes.size };
   }
-  // lsof exits 1 when nothing matches, which reads here as "nothing listens".
+  /* lsof exits 1 both when nothing matches and on an error; only an error
+     writes to stderr (-t turns warnings off). So exit 1 with nothing on stdout
+     or stderr reads as "nothing listens", and any other failure as a lookup
+     that could not answer. */
   return new Promise((resolve) => {
-    execFile('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { timeout: 3000 }, (err, stdout) => {
+    execFile('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'], { timeout: 3000 }, (err, stdout, stderr) => {
       const out = String(stdout ?? '').trim();
-      if (err && out === '' && Number((err as { code?: unknown }).code) === 1) { resolve({ pids: [], hidden: false }); return; }
+      const nothingListens = Number((err as { code?: unknown } | null)?.code) === 1 && String(stderr ?? '').trim() === '';
+      if (err && out === '' && nothingListens) { resolve({ pids: [], hidden: false }); return; }
       if (err && out === '') { resolve(null); return; }
       resolve({ pids: [...new Set(out.split('\n').map(Number).filter((pid) => pid > 0))], hidden: false });
     });

@@ -118,6 +118,13 @@ function uncheckedFile(file: string): string {
   return `${file}.unchecked`;
 }
 
+/** Whether a recorded server whose process could not be checked was left
+ *  running (uncheckedFile). It may still hold its store's database, on a port
+ *  this launch does not use. */
+export function uncheckedServerLeft(file: string): boolean {
+  return readServerRecord(uncheckedFile(file)) !== null;
+}
+
 /**
  * Stop the server an earlier app process recorded, with its children, if that
  * process is still the one main spawned. Returns the pid that is still running
