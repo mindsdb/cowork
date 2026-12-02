@@ -4068,7 +4068,10 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * the folder that holds `dir` to its own name, since the table names every
  * mount point by its real path and its last line for one is the mount on
  * top, and where `dir` is a link, it reads the link and does the same for
- * what it leads to, for at most `MAX_LINKS_FOLLOWED` links. Synchronous, so
+ * what it leads to, for at most `MAX_LINKS_FOLLOWED` links. It takes the
+ * real path of the folder named before the last name in the link's text as
+ * the kernel resolves it, so a `..` after a link there leads where the
+ * kernel's lookup leads, not where folding the text would. Synchronous, so
  * a pin, which must answer at once, asks it before anything else
  * (`pinDirectory`). It looks nothing up while the table lists no FUSE mount
  * another account could have made. Null off Linux, and where a folder on the
@@ -4086,7 +4089,9 @@ function othersFuseTopOf(dir: string, platform: NodeJS.Platform): string | null 
       const mount = tops.get(top);
       if (mount !== undefined && isFuseMountOfAnotherAccountSync(mount, directory)) return top;
       // Only now that `top` is no such mount does a lookup of it leave that account's daemon out.
-      at = path.resolve(path.dirname(top), fs.readlinkSync(top));
+      const target = fs.readlinkSync(top);
+      // As the link's text gives it, so each `..` after a link in it is the kernel's, not path.resolve's.
+      at = path.isAbsolute(target) ? target : `${path.dirname(top)}${path.sep}${target}`;
     }
   } catch {
     // Not a link, as a folder is not, or nothing to read.

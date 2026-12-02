@@ -1853,6 +1853,20 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
     });
 
+    /* The kernel takes a `..` after a link from where that link leads,
+     * which folding the link's text would not. */
+    it('refuses every pin and the start of a home that is a link through a `..` after a link to its top', async () => {
+      const mounted = folder(path.join(root, 'srv', 'shared', 'cowork'), 0o700);
+      fs.symlinkSync(folder(path.join(root, 'srv', 'x'), 0o700), path.join(root, 'a'));
+      const linked = path.join(root, 'linked-home');
+      fs.symlinkSync(['a', '..', 'shared', 'cowork'].join(path.sep), linked);
+      control.mountInfo = fuseLine(mounted, theirs());
+      failsLookupsOf(mounted);
+
+      expect(() => pinPrivateDir(linked, LINUX)).toThrow(`Another account owns ${mounted}`);
+      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+    });
+
     it('refuses a home that is itself its top when the pass’s first read of the table fails and its next one reads it', async () => {
       control.mountInfo = fuseLine(home, theirs());
       control.mountInfoFailures = ['EMFILE'];
