@@ -79,6 +79,9 @@ test('desktop imports the legacy project catalogue once and keeps old project ID
   let app: ElectronApplication | undefined;
   let window: Page | undefined;
   try {
+    // Starting Vite directly bypasses npm's predev:web hook. Generate the
+    // preview registry and its assets just as a normal renderer boot does.
+    execFileSync(process.execPath, [path.resolve('scripts/preview-bundles.mjs')], { stdio: ['ignore', log, log] });
     execFileSync(python, [path.resolve('e2e/helpers/project-upgrade-home.py')], { cwd: serverDir, env: backendEnv, stdio: ['ignore', log, log] });
     const before = catalogueSnapshot(home);
     sidecar = start();
