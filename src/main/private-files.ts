@@ -1699,20 +1699,20 @@ function kernelLetsReadSync(entry: string, folder: boolean): boolean {
  *   named with the chown command. `reason` says why: the entry it resolves to
  *   is root's or an administrator's and is neither a regular file nor a folder
  *   (`not-a-file-or-folder`), or its group or others can write it
- *   (`writable`), each with that entry's lstat in `seen`; the user can't read
- *   it (`unreadable`); or the resolution stopped at a folder that passed, with
- *   ENOENT, ENOTDIR or EACCES, or past `MAX_LINKS_FOLLOWED` links
- *   (`unresolved`). The sidecar and anton read a Cowork home's entries by
- *   their path, through such a link too, so the home pass (`rootMadeAt`) and
- *   the judgment of the home's `uv` (`exposureOfRootsLink`) take a link whose
- *   `seen` another account can write (decision 3's test, `exposureWith`) as
- *   another account's.
+ *   (`writable`), each with that entry's real path in `entry` and its lstat
+ *   in `seen`; the user can't read it (`unreadable`); or the resolution
+ *   stopped at a folder that passed, with ENOENT, ENOTDIR or EACCES, or past
+ *   `MAX_LINKS_FOLLOWED` links (`unresolved`). The sidecar and anton read a
+ *   Cowork home's entries by their path, through such a link too, so the home
+ *   pass (`rootMadeAt`) and the judgment of the home's `uv`
+ *   (`exposureOfRootsLink`) judge it by what another account can write
+ *   through it (`judgeRootsLink`).
  * - `refused`: it counts as another account's: a folder on the way is one
  *   another account can write, or another account owns the entry it resolves
  *   to. */
 type RootsLink =
   | { kind: 'kept'; entry: string; seen: fs.BigIntStats }
-  | { kind: 'passed-over'; reason: 'not-a-file-or-folder' | 'writable'; seen: fs.BigIntStats }
+  | { kind: 'passed-over'; reason: 'not-a-file-or-folder' | 'writable'; entry: string; seen: fs.BigIntStats }
   | { kind: 'passed-over'; reason: 'unreadable' | 'unresolved' }
   | { kind: 'refused' };
 
@@ -1750,8 +1750,8 @@ function passesExposedFolder(here: fs.BigIntStats, exposure: ExposureReason, nex
 function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, uid: bigint, directory: AccountDirectory | null): RootsLink | 'kernel' {
   if (seen.uid === uid) return { kind: 'kept', entry, seen };
   if (!countsLikeRoot(seen.uid, directory)) return REFUSED_LINK;
-  if (!seen.isFile() && !seen.isDirectory()) return { kind: 'passed-over', reason: 'not-a-file-or-folder', seen };
-  if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return { kind: 'passed-over', reason: 'writable', seen };
+  if (!seen.isFile() && !seen.isDirectory()) return { kind: 'passed-over', reason: 'not-a-file-or-folder', entry, seen };
+  if ((Number(seen.mode) & GROUP_AND_OTHER_WRITE) !== 0) return { kind: 'passed-over', reason: 'writable', entry, seen };
   const need = seen.isDirectory() ? 0o5 : 0o4;
   return (usersAccess(seen) & need) === need ? 'kernel' : { kind: 'passed-over', reason: 'unreadable' };
 }
@@ -1879,19 +1879,21 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
 
 /* How the folder at the real path `top`, which lstat read as `seen`, is
  * taken by everything below it, where a link of root's or an
- * administrator's that `resolveRootsLink` kept leads to it from inside the
- * folder whose real path is `inside`, but it sits outside that folder, as
- * anton's `_judge_folder_outside` takes one (anton/utils/private_dir.py):
- * the sidecar, anton and a tool environment read what it holds by its path,
- * and no walk follows the link to check it. Each folder it lists must be one
- * no other account can write, and each entry there one another account
- * neither owns nor can write (decision 3's test, `exposureWith`); each link
- * there is resolved (`resolveRootsLink`) and taken by the entry it reaches,
- * as the link was. The first entry that fails decides (`exposed`), so a look
- * into a large tree stops there. A folder or an entry it can't read, or a
- * link there it passes over, is `unread`: nothing shows whether another
- * account can write it. Each folder is listed once, by its device and inode,
- * and one inside `inside`, which the caller's own walk covers, is not
+ * administrator's leads to it from inside the folder whose real path is
+ * `inside`, but it sits outside that folder (`judgeRootsLink`), as anton's
+ * `_judge_folder_outside` takes one (anton/utils/private_dir.py): the
+ * sidecar, anton and a tool environment read what it holds by its path, and
+ * no walk follows the link to check it. Each folder it lists must be one no
+ * other account can write, and each entry there one another account neither
+ * owns nor can write (decision 3's test, `exposureWith`); each link there is
+ * resolved (`resolveRootsLink`) and taken by the entry it reaches, as the
+ * link was, and a folder outside it reaches is looked into too, one it
+ * passes over for a write bit no other account can use included. The first
+ * entry that fails decides (`exposed`), so a look into a large tree stops
+ * there. A folder or an entry it can't read, or a link there it passes over,
+ * is `unread`: nothing shows whether another account can write it, or the
+ * link counts as passed over. Each folder is listed once, by its device and
+ * inode, and one inside `inside`, which the caller's own walk covers, is not
  * listed. Rejects on any other error, such as EIO. */
 async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: string, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
   const pending = [{ folder: top, seen }];
@@ -1936,12 +1938,44 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
         const reached = 'seen' in taken ? await exposureWith(taken.seen, uid, directory) : null;
         if (reached !== null) return { kind: 'exposed', reason: reached };
         unread = true;
-      } else if (taken.seen.isDirectory() && isOutsideFolder(inside, taken.entry)) {
+      }
+      // A folder it passes over for a write bit no other account can use is read through the link too.
+      if ('seen' in taken && taken.seen.isDirectory() && isOutsideFolder(inside, taken.entry)) {
         pending.push({ folder: taken.entry, seen: taken.seen });
       }
     }
   }
   return unread ? { kind: 'unread' } : { kind: 'kept' };
+}
+
+/* What a link of root's or an administrator's, which `resolveRootsLink` took
+ * as `taken`, lets another account write that a reader reads through it, for
+ * a pass or a judgment that walks the folder whose real path is `inside`.
+ * The sidecar, anton and a tool environment read a Cowork home's entries by
+ * their path, through such a link too, whether a `~/.anton` reader would pass
+ * it over or not, so a folder outside `inside` that it leads to counts by
+ * everything below it (`judgeFolderOutside`), whether it is kept or passed
+ * over for a write bit no other account can use, as a root:admin 0775 folder
+ * whose group holds only administrators.
+ * - `exposed`, with why: it is refused (`another-owner`), it is passed over at
+ *   an entry another account can write (decision 3's test, `exposureWith`),
+ *   or such a folder outside holds such an entry.
+ * - `unread`: it is passed over at an entry it could not reach or the user
+ *   can't read, or such a folder outside holds one it could not read.
+ * - `passed-over`: it is passed over at root's or an administrator's entry
+ *   that no other account can write, and nothing below is exposed or unread.
+ * - `kept`: it is kept, and nothing below is exposed or unread. */
+type RootsLinkJudged = FolderOutside | { kind: 'passed-over' };
+
+async function judgeRootsLink(taken: RootsLink, inside: string, uid: bigint, directory: DirectoryOnce): Promise<RootsLinkJudged> {
+  if (taken.kind === 'refused') return { kind: 'exposed', reason: 'another-owner' };
+  if (!('seen' in taken)) return { kind: 'unread' };
+  if (taken.kind === 'passed-over') {
+    const reason = await exposureWith(taken.seen, uid, directory);
+    if (reason !== null) return { kind: 'exposed', reason };
+  }
+  const below: FolderOutside = taken.seen.isDirectory() && isOutsideFolder(inside, taken.entry) ? await judgeFolderOutside(taken.entry, taken.seen, inside, uid, directory) : { kind: 'kept' };
+  return below.kind === 'kept' && taken.kind === 'passed-over' ? { kind: 'passed-over' } : below;
 }
 
 /* `rootMade` for root's entry at `entry`, a path through its open folder, by
@@ -1951,26 +1985,22 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
  * resolution (`resolveRootsLink`). The sidecar and anton read a Cowork home's
  * entries by their path, so the pass reads nothing for them: root's file that
  * `rootMade` passes over and another account can write (decision 3's test,
- * `exposureWith`), as a 0666 one, and a link the resolution passes over at
- * such an entry, as root's 0666 file or a folder such as /tmp, count as
- * another account's, and the home is refused for them, where one whose write
- * bits no other account can use, as a root:admin 0775 folder whose group
- * holds only administrators, is passed over and named in the warning. A
- * kept link to a folder outside the home counts by everything below it
- * (`judgeFolderOutside`): as another account's when another account can
- * write an entry there, and passed over when the pass can't read all of it. */
+ * `exposureWith`), as a 0666 one, counts as another account's, and the home
+ * is refused for it, where one whose write bits no other account can use is
+ * passed over and named in the warning. Root's link counts by what another
+ * account can write through it (`judgeRootsLink`): as another account's when
+ * that is anything, as root's 0666 file, a folder such as /tmp, or an entry
+ * below a folder outside the home it leads to; passed over when it is passed
+ * over or the pass can't read all of such a folder; and as the user's
+ * otherwise. */
 async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, run: PassRun): Promise<RootEntry> {
   const made = rootMade(seen, run.hardLinksProtected);
   if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
-  const taken = await resolveRootsLink(entry, folder, run.uid, run.directory);
-  if (taken.kind === 'refused') return 'not-root-made';
-  if (taken.kind === 'passed-over') return 'seen' in taken && (await exposureWith(taken.seen, run.uid, run.directory)) !== null ? 'not-root-made' : 'passed-over';
-  if (!taken.seen.isDirectory() || !isOutsideFolder(run.root, taken.entry)) return 'kept';
-  const below = await judgeFolderOutside(taken.entry, taken.seen, run.root, run.uid, run.directory);
-  if (below.kind === 'exposed') return 'not-root-made';
-  return below.kind === 'unread' ? 'passed-over' : 'kept';
+  const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory), run.root, run.uid, run.directory);
+  if (judged.kind === 'exposed') return 'not-root-made';
+  return judged.kind === 'kept' ? 'kept' : 'passed-over';
 }
 
 /* Whose entry a pass takes the entry at `entry`, which it lstat'ed as `seen`, for. */
@@ -3353,28 +3383,23 @@ interface ExposureJudgment {
 /* Why another account can write what the link with one name at `entry`,
  * named `named`, which root or an administrator owns, leads to, under
  * `root-made` (`ExposureOptions.rootsEntries`), by its resolution
- * (`resolveRootsLink`): nothing when it is kept, unless it leads to a folder
- * outside the judged entry, which counts by everything below it
- * (`judgeFolderOutside`); `another-owner` when it is refused; and, when it
- * is passed over at an entry the resolution reached, root's or an
- * administrator's entry its group or others can write or one that is neither
- * a regular file nor a folder, as a pipe, decision 3's test of that entry
- * (`exposureWith`). Otherwise it is not proven: the judgment notes it
- * (`ExposureJudgment.notProven`), and the caller warns and keeps the folder,
- * since nothing shows whether another account can write what it could not
- * reach or read. */
+ * (`resolveRootsLink`) and what another account can write through it
+ * (`judgeRootsLink`): `another-owner` when it is refused; decision 3's test
+ * of the entry it is passed over at, root's or an administrator's entry its
+ * group or others can write or one that is neither a regular file nor a
+ * folder, as a pipe (`exposureWith`); and, for a folder outside the judged
+ * entry that it leads to, kept or passed over for a write bit no other
+ * account can use, the first exposure below it. Nothing otherwise. When it is
+ * passed over at an entry the resolution did not reach or the user can't
+ * read, or such a folder holds one it could not read, it is not proven: the
+ * judgment notes it (`ExposureJudgment.notProven`), and the caller warns and
+ * keeps the folder, since nothing shows whether another account can write
+ * what it could not reach or read. */
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
   const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory);
-  if (taken.kind === 'refused') return 'another-owner';
-  if (taken.kind === 'kept') {
-    if (!taken.seen.isDirectory() || !isOutsideFolder(judgment.inside, taken.entry)) return null;
-    const below = await judgeFolderOutside(taken.entry, taken.seen, judgment.inside, judgment.uid, judgment.directory);
-    if (below.kind === 'exposed') return below.reason;
-    if (below.kind === 'kept') return null;
-  } else if ('seen' in taken) {
-    return exposureWith(taken.seen, judgment.uid, judgment.directory);
-  }
-  judgment.notProven ??= named;
+  const judged = await judgeRootsLink(taken, judgment.inside, judgment.uid, judgment.directory);
+  if (judged.kind === 'exposed') return judged.reason;
+  if (judged.kind === 'unread') judgment.notProven ??= named;
   return null;
 }
 

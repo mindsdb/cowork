@@ -2026,6 +2026,14 @@ describe('tightenHomeOnce', () => {
         control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
         rootsLink(path.join(outside, 'more'), more);
       }],
+      ['a link below it leads to root’s 0775 folder outside the home, whose group holds only an administrator, that holds another account’s file', () => {
+        const more = folder(path.join(root, 'opt', 'more'), 0o775);
+        control.ownedByRoot.add(more);
+        // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+        linuxAccounts({ team: ['ops'], teamGid: fs.statSync(more).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+        control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
+        rootsLink(path.join(outside, 'more'), more);
+      }],
     ])('refuses the home for root’s link, as another account’s entry, when %s', async (_case, arrange) => {
       arrange();
 
@@ -2045,6 +2053,58 @@ describe('tightenHomeOnce', () => {
       } finally {
         fs.chmodSync(locked, 0o755);
       }
+    });
+  });
+
+  /* As python.org's root:admin 0775 framework folders on macOS: no other
+   * account can write the folder itself, so root's link to it is passed
+   * over, but the sidecar reads what it holds through the link, as through a
+   * kept one, so the pass looks below it the same way. */
+  describe('a folder outside the home that root’s link leads to, which its group can write, whose group holds only an administrator', () => {
+    let outside: string;
+    let link: string;
+    beforeEach(() => {
+      outside = folder(path.join(root, 'opt', 'lib'), 0o775);
+      control.ownedByRoot.add(outside);
+      // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+      linuxAccounts({ team: ['ops'], teamGid: fs.statSync(outside).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      control.ownedByRoot.add(write(path.join(outside, 'site.py'), 0o644));
+      link = path.join(folder(path.join(home, 'build'), 0o700), 'lib');
+      fs.symlinkSync(outside, link);
+      control.ownedByRoot.add(link);
+    });
+
+    it('passes over root’s link, names it in the warning, and records the marker, when nothing below it is another account’s or one it can write', async () => {
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it.each([
+      ['root’s folder below it is one others can write', () => control.ownedByRoot.add(folder(path.join(outside, 'drop'), 0o777))],
+      ['another account owns a file below it', () => control.ownedByAnotherAccount.add(write(path.join(outside, 'theirs.py'), 0o644))],
+    ])('refuses the home for root’s link, as another account’s entry, when %s', async (_case, arrange) => {
+      arrange();
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')).toEqual([]);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('removes the tool environment when root’s link there leads to such a folder that holds another account’s file, which the sidecar would run', async () => {
+      fs.unlinkSync(link);
+      write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+      for (const dir of ['uv', 'uv/tools', 'uv/tools/cowork-server', 'uv/tools/cowork-server/bin']) fs.chmodSync(path.join(home, dir), 0o755);
+      control.ownedByAnotherAccount.add(write(path.join(outside, 'theirs.py'), 0o644));
+      const inTools = path.join(home, 'uv', 'tools', 'lib');
+      fs.symlinkSync(outside, inTools);
+      control.ownedByRoot.add(inTools);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'lib'), reason: 'another-owner' });
     });
   });
 
@@ -2979,6 +3039,33 @@ describe('provenExposure', () => {
     control.ownedByAnotherAccount.add(theirs);
     fs.symlinkSync(path.dirname(theirs), path.join(locked, 'other'));
     control.ownedByRoot.add(path.join(locked, 'other'));
+    expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'exposed', entry: toOutside, reason: 'another-owner' });
+  });
+
+  /* As python.org's root:admin 0775 framework folders: the folder's own
+   * write bits let no other account write it, but the sidecar runs what it
+   * holds through the link. */
+  it('judges root’s one-name link under root-made to root’s folder outside, which its group can write and whose group holds only an administrator, by everything below that folder', async () => {
+    const outside = folder(path.join(root, 'opt', 'lib'), 0o775);
+    const locked = folder(path.join(outside, 'locked'), 0o755);
+    control.ownedByRoot = new Set([outside, locked]);
+    // Another account here is the user's uid plus 1 (`foreign`), so the administrator is plus 2.
+    linuxAccounts({ team: ['ops'], teamGid: fs.statSync(outside).gid, admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+    const toOutside = path.join(dir, 'site-packages');
+    fs.symlinkSync(outside, toOutside);
+    control.ownedByRoot.add(toOutside);
+    const rootMade = { ...LINUX, rootsEntries: 'root-made' } as const;
+
+    expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'not-exposed' });
+
+    fs.chmodSync(locked, 0o000);
+    try {
+      expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'not-proven', entry: toOutside });
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+
+    control.ownedByAnotherAccount.add(write(path.join(outside, 'theirs.py'), 0o644));
     expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'exposed', entry: toOutside, reason: 'another-owner' });
   });
 
