@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
     "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "payingFromBalanceNoAmount": "正在从余额支付",
     "payingFromOrgBalance": "正在从你所在组织的余额支付",
     "payingFromOrgBalanceAmount": "正在从你所在组织的余额支付 · 剩余 {usd}",
     "balanceShort": "余额 · {usd}",

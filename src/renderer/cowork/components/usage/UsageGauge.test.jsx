@@ -113,6 +113,7 @@ describe('UsageGaugeRail: what it says when the figures are partial or missing',
   const noWalletRead = (canConsume) => ({ ...plusRead(10, 10), balance: null, walletCanConsume: canConsume });
 
   it('names no amount for a member who may not read the wallet', () => {
+    account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
     renderRail(noWalletRead(true), { model: 'opus', coveredByTier: 'pro' });
     const button = screen.getByRole('button', { name: /^Usage:/ });
     expect(button).toHaveAccessibleName(/Paying from your organization's balance/);
@@ -156,6 +157,8 @@ describe('UsageGaugeRail: what it says when the figures are partial or missing',
     renderRail(plusRead(10, 10, 18.6), { model: 'opus', coveredByTier: 'pro' });
     const button = screen.getByRole('button', { name: /^Usage:/ });
     expect(button).not.toHaveAccessibleName(/\$/);
+    // Their own balance, not an organization's, though no amount is shown.
+    expect(button).toHaveAccessibleName(/^Usage: Paying from your balance\b/);
     await userEvent.click(button);
     await screen.findByText('Your balance');
     expect(screen.queryByText('$18.60')).toBeNull();

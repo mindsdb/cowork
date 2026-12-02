@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Más disponible a las {time}",
     "payingFromBalance": "Pagando con tu saldo · quedan {usd}",
+    "payingFromBalanceNoAmount": "Pagando con tu saldo",
     "payingFromOrgBalance": "Pagando con el saldo de tu organización",
     "payingFromOrgBalanceAmount": "Pagando con el saldo de tu organización · quedan {usd}",
     "balanceShort": "Saldo · {usd}",

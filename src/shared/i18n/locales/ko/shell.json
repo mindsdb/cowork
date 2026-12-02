@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time}에 더 사용 가능",
     "payingFromBalance": "잔액에서 결제 중 · {usd} 남음",
+    "payingFromBalanceNoAmount": "잔액에서 결제 중",
     "payingFromOrgBalance": "조직 잔액에서 결제 중",
     "payingFromOrgBalanceAmount": "조직 잔액에서 결제 중 · {usd} 남음",
     "balanceShort": "잔액 · {usd}",

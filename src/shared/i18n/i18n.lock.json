@@ -199375,6 +199375,40 @@
       "text": "32f457bd0e10"
     }
   },
+  "shell:usageGauge.payingFromBalanceNoAmount": {
+    "de": {
+      "from": "66241d0690ff",
+      "text": "8fb0531802e9"
+    },
+    "es": {
+      "from": "66241d0690ff",
+      "text": "9efdffb6b68f"
+    },
+    "fr": {
+      "from": "66241d0690ff",
+      "text": "76a2d689b769"
+    },
+    "it": {
+      "from": "66241d0690ff",
+      "text": "2f555cf6312b"
+    },
+    "ja": {
+      "from": "66241d0690ff",
+      "text": "19aa55e65e8d"
+    },
+    "ko": {
+      "from": "66241d0690ff",
+      "text": "ae85e186f733"
+    },
+    "pt-BR": {
+      "from": "66241d0690ff",
+      "text": "ec74c4156743"
+    },
+    "zh-CN": {
+      "from": "66241d0690ff",
+      "text": "9f6e5eb3eb60"
+    }
+  },
   "shell:usageGauge.payingFromOrgBalance": {
     "de": {
       "from": "6507790a5605",

@@ -62,7 +62,7 @@ function useGaugeCopy() {
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
       return {
-        title: !usd ? t('usageGauge.payingFromOrgBalance')
+        title: !usd ? t(personal ? 'usageGauge.payingFromBalanceNoAmount' : 'usageGauge.payingFromOrgBalance')
           : t(personal ? 'usageGauge.payingFromBalance' : 'usageGauge.payingFromOrgBalanceAmount', { usd }),
         sub: reasonLine(gauge),
       };

@@ -555,6 +555,7 @@
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
     "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
+    "payingFromBalanceNoAmount": "Zahlung aus Ihrem Guthaben",
     "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",
     "payingFromOrgBalanceAmount": "Zahlung aus dem Guthaben Ihrer Organisation · {usd} übrig",
     "balanceShort": "Guthaben · {usd}",
