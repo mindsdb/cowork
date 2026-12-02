@@ -3003,6 +3003,22 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
     });
 
+    /* That account's daemon decides how a lookup of its top is answered: it
+     * can say nothing is there and still serve what is below to the sidecar. */
+    it('refuses the sidecar’s start from a uv that is the top of a FUSE mount another account made, without looking up uv, when its daemon answers that lookup with ENOENT', async () => {
+      const tools = path.join(home, 'uv');
+      control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+      control.lstatMissing = new Set([tools]);
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(new PrivateFolderError('cannot-remove-shared-folder', tools));
+      expect(control.lstatCalls).not.toContain(tools);
+      expect(warnings('private_files_could_not_move_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: 'uv', reason: 'another-owner' });
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { kind: 'entry', entry: tools } });
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
     it('keeps a uv that is the top of a FUSE mount root made, as any other mount top, and reads no account directory for it', async () => {
       const tools = path.join(home, 'uv');
       control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs root@host:/ rw,user_id=0,group_id=0,allow_other\n`;

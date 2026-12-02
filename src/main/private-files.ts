@@ -2922,10 +2922,11 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * (`UV_LOCKS_IN_A_HOME`), or every pass that runs after a `uv tool install`
  * would remove that `uv`; the walk of a kept `uv` then tightens it as any
  * other file. A FUSE mount another account made at `uv` or anywhere below
- * it (`isFuseMountOfAnotherAccount`) is exposure, at its mount point, whatever
- * owner and mode its daemon reports there: fusermount lets any account that
- * can write a folder mount there. Any other mount at `uv` is kept as it is,
- * and not entered, since only root, or the user through an fstab entry an
+ * it (`isFuseMountOfAnotherAccount`) is exposure, at its mount point, by the
+ * mount table alone, before any lookup of `uv`, so whatever its daemon
+ * answers there, an error or ENOENT included: fusermount lets any account
+ * that can write a folder mount there. Any other mount at `uv` is kept as it
+ * is, and not entered, since only root, or the user through an fstab entry an
  * administrator wrote, can make one, and the judgment never enters a mount
  * below `uv`. On proven exposure, it moves `uv` out of the
  * way in one rename through the open home, to a new name in the home
@@ -2952,14 +2953,16 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     const homeStat = await handle.stat({ bigint: true });
     const anchor = openDirectoryPath(handle.fd, home);
     throwIfPastPathMax(anchor, TOOLS_DIR);
-    const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
-    if (tools === undefined) return { kind: 'kept' };
-    const mountTop = tools.dev !== homeStat.dev || mountPoints.has(logical);
+    // Before any lookup of `uv`, which that account's daemon answers as it likes.
     const othersMount = [...othersFuse].sort().find((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
-    if (mountTop && othersMount === undefined) return { kind: 'kept' };
-    const exposure: ProvenExposure = othersMount !== undefined
-      ? { kind: 'exposed', entry: othersMount, reason: 'another-owner' }
-      : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
+    let exposure: ProvenExposure;
+    if (othersMount !== undefined) {
+      exposure = { kind: 'exposed', entry: othersMount, reason: 'another-owner' };
+    } else {
+      const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
+      if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
+      exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
+    }
     if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
     if (exposure.kind !== 'exposed') return { kind: 'kept' };
