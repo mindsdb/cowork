@@ -1767,9 +1767,9 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * reading the account directory once, only when an owner or a group-write bit
  * needs it (`directory`). Then the entry it resolves to decides
  * (`finalOfLink`): the user's own, or root's or an administrator's regular
- * file or folder no other account can write that the user can read, by the
- * bits and the kernel, is kept. Rejects on any other error, such as EIO, and
- * the caller's check stops, to run again. */
+ * file or folder that the user can read, by the bits and the kernel, and that
+ * neither its group nor others can write, is kept. Rejects on any other
+ * error, such as EIO, and the caller's check stops, to run again. */
 async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce): Promise<RootsLink> {
   try {
     let followed = 1;
@@ -3668,11 +3668,12 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * root or an administrator owns counts by its resolution
  * (`resolveRootsLink`): kept when every folder on the way passes decision 3's
  * test and it leads to the user's own entry, or to root's or an
- * administrator's file or folder no other account can write that the user can
- * read; refused, as another account's entry, when a folder on the way is one
- * another account can write, or when what it leads to is another account's or
- * one another account can write, as /tmp; and passed over, with that warning,
- * otherwise, as a link to nothing behind a folder that passed. A kept link to
+ * administrator's file or folder that the user can read and that neither its
+ * group nor others can write; refused, as another account's entry, when a
+ * folder on the way is one another account can write, or when what it leads
+ * to is another account's or one another account can write, as /tmp; and
+ * passed over, with that warning, otherwise, as a link to nothing behind a
+ * folder that passed. A kept link to
  * a folder outside the home, which the walk never follows, counts by
  * everything below that folder, as anton takes one (`judgeFolderOutside`):
  * another account's entry there, or one another account can write, refuses
@@ -5235,13 +5236,14 @@ export function sddlIsOwnerOnly(sddl: string, userSid: string, machineDomain: st
  *  folder below inherits (`OWNER_ONLY_GRANTEES`). Nothing else stays: no
  *  inherited entry, since the list is protected from its parent's, and no
  *  other allow entry, such as OWNER RIGHTS or a grant to another account,
- *  whoever added it. A deny entry of another kind, such as an object or a
- *  callback entry, goes too, as in anton's `owner_only_sddl` and
- *  cowork-server's `_owner_only_entries`: it could take rights only from an
- *  account the list no longer grants any. `sddlIsOwnerOnly` accepts the
- *  result. Throws when `current` holds a list this can't read whole
- *  (`readSddlList`), which may hold deny entries the result would drop; a
- *  `current` with no list at all holds none. */
+ *  whoever added it. Plain deny entries stay; an entry with a condition goes,
+ *  whether it allows or denies, and so does an object deny entry, as in
+ *  anton's `owner_only_sddl` and cowork-server's `_owner_only_entries`. The
+ *  list grants only SYSTEM, Administrators and the user, so a deny entry it
+ *  drops could only give one of them more, never another account.
+ *  `sddlIsOwnerOnly` accepts the result. Throws when `current` holds a list
+ *  this can't read whole (`readSddlList`), which may hold deny entries the
+ *  result would drop; a `current` with no list at all holds none. */
 export function ownerOnlySddl(current: string, userSid: string): string {
   const denials = (readSavedList(current)?.entries ?? []).filter((entry): entry is SddlEntry => entry !== null && entry.kind === 'D' && !entry.flags.has('ID'));
   const grants = [...OWNER_ONLY_GRANTEES, userSid].map((sid) => `(A;OICI;FA;;;${sid})`);
@@ -5440,15 +5442,19 @@ function userHasFullControl(entry: SddlEntry, userSid: string, folder: boolean):
 }
 
 /* Give `entry`, a file `seen` shows with a second name, its own copy under the
- * same name. NTFS keeps one list per file, not per name, so a change of its
- * list would reach every other name, and one can sit outside the private
- * folder, as a file the user shares from a team folder and hard-linked here
- * does. The copy is made beside it with CopyFile, which gives a new file only
- * what its folder's list passes down. The name is then renamed aside, the
- * copy renamed into its place, and the aside name removed: Windows refuses a
- * rename over a read-only file, which CopyFile copies the attribute of, but
- * renames the read-only file itself. Every other name keeps the file, its
- * list and its attributes. Nothing holds the file open at a rename, which
+ * same name, in place of a rewrite of its own list. NTFS keeps one list per
+ * file, not per name, so a change of its list would reach every other name,
+ * and one can sit outside the private folder, as a file the user shares from
+ * a team folder and hard-linked here does. The copy is made beside it with
+ * CopyFile, which gives a new file only what its folder's list passes down.
+ * The name is then renamed aside, the copy renamed into its place, and the
+ * aside name removed: Windows refuses a rename over a read-only file, which
+ * CopyFile copies the attribute of, but renames the read-only file itself.
+ * This changes nothing at any other name: each keeps the file, its list and
+ * its attributes. That covers only a file whose own list Cowork rewrites. A
+ * new list that an apply or a rewrite of a folder above passes down reaches a
+ * file with a second name below it at every name, as Windows passes it to
+ * the one list the file has. Nothing holds the file open at a rename, which
  * Windows refuses over an open file. Throws when the name no longer holds
  * that file, when a rename fails, and then the name holds the file it held,
  * unless renaming it back fails too, and then the file has only its aside
@@ -5514,8 +5520,10 @@ interface ListNotChanged {
  * at a time, in the order given, which puts a folder before what it holds: a
  * folder's new list reaches what is below it too, so an entry whose saved
  * list no longer holds such a grant is left as it is. A file with a second
- * name gets its own copy under the same name instead, and its list stays
- * with its other names (`giveOwnCopyOnWindows`). Each owner comes from
+ * name whose own list holds such a grant gets its own copy under the same
+ * name instead, so its other names keep the list it had
+ * (`giveOwnCopyOnWindows`); one below a folder whose new list Windows passes
+ * down gets that list at every name. Each owner comes from
  * `security`, the owner read of `paths`. An entry SYSTEM or Administrators
  * own whose list Windows won't let the user change (`windowsDeniedTheChange`),
  * as one an elevated installer left with a protected list that gives the user
