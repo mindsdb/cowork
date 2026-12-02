@@ -8202,6 +8202,25 @@ describe('restrictToOwnerOnWindows', () => {
       expect(fs.readFileSync(state, 'utf8')).toBe('{"theirs":true}');
     });
 
+    /* The account records and the browser store make the folder they write
+     * to first, so an account root still to be made there counts by the
+     * nearest folder above it that is there. */
+    it('writes no account record, no browser store and no file in a folder still to be made in such a home', async () => {
+      const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      await expect(restrictHomeOutsideProfile(theirs, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'another-owner', entry: theirs });
+
+      const refused = new PrivateFolderError('another-owner', theirs);
+      const fresh = (name: string) => path.join(theirs, 'accounts', name);
+      expect(() => writeActiveOrgSync(fresh('a'), 'org-1')).toThrow(refused);
+      expect(claimOrgRoot(fresh('b'), 'org-1')).toEqual({ kind: 'unreadable' });
+      expect(() => BrowserStore.forAccountRoot(fresh('c')).saveTab('p', { name: 't', url: 'https://example.test/', notes: 'mine' })).toThrow(refused);
+      expect(() => writePrivateFileSync(path.join(fresh('d'), '.env'), 'ANTON_TERMS_CONSENT=true\n')).toThrow(refused);
+      expect(() => pinPrivateDir(fresh('e'), WINDOWS)).toThrow(refused);
+      expect(fs.readdirSync(theirs)).toEqual([]);
+    });
+
     it('verifies the access list before importing into a relocated home and refuses another account’s home', async () => {
       const mine = folder(path.join(root, 'other-drive', 'mine'), 0o755);
       const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);

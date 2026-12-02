@@ -299,14 +299,15 @@ export function recordRefusedHome(home: string, refusal: PrivateFolderError): vo
   refusedHomes.set(fs.realpathSync.native(home), refusal);
 }
 
-/** Why the home at `home` is refused, or null: on Linux, it is the top of a
- *  FUSE mount another account made, or sits below one, or is a link to such a
- *  place, which the mount table shows at every call, before any lookup there
- *  (`othersFuseHolding`), whatever that account's daemon answers and whether
- *  or not a pass has run; otherwise, the refusal recorded for it in this
- *  process (`recordRefusedHome`). */
+/** Why the home at `home`, or a folder of one such as an account root, is
+ *  refused, or null: on Linux, it is the top of a FUSE mount another account
+ *  made, or sits below one, or is a link to such a place, which the mount
+ *  table shows at every call, before any lookup there (`othersFuseHolding`),
+ *  whatever that account's daemon answers and whether or not a pass has run;
+ *  otherwise, it is a home refused in this process, or sits in one
+ *  (`recordRefusedHome`). */
 export function refusalOfHome(home: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  return othersFuseRefusal(home, platform) ?? recordedRefusalOfHome(home);
+  return othersFuseRefusal(home, platform) ?? recordedRefusalHolding(home);
 }
 
 /* Why Cowork neither reads nor writes the file at `file`, a file it keeps in
@@ -314,12 +315,13 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  * file, or a folder above it, is the top of a FUSE mount another account
  * made (`othersFuseHolding`), whose daemon would answer each read there with
  * whatever it serves, under whatever owner it reports, and get each write;
- * or the file sits in a home refused in this process, on Windows one outside
- * the profile that another account owns (`recordRefusedHome`). Asked before
+ * or the folder that holds the file sits in a home refused in this process,
+ * on Windows one outside the profile that another account owns
+ * (`recordRefusedHome`), that folder still to be made included. Asked before
  * any lookup of the file (`readOwnFileSync`, `readOwnFile`,
  * `writePrivateFileSync`, `writeEnvFileAtomic`). */
 function refusalOfFileAt(file: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(file);
+  return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(path.dirname(file));
 }
 
 /** Throws why Cowork writes nothing at `file`, a file it keeps in a home or
@@ -352,33 +354,32 @@ function othersFuseRefusal(entry: string, platform: NodeJS.Platform): PrivateFol
   return top === null ? null : new PrivateFolderError('another-owner', top);
 }
 
-/* The refusal recorded for the home at `home` (`recordRefusedHome`), or null. */
-function recordedRefusalOfHome(home: string): PrivateFolderError | null {
-  const real = realPathIfRefusedHomes(home);
-  return real === null ? null : (refusedHomes.get(real) ?? null);
-}
-
-/* The refusal recorded for a home that holds the file at `file`
- * (`recordRefusedHome`), or null. */
-function recordedRefusalHolding(file: string): PrivateFolderError | null {
-  const folder = realPathIfRefusedHomes(path.dirname(file));
-  if (folder === null) return null;
+/* The refusal recorded for a home that is the folder at `folder`, or holds it
+ * (`recordRefusedHome`), or null. A folder still to be made counts by the
+ * nearest folder above it that is there (`realPathOfNearestEntry`), since a
+ * writer that makes its folder first, as the account records and the browser
+ * store do, would make it there. */
+function recordedRefusalHolding(folder: string): PrivateFolderError | null {
+  if (refusedHomes.size === 0) return null;
+  const real = realPathOfNearestEntry(folder);
   for (const [home, refusal] of refusedHomes) {
-    if (isInsideFolder(home, folder)) return refusal;
+    if (isInsideFolder(home, real)) return refusal;
   }
   return null;
 }
 
-/* The real path of `entry` while this process has refused a home
- * (`recordRefusedHome`), or null: then, or for an entry that is gone, which
- * holds nothing refused. */
-function realPathIfRefusedHomes(entry: string): string | null {
-  if (refusedHomes.size === 0) return null;
-  try {
-    return fs.realpathSync.native(entry);
-  } catch (err) {
-    if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return null;
-    throw err;
+/* The real path of `entry`, or, where it is not there or a name above it is
+ * no folder, of the nearest folder above it that is there. */
+function realPathOfNearestEntry(entry: string): string {
+  let at = path.resolve(entry);
+  for (;;) {
+    try {
+      return fs.realpathSync.native(at);
+    } catch (err) {
+      const above = path.dirname(at);
+      if (!['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '') || above === at) throw err;
+      at = above;
+    }
   }
 }
 
