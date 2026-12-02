@@ -1,0 +1,89 @@
+name: PR 1636 signed ZIP upgrade check
+on:
+  push:
+    branches: [qa/pr-1636-upgrade-check-b2e2a5d]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  upgrade:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 44405224029
+          artifact-ids: 14476967157
+          github-token: ${{ github.token }}
+          path: baseline
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46996056955
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Install and launch the signed pre-Slack package
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='/Applications/MindsHub Cowork (Staging).app'
+          test ! -e "$app"
+          pkg=$(find baseline -type f -name '*-stable-bafe6ed.pkg')
+          pkgutil --check-signature "$pkg"
+          spctl -a -t install -vv "$pkg"
+          sudo installer -pkg "$pkg" -target /
+          codesign --verify --deep --strict "$app"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist" | grep gbafe6ed
+          jq -e '.buildKind == "stable" and (has("slackClientId") | not)' "$app/Contents/Resources/build-config.json" >/dev/null
+          codesign -dr - "$app" 2>&1 | sed -n 's/^designated => //p' > "$RUNNER_TEMP/baseline-requirement"
+          test -s "$RUNNER_TEMP/baseline-requirement"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          "$app/Contents/MacOS/$exe" >"$RUNNER_TEMP/old-app.log" 2>&1 &
+          pid=$!
+          profile="$HOME/Library/Application Support/MindsHub Cowork (Staging)"
+          for i in {1..45}; do
+            kill -0 "$pid"
+            [[ -e "$profile/Preferences" || -d "$profile/Local Storage" ]] && break
+            sleep 2
+          done
+          test -e "$profile/Preferences" || test -d "$profile/Local Storage"
+          uuidgen > "$profile/pr-1636-qa-marker"
+          cp "$profile/pr-1636-qa-marker" "$RUNNER_TEMP/expected-marker"
+          kill -TERM "$pid"
+          wait "$pid" || true
+      - name: Apply the signed ZIP and launch the upgraded profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          app='/Applications/MindsHub Cowork (Staging).app'
+          manifest=$(find candidate -type f -name latest-mac.yml)
+          zip=$(find candidate -type f -name '*.zip')
+          test -f "$manifest" && test -f "$zip"
+          ruby -ryaml -rdigest -rbase64 -e '
+            m=YAML.safe_load_file(ARGV[0]); z=ARGV[1]
+            abort "ZIP metadata mismatch" unless m["path"]==File.basename(z) && m["sha512"]==Base64.strict_encode64(Digest::SHA512.file(z).digest) && m.fetch("files").first.fetch("size")==File.size(z)
+          ' "$manifest" "$zip"
+          mkdir "$RUNNER_TEMP/expanded"
+          ditto -x -k "$zip" "$RUNNER_TEMP/expanded"
+          next="$RUNNER_TEMP/expanded/${app##*/}"
+          codesign --verify --deep --strict -R "$(cat "$RUNNER_TEMP/baseline-requirement")" "$next"
+          spctl -a -t exec -vv "$next"
+          xcrun stapler validate "$next"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$next/Contents/Info.plist" | grep gb2e2a5d
+          jq -e '.buildKind == "stable" and (.slackClientId | test("^[0-9]+\\.[0-9]+$")) and (has("slackClientSecret") | not)' "$next/Contents/Resources/build-config.json" >/dev/null
+          test ! -e "$next/Contents/Resources/server-credentials.json"
+          sudo mv "$app" "$RUNNER_TEMP/pre-slack.app"
+          sudo mv "$next" "$app"
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          "$app/Contents/MacOS/$exe" >"$RUNNER_TEMP/new-app.log" 2>&1 &
+          pid=$!
+          profile="$HOME/Library/Application Support/MindsHub Cowork (Staging)"
+          for i in {1..30}; do
+            kill -0 "$pid"
+            [[ "$(readlink "$profile/SingletonLock" || true)" == *-"$pid" ]] && break
+            sleep 2
+          done
+          [[ "$(readlink "$profile/SingletonLock")" == *-"$pid" ]]
+          cmp "$profile/pr-1636-qa-marker" "$RUNNER_TEMP/expected-marker"
+          kill -TERM "$pid"
+          wait "$pid" || true
+          echo 'Signed ZIP replacement passed on the pre-Slack installer profile.' >> "$GITHUB_STEP_SUMMARY"
