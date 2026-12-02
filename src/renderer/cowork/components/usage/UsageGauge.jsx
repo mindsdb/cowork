@@ -26,7 +26,9 @@ const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'ac
  *  gauge is only mounted signed in) is a failed gauge rather than none. */
 export function useUsageGauge() {
   const ctx = useHubUsageContext();
-  if (!ctx) return null;
+  // A self-hosted build has no MindsHub plan or balance; without this the
+  // first paint, before any read, would draw a loading gauge.
+  if (!PLATFORM_UI || !ctx) return null;
   const provider = ctx.gaugeProviderType ?? ctx.providerType;
   if (PLATFORM_UI && ctx.usage && !ctx.usage.reachable && (!provider || provider === 'minds-cloud')) {
     // No account read asked for yet is still loading; only an answered read is a failure.
