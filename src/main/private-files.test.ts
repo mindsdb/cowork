@@ -76,7 +76,8 @@ const control = vi.hoisted(() => ({
   /* The errno an open of `openDenied` fails with: EPERM where macOS's privacy
    * protection or a file flag denies it. */
   openDeniedCode: 'EACCES',
-  /* Folders whose listing fails with this errno, by the path it was asked for. */
+  /* Folders whose listing fails with this errno, by the path it was asked
+   * for or, for a folder listed through its open descriptor, its own path. */
   readdirFails: new Map<string, string>(),
   /* The mode each folder had when the pass listed it, by its path. */
   modesWhenListed: new Map<string, number>(),
@@ -292,10 +293,10 @@ vi.mock('fs', async (importOriginal) => {
     return actual.promises.chmod(...args);
   };
   const readdir = (async (...args: Parameters<typeof actual.promises.readdir>) => {
-    const code = control.readdirFails.get(String(args[0]));
-    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code });
     const listed = String(args[0]);
     const logicalFolder = directoryPaths.get(listed) ?? listed;
+    const code = control.readdirFails.get(listed) ?? control.readdirFails.get(logicalFolder);
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${listed}'`), { code });
     try {
       control.modesWhenListed.set(logicalFolder, actual.statSync(listed).mode & 0o7777);
     } catch {
@@ -2721,6 +2722,12 @@ describe('provenExposure', () => {
     expect(await provenExposure(path.join(dir, 'missing'), LINUX)).toEqual({ kind: 'absent' });
   });
 
+  it.each(['EACCES', 'EPERM'])('finds an entry whose own lstat fails with %s not proven', async (code) => {
+    control.lstatFails = new Map([[dir, code]]);
+
+    expect(await provenExposure(dir, LINUX)).toEqual({ kind: 'not-proven', entry: dir });
+  });
+
   it('judges a file by itself, and a folder by everything below it, changing no mode', async () => {
     const kept = write(path.join(dir, 'kept.py'), 0o644);
     const open = write(path.join(dir, 'lib', 'open.py'), 0o646);
@@ -3177,6 +3184,27 @@ describe('cutForeignHardLinksOnce', () => {
       expect([fs.readFileSync(session, 'utf8'), fs.lstatSync(planted).isSymbolicLink()]).toEqual(['saved', true]);
       expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toEqual([]);
       expect(fs.existsSync(path.join(legacy, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
+    /* macOS's privacy protection, or a file flag, can fail a listing or an
+     * lstat with EPERM too. */
+    it.each([
+      ['the listing of a folder there', (entry: string) => {
+        control.readdirFails = new Map([[folder(entry, 0o700), 'EPERM']]);
+      }],
+      ['the lstat of an entry there', (entry: string) => {
+        control.lstatFails = new Map([[write(entry, 0o600), 'EPERM']]);
+      }],
+    ])('keeps the scratchpad folders, with a warning that names it, when %s fails with EPERM and it finds nothing exposed', async (_case, deny) => {
+      linuxAccounts([]);
+      const unread = path.join(folder(path.join(legacy, 'scratchpad-venvs'), 0o700), 'pad');
+      deny(unread);
+
+      await cutForeignHardLinksOnce(legacy, LINUX);
+
+      expect([fs.existsSync(session), fs.existsSync(unread)]).toEqual([true, true]);
+      expect(warnings('private_files_kept_a_scratchpad_folder_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('scratchpad-venvs', 'pad') });
+      expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toEqual([]);
     });
 
     /* macOS's privacy protection, or a file flag, fails an open with EPERM:
