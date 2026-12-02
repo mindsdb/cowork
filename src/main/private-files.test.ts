@@ -1688,6 +1688,23 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(marker())).toBe(false);
     });
 
+    it('refuses the home for its top at a name that starts as uv’s does before the walk, and judges uv by its own entries', async () => {
+      const old = folder(path.join(home, 'uv-old'), 0o700);
+      const notes = write(path.join(home, 'notes.md'), 0o600);
+      const tools = folder(path.join(home, 'uv', 'tools'), 0o700);
+      control.mountInfo = fuseLine(old, theirs());
+      const lookedAt: string[][] = [];
+      setHomeRefusedHook(() => lookedAt.push([...control.lstatCalls]));
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([old]));
+      } finally {
+        setHomeRefusedHook(null);
+      }
+
+      expect(lookedAt[0]).not.toContain(notes);
+      expect(fs.existsSync(tools)).toBe(true);
+    });
+
     it('refuses the home for its top below .claude-mindshub/tasks, which the pass never enters', async () => {
       const mounted = folder(path.join(home, 'accounts', 'a', 'projects', 'p', '.claude-mindshub', 'tasks', 't1', 'src'), 0o700);
       control.mountInfo = fuseLine(mounted, theirs());
@@ -1782,6 +1799,28 @@ describe('tightenHomeOnce', () => {
 
       expect(await homePassIsDone(linked, LINUX)).toBe(false);
       expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+    });
+
+    it('refuses a home that is itself its top when the pass’s first read of the table fails and its next one reads it', async () => {
+      control.mountInfo = fuseLine(home, theirs());
+      const readFile = fs.promises.readFile;
+      let reads = 0;
+      vi.spyOn(fs.promises, 'readFile').mockImplementation((async (...args: Parameters<typeof fs.promises.readFile>) => {
+        if (String(args[0]) === '/proc/self/mountinfo' && (reads += 1) === 1) throw Object.assign(new Error('EMFILE: too many open files'), { code: 'EMFILE' });
+        return readFile(...args);
+      }) as typeof fs.promises.readFile);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(reads).toBe(2);
+    });
+
+    it('judges a home the table lists twice by its last line', async () => {
+      control.mountInfo = fuseLine(home, theirs()) + fuseLine(home, process.getuid!());
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+
+      control.mountInfo = fuseLine(home, process.getuid!()) + fuseLine(home, theirs());
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
     });
 
     it('passes a home that is the top of the user’s own FUSE mount', async () => {
