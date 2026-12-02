@@ -1671,7 +1671,7 @@ interface PassRun {
    * account's entries, so a link of root's that leads outside the home to
    * one counts it too (`rootMadeAt`). The home pass names those in the home
    * from the mount table, and never looks at one (`nameOthersFuseInHome`). */
-  othersFuse: ReadonlySet<string>;
+  othersFuse: OthersFuse;
   compareOwners: boolean;
   hardLinksProtected: boolean;
   /* The home pass (`OncePass.home`). */
@@ -1828,7 +1828,7 @@ const UNRESOLVED_LINK: RootsLink = { kind: 'passed-over', reason: 'unresolved' }
 const MAX_LINKS_FOLLOWED = 40;
 
 /* No FUSE mount of another account's, as off Linux. */
-const NO_FUSE_MOUNTS: ReadonlySet<string> = new Set();
+const NO_FUSE_MOUNTS: OthersFuse = { has: async () => false, where: async () => [] };
 
 /* The errors that stop a resolution at a folder that passed, which pass the
  * link over: nothing is there, a name is no folder, the user can't look, or
@@ -1880,7 +1880,7 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * the link before any lookup of it, whatever its daemon would answer there.
  * Rejects on any other error, such as EIO, and the caller's check stops, to
  * run again. */
-async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce, othersFuse: ReadonlySet<string> = NO_FUSE_MOUNTS): Promise<RootsLink> {
+async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce, othersFuse: OthersFuse = NO_FUSE_MOUNTS): Promise<RootsLink> {
   try {
     let followed = 1;
     let { at, names } = linkSteps(await fs.promises.readlink(link), folder);
@@ -1894,7 +1894,7 @@ async function resolveRootsLink(link: string, folder: string, uid: bigint, direc
       const here = await fs.promises.lstat(at, { bigint: true });
       const exposure = exposureBy(here, uid, needsDirectory(here, uid) ? await directory() : null);
       const entry = path.join(at, name);
-      if (othersFuse.has(entry)) return REFUSED_LINK;
+      if (await othersFuse.has(entry)) return REFUSED_LINK;
       let seen: fs.BigIntStats;
       try {
         seen = await fs.promises.lstat(entry, { bigint: true });
@@ -1990,7 +1990,7 @@ function isOutsideFolder(inside: string, entry: string): boolean {
 interface WalkedFolder {
   root: string;
   unwalked: (name: string) => boolean;
-  othersFuse: ReadonlySet<string>;
+  othersFuse: OthersFuse;
   platform: NodeJS.Platform;
 }
 
@@ -2081,7 +2081,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
     for (const name of names.sort()) {
       const entry = path.join(folder, name);
       // That account's daemon would answer the lstat as it likes.
-      if (walked.othersFuse.has(entry)) return { kind: 'exposed', reason: 'another-owner' };
+      if (await walked.othersFuse.has(entry)) return { kind: 'exposed', reason: 'another-owner' };
       let entrySeen: fs.BigIntStats;
       try {
         entrySeen = await fs.promises.lstat(entry, { bigint: true });
@@ -2301,7 +2301,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   const logicalEntry = path.join(logical, name);
   try {
     // Its daemon answers an lstat there as it likes, or never (`isFuseMountOfAnotherAccount`).
-    if (run.othersFuse.has(logicalEntry)) return takeOthersFuseTop(run, logicalEntry);
+    if (await run.othersFuse.has(logicalEntry)) return takeOthersFuseTop(run, logicalEntry);
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
     // A mount made since the table was read, which sits on another device as any mount does.
@@ -2657,7 +2657,7 @@ async function runOncePass(
     dev: 0n,
     root: dir,
     mountPoints: new Set(),
-    othersFuse: new Set(),
+    othersFuse: NO_FUSE_MOUNTS,
     compareOwners,
     hardLinksProtected: false,
     home: pass.home,
@@ -2700,8 +2700,8 @@ async function runOncePass(
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
     ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
-    if (pass.home && run.othersFuse.has(root)) return refuseHomeOnOthersFuse(root);
-    if (pass.home) nameOthersFuseInHome(run);
+    if (pass.home && (await run.othersFuse.has(root))) return refuseHomeOnOthersFuse(root);
+    if (pass.home) await nameOthersFuseInHome(run);
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
     if (pass.home && toolEnvironmentJudgments.get(root)?.made) toolEnvironmentJudgments.delete(root);
@@ -2787,8 +2787,8 @@ function refuseHomeOnOthersFuse(top: string): OncePassResult {
  * (`judgeFolderOutside`, `resolveRootsLink`). It records them at once, so the
  * sidecar's start refuses the home before the walk ends
  * (`recordForeignEntries`). */
-function nameOthersFuseInHome(run: PassRun): void {
-  run.foreign.push(...[...run.othersFuse].sort().filter((mountPoint) => othersFuseNamedInHome(run.root, mountPoint)));
+async function nameOthersFuseInHome(run: PassRun): Promise<void> {
+  run.foreign.push(...(await run.othersFuse.where((mountPoint) => othersFuseNamedInHome(run.root, mountPoint))));
   if (run.foreign.length > 0) recordForeignEntries(run.root, foreignEntriesRefusal(run.foreign));
 }
 
@@ -2842,35 +2842,63 @@ async function enterDeferred(run: PassRun): Promise<void> {
 
 /* The mounts a pass or a judgment of a folder on Linux takes account of
  * (`linuxMountsBelow`): every mount point below the folder, which it never
- * enters, and every mount point in the table where the mount on top is a FUSE
- * mount another account made (`isFuseMountOfAnotherAccount`), in the folder
- * and outside it, since a link of root's can lead outside to one, as on
- * root's 0777 folder, which fusermount lets any account mount on, and whose
- * daemon then reports root's owner and mode there (`resolveRootsLink`,
- * `judgeFolderOutside`). */
+ * enters, and the FUSE mounts another account made anywhere in the table
+ * (`OthersFuse`), in the folder and outside it, since a link of root's can
+ * lead outside to one, as on root's 0777 folder, which fusermount lets any
+ * account mount on, and whose daemon then reports root's owner and mode there
+ * (`resolveRootsLink`, `judgeFolderOutside`). */
 interface MountsBelow {
   mountPoints: ReadonlySet<string>;
-  othersFuse: ReadonlySet<string>;
+  othersFuse: OthersFuse;
+}
+
+/* The FUSE mounts on top in the Linux mount table that another account made
+ * (`isFuseMountOfAnotherAccount`), by their mount points. Each mount whose
+ * maker is neither the user nor root (`fuseMountCandidates`) is asked whether
+ * its maker counts like root only when a check meets its mount point, by
+ * `has`, or by `where` for the mount points it picks, so the account
+ * directory is read only then: on a computer another person is signed in to,
+ * the table always lists that person's desktop mounts, such as
+ * `/run/user/<uid>/gvfs`, which no pass or judgment meets. */
+interface OthersFuse {
+  has(mountPoint: string): Promise<boolean>;
+  /* The mount points `pick` takes that are another account's, in order. */
+  where(pick: (mountPoint: string) => boolean): Promise<string[]>;
+}
+
+/* `OthersFuse` of `tops`, the mounts on top in the table, reading the account
+ * directory through `directory`. */
+function othersFuseIn(tops: ReadonlyMap<string, MountInfoLine>, directory: DirectoryOnce): OthersFuse {
+  const candidates = fuseMountCandidates(tops);
+  const has = async (mountPoint: string): Promise<boolean> => {
+    const mount = candidates.get(mountPoint);
+    return mount !== undefined && (await isFuseMountOfAnotherAccount(mount, directory));
+  };
+  const where = async (pick: (mountPoint: string) => boolean): Promise<string[]> => {
+    const found: string[] = [];
+    for (const mountPoint of [...candidates.keys()].filter(pick).sort()) {
+      if (await has(mountPoint)) found.push(mountPoint);
+    }
+    return found;
+  };
+  return { has, where };
 }
 
 /* The mounts below the real path `root`, by their mount points, and the
- * FUSE mounts another account made anywhere in the table. A Linux bind
- * mount, including a mount of a single file, can report the same device as
- * its parent, so its path is skipped before the initial mode pass touches
- * it. The table's last line for a mount point is the mount on top, which
- * alone decides (`mountsOnTop`). Where there is no /proc, no mount is listed,
- * and the device number the pass compares is the only boundary
+ * FUSE mounts another account made anywhere in the table (`OthersFuse`). A
+ * Linux bind mount, including a mount of a single file, can report the same
+ * device as its parent, so its path is skipped before the initial mode pass
+ * touches it. The table's last line for a mount point is the mount on top,
+ * which alone decides (`mountsOnTop`). Where there is no /proc, no mount is
+ * listed, and the device number the pass compares is the only boundary
  * (`directoryMountId`). Any other failure to read the table rejects, so the
  * pass reports itself incomplete rather than enter a mount it could have
  * listed. The account directory is read, through `directory`, only for a
- * FUSE mount whose account is neither the user nor root. */
+ * FUSE mount whose account is neither the user nor root, and only once a
+ * check meets its mount point. */
 async function linuxMountsBelow(root: string, platform: NodeJS.Platform, directory: DirectoryOnce): Promise<MountsBelow> {
   const tops = mountsOnTop(await linuxMountTable(platform));
-  const othersFuse = new Set<string>();
-  for (const [mountPoint, mount] of tops) {
-    if (await isFuseMountOfAnotherAccount(mount, directory)) othersFuse.add(mountPoint);
-  }
-  return { mountPoints: new Set([...tops.keys()].filter((mountPoint) => mountPoint.startsWith(root + path.sep))), othersFuse };
+  return { mountPoints: new Set([...tops.keys()].filter((mountPoint) => mountPoint.startsWith(root + path.sep))), othersFuse: othersFuseIn(tops, directory) };
 }
 
 /* One line of /proc/self/mountinfo: where the mount is, its filesystem type,
@@ -3139,13 +3167,13 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
   try {
     const { mountPoints, othersFuse } = await linuxMountsBelow(home, platform, directoryOnce(platform));
     // Its daemon serves `uv` and what the installer writes there (`refuseHomeOnOthersFuse`).
-    if (othersFuse.has(home)) return { kind: 'refused', refusal: new PrivateFolderError('another-owner', home) };
+    if (await othersFuse.has(home)) return { kind: 'refused', refusal: new PrivateFolderError('another-owner', home) };
     handle = await fs.promises.open(home, openNoFollowFlags(fs.constants.O_DIRECTORY));
     const homeStat = await handle.stat({ bigint: true });
     const anchor = openDirectoryPath(handle.fd, home);
     throwIfPastPathMax(anchor, TOOLS_DIR);
     // Before any lookup of `uv`, which that account's daemon answers as it likes.
-    const othersMount = [...othersFuse].sort().find((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
+    const [othersMount] = await othersFuse.where((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
     let exposure: ProvenExposure;
     if (othersMount !== undefined) {
       exposure = { kind: 'exposed', entry: othersMount, reason: 'another-owner' };
@@ -3398,7 +3426,7 @@ export type ProvenExposure =
 export interface ExposureOptions extends PlatformOption {
   named?: string;
   mountPoints?: ReadonlySet<string>;
-  othersFuse?: ReadonlySet<string>;
+  othersFuse?: OthersFuse;
   rootsEntries?: 'every-entry' | 'root-made';
   uvLocks?: UvLockFolders;
 }

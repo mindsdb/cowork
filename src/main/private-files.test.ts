@@ -2095,6 +2095,26 @@ describe('tightenHomeOnce', () => {
       expect(execFileSync.mock.calls.filter(([cmd]) => String(cmd).endsWith('/getent'))).toEqual([]);
     });
 
+    /* Another person's desktop mounts sit in the table on every multi-user
+     * computer, and no pass or judgment of the home meets them. */
+    it('reads the account directory for no pass, judgment, pin or start where the table lists only another person’s desktop mounts elsewhere', async () => {
+      linuxAccounts({});
+      write(path.join(home, 'accounts', 'a', 'streams', 's.json'), 0o644);
+      write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
+      write(path.join(home, 'uv', 'tools', '.lock'), 0o666, '');
+      control.mountInfo = fuseLine(`/run/user/${theirs()}/gvfs`, theirs()) + fuseLine(`/run/user/${theirs()}/doc`, theirs());
+      const getent = () => [...execFile.mock.calls, ...execFileSync.mock.calls].filter(([cmd]) => String(cmd).endsWith('/getent'));
+
+      pinPrivateDir(home, LINUX);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+      expect(startRefusalOfHome(home, LINUX)).toBeNull();
+
+      expect(getent()).toEqual([]);
+      expect(fs.existsSync(path.join(home, 'uv', 'tools', 'cowork-server'))).toBe(true);
+      expect(modeOf(path.join(home, 'uv', 'tools', '.lock'))).toBe(0o600);
+    });
+
     /* A mount made after the pass read the table, or one whose daemon never
      * answers the pass's look, as below a folder an older build left open. */
     it('refuses the start for a mount in the home the pass has not named, by the table read at the start', async () => {
