@@ -59,7 +59,7 @@ jobs:
           zip=$(find candidate -type f -name '*.zip')
           test -f "$manifest" && test -f "$zip"
           ruby -ryaml -rdigest -rbase64 -e '
-            m=YAML.safe_load_file(ARGV[0]); z=ARGV[1]
+            m=YAML.safe_load(File.read(ARGV[0])); z=ARGV[1]
             abort "ZIP metadata mismatch" unless m["path"]==File.basename(z) && m["sha512"]==Base64.strict_encode64(Digest::SHA512.file(z).digest) && m.fetch("files").first.fetch("size")==File.size(z)
           ' "$manifest" "$zip"
           mkdir "$RUNNER_TEMP/expanded"
@@ -79,10 +79,11 @@ jobs:
           profile="$HOME/Library/Application Support/MindsHub Cowork (Staging)"
           for i in {1..30}; do
             kill -0 "$pid"
-            [[ "$(readlink "$profile/SingletonLock" || true)" == *-"$pid" ]] && break
+            lsof -p "$pid" -Fn > "$RUNNER_TEMP/open-files"
+            grep -Fq "$profile/" "$RUNNER_TEMP/open-files" && break
             sleep 2
           done
-          [[ "$(readlink "$profile/SingletonLock")" == *-"$pid" ]]
+          grep -Fq "$profile/" "$RUNNER_TEMP/open-files"
           cmp "$profile/pr-1636-qa-marker" "$RUNNER_TEMP/expected-marker"
           kill -TERM "$pid"
           wait "$pid" || true
