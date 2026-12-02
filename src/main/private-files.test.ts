@@ -2291,6 +2291,17 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
     });
 
+    it.runIf(FOLDS_CASE)('refuses the home for root’s link to a folder outside it that holds a link to the home’s .moved-aside spelled in another case, on a volume that folds case', async () => {
+      control.ownedByAnotherAccount.add(write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o644));
+      fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
+      const outside = folder(path.join(root, 'opt', 'lib'), 0o755);
+      control.ownedByRoot.add(outside);
+      rootsLink(path.join(outside, 'aside'), path.join(home, MOVED_ASIDE_DIR.toUpperCase()));
+      const link = rootsLink(path.join(build, 'lib'), outside);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+    });
+
     it.runIf(FOLDS_CASE)('lists none of the home’s own entries, and judges none, when root’s link spells the home in another case, on a volume that folds case', async () => {
       const own = write(path.join(home, 'files', 'a.txt'), 0o666);
       // Root's 0666 device, which refuses root's link to it.
