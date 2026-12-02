@@ -228,6 +228,18 @@ describe('GalleryColumn example', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
   });
 
+  it('asked for again while open, moves focus back into the column', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { manifest, onHide, onStart: vi.fn() };
+    const { rerender } = render(<><input aria-label="Composer" /><GalleryColumn {...props} focusSearch={1} /></>);
+    await user.click(screen.getByRole('textbox', { name: 'Composer' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn {...props} focusSearch={2} /></>);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
   it('opened on the list, puts focus in the search box', () => {
     setup({ focusSearch: true });
     expect(document.activeElement).toBe(screen.getByRole('searchbox'));

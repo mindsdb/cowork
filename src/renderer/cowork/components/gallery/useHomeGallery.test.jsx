@@ -42,7 +42,7 @@ describe('useHomeGallery', () => {
     const { result } = mount();
     await waitFor(() => expect(result.current.open).toBe(true));
     expect(result.current.manifest.entries).toHaveLength(1);
-    expect(result.current.focusSearch).toBe(false);
+    expect(result.current.focusSearch).toBe(0);
     expect(trackGalleryShown).toHaveBeenCalledWith('auto');
     expect(result.current.welcome).toBe(true);
   });
@@ -109,7 +109,7 @@ describe('useHomeGallery', () => {
     await waitFor(() => expect(result.current.manifest).not.toBeNull());
     act(() => result.current.show('button'));
     expect(result.current.open).toBe(true);
-    expect(result.current.focusSearch).toBe(true);
+    expect(result.current.focusSearch).toBeTruthy();
     expect(trackGalleryShown).toHaveBeenCalledWith('button');
     expect(result.current.welcome).toBe(false);
   });
@@ -232,6 +232,17 @@ describe('useHomeGallery', () => {
     act(() => result.current.show('checklist'));
     expect(result.current.open).toBe(true);
     expect(trackGalleryShown).not.toHaveBeenCalled();
+  });
+
+  it('asks for focus again each time the column is asked for while it is open', async () => {
+    window.localStorage.setItem('anton.gallery.settled', '1');
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.show('button'));
+    const first = result.current.focusSearch;
+    act(() => result.current.show('checklist'));
+    expect(result.current.focusSearch).toBeTruthy();
+    expect(result.current.focusSearch).not.toBe(first);
   });
 
   it('leaves out examples published for the other surface', async () => {
