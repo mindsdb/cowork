@@ -695,6 +695,12 @@ function refusedFor(entries: string[], count = entries.length): OncePassResult {
   return { kind: 'refused', refusal: 'another-owner-in-home', entry: entries[0], named: { entries, count } };
 }
 
+/* The home pass's refusal of a home that holds `mounts`, the tops of FUSE
+ * mounts another account made, which its message says to unmount. */
+function mountsRefusedFor(mounts: string[]): OncePassResult {
+  return { kind: 'refused', refusal: 'another-owner-in-home', entry: mounts[0], named: { entries: mounts, count: mounts.length, mounts } };
+}
+
 const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
 
 /* The home pass's warning about root's leftovers, which names every reason it passes one over. */
@@ -1750,7 +1756,7 @@ describe('tightenHomeOnce', () => {
       const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
       control.mountInfo = fuseLine(streams, theirs());
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([streams]));
       expect(fs.existsSync(marker())).toBe(false);
 
       control.mountInfo = fuseLine(streams, process.getuid!());
@@ -1764,7 +1770,7 @@ describe('tightenHomeOnce', () => {
       control.onAnotherDevice.add(streams);
       control.mountInfo = () => (control.lstatCalls.includes(streams) ? fuseLine(streams, theirs()) : '');
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([streams]));
       expect(fs.existsSync(marker())).toBe(false);
     });
 
@@ -1792,7 +1798,7 @@ describe('tightenHomeOnce', () => {
       const lookedAt: string[][] = [];
       setHomeRefusedHook(() => lookedAt.push(control.lstatCalls.filter((entry) => entry.startsWith(path.join(home, 'accounts')))));
       try {
-        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([streams]));
       } finally {
         setHomeRefusedHook(null);
       }
@@ -1811,7 +1817,7 @@ describe('tightenHomeOnce', () => {
       const lookedAt: string[][] = [];
       setHomeRefusedHook(() => lookedAt.push([...control.lstatCalls]));
       try {
-        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([old]));
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([old]));
       } finally {
         setHomeRefusedHook(null);
       }
@@ -1824,7 +1830,7 @@ describe('tightenHomeOnce', () => {
       const mounted = folder(path.join(home, 'accounts', 'a', 'projects', 'p', '.claude-mindshub', 'tasks', 't1', 'src'), 0o700);
       control.mountInfo = fuseLine(mounted, theirs());
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([mounted]));
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([mounted]));
       expect(fs.existsSync(marker())).toBe(false);
     });
 
@@ -1837,7 +1843,7 @@ describe('tightenHomeOnce', () => {
       fs.chmodSync(path.join(home, path.relative(home, mounted).split(path.sep)[0]), 0o700);
       control.mountInfo = fuseLine(mounted, theirs());
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(named ? refusedFor([mounted]) : { kind: 'tightened', changed: 0, skipped: 0 });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(named ? mountsRefusedFor([mounted]) : { kind: 'tightened', changed: 0, skipped: 0 });
     });
 
     /* The kernel shows only the mount on top at a mount point, which the
@@ -1849,7 +1855,7 @@ describe('tightenHomeOnce', () => {
       const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
       control.mountInfo = owners().map((uid) => fuseLine(streams, uid)).join('');
 
-      expect(await tightenHomeOnce(home, LINUX)).toMatchObject(refused ? refusedFor([streams]) : { kind: 'tightened' });
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject(refused ? mountsRefusedFor([streams]) : { kind: 'tightened' });
       expect(fs.existsSync(marker())).toBe(!refused);
     });
 
@@ -2047,7 +2053,7 @@ describe('tightenHomeOnce', () => {
       const env = write(path.join(account, '.env'), 0o600, 'DEV_MODE=live\n');
       control.mountInfo = fuseLine(account, theirs());
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([account]));
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([account]));
       expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home' });
       expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
       expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
@@ -2197,6 +2203,35 @@ describe('tightenHomeOnce', () => {
       await asLinuxProcess(() => observePreExistingData(home));
 
       expect(hadPreExistingData(home)).toBe(false);
+    });
+
+    /* Deleting or chowning a mount's top goes to that account's daemon, or
+     * fails with EBUSY, so the refusal says to unmount it. */
+    it('says to unmount such a top, not to delete or chown it, at the start of a marked home and in the pass', async () => {
+      const tools = folder(path.join(home, 'uv', 'tools'), 0o700);
+      write(marker(), 0o600, MARKER_BODY);
+      control.mountInfo = fuseLine(tools, theirs());
+
+      const refused = startRefusalOfHome(home, LINUX);
+      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', entry: tools, named: { entries: [tools], count: 1, mounts: [tools] } });
+      expect(refused?.message).toBe(`Another account mounted its own files at ${tools} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+
+      fs.rmSync(marker());
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      const planted = write(path.join(home, 'planted.txt'), 0o644);
+      control.ownedByAnotherAccount = new Set([planted]);
+      control.mountInfo = fuseLine(streams, theirs());
+      const result = await tightenHomeOnce(home, LINUX);
+      expect(result).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: streams, named: { entries: [streams, planted], count: 2, mounts: [streams] } });
+      const named = result.kind === 'refused' ? result.named! : { entries: [], count: 0 };
+      expect(new PrivateFolderError('another-owner-in-home', streams, { named }).message).toBe(
+        `Another account mounted its own files at ${streams} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again. Another account owns ${planted} in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+      );
+      // Mounts that fill the names the message gives leave the rest as a count.
+      const tops = Array.from({ length: NAMED_ENTRIES_CAP }, (_, index) => path.join(home, `mount-${index}`));
+      expect(new PrivateFolderError('another-owner-in-home', tops[0], { named: { entries: tops, count: NAMED_ENTRIES_CAP + 2, mounts: tops } }).message).toContain(
+        `Unmount them (sudo umount), or ask an administrator to, then start Cowork again. Another account owns 2 more entries in your Cowork folder, or can change them or what they lead to. Delete them`,
+      );
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it
