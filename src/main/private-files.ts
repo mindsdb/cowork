@@ -1600,10 +1600,11 @@ interface PassRun {
   dev: bigint;
   root: string;
   mountPoints: ReadonlySet<string>;
-  /* The mount points at and below the root of the FUSE mounts another
-   * account made (`MountsBelow.othersFuse`), which count as that account's
-   * entries. The home pass names them from the mount table, and never looks
-   * at one (`nameOthersFuseInHome`). */
+  /* The mount points, anywhere in the mount table, of the FUSE mounts
+   * another account made (`MountsBelow.othersFuse`), which count as that
+   * account's entries, so a link of root's that leads outside the home to
+   * one counts it too (`rootMadeAt`). The home pass names those in the home
+   * from the mount table, and never looks at one (`nameOthersFuseInHome`). */
   othersFuse: ReadonlySet<string>;
   compareOwners: boolean;
   hardLinksProtected: boolean;
@@ -1917,8 +1918,9 @@ function isOutsideFolder(inside: string, entry: string): boolean {
 /* The folder a pass or a judgment walks, by its real path `root`, the names
  * right in it that the walk never enters (`unwalked`), as the home pass's
  * `.moved-aside` (`unwalkedInHome`), and the tops of the FUSE mounts another
- * account made below it (`MountsBelow.othersFuse`), which a look below a link
- * of root's takes as that account's entries without looking at them. */
+ * account made, in that folder and outside it (`MountsBelow.othersFuse`),
+ * which a look below a link of root's takes as that account's entries
+ * without looking at them. */
 interface WalkedFolder {
   root: string;
   unwalked: (name: string) => boolean;
@@ -2710,7 +2712,7 @@ function refuseHomeOnOthersFuse(home: string): OncePassResult {
 function nameOthersFuseInHome(run: PassRun): void {
   const tools = path.join(run.root, TOOLS_DIR);
   for (const mountPoint of [...run.othersFuse].sort()) {
-    if (mountPoint === run.root || mountPoint === tools || mountPoint.startsWith(tools + path.sep)) continue;
+    if (!mountPoint.startsWith(run.root + path.sep) || mountPoint === tools || mountPoint.startsWith(tools + path.sep)) continue;
     const [first, ...below] = path.relative(run.root, mountPoint).split(path.sep);
     if (below.length > 0 && unwalkedInHome(first)) continue;
     run.foreign.push(mountPoint);
@@ -2752,36 +2754,37 @@ async function enterDeferred(run: PassRun): Promise<void> {
   }
 }
 
-/* The mounts at and below a folder on Linux (`linuxMountsBelow`): every
- * mount point below it, which a pass or a judgment never enters, and every
- * mount point, the folder's own included, where the mount on top is a FUSE
- * mount another account made (`isFuseMountOfAnotherAccount`). */
+/* The mounts a pass or a judgment of a folder on Linux takes account of
+ * (`linuxMountsBelow`): every mount point below the folder, which it never
+ * enters, and every mount point in the table where the mount on top is a FUSE
+ * mount another account made (`isFuseMountOfAnotherAccount`), in the folder
+ * and outside it, since a link of root's can lead outside to one, as on
+ * root's 0777 folder, which fusermount lets any account mount on, and whose
+ * daemon then reports root's owner and mode there (`resolveRootsLink`,
+ * `judgeFolderOutside`). */
 interface MountsBelow {
   mountPoints: ReadonlySet<string>;
   othersFuse: ReadonlySet<string>;
 }
 
-/* The mounts at and below the real path `root`, by their mount points. A
- * Linux bind mount, including a mount of a single file, can report the same
- * device as its parent, so its path is skipped before the initial mode pass
- * touches it. mountinfo escapes whitespace and backslashes in its mount-point
- * field, and its last line for a mount point is the mount on top, which alone
- * decides. Where there is no /proc, no mount is listed, and the device number
- * the pass compares is the only boundary (`directoryMountId`). Any other
- * failure to read the table rejects, so the pass reports itself incomplete
- * rather than enter a mount it could have listed. The account directory is
- * read, through `directory`, only for a FUSE mount whose account is neither
- * the user nor root. */
+/* The mounts below the real path `root`, by their mount points, and the
+ * FUSE mounts another account made anywhere in the table. A Linux bind
+ * mount, including a mount of a single file, can report the same device as
+ * its parent, so its path is skipped before the initial mode pass touches
+ * it. The table's last line for a mount point is the mount on top, which
+ * alone decides (`mountsOnTop`). Where there is no /proc, no mount is listed,
+ * and the device number the pass compares is the only boundary
+ * (`directoryMountId`). Any other failure to read the table rejects, so the
+ * pass reports itself incomplete rather than enter a mount it could have
+ * listed. The account directory is read, through `directory`, only for a
+ * FUSE mount whose account is neither the user nor root. */
 async function linuxMountsBelow(root: string, platform: NodeJS.Platform, directory: DirectoryOnce): Promise<MountsBelow> {
-  const tops = new Map<string, MountInfoLine>();
-  for (const line of await linuxMountTable(platform)) {
-    if (line.mountPoint === root || line.mountPoint.startsWith(root + path.sep)) tops.set(line.mountPoint, line);
-  }
+  const tops = mountsOnTop(await linuxMountTable(platform));
   const othersFuse = new Set<string>();
   for (const [mountPoint, mount] of tops) {
     if (await isFuseMountOfAnotherAccount(mount, directory)) othersFuse.add(mountPoint);
   }
-  return { mountPoints: new Set([...tops.keys()].filter((mountPoint) => mountPoint !== root)), othersFuse };
+  return { mountPoints: new Set([...tops.keys()].filter((mountPoint) => mountPoint.startsWith(root + path.sep))), othersFuse };
 }
 
 /* One line of /proc/self/mountinfo: where the mount is, its filesystem type,

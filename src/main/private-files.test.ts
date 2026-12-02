@@ -2552,6 +2552,38 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
+    /* fusermount needs only write access to the folder it mounts on, so
+     * another account can mount on root's 0777 folder below, and its daemon
+     * then reports root's owner and mode there. */
+    describe('with a FUSE mount another account made on root’s folder below it, whose daemon reports root’s 0755', () => {
+      let drop: string;
+      beforeEach(() => {
+        drop = folder(path.join(outside, 'drop'), 0o755);
+        control.ownedByRoot.add(drop);
+        control.ownedByRoot.add(write(path.join(drop, 'evil.py'), 0o644));
+        control.mountInfo = `36 25 0:50 / ${drop} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+      });
+
+      it('refuses the home for root’s link, without looking at that mount’s top', async () => {
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+        expect(control.lstatCalls).not.toContain(drop);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+
+      it('removes the tool environment where root’s link there leads to that folder', async () => {
+        fs.unlinkSync(link);
+        write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o700);
+        const inTools = path.join(home, 'uv', 'tools', 'lib');
+        fs.symlinkSync(outside, inTools);
+        control.ownedByRoot.add(inTools);
+
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+        expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+        expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'lib'), reason: 'another-owner' });
+      });
+    });
+
     it('removes the tool environment when root’s link there leads to such a folder that holds another account’s file, which the sidecar would run', async () => {
       fs.unlinkSync(link);
       write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o755);
