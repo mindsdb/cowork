@@ -329,24 +329,29 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  *  each removal, since a recursive removal goes into every folder below,
  *  a mount's top included; otherwise, the folder sits in a home refused in
  *  this process (`recordRefusedHome`). For boot's sweep of empty quarantine
- *  roots and its record of whether the install had data (account-data.ts),
- *  and the browser's cleanup of its staged downloads (browser-host.ts). */
+ *  roots and its record of whether the install had data, at the root and at
+ *  each name their look for data looks at, a link there included
+ *  (account-data.ts), the legacy import's sweep of stale copies
+ *  (cowork-home.ts), and the browser's cleanup of its staged downloads
+ *  (browser-host.ts). */
 export function refusalOfFolderTree(folder: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   const top = othersFuseAtOrBelow(folder, platform);
   return top === null ? recordedRefusalHolding(folder) : new PrivateFolderError('another-owner', top);
 }
 
-/* Why Cowork neither reads nor writes the file at `file`, a file it keeps in
- * a home, an account root or the legacy `~/.anton`, or null: on Linux, the
- * file, or a folder above it, is the top of a FUSE mount another account
- * made (`othersFuseHolding`), whose daemon would answer each read there with
- * whatever it serves, under whatever owner it reports, and get each write;
- * or the folder that holds the file sits in a home refused in this process,
- * on Windows one outside the profile that another account owns
- * (`recordRefusedHome`), that folder still to be made included. Asked before
- * any lookup of the file (`readOwnFileSync`, `readOwnFile`,
- * `writePrivateFileSync`, `writeEnvFileAtomic`). */
-function refusalOfFileAt(file: string, platform: NodeJS.Platform): PrivateFolderError | null {
+/** Why Cowork neither reads nor writes the file at `file`, a file it keeps in
+ *  a home, an account root or the legacy `~/.anton`, or null: on Linux, the
+ *  file, or a folder above it, is the top of a FUSE mount another account
+ *  made, as the kernel resolves its path, a link at its name included
+ *  (`othersFuseHolding`), whose daemon would answer each read there with
+ *  whatever it serves, under whatever owner it reports, and get each write;
+ *  or the folder that holds the file sits in a home refused in this process,
+ *  on Windows one outside the profile that another account owns
+ *  (`recordRefusedHome`), that folder still to be made included. Asked before
+ *  any lookup of the file (`readOwnFileSync`, `readOwnFile`,
+ *  `writePrivateFileSync`, `writeEnvFileAtomic`), and by the legacy import
+ *  before it asks whether a file it would write is there. */
+export function refusalOfFileAt(file: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(path.dirname(file));
 }
 
@@ -357,7 +362,7 @@ function refusalOfFileAt(file: string, platform: NodeJS.Platform): PrivateFolder
  *  temp file and rename or link it into place, and each caller that makes
  *  the file's folder first or removes the file, which asks it before that. */
 export function throwIfFileRefused(file: string): void {
-  const refused = refusalOfFileAt(file, process.platform);
+  const refused = refusalOfFileAt(file);
   if (refused !== null) throw refused;
 }
 
@@ -927,7 +932,7 @@ export async function readOwnFile(
   { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {},
 ): Promise<OwnFileRead> {
   // Before any lookup of the file, which that account's daemon would answer as it likes.
-  if (refusalOfFileAt(file, platform) !== null) return { kind: 'refused', refusal: 'another-owner' };
+  if (refusalOfFileAt(file, { platform }) !== null) return { kind: 'refused', refusal: 'another-owner' };
   if (platform === 'win32') return readOwnFileOnWindows(file, profile);
   let fd: number;
   try {
@@ -1279,7 +1284,7 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  */
 export function readOwnFileSync(file: string, { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {}): Buffer | null {
   // Before any lookup of the file, which that account's daemon would answer as it likes.
-  if (refusalOfFileAt(file, platform) !== null) {
+  if (refusalOfFileAt(file, { platform }) !== null) {
     warnSkippedInHome();
     return null;
   }

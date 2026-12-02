@@ -162,13 +162,24 @@ function envHoldsCredential(root: string): boolean {
  * keys but never got a working sidecar has no `cowork.db`, so it recorded as
  * empty and the first account to sign in would claim it and inherit those
  * credentials, and the connector vault, with nobody asked.
+ *
+ * Each name it looks at is first judged by the Linux mount table, as the
+ * kernel resolves it (`refusalOfFolderTree`). A name that is the top of a FUSE
+ * mount another account made, sits below one, holds one, or is a link that
+ * leads to such a place, as one another account planted while an older build
+ * left the root open, counts as data with no look there. That account's
+ * daemon would answer the look as it likes, or never, which would hang boot,
+ * and decide whether the root counts as data.
  */
 function rootHoldsUserData(root: string): boolean {
   try {
-    if (fs.existsSync(path.join(root, ROOT_DATA_MARKER))) return true;
-    if (fs.existsSync(path.join(root, PROVIDER_STATE_MARKER))) return true;
+    const at = (name: string) => path.join(root, name);
+    // `.env` is read through readOwnTextFileSync, which reads such a file as none.
+    if ([ROOT_DATA_MARKER, PROVIDER_STATE_MARKER, ...USER_DATA_DIRS].some((name) => refusalOfFolderTree(at(name)) !== null)) return true;
+    if (fs.existsSync(at(ROOT_DATA_MARKER))) return true;
+    if (fs.existsSync(at(PROVIDER_STATE_MARKER))) return true;
     if (envHoldsCredential(root)) return true;
-    return USER_DATA_DIRS.some((name) => dirHoldsEntries(path.join(root, name)));
+    return USER_DATA_DIRS.some((name) => dirHoldsEntries(at(name)));
   } catch {
     // Unreadable. Assume there is something here and ask, rather than handing
     // it to whoever signs in first.

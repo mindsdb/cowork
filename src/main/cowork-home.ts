@@ -30,6 +30,8 @@ import {
   readOwnFile,
   readOwnTextFileSync,
   recordForeignEntries,
+  refusalOfFileAt,
+  refusalOfFolderTree,
   refusalOfHome,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
@@ -524,6 +526,13 @@ async function sweepStaleLegacyCopies(home: string, { platform = process.platfor
     if (!name.startsWith(LEGACY_COPY_PREFIX)) continue;
     const entry = path.join(home, name);
     try {
+      /* None at, above or below the top of a FUSE mount another account
+       * made, as in a folder of that name it made while an older build let
+       * it write the home: its daemon would answer the lstat below and each
+       * look of the removal, which goes into every folder there, as it
+       * likes, or never, which would hang boot (`refusalOfFolderTree`). */
+      const refused = refusalOfFolderTree(entry, { platform });
+      if (refused !== null) throw refused;
       const seen = fs.lstatSync(entry);
       if (seen.isDirectory() && now - seen.mtimeMs > STALE_LEGACY_COPY_MS) {
         if (platform !== 'win32') {
@@ -542,6 +551,16 @@ async function sweepStaleLegacyCopies(home: string, { platform = process.platfor
       diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_remove_a_stale_legacy_copy", '[cowork-home] could not remove a stale legacy copy', err);
     }
   }
+}
+
+/* Whether the file the legacy import would write at `target` is there, or
+ * counts as there with no look at it: on Linux, a name that is, or leads by
+ * a link to, a place at or below the top of a FUSE mount another account
+ * made (`refusalOfFileAt`), as a link that account planted while an older
+ * build let it write the home. That account's daemon would answer the look
+ * as it likes, or never, which would hang boot. Nothing is imported over it. */
+function legacyTargetIsThere(target: string, options: PlatformOption): boolean {
+  return refusalOfFileAt(target, options) !== null || fs.existsSync(target);
 }
 
 /* The errors a filesystem without hard links gives: exFAT on macOS (ENOTSUP),
@@ -646,7 +665,7 @@ export async function migrateLegacyHomeInto(
       ? []
       : [{ source: path.join(legacyHome, '.env'), target: path.join(home, '.env'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts', inAntonHome: true }]),
     { source: path.join(legacyHome, 'cowork', 'state.json'), target: path.join(home, 'state.json'), notImportedEvent: 'cowork_home_did_not_import_the_legacy_state_json_which_is_a_link_or_another_accounts', inAntonHome: false },
-  ].filter(({ target }) => !fs.existsSync(target));
+  ].filter(({ target }) => !legacyTargetIsThere(target, options));
   if (imports.length === 0) return tightened.folder;
   await restrictHomeOutsideProfile(home, { ...options, beforeImport: true });
   for (const legacy of imports) await copyLegacyFile(legacy, options);

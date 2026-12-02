@@ -135,10 +135,11 @@ const control = vi.hoisted(() => ({
    * statSync, realpathSync, existsSync, openSync, readlinkSync, readdirSync,
    * rmSync, unlinkSync) fails with EIO, as another account's FUSE daemon can
    * fail one at its mount's top or below it; existsSync answers false, as it
-   * does for any error. */
+   * does for any error. A lookup that reaches one through a link counts too,
+   * as through a link another account planted in the home that leads there. */
   syncLookupsFail: new Set<string>(),
-  /* Each synchronous lookup at or below a `syncLookupsFail` entry, as
-   * `<call> <path>`. */
+  /* Each synchronous lookup at or below a `syncLookupsFail` entry, or that
+   * reaches one through a link, as `<call> <path the lookup was given>`. */
   syncLookups: [] as string[],
   /* The path of each readlinkSync, in order. */
   readlinks: [] as string[],
@@ -290,12 +291,38 @@ vi.mock('fs', async (importOriginal) => {
     control.lastWriteOpts = args[2];
     return actual.writeFileSync(...args);
   };
-  /* Whether `entry` is a `syncLookupsFail` entry or sits below one. */
-  const failsSyncLookups = (entry: fs.PathLike) =>
-    [...control.syncLookupsFail].some((failing) => String(entry) === failing || String(entry).startsWith(failing + path.sep));
-  /* Fails a synchronous lookup at or below a `syncLookupsFail` entry, and records it. */
-  const failSyncLookup = (call: string, entry: fs.PathLike | number) => {
-    if (typeof entry === 'number' || !failsSyncLookups(entry)) return;
+  /* Whether the path `entry` is a `syncLookupsFail` entry or sits below one. */
+  const atOrBelowFailing = (entry: string) =>
+    [...control.syncLookupsFail].some((failing) => entry === failing || entry.startsWith(failing + path.sep));
+  /* Where a lookup of `entry` goes: through each link on the way, and through
+   * one at its last name too when `followLast`, as every lookup but lstat,
+   * readlink, rm, unlink and an open with O_NOFOLLOW follows one. Null where
+   * no folder above it is there. */
+  const reachedThrough = (entry: string, followLast: boolean): string | null => {
+    let at = followLast ? entry : path.dirname(entry);
+    const rest = followLast ? [] : [path.basename(entry)];
+    for (;;) {
+      try {
+        return path.join(actual.realpathSync(at), ...rest);
+      } catch {
+        const above = path.dirname(at);
+        if (above === at) return null;
+        rest.unshift(path.basename(at));
+        at = above;
+      }
+    }
+  };
+  /* Whether a lookup of `entry` reaches a `syncLookupsFail` entry, by its own
+   * path or through a link on the way (`reachedThrough`). */
+  const failsSyncLookups = (entry: fs.PathLike, followLast = true) => {
+    if (control.syncLookupsFail.size === 0) return false;
+    if (atOrBelowFailing(String(entry))) return true;
+    const reached = reachedThrough(path.resolve(String(entry)), followLast);
+    return reached !== null && atOrBelowFailing(reached);
+  };
+  /* Fails a synchronous lookup that reaches a `syncLookupsFail` entry, and records it. */
+  const failSyncLookup = (call: string, entry: fs.PathLike | number, followLast = true) => {
+    if (typeof entry === 'number' || !failsSyncLookups(entry, followLast)) return;
     control.syncLookups.push(`${call} ${String(entry)}`);
     throw Object.assign(new Error(`EIO: i/o error, ${call} '${String(entry)}'`), { code: 'EIO' });
   };
@@ -311,7 +338,7 @@ vi.mock('fs', async (importOriginal) => {
     return actual.existsSync(entry);
   };
   const readlinkSync = ((...args: Parameters<typeof actual.readlinkSync>) => {
-    failSyncLookup('readlink', args[0]);
+    failSyncLookup('readlink', args[0], false);
     control.readlinks.push(String(args[0]));
     return actual.readlinkSync(...args);
   }) as typeof actual.readlinkSync;
@@ -322,7 +349,7 @@ vi.mock('fs', async (importOriginal) => {
     if (held !== undefined) throw Object.assign(new Error(`EBUSY: resource busy or locked, '${held}'`), { code: 'EBUSY' });
   };
   const rmSync = (...args: Parameters<typeof actual.rmSync>) => {
-    failSyncLookup('rm', args[0]);
+    failSyncLookup('rm', args[0], false);
     refuseHeld(args[0]);
     if (control.rmFailSuffix !== null && String(args[0]).endsWith(control.rmFailSuffix)) {
       throw Object.assign(new Error(`EPERM: forced by test, unlink '${String(args[0])}'`), { code: 'EPERM' });
@@ -393,7 +420,7 @@ vi.mock('fs', async (importOriginal) => {
       throw Object.assign(new Error('Directory lookup refused'), { code: 'ELOOP' });
     }
     const [entry, flags, mode] = args;
-    failSyncLookup('open', entry);
+    failSyncLookup('open', entry, !(typeof flags === 'number' && (flags & actual.constants.O_NOFOLLOW) !== 0));
     control.onOpenSync?.(String(entry), 'before');
     const exclusive = typeof flags === 'number' && (flags & EXLOCK) !== 0;
     if (exclusive) control.exclusiveOpens.push({ entry: String(entry), flags });
@@ -428,7 +455,7 @@ vi.mock('fs', async (importOriginal) => {
     return foreign(seen, descriptorPaths.get(fd));
   }) as typeof actual.fstatSync;
   const lstatSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
-    failSyncLookup('lstat', entry);
+    failSyncLookup('lstat', entry, false);
     if (control.lstatMissing.has(String(entry))) {
       if (options?.throwIfNoEntry === false) return undefined;
       throw Object.assign(new Error(`ENOENT: no such file or directory, lstat '${String(entry)}'`), { code: 'ENOENT' });
@@ -484,7 +511,7 @@ vi.mock('fs', async (importOriginal) => {
     return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
   }) as typeof actual.readFileSync;
   const unlinkSync = ((...args: Parameters<typeof actual.unlinkSync>) => {
-    failSyncLookup('unlink', args[0]);
+    failSyncLookup('unlink', args[0], false);
     return actual.unlinkSync(...args);
   }) as typeof actual.unlinkSync;
   const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, unlinkSync, fchmodSync, accessSync, copyFileSync, mkdirSync, existsSync, readlinkSync };
@@ -2203,6 +2230,99 @@ describe('tightenHomeOnce', () => {
       await asLinuxProcess(() => observePreExistingData(home));
 
       expect(hadPreExistingData(home)).toBe(false);
+    });
+
+    /* Each name the look for data looks at, as boot's sweep and its record
+     * of whether the install had data run it, a link included: one another
+     * account planted while an older build left the root open leads the look
+     * outside the root, where the check of the root's own tree finds no
+     * mount, to that account's daemon, which may never answer. */
+    const linkedIntoTheirMount: [string, string, (mounted: string) => string][] = [
+      ['a data folder', 'data-vault', (mounted) => mounted],
+      ['the database', 'cowork.db', (mounted) => write(path.join(mounted, 'cowork.db'), 0o600)],
+      ['the provider state', 'state.json', (mounted) => write(path.join(mounted, 'state.json'), 0o600, '{}')],
+    ];
+
+    it.each(linkedIntoTheirMount)('sweeps no quarantine root with a link at %s that leads to its top outside the home, and looks nothing up through it', async (_case, name, servedAt) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'theirs.txt'), 0o600, 'served by their daemon\n');
+      const quarantined = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}q`), 0o700);
+      fs.symlinkSync(servedAt(mounted), path.join(quarantined, name));
+      const mine = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}r`, 'data-vault'), 0o700);
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted]);
+
+      await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readlinkSync(path.join(quarantined, name))).toBe(servedAt(mounted));
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+      expect(fs.existsSync(path.dirname(mine))).toBe(false);
+    });
+
+    it.each(linkedIntoTheirMount)('records that a home had data, with no look through it, where a link at %s leads to its top outside the home', async (_case, name, servedAt) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      folder(home, 0o700);
+      fs.symlinkSync(servedAt(mounted), path.join(home, name));
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted]);
+
+      await asLinuxProcess(() => observePreExistingData(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(JSON.parse(fs.readFileSync(path.join(home, '.pre-existing-data'), 'utf8'))).toEqual({ hadData: true, incumbent: null });
+    });
+
+    /* Boot's legacy import asks whether each file it would write in the home
+     * is there, before the home pass, which would name such a link. */
+    it.each([
+      ['.env', 'state.json'],
+      ['state.json', '.env'],
+    ])('imports nothing over a link at the home’s %s that leads to its top outside the home, looks nothing up through it, and still imports the %s', async (linked, imported) => {
+      const legacy = folder(path.join(root, '.anton'), 0o700);
+      write(path.join(legacy, '.env'), 0o600, 'ANTON_API_KEY=legacy\n');
+      write(path.join(folder(path.join(legacy, 'cowork'), 0o700), 'state.json'), 0o600, '{"legacy":true}');
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'served'), 0o600, 'served by their daemon\n');
+      folder(home, 0o700);
+      fs.symlinkSync(served, path.join(home, linked));
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted]);
+
+      await migrateLegacyHomeInto('prod', home, legacy, LINUX);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readlinkSync(path.join(home, linked))).toBe(served);
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+      expect(fs.readFileSync(path.join(home, imported), 'utf8')).toBe(imported === '.env' ? 'ANTON_API_KEY=legacy\n' : '{"legacy":true}');
+    });
+
+    /* A stale legacy copy is a folder another account could have made under
+     * that name while an older build let it write the home, with its own
+     * mount at it or below it. The sweep's lstat and its removal, which goes
+     * into every folder there, would reach that daemon. */
+    it.each([
+      ['at it', (copy: string) => copy],
+      ['below it', (copy: string) => folder(path.join(copy, 'x'), 0o700)],
+    ])('leaves a stale legacy copy with its top %s, looks nothing up there, and removes nothing that daemon serves', async (_case, mountAt) => {
+      const legacy = folder(path.join(root, '.anton'), 0o700);
+      const copy = folder(path.join(home, '.legacy-copy-theirs'), 0o700);
+      const mounted = mountAt(copy);
+      const served = write(path.join(mounted, 'theirs.txt'), 0o600, 'served by their daemon\n');
+      const longAgo = new Date(Date.now() - 60 * 60 * 1000);
+      fs.utimesSync(copy, longAgo, longAgo);
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted]);
+
+      await migrateLegacyHomeInto('prod', home, legacy, LINUX);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+      expect(diagnostics.diagnostic.mock.calls.filter(([, , event]) => event === 'cowork_home_could_not_remove_a_stale_legacy_copy')).toHaveLength(1);
     });
 
     /* Deleting or chowning a mount's top goes to that account's daemon, or
