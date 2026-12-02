@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
+import { STORE_DATABASE_FILE } from './migration-backup';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -757,7 +758,7 @@ export function orgStoreEnv(accountRoot: string, orgId: string | null): Record<s
     // so the two cannot diverge. A '?' in the path truncates it there and here
     // alike; percent-encoding does not round-trip through make_url, so it would
     // point at a different directory rather than fix anything.
-    DATABASE_URI: `sqlite:///${path.join(root, 'cowork.db')}`,
+    DATABASE_URI: `sqlite:///${path.join(root, STORE_DATABASE_FILE)}`,
     COWORK_PROJECTS_DIR: path.join(root, 'projects'),
     COWORK_FILES_DIR: path.join(root, 'files'),
     COWORK_SKILLS_DIR: path.join(root, 'skills'),

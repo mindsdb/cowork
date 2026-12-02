@@ -16,13 +16,13 @@ import {
 } from './account-data';
 import {
   PENDING_CLEAR_MARKER,
+  credentialClearState,
   hasPendingCredentialClear,
   forgetServerClearsPendingCredentials,
   holdUnconfirmedClears,
   installedServerClearsPendingCredentials,
   markStoresForCredentialClear,
   markStoresForSignOut,
-  pendingCredentialClearMarker,
   recordServerClearsPendingCredentials,
   settleUnconfirmedClears,
   storesToClearAtSignOut,
@@ -310,11 +310,36 @@ describe('sign-out and the pre-migration backup', () => {
   });
 });
 
-describe('pendingCredentialClearMarker', () => {
-  it('names the marker only while a clear is pending', () => {
+describe('credentialClearState', () => {
+  it('names the marker, whether it exists, and how many times this run marked the store', () => {
     const a = store('a');
-    expect(pendingCredentialClearMarker(a)).toBeNull();
+    expect(credentialClearState(a)).toEqual({ markerPath: path.join(a, PENDING_CLEAR_MARKER), marked: false, markSequence: 0 });
+
     markStoresForCredentialClear([a], null);
-    expect(pendingCredentialClearMarker(a)).toBe(path.join(a, PENDING_CLEAR_MARKER));
+    expect(credentialClearState(a)).toMatchObject({ marked: true, markSequence: 1 });
+
+    // The server consumes the marker; the count of marks stays.
+    fs.rmSync(path.join(a, PENDING_CLEAR_MARKER));
+    expect(credentialClearState(a)).toMatchObject({ marked: false, markSequence: 1 });
+
+    markStoresForCredentialClear([a], null);
+    expect(credentialClearState(a).markSequence).toBe(2);
+  });
+
+  it('counts a store by its resolved path, and each store on its own', () => {
+    const a = store('a');
+    const b = store('b');
+    markStoresForCredentialClear([path.join(a, '.')], null);
+
+    expect(credentialClearState(a).markSequence).toBe(1);
+    expect(credentialClearState(b).markSequence).toBe(0);
+  });
+
+  it('counts a mark whose marker could not be written', () => {
+    const missing = path.join(home, 'never-created');
+
+    markStoresForCredentialClear([missing], null);
+
+    expect(credentialClearState(missing)).toMatchObject({ marked: false, markSequence: 1 });
   });
 });

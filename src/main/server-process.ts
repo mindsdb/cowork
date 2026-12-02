@@ -40,15 +40,15 @@ import { decideStartWait, serverStartRefusal, startFailureMessage } from './upda
 import {
   cleanUpMigrationBackup,
   finishInterruptedRestore,
+  migrationSpawnOf,
   migrationTargetFromEnv,
   restoreMigrationBackup,
   type MigrationRestoreResult,
   type MigrationSpawn,
-  type MigrationTarget,
 } from './migration-backup';
 import {
+  credentialClearState,
   hasPendingCredentialClear,
-  pendingCredentialClearMarker,
   installedServerClearsPendingCredentials,
   forgetServerClearsPendingCredentials,
   recordServerClearsPendingCredentials,
@@ -497,9 +497,10 @@ function killTree(proc: ChildProcess, signal: NodeJS.Signals): void {
   try { proc.kill(signal); } catch {}
 }
 
-// PIDs currently listening on a port. Best-effort — an empty array means
-// "nothing found", including the case where the lookup itself failed.
-function findPortHolders(port: number): Promise<number[]> {
+/* PIDs listening on a port, or null when the lookup itself failed or timed
+   out, so a caller that must know the port is free can tell "nothing there"
+   from "could not ask". */
+function lookUpPortHolders(port: number): Promise<number[] | null> {
   if (process.platform === 'win32') {
     // lsof isn't available; parse `netstat -ano`.
     //
@@ -513,9 +514,10 @@ function findPortHolders(port: number): Promise<number[]> {
     // Two things that are NOT localized carry the whole match instead: the
     // foreign-address column, where a listening socket is the only TCP row with
     // an all-zero peer, and the PID, which is always the last column.
-    return new Promise<number[]>((resolve) => {
+    return new Promise<number[] | null>((resolve) => {
       execFile('netstat', ['-ano'], { timeout: 4000 }, (err, stdout) => {
-        if (err || !stdout) { resolve([]); return; }
+        // netstat prints its header even with no connections.
+        if (err || !stdout) { resolve(null); return; }
         const pids = new Set<number>();
         for (const line of stdout.split(/\r?\n/)) {
           // columns: proto  local-addr  foreign-addr  state…  pid
@@ -531,13 +533,33 @@ function findPortHolders(port: number): Promise<number[]> {
       });
     });
   }
-  return new Promise<number[]>((resolve) => {
-    execFile('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { timeout: 3000 }, (err, stdout) => {
-      if (err || !stdout.trim()) { resolve([]); return; }
+  return new Promise<number[] | null>((resolve) => {
+    execFile('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN'], { timeout: 3000 }, (err, stdout, stderr) => {
+      if (err) {
+        /* lsof exits 1 both when nothing listens and on an error; only an
+           error writes to stderr (-t turns warnings off). A timeout, a missing
+           lsof or any other exit is a failed lookup. */
+        const nothingListens = err.code === 1 && !stdout.trim() && !stderr.trim();
+        resolve(nothingListens ? [] : null);
+        return;
+      }
       const pids = stdout.trim().split('\n').map(Number).filter((pid) => pid > 0);
       resolve([...new Set(pids)]);
     });
   });
+}
+
+// PIDs currently listening on a port. Best effort: an empty array means
+// "nothing found", including the case where the lookup itself failed.
+async function findPortHolders(port: number): Promise<number[]> {
+  return (await lookUpPortHolders(port)) ?? [];
+}
+
+/* Whether the lookup proves that nothing listens on the port. A failed lookup
+   proves nothing. */
+async function portProvenFree(port: number): Promise<boolean> {
+  const holders = await lookUpPortHolders(port);
+  return holders !== null && holders.length === 0;
 }
 
 // Find and kill whatever is listening on a port, returning the PIDs it went
@@ -743,8 +765,10 @@ export interface StartServerResult {
   reason?: string;
   port?: number;
   /** What a failed start did with its store's pre-migration backup, or the
-   *  unfinished restore that kept it from spawning. Absent when the start
-   *  named no SQLite database or never reached the spawn. */
+   *  owed restore that kept it from spawning. When the failed start had
+   *  nothing to put back, an owed restore it finished before its spawn.
+   *  Absent when the start named no SQLite database or never reached the
+   *  spawn. */
   databaseRestore?: MigrationRestoreResult;
 }
 
@@ -769,18 +793,19 @@ interface MigrationStart {
 }
 let _lastMigrationStart: MigrationStart | null = null;
 
-function trackMigrationStart(target: MigrationTarget | null, child: ChildProcess): MigrationStart | null {
-  _lastMigrationStart = target && { spawn: { ...target, spawnedAtMs: Date.now() }, exited: false, handedOff: false };
+function trackMigrationStart(spawn: MigrationSpawn | null, child: ChildProcess): MigrationStart | null {
+  _lastMigrationStart = spawn && { spawn, exited: false, handedOff: false };
   const start = _lastMigrationStart;
   if (start) child.once('exit', () => { start.exited = true; });
   return start;
 }
 
-/* Before a spawn: finish a restore that stopped part-way, once any Windows
-   tree kill of an earlier server has finished. */
-async function finishRestoreBeforeSpawn(target: MigrationTarget): Promise<MigrationRestoreResult> {
+/* Before a spawn, after the port reap: finish a restore an earlier start
+   owes, once any Windows tree kill of an earlier server has finished and
+   nothing holds the port. */
+async function finishRestoreBeforeSpawn(databasePath: string): Promise<MigrationRestoreResult> {
   await treeKills;
-  return finishInterruptedRestore(target);
+  return finishInterruptedRestore(databasePath, () => portProvenFree(serverPort));
 }
 
 /* A start whose store holds a restore that could not be finished: no server
@@ -793,12 +818,23 @@ function refuseSpawnOverRestore(databaseRestore: MigrationRestoreResult): StartS
 }
 
 /* After a failed start's reap: put back the backup that start took. The
-   server counts as gone only when its exit was seen and nothing holds the
-   port; on Windows the tree kill must also have finished. */
+   server counts as gone only when its exit was seen and the port is proven
+   free; on Windows the tree kill must also have finished. Otherwise the
+   restore is only owed, and the next spawn finishes it. */
 async function restoreAfterFailedStart(start: MigrationStart | null, serverStopped: boolean): Promise<MigrationRestoreResult | null> {
   if (!start) return null;
   await treeKills;
-  return restoreMigrationBackup(start.spawn, 'start-failed', serverStopped);
+  return restoreMigrationBackup(start.spawn, 'start-failed', serverStopped, credentialClearState);
+}
+
+/* What a failed start reports about its database: its own restore, unless that
+   had nothing to do and the start finished an owed restore before its spawn. */
+function failedStartDatabaseRestore(
+  own: MigrationRestoreResult | null,
+  beforeSpawn: MigrationRestoreResult | null,
+): MigrationRestoreResult | null {
+  if (own && own.status !== 'not-needed') return own;
+  return beforeSpawn?.status === 'restored' ? beforeSpawn : own;
 }
 
 /* After a successful start: delete the store's backup unless the updater
@@ -1128,10 +1164,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       }),
     };
 
-    // A restore that stopped part-way is finished before a server opens the store.
-    const migrationTarget = migrationTargetFromEnv(env, pendingCredentialClearMarker);
-    const interrupted = migrationTarget ? await finishRestoreBeforeSpawn(migrationTarget) : null;
+    /* A restore an earlier start owes, or one that stopped part-way, is
+       finished before a server opens the store. The reap above ran first. */
+    const migrationTarget = migrationTargetFromEnv(env, credentialClearState);
+    const interrupted = migrationTarget ? await finishRestoreBeforeSpawn(migrationTarget.databasePath) : null;
     if (interrupted?.status === 'failed') return refuseSpawnOverRestore(interrupted);
+    const migrationSpawn = migrationTarget ? migrationSpawnOf(migrationTarget) : null;
 
     // detached: true on POSIX puts the child in its own process group so
     // we can kill the entire tree (uv + grandchild python) with a single
@@ -1150,7 +1188,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       stdio: ['pipe', 'pipe', 'pipe'],
       detached: process.platform !== 'win32',
     });
-    const migrationStart = trackMigrationStart(migrationTarget, child);
+    const migrationStart = trackMigrationStart(migrationSpawn, child);
     // One line, then EOF, so processes the server starts inherit a closed stdin
     // rather than a pipe that could still carry the hand-off.
     child.stdin?.on('error', (err) => {
@@ -1332,11 +1370,17 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // Whatever still holds the port after the reap is a real, nameable
       // cause the user can act on — as opposed to the panel's old guess that
       // "a stale process" might be involved.
-      lastPortHolderPid = (await findPortHolders(serverPort))[0] ?? null;
+      const portHolders = await lookUpPortHolders(serverPort);
+      lastPortHolderPid = portHolders?.[0] ?? null;
       if (serverProcess === child) serverProcess = null;
       // Whatever holds the port now gets no bearer token or window proof.
       clearServerCredentials();
-      const databaseRestore = await restoreAfterFailedStart(migrationStart, childExited && !untrusted && lastPortHolderPid === null);
+      /* The server is gone once its exit was seen and the port is proven free.
+         An untrusted answer counts too: the kill, the seen exit and the free
+         port prove the process that answered is gone. */
+      const portFree = portHolders !== null && portHolders.length === 0;
+      const ownRestore = await restoreAfterFailedStart(migrationStart, childExited && portFree);
+      const databaseRestore = failedStartDatabaseRestore(ownRestore, interrupted);
       return {
         ok: false,
         reason: lastStartError,
@@ -1571,9 +1615,11 @@ export function activeAccountDataRoot(): string | null {
 /**
  * Put back the pre-migration backup of the build the updater stopped after it
  * rejected that build. Call after stopServer(), inside the update's
- * maintenance window. Writes nothing unless the stopped server's exit was seen
- * (and, on Windows, its tree kill finished) and the backup is one its start
- * took. Null when the last spawn named no SQLite database.
+ * maintenance window. Restores only a backup that build's start wrote. Unless
+ * the stop saw the exit of a launcher that did not hand off (and, on Windows,
+ * its tree kill finished), the restore is only owed, and the rollback's start
+ * finishes it before its spawn. Null when the last spawn named no SQLite
+ * database.
  */
 export async function restoreMigrationBackupAfterStop(): Promise<MigrationRestoreResult | null> {
   return withServerLifecycle(async () => {
@@ -1581,7 +1627,7 @@ export async function restoreMigrationBackupAfterStop(): Promise<MigrationRestor
     if (!start) return null;
     await treeKills;
     const serverStopped = start.exited && !start.handedOff && !isServerRunning();
-    return restoreMigrationBackup(start.spawn, 'update-rejected', serverStopped);
+    return restoreMigrationBackup(start.spawn, 'update-rejected', serverStopped, credentialClearState);
   });
 }
 

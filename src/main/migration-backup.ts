@@ -7,19 +7,29 @@ import { diagnostic } from '../shared/diagnostics';
  * back when the start that took it fails, or when the updater rejects the build
  * it started, so the previous build meets a database it can open. It deletes
  * the copy once a start is accepted, and at sign-out. The decisions are pure
- * functions in update-logic.ts (decideMigrationRestore, decideMigrationCleanup);
- * this module reads the facts they need and does the file work.
+ * functions in update-logic.ts (decideMigrationRestore, decideMigrationCleanup,
+ * restoreRewritesCredentialClear); this module reads the facts they need and
+ * does the file work.
  *
- * A restore is crash-safe. It writes the store's pending credential clear
- * marker again when the store had one at spawn, so a restore never brings back
- * keys the user signed out of. It copies the backup to
- * `<db>.pre-migration.restoring` and flushes it to disk: that file is the
- * restore's intent. It deletes SQLite's `-journal`, `-wal` and `-shm` beside
- * the database, because a hot journal left there is played back onto the
- * restored file and corrupts it. Then it renames the intent over the database. Once the
- * side files are gone the old database is no longer safe to open, so a start
- * that finds the intent finishes the restore from the kept backup before it
- * spawns, and refuses to spawn when it cannot.
+ * A restore renames the copy over the database, so it needs no room for
+ * another copy, and it is crash-safe:
+ *   1. It writes the store's pending credential clear marker again when the
+ *      store had one at spawn or a sign-out marked it since, so a restore never
+ *      brings back keys the user signed out of.
+ *   2. It writes `<db>.pre-migration.restoring`, a small JSON record of the
+ *      copy's identity, and flushes it and the folder. That file says a
+ *      restore is owed.
+ *   3. It deletes SQLite's `-journal`, `-wal` and `-shm` beside the database,
+ *      because a hot journal left there is played back onto the restored file
+ *      and corrupts it.
+ *   4. It renames the copy over the database and flushes the folder.
+ *   5. It deletes the record and flushes the folder.
+ * While the server may still hold the database, a restore stops after step 2.
+ * Before every spawn, a start that finds the record finishes the restore once
+ * nothing holds the server's port: steps 3 to 5 while the copy with the
+ * recorded identity is in place, or step 5 alone once the database carries
+ * that identity, which means the rename happened. In every other case it
+ * refuses to spawn, so no server opens a database a restore is still owed on.
  */
 
 import * as fs from 'fs';
@@ -31,10 +41,14 @@ import { retryOnTransientLock } from './fs-retry';
 import {
   decideMigrationCleanup,
   decideMigrationRestore,
+  restoreRewritesCredentialClear,
+  type FileIdentity,
   type MigrationBackupFile,
   type MigrationCleanupMoment,
+  type MigrationRestoreDecision,
+  type MigrationRestoreFacts,
+  type MigrationRestoreIntent,
   type MigrationRestoreKeepReason,
-  type MigrationRestoreMoment,
   type MigrationRestoreRefusal,
 } from './update-logic';
 
@@ -59,8 +73,8 @@ const SQLITE_SIDE_FILE_SUFFIXES = ['-journal', '-wal', '-shm'] as const;
    widening wait about 6.6 s in all; fs-retry's default waits under one. */
 const RESTORE_LOCK_RETRY = { attempts: 12, baseDelayMs: 100 } as const;
 
-/* Bytes read and written per step of the backup copy. */
-const COPY_CHUNK_BYTES = 1024 * 1024;
+/* The most of a restore intent that is read. A real one is under 100 bytes. */
+const RESTORE_INTENT_MAX_BYTES = 4096;
 
 /* Undefined on Windows, which has no symlink flag for open. */
 const OPEN_NO_FOLLOW = fs.constants.O_NOFOLLOW ?? 0;
@@ -77,19 +91,34 @@ export function migrationRestoreIntentPath(databasePath: string): string {
   return databasePath + MIGRATION_RESTORE_INTENT_SUFFIX;
 }
 
+/** A store's pending credential clear, as pending-credential-clear.ts reports
+ *  it (credentialClearState). That module imports this one for the sign-out
+ *  cleanup, so the lookup is passed in. */
+export interface CredentialClearState {
+  /** The marker file cowork-server consumes at startup. */
+  readonly markerPath: string;
+  /** Whether the marker exists. */
+  readonly marked: boolean;
+  /** How many times this app run has marked the store. It never goes down. */
+  readonly markSequence: number;
+}
+
+export type CredentialClearLookup = (storeRoot: string) => CredentialClearState;
+
 /** The database a spawn gives the server, and what a restore of it must put
  *  back beside it. */
 export interface MigrationTarget {
   /** The SQLite file the server opens, as an absolute path. */
   readonly databasePath: string;
-  /** The store's pending credential clear marker, when the store had one at
-   *  spawn, so a restore writes it again; null when it had none. */
-  readonly pendingClearMarker: string | null;
+  /** The store's pending credential clear as it stood at spawn. */
+  readonly credentialClearAtSpawn: CredentialClearState;
 }
 
-/** A target together with the time its server was spawned. */
+/** A target together with the copy that was there when its server was spawned. */
 export interface MigrationSpawn extends MigrationTarget {
-  readonly spawnedAtMs: number;
+  /** The copy's identity just before the spawn, or null when there was none.
+   *  A restore after this start puts back only a copy whose identity differs. */
+  readonly copyAtSpawn: FileIdentity | null;
 }
 
 /* The file a SQLite URI names, or null for an in-memory database, a URI with a
@@ -123,28 +152,30 @@ export function databasePathFromSpawnEnv(env: NodeJS.ProcessEnv): string | null 
 
 /**
  * The restore target of a spawn, read from the environment it passes the
- * server. `pendingClearMarkerOf` is pending-credential-clear's
- * pendingCredentialClearMarker; it is passed in because that module imports
- * this one for the sign-out cleanup.
+ * server. `credentialClearOf` is pending-credential-clear's
+ * credentialClearState.
  */
 export function migrationTargetFromEnv(
   env: NodeJS.ProcessEnv,
-  pendingClearMarkerOf: (storeRoot: string) => string | null,
+  credentialClearOf: CredentialClearLookup,
 ): MigrationTarget | null {
   const databasePath = databasePathFromSpawnEnv(env);
   if (!databasePath) return null;
-  return { databasePath, pendingClearMarker: pendingClearMarkerOf(path.dirname(databasePath)) };
+  return { databasePath, credentialClearAtSpawn: credentialClearOf(path.dirname(databasePath)) };
 }
 
-/** Why a restore the database needed did not happen. A refusal wrote nothing;
- *  a step names the write that failed, and the steps before it are done. */
+/** Why a restore the database needed did not happen. A refusal wrote nothing,
+ *  except `server-not-stopped` after a wanted restore, which wrote steps 1 and
+ *  2 so that the next spawn finishes it. A step names the write that failed,
+ *  and the steps before it are done. */
 export type MigrationRestoreFailure =
   | MigrationRestoreRefusal
   | 'inspect'
   | 'marker'
   | 'intent'
   | 'side-files'
-  | 'replace';
+  | 'replace'
+  | 'intent-removal';
 
 export type MigrationRestoreResult =
   | { readonly status: 'restored' }
@@ -159,25 +190,82 @@ export type MigrationCleanupResult =
 /* lstat that answers null only when nothing is there (ENOENT, ENOTDIR). Any
    other error is thrown, so a store that cannot be read is never taken for one
    with no backup or no intent. */
-function lstatIfPresent(file: string): fs.Stats | null {
+function lstatIfPresent(file: string): fs.BigIntStats | null {
   try {
-    return fs.lstatSync(file, { throwIfNoEntry: false }) ?? null;
+    return fs.lstatSync(file, { bigint: true, throwIfNoEntry: false }) ?? null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOTDIR') return null;
     throw error;
   }
 }
 
+function identityOf(stats: fs.BigIntStats): FileIdentity {
+  return { ino: stats.ino, size: stats.size, mtimeNs: stats.mtimeNs };
+}
+
 /* True where the platform has no uid to compare (Windows). */
-function ownedByCurrentUser(stats: fs.Stats): boolean {
-  return typeof process.getuid === 'function' ? stats.uid === process.getuid() : true;
+function ownedByCurrentUser(stats: fs.BigIntStats): boolean {
+  return typeof process.getuid === 'function' ? stats.uid === BigInt(process.getuid()) : true;
 }
 
 function readBackupFile(backupPath: string): MigrationBackupFile {
   const stats = lstatIfPresent(backupPath);
   if (!stats) return { kind: 'missing' };
   if (!stats.isFile()) return { kind: 'not-regular-file' };
-  return { kind: 'regular-file', ownedByUser: ownedByCurrentUser(stats), mtimeMs: stats.mtimeMs };
+  return { kind: 'regular-file', ownedByUser: ownedByCurrentUser(stats), identity: identityOf(stats) };
+}
+
+/* The restore intent's JSON: the copy's identity, as decimal strings because
+   an inode or a time in nanoseconds does not fit a JSON number. */
+interface RestoreIntentRecord {
+  readonly ino: string;
+  readonly size: string;
+  readonly mtimeNs: string;
+}
+
+function decimal(value: unknown): bigint | null {
+  return typeof value === 'string' && /^-?\d{1,20}$/.test(value) ? BigInt(value) : null;
+}
+
+function parseRestoreIntent(text: string): MigrationRestoreIntent {
+  let record: unknown;
+  try {
+    record = JSON.parse(text);
+  } catch {
+    return { kind: 'unreadable' };
+  }
+  if (typeof record !== 'object' || record === null) return { kind: 'unreadable' };
+  const fields = record as Partial<Record<keyof RestoreIntentRecord, unknown>>;
+  const ino = decimal(fields.ino);
+  const size = decimal(fields.size);
+  const mtimeNs = decimal(fields.mtimeNs);
+  if (ino === null || size === null || mtimeNs === null) return { kind: 'unreadable' };
+  return { kind: 'recorded', copy: { ino, size, mtimeNs } };
+}
+
+/* An error opening or reading the intent is thrown, like lstatIfPresent's, so
+   an intent that cannot be read is never taken for no intent. */
+function readRestoreIntent(intentPath: string): MigrationRestoreIntent {
+  const stats = lstatIfPresent(intentPath);
+  if (!stats) return { kind: 'missing' };
+  if (!stats.isFile() || stats.size > RESTORE_INTENT_MAX_BYTES) return { kind: 'unreadable' };
+  const fd = fs.openSync(intentPath, fs.constants.O_RDONLY | OPEN_NO_FOLLOW);
+  try {
+    return parseRestoreIntent(fs.readFileSync(fd, 'utf8'));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+type RestoreFileFacts = Omit<MigrationRestoreFacts, 'moment'>;
+
+function readRestoreFileFacts(databasePath: string): RestoreFileFacts {
+  const database = lstatIfPresent(databasePath);
+  return {
+    backup: readBackupFile(migrationBackupPath(databasePath)),
+    intent: readRestoreIntent(migrationRestoreIntentPath(databasePath)),
+    database: database?.isFile() ? identityOf(database) : null,
+  };
 }
 
 function errorText(error: unknown): string {
@@ -202,33 +290,32 @@ async function writeDurableEmptyFile(file: string): Promise<void> {
   }
 }
 
-/* Copy the backup into the intent and flush it to disk. Neither path is
-   followed if it is a link. A fresh restore creates the intent and fails if
-   one appeared; a restore being finished truncates the existing intent instead
-   of removing it, so the intent exists for the whole copy and a crash in it
-   still leaves the next start a restore to finish. */
-async function copyBackupToIntent(backupPath: string, intentPath: string, intentExists: boolean): Promise<void> {
-  const source = await fsp.open(backupPath, fs.constants.O_RDONLY | OPEN_NO_FOLLOW);
+/* A restore intent this restore created but could not finish writing, as on a
+   full disk. Nothing past it has run, and an intent nobody can read would
+   refuse every later spawn, so it goes. */
+async function removeUnwrittenIntent(intentPath: string): Promise<void> {
   try {
-    const create = intentExists ? fs.constants.O_TRUNC : fs.constants.O_CREAT | fs.constants.O_EXCL;
-    const target = await fsp.open(intentPath, fs.constants.O_WRONLY | create | OPEN_NO_FOLLOW, 0o600);
-    try {
-      const buffer = Buffer.allocUnsafe(COPY_CHUNK_BYTES);
-      for (;;) {
-        const { bytesRead } = await source.read(buffer, 0, buffer.length, null);
-        if (bytesRead === 0) break;
-        let written = 0;
-        while (written < bytesRead) {
-          written += (await target.write(buffer, written, bytesRead - written)).bytesWritten;
-        }
-      }
-      await target.chmod(0o600);
-      await target.sync();
-    } finally {
-      await target.close();
-    }
+    await retryOnTransientLock(() => fs.rmSync(intentPath, { force: true }), RESTORE_LOCK_RETRY);
+  } catch (error) {
+    diagnostic('main.migration-backup', 'WARNING', 'migration_backup_could_not_remove_an_unwritten_restore_intent', error);
+  }
+}
+
+/* Write the intent and flush it to disk. It is created, never replaced, and
+   never through a link. */
+async function writeRestoreIntent(intentPath: string, copy: FileIdentity): Promise<void> {
+  const record: RestoreIntentRecord = { ino: copy.ino.toString(), size: copy.size.toString(), mtimeNs: copy.mtimeNs.toString() };
+  const handle = await fsp.open(
+    intentPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | OPEN_NO_FOLLOW, 0o600,
+  );
+  let written = false;
+  try {
+    await handle.writeFile(JSON.stringify(record));
+    await handle.sync();
+    written = true;
   } finally {
-    await source.close();
+    await handle.close();
+    if (!written) await removeUnwrittenIntent(intentPath);
   }
 }
 
@@ -248,96 +335,125 @@ async function flushDirectory(dir: string): Promise<void> {
   }
 }
 
-/* A partial intent left by a failed copy. If it cannot be removed, the next
-   start finishes the restore from the backup instead, which is also safe. */
-function removePartialIntent(intentPath: string): void {
-  try {
-    fs.rmSync(intentPath, { force: true });
-  } catch (error) {
-    diagnostic('main.migration-backup', 'WARNING', 'migration_backup_could_not_remove_a_partial_restore_intent', error);
-  }
-}
-
-/* Steps 0 to 3 of the restore; the header comment says why each one is there. */
-async function putBackupBack(target: MigrationTarget, intentExists: boolean): Promise<MigrationRestoreResult> {
-  const { databasePath, pendingClearMarker } = target;
+/* Carry out a restore decision: the steps the header comment numbers, from
+   the one the decision starts at. `marker` is the marker step 1 writes again,
+   or null. */
+async function carryOut(
+  databasePath: string,
+  decision: MigrationRestoreDecision,
+  marker: string | null,
+): Promise<MigrationRestoreResult> {
+  if (decision.action === 'keep') return { status: 'not-needed', reason: decision.reason };
+  if (decision.action === 'refuse') return restoreFailed(decision.reason);
+  const folder = path.dirname(databasePath);
   const intentPath = migrationRestoreIntentPath(databasePath);
-  let step: 'marker' | 'intent' | 'side-files' | 'replace' = 'marker';
+  let step: 'marker' | 'intent' | 'side-files' | 'replace' | 'intent-removal' = 'marker';
   try {
-    if (pendingClearMarker) await writeDurableEmptyFile(pendingClearMarker);
-    step = 'intent';
-    await copyBackupToIntent(migrationBackupPath(databasePath), intentPath, intentExists);
-    await flushDirectory(path.dirname(databasePath));
-    step = 'side-files';
-    for (const suffix of SQLITE_SIDE_FILE_SUFFIXES) {
-      await retryOnTransientLock(() => fs.rmSync(databasePath + suffix, { force: true }), RESTORE_LOCK_RETRY);
+    if (decision.action === 'restore' || decision.action === 'owe-restore') {
+      if (marker) await writeDurableEmptyFile(marker);
+      step = 'intent';
+      await writeRestoreIntent(intentPath, decision.copy);
+      await flushDirectory(folder);
+      /* The server may still hold the database, so the rest waits for the
+         next spawn, which proves the port free first. */
+      if (decision.action === 'owe-restore') return restoreFailed('server-not-stopped');
     }
-    step = 'replace';
-    await retryOnTransientLock(() => fs.renameSync(intentPath, databasePath), RESTORE_LOCK_RETRY);
+    if (decision.action !== 'drop-intent') {
+      step = 'side-files';
+      for (const suffix of SQLITE_SIDE_FILE_SUFFIXES) {
+        await retryOnTransientLock(() => fs.rmSync(databasePath + suffix, { force: true }), RESTORE_LOCK_RETRY);
+      }
+      step = 'replace';
+      await retryOnTransientLock(() => fs.renameSync(migrationBackupPath(databasePath), databasePath), RESTORE_LOCK_RETRY);
+      await flushDirectory(folder);
+    }
+    step = 'intent-removal';
+    await retryOnTransientLock(() => fs.rmSync(intentPath, { force: true }), RESTORE_LOCK_RETRY);
+    await flushDirectory(folder);
   } catch (error) {
-    /* A fresh restore that failed while it wrote its intent changed nothing
-       else, so the database is intact and a partial intent must not make the
-       next start refuse it. An intent that already existed (EEXIST) is not
-       this restore's to remove. */
-    if (step === 'intent' && !intentExists && (error as NodeJS.ErrnoException).code !== 'EEXIST') {
-      removePartialIntent(intentPath);
-    }
     return restoreFailed(step, error);
   }
-  await flushDirectory(path.dirname(databasePath));
   diagnostic('main.migration-backup', 'INFO', 'migration_backup_restored');
   return { status: 'restored' };
 }
 
-async function runRestore(target: MigrationTarget, moment: MigrationRestoreMoment): Promise<MigrationRestoreResult> {
-  const { databasePath } = target;
-  let intentExists: boolean;
-  let backup: MigrationBackupFile;
+/**
+ * Before a spawn opens the store's database, finish a restore an earlier start
+ * owes. Call under the lifecycle lock, after the port reap.
+ * `proveServerStopped` answers whether nothing holds the server's port; it is
+ * asked only when a restore is owed. A `failed` result means the spawn must
+ * not happen.
+ */
+export async function finishInterruptedRestore(
+  databasePath: string,
+  proveServerStopped: () => Promise<boolean>,
+): Promise<MigrationRestoreResult> {
+  let facts: RestoreFileFacts;
   try {
-    intentExists = lstatIfPresent(migrationRestoreIntentPath(databasePath)) !== null;
-    backup = readBackupFile(migrationBackupPath(databasePath));
+    facts = readRestoreFileFacts(databasePath);
   } catch (error) {
     return restoreFailed('inspect', error);
   }
-  const decision = decideMigrationRestore({ moment, backup, restoreIntentExists: intentExists });
-  switch (decision.action) {
-    case 'keep':
-      return { status: 'not-needed', reason: decision.reason };
-    case 'refuse':
-      return restoreFailed(decision.reason);
-    case 'restore':
-    case 'finish-restore':
-      return putBackupBack(target, intentExists);
+  const serverStopped = facts.intent.kind !== 'missing' && (await proveServerStopped());
+  return carryOut(databasePath, decideMigrationRestore({ ...facts, moment: { kind: 'before-spawn', serverStopped } }), null);
+}
+
+/**
+ * The spawn record of a target: the copy's identity just before its server is
+ * spawned, so a restore after that start can tell a copy the start wrote from
+ * one that was already there. Call after finishInterruptedRestore. Null when
+ * the copy cannot be inspected; that start then neither restores nor deletes
+ * the backup.
+ */
+export function migrationSpawnOf(target: MigrationTarget): MigrationSpawn | null {
+  try {
+    const stats = lstatIfPresent(migrationBackupPath(target.databasePath));
+    return { ...target, copyAtSpawn: stats ? identityOf(stats) : null };
+  } catch (error) {
+    diagnostic('main.migration-backup', 'WARNING', 'migration_backup_could_not_inspect_the_backup_at_spawn', error);
+    return null;
   }
 }
 
-/**
- * Finish a restore that stopped part-way, before a spawn opens the store's
- * database. Call under the lifecycle lock, with no server of this app on the
- * store. A `failed` result means the spawn must not happen.
- */
-export function finishInterruptedRestore(target: MigrationTarget): Promise<MigrationRestoreResult> {
-  return runRestore(target, { kind: 'before-spawn' });
+/* The marker a restore after this spawn writes again, or null. */
+function markerToRewrite(spawn: MigrationTarget, credentialClearOf: CredentialClearLookup): string | null {
+  const atSpawn = spawn.credentialClearAtSpawn;
+  const now = credentialClearOf(path.dirname(spawn.databasePath));
+  const rewrite = restoreRewritesCredentialClear({
+    markedAtSpawn: atSpawn.marked,
+    markSequenceAtSpawn: atSpawn.markSequence,
+    markSequenceNow: now.markSequence,
+  });
+  return rewrite ? atSpawn.markerPath : null;
 }
 
 /**
- * Put back the backup a start took, after that start failed or after the
+ * Put back the copy a start wrote, after that start failed or after the
  * updater stopped the build it started and rejected it. Call under the
- * lifecycle lock. `serverStopped` says the server's exit was seen; without it
- * nothing is written.
+ * lifecycle lock. `serverStopped` says the server is known to be gone; without
+ * it the restore is only owed, and the next spawn finishes it.
+ * `credentialClearOf` is pending-credential-clear's credentialClearState.
  */
-export function restoreMigrationBackup(
+export async function restoreMigrationBackup(
   spawn: MigrationSpawn,
   moment: 'start-failed' | 'update-rejected',
   serverStopped: boolean,
+  credentialClearOf: CredentialClearLookup,
 ): Promise<MigrationRestoreResult> {
-  return runRestore(spawn, { kind: moment, spawnedAtMs: spawn.spawnedAtMs, serverStopped });
+  let facts: RestoreFileFacts;
+  try {
+    facts = readRestoreFileFacts(spawn.databasePath);
+  } catch (error) {
+    return restoreFailed('inspect', error);
+  }
+  const decision = decideMigrationRestore({ ...facts, moment: { kind: moment, copyAtSpawn: spawn.copyAtSpawn, serverStopped } });
+  return carryOut(spawn.databasePath, decision, markerToRewrite(spawn, credentialClearOf));
 }
 
 /**
  * Delete a store's backup and any temp beside it, at a moment the cleanup
  * decision allows. Never throws: a backup that cannot be deleted costs disk
- * space only, because a later start never restores a backup older than itself.
+ * space only, because a later start restores only a copy that start wrote.
  */
 export function cleanUpMigrationBackup(databasePath: string, moment: MigrationCleanupMoment): MigrationCleanupResult {
   try {

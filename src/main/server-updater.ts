@@ -651,9 +651,13 @@ async function stopRejectedBuild(): Promise<MigrationRestoreResult | null> {
 }
 
 /* Whether a store's database needed its pre-migration backup back and did not
-   get it: in the failed start, after the stop, or before the rollback's spawn. */
+   get it. `results` come in order: the failed start's or the stop's, then the
+   rollback start's. The last one that did something decides, because the
+   rollback's start finishes a restore the first one only owed, or refuses to
+   spawn when it cannot. */
 function databaseRestoreFailed(...results: Array<MigrationRestoreResult | null | undefined>): boolean {
-  return results.some((result) => result?.status === 'failed');
+  const decisive = results.filter((result) => result && result.status !== 'not-needed');
+  return decisive.at(-1)?.status === 'failed';
 }
 
 // ---- git channel ----------------------------------------------------------

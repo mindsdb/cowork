@@ -413,6 +413,23 @@ describe('maybeUpdateServer (orchestration)', () => {
     setUpdateNotifier(() => {});
   });
 
+  it('reports a database the rollback\'s start put back before its spawn as restored, even when that start fails', async () => {
+    gitInstallBehindRemote();
+    const notify = vi.fn();
+    setUpdateNotifier(notify);
+    vi.mocked(startServer)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited', databaseRestore: { status: 'failed', reason: 'server-not-stopped' } } as never)
+      .mockResolvedValueOnce({ ok: false, reason: 'exited during startup', databaseRestore: { status: 'restored' } } as never);
+
+    const result = await maybeUpdateServer();
+
+    expect(result.outcome).toBe('restore-failed');
+    const critical = notify.mock.calls.filter(([payload]) => payload?.critical === true);
+    expect(critical).toHaveLength(1);
+    expect(critical[0][0].error).toContain('exited during startup');
+    setUpdateNotifier(() => {});
+  });
+
   it('never puts a database back when the installation failed before any start', async () => {
     gitInstallBehindRemote();
     let installs = 0;

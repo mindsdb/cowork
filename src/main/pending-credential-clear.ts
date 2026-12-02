@@ -11,7 +11,9 @@ import { diagnostic } from '../shared/diagnostics';
 // Main only writes markers. It reads them for two decisions: never adopting a
 // running sidecar for a marked store, since an adopted process never re-runs
 // its startup, and writing a store's marker again when a database restore puts
-// back a copy taken before the server consumed it (migration-backup.ts).
+// back a copy taken before the server consumed it (migration-backup.ts). For
+// the second it also counts, per store, the marks this app run made, so a
+// restore sees a sign-out that marked the store while its server was starting.
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,7 +27,7 @@ import {
   recordedIncumbent,
   type ActiveAccount,
 } from './account-data';
-import { discardMigrationBackupAtSignOut } from './migration-backup';
+import { STORE_DATABASE_FILE, discardMigrationBackupAtSignOut, type CredentialClearState } from './migration-backup';
 
 export const PENDING_CLEAR_MARKER = '.pending-credential-clear';
 
@@ -35,8 +37,6 @@ export const PENDING_CLEAR_FAILURE_LOG = 'pending credential clear failed';
 
 /** The `/health` capability of a sidecar that consumes the marker. */
 export const PENDING_CLEAR_CAPABILITY = 'pending-credential-clear';
-
-const STORE_DATABASE = 'cowork.db';
 
 // Whether the last server to answer reads markers, kept for a run whose server
 // never comes up. Neither file means unknown: none has answered since install.
@@ -99,12 +99,16 @@ export function storesToClearAtSignOut(
     candidates = [orgStoreRoot(accountRoot, readActiveOrg(accountRoot))];
   }
 
-  const stores = candidates.filter((root) => fs.existsSync(path.join(root, STORE_DATABASE)));
+  const stores = candidates.filter((root) => fs.existsSync(path.join(root, STORE_DATABASE_FILE)));
   const activeIsCandidate = activeStore !== null
     && (activeStore === accountRoot || path.dirname(activeStore) === path.join(accountRoot, ORGS_DIR));
   if (activeIsCandidate && !stores.includes(activeStore)) stores.push(activeStore);
   return stores;
 }
+
+/* How many times this app run has marked each store, by resolved store root.
+   A count, not a time, so no clock can make a later mark read as earlier. */
+const markSequences = new Map<string, number>();
 
 /**
  * Drop a marker in each store. Best effort per store, so one that cannot be
@@ -113,11 +117,14 @@ export function storesToClearAtSignOut(
  * Args: `stores` from `storesToClearAtSignOut`; `activeStore` is the only one
  * whose directory may be created, because its sidecar is about to create it
  * anyway. Creating any other would read as a new partition.
- * Side effects: writes the marker files, and deletes the pre-migration backup
- * beside each store's database, which holds the keys from before the clear.
+ * Side effects: counts the mark, writes the marker files, and deletes the
+ * pre-migration backup beside each store's database, which holds the keys
+ * from before the clear.
  */
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
+    const key = path.resolve(root);
+    markSequences.set(key, (markSequences.get(key) ?? 0) + 1);
     try {
       if (root === activeStore) fs.mkdirSync(root, { recursive: true });
       fs.writeFileSync(path.join(root, PENDING_CLEAR_MARKER), '', { encoding: 'utf-8', mode: 0o600 });
@@ -133,10 +140,15 @@ export function hasPendingCredentialClear(storeRoot: string): boolean {
   return fs.existsSync(path.join(storeRoot, PENDING_CLEAR_MARKER));
 }
 
-/** The store's marker path while a clear is pending there, else null. A
- *  database restore writes the marker again from this. */
-export function pendingCredentialClearMarker(storeRoot: string): string | null {
-  return hasPendingCredentialClear(storeRoot) ? path.join(storeRoot, PENDING_CLEAR_MARKER) : null;
+/** A store's marker, whether it exists, and how many times this app run has
+ *  marked the store. A database restore reads it at spawn and again when it
+ *  restores, to decide whether to write the marker again. */
+export function credentialClearState(storeRoot: string): CredentialClearState {
+  return {
+    markerPath: path.join(storeRoot, PENDING_CLEAR_MARKER),
+    marked: hasPendingCredentialClear(storeRoot),
+    markSequence: markSequences.get(path.resolve(storeRoot)) ?? 0,
+  };
 }
 
 /**

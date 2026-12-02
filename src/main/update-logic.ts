@@ -257,29 +257,52 @@ export function looksLikeBrokenInstall(log: string | null | undefined): boolean 
 // Pre-migration database backup: restore, finish, discard or keep
 // ---------------------------------------------------------------------------
 
+/** A file's identity as lstat reports it in bigint mode. A rename keeps it.
+ *  cowork-server writes each copy to a temp file and renames that into place,
+ *  so a copy it writes never has the identity of the file it replaces. */
+export interface FileIdentity {
+  readonly ino: bigint;
+  readonly size: bigint;
+  readonly mtimeNs: bigint;
+}
+
+function sameIdentity(a: FileIdentity, b: FileIdentity | null): boolean {
+  return b !== null && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs;
+}
+
 /** What lstat found at a store's pre-migration backup path. */
 export type MigrationBackupFile =
   | { readonly kind: 'missing' }
   /* A link, a directory or anything else that is not a plain file. */
   | { readonly kind: 'not-regular-file' }
   /* `ownedByUser` is true on a platform with no uid to compare (Windows). */
-  | { readonly kind: 'regular-file'; readonly ownedByUser: boolean; readonly mtimeMs: number };
+  | { readonly kind: 'regular-file'; readonly ownedByUser: boolean; readonly identity: FileIdentity };
 
-/** When a restore of a store's database is considered. A start that failed
- *  and an update that rejected a build it stopped carry that start's spawn
- *  time, and whether its server is known to be gone. Before a spawn no server
- *  of this app holds the store: the start that would have is the one about to
- *  run. */
+/** What `<db>.pre-migration.restoring` holds: nothing, because no restore is
+ *  owed; a record that cannot be read; or the identity of the copy the owed
+ *  restore puts back. */
+export type MigrationRestoreIntent =
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'recorded'; readonly copy: FileIdentity };
+
+/** When a restore of a store's database is considered, and whether the server
+ *  that may hold the database is known to be gone. Before a spawn, that is
+ *  proved only when a restore is owed: the port is free after the reap. A start
+ *  that failed and an update that rejected a build it stopped also carry the
+ *  copy's identity at that start's spawn, or null when there was no copy. */
 export type MigrationRestoreMoment =
-  | { readonly kind: 'before-spawn' }
-  | { readonly kind: 'start-failed'; readonly spawnedAtMs: number; readonly serverStopped: boolean }
-  | { readonly kind: 'update-rejected'; readonly spawnedAtMs: number; readonly serverStopped: boolean };
+  | { readonly kind: 'before-spawn'; readonly serverStopped: boolean }
+  | { readonly kind: 'start-failed'; readonly copyAtSpawn: FileIdentity | null; readonly serverStopped: boolean }
+  | { readonly kind: 'update-rejected'; readonly copyAtSpawn: FileIdentity | null; readonly serverStopped: boolean };
 
 export interface MigrationRestoreFacts {
   readonly moment: MigrationRestoreMoment;
   readonly backup: MigrationBackupFile;
-  /** Whether `<db>.pre-migration.restoring` exists: a restore stopped part-way. */
-  readonly restoreIntentExists: boolean;
+  readonly intent: MigrationRestoreIntent;
+  /** The database's own identity, or null when no plain file is there. It
+   *  tells an owed restore whose rename already happened. */
+  readonly database: FileIdentity | null;
 }
 
 /** Why a restore decision writes nothing although nothing is wrong. */
@@ -293,59 +316,90 @@ export type MigrationRestoreKeepReason =
 /** Why a restore the database needs cannot run safely. */
 export type MigrationRestoreRefusal =
   | 'server-not-stopped'
+  | 'intent-unreadable'
   | 'backup-missing'
   | 'backup-not-regular-file'
-  | 'backup-foreign-owner';
+  | 'backup-foreign-owner'
+  | 'backup-changed';
 
 export type MigrationRestoreDecision =
-  | { readonly action: 'restore' }
+  /* Write the marker when owed and the intent recording `copy`, delete the
+     side files, rename the copy over the database, delete the intent. */
+  | { readonly action: 'restore'; readonly copy: FileIdentity }
+  /* The same restore while the server may still hold the database: write the
+     marker when owed and the intent, and leave the rest to the next spawn. */
+  | { readonly action: 'owe-restore'; readonly copy: FileIdentity }
+  /* An owed restore whose copy is still in place: delete the side files,
+     rename the copy over the database, delete the intent. */
   | { readonly action: 'finish-restore' }
+  /* An owed restore whose rename already happened: delete the intent. */
+  | { readonly action: 'drop-intent' }
   | { readonly action: 'keep'; readonly reason: MigrationRestoreKeepReason }
   | { readonly action: 'refuse'; readonly reason: MigrationRestoreRefusal };
 
-/** Whole seconds, so a file system that keeps one-second mtimes still orders a
- *  backup taken in the spawn's own second at or after the spawn. */
-function wholeSeconds(ms: number): number {
-  return Math.floor(ms / 1000);
-}
-
-/* A restore intent means the database may have lost its journal, so it is
-   finished from the kept backup, which must be a plain file this user owns. */
-function finishRestore(backup: MigrationBackupFile, serverStopped: boolean): MigrationRestoreDecision {
-  if (backup.kind === 'missing') return { action: 'refuse', reason: 'backup-missing' };
+/* An owed restore is finished from the copy its intent recorded, which must
+   still be a plain file this user owns. Once that copy is gone, a database
+   carrying its identity means the rename happened. Anything else means the
+   files changed since, so nothing is written. */
+function finishOwedRestore(
+  intent: Exclude<MigrationRestoreIntent, { readonly kind: 'missing' }>,
+  backup: MigrationBackupFile,
+  database: FileIdentity | null,
+  serverStopped: boolean,
+): MigrationRestoreDecision {
+  if (intent.kind === 'unreadable') return { action: 'refuse', reason: 'intent-unreadable' };
+  if (backup.kind === 'missing') {
+    return sameIdentity(intent.copy, database) ? { action: 'drop-intent' } : { action: 'refuse', reason: 'backup-missing' };
+  }
   if (backup.kind === 'not-regular-file') return { action: 'refuse', reason: 'backup-not-regular-file' };
   if (!backup.ownedByUser) return { action: 'refuse', reason: 'backup-foreign-owner' };
+  if (!sameIdentity(intent.copy, backup.identity)) return { action: 'refuse', reason: 'backup-changed' };
   if (!serverStopped) return { action: 'refuse', reason: 'server-not-stopped' };
   return { action: 'finish-restore' };
 }
 
-/* A backup is restored only when this start took it: a plain file this user
-   owns, written at or after this start's spawn. */
-function restoreFreshBackup(backup: MigrationBackupFile, spawnedAtMs: number, serverStopped: boolean): MigrationRestoreDecision {
+/* A copy is restored only when this start wrote it: a plain file this user
+   owns whose identity differs from the one at this start's spawn. While the
+   server may still hold the database, the restore is owed instead. */
+function restoreFreshBackup(backup: MigrationBackupFile, copyAtSpawn: FileIdentity | null, serverStopped: boolean): MigrationRestoreDecision {
   if (backup.kind === 'missing') return { action: 'keep', reason: 'no-backup' };
   if (backup.kind === 'not-regular-file') return { action: 'keep', reason: 'not-regular-file' };
   if (!backup.ownedByUser) return { action: 'keep', reason: 'foreign-owner' };
-  if (wholeSeconds(backup.mtimeMs) < wholeSeconds(spawnedAtMs)) return { action: 'keep', reason: 'stale' };
-  if (!serverStopped) return { action: 'refuse', reason: 'server-not-stopped' };
-  return { action: 'restore' };
+  if (copyAtSpawn !== null && sameIdentity(copyAtSpawn, backup.identity)) return { action: 'keep', reason: 'stale' };
+  if (!serverStopped) return { action: 'owe-restore', copy: backup.identity };
+  return { action: 'restore', copy: backup.identity };
 }
 
 /** Whether to put a store's pre-migration backup back over its database.
  *
  *  A start that failed, or a build the updater rejected after stopping it,
- *  restores the backup that start took. A backup from before the spawn is never
- *  restored, so a leftover from an older update cannot overwrite newer data,
- *  and nothing is written while the server may still hold the database. A
- *  restore that stopped part-way is finished before any server opens the file,
- *  and a spawn is refused when it cannot be. */
+ *  restores the copy that start wrote. A copy that was there at the spawn is
+ *  never restored, so a leftover from an older update cannot overwrite newer
+ *  data, and no clock decides it. The database is not touched while the server
+ *  may still hold it: the restore is then owed, and the next spawn finishes it
+ *  before a server opens the file, as it finishes a restore that stopped
+ *  part-way. A spawn is refused while an owed restore cannot be finished. */
 export function decideMigrationRestore(facts: MigrationRestoreFacts): MigrationRestoreDecision {
-  const { moment, backup, restoreIntentExists } = facts;
-  if (moment.kind === 'before-spawn') {
-    return restoreIntentExists ? finishRestore(backup, true) : { action: 'keep', reason: 'no-restore-intent' };
-  }
-  return restoreIntentExists
-    ? finishRestore(backup, moment.serverStopped)
-    : restoreFreshBackup(backup, moment.spawnedAtMs, moment.serverStopped);
+  const { moment, backup, intent, database } = facts;
+  if (intent.kind !== 'missing') return finishOwedRestore(intent, backup, database, moment.serverStopped);
+  if (moment.kind === 'before-spawn') return { action: 'keep', reason: 'no-restore-intent' };
+  return restoreFreshBackup(backup, moment.copyAtSpawn, moment.serverStopped);
+}
+
+/** A store's pending credential clear at a spawn, and its mark sequence now.
+ *  The sequence grows by one each time a sign-out marks the store. */
+export interface CredentialClearFacts {
+  readonly markedAtSpawn: boolean;
+  readonly markSequenceAtSpawn: number;
+  readonly markSequenceNow: number;
+}
+
+/** Whether a restore writes the store's pending credential clear marker again
+ *  before it puts the copy back. The copy may hold keys the user signed out of
+ *  when the store had a marker at spawn, which the server consumes after it
+ *  copies the database, or when a sign-out marked the store during the start. */
+export function restoreRewritesCredentialClear(facts: CredentialClearFacts): boolean {
+  return facts.markedAtSpawn || facts.markSequenceNow > facts.markSequenceAtSpawn;
 }
 
 /** When a store's pre-migration backup may be deleted: a start that
@@ -354,6 +408,12 @@ export type MigrationCleanupMoment =
   | { readonly kind: 'start-succeeded'; readonly held: boolean }
   | { readonly kind: 'update-accepted' }
   | { readonly kind: 'signed-out' };
+
+export interface MigrationCleanupFacts {
+  readonly moment: MigrationCleanupMoment;
+  /** Whether `<db>.pre-migration.restoring` exists, readable or not: a restore is owed. */
+  readonly restoreIntentExists: boolean;
+}
 
 export type MigrationCleanupDecision =
   | { readonly action: 'discard' }
@@ -364,11 +424,8 @@ export type MigrationCleanupDecision =
  *  A start that succeeded deletes it, unless an update holds it across its
  *  start of a new build. The update deletes it once it accepts that build, and
  *  a sign-out deletes it so a copy of the cleared keys does not survive.
- *  Nothing deletes a backup an unfinished restore still needs. */
-export function decideMigrationCleanup(facts: {
-  moment: MigrationCleanupMoment;
-  restoreIntentExists: boolean;
-}): MigrationCleanupDecision {
+ *  Nothing deletes a backup an owed restore still needs. */
+export function decideMigrationCleanup(facts: MigrationCleanupFacts): MigrationCleanupDecision {
   if (facts.restoreIntentExists) return { action: 'keep', reason: 'restore-intent' };
   if (facts.moment.kind === 'start-succeeded' && facts.moment.held) return { action: 'keep', reason: 'held' };
   return { action: 'discard' };

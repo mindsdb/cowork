@@ -30,7 +30,10 @@ import {
   decideBootShellInstall,
   decideMigrationRestore,
   decideMigrationCleanup,
+  restoreRewritesCredentialClear,
+  type FileIdentity,
   type MigrationBackupFile,
+  type MigrationRestoreIntent,
   type MigrationRestoreMoment,
 } from './update-logic';
 
@@ -1011,61 +1014,104 @@ describe('decideBootShellInstall (ENG-2764)', () => {
 });
 
 describe('decideMigrationRestore', () => {
-  const SPAWNED = 1_700_000_012_700; // 12.7 s into a second
-  const owned = (mtimeMs: number): MigrationBackupFile => ({ kind: 'regular-file', ownedByUser: true, mtimeMs });
-  const fresh = owned(SPAWNED + 4_000);
-  const failed = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'start-failed', spawnedAtMs: SPAWNED, serverStopped });
-  const rejected = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'update-rejected', spawnedAtMs: SPAWNED, serverStopped });
-  const decide = (moment: MigrationRestoreMoment, backup: MigrationBackupFile, restoreIntentExists = false) =>
-    decideMigrationRestore({ moment, backup, restoreIntentExists });
+  const AT_SPAWN: FileIdentity = { ino: 41n, size: 8_192n, mtimeNs: 1_700_000_000_123_456_789n };
+  /* The server writes a new copy through a temp file and a rename, so it has a
+     new inode. */
+  const WRITTEN: FileIdentity = { ino: 77n, size: 8_192n, mtimeNs: 1_700_000_090_000_000_000n };
+  const owned = (identity: FileIdentity): MigrationBackupFile => ({ kind: 'regular-file', ownedByUser: true, identity });
+  const failed = (serverStopped = true, copyAtSpawn: FileIdentity | null = AT_SPAWN): MigrationRestoreMoment =>
+    ({ kind: 'start-failed', copyAtSpawn, serverStopped });
+  const rejected = (serverStopped = true, copyAtSpawn: FileIdentity | null = AT_SPAWN): MigrationRestoreMoment =>
+    ({ kind: 'update-rejected', copyAtSpawn, serverStopped });
+  const beforeSpawn = (serverStopped = true): MigrationRestoreMoment => ({ kind: 'before-spawn', serverStopped });
+  const NO_INTENT: MigrationRestoreIntent = { kind: 'missing' };
+  const owes = (copy: FileIdentity): MigrationRestoreIntent => ({ kind: 'recorded', copy });
+  const decide = (
+    moment: MigrationRestoreMoment,
+    backup: MigrationBackupFile,
+    intent: MigrationRestoreIntent = NO_INTENT,
+    database: FileIdentity | null = null,
+  ) => decideMigrationRestore({ moment, backup, intent, database });
 
-  it('restores a backup this start took, after a failed start or a rejected build', () => {
-    expect(decide(failed(), fresh)).toEqual({ action: 'restore' });
-    expect(decide(rejected(), fresh)).toEqual({ action: 'restore' });
+  it('restores a copy this start wrote, after a failed start or a rejected build', () => {
+    expect(decide(failed(), owned(WRITTEN))).toEqual({ action: 'restore', copy: WRITTEN });
+    expect(decide(rejected(), owned(WRITTEN))).toEqual({ action: 'restore', copy: WRITTEN });
+    // No copy at the spawn: any copy now is this start's.
+    expect(decide(failed(true, null), owned(AT_SPAWN))).toEqual({ action: 'restore', copy: AT_SPAWN });
   });
 
-  it('counts the spawn second as fresh, for file systems with one-second mtimes', () => {
-    expect(decide(failed(), owned(1_700_000_012_000))).toEqual({ action: 'restore' });
-    expect(decide(failed(), owned(1_700_000_012_999))).toEqual({ action: 'restore' });
+  it('never restores the copy that was there at the spawn, whatever its time says', () => {
+    expect(decide(failed(), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
+    expect(decide(rejected(), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
+    // A leftover is not wanted, so an unconfirmed stop owes nothing.
+    expect(decide(failed(false), owned(AT_SPAWN))).toEqual({ action: 'keep', reason: 'stale' });
   });
 
-  it('never restores a backup from before the spawn', () => {
-    expect(decide(failed(), owned(1_700_000_011_999))).toEqual({ action: 'keep', reason: 'stale' });
-    expect(decide(rejected(), owned(SPAWNED - 86_400_000))).toEqual({ action: 'keep', reason: 'stale' });
-    // A stale backup is not wanted, so an unconfirmed stop is not a refusal.
-    expect(decide(failed(false), owned(SPAWNED - 60_000))).toEqual({ action: 'keep', reason: 'stale' });
+  it('counts any change to the inode, the size or the time in nanoseconds as a new copy', () => {
+    for (const changed of [{ ino: 42n }, { size: 8_193n }, { mtimeNs: AT_SPAWN.mtimeNs + 1n }]) {
+      const copy = { ...AT_SPAWN, ...changed };
+      expect(decide(failed(), owned(copy))).toEqual({ action: 'restore', copy });
+    }
   });
 
   it('restores nothing that is missing, a link, or another account\'s file', () => {
     expect(decide(failed(), { kind: 'missing' })).toEqual({ action: 'keep', reason: 'no-backup' });
     expect(decide(failed(), { kind: 'not-regular-file' })).toEqual({ action: 'keep', reason: 'not-regular-file' });
-    expect(decide(failed(), { kind: 'regular-file', ownedByUser: false, mtimeMs: SPAWNED + 4_000 }))
+    expect(decide(failed(), { kind: 'regular-file', ownedByUser: false, identity: WRITTEN }))
       .toEqual({ action: 'keep', reason: 'foreign-owner' });
   });
 
-  it('refuses a wanted restore while the server may still hold the database', () => {
-    expect(decide(failed(false), fresh)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
-    expect(decide(rejected(false), fresh)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+  it('owes a wanted restore while the server may still hold the database', () => {
+    expect(decide(failed(false), owned(WRITTEN))).toEqual({ action: 'owe-restore', copy: WRITTEN });
+    expect(decide(rejected(false), owned(WRITTEN))).toEqual({ action: 'owe-restore', copy: WRITTEN });
   });
 
-  it('leaves a spawn alone when no restore stopped part-way', () => {
-    expect(decide({ kind: 'before-spawn' }, fresh)).toEqual({ action: 'keep', reason: 'no-restore-intent' });
+  it('leaves a spawn alone when no restore is owed', () => {
+    expect(decide(beforeSpawn(), owned(WRITTEN))).toEqual({ action: 'keep', reason: 'no-restore-intent' });
+    expect(decide(beforeSpawn(false), owned(WRITTEN))).toEqual({ action: 'keep', reason: 'no-restore-intent' });
   });
 
-  it('finishes a restore that stopped part-way, whatever the backup\'s age', () => {
-    const old = owned(SPAWNED - 86_400_000);
-    expect(decide({ kind: 'before-spawn' }, old, true)).toEqual({ action: 'finish-restore' });
-    expect(decide(failed(), old, true)).toEqual({ action: 'finish-restore' });
-    expect(decide(rejected(), fresh, true)).toEqual({ action: 'finish-restore' });
+  it('finishes an owed restore from the copy its intent recorded, whatever that copy\'s age', () => {
+    expect(decide(beforeSpawn(), owned(AT_SPAWN), owes(AT_SPAWN))).toEqual({ action: 'finish-restore' });
+    expect(decide(failed(), owned(AT_SPAWN), owes(AT_SPAWN))).toEqual({ action: 'finish-restore' });
+    expect(decide(rejected(), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'finish-restore' });
   });
 
-  it('refuses to finish a restore without a usable backup or with the server alive', () => {
-    expect(decide({ kind: 'before-spawn' }, { kind: 'missing' }, true)).toEqual({ action: 'refuse', reason: 'backup-missing' });
-    expect(decide({ kind: 'before-spawn' }, { kind: 'not-regular-file' }, true))
+  it('only drops the intent once the database carries the recorded copy\'s identity', () => {
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), WRITTEN)).toEqual({ action: 'drop-intent' });
+    // Dropping the intent writes nothing a server reads, so it needs no proof that one is gone.
+    expect(decide(beforeSpawn(false), { kind: 'missing' }, owes(WRITTEN), WRITTEN)).toEqual({ action: 'drop-intent' });
+  });
+
+  it('refuses to finish an owed restore while the server may still hold the database', () => {
+    expect(decide(beforeSpawn(false), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+    expect(decide(failed(false), owned(WRITTEN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+  });
+
+  it('refuses to finish an owed restore when the files no longer match its intent', () => {
+    expect(decide(beforeSpawn(), owned(WRITTEN), { kind: 'unreadable' })).toEqual({ action: 'refuse', reason: 'intent-unreadable' });
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), null)).toEqual({ action: 'refuse', reason: 'backup-missing' });
+    expect(decide(beforeSpawn(), { kind: 'missing' }, owes(WRITTEN), { ...WRITTEN, mtimeNs: WRITTEN.mtimeNs + 1n }))
+      .toEqual({ action: 'refuse', reason: 'backup-missing' });
+    expect(decide(beforeSpawn(), { kind: 'not-regular-file' }, owes(WRITTEN)))
       .toEqual({ action: 'refuse', reason: 'backup-not-regular-file' });
-    expect(decide({ kind: 'before-spawn' }, { kind: 'regular-file', ownedByUser: false, mtimeMs: SPAWNED }, true))
+    expect(decide(beforeSpawn(), { kind: 'regular-file', ownedByUser: false, identity: WRITTEN }, owes(WRITTEN)))
       .toEqual({ action: 'refuse', reason: 'backup-foreign-owner' });
-    expect(decide(failed(false), fresh, true)).toEqual({ action: 'refuse', reason: 'server-not-stopped' });
+    expect(decide(beforeSpawn(), owned(AT_SPAWN), owes(WRITTEN))).toEqual({ action: 'refuse', reason: 'backup-changed' });
+  });
+});
+
+describe('restoreRewritesCredentialClear', () => {
+  it('writes the marker again when the store had one at spawn', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: true, markSequenceAtSpawn: 3, markSequenceNow: 3 })).toBe(true);
+  });
+
+  it('writes the marker again when a sign-out marked the store during the start', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: false, markSequenceAtSpawn: 0, markSequenceNow: 1 })).toBe(true);
+  });
+
+  it('writes no marker for a store nobody marked', () => {
+    expect(restoreRewritesCredentialClear({ markedAtSpawn: false, markSequenceAtSpawn: 2, markSequenceNow: 2 })).toBe(false);
   });
 });
 
@@ -1085,7 +1131,7 @@ describe('decideMigrationCleanup', () => {
       .toEqual({ action: 'keep', reason: 'held' });
   });
 
-  it('never deletes a backup an unfinished restore still needs', () => {
+  it('never deletes a backup an owed restore still needs', () => {
     for (const moment of [
       { kind: 'start-succeeded', held: false },
       { kind: 'start-succeeded', held: true },

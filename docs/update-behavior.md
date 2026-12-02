@@ -471,20 +471,32 @@ A server build that migrates a store's database and then fails would leave the p
 
 - `<db>.pre-migration`: the backup, owner-only (`0600`). There is at most one per database file.
 - `<db>.pre-migration.tmp`: the server writes the backup here first and renames it into place.
-- `<db>.pre-migration.restoring`: the desktop app's restore in progress.
+- `<db>.pre-migration.restoring`: a restore the desktop app owes. It is a small JSON record of the copy's identity: its inode, its size and its modification time in nanoseconds.
 
 **When the server takes it.** Only at a start with a migration pending, and only for the database that start opens. A start with nothing pending takes no backup. Other stores keep their old schema until a start on them migrates, and that start takes its own backup.
 
-**When the app puts it back.** A backup is restored only when it is a plain file the current user owns, written at or after the spawn of the start that failed, with both times rounded down to the whole second. A leftover from an older update is never restored, so it cannot overwrite newer data. Two moments restore it:
+**When the app puts it back.** A backup is restored only when it is a plain file the current user owns and the failed start wrote it. Just before each spawn, the app records the copy's identity (its inode, size and modification time in nanoseconds), or that there is no copy. cowork-server always writes a copy to the temp name and renames it into place, so a copy written during the start has an identity the earlier file did not. The app restores only a copy whose identity changed during the start. A leftover from an older update is never restored, so it cannot overwrite newer data, and no clock decides which copy is fresh. Two moments restore it:
 
-- A start that fails, whoever started it: the updater, the boot start, a restart, or an account or organization switch. The restore runs after the failed server is reaped, and only once its exit was seen and nothing holds its port. On Windows it also waits for the `taskkill` of the server's process tree to finish.
-- The updater rejecting a build that answered `/health` but failed the auth probe. The updater stops that build first, then restores, then reinstalls and starts the previous build.
+- A start that fails, whoever started it: the updater, the boot start, a restart, or an account or organization switch. The restore runs after the failed server is reaped. It touches the database only once the server's exit was seen and a port lookup proves that nothing holds the port; a lookup that fails or times out proves nothing. On Windows it also waits for the `taskkill` of the server's process tree to finish. The same holds after a server that answered `/health` but failed the app-secret proof: the kill, the seen exit and the free port prove that the process which answered is gone.
+- The updater rejecting a build that answered `/health` but failed the auth probe. The updater stops that build first, then restores, then reinstalls and starts the previous build. The stop proves the server gone only when it saw the exit of a launcher that did not hand off.
 
 The install failure and the stream repair restore nothing: the new build either never started or refused the database before it took a backup.
 
-**How it restores.** If the store had a pending credential clear when the server was spawned, the app writes that marker again, so a restore never brings back keys the user signed out of. It copies the backup to `<db>.pre-migration.restoring` and flushes it to disk. It deletes `<db>-journal`, `<db>-wal` and `<db>-shm`, because SQLite plays a leftover hot journal back onto the restored file and corrupts it. Then it renames the copy over the database. File locks on Windows get several seconds of retries. A start that finds `<db>.pre-migration.restoring` finishes the restore from the kept backup before it spawns, and refuses to spawn when it cannot, so no server opens a half-restored file.
+**A restore that has to wait.** When the server may still hold the database, the app writes the marker (step 1 below) and `<db>.pre-migration.restoring` (step 2), and leaves the database alone. The restore is then owed. The next start finishes it before it spawns, once its port reap proves that nothing holds the port, and refuses to spawn while it cannot. For an update, that next start is the rollback's start of the previous build.
 
-**When it is deleted.** A start that succeeds deletes it, unless the updater holds it across its start of a new build. The updater deletes it once it accepts the build, which is after the auth probe passes. A sign-out deletes it beside every store it marks, so a copy of the cleared keys does not survive. cowork-server deletes a backup older than its own process at a start with nothing pending. Nothing deletes a backup while `<db>.pre-migration.restoring` exists. A backup the app fails to delete costs disk space only, because no later start restores a backup older than its own spawn.
+**How it restores.** The app renames the copy over the database, so a restore needs no room for another copy. In order:
+
+1. If the store had a pending credential clear when the server was spawned, or a sign-out marked the store while the server was starting, the app writes that marker again, so a restore never brings back keys the user signed out of. The app counts each store's sign-out marks in memory, so it sees a mark made during the start without reading any clock.
+2. It writes `<db>.pre-migration.restoring` with the copy's identity, and flushes the file and the folder to disk.
+3. It deletes `<db>-journal`, `<db>-wal` and `<db>-shm`, because SQLite plays a leftover hot journal back onto the restored file and corrupts it.
+4. It renames `<db>.pre-migration` over `<db>` and flushes the folder.
+5. It deletes `<db>.pre-migration.restoring` and flushes the folder.
+
+Each delete and the rename get several seconds of retries against file locks on Windows. A record the app could not write whole, as on a full disk, is removed again, because nothing past it ran.
+
+**Finishing an owed restore.** Before every spawn, a start that finds `<db>.pre-migration.restoring` reads it. While the copy with the recorded identity is in place, the start redoes steps 3 to 5. When the copy is gone and the database carries the recorded identity, the rename already happened, so the start only deletes the record. In every other case it refuses to spawn: the record cannot be read, the copy is gone and the database is not it, another copy replaced it, or the port is not proven free. So no server opens a database a restore is still owed on.
+
+**When it is deleted.** A restore leaves no copy behind, because the copy becomes the database. A start that succeeds deletes it, unless the updater holds it across its start of a new build. The updater deletes it once it accepts the build, which is after the auth probe passes. A sign-out deletes it beside every store it marks, so a copy of the cleared keys does not survive. cowork-server deletes a backup older than its own process at a start with nothing pending. Nothing deletes a backup while `<db>.pre-migration.restoring` exists. A backup the app fails to delete costs disk space only, because a later start restores only a copy written during that start.
 
 **What it does not cover.**
 
@@ -662,6 +674,6 @@ Notes:
 ## Related
 
 - Disable server auto-update entirely: `COWORK_SERVER_DISABLE_AUTOUPDATE=1`. A failed start still puts back its database backup; only the updater's own restore, after it rejects a build, stops with the updates.
-- Database backup and restore: [The pre-migration database backup](#the-pre-migration-database-backup), `src/main/migration-backup.ts`, and the decisions `decideMigrationRestore` and `decideMigrationCleanup` in `src/main/update-logic.ts`.
+- Database backup and restore: [The pre-migration database backup](#the-pre-migration-database-backup), `src/main/migration-backup.ts`, and the decisions `decideMigrationRestore`, `restoreRewritesCredentialClear` and `decideMigrationCleanup` in `src/main/update-logic.ts`.
 - Manifest: `https://mindsdb.github.io/antontron-releases/latest.json`,
   published by `.github/workflows/publish-ui.yml` on every push to `main`.
