@@ -862,7 +862,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * roots after both waits can record it only after the sidecar has started,
    * and then stops it (`stopOnLateHomeRefusal`).
    * Only the start is refused: the home's pins, and so sign-in and settings
-   * writes, go on (`startRefusalOfHome`). */
+   * writes, go on (`startRefusalOfHome`), except in a home that is another
+   * account's FUSE mount, which every pin refuses once the pass has found it
+   * (`refuseHomeOnOthersFuse` in private-files.ts). */
   await untilHomePassFinishes();
   let homeRefused = recordedHomeRefusal();
   let toolsRefused: PrivateFolderError | null = null;
