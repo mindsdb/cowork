@@ -565,6 +565,41 @@ const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_a
  * home's own folder, with a trailing slash. */
 const chownHome = () => `sudo chown -R "$USER" "${home}${path.sep}"`;
 
+/* Linux's account directory as `getent` lists it, for the async readers and,
+ * through execFileSync's fake, the sync ones: `team` names the members of the
+ * group `teamGid`, root's group 0 by default; `admins` are in `sudo`. */
+function linuxAccounts({ team = [], teamGid = 0, sudo = [], admins = [] }: { team?: string[]; teamGid?: number; sudo?: string[]; admins?: { name: string; uid: number }[] }): void {
+  const user = os.userInfo().username;
+  const gid = process.getgid!();
+  const groups = [`team:x:${teamGid}:${team.join(',')}`, `sudo:x:27:${[...sudo, ...admins.map(({ name }) => name)].join(',')}`, ...(teamGid === 0 ? [] : ['root:x:0:']), `own:x:${gid}:`].join('\n');
+  const accounts = ['root:x:0:0::/root:/bin/sh', `${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh`, ...admins.map(({ name, uid }) => `${name}:x:${uid}:27::/home/${name}:/bin/sh`)].join('\n');
+  execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+    if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
+    return cb(null, `${args[0] === 'group' ? groups : accounts}\n`);
+  });
+}
+
+/* Where root's link at a name leads through a folder another account can
+ * write (`exposureBy`), that account can make what a missing name names, or
+ * swap its own entry in a sticky folder, so the link is refused, whatever it
+ * leads to now. Each makes the folders and returns the link's target. */
+const EXPOSED_ON_THE_WAY: [string, () => string][] = [
+  ['a missing name in a sticky folder others can write, as /tmp', () => path.join(folder(path.join(root, 'sticky'), 0o1777), 'missing')],
+  ['a missing name in a group-writable folder that is not sticky, whose group holds another account', () => {
+    const shared = folder(path.join(root, 'shared'), 0o775);
+    linuxAccounts({ team: ['mallory'], teamGid: fs.statSync(shared).gid });
+    return path.join(shared, 'missing');
+  }],
+  ['root’s 0644 file, through another account’s link in a sticky folder others can write', () => {
+    const rootsFile = write(path.join(root, 'roots.py'), 0o644);
+    control.ownedByRoot.add(rootsFile);
+    const theirs = path.join(folder(path.join(root, 'sticky'), 0o1777), 'theirs');
+    fs.symlinkSync(rootsFile, theirs);
+    control.linkOfAnotherAccount.add(theirs);
+    return theirs;
+  }],
+];
+
 /* Whether this Mac's kernel reaches an entry past PATH_MAX through `/.vol`.
  * Before macOS 27 it fails a `/.vol` lookup whose real path is longer than
  * 1,024 bytes with ENAMETOOLONG. macOS 27 looks the names up and finds
@@ -1837,19 +1872,6 @@ describe('tightenHomeOnce', () => {
   /* A group-writable folder whose group holds another account lets that
    * account swap what the link leads to. */
   describe('the folders a root link’s resolution passes through', () => {
-    const user = os.userInfo().username;
-    /* `team` names the members of the group `teamGid`, root's group 0 by
-     * default; `admins` are in `sudo`. */
-    function linuxAccounts({ team = [], teamGid = 0, sudo = [], admins = [] }: { team?: string[]; teamGid?: number; sudo?: string[]; admins?: { name: string; uid: number }[] }): void {
-      const gid = process.getgid!();
-      const groups = [`team:x:${teamGid}:${team.join(',')}`, `sudo:x:27:${[...sudo, ...admins.map(({ name }) => name)].join(',')}`, ...(teamGid === 0 ? [] : ['root:x:0:']), `own:x:${gid}:`].join('\n');
-      const accounts = ['root:x:0:0::/root:/bin/sh', `${user}:x:${process.getuid!()}:${gid}::/home/${user}:/bin/sh`, ...admins.map(({ name, uid }) => `${name}:x:${uid}:27::/home/${name}:/bin/sh`)].join('\n');
-      execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
-        if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
-        return cb(null, `${args[0] === 'group' ? groups : accounts}\n`);
-      });
-    }
-
     it('refuses the home for root’s link through a group-writable folder that is not sticky, whose group holds another account', async () => {
       const shared = folder(path.join(root, 'shared'), 0o775);
       linuxAccounts({ team: ['mallory'], teamGid: fs.statSync(shared).gid });
@@ -1905,6 +1927,16 @@ describe('tightenHomeOnce', () => {
       control.linkOfAnotherAccount.add(theirs);
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([theirs]));
+    });
+
+    it.each(EXPOSED_ON_THE_WAY)('refuses the home for root’s one-name link that leads to %s, as another account’s entry', async (_case, make) => {
+      const link = path.join(folder(path.join(home, 'build'), 0o700), 'lib.py');
+      fs.symlinkSync(make(), link);
+      control.ownedByRoot.add(link);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')).toEqual([]);
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
   });
 
@@ -4782,6 +4814,15 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       expect(refused[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
       expect(refused[0][3]).not.toMatch(/Remove the link/);
     });
+
+    it.each(EXPOSED_ON_THE_WAY)('refuses root’s link that leads to %s, with the warning that says to delete the link', (_case, make) => {
+      fs.symlinkSync(make(), antonEnv);
+      control.ownedByRoot.add(antonEnv);
+
+      expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
+      expect(warnings(ROOTS_LINK_REFUSED)).toHaveLength(1);
+      expect(warnings(ROOTS_LEFTOVER)).toEqual([]);
+    });
   });
 });
 
@@ -4940,6 +4981,16 @@ describe('readOwnFile', () => {
 
       expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
       expect(warnings(ROOTS_LINK_REFUSED)[0][3]).toContain('run sudo chown -R "$USER" ~/.anton/, then delete the link');
+    });
+
+    it.each(EXPOSED_ON_THE_WAY)('refuses root’s one-name link that leads to %s, with the warning that says to delete the link', async (_case, make) => {
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(make(), file);
+      control.ownedByRoot.add(file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+      expect(warnings(ROOTS_LINK_REFUSED)).toHaveLength(1);
+      expect(warnings(ROOTS_LEFTOVER)).toEqual([]);
     });
 
     /* anton and cowork-server read the user's own link there. */
