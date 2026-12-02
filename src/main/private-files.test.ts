@@ -4077,6 +4077,16 @@ describe('checkPrivateTreeOnce', () => {
     expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'already-tightened' });
   });
 
+  /* Only a check that walks the folder needs the mount table, and the
+   * caller refuses the task on any other answer. */
+  it.each(['EMFILE', 'EACCES'])('takes a folder whose marker shows as checked when the mount table read fails with %s', async (code) => {
+    write(path.join(config, 'settings.json'), 0o644);
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    control.mountInfoFails = code;
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
   /* A descriptor another account opened to a folder below config while
    * `.claude-mindshub` was open survives the pin. The kernel checks the
    * folder's own mode at each create or lookup through it, so only a folder

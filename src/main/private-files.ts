@@ -4117,7 +4117,7 @@ export async function checkPrivateTreeOnce(
   dir: string,
   { platform = process.platform, ownershipRecorded = true, closedThisRun = false, markerOwners = NOTHING_READ }: PrivateTreeOptions = {},
 ): Promise<OncePassResult> {
-  if (platform !== 'win32') return runOncePass(dir, PRIVATE_TREE_CHECK, { ignoreMarker: closedThisRun, compareOwners: ownershipRecorded });
+  if (platform !== 'win32') return runOncePass(dir, PRIVATE_TREE_CHECK, { ignoreMarker: closedThisRun, compareOwners: ownershipRecorded, platform });
   const incomplete = (failure: CheckFailure, err: unknown): OncePassResult => {
     diagnostic(LOGGER, 'WARNING', PRIVATE_TREE_CHECK.incompleteEvent, '[private-files] could not check every entry below a private folder; the check runs again at the next use', { count: 1 }, err);
     return { kind: 'incomplete', changed: 0, failures: 1, failure };
