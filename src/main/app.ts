@@ -22,7 +22,7 @@ import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './u
 import { awaitBootSettled } from './boot-gate';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
-import { oauthConnect, cancelCurrentOAuth } from './oauth-service';
+import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
 import { signInMethodForSpec } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
@@ -60,7 +60,7 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
-import { MINDS_API_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
+import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
 import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
   validateAnthropic,
@@ -935,6 +935,11 @@ function setupIPC() {
       // default) when a spec doesn't declare it explicitly.
       const supportsRefresh = oauthBlock.supports_refresh !== false;
 
+      const redirectUri = relayRedirectUri(MINDS_AUTH_HOST, oauthBlock.redirect_relay_path);
+      if (redirectUri === null) {
+        return { ok: false, reason: `Connector spec for "${engine}" has an invalid redirect relay.` };
+      }
+
       const pkceResult = await oauthConnect({
         authUrl: oauthBlock.auth_url,
         tokenUrl: oauthBlock.token_url,
@@ -945,6 +950,7 @@ function setupIPC() {
         extraAuthParams: oauthBlock.extra_auth_params,
         redirectPort: oauthBlock.redirect_port,
         redirectHost: oauthBlock.redirect_host,
+        redirectUri,
         tokenAuthStyle: oauthBlock.token_auth_style,
       });
       if (!hasRequiredTokens(pkceResult, oauthBlock) || !pkceResult.access_token) {
