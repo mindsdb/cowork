@@ -3230,10 +3230,14 @@ async function exposureWith(seen: fs.BigIntStats, uid: bigint, directory: Direct
 /* One `provenExposure` judgment: the user, the device it stays on, the mount
  * points it never enters, the accounts it reads once, when an owner or a
  * group-writable entry first needs them, and the first entry it could not
- * read. */
+ * read. `linksCount` is false where a link counts for nothing, whoever owns
+ * it, as in the scratchpad's folders (`removeOpenScratchpadFolders`), and
+ * true where another account's link is exposure, as in the home's `uv`, from
+ * which the sidecar runs what it leads to. */
 interface ExposureJudgment {
   uid: bigint;
   rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
+  linksCount: boolean;
   dev: bigint;
   mountPoints: ReadonlySet<string>;
   hardLinksProtected: boolean;
@@ -3281,12 +3285,14 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
 
 /* The first entry at or below `entry`, which lstat read as `seen`, that
  * another account can write, by its name under `named`, or null. It never
- * follows a link, stays on the device it started on, never enters a mount
- * point, and reaches each child through its open folder
+ * follows a link, and passes every link over where links count for nothing
+ * (`ExposureJudgment.linksCount`). It stays on the device it started on,
+ * never enters a mount point, and reaches each child through its open folder
  * (`openDirectoryPath`). An entry the kernel keeps it out of
  * (`DENIED_CODES`), as macOS's privacy protection does with EPERM, is noted
  * in `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
+  if (!judgment.linksCount && seen.isSymbolicLink()) return null;
   const reason = await exposureOf(entry, named, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
   if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
@@ -3378,6 +3384,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
   const judgment: ExposureJudgment = {
     uid: BigInt(currentUid()),
     rootsEntries,
+    linksCount: true,
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
@@ -3422,7 +3429,10 @@ const SCRATCHPAD_FOLDERS = ['scratchpad-sessions', 'scratchpad-venvs'] as const;
  * in, as Ubuntu's user-private group under a umask of 002 makes one, is no
  * exposure, so saved sessions stay there. Each name is read by lstat through
  * the open root: a link, or a folder on another device, is left to the walk,
- * never followed or entered, and so is a link or a mount point below. An
+ * never followed or entered, and so is a mount point below. A link below
+ * counts for nothing, whoever owns it, as in anton's and cowork-server's
+ * removal: the walk then leaves another account's link unchecked, writes no
+ * marker, and anton's own walk refuses it by name. An
  * entry it can't read is not proven either way: when nothing else is exposed,
  * the folders stay, with a warning that names it. Where the filesystem keeps
  * no modes, they say nothing about other accounts, and nothing is removed.
@@ -3442,6 +3452,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
   const judgment: ExposureJudgment = {
     uid: run.uid,
     rootsEntries: 'every-entry',
+    linksCount: false,
     dev: run.dev,
     mountPoints: run.mountPoints,
     hardLinksProtected: run.hardLinksProtected,

@@ -3161,6 +3161,24 @@ describe('cutForeignHardLinksOnce', () => {
       expect(warnings('private_files_kept_a_scratchpad_folder_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('scratchpad-venvs', 'pad') });
     });
 
+    /* A link counts for nothing there, whoever owns it, as anton's and
+     * cowork-server's removal take one, so saved sessions stay: the walk
+     * leaves another account's link unchecked and writes no marker, and
+     * anton's own walk names it. */
+    it('keeps the scratchpad folders when another account’s link is there, and leaves the link to the walk', async () => {
+      linuxAccounts([]);
+      fs.chmodSync(session, 0o600);
+      const planted = path.join(path.dirname(session), 'planted.pkl');
+      fs.symlinkSync(path.join(root, 'elsewhere.pkl'), planted);
+      control.linkOfAnotherAccount.add(planted);
+
+      expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'left-unchecked', changed: 0, skipped: 0, unchecked: 1 });
+
+      expect([fs.readFileSync(session, 'utf8'), fs.lstatSync(planted).isSymbolicLink()]).toEqual(['saved', true]);
+      expect(warnings('private_files_removed_scratchpad_folders_others_could_write')).toEqual([]);
+      expect(fs.existsSync(path.join(legacy, HARD_LINKS_CUT_MARKER))).toBe(false);
+    });
+
     /* macOS's privacy protection, or a file flag, fails an open with EPERM:
      * it can't read that folder either, so exposure is not proven. */
     it('keeps the scratchpad folders, with a warning, when an open there fails with EPERM and it finds nothing exposed', async () => {
