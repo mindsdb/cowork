@@ -5063,7 +5063,9 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       control.ownedByRoot.add(antonEnv);
 
       expect(readOwnTextFileSync(antonEnv, { ...LINUX, inAntonHome: true })).toBeNull();
-      expect(warnings(ROOTS_LEFTOVER)).toHaveLength(1);
+      expect(warnings(ROOTS_LEFTOVER).map(([, , , message, fields]) => [message, fields])).toEqual([
+        ['[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; sudo chown -R "$USER" ~/.anton/ makes it yours', { entry: '.env' }],
+      ]);
     });
 
     it('refuses root’s link to another account’s file, with a warning that gives the chown command and says to delete the link', () => {
