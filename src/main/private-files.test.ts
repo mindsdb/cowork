@@ -121,6 +121,9 @@ const control = vi.hoisted(() => ({
   /* Entries whose accessSync is denied, as a macOS access-list deny entry
    * denies it though the mode bits allow it. */
   accessSyncDenied: new Set<string>(),
+  /* Runs once before the next copyFileSync, by the path it copies, as another
+   * account swaps a name between a check and a copy. */
+  beforeCopyFile: null as ((source: string) => void) | null,
 }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -346,6 +349,12 @@ vi.mock('fs', async (importOriginal) => {
     control.onOpenSync?.(String(entry), 'after');
     return fd;
   };
+  const copyFileSync = ((...args: Parameters<typeof actual.copyFileSync>) => {
+    const before = control.beforeCopyFile;
+    control.beforeCopyFile = null;
+    before?.(String(args[0]));
+    return actual.copyFileSync(...args);
+  }) as typeof actual.copyFileSync;
   const accessSync = ((entry: fs.PathLike, mode?: number) => {
     if (control.accessSyncDenied.has(String(entry))) throw Object.assign(new Error(`EACCES: forced by test, access '${String(entry)}'`), { code: 'EACCES' });
     return actual.accessSync(entry, mode);
@@ -408,7 +417,7 @@ vi.mock('fs', async (importOriginal) => {
     }
     return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
   }) as typeof actual.readFileSync;
-  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync };
+  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync, copyFileSync };
   return { ...mocked, default: mocked };
 });
 
@@ -542,6 +551,7 @@ beforeEach(() => {
     nsswitch: null,
     onOpenSync: null,
     accessSyncDenied: new Set<string>(),
+    beforeCopyFile: null,
   });
   namespacedPaths.asOnWindows = false;
   accountDatabase.noUserEntry = false;
@@ -4275,22 +4285,47 @@ describe('checkPrivateTreeOnce', () => {
       describe('the copy of a file with a second name', () => {
         let shared: string;
         let notes: string;
+        let sharedFile: bigint;
         beforeEach(() => {
           shared = write(path.join(root, 'team', 'notes.md'), 0o644, 'team notes\n');
           notes = path.join(config, 'notes.md');
           fs.linkSync(shared, notes);
+          sharedFile = fs.lstatSync(shared, { bigint: true }).ino;
           const list = `D:AI(A;;FR;;;${ANOTHER_ACCOUNT})${INHERITED_BELOW}`;
           ownerAnswers({ owners: { [notes]: descriptor(list) }, lists: { [notes]: list } });
         });
         const leftovers = () => fs.readdirSync(config).filter((name) => name.endsWith('.tmp') || name.endsWith('.old'));
+        /* What a copy that stops before the name is set aside leaves: the
+         * entry refused, no copy, the other name holding the file it held, and
+         * no marker, so the check runs again at the next task. */
+        const expectRefusedAndLeftAsItWas = async () => {
+          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+          expect(fs.readdirSync(config).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+          expect([fs.lstatSync(shared, { bigint: true }).ino, fs.readFileSync(shared, 'utf8')]).toEqual([sharedFile, 'team notes\n']);
+          expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+        };
 
         it('leaves the name as it was, and no copy, when the name can’t be renamed aside', async () => {
           control.renameFailCode = 'EPERM';
           control.renameFailTimes = 1;
 
-          expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'refused', refusal: 'access-list', entry: notes });
+          await expectRefusedAndLeftAsItWas();
 
           expect([fs.lstatSync(notes).ino, fs.lstatSync(notes).nlink]).toEqual([fs.lstatSync(shared).ino, 2]);
+          expect(leftovers()).toEqual([]);
+        });
+
+        /* The copy is checked against the file the check read, so a name
+         * another account swapped since is neither set aside nor replaced. */
+        it('refuses the entry, and leaves the name it found swapped and no copy, when the name holds another file by the copy', async () => {
+          control.beforeCopyFile = (source) => {
+            const swapped = write(`${source}.swapped`, 0o644, 'planted\n');
+            fs.renameSync(swapped, source);
+          };
+
+          await expectRefusedAndLeftAsItWas();
+
+          expect([fs.readFileSync(notes, 'utf8'), fs.lstatSync(notes).nlink]).toEqual(['planted\n', 1]);
           expect(leftovers()).toEqual([]);
         });
 
