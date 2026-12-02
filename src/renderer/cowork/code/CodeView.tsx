@@ -19,7 +19,7 @@ import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, taskNeverStarted, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -46,6 +46,7 @@ import { SkillScopeContext } from './useSkillLibrary';
 import { codeFixtureReviewOpen } from './fixtures';
 import { isActiveStatus, promptHistory } from './presentation';
 import { useComposerNotice } from './useComposerNotice';
+import { useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
 import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
@@ -290,6 +291,9 @@ export default function CodeView({
   const latestSessionEvent = detail.latestEvents.session?.latest;
   const latestErrorEvent = detail.latestEvents.error?.latest;
   const taskRecovering = !!session && recoveringTaskId === session.id;
+  const recreationPlan = useRecreationPlan(
+    active && !newTask && !managementOpen && session?.run_id && taskNeverStarted(session) ? session.id : null,
+  );
   // One lip at a time, most blocking first; queued follow-ups come last.
   const lip = useComposerNotice(session ? [
     failureNotice(
@@ -297,7 +301,7 @@ export default function CodeView({
       models.find((model) => model.id === session.model)?.name || session.model,
       (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
     ),
-    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
@@ -329,7 +333,9 @@ export default function CodeView({
     setRecoveringTaskId(sessionId);
     setRecoveryError('');
     try {
-      const plan = await codingApi.recoveryOptions(sessionId);
+      const plan = recreationPlan && typeof recreationPlan === 'object'
+        ? recreationPlan
+        : await codingApi.recoveryOptions(sessionId);
       const recommended = plan.options.find((option) => option.recommended) || plan.options[0];
       if (plan.options.length === 1 && recommended?.mode === 'restore') {
         await performRecovery(sessionId, recommended);
@@ -619,6 +625,7 @@ export default function CodeView({
                     session={session}
                     busy={busy}
                     supportsPlanning={session.computer_is_local !== false && catalog.engines.find(engine => engine.id === session.engine_id)?.features?.planning === 'supported'}
+                    canRecreateWorkspace={typeof recreationPlan === 'string' ? null : !!recreationPlan}
                     planningLoading={session.computer_is_local !== false && catalog.enginesLoading}
                     onModeSend={(prompt, mode, attachments) => runAction(
                       () => codingApi.modeTurn(session.id, prompt, mode, session.event_count, attachments), true, true,

@@ -1,4 +1,5 @@
 import type { CodingEvent, CodingSession } from './api';
+import type { RecreationPlan } from './useRecreationPlan';
 import { isActiveStatus } from './presentation';
 import i18n from '../../lib/i18n';
 import { budgetPeriodOf, budgetScopeOf, type BudgetPeriod, type BudgetScope } from '../lib/budgetScope';
@@ -229,15 +230,23 @@ export function recoveryNotice(
   latestSession: CodingEvent | undefined,
   latestError: CodingEvent | undefined,
   recovering = false,
+  recreation: RecreationPlan = null,
 ): ComposerNotice | null {
   if (!RECOVERABLE_RUNS.includes(session.run_status || '') || isActiveStatus(session.status)) return null;
   if (taskNeverStarted(session)) {
-    // There is no working copy to reopen; the agent never ran.
-    return {
+    const notice: ComposerNotice = {
       key: 'recovery:not-started',
       tone: 'danger',
       icon: 'warning',
       title: i18n.t('composerNotices.notStarted.title', { ns: 'code' }),
+    };
+    if (recreation === 'loading') return notice;
+    if (recreation === 'error') return { ...notice, body: i18n.t('codeView.recoveryOptionsFailed', { ns: 'code' }) };
+    if (recreation) {
+      return { ...notice, body: i18n.t('recovery.subtitle', { ns: 'code' }), reopen: true };
+    }
+    return {
+      ...notice,
       body: i18n.t('composerNotices.notStarted.body', { ns: 'code' }),
       detail: failureDetail(session, failureEvent(latestSession, latestError)),
     };

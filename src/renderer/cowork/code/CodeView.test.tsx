@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   steer: vi.fn(),
   turn: vi.fn(),
   runQueued: vi.fn(),
+  recoveryOptions: vi.fn(),
+  recover: vi.fn(),
   approve: vi.fn(),
   answerQuestion: vi.fn(),
   modeTurn: vi.fn(),
@@ -58,6 +60,8 @@ vi.mock('./api', () => ({
     steer: mocks.steer,
     turn: mocks.turn,
     runQueued: mocks.runQueued,
+    recoveryOptions: mocks.recoveryOptions,
+    recover: mocks.recover,
     approve: mocks.approve,
     answerQuestion: mocks.answerQuestion,
     modeTurn: mocks.modeTurn,
@@ -290,6 +294,46 @@ describe('CodeView session-list reconciliation', () => {
       refresh: vi.fn(async () => {}),
       refreshReview: vi.fn(async () => {}),
     }));
+  });
+
+  it.each([false, true])('checks fresh-copy destinations after local preparation stops (worker available: %s)', async (workerAvailable) => {
+    const task: CodingSession = {
+      ...session('interrupted'), status: 'interrupted', run_status: 'interrupted',
+      run_id: 'run-1', computer_is_local: true, workspace_path: '',
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: task, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+    });
+    // Rendering with an older server must also discard its option to restore the missing local copy.
+    const options = [{
+      computer: { id: 'local', name: 'Original computer', capabilities: { platform: 'darwin' } },
+      mode: 'restore', recommended: true,
+    }];
+    if (workerAvailable) options.push({
+      computer: { id: 'worker', name: 'Linux worker', capabilities: { platform: 'linux' } },
+      mode: 'recreate', recommended: false,
+    });
+    mocks.recoveryOptions.mockResolvedValue({ run_id: 'run-1', options });
+    mocks.recover.mockResolvedValue({ ...task, computer_is_local: false, computer_id: 'worker' });
+    renderCode({ sessions: [task], selectedId: task.id });
+
+    const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+    expect(input).toBeDisabled();
+    expect(mocks.recoveryOptions).toHaveBeenCalledWith(task.id);
+    if (workerAvailable) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Reopen task' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Reopen task' });
+      expect(within(dialog).getByRole('radio', { name: /Linux worker/ })).toBeChecked();
+      expect(within(dialog).queryByText('Original computer')).toBeNull();
+      expect(mocks.recover).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Start fresh copy' }));
+      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'worker', true));
+    } else {
+      await waitFor(() => expect(input).toHaveAttribute('placeholder', 'Start a new task to continue'));
+      expect(screen.getByText('Task did not start.')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+    }
   });
 
   it('bills an Add credits click in the composer lip to the Code workspace', () => {
