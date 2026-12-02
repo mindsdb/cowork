@@ -72,7 +72,8 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  whether the volume keeps access lists at all. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
  *  `another-owner-in-home`: entries another account owns in a Cowork home,
- *  which the home pass found, named up to `NAMED_ENTRIES_CAP`.
+ *  or root's or an administrator's links whose resolution another account
+ *  can change, which the home pass found, named up to `NAMED_ENTRIES_CAP`.
  *  `writable-outside-checkout`: a link in a task's checkout reaches a folder
  *  outside the checkout that the group or others can write.
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
@@ -123,9 +124,13 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
   unlistable: (entry) => `Cowork could not open ${entry} to check what is inside it`,
   'access-list': (entry) => `Could not give ${entry} an access list that admits only its user`,
   'constrained-language': (entry) => `Windows reports Everyone as the owner of ${entry}, or could not give it an access list that admits only its user, and Constrained Language mode keeps Cowork from asking whether its volume keeps access lists at all, as FAT and exFAT drives keep none`,
+  /* A link among them may be root's, through a folder another account can
+   * write: once it is the user's, the pass takes it without following it, and
+   * it still leads where that account decides, so a link must go. */
   'another-owner-in-home': (_entry, named) => {
     const them = named.count === 1 ? 'it' : 'them';
-    return `Another account owns ${listOfEntries(named)} in your Cowork folder. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`;
+    const lead = named.count === 1 ? 'it leads' : 'they lead';
+    return `Another account owns ${listOfEntries(named)} in your Cowork folder, or can change where ${lead}. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`;
   },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,

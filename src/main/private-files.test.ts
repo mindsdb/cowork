@@ -1506,7 +1506,9 @@ describe('tightenHomeOnce', () => {
   });
 
   /* Linux won't let the user empty a folder another account owns, so the
-   * refusal names it and says what to do: delete it, or make it the user's. */
+   * refusal names it and says what to do: delete it, or make it the user's.
+   * A link made the user's is one the pass takes without following it, and
+   * it still leads where another account decides, so a link must go. */
   it('names up to five of the entries another account owns, with their count, and what to do', async () => {
     const theirs = Array.from({ length: NAMED_ENTRIES_CAP + 2 }, (_, index) => write(path.join(home, `planted-${index}.txt`), 0o644));
     control.ownedByAnotherAccount = new Set(theirs);
@@ -1518,12 +1520,12 @@ describe('tightenHomeOnce', () => {
     expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
     expect(theirs).toEqual(expect.arrayContaining([...named.entries]));
     expect(new PrivateFolderError('another-owner-in-home', named.entries[0], { named }).message).toBe(
-      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`,
+      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change where they lead. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`,
     );
     expect(new PrivateFolderError('another-owner-in-home', theirs[0]).message).toBe(
-      `Another account owns ${theirs[0]} in your Cowork folder. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again`,
+      `Another account owns ${theirs[0]} in your Cowork folder, or can change where it leads. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account still decides where it leads`,
     );
-    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder. Delete them`);
+    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change where they lead. Delete them`);
     expect(theirs.every((entry) => fs.existsSync(entry))).toBe(true);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
