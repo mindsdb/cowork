@@ -337,6 +337,24 @@ describe('token-store persistence', () => {
     expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
   });
 
+  /* The secure store sits outside the home, but boot removes the fallback's
+   * temp file and reads the fallback's time, and a write to the secure store
+   * removes the fallback file: each a lookup that account's daemon would
+   * answer as it likes, or never, and a removal it would get. */
+  it('removes nothing, and reads no time, in a home that is another account’s FUSE mount while the token goes to the secure store', async () => {
+    writeFallback('their-token');
+    fs.writeFileSync(`${FALLBACK()}.tmp`, 'their-temp');
+    h.mountInfo.value = `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    const store = await bootStore('linux');
+    expect(store.getRefreshToken()).toBeNull();
+
+    store.saveTokens('at', 3600, 'users-token');
+    await store.flushTokenStore();
+    expect(readSecure()).toBe('users-token');
+    expect(readFallback()).toBe('their-token');
+    expect(fs.readFileSync(`${FALLBACK()}.tmp`, 'utf8')).toBe('their-temp');
+  });
+
   /* On Windows the boot step records a home outside the profile that another
    * account owns (`recordRefusedHome` in private-files.ts); that account can
    * read and change what is written there. */

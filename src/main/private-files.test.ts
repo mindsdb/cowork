@@ -558,8 +558,21 @@ import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from 
 import { migrateLegacyHomeInto, pinPrivateHomes, readEnvFileAt } from './cowork-home';
 import { antonDotenvNames } from './analytics-env';
 import { updateEnvFile } from './dotenv-update';
-import { claimOrgRoot, markActiveAccountUnresolved, writeActiveAccountSync, writeActiveOrgSync } from './account-data';
+import {
+  QUARANTINE_PREFIX,
+  claimOrgRoot,
+  clearActiveAccountRecord,
+  isOwnershipSettled,
+  markActiveAccountUnresolved,
+  observePreExistingData,
+  settleOwnership,
+  sweepStaleQuarantineRoots,
+  writeActiveAccountSync,
+  writeActiveOrgSync,
+} from './account-data';
 import { BrowserStore } from './browser-store';
+import { markStoresForCredentialClear } from './pending-credential-clear';
+import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 
 const LINUX = { platform: 'linux' as const };
 const WINDOWS = { platform: 'win32' as const };
@@ -2063,6 +2076,59 @@ describe('tightenHomeOnce', () => {
       control.syncLookupsFail = new Set();
       expect(fs.readdirSync(home)).toEqual(['accounts']);
       expect(fs.readdirSync(account)).toEqual([]);
+    });
+
+    /* Boot records whether the install had data and sweeps the quarantine
+     * roots right after the pin refuses the home, and a sign-out clears the
+     * records it could not rewrite. Each made the home first, or looked for
+     * data there, and that account's daemon may never answer, which would
+     * hang the main process. */
+    it('looks nothing up, and writes and removes nothing, in a home that is itself its top, at boot or at a sign-out', async () => {
+      const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+      const quarantined = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}x`), 0o700);
+      const org = folder(path.join(account, 'orgs', `${QUARANTINE_PREFIX}y`), 0o700);
+      control.mountInfo = fuseLine(home, theirs());
+      control.syncLookupsFail = new Set([home]);
+
+      await asLinuxProcess(() => {
+        observePreExistingData(home, 'acct-1');
+        expect(isOwnershipSettled(home)).toBe(true);
+        settleOwnership(home);
+        expect(readOrCreateServerOwnerSecret(home)).toMatch(/^[0-9a-f]{32}$/);
+        sweepStaleQuarantineRoots(home);
+        markStoresForCredentialClear([home, account], home);
+        expect(() => clearActiveAccountRecord(home)).toThrow(`Another account owns ${home}`);
+        expect(() => writeActiveOrgSync(account, null)).toThrow(`Another account owns ${home}`);
+      });
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readdirSync(home)).toEqual(['accounts']);
+      expect(fs.readdirSync(path.join(home, 'accounts')).sort()).toEqual([`${QUARANTINE_PREFIX}x`, 'a']);
+      expect(fs.existsSync(quarantined) && fs.existsSync(org)).toBe(true);
+    });
+
+    /* The pass refuses only the start for another account's FUSE mount at
+     * an account root, so the boot sweep, which runs whatever the pass
+     * found, must leave the quarantine roots below it to that daemon. */
+    it('sweeps no quarantine root at or below its top at an account root, and still sweeps the rest of the home', () => {
+      const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+      const theirsBelow = folder(path.join(account, 'orgs', `${QUARANTINE_PREFIX}y`), 0o700);
+      const mine = folder(path.join(home, 'orgs', `${QUARANTINE_PREFIX}z`), 0o700);
+      control.mountInfo = fuseLine(account, theirs());
+      control.syncLookupsFail = new Set([account]);
+
+      const before = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      try {
+        sweepStaleQuarantineRoots(home);
+      } finally {
+        Object.defineProperty(process, 'platform', before);
+      }
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.existsSync(theirsBelow)).toBe(true);
+      expect(fs.existsSync(mine)).toBe(false);
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it

@@ -25,7 +25,7 @@ import { getAppDisplayVersion } from './server-source';
 import { fetchServerVersions } from './server-process';
 import { retryOnTransientLock } from './fs-retry';
 import { isPackagedRun } from './launch-guard';
-import { readOwnTextFileSync, refusalOfHome, startRefusalOfHome, uiCacheIsHeld, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, refusalOfHome, startRefusalOfHome, throwIfFileRefused, uiCacheIsHeld, writePrivateFileSync } from './private-files';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 
 export type { UIManifest };
@@ -314,13 +314,18 @@ function getRejectedVersion(): string | null {
 
 function recordRejectedVersion(version: string): void {
   try {
+    // Before the cache folder is made, which would look it up in a refused home, as another account's FUSE mount.
+    throwIfFileRefused(getRejectedFile());
     fs.mkdirSync(getCacheDir(), { recursive: true });
     writePrivateFileSync(getRejectedFile(), JSON.stringify({ version }));
   } catch { /* best-effort — a re-activation loop is the only downside */ }
 }
 
 function clearRejectedVersion(): void {
-  try { fs.unlinkSync(getRejectedFile()); } catch { /* already absent */ }
+  try {
+    throwIfFileRefused(getRejectedFile());
+    fs.unlinkSync(getRejectedFile());
+  } catch { /* already absent, or in a refused home, where nothing is removed */ }
 }
 
 function getBundledRendererPath(): string {

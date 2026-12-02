@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
-import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, refusalOfHome, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -189,6 +189,10 @@ function rootHoldsUserData(root: string): boolean {
 export function observePreExistingData(home: string, incumbentAccountId: string | null = null): void {
   const marker = path.join(home, PRE_EXISTING_FILE);
   try {
+    /* Nothing is observed or recorded in a refused home, as another
+     * account's FUSE mount, whose daemon would answer each look below for
+     * data there, and get the record (`throwIfFileRefused`). */
+    throwIfFileRefused(marker);
     /* Observed already only when the user's own record is there. A link at
      * the name, one that leads nowhere included, or a record another account
      * wrote while an older build left the home open, is replaced below,
@@ -593,7 +597,9 @@ export function markActiveAccountUnresolved(home: string): void {
  * record that names somebody else only because it takes no side.
  */
 export function clearActiveAccountRecord(home: string): void {
-  fs.rmSync(path.join(home, ACTIVE_FILE), { force: true });
+  const record = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(record);
+  fs.rmSync(record, { force: true });
 }
 
 /**
@@ -737,6 +743,7 @@ export function readActiveOrg(accountRoot: string): string | null {
  */
 export function writeActiveOrgSync(accountRoot: string, orgId: string | null): void {
   const target = path.join(accountRoot, ACTIVE_ORG_FILE);
+  throwIfFileRefused(target);
   if (orgId === null) {
     try {
       fs.rmSync(target, { force: true });
@@ -746,7 +753,6 @@ export function writeActiveOrgSync(accountRoot: string, orgId: string | null): v
     return;
   }
   assertUsableAsPathSegment(orgId);
-  throwIfFileRefused(target);
   fs.mkdirSync(accountRoot, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   try {
@@ -957,7 +963,14 @@ function settledPath(home: string): string {
  *  data behind a support path instead of offering it to whoever signs in. That
  *  is the direction to fail in. */
 export function isOwnershipSettled(home: string): boolean {
-  return fs.existsSync(settledPath(home));
+  const settled = settledPath(home);
+  try {
+    // A refused home, as another account's FUSE mount, counts as answered, with no look there.
+    throwIfFileRefused(settled);
+  } catch {
+    return true;
+  }
+  return fs.existsSync(settled);
 }
 
 /**
@@ -971,6 +984,8 @@ export function isOwnershipSettled(home: string): boolean {
  */
 export function settleOwnership(home: string): void {
   try {
+    // Before the home is made, which would look it up in a refused one.
+    throwIfFileRefused(settledPath(home));
     fs.mkdirSync(home, { recursive: true });
     writePrivateFileSync(settledPath(home), '');
   } catch (err) {
@@ -1003,14 +1018,30 @@ function reapQuarantineRoot(root: string, name: string): void {
  *  has no `accounts/<id>` directory of its own, and a single-account install is
  *  the common case rather than the rare one. */
 export function sweepStaleQuarantineRoots(home: string): void {
-  const accountRoots = [home, ...knownAccountRoots(home).map((n) => path.join(home, ACCOUNTS_DIR, n))];
-  for (const accountRoot of accountRoots) {
+  const accounts = path.join(home, ACCOUNTS_DIR);
+  const accountRoots = (mayList(accounts) ? knownAccountRoots(home) : []).map((n) => path.join(accounts, n)).filter(mayList);
+  for (const accountRoot of [home, ...accountRoots]) {
+    if (!mayList(path.join(accountRoot, ORGS_DIR))) continue;
     for (const name of listOrgSegments(accountRoot)) {
-      reapQuarantineRoot(path.join(accountRoot, ORGS_DIR, name), name);
+      const root = path.join(accountRoot, ORGS_DIR, name);
+      if (mayList(root)) reapQuarantineRoot(root, name);
     }
   }
-  for (const name of knownAccountRoots(home)) {
-    reapQuarantineRoot(path.join(home, ACCOUNTS_DIR, name), name);
+  for (const root of accountRoots) {
+    reapQuarantineRoot(root, path.basename(root));
+  }
+}
+
+/* Whether the sweep may list, and remove from, the folder at `folder`: not
+ * in a refused home, nor at or below another account's FUSE mount, whose
+ * daemon would answer each lookup there and get each removal
+ * (`refusalOfHome`). A folder it can't judge is left too, as a sweep that
+ * skips one loses nothing. */
+function mayList(folder: string): boolean {
+  try {
+    return refusalOfHome(folder) === null;
+  } catch {
+    return false;
   }
 }
 

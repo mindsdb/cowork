@@ -20,7 +20,7 @@ import { accountIdFromToken, activeOrgIdFromToken } from './jwt';
 import { accountDataRoot, coworkHome } from './cowork-home';
 import { IPC } from '../shared/ipc-channels';
 import { retryOnTransientLock } from './fs-retry';
-import { readOwnFileSync, throwIfHomeRefused } from './private-files';
+import { readOwnFileSync, throwIfFileRefused, throwIfHomeRefused } from './private-files';
 import { registerQuitFlush } from './quit-flush';
 
 // Persistence for the Keycloak refresh token.
@@ -83,15 +83,30 @@ function decryptToken(data: Buffer): string {
 
 // ── Files ───────────────────────────────────────────────────────────
 
+/* Whether `file` sits where Cowork neither reads, writes nor removes a file,
+ * and looks nothing up: the fallback store's files in a refused Cowork home,
+ * as another account's FUSE mount, whose daemon would answer each lookup
+ * there (`throwIfFileRefused`). Such a file counts as not there. */
+function isLeftAsItIs(file: string): boolean {
+  try {
+    throwIfFileRefused(file);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 // ENOENT is the expected case (nothing to remove); anything else means a
 // stale token may survive and shadow a rotated one later — say so.
 function removeStaleStore(file: string): void {
+  if (isLeftAsItIs(file)) return;
   try { fs.unlinkSync(file); } catch (e: any) {
     if (e?.code !== 'ENOENT') diagnostic("main.token-store", "WARNING", "token_store_could_not_remove_stale_token_store", `[token-store] could not remove stale token store ${file}`, e);
   }
 }
 
 function mtimeMs(file: string): number | null {
+  if (isLeftAsItIs(file)) return null;
   try { return fs.statSync(file).mtimeMs; } catch { return null; }
 }
 

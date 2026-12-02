@@ -18,7 +18,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { coworkHome } from './cowork-home';
-import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 function installationIdPath(): string {
   return path.join(coworkHome(), '.installation_id');
@@ -65,6 +65,8 @@ export function getInstallationId(): string {
       // this OS user (least-privilege hygiene: it's an opaque device id, not a
       // credential). A new 0600 file is renamed over the name, so the id never
       // lands in a file that was there before.
+      // Before the home is made, which would look it up in a refused one, as another account's FUSE mount.
+      throwIfFileRefused(idPath);
       fs.mkdirSync(coworkHome(), { recursive: true, mode: 0o700 });
       writePrivateFileSync(idPath, id + '\n');
     } catch (err) {

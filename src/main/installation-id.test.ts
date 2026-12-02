@@ -6,8 +6,24 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-const h = vi.hoisted(() => ({ home: '', unread: '' }));
+const h = vi.hoisted(() => ({ home: '', unread: '', mountInfo: null as string | null, made: [] as string[] }));
 vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
+
+/* Real fs, with Linux's mount table as `mountInfo` gives it, and each folder
+ * mkdirSync is asked to make. */
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (args[0] === '/proc/self/mountinfo' && h.mountInfo !== null) return h.mountInfo;
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const mkdirSync = ((...args: Parameters<typeof actual.mkdirSync>) => {
+    h.made.push(String(args[0]));
+    return actual.mkdirSync(...args);
+  }) as typeof actual.mkdirSync;
+  const mocked = { ...actual, readFileSync, mkdirSync };
+  return { ...mocked, default: mocked };
+});
 
 /* The real reader, except for the one file a test names: there it fails as it
  * does where Windows won't run the owner read of a file in a home outside the
@@ -26,8 +42,28 @@ const HEX = /^[0-9a-f]{16}$/;
 beforeEach(() => {
   h.home = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-installation-id-'));
   h.unread = '';
+  h.mountInfo = null;
+  h.made = [];
   vi.resetModules();
 });
+
+/* Runs `body` while process.platform reads linux, as the readers and writers
+ * take it from the process. */
+async function asLinuxProcess<T>(body: () => T | Promise<T>): Promise<T> {
+  const before = Object.getOwnPropertyDescriptor(process, 'platform')!;
+  Object.defineProperty(process, 'platform', { value: 'linux' });
+  try {
+    return await body();
+  } finally {
+    Object.defineProperty(process, 'platform', before);
+  }
+}
+
+/* The top of a FUSE mount another account made, at the home, by the mount
+ * table: that account's daemon would answer a lookup there as it likes, or
+ * never, which would hang the main process. */
+const othersFuseAtHome = () =>
+  `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
 
 afterEach(() => {
   fs.rmSync(h.home, { recursive: true, force: true });
@@ -57,6 +93,16 @@ describe('getInstallationId', () => {
     expect(id).not.toBe('0123456789abcdef');
     expect(fs.readFileSync(idPath, 'utf8')).toBe('0123456789abcdef\n');
   });
+
+  it.runIf(process.platform !== 'win32')('uses an id of its own for the launch, and makes no folder, in a home that is the top of another account’s FUSE mount', async () => {
+    h.mountInfo = othersFuseAtHome();
+
+    const id = await asLinuxProcess(async () => (await import('./installation-id')).getInstallationId());
+
+    expect(id).toMatch(HEX);
+    expect(h.made).toEqual([]);
+    expect(fs.readdirSync(h.home)).toEqual([]);
+  });
 });
 
 describe('readOrCreateServerOwnerSecret', () => {
@@ -72,5 +118,16 @@ describe('readOrCreateServerOwnerSecret', () => {
     expect(secret).not.toBe('the-users-secret');
     expect(secret).toMatch(/^[0-9a-f]{32}$/);
     expect(fs.readFileSync(secretPath, 'utf8')).toBe('the-users-secret\n');
+  });
+
+  it.runIf(process.platform !== 'win32')('uses a secret of its own for the launch, and makes no folder, in a home that is the top of another account’s FUSE mount', async () => {
+    h.mountInfo = othersFuseAtHome();
+    const { readOrCreateServerOwnerSecret } = await import('./server-owner-secret');
+
+    const secret = await asLinuxProcess(() => readOrCreateServerOwnerSecret(h.home));
+
+    expect(secret).toMatch(/^[0-9a-f]{32}$/);
+    expect(h.made).toEqual([]);
+    expect(fs.readdirSync(h.home)).toEqual([]);
   });
 });

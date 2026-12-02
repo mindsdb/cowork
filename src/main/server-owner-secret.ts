@@ -5,7 +5,7 @@
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 /**
  * The owner secret `home` holds, or a new one, which is then persisted there.
@@ -36,6 +36,8 @@ export function readOrCreateServerOwnerSecret(home: string): string {
   const secret = crypto.randomBytes(16).toString('hex');
   if (!persist) return secret;
   try {
+    // Before the home is made, which would look it up in a refused one, as another account's FUSE mount.
+    throwIfFileRefused(secretPath);
     fs.mkdirSync(home, { recursive: true, mode: 0o700 });
     writePrivateFileSync(secretPath, secret + '\n');
   } catch {

@@ -14,7 +14,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 import {
   ORGS_DIR,
   accountDataHome,
@@ -120,6 +120,8 @@ export function storesToClearAtSignOut(
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
     try {
+      // Before the store is made, which would look it up in a refused home, as another account's FUSE mount.
+      throwIfFileRefused(path.join(root, PENDING_CLEAR_MARKER));
       if (root === activeStore) fs.mkdirSync(root, { recursive: true });
       writePrivateFileSync(path.join(root, PENDING_CLEAR_MARKER), '');
     } catch (err) {
