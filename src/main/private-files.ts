@@ -2579,8 +2579,6 @@ async function runOncePass(
   const underDir = (entry: string) => path.join(dir, path.relative(root, entry));
   let rootHandle: fs.promises.FileHandle | undefined;
   try {
-    // Before any lookup of the home: that account's daemon answers it, and serves the marker, as it likes.
-    if (pass.home && (await homeAsOthersFuseTop(dir, platform)) !== null) return refuseHomeOnOthersFuse(dir);
     try {
       root = await fs.promises.realpath(dir);
     } catch (err) {
@@ -3021,8 +3019,10 @@ async function removeDiscardedToolEnvironment(handle: fs.promises.FileHandle, ho
 }
 
 /* Removes, as far as it can, each `uv` an earlier pass moved out of the way in
- * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, whether or
- * not the home pass runs. It removes only the user's own: an entry another
+ * the home at `home` (`DISCARDED_TOOLS_PREFIX`), at every launch, before the
+ * home pass reads its marker, except in a home the pass refuses first as the
+ * top of a FUSE mount another account made (`tightenHomeOnce`), whose daemon
+ * would answer each lookup here, or never. It removes only the user's own: an entry another
  * account owns at such a name stays where it is, and each pass that lists the
  * home names it as any other of that account's entries. The pass that moved
  * another account's `uv` there never visits the new name, so while that
@@ -3960,6 +3960,8 @@ const PRIVATE_TREE_CHECK: OncePass = {
  */
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
+  // Before any lookup of the home, the removal's included: that account's daemon answers it, or never does.
+  if ((await homeAsOthersFuseTop(home, platform)) !== null) return refuseHomeOnOthersFuse(home);
   await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
 }

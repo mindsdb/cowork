@@ -1790,6 +1790,25 @@ describe('tightenHomeOnce', () => {
       expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
     });
 
+    /* A daemon can also hold a lookup for good, as one that never answers an
+     * open or a listing of its own root, which no pin makes. */
+    const stallsLookupsOf = (...entries: string[]) => {
+      const never = <T>() => new Promise<T>(() => undefined);
+      const { realpath, open, readdir } = fs.promises;
+      vi.spyOn(fs.promises, 'realpath').mockImplementation(((...args: Parameters<typeof fs.promises.realpath>) => (entries.includes(String(args[0])) ? never() : realpath(...args))) as typeof fs.promises.realpath);
+      vi.spyOn(fs.promises, 'open').mockImplementation(((...args: Parameters<typeof fs.promises.open>) => (entries.includes(String(args[0])) ? never() : open(...args))) as typeof fs.promises.open);
+      vi.spyOn(fs.promises, 'readdir').mockImplementation(((...args: Parameters<typeof fs.promises.readdir>) => (entries.includes(String(args[0])) ? never() : readdir(...args))) as typeof fs.promises.readdir);
+    };
+
+    it('refuses the pass and every later pin of a home that is itself its top before any lookup of the home, when its daemon never answers one', async () => {
+      control.mountInfo = fuseLine(home, theirs());
+      stallsLookupsOf(home);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+    });
+
     it('refuses the start from a home that is a link to its top, reading the link but never the top', async () => {
       const mounted = folder(path.join(root, 'shared', 'cowork'), 0o700);
       const linked = path.join(root, 'linked-home');
