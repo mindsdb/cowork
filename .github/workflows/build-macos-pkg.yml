@@ -132,6 +132,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: b2e2a5d643deb64fb431f552e03dd5498c9cdf2b
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node
@@ -373,5 +375,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.name.outputs.artifact_name }}
-          path: out/
+          path: out/updater/
+          retention-days: 1
           if-no-files-found: error

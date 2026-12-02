@@ -1,0 +1,25 @@
+name: PR 1636 isolated staging ZIP
+on:
+  push:
+    branches: [qa/pr-1636-isolated-macos-b2e2a5d]
+permissions:
+  contents: read
+jobs:
+  signed-zip:
+    uses: ./.github/workflows/build-macos-pkg.yml
+    with:
+      build_kind: stable
+      server_ref: staging
+      anton_ref: staging
+      server_channel: pypi
+      minds_api_url: https://api.staging.mindshub.ai
+    secrets:
+      APPLE_DEV_ID_APP_CERT_B64: ${{ secrets.APPLE_DEV_ID_APP_CERT_B64 }}
+      APPLE_DEV_ID_APP_CERT_PASSWORD: ${{ secrets.APPLE_DEV_ID_APP_CERT_PASSWORD }}
+      APPLE_DEV_ID_INSTALLER_CERT_B64: ${{ secrets.APPLE_DEV_ID_INSTALLER_CERT_B64 }}
+      APPLE_DEV_ID_INSTALLER_CERT_PASSWORD: ${{ secrets.APPLE_DEV_ID_INSTALLER_CERT_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+      SLACK_CLIENT_ID: ${{ secrets.SLACK_CLIENT_ID }}
