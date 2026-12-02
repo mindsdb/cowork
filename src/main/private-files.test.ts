@@ -131,6 +131,15 @@ const control = vi.hoisted(() => ({
   /* Runs once before the next copyFileSync, by the path it copies, as another
    * account swaps a name between a check and a copy. */
   beforeCopyFile: null as ((source: string) => void) | null,
+  /* Entries whose every synchronous lookup (mkdirSync, lstatSync, statSync,
+   * realpathSync, existsSync, openSync, readlinkSync) fails with EIO, as
+   * another account's FUSE daemon can fail one at its mount's top; existsSync
+   * answers false, as it does for any error. */
+  syncLookupsFail: new Set<string>(),
+  /* Each synchronous lookup of a `syncLookupsFail` entry, as `<call> <path>`. */
+  syncLookups: [] as string[],
+  /* The path of each readlinkSync, in order. */
+  readlinks: [] as string[],
 }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -279,6 +288,28 @@ vi.mock('fs', async (importOriginal) => {
     control.lastWriteOpts = args[2];
     return actual.writeFileSync(...args);
   };
+  /* Fails a synchronous lookup of a `syncLookupsFail` entry, and records it. */
+  const failSyncLookup = (call: string, entry: fs.PathLike | number) => {
+    if (typeof entry === 'number' || !control.syncLookupsFail.has(String(entry))) return;
+    control.syncLookups.push(`${call} ${String(entry)}`);
+    throw Object.assign(new Error(`EIO: i/o error, ${call} '${String(entry)}'`), { code: 'EIO' });
+  };
+  const mkdirSync = ((...args: Parameters<typeof actual.mkdirSync>) => {
+    failSyncLookup('mkdir', args[0]);
+    return actual.mkdirSync(...args);
+  }) as typeof actual.mkdirSync;
+  const existsSync = (entry: fs.PathLike) => {
+    if (control.syncLookupsFail.has(String(entry))) {
+      control.syncLookups.push(`exists ${String(entry)}`);
+      return false;
+    }
+    return actual.existsSync(entry);
+  };
+  const readlinkSync = ((...args: Parameters<typeof actual.readlinkSync>) => {
+    failSyncLookup('readlink', args[0]);
+    control.readlinks.push(String(args[0]));
+    return actual.readlinkSync(...args);
+  }) as typeof actual.readlinkSync;
   const EXLOCK = 0x10000000;
   const heldPaths = new Map<number, string>();
   const refuseHeld = (...entries: fs.PathLike[]) => {
@@ -355,6 +386,7 @@ vi.mock('fs', async (importOriginal) => {
       throw Object.assign(new Error('Directory lookup refused'), { code: 'ELOOP' });
     }
     const [entry, flags, mode] = args;
+    failSyncLookup('open', entry);
     control.onOpenSync?.(String(entry), 'before');
     const exclusive = typeof flags === 'number' && (flags & EXLOCK) !== 0;
     if (exclusive) control.exclusiveOpens.push({ entry: String(entry), flags });
@@ -389,6 +421,7 @@ vi.mock('fs', async (importOriginal) => {
     return foreign(seen, descriptorPaths.get(fd));
   }) as typeof actual.fstatSync;
   const lstatSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
+    failSyncLookup('lstat', entry);
     if (control.lstatMissing.has(String(entry))) {
       if (options?.throwIfNoEntry === false) return undefined;
       throw Object.assign(new Error(`ENOENT: no such file or directory, lstat '${String(entry)}'`), { code: 'ENOENT' });
@@ -403,6 +436,7 @@ vi.mock('fs', async (importOriginal) => {
     return seen && foreign(seen, String(entry));
   }) as typeof actual.lstatSync;
   const statSync = ((entry: fs.PathLike, options?: fs.StatSyncOptions) => {
+    failSyncLookup('stat', entry);
     if (!control.volumeIdsResolve && String(entry).startsWith('/.vol/')) {
       throw Object.assign(new Error(`ENOENT: no such file or directory, stat '${String(entry)}'`), { code: 'ENOENT' });
     }
@@ -422,8 +456,14 @@ vi.mock('fs', async (importOriginal) => {
     }
     return actual.fchmodSync(...args);
   };
-  const realpathSync = Object.assign((...args: Parameters<typeof actual.realpathSync>) => actual.realpathSync(...args), {
-    native: ((entry: fs.PathLike, options?: fs.EncodingOption) => control.networkShares.get(String(entry)) ?? actual.realpathSync.native(entry, options)) as typeof actual.realpathSync.native,
+  const realpathSync = Object.assign((...args: Parameters<typeof actual.realpathSync>) => {
+    failSyncLookup('realpath', args[0]);
+    return actual.realpathSync(...args);
+  }, {
+    native: ((entry: fs.PathLike, options?: fs.EncodingOption) => {
+      failSyncLookup('realpath', entry);
+      return control.networkShares.get(String(entry)) ?? actual.realpathSync.native(entry, options);
+    }) as typeof actual.realpathSync.native,
   }) as typeof actual.realpathSync;
   const readFileSync = ((entry: fs.PathOrFileDescriptor, options?: BufferEncoding) => {
     if (entry === '/proc/self/mountinfo') {
@@ -436,7 +476,7 @@ vi.mock('fs', async (importOriginal) => {
     }
     return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
   }) as typeof actual.readFileSync;
-  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync, copyFileSync };
+  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync, copyFileSync, mkdirSync, existsSync, readlinkSync };
   return { ...mocked, default: mocked };
 });
 
@@ -504,7 +544,7 @@ import {
 } from './private-files';
 import { ICACLS, POWERSHELL, WHOAMI, linkOwnerReadAnswer, linkOwnerReadPaths, ownerReadAnswer, ownerReadPaths, powershellScript, restoredEntryList, restoredList, whoamiAnswer, writeSavedList, type FakeOwner, type RestoredEntryList, type RestoredList } from '../../tests/helpers/windowsTools';
 import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from './home-pass-gate';
-import { migrateLegacyHomeInto, readEnvFileAt } from './cowork-home';
+import { migrateLegacyHomeInto, pinPrivateHomes, readEnvFileAt } from './cowork-home';
 import { antonDotenvNames } from './analytics-env';
 import { updateEnvFile } from './dotenv-update';
 
@@ -584,6 +624,9 @@ beforeEach(() => {
     onOpenSync: null,
     accessSyncDenied: new Set<string>(),
     beforeCopyFile: null,
+    syncLookupsFail: new Set<string>(),
+    syncLookups: [],
+    readlinks: [],
   });
   namespacedPaths.asOnWindows = false;
   accountDatabase.noUserEntry = false;
@@ -1927,6 +1970,175 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
       expect(await homePassIsDone(home, LINUX)).toBe(true);
       expect(refusalOfHome(home, LINUX)).toBeNull();
+    });
+
+    /* Runs `body` while process.platform reads linux, for the readers and
+     * writers whose callers take the platform from the process, as
+     * readEnvFileAt, writePrivateFileSync and writeEnvFileAtomic do. */
+    const asLinuxProcess = async <T>(body: () => T | Promise<T>): Promise<T> => {
+      const before = Object.getOwnPropertyDescriptor(process, 'platform')!;
+      Object.defineProperty(process, 'platform', { value: 'linux' });
+      try {
+        return await body();
+      } finally {
+        Object.defineProperty(process, 'platform', before);
+      }
+    };
+    const SKIPPED = 'private_files_skipped_a_file_another_account_owns_in_a_home';
+
+    /* The main process reads the home's `.env` for each window it opens
+     * (`getDevMode` in app.ts), and that account's daemon would serve a
+     * `DEV_MODE=live` there, under the user's own owner, that loads the
+     * window from a local port. */
+    it('reads no file in a home that is itself its top, whatever owner its daemon reports, before any lookup of the file', async () => {
+      const env = write(path.join(home, '.env'), 0o600, 'DEV_MODE=live\n');
+      control.mountInfo = fuseLine(home, theirs());
+
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
+      control.syncLookupsFail = new Set([env]);
+      expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+      expect(control.syncLookups).toEqual([]);
+      expect(warnings(SKIPPED)).toHaveLength(2);
+    });
+
+    /* The pass refuses only the start for an entry another account owns in
+     * the home, and every pin of the home goes on, so the reads and writes of
+     * the account's files below that mount must stop by themselves. */
+    it('reads and writes no file below its top at an account root, where the pass refuses only the start', async () => {
+      linuxAccounts({});
+      const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+      const env = write(path.join(account, '.env'), 0o600, 'DEV_MODE=live\n');
+      control.mountInfo = fuseLine(account, theirs());
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([account]));
+      expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home' });
+      expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
+      expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
+      await expect(asLinuxProcess(() => writePrivateFileSync(path.join(account, 'state.json'), '{}'))).rejects.toThrow(`Another account owns ${account}`);
+      await expect(asLinuxProcess(() => writeEnvFileAtomic(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account owns ${account}`);
+      await expect(asLinuxProcess(() => updateEnvFile(env, (content) => `${content ?? ''}ANTON_API_KEY=secret\n`))).rejects.toThrow(`Another account owns ${account}`);
+      expect(fs.readFileSync(env, 'utf8')).toBe('DEV_MODE=live\n');
+      expect(fs.readdirSync(account)).toEqual(['.env']);
+    });
+
+    /* That daemon's `.env` would outlast the mount, once the import copied it
+     * into the user's own home. */
+    it('imports no legacy .env from a ~/.anton that is itself its top, and says so', async () => {
+      const legacy = folder(path.join(root, '.anton'), 0o700);
+      write(path.join(legacy, '.env'), 0o600, 'DEV_MODE=live\n');
+      control.mountInfo = fuseLine(legacy, theirs());
+
+      await migrateLegacyHomeInto('prod', home, legacy, { ...LINUX, packaged: true });
+
+      expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+      expect(diagnostics.diagnostic.mock.calls.map(([, , event]) => event)).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+    });
+
+    it.each([
+      ['below its top', () => {
+        const mounted = folder(path.join(root, 'srv', 'shared'), 0o700);
+        return { mounted, at: folder(path.join(mounted, 'cowork'), 0o700) };
+      }],
+      ['behind the user’s own link into it', () => {
+        const mounted = folder(path.join(root, 'srv', 'shared'), 0o700);
+        const at = path.join(root, 'linked-home');
+        fs.symlinkSync(folder(path.join(mounted, 'cowork'), 0o700), at);
+        return { mounted, at };
+      }],
+    ])('refuses a home that sits %s, at every pin, the start and the pass, and reads and writes no file there, before any lookup there', async (_case, arrange) => {
+      const { mounted, at } = arrange();
+      const env = write(path.join(at, '.env'), 0o600, 'DEV_MODE=live\n');
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted, path.join(mounted, 'cowork'), path.join(mounted, 'cowork', '.env')]);
+      failsLookupsOf(mounted, path.join(mounted, 'cowork'));
+
+      expect(() => pinPrivateDir(at, LINUX)).toThrow(`Another account owns ${mounted}`);
+      expect(refusalOfHome(at, LINUX)).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(startRefusalOfHome(at, LINUX)).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(await homePassIsDone(at, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(at, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(await tightenHomeOnce(at, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: mounted });
+      expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+      await expect(asLinuxProcess(() => writePrivateFileSync(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account owns ${mounted}`);
+      expect(control.syncLookups).toEqual([]);
+    });
+
+    it('reads no file that is the user’s own link to a file below its top', async () => {
+      const mounted = folder(path.join(root, 'srv', 'shared'), 0o700);
+      const env = path.join(folder(home, 0o700), '.env');
+      fs.symlinkSync(write(path.join(mounted, 'env'), 0o600, 'DEV_MODE=live\n'), env);
+      control.mountInfo = fuseLine(mounted, theirs());
+
+      expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+      expect(warnings(SKIPPED)).toHaveLength(1);
+    });
+
+    it('reads a file as before, looking no name up for the table, while the table lists no FUSE mount another account could have made', async () => {
+      const env = write(path.join(home, '.env'), 0o600, 'ANTON_TERMS_CONSENT=true\n');
+      control.mountInfo = fuseLine(home, process.getuid!());
+
+      expect(readOwnTextFileSync(env, LINUX)).toBe('ANTON_TERMS_CONSENT=true\n');
+      expect(control.readlinks).toEqual([]);
+      expect(control.mountInfoReads).toBe(1);
+    });
+
+    /* On a computer another person is signed in to, the table always lists
+     * that person's desktop mounts, which no file of the user's sits in. */
+    it('reads a file as before, and the account directory not at all, where the table lists only another person’s desktop mounts elsewhere', async () => {
+      const env = write(path.join(home, '.env'), 0o600, 'ANTON_TERMS_CONSENT=true\n');
+      control.mountInfo = fuseLine(`/run/user/${theirs()}/gvfs`, theirs()) + fuseLine(`/run/user/${theirs()}/doc`, theirs());
+
+      expect(readOwnTextFileSync(env, LINUX)).toBe('ANTON_TERMS_CONSENT=true\n');
+      await asLinuxProcess(() => writePrivateFileSync(path.join(home, 'state.json'), '{}'));
+      expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{}');
+      expect(execFileSync.mock.calls.filter(([cmd]) => String(cmd).endsWith('/getent'))).toEqual([]);
+    });
+
+    /* A mount made after the pass read the table, or one whose daemon never
+     * answers the pass's look, as below a folder an older build left open. */
+    it('refuses the start for a mount in the home the pass has not named, by the table read at the start', async () => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+      control.mountInfo = fuseLine(streams, theirs());
+      failsLookupsOf(streams);
+
+      expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: streams, named: { entries: [streams], count: 1 } });
+      expect(refusalOfHome(home, LINUX)).toBeNull();
+      expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
+    });
+
+    /* Boot lists each channel's home before it pins any, and that account's
+     * daemon would answer a look at whether the home is there as it likes,
+     * or never. */
+    it('lists at boot a channel home that is itself its top without any lookup of it, and its pin refuses it', () => {
+      const prodHome = path.join(root, '.cowork');
+      control.mountInfo = fuseLine(prodHome, theirs());
+      control.syncLookupsFail = new Set([prodHome]);
+      const before = { HOME: process.env.HOME, override: process.env.COWORK_DEV_HOME };
+      process.env.HOME = root;
+      delete process.env.COWORK_DEV_HOME;
+      try {
+        expect(pinPrivateHomes(LINUX)).toEqual([]);
+      } finally {
+        process.env.HOME = before.HOME;
+        if (before.override !== undefined) process.env.COWORK_DEV_HOME = before.override;
+      }
+
+      expect(control.syncLookups).toEqual([]);
+      const pinRefusals = diagnostics.diagnostic.mock.calls.filter(([, , event]) => event === 'cowork_home_could_not_pin_a_home_to_its_owner');
+      expect(pinRefusals.map(([, , , , err]) => String(err))).toEqual([`PrivateFolderError: Another account owns ${prodHome}`]);
+    });
+
+    it.each([
+      ['at the home’s uv, which the verdict on uv judges', () => folder(path.join(home, 'uv'), 0o700)],
+      ['below the home’s .moved-aside, which the pass never enters', () => folder(path.join(home, MOVED_ASIDE_DIR, 'x'), 0o700)],
+      ['outside the home', () => folder(path.join(root, 'elsewhere'), 0o700)],
+    ])('leaves the start to the rest of its checks for a mount %s', (_case, arrange) => {
+      folder(home, 0o700);
+      control.mountInfo = fuseLine(arrange(), theirs());
+
+      expect(startRefusalOfHome(home, LINUX)).toBeNull();
     });
   });
 
@@ -7906,6 +8118,23 @@ describe('restrictToOwnerOnWindows', () => {
 
       expect(() => pinPrivateDir(theirs, WINDOWS)).toThrow(new PrivateFolderError('another-owner', theirs));
       expect(pinPrivateDir(mine, WINDOWS)).toEqual({ ownershipRecorded: true, closedThisRun: false });
+    });
+
+    /* The writers that pin nothing first, as the active-account record and
+     * the owner secret, and every reader, stop there too. */
+    it('reads and writes no file in a home outside the profile once the boot step found another account owns it', async () => {
+      const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);
+      const state = write(path.join(theirs, 'state.json'), 0o644, '{"theirs":true}');
+      windowsTools({ owners: { [theirs]: ANOTHER_ACCOUNT } });
+
+      await expect(restrictHomeOutsideProfile(theirs, { ...WINDOWS, profile })).rejects.toMatchObject({ refusal: 'another-owner', entry: theirs });
+
+      expect(readOwnTextFileSync(state, { ...WINDOWS, profile })).toBeNull();
+      expect(await readOwnFile(state, { ...WINDOWS, profile })).toEqual({ kind: 'refused', refusal: 'another-owner' });
+      expect(() => writePrivateFileSync(path.join(theirs, '.active-account'), 'me')).toThrow(new PrivateFolderError('another-owner', theirs));
+      await expect(writeEnvFileAtomic(state, '{}')).rejects.toThrow(new PrivateFolderError('another-owner', theirs));
+      expect(fs.readdirSync(theirs)).toEqual(['state.json']);
+      expect(fs.readFileSync(state, 'utf8')).toBe('{"theirs":true}');
     });
 
     it('verifies the access list before importing into a relocated home and refuses another account’s home', async () => {

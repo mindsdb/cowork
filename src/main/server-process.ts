@@ -727,11 +727,13 @@ export async function serverStartIsRefused(): Promise<boolean> {
 }
 
 /* Why the sidecar must not run on the current Cowork home, from what this
- * process recorded or the Linux mount table shows, or null: a home that is
- * another account's FUSE mount, or on Windows a home outside the profile
- * another account owns (`refusalOfHome`), or what the home's one-time pass or Windows
- * walk recorded (`startRefusalOfHome`), the entries another account owns
- * there, or a Windows `uv` the walk could not remove. */
+ * process recorded or the Linux mount table shows, or null: a home at or
+ * below the top of another account's FUSE mount, or on Windows a home outside
+ * the profile another account owns (`refusalOfHome`), or what the home's
+ * one-time pass or Windows walk recorded (`startRefusalOfHome`), the entries
+ * another account owns there, the top of each FUSE mount another account
+ * made in the home that the pass names, by the mount table read now, or a
+ * Windows `uv` the walk could not remove. */
 function recordedHomeRefusal(): PrivateFolderError | null {
   const home = coworkHome();
   return refusalOfHome(home) ?? startRefusalOfHome(home);
@@ -863,9 +865,11 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
    * roots after both waits can record it only after the sidecar has started,
    * and then stops it (`stopOnLateHomeRefusal`).
    * Only the start is refused: the home's pins, and so settings writes, go
-   * on (`startRefusalOfHome`), except in a home that is another account's
-   * FUSE mount, which every pin refuses from boot's first on, by the mount
-   * table (`refusalOfHome` in private-files.ts). */
+   * on (`startRefusalOfHome`), except in a home at or below the top of
+   * another account's FUSE mount, which every pin refuses from boot's first
+   * on, by the mount table (`refusalOfHome` in private-files.ts). The start
+   * also reads that table itself, so another account's FUSE mount in the
+   * home refuses it whether or not the pass reached that mount. */
   await untilHomePassFinishes();
   let homeRefused = recordedHomeRefusal();
   let toolsRefused: PrivateFolderError | null = null;

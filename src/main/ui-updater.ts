@@ -170,8 +170,10 @@ function cacheWaitsForHomePass(): boolean {
 
 /* Whether the Cowork home is refused: the home pass, or the Windows walk,
    found entries another account owns there, or refused the sidecar's start
-   from it (startRefusalOfHome in private-files.ts), or Windows found another
-   account owns the home (refusalOfHome). The pass keeps a cache that holds
+   from it, or on Linux the mount table shows another account's FUSE mount in
+   the home (startRefusalOfHome in private-files.ts); or Windows found another
+   account owns the home, or on Linux the home sits at or below the top of
+   such a mount (refusalOfHome). The pass keeps a cache that holds
    such an entry, so the window serves its bundled renderer and the updater
    writes nothing into the cache while the refusal stands. A refusal that
    can't be read counts as one. */

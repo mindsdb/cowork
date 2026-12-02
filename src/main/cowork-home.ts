@@ -30,6 +30,7 @@ import {
   readOwnFile,
   readOwnTextFileSync,
   recordForeignEntries,
+  refusalOfHome,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
   tightenHomeOnce,
@@ -172,13 +173,17 @@ export function coworkHome(): string {
  * With the development override set, only that folder, so a dev or test run
  * never touches the real homes. Otherwise each channel's home that exists,
  * named from the channel table and never found by a glob, so a folder such as
- * `~/.cowork-poc-x` that merely looks like a home is left alone.
+ * `~/.cowork-poc-x` that merely looks like a home is left alone. A home the
+ * pin refuses before any lookup of it (`refusalOfHome`), as one at or below
+ * the top of another account's FUSE mount on Linux, is kept without the
+ * lookup that tells whether it exists, which that account's daemon would
+ * answer as it likes, or never: its pin then refuses it.
  */
-function privateHomePaths(): string[] {
+function privateHomePaths({ platform = process.platform }: PlatformOption): string[] {
   const override = developmentHomeOverride();
   if (override) return [override];
   return BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName)).filter((home) =>
-    fs.existsSync(home),
+    refusalOfHome(home, { platform }) !== null || fs.existsSync(home),
   );
 }
 
@@ -193,7 +198,7 @@ export function pinPrivateHomes(options: PlatformOption = {}): string[] {
   const pinned: string[] = [];
   let homes: string[];
   try {
-    homes = privateHomePaths();
+    homes = privateHomePaths(options);
   } catch (err) {
     diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_list_the_homes_to_pin", '[cowork-home] could not list the homes to pin', err);
     return pinned;
