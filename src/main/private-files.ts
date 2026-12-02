@@ -306,8 +306,7 @@ export function recordRefusedHome(home: string, refusal: PrivateFolderError): vo
  *  or not a pass has run; otherwise, the refusal recorded for it in this
  *  process (`recordRefusedHome`). */
 export function refusalOfHome(home: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  const top = othersFuseHolding(home, platform);
-  return top === null ? recordedRefusalOfHome(home) : new PrivateFolderError('another-owner', top);
+  return othersFuseRefusal(home, platform) ?? recordedRefusalOfHome(home);
 }
 
 /* Why Cowork neither reads nor writes the file at `file`, a file it keeps in
@@ -320,8 +319,7 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  * any lookup of the file (`readOwnFileSync`, `readOwnFile`,
  * `writePrivateFileSync`, `writeEnvFileAtomic`). */
 function refusalOfFileAt(file: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  const top = othersFuseHolding(file, platform);
-  return top === null ? recordedRefusalHolding(file) : new PrivateFolderError('another-owner', top);
+  return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(file);
 }
 
 /** Throws why Cowork writes nothing at `file`, a file it keeps in a home or
@@ -345,11 +343,12 @@ export function throwIfHomeRefused(home: string): void {
   if (refused !== null) throw refused;
 }
 
-/* `another-owner` for the folder at `dir` when the Linux mount table names
- * it, or what its links lead to, as the top of a FUSE mount another account
- * made (`othersFuseTopOf`), or null: Code mode's `.claude-mindshub`. */
-function othersFuseRefusal(dir: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  const top = othersFuseTopOf(dir, platform);
+/* `another-owner`, naming the top, for the entry at `entry` when it, or a
+ * folder above it, is the top of a FUSE mount another account made, by the
+ * Linux mount table, as the kernel resolves its path (`othersFuseHolding`),
+ * or null: a home, a file Cowork keeps, or Code mode's `.claude-mindshub`. */
+function othersFuseRefusal(entry: string, platform: NodeJS.Platform): PrivateFolderError | null {
+  const top = othersFuseHolding(entry, platform);
   return top === null ? null : new PrivateFolderError('another-owner', top);
 }
 
@@ -536,9 +535,9 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
 
 /** Pin a home, including a home intentionally relocated by a link. Project
  * directories use the no-follow leaf policy instead (`allowHomeLink: false`),
- * and a link there is refused, as is a folder there that is the top of a FUSE
- * mount another account made (`othersFuseRefusal`), before any lookup of it,
- * as Code mode's `.claude-mindshub`. A refused home (`refusalOfHome`) is
+ * and a link there is refused, as is a folder there at or below the top of a
+ * FUSE mount another account made (`othersFuseRefusal`), before any lookup
+ * there, as Code mode's `.claude-mindshub`. A refused home (`refusalOfHome`) is
  * refused before anything else, so nothing Cowork writes afterwards goes
  * there: on Linux, a home at or below the top of a FUSE mount another
  * account made, or a link to such a place, which the mount table shows
@@ -4248,41 +4247,6 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
   return mount !== undefined && isFuseMountOfAnotherAccountSync(mount, fuse.directory);
 }
 
-/* The path at which the Linux mount table names the folder at `dir` as the
- * top of a FUSE mount another account made (`isFuseMountOfAnotherAccount`),
- * or null: Code mode's `.claude-mindshub` (`pinDirectory`). That account's
- * daemon answers every lookup there as it likes, with another owner, an
- * error, or nothing at all, and can answer the sidecar otherwise. So this
- * never looks `dir` up: it joins the real path of the folder that holds
- * `dir` to its own name, since the table names every mount point by its real
- * path and its last line for one is the mount on top, and where `dir` is a
- * link, it reads the link and does the same for what it leads to, for at
- * most `MAX_LINKS_FOLLOWED` links. It takes the real path of the folder named
- * before the last name in the link's text as the kernel resolves it, so a
- * `..` after a link there leads where the kernel's lookup leads, not where
- * folding the text would. It looks nothing up while the table lists no FUSE
- * mount another account could have made. Null off Linux, and where a folder
- * on the way, a link, or the table can't be read. A Cowork home, or a file
- * Cowork keeps, counts at or below such a top (`othersFuseHolding`). */
-function othersFuseTopOf(dir: string, platform: NodeJS.Platform): string | null {
-  try {
-    const fuse = fuseMountsSync(platform);
-    if (fuse === null) return null;
-    let at = dir;
-    for (let followed = 0; followed <= MAX_LINKS_FOLLOWED; followed += 1) {
-      const top = path.join(fs.realpathSync.native(path.dirname(at)), path.basename(at));
-      if (isOthersFuseSync(fuse, top)) return top;
-      // Only now that `top` is no such mount does a lookup of it leave that account's daemon out.
-      const target = fs.readlinkSync(top);
-      // As the text gives it, so each `..` after a link is the kernel's, not path.resolve's.
-      at = path.isAbsolute(target) ? target : `${path.dirname(top)}${path.sep}${target}`;
-    }
-  } catch {
-    // Not a link, as a folder is not, or nothing to read.
-  }
-  return null;
-}
-
 /* Where the path `entry` leads, as the kernel resolves it: one name at a time
  * from `/`, or from the working folder for a relative path, following each
  * link by its text (`linkSteps`), at most `MAX_LINKS_FOLLOWED` of them, so
@@ -4330,7 +4294,8 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync): { top: st
  * reader or a writer, which must answer at once, asks it before anything else
  * (`refusalOfHome`, `refusalOfFileAt`). Null off Linux, at once while the
  * table lists no FUSE mount another account could have made, and where the
- * table or a name on the way can't be read, as `othersFuseTopOf` takes it. */
+ * table or a name on the way can't be read: the verdict on `uv` then reads
+ * the table itself (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4368,7 +4333,7 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * one of the entries `names` of the folder at `dir`, by the Linux mount table
  * (`isFuseMountOfAnotherAccount`), named under `dir`, or null. It looks
  * nothing up below `dir`. Null off Linux, and where `dir` or the table can't
- * be read, as `othersFuseTopOf` takes it. */
+ * be read, as `othersFuseHolding` takes it. */
 function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);

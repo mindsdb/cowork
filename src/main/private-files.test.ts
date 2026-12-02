@@ -5694,6 +5694,19 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* A task's checkout would be written below that top too, as with such a
+   * mount at `tasks`, and that account's daemon could serve the settings
+   * whose hooks Claude Code runs as the user. */
+  it('refuses to pin a Code mode folder below the top of a FUSE mount another account made, as in a project inside it, before any lookup there', () => {
+    const mounted = folder(path.join(root, 'share'), 0o755);
+    const inside = path.join(folder(path.join(mounted, 'repo'), 0o755), '.claude-mindshub');
+    control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([mounted, path.join(mounted, 'repo'), inside]);
+
+    expect(() => pinPrivateDir(inside, { ...LINUX, allowHomeLink: false })).toThrow(`Another account owns ${mounted}`);
+    expect(control.syncLookups).toEqual([]);
+  });
+
   it('skips the owner comparison on a filesystem that records no owner', async () => {
     const config = folder(path.join(dir, 'config'), 0o755);
     control.ownedByAnotherAccount = new Set([config]);
