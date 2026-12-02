@@ -842,7 +842,8 @@ async function readLinkInAntonHome(file: string, platform: NodeJS.Platform): Pro
   const uid = BigInt(currentUid());
   const named = fs.lstatSync(file, { bigint: true });
   if (!named.isSymbolicLink()) throw new ChangedWhileChecked(file);
-  const folder = fs.realpathSync(path.dirname(file));
+  // The kernel's own resolution: Node's JS realpath folds a `..` in a link's text away before it follows that link.
+  const folder = fs.realpathSync.native(path.dirname(file));
   if (named.nlink !== 1n || fs.statSync(folder, { bigint: true }).uid !== uid) return { kind: 'refused', refusal: 'link' };
   if (named.uid === uid) {
     return readThroughLink(
@@ -1086,7 +1087,8 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
     if (made === 'another-owner') return null;
     return made === 'the-users' && opened !== null ? 'the-users' : 'roots-unread';
   }
-  const folder = fs.realpathSync(path.dirname(file));
+  // The kernel's own resolution: Node's JS realpath folds a `..` in a link's text away before it follows that link.
+  const folder = fs.realpathSync.native(path.dirname(file));
   if (named.nlink !== 1n || named.uid === uid || fs.statSync(folder, { bigint: true }).uid !== uid) return null;
   const directory = directoryOnceSync(platform);
   if (named.uid !== ROOT_UID && !countsLikeRoot(named.uid, directory())) return null;

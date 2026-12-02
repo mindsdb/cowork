@@ -597,6 +597,26 @@ function linuxAccounts({ team = [], teamGid = 0, sudo = [], admins = [] }: { tea
   });
 }
 
+/* A `~/.anton` under `root` that is a link whose text climbs with `..` after
+ * another link, `l -> deep/a`, so the kernel reaches it at `deep/anton`, where
+ * root's `.env` is root's relative link to root's 0644 `roots.env` beside it.
+ * Node's JS realpath folds `l/..` away and names `root/anton`, which holds
+ * no `roots.env`. Returns the `.env` by its path through the link. */
+function rootsLinkBesideAntonReachedThroughDotDot(): { env: string } {
+  const deep = folder(path.join(root, 'deep', 'a'), 0o700);
+  const anton = folder(path.join(root, 'deep', 'anton'), 0o700);
+  folder(path.join(root, 'anton'), 0o700);
+  fs.symlinkSync(deep, path.join(root, 'l'));
+  const linked = path.join(folder(path.join(root, 'user-home'), 0o700), '.anton');
+  fs.symlinkSync(`${path.join(root, 'l')}${path.sep}..${path.sep}anton`, linked);
+  const rootsFile = write(path.join(anton, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+  control.ownedByRoot.add(rootsFile);
+  const env = path.join(linked, '.env');
+  fs.symlinkSync('roots.env', env);
+  control.ownedByRoot.add(env);
+  return { env };
+}
+
 /* A pipe at `entry` that reads as root's, at 0644: neither a regular file nor
  * a folder, with no write bit for its group or others. */
 function rootsPipe(entry: string): string {
@@ -5008,6 +5028,12 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
 
         expect(readOwnTextFileSync(antonEnv, { platform: 'darwin', inAntonHome: true })).toBe(CUSTOM);
       });
+
+      it('resolves root’s relative link from the folder the kernel reaches ~/.anton at, through a link whose text climbs with ..', () => {
+        const reached = rootsLinkBesideAntonReachedThroughDotDot();
+
+        expect(readOwnTextFileSync(reached.env, IN_ANTON_HOME)).toBe('ANTON_MINDS_URL=prod');
+      });
     });
   });
 });
@@ -5260,6 +5286,14 @@ describe('readOwnFile', () => {
       };
 
       expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual(taken);
+    });
+
+    /* The kernel takes a `..` in a link's text after the link before it, as
+     * Node's JS realpath does not: it folds `l/..` away first. */
+    it('resolves root’s relative link from the folder the kernel reaches ~/.anton at, through a link whose text climbs with ..', async () => {
+      const reached = rootsLinkBesideAntonReachedThroughDotDot();
+
+      expect(await readOwnFile(reached.env, IN_ANTON_HOME)).toEqual({ kind: 'read', data: Buffer.from('ANTON_MINDS_URL=prod') });
     });
 
     /* anton and cowork-server read the user's own link there. */
