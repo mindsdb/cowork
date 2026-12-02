@@ -2132,16 +2132,26 @@ describe('tightenHomeOnce', () => {
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it
-     * into the user's own home. */
-    it('imports no legacy .env from a ~/.anton that is itself its top, and says so', async () => {
+     * into the user's own home. Boot's tighten of `~/.anton`, which runs
+     * first, would ask that daemon for each lookup, and rewrite a `.env` with
+     * a second name there. */
+    it('imports no legacy .env from a ~/.anton that is itself its top, tightens nothing there, and says so', async () => {
       const legacy = folder(path.join(root, '.anton'), 0o700);
-      write(path.join(legacy, '.env'), 0o600, 'DEV_MODE=live\n');
+      const env = write(path.join(legacy, '.env'), 0o644, 'DEV_MODE=live\n');
+      fs.linkSync(env, path.join(root, 'env-second-name'));
       control.mountInfo = fuseLine(legacy, theirs());
+      control.syncLookupsFail = new Set([legacy]);
 
-      await migrateLegacyHomeInto('prod', home, legacy, { ...LINUX, packaged: true });
+      expect(await migrateLegacyHomeInto('prod', home, legacy, { ...LINUX, packaged: true })).toBeNull();
 
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
       expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
-      expect(diagnostics.diagnostic.mock.calls.map(([, , event]) => event)).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
+      expect(fs.statSync(env).nlink).toBe(2);
+      expect(fs.statSync(env).mode & 0o777).toBe(0o644);
+      const events = diagnostics.diagnostic.mock.calls.map(([, , event]) => event);
+      expect(events).toContain('private_files_left_a_legacy_home_another_account_owns');
+      expect(events).toContain('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts');
     });
 
     it.each([

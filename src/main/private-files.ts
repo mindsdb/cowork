@@ -744,9 +744,12 @@ export function createPrivateAccountRoot(home: string, name: string): void {
  * gets its own copy instead (`rewroteSharedEnv`). A `~/.anton` that links to a
  * folder this user owns is followed, as anton follows it, and that folder is
  * tightened. A link to another account's folder, or a folder another account
- * owns, is left alone with a warning. Runs before the migration copies that
- * `.env`, so a copy of a 0644 file never starts out readable by others.
- * Nothing on Windows.
+ * owns, is left alone with a warning, and so is one at or below the top of a
+ * FUSE mount another account made, found from the Linux mount table before
+ * any lookup there (`othersFuseHolding`), whose daemon would answer each
+ * lookup and get each change. Runs before the migration copies that `.env`,
+ * so a copy of a 0644 file never starts out readable by others. Nothing on
+ * Windows.
  *
  * Returns the folder it tightened, which gets the one-time hard-link cut. A
  * `.env` another account owns is left as it is too, with a warning, and the
@@ -770,6 +773,7 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
     diagnostic(LOGGER, 'WARNING', 'private_files_left_a_legacy_home_another_account_owns', '[private-files] left a legacy home another account owns as it is');
     return nothing;
   };
+  if (othersFuseHolding(legacyHome, platform) !== null) return leaveForeign();
   let folder = legacyHome;
   let link: fs.Stats;
   try {
