@@ -2143,11 +2143,12 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * names an entry another account owns on the home's device, and the top of
  * a FUSE mount another account made anywhere (`PassRun.foreign`,
  * `PassRun.othersFuse`), leaves any other entry of another account's on
- * another device or at a mount top as it is, never enters the home's `.moved-aside` or a `uv` it moved out of the
- * way when they are the user's (another account's is named as any other),
- * leaves the home's `uv` to its own judgment (`walkToolEnvironment`),
- * and, while `run.deferring`, leaves
- * the checkouts folders to be entered later (`DeferredFolder`). */
+ * another device or at a mount top as it is, never enters the home's
+ * `.moved-aside` or a `uv` it moved out of the way when they are the user's
+ * (`unwalkedInHome`; another account's is named as any other), leaves the
+ * home's `uv` to its own judgment (`walkToolEnvironment`), and, while
+ * `run.deferring`, leaves the checkouts folders to be entered later
+ * (`DeferredFolder`). */
 async function walkFolder(handle: fs.promises.FileHandle, logical: string, role: FolderRole, run: PassRun): Promise<void> {
   const anchor = openDirectoryPath(handle.fd, logical);
   for (const name of await fs.promises.readdir(anchor)) {
@@ -3598,10 +3599,10 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * judge what it leads to. The walk stays on the device `entry` is on and
  * never enters a mount point (`ExposureOptions.mountPoints`). With
  * `uvLocks`, it passes over the lock files uv keeps there, which uv makes
- * with mode 0666 and never reads (`isUvLockFile`). An entry it can't read, as the kernel denies it with EACCES or EPERM, is not proven
- * either way (`not-proven`), and an exposure found
- * on a filesystem that keeps no modes or records no owner, which a probe file
- * shows, is `modes-not-kept`. It changes no mode. Rejects on any other
+ * with mode 0666 and never reads (`isUvLockFile`). An entry it can't read,
+ * as the kernel denies it with EACCES or EPERM, is not proven either way
+ * (`not-proven`), and an exposure found on a filesystem that keeps no modes
+ * or records no owner, which a probe file shows, is `modes-not-kept`. It changes no mode. Rejects on any other
  * error, such as EIO, or an entry swapped while it is read
  * (`ChangedWhileChecked`).
  *
@@ -3752,9 +3753,9 @@ async function lstatIfPresent(entry: string): Promise<fs.BigIntStats | undefined
  * over one of root's entries, such as one the user can't read, root's file
  * its group or others can write, or root's link that leads nowhere it takes,
  * so that it names it again at each start. Until the user owns such an
- * entry, this pass then walks again at every launch too. Before its walk, the pass removes the scratchpad's folders
- * when other accounts could write them (`removeOpenScratchpadFolders`), as
- * anton's check does. */
+ * entry, this pass then walks again at every launch too. Before its walk,
+ * the pass removes the scratchpad's folders when other accounts could write
+ * them (`removeOpenScratchpadFolders`), as anton's check does. */
 const LEGACY_ANTON_CUT: OncePass = {
   marker: HARD_LINKS_CUT_MARKER,
   role: 'legacy-anton',
