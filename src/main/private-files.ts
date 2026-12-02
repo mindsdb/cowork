@@ -2393,7 +2393,8 @@ async function runOncePass(
     }
     if (run.rootsUnread.length > 0) {
       // The command names the home's own folder, with a trailing slash, so chown follows a home that is a link.
-      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root owns that you can’t read, or that another account could write, as they are, and nothing reads them; the command in this entry makes them yours', {
+      // A file of root's that another account could write may still be read by the sidecar, so the warning claims nothing about readers.
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root or an administrator owns as they are, since you can’t read them or another account could write them; the command in this entry makes them yours', {
         count: run.rootsUnread.length,
         entries: run.rootsUnread.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(root, entry)),
         command: `sudo chown -R "$USER" "${dir}${path.sep}"`,

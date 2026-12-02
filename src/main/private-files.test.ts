@@ -1943,7 +1943,10 @@ describe('tightenHomeOnce', () => {
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
     expect(modeOf(rootsFile)).toBe(mode);
-    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+    const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
+    expect(left[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
+    // The sidecar can still read a file others can write, so the warning says nothing of who reads it.
+    expect(left[0][3]).toBe('[private-files] left entries root or an administrator owns as they are, since you can’t read them or another account could write them; the command in this entry makes them yours');
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
