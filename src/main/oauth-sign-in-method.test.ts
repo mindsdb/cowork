@@ -73,11 +73,11 @@ describe('the OAuth wiring in app.ts', () => {
     const end = start < 0 ? -1 : source.indexOf(to, start);
     return end > start ? source.slice(start, end) : '';
   };
-  const connect = slice('ipcMain.handle(IPC.OAUTH_CONNECT,', 'const pkceResult = await oauthConnect(');
+  const connect = readFileSync(resolve(__dirname, 'oauth-connect-handler.ts'), 'utf-8');
   const refresh = slice('async function startOrphanRefreshLoops()', 'startRefreshLoop(engine, name');
 
   it('finds the connect handler and the refresh loop', () => {
-    expect(connect).not.toBe('');
+    expect(source).toContain('registerOAuthConnectHandler(focusMainWindow)');
     expect(refresh).not.toBe('');
   });
 
