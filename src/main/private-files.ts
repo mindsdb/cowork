@@ -774,7 +774,10 @@ export type OwnFileRead =
  * opened, following the link, and read only when the descriptor is the entry
  * the resolution reached; passed over, it is `roots-unreadable`; refused, it
  * is `another-owner`, with a warning that gives the chown command and says to
- * delete the link (`warnRootsLeftover`).
+ * delete the link (`warnRootsLeftover`). A link there that leads to a folder,
+ * or to anything else but a regular file, is refused as a link, so the import
+ * goes on; so is the user's own link the kernel can't follow to the end, and
+ * the user's own link to nothing is `absent` (`readLinkInAntonHome`).
  *
  * On Windows, where Node's open follows a link, the name must lstat as a
  * regular file. Inside the profile, whose list admits only the user, SYSTEM
@@ -826,15 +829,28 @@ export async function readOwnFile(
  * which its no-follow open found (ELOOP), as `readOwnFile` says: only a link
  * with one name in a folder the user owns is read, the user's own when it
  * leads to the user's own regular file, and root's or an administrator's by
- * its resolution (`resolveRootsLink`). `platform` picks how the account
- * directory is read, when the resolution needs it. */
+ * its resolution (`resolveRootsLink`). A link that leads to a folder, or to
+ * anything else but a regular file, is refused as a link (`readThroughLink`).
+ * The user's own link to nothing is `absent`, and one the kernel can't follow
+ * to the end is refused as a link. Root's or an administrator's link the
+ * resolution kept that the kernel then can't follow is `roots-unreadable`, as
+ * past macOS's 32 links, where the resolution follows 40, and one that leads
+ * nowhere by the time it is opened changed while it was checked
+ * (`ChangedWhileChecked`). `platform` picks how the account directory is
+ * read, when the resolution needs it. */
 async function readLinkInAntonHome(file: string, platform: NodeJS.Platform): Promise<OwnFileRead> {
   const uid = BigInt(currentUid());
   const named = fs.lstatSync(file, { bigint: true });
   if (!named.isSymbolicLink()) throw new ChangedWhileChecked(file);
   const folder = fs.realpathSync(path.dirname(file));
   if (named.nlink !== 1n || fs.statSync(folder, { bigint: true }).uid !== uid) return { kind: 'refused', refusal: 'link' };
-  if (named.uid === uid) return readThroughLink(file, (opened) => (opened.uid === uid ? 'read' : { kind: 'refused', refusal: 'another-owner' }));
+  if (named.uid === uid) {
+    return readThroughLink(
+      file,
+      (opened) => (opened.uid === uid ? 'read' : { kind: 'refused', refusal: 'another-owner' }),
+      (why) => (why === 'missing' ? { kind: 'absent' } : { kind: 'refused', refusal: 'link' }),
+    );
+  }
   const directory = directoryOnce(platform);
   if (named.uid !== ROOT_UID && !countsLikeRoot(named.uid, await directory())) return { kind: 'refused', refusal: 'link' };
   const taken = await resolveRootsLink(file, folder, uid, directory);
@@ -843,22 +859,51 @@ async function readLinkInAntonHome(file: string, platform: NodeJS.Platform): Pro
     warnRootsLeftover(file, 'roots-link-refused');
     return { kind: 'refused', refusal: 'another-owner' };
   }
-  return readThroughLink(file, (opened) => {
-    if (opened.dev !== taken.seen.dev || opened.ino !== taken.seen.ino) throw new ChangedWhileChecked(file);
-    return 'read';
-  });
+  return readThroughLink(
+    file,
+    (opened) => {
+      if (opened.dev !== taken.seen.dev || opened.ino !== taken.seen.ino) throw new ChangedWhileChecked(file);
+      return 'read';
+    },
+    (why) => {
+      if (why === 'missing') throw new ChangedWhileChecked(file);
+      return { kind: 'roots-unreadable' };
+    },
+  );
+}
+
+/* Why an open that follows a link at its name did not reach what it leads
+ * to: nothing is there (`missing`: ENOENT or ENOTDIR), more links than the
+ * kernel follows (`too-many-links`: ELOOP), or the kernel keeps the user out
+ * (`denied`: `DENIED_CODES`). */
+type UnopenedLink = 'missing' | 'too-many-links' | 'denied';
+
+function unopenedLink(err: unknown): UnopenedLink | null {
+  const code = errorCode(err) ?? '';
+  if (code === 'ENOENT' || code === 'ENOTDIR') return 'missing';
+  if (code === 'ELOOP') return 'too-many-links';
+  return DENIED_CODES.has(code) ? 'denied' : null;
 }
 
 /* Open `file`, following a link at its name, and read it when `judge` says
  * `read` of what the descriptor shows, or return what `judge` returns. A name
- * that leads to anything but a regular file throws, as a read of it would. */
-function readThroughLink(file: string, judge: (opened: fs.BigIntStats) => 'read' | OwnFileRead): OwnFileRead {
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+ * that leads to anything but a regular file, such as a folder, is refused as
+ * a link. An open that does not reach what the link leads to returns what
+ * `unopened` says for why (`UnopenedLink`); any other error throws. */
+function readThroughLink(file: string, judge: (opened: fs.BigIntStats) => 'read' | OwnFileRead, unopened: (why: UnopenedLink) => OwnFileRead): OwnFileRead {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  } catch (err) {
+    const why = unopenedLink(err);
+    if (why === null) throw err;
+    return unopened(why);
+  }
   try {
     const opened = fs.fstatSync(fd, { bigint: true });
     const judged = judge(opened);
     if (judged !== 'read') return judged;
-    if (!opened.isFile()) throw new Error(`${file} is not a regular file`);
+    if (!opened.isFile()) return { kind: 'refused', refusal: 'link' };
     return { kind: 'read', data: fs.readFileSync(fd) };
   } finally {
     fs.closeSync(fd);

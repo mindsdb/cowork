@@ -5219,6 +5219,49 @@ describe('readOwnFile', () => {
       await expect(readOwnFile(file, IN_ANTON_HOME)).rejects.toThrow(ChangedWhileChecked);
     });
 
+    /* The import wants a file: a link that leads to a folder, or one the
+     * kernel can't follow to the end, is left out, and the import goes on. */
+    it('refuses root’s link to root’s 0755 folder as a link, reading nothing', async () => {
+      const rootsFolder = folder(path.join(root, 'lib'), 0o755);
+      control.ownedByRoot.add(rootsFolder);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsFolder, file);
+      control.ownedByRoot.add(file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'link' });
+    });
+
+    /* macOS's kernel follows 32 links, where the resolution follows 40. */
+    it('reports root’s link the resolution kept as roots-unreadable when the kernel won’t follow that many links', async () => {
+      const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot.add(rootsFile);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsFile, file);
+      control.ownedByRoot.add(file);
+      // The first open of the name is the no-follow one, which finds the link; the second follows it.
+      let opens = 0;
+      control.onOpenSync = (entry, phase) => {
+        if (entry === file && phase === 'before' && ++opens === 2) throw Object.assign(new Error(`ELOOP: too many symbolic links encountered, open '${file}'`), { code: 'ELOOP' });
+      };
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+    });
+
+    it.each([
+      ['nothing, as absent', () => path.join(root, 'moved.env'), null, { kind: 'absent' }],
+      ['a folder of the user’s, as a link', () => folder(path.join(root, 'dotfiles'), 0o700), null, { kind: 'refused', refusal: 'link' }],
+      ['a file the kernel keeps the user out of, as a link', () => write(path.join(root, 'locked.env'), 0o600), 'EACCES', { kind: 'refused', refusal: 'link' }],
+    ] as const)('takes the user’s own one-name link to %s, rather than throw', async (_case, make, openFails, taken) => {
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(make(), file);
+      let opens = 0;
+      control.onOpenSync = (entry, phase) => {
+        if (openFails !== null && entry === file && phase === 'before' && ++opens === 2) throw Object.assign(new Error(`${openFails}: forced by test, open '${file}'`), { code: openFails });
+      };
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual(taken);
+    });
+
     /* anton and cowork-server read the user's own link there. */
     it('reads the user’s own one-name link to the user’s own file, and refuses one to another account’s file', async () => {
       const file = path.join(anton, '.env');

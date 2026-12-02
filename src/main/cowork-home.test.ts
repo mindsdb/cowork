@@ -551,6 +551,28 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_MINDS_URL=prod');
   });
 
+  /* The import wants a file. A legacy .env that is root's link to a folder,
+   * or the user's own link to a file that has moved, leaves the .env out and
+   * the rest of the import goes on. */
+  it.each([
+    ['root’s link to a folder', (env: string) => {
+      fs.symlinkSync(fs.mkdtempSync(path.join(root, 'lib-')), env);
+      fsControl.rootOwns = new Set([env]);
+    }, true],
+    ['the user’s own link to nothing', (env: string) => fs.symlinkSync(path.join(root, 'moved.env'), env), false],
+  ])('prod: imports the user’s state.json, and no .env, when the legacy .env is %s', async (_case, arrange, warned) => {
+    seedLegacy();
+    const env = path.join(legacyHome, '.env');
+    fs.rmSync(env);
+    arrange(env);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+    expect(diagnostics.events.includes('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts')).toBe(warned);
+  });
+
   it('a migration that throws midway has still created the home at 0700', async () => {
     // A folder where the legacy .env should be makes the copy throw.
     fs.mkdirSync(path.join(legacyHome, '.env'), { recursive: true });
