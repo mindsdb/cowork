@@ -2299,6 +2299,40 @@ describe('tightenHomeOnce', () => {
       expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
     });
 
+    /* The pass leaves such a mount, since nothing reads it but through a
+     * link like this one, and its daemon reports any owner and mode there,
+     * the user's included, so only the mount table shows whose it is. */
+    describe('a FUSE mount another account made below the home’s .moved-aside', () => {
+      let top: string;
+      beforeEach(() => {
+        top = folder(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z'), 0o755);
+        folder(path.join(top, 'sub'), 0o755);
+        fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
+        control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+      });
+
+      it.each([
+        ['to its top', () => path.relative(build, top)],
+        ['through its top', () => path.join(path.relative(build, top), 'sub')],
+        ['to the folder that holds it', () => path.relative(build, path.dirname(top))],
+      ])('refuses the home for root’s link that leads %s, without looking at that top', async (_case, target) => {
+        const link = rootsLink(path.join(build, 'd'), target());
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+        expect(control.lstatCalls).not.toContain(top);
+      });
+
+      it('removes a uv where root’s link leads to its top', async () => {
+        const server = folder(path.join(home, 'uv', 'tools', 'cowork-server'), 0o755);
+        rootsLink(path.join(server, 'data'), path.relative(server, top));
+
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+        expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+        expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'cowork-server', 'data'), reason: 'another-owner' });
+      });
+    });
+
     it('lists none of the home’s own entries, and judges none, when root’s link leads to the folder that holds the home', async () => {
       const own = write(path.join(home, 'files', 'a.txt'), 0o666);
       // Root's 0666 device, which refuses root's link to it.

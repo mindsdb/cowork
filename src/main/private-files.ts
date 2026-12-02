@@ -1734,6 +1734,9 @@ const UNRESOLVED_LINK: RootsLink = { kind: 'passed-over', reason: 'unresolved' }
  * one included. */
 const MAX_LINKS_FOLLOWED = 40;
 
+/* No FUSE mount of another account's, as off Linux. */
+const NO_FUSE_MOUNTS: ReadonlySet<string> = new Set();
+
 /* The errors that stop a resolution at a folder that passed, which pass the
  * link over: nothing is there, a name is no folder, the user can't look, or
  * too many links. */
@@ -1779,9 +1782,12 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * needs it (`directory`). Then the entry it resolves to decides
  * (`finalOfLink`): the user's own, or root's or an administrator's regular
  * file or folder that the user can read, by the bits and the kernel, and that
- * neither its group nor others can write, is kept. Rejects on any other
- * error, such as EIO, and the caller's check stops, to run again. */
-async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce): Promise<RootsLink> {
+ * neither its group nor others can write, is kept. A name on the way that
+ * `othersFuse` holds, the top of a FUSE mount another account made, refuses
+ * the link before any lookup of it, whatever its daemon would answer there.
+ * Rejects on any other error, such as EIO, and the caller's check stops, to
+ * run again. */
+async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce, othersFuse: ReadonlySet<string> = NO_FUSE_MOUNTS): Promise<RootsLink> {
   try {
     let followed = 1;
     let { at, names } = linkSteps(await fs.promises.readlink(link), folder);
@@ -1795,6 +1801,7 @@ async function resolveRootsLink(link: string, folder: string, uid: bigint, direc
       const here = await fs.promises.lstat(at, { bigint: true });
       const exposure = exposureBy(here, uid, needsDirectory(here, uid) ? await directory() : null);
       const entry = path.join(at, name);
+      if (othersFuse.has(entry)) return REFUSED_LINK;
       let seen: fs.BigIntStats;
       try {
         seen = await fs.promises.lstat(entry, { bigint: true });
@@ -1881,12 +1888,15 @@ function isOutsideFolder(inside: string, entry: string): boolean {
   return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
 
-/* The folder a pass or a judgment walks, by its real path `root`, and the
- * names right in it that the walk never enters (`unwalked`), as the home
- * pass's `.moved-aside` (`unwalkedInHome`). */
+/* The folder a pass or a judgment walks, by its real path `root`, the names
+ * right in it that the walk never enters (`unwalked`), as the home pass's
+ * `.moved-aside` (`unwalkedInHome`), and the tops of the FUSE mounts another
+ * account made below it (`MountsBelow.othersFuse`), which a look below a link
+ * of root's takes as that account's entries without looking at them. */
 interface WalkedFolder {
   root: string;
   unwalked: (name: string) => boolean;
+  othersFuse: ReadonlySet<string>;
 }
 
 /* A walk that enters every name in its folder, as a judgment of `uv` does. */
@@ -1935,15 +1945,17 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * as the user's when it is the user's own, whatever its mode, as when the
  * link leads to it (`finalOfLink`) and as anton's `_link_end_taken` takes
  * it, and must otherwise be one another account neither owns nor can write.
- * Each link there is resolved (`resolveRootsLink`) and taken by the entry it
- * reaches, as the link was, and a folder it reaches that the walk leaves, by
- * its name on disk (`folderWalkLeaves`), is looked into too, one it passes
- * over for a write bit no other account can use included. The first entry
- * that fails decides (`exposed`), so a look into a large tree stops there. A
- * folder or an entry it can't read, or a link there it passes over, is
- * `unread`: nothing shows whether another account can write it, or the link
- * counts as passed over. Each folder is listed once, by its device and
- * inode. What the walk covers is never listed: in `walked.root` itself,
+ * The top of a FUSE mount another account made (`WalkedFolder.othersFuse`)
+ * counts as that account's entry, with no look at it, whatever its daemon
+ * would answer. Each link there is resolved (`resolveRootsLink`) and taken by
+ * the entry it reaches, as the link was, and a folder it reaches that the
+ * walk leaves, by its name on disk (`folderWalkLeaves`), is looked into too,
+ * one it passes over for a write bit no other account can use included. The
+ * first entry that fails decides (`exposed`), so a look into a large tree
+ * stops there. A folder or an entry it can't read, or a link there it passes
+ * over, is `unread`: nothing shows whether another account can write it, or
+ * the link counts as passed over. Each folder is listed once, by its device
+ * and inode. What the walk covers is never listed: in `walked.root` itself,
  * which a link that climbs above it reaches, it reads only the names the
  * walk never enters, so it neither walks the home nor judges the user's
  * entries there before the pass has tightened them. Rejects on any other
@@ -1971,6 +1983,8 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
     if (folder === walked.root) names = names.filter(walked.unwalked);
     for (const name of names.sort()) {
       const entry = path.join(folder, name);
+      // That account's daemon would answer the lstat as it likes.
+      if (walked.othersFuse.has(entry)) return { kind: 'exposed', reason: 'another-owner' };
       let entrySeen: fs.BigIntStats;
       try {
         entrySeen = await fs.promises.lstat(entry, { bigint: true });
@@ -1986,7 +2000,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         if (entrySeen.isDirectory() && walkLeaves(walked, entry)) pending.push({ folder: entry, seen: entrySeen });
         continue;
       }
-      const taken = await resolveRootsLink(entry, folder, uid, directory);
+      const taken = await resolveRootsLink(entry, folder, uid, directory, walked.othersFuse);
       if (taken.kind === 'refused') return { kind: 'exposed', reason: 'another-owner' };
       if (taken.kind === 'passed-over') {
         const reached = 'seen' in taken ? await exposureWith(taken.seen, uid, directory) : null;
@@ -2055,7 +2069,8 @@ async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, r
   if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
-  const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory), { root: run.root, unwalked: unwalkedInHome }, run.uid, run.directory);
+  const walked: WalkedFolder = { root: run.root, unwalked: unwalkedInHome, othersFuse: run.othersFuse };
+  const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory, run.othersFuse), walked, run.uid, run.directory);
   if (judged.kind === 'exposed') return 'not-root-made';
   return judged.kind === 'kept' ? 'kept' : 'passed-over';
 }
@@ -2664,8 +2679,10 @@ function refuseHomeOnOthersFuse(home: string): OncePassResult {
  * mount below a folder the pass never enters, as `.claude-mindshub/tasks`,
  * would go unseen. It leaves one at or below the home's `uv`, which the
  * verdict on `uv` judges (`judgeToolEnvironment`), and one below a name the
- * pass never enters (`unwalkedInHome`), which nothing reads. It records them
- * at once, so the sidecar's start refuses the home before the walk ends
+ * pass never enters (`unwalkedInHome`), which nothing reads except through a
+ * link of root's, whose look takes such a mount as that account's entry
+ * (`judgeFolderOutside`, `resolveRootsLink`). It records them at once, so the
+ * sidecar's start refuses the home before the walk ends
  * (`recordForeignEntries`). */
 function nameOthersFuseInHome(run: PassRun): void {
   const tools = path.join(run.root, TOOLS_DIR);
@@ -2961,7 +2978,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     } else {
       const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
       if (tools === undefined || tools.dev !== homeStat.dev || mountPoints.has(logical)) return { kind: 'kept' };
-      exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
+      exposure = await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, othersFuse, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
     }
     if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
@@ -3182,6 +3199,11 @@ export type ProvenExposure =
  *  (`openDirectoryPath`); `entry` itself by default. `mountPoints`: the mount
  *  points below it, by those names, which it never enters, as
  *  /proc/self/mountinfo lists them on Linux (`linuxMountsBelow`).
+ *  `othersFuse`: the tops of the FUSE mounts another account made, by their
+ *  real paths, which a link of root's that leads to or through one, and a
+ *  look below a folder outside such a link leads to, take as that account's
+ *  entries without looking at them (`resolveRootsLink`,
+ *  `judgeFolderOutside`); none by default.
  *  `rootsEntries`: which of root's entries count as root's, not another
  *  account's. `every-entry`, the default, takes each one, as the rule for
  *  proven exposure does, which fits system files, where root's files often
@@ -3198,6 +3220,7 @@ export type ProvenExposure =
 export interface ExposureOptions extends PlatformOption {
   named?: string;
   mountPoints?: ReadonlySet<string>;
+  othersFuse?: ReadonlySet<string>;
   rootsEntries?: 'every-entry' | 'root-made';
   uvLocks?: UvLockFolders;
 }
@@ -3578,7 +3601,7 @@ interface ExposureJudgment {
  * keeps the folder, since nothing shows whether another account can write
  * what it could not reach or read. */
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
-  const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory);
+  const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory, judgment.walked.othersFuse);
   const judged = await judgeRootsLink(taken, judgment.walked, judgment.uid, judgment.directory);
   if (judged.kind === 'exposed') return judged.reason;
   if (judged.kind === 'unread') judgment.notProven ??= named;
@@ -3697,7 +3720,7 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * One whose resolution reaches nothing it can judge is not proven
  * (`exposureOfRootsLink`).
  */
-export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), rootsEntries = 'every-entry', uvLocks = {} }: ExposureOptions = {}): Promise<ProvenExposure> {
+export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), othersFuse = NO_FUSE_MOUNTS, rootsEntries = 'every-entry', uvLocks = {} }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
   try {
     seen = await fs.promises.lstat(entry, { bigint: true });
@@ -3711,7 +3734,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     rootsEntries,
     linksCount: true,
     uvLocks,
-    walked: { root: named, unwalked: ENTERS_EVERY_NAME },
+    walked: { root: named, unwalked: ENTERS_EVERY_NAME, othersFuse },
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
@@ -3781,7 +3804,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     rootsEntries: 'every-entry',
     linksCount: false,
     uvLocks: {},
-    walked: { root, unwalked: ENTERS_EVERY_NAME },
+    walked: { root, unwalked: ENTERS_EVERY_NAME, othersFuse: run.othersFuse },
     dev: run.dev,
     mountPoints: run.mountPoints,
     hardLinksProtected: run.hardLinksProtected,
