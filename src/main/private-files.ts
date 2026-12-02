@@ -1905,11 +1905,15 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * that walk leaves it (`walkLeaves`, `judgeRootsLink`), as anton's
  * `_judge_folder_outside` takes one (anton/utils/private_dir.py): the
  * sidecar, anton and a tool environment read what it holds by its path, and
- * no walk follows the link to check it. Each folder it lists must be one no
- * other account can write, and each entry there one another account neither
- * owns nor can write (decision 3's test, `exposureWith`); each link there is
- * resolved (`resolveRootsLink`) and taken by the entry it reaches, as the
- * link was, and a folder it reaches that the walk leaves is looked into too,
+ * no walk follows the link to check it. Each folder it lists, the user's own
+ * included, must be one no other account can write (decision 3's test,
+ * `exposureWith`), since such an account could add an entry after the look.
+ * Each other entry there counts as the user's when it is the user's own,
+ * whatever its mode, as when the link leads to it (`finalOfLink`) and as
+ * anton's `_link_end_taken` takes it, and must otherwise be one another
+ * account neither owns nor can write. Each link there is resolved
+ * (`resolveRootsLink`) and taken by the entry it reaches, as the link was,
+ * and a folder it reaches that the walk leaves is looked into too,
  * one it passes over for a write bit no other account can use included. The
  * first entry that fails decides (`exposed`), so a look into a large tree
  * stops there. A folder or an entry it can't read, or a link there it passes
@@ -1953,7 +1957,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         continue;
       }
       if (!entrySeen.isSymbolicLink()) {
-        const entryExposure = await exposureWith(entrySeen, uid, directory);
+        const entryExposure = entrySeen.uid === uid ? null : await exposureWith(entrySeen, uid, directory);
         if (entryExposure !== null) return { kind: 'exposed', reason: entryExposure };
         if (entrySeen.isDirectory() && walkLeaves(walked, entry)) pending.push({ folder: entry, seen: entrySeen });
         continue;

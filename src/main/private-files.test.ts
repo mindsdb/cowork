@@ -2041,6 +2041,30 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
+    /* As root's link to the user's own file counts, whatever its mode, and
+     * as anton takes such an entry; a folder of the user's there still must be
+     * one no other account can write, since such an account could add an
+     * entry after the look. */
+    it('takes root’s link as the user’s when a file below the folder is the user’s own, whatever its mode', async () => {
+      write(path.join(outside, 'pkg', 'notes.txt'), 0o666);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    it.each([
+      ['the folder itself is the user’s own, and others can write it', () => {
+        fs.unlinkSync(link);
+        fs.symlinkSync(folder(path.join(root, 'mine'), 0o777), link);
+      }],
+      ['a folder of the user’s below it is one others can write', () => {
+        folder(path.join(outside, 'pkg', 'drop'), 0o777);
+      }],
+    ])('refuses the home for root’s link, as another account’s entry, when %s', async (_case, arrange) => {
+      arrange();
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+    });
+
     it('passes over root’s link, names it in the warning, and records the marker, when it can’t list a folder below and finds nothing exposed', async () => {
       const locked = folder(path.join(outside, 'pkg', 'locked'), 0o755);
       control.ownedByRoot.add(locked);
