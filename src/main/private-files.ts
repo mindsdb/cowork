@@ -1903,6 +1903,19 @@ function walkLeaves(walked: WalkedFolder, entry: string): boolean {
   return first === '' || walked.unwalked(first);
 }
 
+/* The real path, as the volume spells it on disk, of the folder a link of
+ * root's or an administrator's reaches (`resolveRootsLink`), at `reached`,
+ * when the walk of `walked` leaves it (`walkLeaves`), or null. The resolution
+ * spells each name as the link's text does, and a volume that folds case, as
+ * macOS's APFS does by default, reaches `.moved-aside` or the home by
+ * `.MOVED-ASIDE` too, which `walkLeaves`' comparison of paths would take for
+ * another folder; fs.promises.realpath gives the name on disk. */
+async function folderWalkLeaves(reached: { entry: string; seen: fs.BigIntStats }, walked: WalkedFolder): Promise<string | null> {
+  if (!reached.seen.isDirectory()) return null;
+  const onDisk = await fs.promises.realpath(reached.entry);
+  return walkLeaves(walked, onDisk) ? onDisk : null;
+}
+
 /* What the folder a link of root's or an administrator's leads to holds,
  * where it sits outside the folder a pass or a judgment walks
  * (`judgeFolderOutside`): `exposed`, with why, at the first entry another
@@ -1911,26 +1924,26 @@ function walkLeaves(walked: WalkedFolder, entry: string): boolean {
 type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; reason: ExposureReason };
 
 /* How the folder at the real path `top`, which lstat read as `seen`, is
- * taken by everything below it, where a link of root's or an
- * administrator's leads to it from inside the folder `walked` walks, but
- * that walk leaves it (`walkLeaves`, `judgeRootsLink`), as anton's
- * `_judge_folder_outside` takes one (anton/utils/private_dir.py): the
- * sidecar, anton and a tool environment read what it holds by its path, and
- * no walk follows the link to check it. Each folder it lists, the user's own
- * included, must be one no other account can write (decision 3's test,
- * `exposureWith`), since such an account could add an entry after the look.
- * Each other entry there counts as the user's when it is the user's own,
- * whatever its mode, as when the link leads to it (`finalOfLink`) and as
- * anton's `_link_end_taken` takes it, and must otherwise be one another
- * account neither owns nor can write. Each link there is resolved
- * (`resolveRootsLink`) and taken by the entry it reaches, as the link was,
- * and a folder it reaches that the walk leaves is looked into too,
- * one it passes over for a write bit no other account can use included. The
- * first entry that fails decides (`exposed`), so a look into a large tree
- * stops there. A folder or an entry it can't read, or a link there it passes
- * over, is `unread`: nothing shows whether another account can write it, or
- * the link counts as passed over. Each folder is listed once, by its device
- * and inode. What the walk covers is never listed: in `walked.root` itself,
+ * taken by everything below it, where a link of root's or an administrator's
+ * leads to it from inside the folder `walked` walks, but that walk leaves it
+ * (`walkLeaves`, `judgeRootsLink`), as anton's `_judge_folder_outside` takes
+ * one (anton/utils/private_dir.py): the sidecar, anton and a tool
+ * environment read what it holds by its path, and no walk follows the link
+ * to check it. Each folder it lists, the user's own included, must be one no
+ * other account can write (decision 3's test, `exposureWith`), since such an
+ * account could add an entry after the look. Each other entry there counts
+ * as the user's when it is the user's own, whatever its mode, as when the
+ * link leads to it (`finalOfLink`) and as anton's `_link_end_taken` takes
+ * it, and must otherwise be one another account neither owns nor can write.
+ * Each link there is resolved (`resolveRootsLink`) and taken by the entry it
+ * reaches, as the link was, and a folder it reaches that the walk leaves, by
+ * its name on disk (`folderWalkLeaves`), is looked into too, one it passes
+ * over for a write bit no other account can use included. The first entry
+ * that fails decides (`exposed`), so a look into a large tree stops there. A
+ * folder or an entry it can't read, or a link there it passes over, is
+ * `unread`: nothing shows whether another account can write it, or the link
+ * counts as passed over. Each folder is listed once, by its device and
+ * inode. What the walk covers is never listed: in `walked.root` itself,
  * which a link that climbs above it reaches, it reads only the names the
  * walk never enters, so it neither walks the home nor judges the user's
  * entries there before the pass has tightened them. Rejects on any other
@@ -1980,9 +1993,10 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         if (reached !== null) return { kind: 'exposed', reason: reached };
         unread = true;
       }
-      // A folder it passes over for a write bit no other account can use is read through the link too.
-      if ('seen' in taken && taken.seen.isDirectory() && walkLeaves(walked, taken.entry)) {
-        pending.push({ folder: taken.entry, seen: taken.seen });
+      // A folder passed over for a write bit no other account can use is read through the link too.
+      if ('seen' in taken) {
+        const leaves = await folderWalkLeaves(taken, walked);
+        if (leaves !== null) pending.push({ folder: leaves, seen: taken.seen });
       }
     }
   }
@@ -2016,7 +2030,8 @@ async function judgeRootsLink(taken: RootsLink, walked: WalkedFolder, uid: bigin
     const reason = await exposureWith(taken.seen, uid, directory);
     if (reason !== null) return { kind: 'exposed', reason };
   }
-  const below: FolderOutside = taken.seen.isDirectory() && walkLeaves(walked, taken.entry) ? await judgeFolderOutside(taken.entry, taken.seen, walked, uid, directory) : { kind: 'kept' };
+  const leaves = await folderWalkLeaves(taken, walked);
+  const below: FolderOutside = leaves === null ? { kind: 'kept' } : await judgeFolderOutside(leaves, taken.seen, walked, uid, directory);
   return below.kind === 'kept' && taken.kind === 'passed-over' ? { kind: 'passed-over' } : below;
 }
 

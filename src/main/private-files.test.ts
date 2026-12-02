@@ -492,6 +492,17 @@ import { updateEnvFile } from './dotenv-update';
 const LINUX = { platform: 'linux' as const };
 const WINDOWS = { platform: 'win32' as const };
 
+/* Whether the volume the tests' folders sit on folds case, as macOS's APFS
+ * does by default, so a name reaches the same entry in any case. */
+const FOLDS_CASE = (() => {
+  const probe = fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-case-'));
+  try {
+    return fs.existsSync(path.join(path.dirname(probe), path.basename(probe).toUpperCase()));
+  } finally {
+    fs.rmSync(probe, { recursive: true, force: true });
+  }
+})();
+
 /* A marker as the passes write it. */
 const MARKER_BODY = `${JSON.stringify({ tightenedAt: '2026-11-27T12:00:00.000Z' })}\n`;
 
@@ -2268,6 +2279,34 @@ describe('tightenHomeOnce', () => {
 
       expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
       expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    /* A link spells each name as its text does, and a volume that folds
+     * case reaches the same folder by another case of its name. */
+    it.runIf(FOLDS_CASE).each([['.MOVED-ASIDE'], ['.Moved-Aside']])('refuses the home for root’s link to the home’s .moved-aside spelled %s, which holds another account’s file, on a volume that folds case', async (spelled) => {
+      control.ownedByAnotherAccount.add(write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o644));
+      fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
+      const link = rootsLink(path.join(folder(path.join(home, 'projects', 'p'), 0o700), 'data'), path.join('..', '..', spelled));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+    });
+
+    it.runIf(FOLDS_CASE)('lists none of the home’s own entries, and judges none, when root’s link spells the home in another case, on a volume that folds case', async () => {
+      const own = write(path.join(home, 'files', 'a.txt'), 0o666);
+      // Root's 0666 device, which refuses root's link to it.
+      fs.symlinkSync('/dev/null', path.join(home, 'quiet.log'));
+      rootsLink(path.join(build, 'up'), path.join('..', '..', path.basename(home).toUpperCase()));
+      const listed: string[] = [];
+      const readdir = fs.promises.readdir;
+      vi.spyOn(fs.promises, 'readdir').mockImplementation(((entry: fs.PathLike, ...rest: unknown[]) => {
+        listed.push(String(entry));
+        return (readdir as (...args: unknown[]) => unknown)(entry, ...rest);
+      }) as typeof fs.promises.readdir);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 0 });
+
+      expect(modeOf(own)).toBe(0o600);
+      expect(listed.filter((entry) => entry.toLowerCase().startsWith(path.join(home, 'files').toLowerCase()))).toEqual([]);
     });
 
     it('refuses the home for root’s link that leads to a uv the pass moved out of the way and could not remove all of, which holds another account’s file', async () => {
