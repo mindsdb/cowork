@@ -3663,7 +3663,8 @@ export interface PrivateTreeOptions extends PlatformOption {
  * entries. That read also shows each entry's own list, and a grant to another
  * account placed on an entry is removed from it (`removeGrantsToOthers`); an
  * entry whose list can't be changed is refused as `access-list`, unless
- * SYSTEM or Administrators own it, which is passed over with a warning. A link is
+ * SYSTEM or Administrators own it and Windows won't let the user change it,
+ * which is passed over with a warning. A link is
  * refused, since Get-Acl would read its target's owner.
  * That includes a junction that leads to a volume name, which Node's lstat
  * follows as a folder. An entry another account owns is refused too, and so is
@@ -5330,6 +5331,20 @@ function giveOwnCopyOnWindows(entry: string, seen: fs.BigIntStats): void {
   fs.rmSync(aside);
 }
 
+/* icacls's exit code when Windows denies what it asks, as it exits with the
+ * Windows error: ERROR_ACCESS_DENIED. */
+const ICACLS_ACCESS_DENIED = 5;
+
+/* Whether `err`, from changing an entry's list or giving it its own copy,
+ * says Windows won't let the user: icacls exits with ERROR_ACCESS_DENIED, or
+ * Node's copy or rename fails with EPERM or EACCES (`DENIED_CODES`). A run
+ * that times out, a check that finds the entry changed, or an I/O error says
+ * nothing about what Windows allows. */
+function windowsDeniedTheChange(err: unknown): boolean {
+  const code: unknown = (err as { code?: unknown } | null)?.code;
+  return code === ICACLS_ACCESS_DENIED || (typeof code === 'string' && DENIED_CODES.has(code));
+}
+
 /* What kept `removeGrantsToOthers` from changing an entry's list. */
 interface ListNotChanged {
   entry: string;
@@ -5349,13 +5364,16 @@ interface ListNotChanged {
  * name gets its own copy under the same name instead, and its list stays
  * with its other names (`giveOwnCopyOnWindows`). Each owner comes from
  * `security`, the owner read of `paths`. An entry SYSTEM or Administrators
- * own whose list it can't change, as one an elevated installer left with a
- * protected list that gives the user no right to change it, is passed over,
+ * own whose list Windows won't let the user change (`windowsDeniedTheChange`),
+ * as one an elevated installer left with a protected list that gives the user
+ * no right to change it, is passed over,
  * with a warning that names it and says what to do: only the user can't
  * change it, and an administrator could already read what it holds, so
  * refusing it would stop the use at every launch without stopping any harm.
  * Otherwise it stops at the first entry whose list it can't change, the
- * user's own included, and returns it. */
+ * user's own included, or one of SYSTEM's or Administrators' that fails for
+ * another cause, as a run that times out, and returns it, so the walk runs
+ * again at the next launch. */
 async function removeGrantsToOthers(entries: readonly string[], paths: readonly string[], security: WindowsSecurity): Promise<ListNotChanged | null> {
   if (entries.length === 0) return null;
   diagnostic(LOGGER, 'WARNING', 'private_files_removes_grants_to_other_accounts_below_a_private_folder', '[private-files] removing grants to other accounts from entries below a private folder', { count: entries.length });
@@ -5367,7 +5385,7 @@ async function removeGrantsToOthers(entries: readonly string[], paths: readonly 
       else await replaceOwnList(entry, (saved) => withoutGrantsToOthers(saved, security.user, seen.isDirectory()));
     } catch (err) {
       const owner = owners.get(entry);
-      if (owner?.kind === 'owner' && (owner.sid === SYSTEM_SID || owner.sid === ADMINISTRATORS_SID)) {
+      if (owner?.kind === 'owner' && (owner.sid === SYSTEM_SID || owner.sid === ADMINISTRATORS_SID) && windowsDeniedTheChange(err)) {
         diagnostic(LOGGER, 'WARNING', 'private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns', '[private-files] could not remove a grant to another account from an entry SYSTEM or Administrators own below a private folder, since Windows does not let you change its access list; delete the entry, or ask an administrator to remove that access', { entry }, err);
         continue;
       }
@@ -5867,8 +5885,8 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * grant to another account placed on any other entry, on the home's volume,
  * is removed (`removeGrantsToOthers`); an entry whose list can't be changed
  * is the walk's failure, so the walk writes no marker and runs again at the
- * next launch, unless SYSTEM or Administrators own it, which is passed over
- * with a warning. Below a checkouts folder (`inCheckouts`) no grant is
+ * next launch, unless SYSTEM or Administrators own it and Windows won't let
+ * the user change it, which is passed over with a warning. Below a checkouts folder (`inCheckouts`) no grant is
  * removed once the walk has a failure: the read there takes the checkouts
  * folder's own list as one the first read left passing no grant to another
  * account down (`grantingOthersOf`), which a failure may have kept from being

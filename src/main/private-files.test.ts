@@ -5405,6 +5405,10 @@ describe('restrictToOwnerOnWindows', () => {
     applyFails?: boolean;
     /* The entry, by its path, whose list a `/restore` fails to set. */
     restoreFailsFor?: string;
+    /* The exit code that `/restore` fails with, as icacls exits with the
+     * Windows error, 5 when Windows denies the change; none for a failure that
+     * names no cause, as a run that times out. */
+    restoreFailsWith?: number;
     languageMode?: string;
     keepsAccessLists?: boolean | null;
     duringApply?: () => void;
@@ -5445,7 +5449,7 @@ describe('restrictToOwnerOnWindows', () => {
    * what it set is recorded in `restores`. The link owner read answers with each link's own owner,
    * the user's unless `linkOwners` names another. Only the full System32
    * paths answer. */
-  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
+  function windowsTools({ user = USER, owners = {}, probeOwner = user ?? USER, ownerReadFails = false, powershellBlocked = false, powershellTimesOut = false, saved = INHERITED, lists = {}, applyFails = false, restoreFailsFor, restoreFailsWith, languageMode = 'FullLanguage', keepsAccessLists = null, duringApply, duringOwnerRead, linkOwners = {}, linkOwnerReadFails = false }: Tools = {}): void {
     execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
       if (cmd === ICACLS && args.includes('/save')) {
         const list = lists[args[0]] ?? saved;
@@ -5458,7 +5462,8 @@ describe('restrictToOwnerOnWindows', () => {
         if (restored !== undefined) restores.push(restored);
         duringApply?.();
         const failsHere = restored !== undefined && path.join(args[0], restored.name.replace(/^\ufeff/, '')) === restoreFailsFor;
-        return cb(applyFails || failsHere ? new Error('icacls failed') : null);
+        if (failsHere) return cb(Object.assign(new Error('icacls failed'), restoreFailsWith === undefined ? {} : { code: restoreFailsWith }));
+        return cb(applyFails ? new Error('icacls failed') : null);
       }
       if (cmd === WHOAMI) return cb(null, user === null ? 'INFO: no user\r\n' : whoamiAnswer(user));
       if (cmd !== POWERSHELL) return cb(new Error(`not a System32 tool: ${cmd}`));
@@ -7433,10 +7438,12 @@ describe('restrictToOwnerOnWindows', () => {
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
-    it('passes over an entry Administrators own whose list grants another account and that it can’t change, with a warning that names it, and records the marker', async () => {
+    /* icacls exits with ERROR_ACCESS_DENIED (5) when Windows won't let the
+     * user change the list. */
+    it('passes over an entry Administrators own whose list grants another account and that Windows won’t let it change, with a warning that names it, and records the marker', async () => {
       const installed = write(path.join(real, 'x.json'), 0o644, '{}');
       const list = 'D:PAI(A;;FA;;;BA)(A;;FR;;;BU)';
-      windowsTools({ owners: { [installed]: { sddl: `O:BAG:SY${list}` } }, lists: { [installed]: list }, restoreFailsFor: installed });
+      windowsTools({ owners: { [installed]: { sddl: `O:BAG:SY${list}` } }, lists: { [installed]: list }, restoreFailsFor: installed, restoreFailsWith: 5 });
 
       await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
 
@@ -7446,6 +7453,21 @@ describe('restrictToOwnerOnWindows', () => {
       expect(left[0][4]).toEqual({ entry: installed });
       expect(warnings(INCOMPLETE)).toEqual([]);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    /* A failure that is not Windows' refusal, as an icacls run that times
+     * out, may not happen next time, and the user may be able to remove the
+     * grant then. */
+    it('writes no marker, and walks again at the next launch, when changing the list of an entry Administrators own fails for another cause', async () => {
+      const installed = write(path.join(real, 'x.json'), 0o644, '{}');
+      const list = 'D:PAI(A;;FA;;;BA)(A;;FR;;;BU)';
+      windowsTools({ owners: { [installed]: { sddl: `O:BAG:SY${list}` } }, lists: { [installed]: list }, restoreFailsFor: installed });
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(warnings('private_files_left_a_grant_to_another_account_on_an_entry_an_administrator_owns')).toEqual([]);
+      expect(warnings(INCOMPLETE)).toHaveLength(1);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
     });
 
     it('writes no marker, and walks again at the next launch, when it can’t change the list of the user’s own entry that grants another account', async () => {
