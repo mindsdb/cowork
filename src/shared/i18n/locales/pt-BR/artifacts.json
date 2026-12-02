@@ -338,6 +338,8 @@
       "restrictedDesc": "Ainda não se sabe quem pode abrir o link",
       "specificTitle": "Pessoas específicas",
       "specificDesc": "Só as pessoas que você listar",
+      "orgAlsoHasAccess": "A organização também pode abrir isto.",
+      "orgAlsoHasAccessHint": "Para impedir, escolha Só eu, Protegido por senha ou Público.",
       "websiteTitle": "Site público",
       "websiteDesc": "Um endereço próprio na web, aberto a qualquer pessoa na internet"
     },
@@ -560,7 +562,12 @@
       "allAccess": "Todos os níveis de acesso"
     },
     "openComments": "{count, plural, one {# comentário aberto} other {# comentários abertos}}",
-    "openCommentsHint": "Abrir a pré-visualização nos comentários"
+    "openCommentsHint": "Abrir a pré-visualização nos comentários",
+    "selectItem": "Selecionar {title}",
+    "bulkDeleteTitle": "{count, plural, one {Excluir # artefato?} other {Excluir # artefatos?}}",
+    "bulkDeleteMessage": "Primeiro os links compartilhados param de funcionar, depois os arquivos são removidos. Isso não pode ser desfeito.",
+    "bulkDeleted": "{count, plural, one {# artefato excluído.} other {# artefatos excluídos.}}",
+    "bulkDeleteFailed": "Não foi possível excluir {failed} de {total}: {message}"
   },
   "compare": {
     "refused": "Este lado ainda estava trabalhando no último turno, então não recebeu sua mensagem. Ela voltou para a caixa abaixo.",

@@ -31,9 +31,12 @@ import {
   Check,
   CircleHelp,
   CreditCard,
+  Download,
   EllipsisVertical,
   KeyRound,
+  Languages,
   LogOut,
+  Palette,
   Settings,
   UsersRound,
 } from 'lucide-react';
@@ -54,6 +57,8 @@ import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
 import { openExternal } from '../../platform/host';
+import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
+import { useLanguagePicker } from '../views/settings/LanguageSection';
 import {
   MINDS_API_DOCS_URL,
   MINDS_API_KEY_URL,
@@ -86,7 +91,7 @@ const externalItem = (t, Ico, label, url, beforeOpen) => ({
   },
 });
 
-function Avatar({ user }) {
+function Avatar({ user, size = 22 }) {
   // Falls back to initials when the account has no picture claim — and when
   // the picture URL fails to load (stale/blocked avatar hosts must not leave
   // a broken-image glyph in the footer).
@@ -98,22 +103,28 @@ function Avatar({ user }) {
         alt=""
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className="w-[22px] h-[22px] rounded-full shrink-0 object-cover"
+        style={{ width: size, height: size }}
+        className="rounded-full shrink-0 object-cover"
       />
     );
   }
   return (
     <span
       aria-hidden="true"
-      className="w-[22px] h-[22px] rounded-full shrink-0 inline-flex items-center justify-center text-[10px] font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }}
+      className="rounded-full shrink-0 inline-flex items-center justify-center font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
     >
       {accountInitials(user)}
     </span>
   );
 }
 
-export function UserMenu({ user, onOpenSettings }) {
+// `compact`: the avatar alone, for the collapsed sidebar's icon rail
+// (ENG-4923); the menu then opens to the right of it.
+// `onOpenAppearance` opens Display settings (theme and style) from the menu.
+export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
   const { t } = useTranslation('shell');
+  const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef(null);
@@ -287,17 +298,24 @@ export function UserMenu({ user, onOpenSettings }) {
      */
     identity && {
       id: 'identity',
+      // The account at a glance, as the console and Perplexity head theirs
+      // (ENG-4923): picture, name, and the email under it when they differ.
       heading: (
-        <div className="min-w-0">
-          <div className="text-[12.5px] font-semibold text-ink truncate" title={identity}>
-            {identity}
+        <div className="flex items-center gap-2.5 min-w-0 py-1">
+          <Avatar key={user.picture || 'initials'} user={user} size={32} />
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-ink truncate" title={displayName}>
+              {displayName}
+            </div>
+            {user.email && user.email !== displayName && (
+              <div className="text-[12px] text-ink-3 truncate" title={user.email}>{user.email}</div>
+            )}
           </div>
         </div>
       ),
     },
     identity && { divider: true },
     ...orgRows,
-    { id: 'account-group', heading: sectionHeading(t('userMenu.account')) },
     { icon: icon(Settings), label: t('userMenu.settings'), onClick: onOpenSettings },
     // `nav`, not a paywall trigger (ENG-1533): nothing blocked this user, they
     // went looking. It has to be recorded — it is a real route to the billing
@@ -305,6 +323,22 @@ export function UserMenu({ user, onOpenSettings }) {
     // is otherwise invisible — but any upgrade-intent analysis must exclude it.
     PLATFORM_UI && offersBilling() && externalItem(t, CreditCard, t('userMenu.billing'), consoleLink(MINDS_BILLING_URL), () => trackBillingOpened('nav')),
     PLATFORM_UI && externalItem(t, UsersRound, t('userMenu.members'), consoleLink(MINDS_MEMBERS_URL)),
+    { divider: true },
+    onOpenAppearance && { icon: icon(Palette), label: t('userMenu.appearance'), onClick: onOpenAppearance },
+    // Every language by its own name, the Settings header picker's list; the
+    // current one is named beside the row and checked in the fly-out.
+    {
+      icon: icon(Languages),
+      label: language.t('language.title'),
+      hint: language.options.find((o) => o.value === language.preference)?.label,
+      submenu: language.options.map((option) => ({
+        id: `language-${option.value}`,
+        label: option.label,
+        hint: option.value === language.preference ? activeRowHint : undefined,
+        onClick: () => language.choose(option.value),
+      })),
+    },
+    { divider: true },
     // Developer links (ENG-4288). Sign-in lands in Cowork rather than the
     // console, so a developer who came for the API needs a one-click route to
     // keys and docs. MindsHub-only, like the console links around them: keys
@@ -312,6 +346,9 @@ export function UserMenu({ user, onOpenSettings }) {
     PLATFORM_UI && externalItem(t, KeyRound, t('userMenu.apiKeys'), consoleLink(MINDS_API_KEY_URL), () => trackMenuApiKeysClicked()),
     PLATFORM_UI && externalItem(t, BookOpen, t('userMenu.apiDocs'), MINDS_API_DOCS_URL, () => trackMenuApiDocsClicked()),
     PLATFORM_UI && externalItem(t, CircleHelp, t('userMenu.help'), MINDS_SUPPORT_URL),
+    // The hosted web build offers the desktop app, where Code and local
+    // folders run.
+    desktopOfferAvailable() && externalItem(t, Download, t('userMenu.installApp'), desktopDownloadUrl('account_menu')),
     // Creating or leaving an organization is a full console flow, so the menu
     // deep-links out rather than growing a second one that would open a
     // browser anyway. Shown whenever there is an organization to manage.
@@ -323,7 +360,20 @@ export function UserMenu({ user, onOpenSettings }) {
     { icon: icon(LogOut), label: t('userMenu.logout'), danger: true, onClick: () => setLogoutConfirmOpen(true) },
   ];
 
-  const trigger = (
+  const trigger = compact ? (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      aria-label={t('userMenu.account')}
+      title={displayName}
+      onClick={() => setMenuOpen((current) => !current)}
+      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+    >
+      <Avatar key={user.picture || 'initials'} user={user} />
+    </button>
+  ) : (
     <button
       ref={triggerRef}
       type="button"
@@ -370,9 +420,9 @@ export function UserMenu({ user, onOpenSettings }) {
         anchor={triggerRef.current}
         onClose={() => setMenuOpen(false)}
         items={items}
-        side="top"
-        align="start"
-        width={230}
+        side={compact ? 'right' : 'top'}
+        align={compact ? 'end' : 'start'}
+        width={260}
         ariaLabel={t('userMenu.account')}
       />
       <ConfirmModal

@@ -6,10 +6,30 @@ import * as path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { transcriptFolderName } from './coding-resume';
+import type { TaskWork } from './coding-workspace';
 
 const detectClaudeCodeMock = vi.hoisted(() => vi.fn());
-vi.mock('./coding-mode', () => ({ detectClaudeCode: detectClaudeCodeMock }));
+const claudeCodeVersionMock = vi.hoisted(() => vi.fn());
+vi.mock('./coding-mode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./coding-mode')>()),
+  detectClaudeCode: detectClaudeCodeMock,
+  claudeCodeVersion: claudeCodeVersionMock,
+}));
 vi.mock('./uv-paths', () => ({ getEnvPath: () => '/fake/path' }));
+/* The launch reads the machine's managed Claude Code settings for the user's
+   model. Point it at a folder that doesn't exist, so a machine whose Claude Code
+   is managed can't change what these tests see. */
+vi.mock('./coding-resume', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./coding-resume')>();
+  const nodeOs = await import('os');
+  const nodePath = await import('path');
+  const noManagedSettings = nodePath.join(nodeOs.tmpdir(), 'no-managed-claude-settings-here');
+  return {
+    ...actual,
+    userModel: (env: NodeJS.ProcessEnv, ownConfigDir: string, cwd: string) =>
+      actual.userModel(env, ownConfigDir, cwd, noManagedSettings),
+  };
+});
 
 const homes = vi.hoisted(() => ({ cowork: '', account: '' }));
 vi.mock('./cowork-home', () => ({
@@ -20,9 +40,38 @@ vi.mock('./cowork-home', () => ({
   },
 }));
 
+/* A utility process running a PTY host, as coding-pty-host.ts does. Asked to
+   stop its claude, it posts claude's 'exit' on the next turn by default, as
+   Claude Code with no SessionEnd hook does; `onStopClaude` replaces that. The
+   host process exits soon after a kill, once, and `exit()` ends it at once,
+   as a crash would. */
 class FakeUtilityProcess extends EventEmitter {
-  postMessage = vi.fn();
-  kill = vi.fn();
+  exited = false;
+  claudeGone = false;
+  onStopClaude: () => void = () => setImmediate(() => this.claudeExit(129));
+  postMessage = vi.fn((msg: { type?: string }) => {
+    if (msg?.type === 'kill' && !this.exited && !this.claudeGone) this.onStopClaude();
+  });
+  kill = vi.fn((): boolean => {
+    if (!this.exited) setImmediate(() => this.exit());
+    return true;
+  });
+  constructor() {
+    super();
+    this.on('message', (msg: { type?: string }) => {
+      if (msg?.type === 'exit') this.claudeGone = true;
+    });
+  }
+  /* The host's claude exits, and the host says so. */
+  claudeExit(exitCode = 0): void {
+    if (this.exited || this.claudeGone) return;
+    this.emit('message', { type: 'exit', exitCode });
+  }
+  exit(code = 0): void {
+    if (this.exited) return;
+    this.exited = true;
+    this.emit('exit', code);
+  }
 }
 const forkMock = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ utilityProcess: { fork: forkMock } }));
@@ -43,6 +92,35 @@ function git(cwd: string, ...args: string[]): string {
 const SESSION_A = '11111111-1111-4111-8111-111111111111';
 const SESSION_B = '22222222-2222-4222-8222-222222222222';
 const SAVED_ENV = { ...process.env };
+const STOPPED = { ok: false, reason: 'The coding terminal was stopped before it started.', code: 'stopped' };
+
+const originalPlatform = process.platform;
+function setPlatform(value: string): void {
+  Object.defineProperty(process, 'platform', { value, configurable: true });
+}
+
+/* Work as checkTaskWork finds it in a task with nothing to lose. */
+const NOTHING_TO_LOSE: TaskWork = {
+  worktree: null,
+  branch: null,
+  uncommitted: [],
+  ignored: [],
+  unheldCommits: [],
+  unheldCommitCount: 0,
+  unheldShas: [],
+  head: null,
+  branchTip: null,
+};
+
+/* Puts the environment back in place. Replacing process.env with a copy
+   would cut it off from the process's real environment, which os.homedir()
+   reads. */
+function restoreEnv(): void {
+  for (const key of Object.keys(process.env)) {
+    if (!(key in SAVED_ENV)) delete process.env[key];
+  }
+  Object.assign(process.env, SAVED_ENV);
+}
 
 let root: string;
 let project: string;
@@ -59,6 +137,10 @@ function transcript(configDir: string, cwd: string, sessionId: string, modifiedS
   const when = Date.now() / 1000 - modifiedSecondsAgo;
   fs.utimesSync(file, when, when);
   return file;
+}
+
+function sessionsRecord(): string {
+  return path.join(homes.account, 'claude-code-sessions.json');
 }
 
 /* A project as an earlier build left it: a repository with its `.gitignore`
@@ -92,8 +174,16 @@ function snapshot(dir: string): string[] {
   return entries.sort();
 }
 
+function fakeSender() {
+  return { send: vi.fn(), isDestroyed: () => false } as any;
+}
+
 function startMessage(child: FakeUtilityProcess): any {
   return child.postMessage.mock.calls.map(([msg]) => msg).find((msg) => msg?.type === 'start');
+}
+
+function exitsSent(sender: { send: ReturnType<typeof vi.fn> }): unknown[][] {
+  return sender.send.mock.calls.filter(([channel]) => channel === 'coding:terminal-exit');
 }
 
 /* Starts a relaunch and acks it from the fake PTY host. */
@@ -101,7 +191,7 @@ async function relaunch(taskId: string, opts: { projectPath?: string; projectId?
   const { startCodingTerminal } = await import('./coding-terminal');
   const child = new FakeUtilityProcess();
   forkMock.mockReturnValue(child);
-  const sender = { send: vi.fn() } as any;
+  const sender = fakeSender();
   const pending = startCodingTerminal(taskId, { projectPath: opts.projectPath ?? project, projectId: opts.projectId ?? 'project-1' }, 80, 24, sender);
   await vi.waitFor(() => {
     if (!forkMock.mock.calls.length) throw new Error('not forked yet');
@@ -118,6 +208,7 @@ beforeEach(async () => {
   vi.resetModules();
   forkMock.mockReset();
   detectClaudeCodeMock.mockReset().mockResolvedValue({ installed: true, path: '/usr/local/bin/claude' });
+  claudeCodeVersionMock.mockReset().mockResolvedValue('2.1.322');
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'coding-terminal-')));
   project = path.join(root, 'project');
   fs.mkdirSync(project);
@@ -125,21 +216,24 @@ beforeEach(async () => {
   homes.cowork = path.join(root, 'cowork-home');
   homes.account = path.join(root, 'cowork-home', 'accounts', 'a');
   for (const key of Object.keys(process.env)) {
-    if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE|CLAUDE_CONFIG_DIR|COWORK_|MINDSHUB_)/.test(key)) delete process.env[key];
+    if (/^(ANTHROPIC_|CLAUDE_CODE_|CLAUDECODE|CLAUDE_CONFIG_DIR|CLAUDE_PID|CLAUDE_EFFORT|AI_AGENT|TRACEPARENT|COWORK_|MINDSHUB_)/.test(key)) delete process.env[key];
   }
   process.env.CLAUDE_CONFIG_DIR = ownConfig;
 });
 
 afterEach(async () => {
+  setPlatform(originalPlatform);
+  vi.useRealTimers();
   const { killAllCodingTerminals } = await import('./coding-terminal');
   killAllCodingTerminals();
-  process.env = { ...SAVED_ENV };
+  restoreEnv();
   fs.rmSync(root, { recursive: true, force: true });
 });
 
 describe('relaunching a saved Claude Code task on the user\'s own sign-in', () => {
   it("runs the user's own claude with no MindsHub credential, base URL, config folder or model flag of Cowork's", async () => {
     const worktree = savedTask('task-1');
+    process.env.ANTHROPIC_MODEL = 'the-users-own-model';
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
     const { result, start } = await relaunch('task-1');
@@ -156,22 +250,39 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     fetchSpy.mockRestore();
   });
 
-  it("keeps the user's own ANTHROPIC_* and drops a parent Claude Code session's markers and Cowork's own variables", async () => {
+  it("keeps the user's own ANTHROPIC_* and CLAUDE_CODE_* settings, and drops a parent Claude Code session's markers and Cowork's own variables", async () => {
     savedTask('task-1');
     Object.assign(process.env, {
       ANTHROPIC_BASE_URL: 'https://gateway.example.test',
       ANTHROPIC_API_KEY: 'sk-the-users-own',
+      CLAUDE_CODE_USE_BEDROCK: '1',
+      CLAUDE_CODE_OAUTH_TOKEN: 'the-users-own-sign-in',
+      CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
       CLAUDECODE: '1',
       CLAUDE_CODE_CHILD_SESSION: '1',
       CLAUDE_CODE_SESSION_ID: 'outer-session',
+      CLAUDE_CODE_ENTRYPOINT: 'sdk-ts',
+      CLAUDE_CODE_SANDBOXED: '1',
+      CLAUDE_PID: '4242',
+      CLAUDE_EFFORT: 'high',
+      AI_AGENT: 'claude-code_2-1-322_agent',
       COWORK_AUTH_TOKEN: 'ab'.repeat(32),
       MINDSHUB_API_KEY: 'mdb_should_not_leak',
     });
 
     const { start } = await relaunch('task-1');
 
-    expect(start.env).toMatchObject({ ANTHROPIC_BASE_URL: 'https://gateway.example.test', ANTHROPIC_API_KEY: 'sk-the-users-own', PATH: '/fake/path' });
-    for (const name of ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ID', 'COWORK_AUTH_TOKEN', 'MINDSHUB_API_KEY']) {
+    expect(start.env).toMatchObject({
+      ANTHROPIC_BASE_URL: 'https://gateway.example.test',
+      ANTHROPIC_API_KEY: 'sk-the-users-own',
+      CLAUDE_CODE_USE_BEDROCK: '1',
+      CLAUDE_CODE_OAUTH_TOKEN: 'the-users-own-sign-in',
+      CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+      CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
+      PATH: '/fake/path',
+    });
+    for (const name of ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SANDBOXED', 'CLAUDE_PID', 'CLAUDE_EFFORT', 'AI_AGENT', 'COWORK_AUTH_TOKEN', 'MINDSHUB_API_KEY']) {
       expect(start.env).not.toHaveProperty(name);
     }
   });
@@ -189,6 +300,46 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     expect(start.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
   });
 
+  it("leaves out a Windows Claude_Config_Dir, whatever its case, that points into the project", async () => {
+    savedTask('task-1');
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.Claude_Config_Dir = path.join(project, '.claude-mindshub', 'config');
+    const { startCodingTerminal } = await import('./coding-terminal');
+    const child = new FakeUtilityProcess();
+    forkMock.mockReturnValue(child);
+
+    /* Only around the launch's own preparation, which reads the platform. */
+    setPlatform('win32');
+    const pending = startCodingTerminal('task-1', { projectPath: project, projectId: 'project-1' }, 80, 24, fakeSender());
+    try {
+      await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
+    } finally {
+      setPlatform(originalPlatform);
+    }
+    child.emit('message', { type: 'started' });
+
+    expect(await pending).toMatchObject({ ok: true });
+    expect(Object.keys(startMessage(child).env).filter((key) => key.toUpperCase() === 'CLAUDE_CONFIG_DIR')).toEqual([]);
+  });
+
+  it("sets no CLAUDE_CONFIG_DIR for a user who never set one, and finds the task's session in ~/.claude", async () => {
+    const worktree = savedTask('task-1');
+    const home = path.join(root, 'home');
+    fs.mkdirSync(home);
+    delete process.env.CLAUDE_CONFIG_DIR;
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
+    const own = transcript(path.join(home, '.claude'), worktree, SESSION_A, 5);
+
+    const { result, start } = await relaunch('task-1');
+
+    expect(result).toEqual({ ok: true, notice: 'resumed' });
+    expect(start.env).not.toHaveProperty('CLAUDE_CONFIG_DIR');
+    expect(start.env.HOME).toBe(home);
+    expect(start.args).toEqual(['--resume', own]);
+  });
+
   it("resumes the newest transcript in the task's own legacy folder by path, on the account's default model, and never passes --continue", async () => {
     const worktree = savedTask('task-1');
     const legacy = path.join(project, '.claude-mindshub', 'config');
@@ -203,29 +354,58 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     expect(start.args).not.toContain('--continue');
   });
 
-  it('records the session id, and a second relaunch resumes it in the user\'s own folder once that changed last', async () => {
+  it.each([
+    ['ANTHROPIC_MODEL in its environment', () => { process.env.ANTHROPIC_MODEL = 'gateway-sonnet'; }, 'gateway-sonnet'],
+    ['"model" in its own settings.json', () => write(path.join(ownConfig, 'settings.json'), JSON.stringify({ model: 'opus' })), 'opus'],
+    ['ANTHROPIC_MODEL in the "env" of its own settings.json', () => write(path.join(ownConfig, 'settings.json'), JSON.stringify({ env: { ANTHROPIC_MODEL: 'us.anthropic.claude-sonnet' } })), 'us.anthropic.claude-sonnet'],
+    ['no model of its own', () => undefined, 'default'],
+  ])("resumes a legacy transcript on the user's own model when the user names %s", async (_name, arrange, model) => {
+    const worktree = savedTask('task-1');
+    const legacy = transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10);
+    arrange();
+    const settingsBefore = snapshot(ownConfig);
+
+    const { start } = await relaunch('task-1');
+
+    expect(start.args).toEqual(['--resume', legacy, '--model', model]);
+    expect(snapshot(ownConfig)).toEqual(settingsBefore);
+  });
+
+  it("resumes a legacy transcript on the model the task folder's own .claude/settings.json names", async () => {
+    const worktree = savedTask('task-1');
+    const legacy = transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10);
+    write(path.join(worktree, '.claude', 'settings.json'), JSON.stringify({ model: 'claude-sonnet-4-5' }));
+
+    const { start } = await relaunch('task-1');
+
+    expect(start.args).toEqual(['--resume', legacy, '--model', 'claude-sonnet-4-5']);
+  });
+
+  it("records the session id, and a second relaunch resumes it in the user's own folder once that changed last, with the user's own pick of model", async () => {
     const worktree = savedTask('task-1');
     transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 300);
     await relaunch('task-1');
     const { killCodingTerminal } = await import('./coding-terminal');
     killCodingTerminal('task-1');
     const own = transcript(ownConfig, worktree, SESSION_A, 5);
+    process.env.ANTHROPIC_MODEL = 'the-users-own-model';
 
     const { start } = await relaunch('task-1');
 
-    expect(JSON.parse(fs.readFileSync(path.join(homes.account, 'claude-code-sessions.json'), 'utf8'))).toEqual({ 'task-1': SESSION_A });
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({ 'task-1': [SESSION_A] });
     expect(start.args).toEqual(['--resume', own]);
   });
 
-  it("resumes from the MindsHub-backed mode's folder when that changed last, on the account's default model", async () => {
+  it("resumes from the MindsHub-backed mode's folder when that changed last, on the user's own model", async () => {
     const worktree = savedTask('task-1');
-    write(path.join(homes.account, 'claude-code-sessions.json'), JSON.stringify({ 'task-1': SESSION_A }));
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
     transcript(ownConfig, worktree, SESSION_A, 300);
     const mindshub = transcript(path.join(homes.cowork, 'claude-mindshub', 'project-1'), worktree, SESSION_A, 5);
+    process.env.ANTHROPIC_MODEL = 'gateway-sonnet';
 
     const { start } = await relaunch('task-1', { projectId: 'project-1' });
 
-    expect(start.args).toEqual(['--resume', mindshub, '--model', 'default']);
+    expect(start.args).toEqual(['--resume', mindshub, '--model', 'gateway-sonnet']);
   });
 
   it('starts a new session it can find again when the task has no transcript', async () => {
@@ -281,18 +461,18 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     if (isRepository) expect(git(project, 'branch', '--list')).toBe('* main');
   });
 
-  it('refuses, and starts nothing, when the repository committed .claude-mindshub as a link', async () => {
+  it('refuses with the link code and path, and starts nothing, when the repository committed .claude-mindshub as a link', async () => {
     git(project, 'init', '-q', '-b', 'main');
     fs.mkdirSync(path.join(root, 'tasks', 'task-1'), { recursive: true });
     fs.symlinkSync('..', path.join(project, '.claude-mindshub'), 'dir');
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/is a link/) });
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/is a link/), code: 'link', path: path.join(project, '.claude-mindshub') });
     expect(forkMock).not.toHaveBeenCalled();
   });
 
-  it('refuses, and starts nothing, when the legacy config folder is a link', async () => {
+  it('refuses with the link code and path, and starts nothing, when the legacy config folder is a link', async () => {
     savedTask('task-1');
     const legacy = path.join(project, '.claude-mindshub', 'config');
     fs.rmSync(legacy, { recursive: true });
@@ -301,27 +481,124 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/is a link/) });
+    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/is a link/), code: 'link', path: legacy });
     expect(forkMock).not.toHaveBeenCalled();
   });
 
-  it("says so, and starts nothing, when Cowork's record of sessions can't be read", async () => {
+  it("says so with the record's code and path, and starts nothing, when Cowork's record of sessions can't be read", async () => {
     savedTask('task-1');
-    write(path.join(homes.account, 'claude-code-sessions.json'), '{not json');
+    write(sessionsRecord(), '{not json');
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toEqual({ ok: false, reason: expect.stringMatching(/^Couldn't prepare the relaunch/) });
+    expect(result).toEqual({ ok: false, reason: expect.stringContaining(sessionsRecord()), code: 'recordUnreadable', path: sessionsRecord() });
     expect(forkMock).not.toHaveBeenCalled();
-    expect(fs.readFileSync(path.join(homes.account, 'claude-code-sessions.json'), 'utf8')).toBe('{not json');
+    expect(fs.readFileSync(sessionsRecord(), 'utf8')).toBe('{not json');
   });
 
-  it('fails when the claude CLI is not installed', async () => {
+  it("says the relaunch couldn't be prepared, with the system's own message as the detail, and starts nothing", async () => {
+    savedTask('task-1');
+    write(path.join(root, 'not-a-folder'));
+    homes.account = path.join(root, 'not-a-folder', 'account');
+
+    const { result } = await relaunch('task-1');
+
+    expect(result).toEqual({
+      ok: false,
+      reason: expect.stringMatching(/^Couldn't prepare the relaunch: /),
+      code: 'prepareFailed',
+      detail: expect.stringContaining('ENOTDIR'),
+    });
+    expect(forkMock).not.toHaveBeenCalled();
+  });
+
+  it('fails with its code when the claude CLI is not installed', async () => {
     detectClaudeCodeMock.mockResolvedValue({ installed: false, path: null });
 
     const { result } = await relaunch('task-1');
 
-    expect(result).toEqual({ ok: false, reason: 'Claude Code CLI not found on PATH.' });
+    expect(result).toEqual({ ok: false, reason: 'Claude Code CLI not found on PATH.', code: 'notInstalled' });
+  });
+
+  it('refuses to resume on a Claude Code too old to resume a saved conversation by its file, and starts and records nothing', async () => {
+    const worktree = savedTask('task-1');
+    transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10);
+    claudeCodeVersionMock.mockResolvedValue('2.1.118');
+
+    const { result } = await relaunch('task-1');
+
+    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.118', minimum: '2.1.119' });
+    expect(forkMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(sessionsRecord())).toBe(false);
+  });
+
+  it("resumes a transcript in the user's own config folder by its session id on a Claude Code too old to resume by file", async () => {
+    const worktree = savedTask('task-1');
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
+    transcript(ownConfig, worktree, SESSION_A, 5);
+    claudeCodeVersionMock.mockResolvedValue('2.1.100');
+
+    const { result, start } = await relaunch('task-1');
+
+    expect(result).toEqual({ ok: true, notice: 'resumed' });
+    expect(start.args).toEqual(['--resume', SESSION_A]);
+  });
+
+  it.each([
+    ['the legacy config folder', (worktree: string) => transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10)],
+    ["the MindsHub-backed mode's folder", (worktree: string) => {
+      write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
+      return transcript(path.join(homes.cowork, 'claude-mindshub', 'project-1'), worktree, SESSION_A, 5);
+    }],
+  ])('still refuses to resume a transcript in %s on Claude Code 2.1.100, and starts nothing', async (_name, arrange) => {
+    const worktree = savedTask('task-1');
+    arrange(worktree);
+    claudeCodeVersionMock.mockResolvedValue('2.1.100');
+
+    const { result } = await relaunch('task-1');
+
+    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.100', minimum: '2.1.119' });
+    expect(forkMock).not.toHaveBeenCalled();
+  });
+
+  it("still refuses, on Claude Code 2.1.100, a transcript of the user's own that sits outside the folder Claude Code names for the task's folder", async () => {
+    /* A task folder whose name passes 200 characters, so a folder that shares
+       the name's first 200 characters can hold the session too. */
+    project = path.join(root, 'p'.repeat(120), 'q'.repeat(120));
+    fs.mkdirSync(project, { recursive: true });
+    const worktree = savedTask('task-1');
+    const name = transcriptFolderName(worktree);
+    expect(name.length).toBeGreaterThan(200);
+    write(sessionsRecord(), JSON.stringify({ 'task-1': [SESSION_A] }));
+    write(path.join(ownConfig, 'projects', `${name.slice(0, 200)}-otherhash`, `${SESSION_A}.jsonl`), '{}\n');
+    claudeCodeVersionMock.mockResolvedValue('2.1.100');
+
+    const { result } = await relaunch('task-1');
+
+    expect(result).toMatchObject({ ok: false, code: 'oldClaudeCode', version: '2.1.100' });
+    expect(forkMock).not.toHaveBeenCalled();
+  });
+
+  it('starts a new session on a Claude Code too old to resume, since --session-id works on it', async () => {
+    savedTask('task-1');
+    claudeCodeVersionMock.mockResolvedValue('2.1.100');
+
+    const { result, start } = await relaunch('task-1');
+
+    expect(result).toEqual({ ok: true, notice: 'new-no-transcript' });
+    expect(start.args).toEqual(['--session-id', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({ 'task-1': [start.args[1]] });
+  });
+
+  it('resumes when the Claude Code version can\'t be read', async () => {
+    const worktree = savedTask('task-1');
+    transcript(path.join(project, '.claude-mindshub', 'config'), worktree, SESSION_A, 10);
+    claudeCodeVersionMock.mockResolvedValue(null);
+
+    const { result } = await relaunch('task-1');
+
+    expect(result).toEqual({ ok: true, notice: 'resumed' });
+    expect(forkMock).toHaveBeenCalledTimes(1);
   });
 
   it('reconnects to a running session without starting a second one', async () => {
@@ -329,38 +606,155 @@ describe('relaunching a saved Claude Code task on the user\'s own sign-in', () =
     await relaunch('task-1');
     const { startCodingTerminal } = await import('./coding-terminal');
 
-    const result = await startCodingTerminal('task-1', { projectPath: project }, 80, 24, { send: vi.fn() } as any);
+    const result = await startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
 
     expect(result).toEqual({ ok: true });
     expect(forkMock).toHaveBeenCalledTimes(1);
   });
+
+  it('answers two overlapping starts of one task with one host and one recorded session', async () => {
+    savedTask('task-1');
+    const { startCodingTerminal, isCodingTerminalRunning } = await import('./coding-terminal');
+    const child = new FakeUtilityProcess();
+    forkMock.mockReturnValue(child);
+
+    const first = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    const second = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
+    child.emit('message', { type: 'started' });
+
+    expect(await first).toEqual({ ok: true, notice: 'new-no-transcript' });
+    expect(await second).toEqual({ ok: true, notice: 'new-no-transcript' });
+    expect(forkMock).toHaveBeenCalledTimes(1);
+    expect(isCodingTerminalRunning('task-1')).toBe(true);
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))['task-1']).toHaveLength(1);
+  });
+
+  it("kills a host that is still starting, and a 'started' that arrives after the kill registers nothing", async () => {
+    savedTask('task-1');
+    const { startCodingTerminal, killCodingTerminal, isCodingTerminalRunning } = await import('./coding-terminal');
+    const child = new FakeUtilityProcess();
+    forkMock.mockReturnValue(child);
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
+
+    killCodingTerminal('task-1');
+    child.emit('message', { type: 'started' });
+
+    await expect(pending).resolves.toEqual(STOPPED);
+    expect(child.kill).toHaveBeenCalled();
+    expect(isCodingTerminalRunning('task-1')).toBe(false);
+  });
+
+  it('forks nothing and records nothing when the kill comes before the fork', async () => {
+    savedTask('task-1');
+    let detected!: (value: unknown) => void;
+    detectClaudeCodeMock.mockReturnValue(new Promise((resolve) => { detected = resolve; }));
+    const { startCodingTerminal, killCodingTerminal } = await import('./coding-terminal');
+
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    killCodingTerminal('task-1');
+    detected({ installed: true, path: '/usr/local/bin/claude' });
+
+    await expect(pending).resolves.toEqual(STOPPED);
+    expect(forkMock).not.toHaveBeenCalled();
+    expect(fs.existsSync(sessionsRecord())).toBe(false);
+  });
 });
 
 describe('the PTY host', () => {
-  it('streams data to the renderer and forgets the session on exit', async () => {
+  it('streams data to the renderer, and on exit forgets the session, says so once and stops the host', async () => {
     savedTask('task-1');
     const { child, sender } = await relaunch('task-1');
     const { isCodingTerminalRunning } = await import('./coding-terminal');
 
     child.emit('message', { type: 'data', data: 'hello' });
     child.emit('message', { type: 'exit', exitCode: 0 });
+    await vi.waitFor(() => expect(child.exited).toBe(true));
 
     expect(sender.send).toHaveBeenCalledWith('coding:terminal-data', 'task-1', 'hello');
-    expect(sender.send).toHaveBeenCalledWith('coding:terminal-exit', 'task-1', 0);
+    expect(exitsSent(sender)).toEqual([['coding:terminal-exit', 'task-1', 0]]);
+    expect(child.kill).toHaveBeenCalled();
     expect(isCodingTerminalRunning('task-1')).toBe(false);
   });
 
-  it('reports the host process error as the reason', async () => {
+  it('says so with its code when the host process ends before claude started', async () => {
+    savedTask('task-1');
+    const { startCodingTerminal } = await import('./coding-terminal');
+    const child = new FakeUtilityProcess();
+    forkMock.mockReturnValue(child);
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
+
+    child.exit(1);
+
+    await expect(pending).resolves.toEqual({ ok: false, reason: 'Coding terminal process exited unexpectedly.', code: 'hostExited' });
+  });
+
+  it('tells the renderer once when the host process ends after it started', async () => {
+    savedTask('task-1');
+    const { child, sender } = await relaunch('task-1');
+    const { isCodingTerminalRunning } = await import('./coding-terminal');
+
+    child.exit(1);
+
+    expect(exitsSent(sender)).toEqual([['coding:terminal-exit', 'task-1', -1]]);
+    expect(isCodingTerminalRunning('task-1')).toBe(false);
+  });
+
+  it('keeps a newer session of the same task when an older host ends late', async () => {
+    savedTask('task-1');
+    const first = await relaunch('task-1');
+    first.child.kill.mockImplementation(() => true);
+    const { killCodingTerminal, isCodingTerminalRunning, writeToCodingTerminal } = await import('./coding-terminal');
+    killCodingTerminal('task-1');
+    const second = await relaunch('task-1');
+
+    first.child.emit('message', { type: 'data', data: 'late' });
+    first.child.emit('message', { type: 'exit', exitCode: 0 });
+    first.child.exit();
+    writeToCodingTerminal('task-1', 'ls\n');
+
+    expect(isCodingTerminalRunning('task-1')).toBe(true);
+    expect(second.child.postMessage).toHaveBeenCalledWith({ type: 'write', data: 'ls\n' });
+    expect(second.child.kill).not.toHaveBeenCalled();
+    expect(first.sender.send).not.toHaveBeenCalled();
+  });
+
+  it("reports the host process error with its code and the error as the detail, and stops the host", async () => {
     savedTask('task-1');
     const { startCodingTerminal } = await import('./coding-terminal');
     const child = new FakeUtilityProcess();
     forkMock.mockReturnValue(child);
 
-    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, { send: vi.fn() } as any);
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
     await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
     child.emit('message', { type: 'error', reason: 'node-pty unavailable', where: 'start' });
 
-    await expect(pending).resolves.toEqual({ ok: false, reason: 'node-pty unavailable' });
+    await expect(pending).resolves.toEqual({ ok: false, reason: 'node-pty unavailable', code: 'hostError', detail: 'node-pty unavailable' });
+    expect(child.kill).toHaveBeenCalled();
+  });
+
+  it('stops the host when it never says it started', async () => {
+    savedTask('task-1');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const { startCodingTerminal } = await import('./coding-terminal');
+      const child = new FakeUtilityProcess();
+      forkMock.mockReturnValue(child);
+      const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+      for (let turn = 0; turn < 200 && !startMessage(child); turn += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      expect(startMessage(child)).toBeTruthy();
+
+      vi.advanceTimersByTime(15_000);
+
+      await expect(pending).resolves.toEqual({ ok: false, reason: 'Timed out starting the coding terminal.', code: 'timedOut' });
+      expect(child.kill).toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('writes input, resizes and kills the right session', async () => {
@@ -380,17 +774,434 @@ describe('the PTY host', () => {
 });
 
 describe('removing a deleted task', () => {
-  it('stops its terminal, removes its worktree and branch, and forgets its session id', async () => {
+  it('stops its terminal, removes its worktree and branch, and forgets its session ids', async () => {
     const worktree = savedTask('task-1');
     const { child } = await relaunch('task-1');
     const { removeCodingTask, isCodingTerminalRunning } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
 
-    await removeCodingTask('task-1', project);
+    const result = await removeCodingTask('task-1', project, confirmed);
 
+    expect(result).toEqual({ ok: true });
     expect(child.kill).toHaveBeenCalled();
+    expect(child.exited).toBe(true);
     expect(isCodingTerminalRunning('task-1')).toBe(false);
     expect(fs.existsSync(worktree)).toBe(false);
     expect(git(project, 'branch', '--list', 'claude/task-1')).toBe('');
-    expect(JSON.parse(fs.readFileSync(path.join(homes.account, 'claude-code-sessions.json'), 'utf8'))).toEqual({});
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({});
+  });
+
+  it('waits for claude itself to exit before it checks the worktree again, and keeps what claude wrote as it exited', async () => {
+    const worktree = savedTask('task-1');
+    const { child } = await relaunch('task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    /* As Claude Code does when it is stopped: a SessionEnd hook writes into
+       the worktree, and claude exits well after the host process would have,
+       had it been killed at once. */
+    child.onStopClaude = () => {
+      setTimeout(() => {
+        write(path.join(worktree, 'last-words.txt'));
+        child.claudeExit(129);
+      }, 500);
+    };
+
+    const result = await removeCodingTask('task-1', project, confirmed);
+
+    expect(result).toEqual({ ok: false, step: 'newWork', newWork: expect.objectContaining({ uncommitted: ['last-words.txt'] }) });
+    expect(child.exited).toBe(true);
+    expect(fs.existsSync(path.join(worktree, 'last-words.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  /* Removes task-1 while its claude never exits, and answers once the
+     delete's 65 s wait runs out. */
+  async function removeWhileClaudeKeepsRunning(child: FakeUtilityProcess, confirmed: TaskWork | null) {
+    const { removeCodingTask } = await import('./coding-terminal');
+    child.onStopClaude = () => undefined;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const pending = removeCodingTask('task-1', project, confirmed);
+    await vi.advanceTimersByTimeAsync(65_000);
+    vi.useRealTimers();
+    return pending;
+  }
+
+  it("keeps the worktree and branch, says claude is still running, and forgets the task's session ids, when claude doesn't exit within 65 s", async () => {
+    const worktree = savedTask('task-1');
+    write(path.join(worktree, 'notes.txt'));
+    const { child } = await relaunch('task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    child.onStopClaude = () => undefined;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    const pending = removeCodingTask('task-1', project, confirmed);
+    await vi.advanceTimersByTimeAsync(64_999);
+    expect(child.kill).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    vi.useRealTimers();
+    const result = await pending;
+
+    expect(result).toEqual({
+      ok: false,
+      step: 'worktree',
+      reason: expect.any(String),
+      code: 'stillRunning',
+      worktree,
+      branch: 'claude/task-1',
+    });
+    expect(child.kill).toHaveBeenCalled();
+    expect(fs.existsSync(path.join(worktree, 'notes.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+    expect(JSON.parse(fs.readFileSync(sessionsRecord(), 'utf8'))).toEqual({});
+  });
+
+  it("waits out a SessionEnd hook that runs to Claude Code's 60 s cap, and the 5 s Claude Code allows itself after it", async () => {
+    const worktree = savedTask('task-1');
+    const { child } = await relaunch('task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    child.onStopClaude = () => {
+      setTimeout(() => child.claudeExit(129), 64_000);
+    };
+
+    const pending = removeCodingTask('task-1', project, confirmed);
+    await vi.advanceTimersByTimeAsync(64_000);
+    vi.useRealTimers();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(worktree)).toBe(false);
+  });
+
+  it("waits as long as the launch's own CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS plus 5 s, when that is longer than 65 s", async () => {
+    const worktree = savedTask('task-1');
+    process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS = '90000';
+    const { child, start } = await relaunch('task-1');
+    expect(start.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS).toBe('90000');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    child.onStopClaude = () => {
+      setTimeout(() => child.claudeExit(129), 94_000);
+    };
+
+    const pending = removeCodingTask('task-1', project, confirmed);
+    await vi.advanceTimersByTimeAsync(94_000);
+    vi.useRealTimers();
+    const result = await pending;
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(worktree)).toBe(false);
+  });
+
+  it("counts a host process that ends before claude's own exit as claude still running, and removes nothing", async () => {
+    const worktree = savedTask('task-1');
+    write(path.join(worktree, 'notes.txt'));
+    const { child } = await relaunch('task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    /* The host process ends, as a crash would, before it says its claude
+       exited, so claude may still run its SessionEnd hooks. */
+    child.onStopClaude = () => setImmediate(() => child.exit(1));
+
+    const result = await removeCodingTask('task-1', project, confirmed);
+
+    expect(result).toEqual({ ok: false, step: 'worktree', reason: expect.any(String), code: 'stillRunning', worktree, branch: 'claude/task-1' });
+    expect(fs.existsSync(path.join(worktree, 'notes.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  it.each([
+    ['the prompt checked it', true],
+    ['the user deleted under a failed check', false],
+  ])('names no worktree and no branch when claude is still running in a task that has neither, and %s', async (_name, checked) => {
+    git(project, 'init', '-q', '-b', 'main');
+    git(project, 'commit', '-q', '--allow-empty', '-m', 'initial');
+    const { child } = await relaunch('task-1');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = checked ? await inspectTaskWork(project, 'task-1') : null;
+
+    const result = await removeWhileClaudeKeepsRunning(child, confirmed);
+
+    expect(result).toEqual({ ok: false, step: 'worktree', reason: expect.any(String), code: 'stillRunning', worktree: null, branch: null });
+  });
+
+  it("names the task's folder and branch when claude is still running and the user deleted under a failed check", async () => {
+    const worktree = savedTask('task-1');
+    const { child } = await relaunch('task-1');
+    // Without its .git file, git no longer treats the folder as a worktree.
+    fs.rmSync(path.join(worktree, '.git'));
+
+    const result = await removeWhileClaudeKeepsRunning(child, null);
+
+    expect(result).toEqual({ ok: false, step: 'worktree', reason: expect.any(String), code: 'stillRunning', worktree, branch: 'claude/task-1' });
+    expect(fs.existsSync(worktree)).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  it.each([
+    [
+      'a new file',
+      (worktree: string) => write(path.join(worktree, 'new.txt')),
+      { uncommitted: ['new.txt'] },
+    ],
+    [
+      'a new commit',
+      (worktree: string) => {
+        write(path.join(worktree, 'new.txt'));
+        git(worktree, 'add', '-A');
+        git(worktree, 'commit', '-q', '-m', 'written after the prompt');
+      },
+      { uncommitted: [], unheldCommitCount: 1, unheldCommits: [expect.objectContaining({ subject: 'written after the prompt' })] },
+    ],
+  ])('keeps the worktree and branch, and names the work, when %s appeared after the user confirmed', async (_name, change, named) => {
+    const worktree = savedTask('task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    change(worktree);
+
+    const result = await removeCodingTask('task-1', project, confirmed);
+
+    expect(result).toEqual({ ok: false, step: 'newWork', newWork: expect.objectContaining(named) });
+    expect(fs.existsSync(path.join(worktree, 'new.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  it('keeps the worktree and branch, and answers with the check\'s code and what it kept, when the second check fails', async () => {
+    const worktree = savedTask('task-1');
+    write(path.join(worktree, 'notes.txt'));
+    const { removeCodingTask } = await import('./coding-terminal');
+    const { inspectTaskWork } = await import('./coding-workspace');
+    const confirmed = await inspectTaskWork(project, 'task-1');
+    // Without its .git file, git no longer treats the folder as a worktree.
+    fs.rmSync(path.join(worktree, '.git'));
+
+    const result = await removeCodingTask('task-1', project, confirmed);
+
+    expect(result).toMatchObject({ ok: false, step: 'worktree', code: 'notAWorktree', path: worktree, worktree, branch: 'claude/task-1' });
+    expect(fs.existsSync(path.join(worktree, 'notes.txt'))).toBe(true);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  it("keeps the task's branch, and says how many commits only it holds, when the user confirmed under a failed check", async () => {
+    const worktree = savedTask('task-1');
+    write(path.join(worktree, 'feature.txt'));
+    git(worktree, 'add', '-A');
+    git(worktree, 'commit', '-q', '-m', 'only on the task branch');
+    // Without its .git file, git no longer treats the folder as a worktree.
+    fs.rmSync(path.join(worktree, '.git'));
+    const { removeCodingTask } = await import('./coding-terminal');
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toEqual({
+      ok: false,
+      step: 'branch',
+      reason: expect.any(String),
+      code: 'branchHasUnheldCommits',
+      branch: 'claude/task-1',
+      count: 1,
+    });
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(git(project, 'log', '-1', '--format=%s', 'claude/task-1')).toBe('only on the task branch');
+  });
+
+  it('removes the worktree, and a branch whose commits another branch holds, when the user confirmed under a failed check', async () => {
+    const worktree = savedTask('task-1');
+    write(path.join(worktree, 'notes.txt'));
+    const { removeCodingTask } = await import('./coding-terminal');
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).toBe('');
+  });
+
+  it("answers ok when the worktree went but Cowork's record of sessions can't be edited", async () => {
+    const worktree = savedTask('task-1');
+    write(sessionsRecord(), '{not json');
+    const { removeCodingTask } = await import('./coding-terminal');
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(fs.readFileSync(sessionsRecord(), 'utf8')).toBe('{not json');
+  });
+
+  it("answers 'branch' when the worktree went but its branch couldn't be deleted", async () => {
+    const worktree = savedTask('task-1');
+    git(project, 'checkout', '-q', '--ignore-other-worktrees', 'claude/task-1');
+    const { removeCodingTask } = await import('./coding-terminal');
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toMatchObject({ ok: false, step: 'branch', code: 'gitFailed', branch: 'claude/task-1' });
+    expect(fs.existsSync(worktree)).toBe(false);
+    expect(git(project, 'branch', '--list', 'claude/task-1')).not.toBe('');
+  });
+
+  it('answers a refused folder with its code and path, and removes nothing', async () => {
+    git(project, 'init', '-q', '-b', 'main');
+    fs.mkdirSync(path.join(root, 'tasks', 'task-1'), { recursive: true });
+    fs.symlinkSync('..', path.join(project, '.claude-mindshub'), 'dir');
+    const { removeCodingTask } = await import('./coding-terminal');
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toEqual({ ok: false, step: 'worktree', reason: expect.stringMatching(/is a link/), code: 'link', path: path.join(project, '.claude-mindshub') });
+    expect(fs.existsSync(path.join(root, 'tasks', 'task-1'))).toBe(true);
+  });
+
+  it('stops a session that is still starting before it removes the worktree', async () => {
+    const worktree = savedTask('task-1');
+    const { startCodingTerminal, removeCodingTask, isCodingTerminalRunning } = await import('./coding-terminal');
+    const child = new FakeUtilityProcess();
+    forkMock.mockReturnValue(child);
+    const pending = startCodingTerminal('task-1', { projectPath: project }, 80, 24, fakeSender());
+    await vi.waitFor(() => expect(startMessage(child)).toBeTruthy());
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(child.kill).toHaveBeenCalled();
+    await expect(pending).resolves.toEqual(STOPPED);
+    expect(isCodingTerminalRunning('task-1')).toBe(false);
+    expect(result).toEqual({ ok: true });
+    expect(fs.existsSync(worktree)).toBe(false);
+  });
+});
+
+describe('removing tasks deleted together', () => {
+  /* coding-workspace with its check and removal replaced, so a test sees
+     every call and can hold a task's removal until it lets it go. Each
+     project is its own repository unless `replaced` names another
+     repositoryKey, and `replaced` can stand in for any other export too. */
+  async function withWatchedWorkspace(held: readonly string[] = [], replaced: Partial<typeof import('./coding-workspace')> = {}) {
+    const calls: string[] = [];
+    const releases = new Map<string, () => void>();
+    const checkTaskWork = vi.fn(async (_projectPath: string, taskId: string, _alsoDeleting?: readonly string[]) => {
+      calls.push(`check ${taskId}`);
+      return { ok: true as const, work: NOTHING_TO_LOSE };
+    });
+    const removeTaskWorktree = vi.fn(async (_projectPath: string, taskId: string, _options: unknown) => {
+      calls.push(`remove ${taskId}`);
+      if (held.includes(taskId)) await new Promise<void>((resolve) => releases.set(taskId, resolve));
+      calls.push(`removed ${taskId}`);
+    });
+    const repositoryKey = vi.fn(async (projectPath: string) => projectPath);
+    vi.doMock('./coding-workspace', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('./coding-workspace')>()),
+      checkTaskWork,
+      removeTaskWorktree,
+      repositoryKey,
+      ...replaced,
+    }));
+    const { removeCodingTask } = await import('./coding-terminal');
+    return { removeCodingTask, calls, releases, checkTaskWork, removeTaskWorktree };
+  }
+
+  /* Starts task-1's removal in `first` and task-2's in `second`, holds
+     task-1's until task-2's has had time to start, and answers both results
+     with the calls made while task-1's was held. */
+  async function overlappingRemovals(first: string, second: string, replaced: Partial<typeof import('./coding-workspace')> = {}) {
+    const { removeCodingTask, calls, releases } = await withWatchedWorkspace(['task-1'], replaced);
+    const one = removeCodingTask('task-1', first, NOTHING_TO_LOSE, []);
+    const two = removeCodingTask('task-2', second, NOTHING_TO_LOSE, []);
+    await vi.waitFor(() => expect(releases.has('task-1')).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const whileTheFirstRuns = [...calls];
+    releases.get('task-1')?.();
+    return { results: [await one, await two], whileTheFirstRuns, calls };
+  }
+
+  const ONE_AFTER_THE_OTHER = ['check task-1', 'remove task-1', 'removed task-1', 'check task-2', 'remove task-2', 'removed task-2'];
+
+  afterEach(() => {
+    vi.doUnmock('./coding-workspace');
+  });
+
+  it('runs two removals in one project one after the other', async () => {
+    const { removeCodingTask, calls, releases } = await withWatchedWorkspace(['task-1']);
+
+    const first = removeCodingTask('task-1', project, NOTHING_TO_LOSE, ['task-2']);
+    const second = removeCodingTask('task-2', project, NOTHING_TO_LOSE, ['task-1']);
+    await vi.waitFor(() => expect(releases.has('task-1')).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const whileTheFirstRuns = [...calls];
+    releases.get('task-1')?.();
+
+    expect(await first).toEqual({ ok: true });
+    expect(await second).toEqual({ ok: true });
+    expect(whileTheFirstRuns).toEqual(['check task-1', 'remove task-1']);
+    expect(calls).toEqual(ONE_AFTER_THE_OTHER);
+  });
+
+  it('runs the removals of two projects in one repository one after the other', async () => {
+    const nested = path.join(project, 'packages', 'app');
+    fs.mkdirSync(nested, { recursive: true });
+    const repositoryKey = vi.fn(async (_projectPath: string) => path.join(project, '.git'));
+
+    const { results, whileTheFirstRuns, calls } = await overlappingRemovals(project, nested, { repositoryKey });
+
+    expect(results).toEqual([{ ok: true }, { ok: true }]);
+    expect(repositoryKey).toHaveBeenCalledWith(project);
+    expect(repositoryKey).toHaveBeenCalledWith(nested);
+    expect(whileTheFirstRuns).toEqual(['check task-1', 'remove task-1']);
+    expect(calls).toEqual(ONE_AFTER_THE_OTHER);
+  });
+
+  it("still answers, and runs two removals in one project one after the other, when the repository can't be told", async () => {
+    const repositoryKey = vi.fn(async (_projectPath: string): Promise<string> => {
+      throw new Error('git failed');
+    });
+
+    const { results, whileTheFirstRuns, calls } = await overlappingRemovals(project, project, { repositoryKey });
+
+    expect(results).toEqual([{ ok: true }, { ok: true }]);
+    expect(whileTheFirstRuns).toEqual(['check task-1', 'remove task-1']);
+    expect(calls).toEqual(ONE_AFTER_THE_OTHER);
+  });
+
+  it('names the worktree and branch still on disk when the removal stops at the worktree', async () => {
+    const worktree = savedTask('task-1');
+    const removeTaskWorktree = vi.fn(async (_projectPath: string, _taskId: string, _options: unknown) => {
+      const { TaskRemovalFailed } = await import('./coding-workspace');
+      throw new TaskRemovalFailed('worktree', 'EACCES: permission denied', { detail: 'EACCES: permission denied' });
+    });
+    const { removeCodingTask } = await withWatchedWorkspace([], { removeTaskWorktree });
+
+    const result = await removeCodingTask('task-1', project, null);
+
+    expect(result).toEqual({ ok: false, step: 'worktree', reason: 'EACCES: permission denied', detail: 'EACCES: permission denied', worktree, branch: 'claude/task-1' });
+  });
+
+  it('hands the other tasks of the same delete to the second check and to the removal', async () => {
+    const { removeCodingTask, checkTaskWork, removeTaskWorktree } = await withWatchedWorkspace();
+
+    const result = await removeCodingTask('task-1', project, NOTHING_TO_LOSE, ['task-2', 'task-3']);
+
+    expect(result).toEqual({ ok: true });
+    expect(checkTaskWork).toHaveBeenCalledWith(project, 'task-1', ['task-2', 'task-3']);
+    expect(removeTaskWorktree).toHaveBeenCalledWith(project, 'task-1', { keepUnheldBranch: false, alsoDeleting: ['task-2', 'task-3'] });
+  });
+
+  it('asks the removal to keep a branch holding commits no other branch holds when the user confirmed under a failed check', async () => {
+    const { removeCodingTask, checkTaskWork, removeTaskWorktree } = await withWatchedWorkspace();
+
+    const result = await removeCodingTask('task-1', project, null, ['task-2']);
+
+    expect(result).toEqual({ ok: true });
+    expect(checkTaskWork).not.toHaveBeenCalled();
+    expect(removeTaskWorktree).toHaveBeenCalledWith(project, 'task-1', { keepUnheldBranch: true, alsoDeleting: ['task-2'] });
   });
 });

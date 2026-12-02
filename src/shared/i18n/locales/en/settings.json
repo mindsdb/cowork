@@ -364,6 +364,10 @@
     "actFirst": {
       "title": "Act first, ask later",
       "subtitle": "Act on reasonable defaults and state assumptions inline, instead of stopping to ask."
+    },
+    "inlineVisuals": {
+      "title": "Inline charts and widgets",
+      "subtitle": "Draw charts, diagrams and small interactive pages inside replies. Turn off to keep replies to text, tables and full artifacts."
     }
   },
   "advanced": {

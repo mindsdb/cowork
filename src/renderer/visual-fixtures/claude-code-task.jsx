@@ -26,9 +26,16 @@ document.body.style.height = 'auto';
 const WORK = {
   ok: true,
   work: {
+    worktree: '/Users/someone/repo/.claude-mindshub/tasks/task-1',
+    branch: 'claude/task-1',
     uncommitted: ['src/billing/invoice.ts', 'notes/plan.md'],
+    /* More than the prompt lists, so it shows the first ten and counts the rest. */
+    ignored: ['.env', 'node_modules/', ...Array.from({ length: 11 }, (_, i) => `packages/p${i + 1}/dist/`)],
     unheldCommits: [{ sha: '3f2a9c1', subject: 'Draft the invoice export' }],
     unheldCommitCount: 1,
+    unheldShas: ['3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39'],
+    head: '3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39',
+    branchTip: '3f2a9c1d8e7b6a5f4e3d2c1b0a9f8e7d6c5b4a39',
   },
 };
 

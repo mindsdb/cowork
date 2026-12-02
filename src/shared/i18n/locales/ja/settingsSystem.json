@@ -60,12 +60,15 @@
         "availableHint": "アップデートをダウンロードできます。",
         "workingHint": "{product}がアップデートを準備している間も、作業を続けられます。",
         "download": "アップデートをダウンロード",
-        "retry": "再試行"
+        "retry": "再試行",
+        "readyHintWith": "ダウンロードしたアップデートのインストールを完了するには、{product}を再起動してください（{changes}）。",
+        "checkFailedPassive": "前回のアプリのアップデート確認に失敗しました{hasMessage, select, yes {（{message}）} other {}}。自動的に再試行されます。"
       },
       "newAppVersion": "新しいバージョンのアプリ：{version}",
       "downloadAgain": "再ダウンロード",
       "downloadInstaller": "インストーラをダウンロード",
-      "applyFailed": "アップデートを適用できませんでした。もう一度お試しください。"
+      "applyFailed": "アップデートを適用できませんでした。もう一度お試しください。",
+      "applyFailedRetry": "アップデートを適用できませんでした。もう一度試して再起動してください。"
     }
   },
   "backend": {

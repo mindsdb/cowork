@@ -78,10 +78,39 @@
     "failed": "No se pudo eliminar este chat. Volvió a tu lista; inténtalo de nuevo.",
     "checkingWork": "Comprobando si el worktree de la tarea tiene trabajo que se perdería al eliminarla…",
     "checkFailed": "Cowork no pudo comprobar si el worktree de la tarea tiene trabajo sin guardar: {reason}",
+    "notAWorktree": "Git no trata {path} como un worktree, así que al eliminar la tarea se quitan esa carpeta y todo lo que contiene.",
+    "gitFailed": "Git informó un error.",
+    "updateDesktopToCheck": "Actualiza la app de escritorio para comprobar el worktree de esta tarea. Hasta entonces, al eliminar la tarea, su worktree y su rama se quedan en tu proyecto.",
     "uncommitted": "{count, plural, one {Al eliminarla se pierde # cambio sin confirmar en el worktree de la tarea:} other {Al eliminarla se pierden # cambios sin confirmar en el worktree de la tarea:}}",
     "unheldCommits": "{count, plural, one {Al eliminarla se pierde # commit que ninguna otra rama contiene:} other {Al eliminarla se pierden # commits que ninguna otra rama contiene:}}",
+    "removesWorktreeAndBranch": "Al eliminarla también se quitan su worktree {worktree} y su rama {branch}.",
+    "removesWorktree": "Al eliminarla también se quita su worktree {worktree}.",
+    "removesBranch": "Al eliminarla también se quita su rama {branch}.",
+    "ignored": "{count, plural, one {Su worktree también contiene # archivo o carpeta que Git ignora:} other {Su worktree también contiene # archivos o carpetas que Git ignora:}}",
     "andMore": "y {count} más",
-    "worktreeNotRemoved": "La tarea se eliminó, pero Cowork no pudo quitar su worktree."
+    "worktreeNotRemoved": "La tarea se eliminó, pero Cowork no pudo quitar su worktree {worktree}. El worktree y su rama {branch} se quedan en tu proyecto.",
+    "worktreeNotRemovedNoBranch": "La tarea se eliminó, pero Cowork no pudo quitar su worktree {worktree}, que se queda en tu proyecto.",
+    "worktreeAndBranchNotRemoved": "La tarea se eliminó, pero Cowork no pudo quitar su worktree ni su rama {branch}.",
+    "cleanupStopped": "La tarea se eliminó, pero Cowork no pudo terminar de limpiar lo que dejó.",
+    "notAWorktreeKept": "Git no trata {path} como un worktree, así que Cowork dejó esa carpeta donde estaba.",
+    "stillRunning": "Claude Code no se detuvo a tiempo, así que Cowork dejó todo como estaba.",
+    "branchNotRemoved": "La tarea se eliminó, pero Cowork no pudo quitar su rama {branch}.",
+    "keptBranchUnheld": "{count, plural, one {La tarea se eliminó, pero Cowork conservó su rama {branch}, porque contiene # commit que ninguna otra rama tiene.} other {La tarea se eliminó, pero Cowork conservó su rama {branch}, porque contiene # commits que ninguna otra rama tiene.}}",
+    "keptNewWork": "La tarea se eliminó, pero Cowork conservó su worktree {worktree} y su rama {branch}, porque apareció trabajo nuevo después de que confirmaste.",
+    "keptNewWorkWorktree": "La tarea se eliminó, pero Cowork conservó su worktree {worktree}, porque apareció trabajo nuevo después de que confirmaste.",
+    "keptNewWorkBranch": "La tarea se eliminó, pero Cowork conservó su rama {branch}, porque apareció trabajo nuevo después de que confirmaste.",
+    "keptChanges": "{count, plural, one {# archivo nuevo o modificado: {paths}.} other {# archivos nuevos o modificados: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# archivo o carpeta nuevo que Git ignora: {paths}.} other {# archivos o carpetas nuevos que Git ignora: {paths}.}}",
+    "keptCommits": "{count, plural, one {# commit que ninguna otra rama contiene: {commits}.} other {# commits que ninguna otra rama contiene: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# commit que ninguna otra rama contiene.} other {# commits que ninguna otra rama contiene.}}",
+    "leftForUpdate": "La tarea se eliminó. Su worktree y su rama se quedan en tu proyecto hasta que actualices la app de escritorio."
+  },
+  "codingFolder": {
+    "link": "Cowork no usará {path}, porque es un enlace.",
+    "missingProject": "La carpeta del proyecto {path} no existe.",
+    "notAFolder": "Cowork no usará {path}, porque no es una carpeta.",
+    "badTaskId": "Cowork no puede usar el ID de tarea \"{path}\" como nombre de carpeta.",
+    "badProjectPath": "Cowork no puede usar \"{path}\" como carpeta del proyecto, porque no es una ruta completa."
   },
   "deleteTurn": {
     "title": "¿Eliminar este intercambio?",
@@ -175,9 +204,11 @@
     "newVersion": "Nueva versión disponible{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Falló el último intento de reinicio. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
     "abortedHintReason": "Falló el último intento de reinicio: {reason}. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
+    "abortedHintAuthDeclined": "macOS pidió permiso de administrador para reemplazar la app y la solicitud se rechazó. La actualización sigue descargada. Vuelve a intentarlo y aprueba la solicitud para reiniciar.",
     "debInstallStep": "ejecuta {command} desde la carpeta donde lo descargaste",
     "otaHint": "Recarga la app para terminar de actualizar{hasVersion, select, yes { a {version}} other {}}. También se aplica sola la próxima vez que abras la app.",
-    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "El servidor no pudo iniciarse después de la actualización. Reinicia la app para recuperarlo."
   },
   "shellSupport": {
     "tooOld": {
@@ -281,5 +312,9 @@
   "notion": {
     "connectTitle": "¿Conectar Notion?",
     "connectMessage": "Necesitas conectar tu espacio de trabajo de Notion para añadir páginas de Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
+    "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
   }
 }

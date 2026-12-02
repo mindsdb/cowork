@@ -15,6 +15,7 @@ import { diagnostic } from '../../shared/diagnostics';
 // so call sites can branch / hide affordances.
 
 import type { MindsOrg } from '../../shared/minds-orgs';
+import type { ArtifactSharePermission } from '../../shared/artifact-share-permission';
 import type { InAppBrowserBridge } from '../../shared/browser-contract';
 import type { ServerStartErrorKind } from '../../shared/server-status';
 import type { UpdateCheckSummary } from '../../shared/update-types';
@@ -26,6 +27,21 @@ import {
   type ShellSupportVerdict,
 } from '../../shared/shell-support';
 import { normalizeExternalBrowserUrl } from '../../shared/external-url';
+import {
+  type UpdateAction,
+  applyInFlight,
+  checkFromSummary,
+  createUpdateCoordinator,
+  dispatchApplyStep,
+  offerAfterCheck,
+  otaOfferVersion,
+  resolveApplyAction,
+  shellAutoIsPending,
+  type OtaStatus,
+  type ShellSnapshot,
+  type UpdateCoordinator,
+  type UpdateCoordinatorState,
+} from '../../shared/update-coordinator';
 import { guardRestart, type GuardedRestartResult } from './restart-guard';
 import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
@@ -364,14 +380,69 @@ export async function detectClaudeCode(): Promise<{ installed: boolean; path: st
   return { installed: false, path: null };
 }
 
+/* A desktop shell from before the delete check and the own-sign-in relaunch
+   has no inspectCodingTask. Its main still relaunches a task on MindsHub and
+   removes a worktree without checking for links, so the renderer never calls
+   its relaunch or removal. The UI updates over the air with no floor on the
+   shell's version, so a newer UI routinely runs on such a shell. */
+function codingTasksNeedNewerShell(): boolean {
+  return isElectron && typeof bridge.inspectCodingTask !== 'function';
+}
+
+/* Electron wraps an error a main handler throws as "Error invoking remote
+   method '<channel>': Error: <message>", and the channel says nothing the
+   user can act on. */
+function ipcErrorMessage(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+}
+
+/* Why main won't use a task's folder: a link on the way, a missing project
+   folder, a path that isn't a folder, a task id that isn't a plain folder
+   name, or a project path that isn't absolute. Mirrors TaskFolderRefusal in
+   src/main/coding-workspace.ts; the renderer translates each one. */
+export type CodingTaskFolderRefusal = 'link' | 'missingProject' | 'notAFolder' | 'badTaskId' | 'badProjectPath';
+
 /* What the task view says after a relaunch starts: it resumed the saved
    conversation, or started a new one because none was found or the task has
    no worktree. Mirrors RelaunchNotice in src/main/coding-terminal.ts. */
 export type CodingRelaunchNotice = 'resumed' | 'new-no-transcript' | 'new-project-folder';
 
+/* Why a relaunch didn't start, beyond a refused folder: no claude found, a
+   Claude Code too old to resume, an unreadable record of session ids, a
+   start that timed out, a terminal process that exited, was stopped or
+   reported an error, or a relaunch main couldn't prepare. 'updateDesktop'
+   comes only from this file, on an older desktop shell, and 'unsupported'
+   only on the web. */
+export type CodingStartFailure =
+  | CodingTaskFolderRefusal
+  | 'updateDesktop'
+  | 'unsupported'
+  | 'oldClaudeCode'
+  | 'notInstalled'
+  | 'recordUnreadable'
+  | 'timedOut'
+  | 'hostExited'
+  | 'stopped'
+  | 'prepareFailed'
+  | 'hostError';
+
+/* Mirrors StartResult in src/main/coding-terminal.ts. The renderer words a
+   known code itself and shows `reason`, main's English, only without one. */
 export type CodingTerminalStart =
-  | { ok: true; notice?: CodingRelaunchNotice }
-  | { ok: false; reason: string };
+  | { readonly ok: true; readonly notice?: CodingRelaunchNotice }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly code?: CodingStartFailure;
+      readonly path?: string;
+      /* Raw text no app string can translate, such as an OS error message,
+         shown after the app's own sentence. */
+      readonly detail?: string;
+      /* With 'oldClaudeCode': the installed version and the oldest that works. */
+      readonly version?: string;
+      readonly minimum?: string;
+    };
 
 export async function startCodingTerminal(
   taskId: string,
@@ -379,10 +450,11 @@ export async function startCodingTerminal(
   cols: number,
   rows: number,
 ): Promise<CodingTerminalStart> {
-  if (isElectron && typeof bridge.startCodingTerminal === 'function') {
-    return bridge.startCodingTerminal(taskId, opts, cols, rows);
+  if (!isElectron) return { ok: false, reason: 'unsupported', code: 'unsupported' };
+  if (codingTasksNeedNewerShell() || typeof bridge.startCodingTerminal !== 'function') {
+    return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
   }
-  return { ok: false, reason: 'unsupported' };
+  return bridge.startCodingTerminal(taskId, opts, cols, rows);
 }
 
 export function sendCodingTerminalInput(taskId: string, data: string): void {
@@ -410,33 +482,128 @@ export function killCodingTerminal(taskId: string): void {
   }
 }
 
+export interface CodingUnheldCommit {
+  readonly sha: string;
+  readonly subject: string;
+}
+
 /* What deleting a Claude Code task would lose, from its worktree under
-   `<projectPath>/.claude-mindshub/tasks/<taskId>/`. Mirrors TaskWorkCheck in
-   src/main/coding-workspace.ts. */
+   `<projectPath>/.claude-mindshub/tasks/<taskId>/` and its branch. Mirrors
+   TaskWork in src/main/coding-workspace.ts. */
 export interface CodingTaskWork {
-  uncommitted: string[];
-  unheldCommits: { sha: string; subject: string }[];
-  unheldCommitCount: number;
+  /* The worktree folder a delete removes, or null when the task has none. */
+  readonly worktree: string | null;
+  /* 'claude/<taskId>' when that branch exists, else null. */
+  readonly branch: string | null;
+  /* Every path git status reports in the worktree. */
+  readonly uncommitted: readonly string[];
+  /* Every ignored entry in the worktree, a folder as one entry. */
+  readonly ignored: readonly string[];
+  /* At most 20, newest first, to show. */
+  readonly unheldCommits: readonly CodingUnheldCommit[];
+  readonly unheldCommitCount: number;
+  /* The full sha of every unheld commit, which main compares to find the
+     commits that appeared after the user confirmed. */
+  readonly unheldShas: readonly string[];
+  /* The worktree's HEAD sha, or null without a worktree. */
+  readonly head: string | null;
+  /* The branch's tip sha, or null when it doesn't exist. */
+  readonly branchTip: string | null;
 }
 
+/* Mirrors TaskWorkCheck in src/main/coding-workspace.ts: a folder git doesn't
+   treat as a worktree, or a git call that failed, with git's own words in
+   `detail`. 'updateDesktop' comes only from this file, on an older desktop
+   shell. */
 export type CodingTaskWorkCheck =
-  | { ok: true; work: CodingTaskWork }
-  | { ok: false; reason: string };
+  | { readonly ok: true; readonly work: CodingTaskWork }
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly code?: CodingTaskFolderRefusal | 'notAWorktree' | 'gitFailed' | 'updateDesktop';
+      readonly path?: string;
+      readonly detail?: string;
+    };
 
-const NO_TASK_WORK: CodingTaskWorkCheck = { ok: true, work: { uncommitted: [], unheldCommits: [], unheldCommitCount: 0 } };
+/* Mirrors RemoveTaskResult in src/main/coding-terminal.ts. 'newWork' kept the
+   worktree and branch because work appeared after the user confirmed. The
+   'worktree' step kept both, and names them when main knows them; the
+   'branch' step removed the worktree and kept the branch, with
+   'branchHasUnheldCommits' when the branch alone holds `count` commits.
+   'updateDesktop' comes only from this file, on an older desktop shell. */
+export type CodingRemoveTaskResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly step: 'newWork'; readonly newWork: CodingTaskWork }
+  | {
+      readonly ok: false;
+      readonly step: 'worktree';
+      readonly reason: string;
+      readonly code?: CodingTaskFolderRefusal | 'notAWorktree' | 'stillRunning' | 'gitFailed';
+      readonly path?: string;
+      readonly detail?: string;
+      readonly worktree?: string | null;
+      readonly branch?: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly step: 'branch';
+      readonly reason: string;
+      readonly code?: 'gitFailed' | 'branchHasUnheldCommits';
+      readonly branch: string;
+      readonly count?: number;
+      readonly detail?: string;
+    }
+  | { readonly ok: false; readonly step: 'updateDesktop' };
 
-export async function inspectCodingTask(taskId: string, projectPath: string): Promise<CodingTaskWorkCheck> {
-  if (isElectron && typeof bridge.inspectCodingTask === 'function') {
-    return bridge.inspectCodingTask(taskId, projectPath);
-  }
-  return NO_TASK_WORK;
+const NO_TASK_WORK: CodingTaskWorkCheck = {
+  ok: true,
+  work: {
+    worktree: null,
+    branch: null,
+    uncommitted: [],
+    ignored: [],
+    unheldCommits: [],
+    unheldCommitCount: 0,
+    unheldShas: [],
+    head: null,
+    branchTip: null,
+  },
+};
+
+/* The web has no worktrees, so it has nothing to lose. An older desktop shell
+   can't check, and says so rather than answer "nothing to lose".
+   `alsoDeleting` names the other tasks of the same delete: their branches go
+   too, so main doesn't count a commit they hold as kept. */
+export async function inspectCodingTask(
+  taskId: string,
+  projectPath: string,
+  alsoDeleting: readonly string[] = [],
+): Promise<CodingTaskWorkCheck> {
+  if (!isElectron) return NO_TASK_WORK;
+  if (codingTasksNeedNewerShell()) return { ok: false, reason: 'updateDesktop', code: 'updateDesktop' };
+  return bridge.inspectCodingTask(taskId, projectPath, alsoDeleting);
 }
 
-/* Stops a Claude Code task's PTY (if running) and removes its worktree and
-   branch. Call only after the task's conversation is deleted. */
-export async function removeCodingTask(taskId: string, projectPath: string): Promise<void> {
-  if (isElectron && typeof bridge.removeCodingTask === 'function') {
-    await bridge.removeCodingTask(taskId, projectPath);
+/* Stops a Claude Code task's session and removes its worktree and branch.
+   Call only after the task's conversation is deleted. `confirmed` is the work
+   the delete prompt named, which main compares with the worktree once the
+   session stops, or null when the user deleted under a failed check.
+   `alsoDeleting` is the list the prompt's check used. An older desktop shell
+   removes nothing, and the answer says so. Never throws. */
+export async function removeCodingTask(
+  taskId: string,
+  projectPath: string,
+  confirmed: CodingTaskWork | null,
+  alsoDeleting: readonly string[] = [],
+): Promise<CodingRemoveTaskResult> {
+  if (!isElectron) return { ok: true };
+  if (codingTasksNeedNewerShell() || typeof bridge.removeCodingTask !== 'function') {
+    return { ok: false, step: 'updateDesktop' };
+  }
+  try {
+    return await bridge.removeCodingTask(taskId, projectPath, confirmed, alsoDeleting);
+  } catch (err) {
+    return { ok: false, step: 'worktree', reason: ipcErrorMessage(err) };
   }
 }
 
@@ -673,6 +840,9 @@ export async function checkConfigured(): Promise<{
   };
 }
 
+let bootReady: Promise<void> | null = null;
+let bootSettled = false;
+
 // Hold here until main reports the boot sequence has settled — the sidecar start
 // decision plus the boot-time update poll (ENG-749). The caller stays on the
 // loading screen across this await, so a boot update can't first flash the chat
@@ -682,7 +852,15 @@ export async function checkConfigured(): Promise<{
 // resolves at once; `.catch` guards an IPC-level rejection.
 export async function awaitBootReady(): Promise<void> {
   if (!(isElectron && typeof bridge.awaitBootReady === 'function')) return;
-  await Promise.resolve(bridge.awaitBootReady()).catch(() => {});
+  bootReady ??= Promise.resolve(bridge.awaitBootReady()).catch(() => {}).then(() => {
+    // Legacy shells can finish a failed boot install without sending a terminal
+    // progress event. Release that progress before handing off to the chat UI.
+    bootSettled = true;
+    if (!legacyReloadsInFlight && fallbackCoordinator && applyInFlight(fallbackCoordinator.getInput().otaApply)) {
+      fallbackCoordinator.feed({ otaApply: null });
+    }
+  });
+  await bootReady;
 }
 
 export async function validateProvider(
@@ -1038,26 +1216,7 @@ function mergeShellUpdate(
   };
 }
 
-export interface ShellAutoUpdateSnapshot {
-  phase: 'disabled' | 'idle' | 'checking' | 'available' | 'downloading' |
-    'ready-to-install' | 'installing' | 'complete' | 'failed';
-  mode: 'auto' | 'manual';
-  channel: 'prod' | 'stable' | 'preview';
-  currentVersion: string;
-  targetVersion?: string;
-  progress?: { transferred: number; total: number; percent: number; bytesPerSecond?: number };
-  recoverable?: boolean;
-  errorCode?: string;
-  errorMessage?: string;
-  disabledReason?: string;
-  trigger?: 'boot' | 'periodic' | 'manual' | 'retry';
-  /** Whether the update downloaded before the last relaunch was applied. Absent
-   *  on older shells. */
-  lastInstall?: { applied: boolean; version: string; expected: string; source?: 'user' | 'boot' };
-  /** Who asked for the current install: a Restart click or the boot install
-   *  of a stranded download. Absent on older shells. */
-  installSource?: 'user' | 'boot';
-}
+export type ShellAutoUpdateSnapshot = ShellSnapshot;
 
 const DISABLED_SHELL_AUTO_UPDATE: ShellAutoUpdateSnapshot = {
   phase: 'disabled',
@@ -1122,14 +1281,166 @@ export async function installShellAutoUpdate(hooks: { onProceed?: () => void } =
   return false;
 }
 
-// On-demand check for a newer UI, server, or shell version. Detection only —
-// never applies; call applyUpdate() (UI/server) or download the installer
-// (shell). Electron-only: the web app has no updater (hosted instances update
-// via redeploy, ENG-852), so it resolves to a benign "up to date" and the
-// Settings control is hidden there.
+// On a shell older than UPDATE_STATE, compose the same state here from the
+// legacy channels, through the same reducer.
+
+let fallbackCoordinator: UpdateCoordinator | null = null;
+let legacyReloadsInFlight = 0;
+function localUpdateState(): UpdateCoordinator {
+  if (!fallbackCoordinator) fallbackCoordinator = createUpdateCoordinator();
+  return fallbackCoordinator;
+}
+
+function shellCarriesUpdateState(): boolean {
+  return isElectron && typeof bridge.getUpdateState === 'function' && typeof bridge.onUpdateState === 'function';
+}
+
+// One bridge subscription shared by every watcher.
+type UpdateStateListener = (state: UpdateCoordinatorState) => void;
+let updateStateFeed: { listeners: Set<UpdateStateListener>; last: UpdateCoordinatorState | null; stop: () => void } | null = null;
+
+function startUpdateStateFeed(): NonNullable<typeof updateStateFeed> {
+  const listeners = new Set<UpdateStateListener>();
+  const feed = { listeners, last: null as UpdateCoordinatorState | null, stop: () => {} };
+  const publish = (state: UpdateCoordinatorState) => {
+    feed.last = state;
+    listeners.forEach((listener) => listener(state));
+  };
+  if (shellCarriesUpdateState()) {
+    let cancelled = false;
+    // The mount-time pull can resolve after a push. Drop older revisions; a
+    // main without revisions lets a push that landed first win.
+    let pushed = false;
+    const isOlder = (state: UpdateCoordinatorState) => {
+      const last = feed.last;
+      if (!last) return false;
+      if (typeof state.revision === 'number' && typeof last.revision === 'number') return state.revision < last.revision;
+      return false;
+    };
+    Promise.resolve(bridge.getUpdateState())
+      .then((state) => {
+        if (cancelled || !state) return;
+        if (isOlder(state)) return;
+        if (pushed && (typeof state.revision !== 'number' || typeof feed.last?.revision !== 'number')) return;
+        publish(state);
+      })
+      .catch(() => {});
+    const off = bridge.onUpdateState((state: UpdateCoordinatorState) => {
+      if (cancelled || isOlder(state)) return;
+      pushed = true;
+      publish(state);
+    });
+    feed.stop = () => { cancelled = true; off(); };
+    return feed;
+  }
+  const local = localUpdateState();
+  const offOta = onUpdateStatus((status) => {
+    // Only the boot gate and a renderer-initiated reload tell us when legacy
+    // progress ends. An unsolicited push outside either can stick forever.
+    const busy = status.phase === 'downloading' || status.phase === 'reloading';
+    if (busy && !legacyReloadsInFlight && (bootSettled || typeof bridge.awaitBootReady !== 'function')) return;
+    local.feed({ ota: status as OtaStatus });
+  });
+  void awaitBootReady();
+  // A push that lands before the mount-time pull is newer, and wins.
+  let shellPushed = false;
+  const offShell = onShellAutoUpdate((snapshot) => { shellPushed = true; local.feed({ shell: snapshot }); });
+  getShellAutoUpdate().then((snapshot) => { if (!shellPushed) local.feed({ shell: snapshot }); }).catch(() => {});
+  getShellUpdate()
+    .then((notice) => {
+      if (notice) local.feed({ shellManual: { version: notice.version, currentVersion: notice.currentVersion, downloadUrl: notice.downloadUrl ?? null } });
+    })
+    .catch(() => {});
+  const offLocal = local.subscribe(publish);
+  feed.last = local.getState();
+  feed.stop = () => { offOta(); offShell(); offLocal(); };
+  return feed;
+}
+
+export function watchUpdateState(cb: UpdateStateListener): () => void {
+  if (!isElectron) return () => {};
+  if (!updateStateFeed) updateStateFeed = startUpdateStateFeed();
+  const feed = updateStateFeed;
+  feed.listeners.add(cb);
+  if (feed.last) cb(feed.last);
+  return () => {
+    feed.listeners.delete(cb);
+    if (feed.listeners.size === 0 && updateStateFeed === feed) {
+      updateStateFeed = null;
+      feed.stop();
+    }
+  };
+}
+
+/** On a shell without UPDATE_APPLY the step is chosen here from the composed
+ *  state and sent over that shell's own channels. */
+export async function applyUpdates(hooks: { onProceed?: () => void; action?: UpdateAction } = {}): Promise<GuardedRestartResult> {
+  if (!isElectron) return false;
+  const named = hooks.action !== undefined ? { action: hooks.action } : {};
+  if (typeof bridge.applyUpdates === 'function') {
+    return guardRestart(options => bridge.applyUpdates({ ...options, ...named }), hooks);
+  }
+  const local = localUpdateState();
+  const state = local.getState();
+  return dispatchApplyStep<GuardedRestartResult>(resolveApplyAction(state, hooks.action), {
+    relaunch: () => installShellAutoUpdate(hooks),
+    reload: () => reloadOnOlderShell(local, otaOfferVersion(local.getInput().otaOffer), state.server.status === 'ready', hooks),
+    retry: async () => {
+      const snapshot = await checkShellAutoUpdate();
+      local.feed({ shell: snapshot });
+      return snapshot;
+    },
+    download: async () => {
+      const snapshot = await downloadShellAutoUpdate();
+      local.feed({ shell: snapshot });
+      return snapshot;
+    },
+  });
+}
+
+/** That shell's main pushes `downloading` only for a server apply, so the
+ *  composed state shows the progress from here. */
+async function reloadOnOlderShell(
+  local: UpdateCoordinator,
+  version: string | undefined,
+  asks: boolean,
+  hooks: { onProceed?: () => void },
+): Promise<GuardedRestartResult> {
+  const showProgress = () => local.feed({ otaApply: { phase: 'downloading', ...(version ? { version } : {}) } });
+  if (!asks) showProgress();
+  legacyReloadsInFlight += 1;
+  try {
+    const result = await applyUpdate({ onProceed: () => { showProgress(); hooks.onProceed?.(); } });
+    if (result === 'cancelled') local.feed({ otaApply: null });
+    else if (result === false) local.feed({ otaApply: { phase: 'error', ...(version ? { version } : {}) } });
+    return result;
+  } catch (error) {
+    local.feed({ otaApply: { phase: 'error', ...(version ? { version } : {}) } });
+    throw error;
+  } finally {
+    legacyReloadsInFlight -= 1;
+  }
+}
+
+function feedCheckSummary(summary: UpdateCheckSummary): void {
+  if (shellCarriesUpdateState() || !summary.ok) return;
+  const local = localUpdateState();
+  local.feed({ otaOffer: offerAfterCheck(local.getInput().otaOffer, checkFromSummary(summary)) });
+  // The summary's shell flag also covers an auto-updater download in flight,
+  // which must not become a stale manual "Download" notice.
+  if (summary.shellUpdateAvailable && summary.shellVersion && !shellAutoIsPending(local.getInput().shell)) {
+    local.feed({ shellManual: { version: summary.shellVersion, downloadUrl: summary.shellDownloadUrl ?? null } });
+  } else if (!summary.shellUpdateAvailable || shellAutoIsPending(local.getInput().shell)) {
+    local.feed({ shellManual: null });
+  }
+}
+
+// Detection only. The web app has no updater, so it resolves to "up to date".
 export async function checkForUpdates(): Promise<UpdateCheckSummary> {
   const summary = await checkForUpdatesUnfiltered();
-  return isElectron && await shellUpdatesBlocked() ? withoutShellOffer(summary) : summary;
+  const visible = isElectron && await shellUpdatesBlocked() ? withoutShellOffer(summary) : summary;
+  feedCheckSummary(visible);
+  return visible;
 }
 
 async function checkForUpdatesUnfiltered(): Promise<UpdateCheckSummary> {
@@ -1869,6 +2180,28 @@ export async function mindshubOrgIconUris(urls: Record<string, string>): Promise
   }
 }
 
+export type { ArtifactSharePermission };
+
+/**
+ * Desktop only: whether the active organization lets this person share an
+ * artifact with everyone in it, read by main from auth. Null on web and on a
+ * desktop shell older than this call, where the Share panel stays as it was.
+ */
+export async function mindshubArtifactSharePermission(): Promise<ArtifactSharePermission | null> {
+  if (!isElectron || typeof bridge.mindshubArtifactSharePermission !== 'function') return null;
+  try {
+    const answer = await bridge.mindshubArtifactSharePermission();
+    return {
+      sessionCredential: answer?.sessionCredential !== false,
+      known: answer?.known === true,
+      canShareArtifactsOrg: answer?.canShareArtifactsOrg === true,
+    };
+  } catch (error) {
+    diagnostic("renderer.platform.host", "WARNING", "host_could_not_read_the_artifact_share_permission", '[host] could not read the artifact share permission', error);
+    return { sessionCredential: true, known: false, canShareArtifactsOrg: false };
+  }
+}
+
 export async function mindshubSwitchOrg(organizationId: string): Promise<SwitchMindsOrgResult> {
   if (isElectron) {
     if (typeof bridge.mindshubSwitchOrg === 'function') {
@@ -1945,7 +2278,7 @@ export function onMindsHubCredentialChanged(cb: () => void): () => void {
   return () => {};
 }
 
-// Whether the desktop's agent sends its anonymous usage events, the shared
+// Whether the desktop's agent sends its usage events, the shared
 // browser's included (COWORK_USAGE_EVENTS in the account's dotenv; on unless
 // turned off). Null where the shell can't say: the web, or an older shell.
 export async function getUsageEventsPref(): Promise<boolean | null> {
@@ -2125,6 +2458,8 @@ export const host = {
   drainUpdateJournal,
   ackUpdateJournal,
   setScheduleKeepAwake,
+  watchUpdateState,
+  applyUpdates,
   checkForUpdates,
   getShellUpdate,
   getShellSupport,
@@ -2142,6 +2477,7 @@ export const host = {
   canPickOrganization,
   mindshubSetUserKey,
   mindshubListOrgs,
+  mindshubArtifactSharePermission,
   mindshubSwitchOrg,
   mindshubGetCachedToken,
   onMindsHubAuthChanged,

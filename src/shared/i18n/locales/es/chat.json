@@ -278,6 +278,11 @@
       "fixed": "El modelo es fijo para esta tarea",
       "model": "Modelo",
       "connectProvider": "Conecta un proveedor en Configuración para elegir un modelo",
+      "loading": "Cargando modelos",
+      "loadingTitle": "Cargando modelos… Haz clic para volver a intentarlo.",
+      "unavailable": "No se pudieron cargar los modelos",
+      "unavailableTitle": "Haz clic para volver a intentarlo o revisa tu proveedor en Configuración.",
+      "loaded": "Modelos cargados",
       "choose": "Elegir modelo",
       "select": "Seleccionar modelo",
       "effort": "Esfuerzo de razonamiento"
@@ -371,6 +376,15 @@
   "codingTerminal": {
     "unavailable": "La terminal integrada no está disponible en esta compilación.",
     "couldNotStart": "No se pudo iniciar Claude Code.",
+    "updateDesktop": "Actualiza la app de escritorio para reiniciar esta tarea con tu propia sesión.",
+    "oldClaudeCode": "Claude Code {version} no puede reabrir una conversación guardada. Actualiza Claude Code a la versión {minimum} o posterior y luego reinicia la tarea.",
+    "notInstalled": "Cowork no encuentra Claude Code en esta computadora. Instálalo y luego reinicia la tarea.",
+    "recordUnreadable": "Cowork no puede leer su registro de sesiones de Claude Code, {path}. Mueve el archivo a otro lugar y el próximo reinicio empezará un registro nuevo.",
+    "timedOut": "Claude Code tardó demasiado en iniciarse. Vuelve a intentar el reinicio.",
+    "hostExited": "La terminal se detuvo antes de que Claude Code se iniciara. Vuelve a intentar el reinicio.",
+    "stopped": "El reinicio se detuvo antes de que Claude Code se iniciara.",
+    "prepareFailed": "Cowork no pudo preparar el reinicio.",
+    "hostError": "La terminal no pudo iniciar Claude Code.",
     "exited": "Claude Code terminó (código {code}).",
     "relaunchOwn": "Reiniciar con tu propia sesión",
     "relaunchOwnHint": "Inicia tu propio Claude Code en la carpeta de esta tarea, con tu propia sesión y configuración.",
@@ -662,7 +676,8 @@
     "delete": "Eliminar",
     "scheduledTask": "Tarea programada",
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
-    "openLatestRun": "Abrir la última ejecución"
+    "openLatestRun": "Abrir la última ejecución",
+    "select": "Seleccionar {title}"
   },
   "taskList": {
     "title": "Tareas",
@@ -814,7 +829,10 @@
     "allowMicrophone": "Permite el micrófono en tu navegador para iniciar una llamada de voz.",
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
-    "endedReason": "La llamada terminó ({reason})."
+    "endedReason": "La llamada terminó ({reason}).",
+    "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
+    "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
+    "addCredits": "Agregar créditos"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

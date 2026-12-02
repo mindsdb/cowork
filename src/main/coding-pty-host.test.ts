@@ -95,6 +95,33 @@ describe('coding-pty-host', () => {
     expect(proc.kill).toHaveBeenCalled();
   });
 
+  it("on a kill, stops claude and posts 'exit' only once claude has exited", async () => {
+    const proc = fakePty();
+    spawnMock.mockReturnValue(proc);
+    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    await vi.waitFor(() => expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'started' }));
+
+    parentPort.send({ type: 'kill' });
+
+    expect(proc.kill).toHaveBeenCalled();
+    expect(parentPort.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'exit' }));
+    proc.emitExit({ exitCode: 129 });
+    expect(parentPort.postMessage).toHaveBeenCalledWith({ type: 'exit', exitCode: 129 });
+  });
+
+  it('starts no claude when the kill arrives while node-pty is still loading', async () => {
+    const proc = fakePty();
+    spawnMock.mockReturnValue(proc);
+
+    parentPort.send({ type: 'start', claudePath: '/bin/claude', args: [], cwd: '/proj', cols: 80, rows: 24, env: {} });
+    parentPort.send({ type: 'kill' });
+    // Long enough for the mocked import to resolve, as the first test shows.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(spawnMock).not.toHaveBeenCalled();
+    expect(parentPort.postMessage).not.toHaveBeenCalledWith({ type: 'started' });
+  });
+
   it('never types into the CLI on its own, so a relaunch never sends a message the user did not type', async () => {
     vi.useFakeTimers();
     try {

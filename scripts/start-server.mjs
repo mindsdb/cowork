@@ -59,6 +59,42 @@ export function launchStdinLine(handoff) {
   })}\n`;
 }
 
+/* The security settings desktop main sets in every launch environment, as
+   serverSecuritySwitches in src/shared/server-launch.ts builds them, copied
+   for the same reason as the contract above. src/shared/server-launch.test.ts
+   pins the two equal. Set after the inherited variables, they outrank any
+   .env line, which code the agent runs can write. */
+const DEFAULT_RENDERER_PORT = 5173;
+
+/** The renderer port from `env`, under the names cowork-server reads, in its
+ *  order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+ *  DEFAULT_RENDERER_PORT. */
+function rendererPort(env) {
+  return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
+}
+
+/** localhost and 127.0.0.1 on the server's port, then on the renderer's port,
+ *  in the order cowork-server's own default builds them. */
+function serverAllowedOrigins(serverPort, renderer) {
+  return [
+    `http://localhost:${serverPort}`,
+    `http://127.0.0.1:${serverPort}`,
+    `http://localhost:${renderer}`,
+    `http://127.0.0.1:${renderer}`,
+  ];
+}
+
+/** COWORK_REQUIRE_AUTH, COWORK_TENANCY_MODE, COWORK_TRUST_IDENTITY_HEADERS and
+ *  COWORK_ALLOWED_ORIGINS for a server on `serverPort` that inherits `env`. */
+export function serverSecuritySwitches({ serverPort, env }) {
+  return {
+    COWORK_REQUIRE_AUTH: 'true',
+    COWORK_TENANCY_MODE: 'local',
+    COWORK_TRUST_IDENTITY_HEADERS: 'false',
+    COWORK_ALLOWED_ORIGINS: JSON.stringify(serverAllowedOrigins(serverPort, rendererPort(env))),
+  };
+}
+
 // The non-production PostHog project (NON_PROD_POSTHOG_KEY in
 // src/main/analytics-env.ts; a test keeps the two equal). Without these, anton
 // in a dev server reports its turns to production with no `environment`.
@@ -254,6 +290,9 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     COWORK_SERVER_HOST: SERVER_HOST,
     // The hand-off itself goes over stdin below; only the flag goes here.
     [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
+    // After the inherited variables, so no .env line decides them. The inherited
+    // environment is trusted here, as it already is for PYTHONPATH.
+    ...serverSecuritySwitches({ serverPort: DEFAULT_PORT, env: inheritedEnv }),
   };
   const handoff = newLaunchHandoff();
 

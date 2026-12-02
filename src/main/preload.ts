@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import { IPC } from '../shared/ipc-channels';
+import type { UpdateAction } from '../shared/update-coordinator';
+import type { TaskWork } from './coding-workspace';
 import { electronHostsInAppBrowser, type BrowserLoginAnswer, type BrowserViewState, type InAppBrowserBridge, type StageBounds } from '../shared/browser-contract';
 
 /* The in-app browser's pane (browser-host.ts). The renderer reaches it only
@@ -162,6 +164,7 @@ contextBridge.exposeInMainWorld('antontron', {
   mindshubSetUserKey: (key: string) => ipcRenderer.invoke(IPC.MINDSHUB_SET_USER_KEY, key),
   mindshubListOrgs: () => ipcRenderer.invoke(IPC.MINDSHUB_LIST_ORGS),
   mindshubSwitchOrg: (organizationId: string) => ipcRenderer.invoke(IPC.MINDSHUB_SWITCH_ORG, organizationId),
+  mindshubArtifactSharePermission: () => ipcRenderer.invoke(IPC.MINDSHUB_ARTIFACT_SHARE_PERMISSION),
   mindshubBrandImages: (urls: unknown) => ipcRenderer.invoke(IPC.MINDSHUB_BRAND_IMAGES, urls),
   mindshubOrgIconUris: (urls: unknown) => ipcRenderer.invoke(IPC.MINDSHUB_ORG_ICON_URIS, urls),
   // Fires whenever the MindsHub session state changes in the main
@@ -199,10 +202,11 @@ contextBridge.exposeInMainWorld('antontron', {
     ipcRenderer.invoke(IPC.CODING_TERMINAL_IS_RUNNING, taskId),
   killCodingTerminal: (taskId: string) =>
     ipcRenderer.invoke(IPC.CODING_TERMINAL_KILL, taskId),
-  inspectCodingTask: (taskId: string, projectPath: string) =>
-    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath),
-  removeCodingTask: (taskId: string, projectPath: string) =>
-    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath),
+  // alsoDeleting: the ids of the other tasks in the same delete.
+  inspectCodingTask: (taskId: string, projectPath: string, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_INSPECT_TASK, taskId, projectPath, alsoDeleting),
+  removeCodingTask: (taskId: string, projectPath: string, confirmed: TaskWork | null, alsoDeleting: readonly string[] = []) =>
+    ipcRenderer.invoke(IPC.CODING_REMOVE_TASK, taskId, projectPath, confirmed, alsoDeleting),
   onCodingTerminalData: (cb: (taskId: string, data: string) => void) => {
     const listener = (_: any, taskId: string, data: string) => cb(taskId, data);
     ipcRenderer.on(IPC.CODING_TERMINAL_DATA, listener);
@@ -262,7 +266,7 @@ contextBridge.exposeInMainWorld('antontron', {
   decideAccountOwnership: (accountId: string, keepExisting: boolean) =>
     ipcRenderer.invoke(IPC.ACCOUNT_OWNERSHIP_DECIDE, { accountId, keepExisting }),
 
-  // The agent's anonymous usage events, the shared browser's included.
+  // The agent's usage events, the shared browser's included.
   getUsageEventsPref: () => ipcRenderer.invoke(IPC.USAGE_EVENTS_GET),
   setUsageEventsPref: (enabled: boolean) => ipcRenderer.invoke(IPC.USAGE_EVENTS_SET, enabled),
 
@@ -301,6 +305,13 @@ contextBridge.exposeInMainWorld('antontron', {
   drainUpdateJournal: () => ipcRenderer.invoke(IPC.UPDATE_JOURNAL_DRAIN),
   ackUpdateJournal: (ids: string[]) => ipcRenderer.invoke(IPC.UPDATE_JOURNAL_ACK, ids),
   setScheduleKeepAwake: (active: boolean) => ipcRenderer.invoke(IPC.SCHEDULE_KEEP_AWAKE, active),
+  getUpdateState: () => ipcRenderer.invoke(IPC.UPDATE_STATE_GET),
+  onUpdateState: (cb: (state: Record<string, unknown>) => void) => {
+    const listener = (_: any, state: Record<string, unknown>) => cb(state);
+    ipcRenderer.on(IPC.UPDATE_STATE, listener);
+    return () => ipcRenderer.removeListener(IPC.UPDATE_STATE, listener);
+  },
+  applyUpdates: (options?: { force?: boolean; action?: UpdateAction }) => ipcRenderer.invoke(IPC.UPDATE_APPLY, options),
 
   // Resolves once the boot sequence settles; the renderer awaits this before
   // leaving the loading screen so a boot update can't flash the UI (ENG-749).

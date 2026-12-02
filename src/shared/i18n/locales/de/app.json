@@ -78,10 +78,39 @@
     "failed": "Dieser Chat konnte nicht gelöscht werden. Er ist wieder in Ihrer Liste; versuchen Sie es erneut.",
     "checkingWork": "Der Worktree der Aufgabe wird auf Arbeit geprüft, die beim Löschen verloren ginge…",
     "checkFailed": "Cowork konnte den Worktree der Aufgabe nicht auf ungesicherte Arbeit prüfen: {reason}",
+    "notAWorktree": "Git behandelt {path} nicht als Worktree, daher entfernt das Löschen der Aufgabe diesen Ordner mit seinem gesamten Inhalt.",
+    "gitFailed": "Git hat einen Fehler gemeldet.",
+    "updateDesktopToCheck": "Aktualisieren Sie die Desktop-App, um den Worktree dieser Aufgabe zu prüfen. Bis dahin bleiben beim Löschen der Aufgabe ihr Worktree und ihr Branch in Ihrem Projekt.",
     "uncommitted": "{count, plural, one {Beim Löschen geht # nicht committete Änderung im Worktree der Aufgabe verloren:} other {Beim Löschen gehen # nicht committete Änderungen im Worktree der Aufgabe verloren:}}",
     "unheldCommits": "{count, plural, one {Beim Löschen geht # Commit verloren, den kein anderer Branch enthält:} other {Beim Löschen gehen # Commits verloren, die kein anderer Branch enthält:}}",
+    "removesWorktreeAndBranch": "Beim Löschen werden auch ihr Worktree {worktree} und ihr Branch {branch} entfernt.",
+    "removesWorktree": "Beim Löschen wird auch ihr Worktree {worktree} entfernt.",
+    "removesBranch": "Beim Löschen wird auch ihr Branch {branch} entfernt.",
+    "ignored": "{count, plural, one {Der Worktree der Aufgabe enthält außerdem # von Git ignorierten Eintrag (Datei oder Ordner):} other {Der Worktree der Aufgabe enthält außerdem # von Git ignorierte Einträge (Dateien oder Ordner):}}",
     "andMore": "und {count} weitere",
-    "worktreeNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree nicht entfernen."
+    "worktreeNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree {worktree} nicht entfernen. Der Worktree und sein Branch {branch} bleiben in Ihrem Projekt.",
+    "worktreeNotRemovedNoBranch": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Worktree {worktree} nicht entfernen. Er bleibt in Ihrem Projekt.",
+    "worktreeAndBranchNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte weder ihren Worktree noch ihren Branch {branch} entfernen.",
+    "cleanupStopped": "Die Aufgabe ist gelöscht, aber Cowork konnte das Aufräumen danach nicht abschließen.",
+    "notAWorktreeKept": "Git behandelt {path} nicht als Worktree, daher hat Cowork diesen Ordner unverändert gelassen.",
+    "stillRunning": "Claude Code wurde nicht rechtzeitig beendet, daher hat Cowork alles unverändert gelassen.",
+    "branchNotRemoved": "Die Aufgabe ist gelöscht, aber Cowork konnte ihren Branch {branch} nicht entfernen.",
+    "keptBranchUnheld": "{count, plural, one {Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da er # Commit enthält, den kein anderer Branch hat.} other {Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da er # Commits enthält, die kein anderer Branch hat.}}",
+    "keptNewWork": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Worktree {worktree} und ihren Branch {branch} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptNewWorkWorktree": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Worktree {worktree} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptNewWorkBranch": "Die Aufgabe ist gelöscht, aber Cowork hat ihren Branch {branch} behalten, da nach Ihrer Bestätigung neue Arbeit hinzugekommen ist.",
+    "keptChanges": "{count, plural, one {# neue oder geänderte Datei: {paths}.} other {# neue oder geänderte Dateien: {paths}.}}",
+    "keptIgnored": "{count, plural, one {# neuer, von Git ignorierter Eintrag (Datei oder Ordner): {paths}.} other {# neue, von Git ignorierte Einträge (Dateien oder Ordner): {paths}.}}",
+    "keptCommits": "{count, plural, one {# Commit, den kein anderer Branch enthält: {commits}.} other {# Commits, die kein anderer Branch enthält: {commits}.}}",
+    "keptCommitCount": "{count, plural, one {# Commit, den kein anderer Branch enthält.} other {# Commits, die kein anderer Branch enthält.}}",
+    "leftForUpdate": "Die Aufgabe ist gelöscht. Worktree und Branch der Aufgabe bleiben in Ihrem Projekt, bis Sie die Desktop-App aktualisieren."
+  },
+  "codingFolder": {
+    "link": "Cowork verwendet {path} nicht, da es sich um einen Link handelt.",
+    "missingProject": "Der Projektordner {path} existiert nicht.",
+    "notAFolder": "Cowork verwendet {path} nicht, da es kein Ordner ist.",
+    "badTaskId": "Cowork kann die Aufgaben-ID „{path}“ nicht als Ordnernamen verwenden.",
+    "badProjectPath": "Cowork kann „{path}“ nicht als Projektordner verwenden, da es kein vollständiger Pfad ist."
   },
   "deleteTurn": {
     "title": "Diesen Austausch löschen?",
@@ -175,9 +204,11 @@
     "newVersion": "Neue Version verfügbar{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Der letzte Neustartversuch ist fehlgeschlagen. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
     "abortedHintReason": "Letzter Neustartversuch fehlgeschlagen: {reason}. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut, um neu zu starten.",
+    "abortedHintAuthDeclined": "macOS hat zum Ersetzen der App eine Administratorfreigabe angefordert, und die Anfrage wurde abgelehnt. Das Update ist weiterhin heruntergeladen. Versuchen Sie es erneut und bestätigen Sie die Anfrage, um neu zu starten.",
     "debInstallStep": "führen Sie {command} in dem Ordner aus, in den Sie die Datei heruntergeladen haben",
     "otaHint": "Lädt die App neu, um das Update{hasVersion, select, yes { auf {version}} other {}} abzuschließen. Es wird auch automatisch angewendet, wenn Sie die App das nächste Mal öffnen.",
-    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Update fehlgeschlagen{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Der Server konnte nach dem Update nicht starten. Starten Sie die App neu, um ihn wiederherzustellen."
   },
   "shellSupport": {
     "tooOld": {
@@ -281,5 +312,9 @@
   "notion": {
     "connectTitle": "Notion verbinden?",
     "connectMessage": "Sie müssen Ihren Notion-Workspace verbinden, um Seiten aus Notion hinzuzufügen."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {# Aufgabe löschen?} other {# Aufgaben löschen?}}",
+    "message": "Ihr Gesprächsverlauf und alle Notizzellen der einzelnen Aufgaben werden entfernt. Das lässt sich nicht rückgängig machen."
   }
 }

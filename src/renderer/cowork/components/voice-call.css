@@ -95,6 +95,9 @@ body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
 .voice-call__end:hover:not(:disabled) { background: var(--danger); color: #fff; border-color: var(--danger); }
 .voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; }
 .voice-call__text-btn:hover { background: var(--surface-2); color: var(--ink); }
+/* The no-credits card's way out (ENG-4923): accent, as the start of a fix. */
+.voice-call__add-credits { margin-top: 8px; border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.voice-call__add-credits:hover { background: var(--accent-bg); color: var(--accent); }
 
 /* 8-bit: a hard border and square corners, no shadow; the dot blinks. */
 body[data-skin="8bit"] .voice-call { border: 2px solid var(--ink); border-radius: 0; box-shadow: none; }
@@ -147,6 +150,13 @@ body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: no
    appears: in the sidebar when docked, else in the card's corner. */
 .voice-launcher { position: fixed; z-index: 59; left: 16px; bottom: 16px; }
 .voice-launcher--docked { position: relative; left: auto; bottom: auto; margin: 8px 10px; display: flex; }
+/* In the collapsed sidebar's icon rail, above the avatar (ENG-4923). */
+.voice-launcher--rail { position: relative; left: auto; bottom: auto; display: flex; margin: 2px 0 4px; }
+.voice-launcher--rail .voice-launcher__button { width: 36px; height: 36px; box-shadow: none; }
+/* The rail holds the corner, so the call's card floats just past it.
+   Rail: 60px, 78px under the macOS traffic lights. */
+[data-sidebar-rail] .voice-call { left: calc(9px + 60px + 10px); }
+[data-sidebar-rail="lights"] .voice-call { left: calc(9px + 78px + 10px); }
 .voice-launcher__button {
   width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center;
   border: 1px solid var(--line); border-radius: 50%;

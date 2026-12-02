@@ -278,6 +278,11 @@
       "fixed": "Model is fixed for this task",
       "model": "Model",
       "connectProvider": "Connect a provider in Settings to choose a model",
+      "loading": "Loading models",
+      "loadingTitle": "Loading models… Click to try again.",
+      "unavailable": "Couldn't load models",
+      "unavailableTitle": "Click to try again, or check your provider in Settings.",
+      "loaded": "Models loaded",
       "choose": "Choose model",
       "select": "Select model",
       "effort": "Reasoning effort"
@@ -371,6 +376,15 @@
   "codingTerminal": {
     "unavailable": "Embedded terminal is not available on this build.",
     "couldNotStart": "Could not start Claude Code.",
+    "updateDesktop": "Update the desktop app to relaunch this task on your own sign-in.",
+    "oldClaudeCode": "Claude Code {version} can't reopen a saved conversation. Update Claude Code to {minimum} or later, then relaunch.",
+    "notInstalled": "Cowork can't find Claude Code on this computer. Install it, then relaunch.",
+    "recordUnreadable": "Cowork can't read its record of Claude Code sessions, {path}. Move the file aside, and the next relaunch starts a new record.",
+    "timedOut": "Claude Code took too long to start. Try the relaunch again.",
+    "hostExited": "The terminal stopped before Claude Code started. Try the relaunch again.",
+    "stopped": "The relaunch stopped before Claude Code started.",
+    "prepareFailed": "Cowork couldn't prepare the relaunch.",
+    "hostError": "The terminal couldn't start Claude Code.",
     "exited": "Claude Code exited (code {code}).",
     "relaunchOwn": "Relaunch on your own sign-in",
     "relaunchOwnHint": "Starts your own Claude Code in this task's folder, with your own sign-in and settings.",
@@ -662,7 +676,8 @@
     "delete": "Delete",
     "scheduledTask": "Scheduled task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "openLatestRun": "Open latest run"
+    "openLatestRun": "Open latest run",
+    "select": "Select {title}"
   },
   "taskList": {
     "title": "Tasks",
@@ -814,7 +829,10 @@
     "allowMicrophone": "Allow the microphone in your browser to start a voice call.",
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
-    "endedReason": "The call ended ({reason})."
+    "endedReason": "The call ended ({reason}).",
+    "needsCredits": "You need to add credits to your account to use voice mode.",
+    "needsCreditsMobile": "Voice mode needs credits on your account.",
+    "addCredits": "Add credits"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

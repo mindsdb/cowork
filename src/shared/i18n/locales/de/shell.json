@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Auswahl",
+      "select": "Auswählen",
+      "done": "Fertig",
+      "clear": "Aufheben",
+      "selectAll": "Alle auswählen",
+      "clearAll": "Auswahl aufheben",
+      "count": "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Arbeitsbereich: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "switchToCowork": "Zu Cowork wechseln",
+    "switchToCode": "Zu Code wechseln",
+    "switchToCompare": "Zu Modelle vergleichen wechseln"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -337,7 +349,9 @@
     "help": "Hilfe und Feedback",
     "manageOrg": "Organisation verwalten",
     "logout": "Abmelden",
-    "signingOut": "Abmeldung läuft…"
+    "signingOut": "Abmeldung läuft…",
+    "appearance": "Darstellung",
+    "installApp": "Desktop-App holen"
   },
   "sidebar": {
     "soon": "Bald",
@@ -349,6 +363,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Angeheftet",
-    "viewAllTasks": "Alle Aufgaben anzeigen",
+    "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
     "viewAll": "Alle anzeigen →",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
@@ -386,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Einstellungen",
-    "openSettings": "Einstellungen öffnen"
+    "openSettings": "Einstellungen öffnen",
+    "more": "Mehr"
   },
   "mobile": {
     "tasks": "Aufgaben",
@@ -404,8 +420,8 @@
     "newProject": "Neues Projekt",
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
-    "chat": "Chat",
-    "chatSubtitle": "Unterhaltung beginnen oder fortsetzen",
+    "chat": "Neuer Chat",
+    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
@@ -525,6 +541,7 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
-    "ownFile": "Eigene Datei verwenden"
+    "ownFile": "Eigene Datei verwenden",
+    "makeSomethingNew": "Etwas Neues erstellen"
   }
 }

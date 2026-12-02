@@ -7,7 +7,9 @@
  * Opening the task starts nothing. "Relaunch on your own sign-in" starts
  * `claude` on the user's own sign-in, and a one-line notice says whether it
  * resumed the saved conversation or started a new one. Leaving the task view
- * doesn't stop the PTY, so coming back reconnects to the same session.
+ * doesn't stop the PTY, so coming back reconnects to the same session. A
+ * relaunch that is still starting when the user comes back shows as starting,
+ * and its notice or error shows once it settles.
  *
  * xterm.js and its fit addon are imported dynamically (desktop-only, heavy,
  * and node-pty is an optional native dependency on the main-process side), so
@@ -47,10 +49,62 @@ const NOTICE_KEYS = {
   'new-project-folder': 'codingTerminal.noticeNewProjectFolder',
 };
 
+/* Main's refusals of a task folder, by code. The strings live in app.json
+   under codingFolder, because the delete prompt shows the same ones. */
+const FOLDER_REFUSAL_KEYS = {
+  link: 'codingFolder.link',
+  missingProject: 'codingFolder.missingProject',
+  notAFolder: 'codingFolder.notAFolder',
+  badTaskId: 'codingFolder.badTaskId',
+  badProjectPath: 'codingFolder.badProjectPath',
+};
+
+/* Main's other reasons a relaunch didn't start, by code. recordUnreadable
+   names the record's path. */
+const START_FAILURE_KEYS = {
+  notInstalled: 'codingTerminal.notInstalled',
+  recordUnreadable: 'codingTerminal.recordUnreadable',
+  timedOut: 'codingTerminal.timedOut',
+  hostExited: 'codingTerminal.hostExited',
+  stopped: 'codingTerminal.stopped',
+  prepareFailed: 'codingTerminal.prepareFailed',
+  hostError: 'codingTerminal.hostError',
+};
+
+/* A relaunch takes a second or two in main, and the user can leave the task
+   and come back meanwhile. ChatView mounts a new view for each task it
+   shows, so these live at module level: the tasks whose relaunch main is
+   still starting, the view that shows each task now, and each result that
+   settled while no view showed its task. A view that comes back to the task
+   shows the start, then applies its result. */
+const startsInFlight = new Set();
+const shownViews = new Map();
+const unshownResults = new Map();
+
+/* Hands a settled relaunch to the view that shows its task, or keeps it for
+   the next view that does. */
+function settleStart(taskId, result) {
+  startsInFlight.delete(taskId);
+  const apply = shownViews.get(taskId);
+  if (apply) apply(result);
+  else unshownResults.set(taskId, result);
+}
+
+export function __resetRelaunchesForTests() {
+  startsInFlight.clear();
+  shownViews.clear();
+  unshownResults.clear();
+}
+
 export default function CodingTerminal({ taskId, projectPath, projectId }) {
   const { t } = useTranslation('chat');
+  const { t: tApp } = useTranslation('app');
   const containerRef = useRef(null);
   const termRef = useRef(null);
+  /* The task whose state this view holds. React's StrictMode runs the effect
+     twice for one task, and the second run must keep what the first applied. */
+  const viewTaskRef = useRef(null);
+  /* A refused start, or the terminal failing to load, as main's answer. */
   const [error, setError] = useState(null);
   const [exited, setExited] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -60,10 +114,34 @@ export default function CodingTerminal({ taskId, projectPath, projectId }) {
 
   useEffect(() => {
     let disposed = false;
-    setRunning(null);
-    setNotice(null);
-    setError(null);
-    setExited(null);
+    if (viewTaskRef.current !== taskId) {
+      viewTaskRef.current = taskId;
+      setRunning(null);
+      setNotice(null);
+      setError(null);
+      setExited(null);
+    }
+    const applyStart = (result) => {
+      setStarting(false);
+      if (!result?.ok) {
+        setError(result ?? { ok: false });
+        return;
+      }
+      setRunning(true);
+      setNotice(result.notice ?? null);
+      /* The Relaunch button unmounts now, so focus would fall to the page,
+         and Claude Code's first prompt would wait for a click on the pane. */
+      termRef.current?.focus();
+    };
+    shownViews.set(taskId, applyStart);
+    const unshown = unshownResults.get(taskId);
+    if (unshown) {
+      unshownResults.delete(taskId);
+      applyStart(unshown);
+    } else {
+      // Only a start still in flight for this task holds this view.
+      setStarting(startsInFlight.has(taskId));
+    }
     let term = null;
     let fitAddon = null;
     let resizeObserver = null;
@@ -80,7 +158,7 @@ export default function CodingTerminal({ taskId, projectPath, projectId }) {
         ]);
         await import('@xterm/xterm/css/xterm.css');
       } catch {
-        if (!disposed) setError(t('codingTerminal.unavailable'));
+        if (!disposed) setError({ ok: false, reason: '', code: 'unsupported' });
         return;
       }
       if (disposed || !containerRef.current) return;
@@ -151,6 +229,7 @@ export default function CodingTerminal({ taskId, projectPath, projectId }) {
 
     return () => {
       disposed = true;
+      if (shownViews.get(taskId) === applyStart) shownViews.delete(taskId);
       unsubData();
       unsubExit();
       resizeObserver?.disconnect();
@@ -161,32 +240,52 @@ export default function CodingTerminal({ taskId, projectPath, projectId }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taskId]);
 
+  /* The sentence for a refused start, then `detail`, raw text such as an OS
+     error that no app string can translate. A known code gets the app's own
+     translated words, so main's English reason shows only when no code says
+     what went wrong. */
+  const sentenceFor = (result) => {
+    const code = result?.code;
+    if (code && Object.hasOwn(FOLDER_REFUSAL_KEYS, code)) return tApp(FOLDER_REFUSAL_KEYS[code], { path: result.path ?? '' });
+    if (code && Object.hasOwn(START_FAILURE_KEYS, code)) return t(START_FAILURE_KEYS[code], { path: result.path ?? '' });
+    if (code === 'updateDesktop') return t('codingTerminal.updateDesktop');
+    if (code === 'oldClaudeCode') return t('codingTerminal.oldClaudeCode', { version: result.version ?? '', minimum: result.minimum ?? '' });
+    if (code === 'unsupported') return t('codingTerminal.unavailable');
+    return null;
+  };
+  const refusalText = (result) => {
+    const sentence = sentenceFor(result);
+    if (sentence === null) return result?.reason || t('codingTerminal.couldNotStart');
+    return result.detail ? `${sentence} ${result.detail}` : sentence;
+  };
+
+  /* The user can switch to another task or leave the view while main starts
+     `claude`. settleStart then hands the result to whichever view shows the
+     started task, never to a view of another task. */
   const relaunch = async () => {
     const term = termRef.current;
     if (!term || starting) return;
+    const startedFor = taskId;
     setStarting(true);
     setError(null);
     setNotice(null);
     setExited(null);
     term.reset();
+    startsInFlight.add(startedFor);
+    let result;
     try {
-      const result = await host.startCodingTerminal(taskId, { projectPath, projectId: projectId ?? null }, term.cols, term.rows);
-      if (!result?.ok) {
-        setError(result?.reason || t('codingTerminal.couldNotStart'));
-        return;
-      }
-      setRunning(true);
-      setNotice(result.notice ?? null);
-    } finally {
-      setStarting(false);
+      result = await host.startCodingTerminal(startedFor, { projectPath, projectId: projectId ?? null }, term.cols, term.rows);
+    } catch (err) {
+      result = { ok: false, reason: err?.message || String(err) };
     }
+    settleStart(startedFor, result);
   };
 
   return (
     <div className="relative flex-1 min-h-0 min-w-0 flex flex-col">
       {error && (
         <div className="flex-shrink-0 px-4 py-2 text-sm text-danger bg-[color-mix(in_srgb,var(--danger)_10%,transparent)] border-b border-solid border-line">
-          {error}
+          {refusalText(error)}
         </div>
       )}
       {notice && NOTICE_KEYS[notice] && (

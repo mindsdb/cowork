@@ -278,6 +278,11 @@
       "fixed": "Il modello è fisso per questa attività",
       "model": "Modello",
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
+      "loading": "Caricamento dei modelli",
+      "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
+      "unavailable": "Impossibile caricare i modelli",
+      "unavailableTitle": "Fai clic per riprovare oppure controlla il provider in Impostazioni.",
+      "loaded": "Modelli caricati",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"
@@ -371,6 +376,15 @@
   "codingTerminal": {
     "unavailable": "Il terminale integrato non è disponibile in questa build.",
     "couldNotStart": "Impossibile avviare Claude Code.",
+    "updateDesktop": "Aggiorna l’app desktop per riavviare questa attività con il tuo accesso.",
+    "oldClaudeCode": "Claude Code {version} non riesce a riaprire una conversazione salvata. Aggiorna Claude Code alla versione {minimum} o successiva, poi riavvia l'attività.",
+    "notInstalled": "Cowork non trova Claude Code su questo computer. Installalo, poi riavvia l’attività.",
+    "recordUnreadable": "Cowork non riesce a leggere il suo registro delle sessioni di Claude Code, {path}. Sposta il file altrove e il prossimo riavvio creerà un nuovo registro.",
+    "timedOut": "Claude Code ha impiegato troppo tempo ad avviarsi. Prova di nuovo a riavviare l’attività.",
+    "hostExited": "Il terminale si è fermato prima dell’avvio di Claude Code. Prova di nuovo a riavviare l’attività.",
+    "stopped": "Il riavvio si è interrotto prima dell’avvio di Claude Code.",
+    "prepareFailed": "Cowork non è riuscito a preparare il riavvio.",
+    "hostError": "Il terminale non è riuscito ad avviare Claude Code.",
     "exited": "Claude Code è terminato (codice {code}).",
     "relaunchOwn": "Riavvia con il tuo accesso",
     "relaunchOwnHint": "Avvia il tuo Claude Code nella cartella di questa attività, con il tuo accesso e le tue impostazioni.",
@@ -662,7 +676,8 @@
     "delete": "Elimina",
     "scheduledTask": "Attività pianificata",
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
-    "openLatestRun": "Apri l’ultima esecuzione"
+    "openLatestRun": "Apri l’ultima esecuzione",
+    "select": "Seleziona {title}"
   },
   "taskList": {
     "title": "Attività",
@@ -814,7 +829,10 @@
     "allowMicrophone": "Consenti il microfono nel browser per avviare una chiamata vocale.",
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
-    "endedReason": "La chiamata è terminata ({reason})."
+    "endedReason": "La chiamata è terminata ({reason}).",
+    "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
+    "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
+    "addCredits": "Aggiungi crediti"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

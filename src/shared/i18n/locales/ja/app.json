@@ -78,10 +78,39 @@
     "failed": "このチャットを削除できませんでした。リストに戻したので、もう一度お試しください。",
     "checkingWork": "削除すると失われる作業がタスクのworktreeにないか確認しています…",
     "checkFailed": "Coworkはタスクのworktreeに未保存の作業があるか確認できませんでした: {reason}",
+    "notAWorktree": "Gitは{path}をworktreeとして扱っていないため、タスクを削除するとそのフォルダとその中身がすべて削除されます。",
+    "gitFailed": "Gitがエラーを報告しました。",
+    "updateDesktopToCheck": "このタスクのworktreeを確認するには、デスクトップアプリをアップデートしてください。それまでは、タスクを削除してもworktreeとブランチはプロジェクトに残ります。",
     "uncommitted": "{count, plural, other {削除すると、タスクのworktreeにある未コミットの変更#件が失われます:}}",
     "unheldCommits": "{count, plural, other {削除すると、他のどのブランチにも含まれないコミット#件が失われます:}}",
+    "removesWorktreeAndBranch": "削除すると、worktree「{worktree}」とブランチ「{branch}」も削除されます。",
+    "removesWorktree": "削除すると、worktree「{worktree}」も削除されます。",
+    "removesBranch": "削除すると、ブランチ「{branch}」も削除されます。",
+    "ignored": "{count, plural, other {このworktreeには、Gitが無視するファイルまたはフォルダも#件あります:}}",
     "andMore": "ほか{count}件",
-    "worktreeNotRemoved": "タスクは削除されましたが、Coworkはそのworktreeを削除できませんでした。"
+    "worktreeNotRemoved": "タスクは削除されましたが、Coworkはworktree「{worktree}」を削除できませんでした。worktreeとブランチ「{branch}」はプロジェクトに残ります。",
+    "worktreeNotRemovedNoBranch": "タスクは削除されましたが、Coworkはworktree「{worktree}」を削除できませんでした。worktreeはプロジェクトに残ります。",
+    "worktreeAndBranchNotRemoved": "タスクは削除されましたが、Coworkはworktreeもブランチ「{branch}」も削除できませんでした。",
+    "cleanupStopped": "タスクは削除されましたが、Coworkは後片付けを完了できませんでした。",
+    "notAWorktreeKept": "Gitは{path}をworktreeとして扱っていないため、Coworkはそのフォルダをそのまま残しました。",
+    "stillRunning": "Claude Codeが時間内に停止しなかったため、Coworkはすべてをそのまま残しました。",
+    "branchNotRemoved": "タスクは削除されましたが、Coworkはブランチ「{branch}」を削除できませんでした。",
+    "keptBranchUnheld": "{count, plural, other {タスクは削除されましたが、ブランチ「{branch}」には他のどのブランチにも含まれないコミットが#件あるため、Coworkはこのブランチを残しました。}}",
+    "keptNewWork": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはworktree「{worktree}」とブランチ「{branch}」を残しました。",
+    "keptNewWorkWorktree": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはworktree「{worktree}」を残しました。",
+    "keptNewWorkBranch": "タスクは削除されましたが、確認後に新しい作業が加わったため、Coworkはブランチ「{branch}」を残しました。",
+    "keptChanges": "{count, plural, other {新規または変更されたファイル#件: {paths}。}}",
+    "keptIgnored": "{count, plural, other {Gitが無視する新しいファイルまたはフォルダ#件: {paths}。}}",
+    "keptCommits": "{count, plural, other {他のどのブランチにも含まれないコミット#件: {commits}。}}",
+    "keptCommitCount": "{count, plural, other {他のどのブランチにも含まれないコミットが#件あります。}}",
+    "leftForUpdate": "タスクは削除されました。worktreeとブランチは、デスクトップアプリをアップデートするまでプロジェクトに残ります。"
+  },
+  "codingFolder": {
+    "link": "{path}はリンクのため、Coworkは使用しません。",
+    "missingProject": "プロジェクトフォルダ{path}が存在しません。",
+    "notAFolder": "{path}はフォルダではないため、Coworkは使用しません。",
+    "badTaskId": "CoworkはタスクID「{path}」をフォルダ名として使用できません。",
+    "badProjectPath": "「{path}」は完全なパスではないため、Coworkはプロジェクトフォルダとして使用できません。"
   },
   "deleteTurn": {
     "title": "このやり取りを削除しますか？",
@@ -175,9 +204,11 @@
     "newVersion": "新しいバージョンがあります{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "前回の再起動に失敗しました。アップデートはダウンロード済みです。もう一度再起動してください。",
     "abortedHintReason": "前回の再起動に失敗しました：{reason}。アップデートはダウンロード済みです。もう一度再起動してください。",
+    "abortedHintAuthDeclined": "アプリを置き換えるために macOS が管理者の承認を求めましたが、拒否されました。アップデートはダウンロード済みです。もう一度試し、承認して再起動してください。",
     "debInstallStep": "ダウンロード先のディレクトリで{command}を実行",
     "otaHint": "アプリを再読み込みして{hasVersion, select, yes {{version}への} other {}}アップデートを完了します。次回アプリを開いたときにも自動的に適用されます。",
-    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}"
+    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}",
+    "serverRecoveryFailed": "アップデート後にサーバーを起動できませんでした。復旧するにはアプリを再起動してください。"
   },
   "shellSupport": {
     "tooOld": {
@@ -281,5 +312,9 @@
   "notion": {
     "connectTitle": "Notionを接続しますか？",
     "connectMessage": "Notionからページを追加するには、Notionワークスペースを接続する必要があります。"
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {#件のタスクを削除しますか？}}",
+    "message": "会話履歴と各タスクのスクラッチパッドのセルが削除されます。元に戻すことはできません。"
   }
 }

@@ -7,6 +7,53 @@ function setPlatform(value: string): void {
   Object.defineProperty(process, 'platform', { value, configurable: true });
 }
 
+/* Every name the Claude Code launch drops: what Claude Code 2.1.322's
+   child-environment builder sets on its tools' and hooks' processes, what it
+   sets on its MCP servers, what an IDE, the desktop app or the Agent SDK sets
+   on the claude it starts, what turns off transcript saving or trusts a
+   folder without asking, and a file descriptor number, which names nothing in
+   the relaunched claude. */
+const DROPPED_FOR_CLAUDE_CODE: NodeJS.ProcessEnv = {
+  CLAUDECODE: '1',
+  CLAUDE_CODE_SESSION_ID: 'outer-session',
+  CLAUDE_CODE_CHILD_SESSION: '1',
+  CLAUDE_CODE_SESSION_ATTENDED: '1',
+  CLAUDE_PID: '4242',
+  CLAUDE_EFFORT: 'high',
+  AI_AGENT: 'claude-code_2-1-322_agent',
+  TRACEPARENT: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+  CLAUDE_CODE_CHROME_MCP_ORG_DENIED: '1',
+  CLAUDE_CODE_ENTRYPOINT: 'sdk-ts',
+  CLAUDE_CODE_SSE_PORT: '12345',
+  CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR: '3',
+  CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR: '4',
+  CLAUDE_CODE_SANDBOXED: '1',
+  CLAUDE_CODE_SESSION_KIND: 'bg',
+  CLAUDE_BG_WORKSPACE_TRUSTED: '1',
+};
+
+/* The user's own CLAUDE_CODE_* settings, which reach the Claude Code CLI:
+   provider and sign-in, a gateway workaround, privacy, limits and tuning, and
+   a name this list doesn't know. */
+const USERS_OWN_CLAUDE_CODE_SETTINGS: NodeJS.ProcessEnv = {
+  CLAUDE_CODE_USE_BEDROCK: '1',
+  CLAUDE_CODE_USE_VERTEX: '1',
+  CLAUDE_CODE_SKIP_BEDROCK_AUTH: '1',
+  CLAUDE_CODE_OAUTH_TOKEN: 'the-users-own-sign-in',
+  CLAUDE_CODE_OAUTH_REFRESH_TOKEN: 'the-users-own-refresh',
+  CLAUDE_CODE_CLIENT_CERT: '/Users/someone/certs/client.crt',
+  CLAUDE_CODE_GIT_BASH_PATH: 'C:\\Program Files\\Git\\bin\\bash.exe',
+  CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+  CLAUDE_CODE_MAX_OUTPUT_TOKENS: '32000',
+  CLAUDE_CODE_API_KEY_HELPER_TTL_MS: '600000',
+  CLAUDE_CODE_AUTO_COMPACT_WINDOW: '400000',
+  CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS: '20000',
+  CLAUDE_CODE_SKIP_PROMPT_HISTORY: '1',
+  CLAUDE_CODE_SOME_LATER_SETTING: '1',
+  CLAUDE_ENV_FILE: '/Users/someone/.claude-env.sh',
+};
+
 describe('the environment an agent or a repository hook runs with', () => {
   afterEach(() => {
     setPlatform(originalPlatform);
@@ -44,6 +91,12 @@ describe('the environment an agent or a repository hook runs with', () => {
     });
   });
 
+  it("keeps a parent session's markers for a git call, which they don't change", () => {
+    const env = { PATH: '/usr/bin', ...DROPPED_FOR_CLAUDE_CODE, ...USERS_OWN_CLAUDE_CODE_SETTINGS };
+
+    expect(sanitizedParentEnv(env)).toEqual(env);
+  });
+
   it("also drops Claude Code's own markers for the Claude Code CLI, and keeps the user's own ANTHROPIC_* and OPENAI_*", () => {
     expect(sanitizedParentEnv(parent, { forClaudeCode: true })).toEqual({
       PATH: '/usr/bin',
@@ -57,8 +110,18 @@ describe('the environment an agent or a repository hook runs with', () => {
     });
   });
 
-  it('matches the families by prefix only, so a name that merely contains one stays', () => {
-    const kept = { MY_COWORK_SETTING: 'a', NOT_ANTHROPIC_KEY: 'b', XMINDSHUB_URL: 'c', CLAUDECODE_EXTRA: 'd' };
+  it('drops exactly what a parent session sets on its children and what would turn off transcript saving or skip the trust prompt, for the Claude Code CLI', () => {
+    expect(sanitizedParentEnv({ PATH: '/usr/bin', ...DROPPED_FOR_CLAUDE_CODE }, { forClaudeCode: true })).toEqual({ PATH: '/usr/bin' });
+  });
+
+  it("keeps every other CLAUDE_CODE_* name, the user's own settings, for the Claude Code CLI", () => {
+    const env = { PATH: '/usr/bin', ...USERS_OWN_CLAUDE_CODE_SETTINGS, ...DROPPED_FOR_CLAUDE_CODE };
+
+    expect(sanitizedParentEnv(env, { forClaudeCode: true })).toEqual({ PATH: '/usr/bin', ...USERS_OWN_CLAUDE_CODE_SETTINGS });
+  });
+
+  it('matches the names whole, so a name that merely contains or starts with one stays', () => {
+    const kept = { MY_COWORK_SETTING: 'a', NOT_ANTHROPIC_KEY: 'b', XMINDSHUB_URL: 'c', CLAUDECODE_EXTRA: 'd', CLAUDE_PIDS: 'e', CLAUDE_CODE_SESSION_ID_FILE: 'f', MY_CLAUDE_CODE_ENTRYPOINT: 'g' };
 
     expect(sanitizedParentEnv(kept, { forClaudeCode: true })).toEqual(kept);
   });
@@ -71,11 +134,35 @@ describe('the environment an agent or a repository hook runs with', () => {
     expect(sanitizedParentEnv(mixed, { forClaudeCode: true })).toEqual({ Path: 'C:\\Windows', Anthropic_Api_Key: 'sk-x' });
   });
 
+  it("keeps and drops Claude Code's names in any case on Windows", () => {
+    setPlatform('win32');
+    const mixed = {
+      Path: 'C:\\Windows',
+      Claude_Code_Use_Bedrock: '1',
+      claude_code_disable_experimental_betas: '1',
+      Claude_Code_Git_Bash_Path: 'C:\\Git\\bin\\bash.exe',
+      claude_code_child_session: '1',
+      Claude_Code_Entrypoint: 'claude-vscode',
+      claude_code_sandboxed: '1',
+      Claude_Pid: '4242',
+      Ai_Agent: 'claude-code_2-1-322_agent',
+      TraceParent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01',
+    };
+
+    expect(sanitizedParentEnv(mixed, { forClaudeCode: true })).toEqual({
+      Path: 'C:\\Windows',
+      Claude_Code_Use_Bedrock: '1',
+      claude_code_disable_experimental_betas: '1',
+      Claude_Code_Git_Bash_Path: 'C:\\Git\\bin\\bash.exe',
+    });
+  });
+
   it('matches the families by case elsewhere, where a differently cased name is another variable', () => {
     setPlatform('linux');
-    const mixed = { Cowork_Home: '/home/someone/cowork', COWORK_HOME: '/home/someone/.cowork' };
+    const mixed = { Cowork_Home: '/home/someone/cowork', COWORK_HOME: '/home/someone/.cowork', Claude_Pid: '1', CLAUDE_PID: '2' };
 
-    expect(sanitizedParentEnv(mixed)).toEqual({ Cowork_Home: '/home/someone/cowork' });
+    expect(sanitizedParentEnv(mixed)).toEqual({ Cowork_Home: '/home/someone/cowork', Claude_Pid: '1', CLAUDE_PID: '2' });
+    expect(sanitizedParentEnv(mixed, { forClaudeCode: true })).toEqual({ Cowork_Home: '/home/someone/cowork', Claude_Pid: '1' });
   });
 
   it("reads this process's own environment by default", () => {

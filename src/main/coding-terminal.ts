@@ -14,15 +14,20 @@ import { diagnostic } from '../shared/diagnostics';
  * The PTY itself lives in a separate `utilityProcess` (coding-pty-host.ts),
  * not inline here: node-pty's native spawn crashed the whole app when called
  * directly from Electron's main process. node-pty is an optional dependency,
- * so the host reports a clear error where its native build is missing.
+ * so the host reports a clear error where its native build is missing. Each
+ * relaunch forks one host, and the host stops when its `claude` exits, fails
+ * to start, times out or is killed, so no idle host outlives its session.
  */
+import { execFile } from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
 import { utilityProcess } from 'electron';
 import type { UtilityProcess, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { sanitizedParentEnv } from './agent-env';
-import { detectClaudeCode } from './coding-mode';
+import { MIN_RELAUNCH_VERSION, claudeCodeVersion, detectClaudeCode, isOlderVersion } from './coding-mode';
 import {
+  SessionRecordUnreadable,
   envKey,
   forgetSessionId,
   mindshubConfigDir,
@@ -30,13 +35,41 @@ import {
   planRelaunch,
   readSessionIds,
   recordSessionId,
+  transcriptFolderName,
+  userModel,
   type RelaunchPlan,
 } from './coding-resume';
-import { TaskFolderRefused, legacyConfigDir, removeTaskWorktree, taskFolder } from './coding-workspace';
+import {
+  TaskFolderRefused,
+  TaskRemovalFailed,
+  checkTaskWork,
+  legacyConfigDir,
+  newWorkSince,
+  removeTaskWorktree,
+  repositoryKey,
+  taskBranchName,
+  taskFolder,
+  type TaskFolder,
+  type TaskFolderRefusal,
+  type TaskWork,
+} from './coding-workspace';
 import { coworkHome, ensureAccountDataRoot } from './cowork-home';
 import { getEnvPath } from './uv-paths';
 
 const START_TIMEOUT_MS = 15_000;
+/* How long a stop waits for a killed host process, or a start in flight, to end. */
+const HOST_EXIT_WAIT_MS = 3_000;
+/* How long a delete waits for claude itself to exit once the host stops it.
+   Claude Code runs its SessionEnd hooks as it exits, for at most their
+   budget, and forces its own exit 5 s after that. The budget is 1.5 s by
+   default, and a hook's own timeout raises it up to 60 s, so the wait covers
+   65 s. CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS sets the budget outright,
+   which claudeExitWaitMs adds when it is in the launch's environment; one
+   set only in a settings file's "env" block isn't read here. A claude that
+   outlasts the wait keeps the task's worktree and branch. */
+const SESSION_END_HOOKS_MAX_MS = 60_000;
+const SESSION_END_MARGIN_MS = 5_000;
+const CLAUDE_EXIT_WAIT_MS = SESSION_END_HOOKS_MAX_MS + SESSION_END_MARGIN_MS;
 const SESSIONS_FILE = 'claude-code-sessions.json';
 
 export interface CodingTerminalOptions {
@@ -48,17 +81,125 @@ export interface CodingTerminalOptions {
 /* What the task view says after a relaunch starts. */
 export type RelaunchNotice = 'resumed' | 'new-no-transcript' | 'new-project-folder';
 
+/* Why a relaunch didn't start. Every reason main gives carries a code, so the
+   renderer says it in the user's language, with `path` for the file or folder
+   the sentence names and `detail` for text it can't translate, such as an OS
+   error. 'updateDesktop' and 'unsupported' come only from the renderer's host
+   bridge, and 'oldClaudeCode' says the installed `claude` is too old to resume
+   the saved conversation. `reason` is main's English sentence. */
 export type StartResult =
   | { readonly ok: true; readonly notice?: RelaunchNotice }
-  | { readonly ok: false; readonly reason: string };
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly code?:
+        | TaskFolderRefusal
+        | 'updateDesktop'
+        | 'unsupported'
+        | 'oldClaudeCode'
+        | 'notInstalled'
+        | 'recordUnreadable'
+        | 'timedOut'
+        | 'hostExited'
+        | 'stopped'
+        | 'prepareFailed'
+        | 'hostError';
+      readonly path?: string;
+      readonly detail?: string;
+      /* With 'oldClaudeCode': the installed version and the oldest that works. */
+      readonly version?: string;
+      readonly minimum?: string;
+    };
+
+/* What removing a deleted task's worktree came to. 'newWork' kept the
+   worktree and branch, because once the task's claude stopped, the worktree
+   held work the user didn't confirm. 'worktree' kept both, or stopped while
+   removing the worktree: 'stillRunning' says claude didn't exit in time, and
+   a failed check or a refused folder carries its code, path and git's own
+   text in `detail`. It names the worktree and branch that stay when known:
+   each is null when the task has none, and left out when nothing could
+   tell.
+   'branch' removed the worktree and kept the branch: 'branchHasUnheldCommits'
+   says the branch holds `count` commits no other branch holds, which the
+   delete prompt couldn't name. */
+export type RemoveTaskResult =
+  | { readonly ok: true }
+  | { readonly ok: false; readonly step: 'newWork'; readonly newWork: TaskWork }
+  | {
+      readonly ok: false;
+      readonly step: 'worktree';
+      readonly reason: string;
+      readonly code?: TaskFolderRefusal | 'notAWorktree' | 'stillRunning' | 'gitFailed';
+      readonly path?: string;
+      readonly detail?: string;
+      readonly worktree?: string | null;
+      readonly branch?: string | null;
+    }
+  | {
+      readonly ok: false;
+      readonly step: 'branch';
+      readonly reason: string;
+      readonly code?: 'gitFailed' | 'branchHasUnheldCommits';
+      readonly branch: string;
+      readonly count?: number;
+      readonly detail?: string;
+    };
+
+/* What stopCodingTerminal came to. */
+export interface StopResult {
+  /* Whether the task's claude exited, or never started, before the stop
+     stopped waiting. */
+  readonly claudeExited: boolean;
+}
 
 interface PreparedRelaunch {
-  readonly cwd: string;
   readonly plan: RelaunchPlan;
+  readonly sessionsFile: string;
+  readonly cwd: string;
+  readonly args: readonly string[];
+  readonly notice: RelaunchNotice;
   readonly env: NodeJS.ProcessEnv;
 }
 
-const sessions = new Map<string, UtilityProcess>();
+/* What coding-pty-host.ts posts back. */
+type HostMessage =
+  | { readonly type: 'started' }
+  | { readonly type: 'data'; readonly data: string }
+  | { readonly type: 'exit'; readonly exitCode: number }
+  | { readonly type: 'error'; readonly reason: string; readonly where: string; readonly stack: string | null };
+
+/* A forked PTY host. `exited` settles once its process ends, and
+   `claudeExited` once it says its claude exited. */
+interface Host {
+  readonly child: UtilityProcess;
+  readonly exited: Promise<void>;
+  readonly claudeExited: Promise<void>;
+  /* How long a delete waits for its claude to exit. */
+  readonly claudeExitWaitMs: number;
+}
+
+/* A relaunch not yet answered. `host` is set at the fork. `stopped` says a
+   kill came first, so the start forks nothing and registers no session. */
+interface StartState {
+  host: Host | null;
+  stopped: boolean;
+}
+
+interface PendingStart {
+  readonly state: StartState;
+  readonly result: Promise<StartResult>;
+}
+
+const STOPPED: StartResult = { ok: false, reason: 'The coding terminal was stopped before it started.', code: 'stopped' };
+
+/* Each task's running session. */
+const sessions = new Map<string, Host>();
+/* Each task's start in flight, so a second start for the same task gets the
+   same answer instead of a second host. */
+const starting = new Map<string, PendingStart>();
+/* The last removal queued in each repository, by removalKey, so the next one
+   starts after it settles. */
+const repositoryRemovals = new Map<string, Promise<void>>();
 
 export function isCodingTerminalRunning(taskId: string): boolean {
   return sessions.has(taskId);
@@ -68,7 +209,7 @@ function hostScriptPath(): string {
   return path.join(__dirname, 'coding-pty-host.js');
 }
 
-/* Cowork's record of each task's session id, in the signed-in account's own
+/* Cowork's record of each task's session ids, in the signed-in account's own
    data folder, outside every project. */
 function sessionsFile(): string {
   return path.join(ensureAccountDataRoot(), SESSIONS_FILE);
@@ -76,11 +217,28 @@ function sessionsFile(): string {
 
 /* A transcript saved by the MindsHub-backed mode, or by an earlier build in
    the legacy folder, names a MindsHub model, and a resume keeps the saved
-   model unless --model says otherwise. `default` is the account's own default
-   model. A transcript in the user's own folder keeps the user's pick. */
-function launchArgs(plan: RelaunchPlan): string[] {
+   model unless --model says otherwise. So such a resume names the user's own
+   model, read from their environment and their Claude Code settings for
+   `cwd` without writing anything, or `default`, the account's own default
+   model, when they named none. A transcript in the user's own folder keeps the
+   user's pick. */
+function launchArgs(plan: RelaunchPlan, env: NodeJS.ProcessEnv, ownConfigDir: string, cwd: string): string[] {
   if (plan.kind === 'new') return ['--session-id', plan.sessionId];
-  return plan.savedIn === 'own' ? ['--resume', plan.transcript] : ['--resume', plan.transcript, '--model', 'default'];
+  if (plan.savedIn === 'own') return ['--resume', plan.transcript];
+  return ['--resume', plan.transcript, '--model', userModel(env, ownConfigDir, cwd) ?? 'default'];
+}
+
+/* The arguments a claude older than MIN_RELAUNCH_VERSION resumes `plan`
+   with, or null when it can't resume it. Such a claude reads --resume's
+   value as a session id or name, never as a path, and looks an id up in its
+   own config folder, in the folder Claude Code names for `cwd`. So it
+   reopens a transcript that sits there in the user's own config folder,
+   where such a claude wrote it, but no transcript in the legacy folder or
+   the MindsHub-backed mode's folder. */
+function olderClaudeResumeArgs(plan: RelaunchPlan, cwd: string): string[] | null {
+  if (plan.kind !== 'resume' || plan.savedIn !== 'own') return null;
+  if (path.basename(path.dirname(plan.transcript)) !== transcriptFolderName(cwd)) return null;
+  return ['--resume', plan.sessionId];
 }
 
 function noticeFor(plan: RelaunchPlan): RelaunchNotice {
@@ -88,6 +246,9 @@ function noticeFor(plan: RelaunchPlan): RelaunchNotice {
   return plan.reason === 'project-folder' ? 'new-project-folder' : 'new-no-transcript';
 }
 
+/* Plans the relaunch without writing anything. Throws TaskFolderRefused for a
+   folder Cowork won't use and SessionRecordUnreadable for a record it can't
+   read. */
 function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedRelaunch {
   const folder = taskFolder(opts.projectPath, taskId);
   const env = sanitizedParentEnv(process.env, { forClaudeCode: true });
@@ -105,45 +266,132 @@ function prepareRelaunch(taskId: string, opts: CodingTerminalOptions): PreparedR
       mindshub: mindshubConfigDir(coworkHome(), opts.projectId),
       own: own.dir,
     },
-    recordedSessionId: readSessionIds(file)[taskId] ?? null,
+    recordedSessionIds: readSessionIds(file)[taskId] ?? [],
   });
-  /* Recorded before the spawn, so the next relaunch finds this session even
-     when this one ends before Claude Code writes its first line. */
-  recordSessionId(file, taskId, plan.sessionId);
   return {
-    cwd,
     plan,
+    sessionsFile: file,
+    cwd,
+    args: launchArgs(plan, env, own.dir, cwd),
+    notice: noticeFor(plan),
     env: { ...env, PATH: getEnvPath(), TERM: 'xterm-256color', COLORTERM: 'truecolor' },
   };
 }
 
-/* Relaunches a saved task's `claude`, or reconnects when it already runs: the
-   user left the task view and came back, and the session keeps running. */
-export async function startCodingTerminal(
+/* A relaunch that couldn't be prepared or recorded, as an answer. */
+function notPrepared(err: unknown): StartResult {
+  if (err instanceof TaskFolderRefused) return { ok: false, reason: err.message, code: err.code, path: err.path };
+  const message = err instanceof Error ? err.message : String(err);
+  diagnostic('main.coding-terminal', 'ERROR', 'coding_terminal_relaunch_not_prepared', '[coding-terminal] could not prepare the relaunch', message);
+  if (err instanceof SessionRecordUnreadable) return { ok: false, reason: err.message, code: 'recordUnreadable', path: err.path };
+  return { ok: false, reason: `Couldn't prepare the relaunch: ${message}`, code: 'prepareFailed', detail: message };
+}
+
+/* CLAUDE_EXIT_WAIT_MS, or the launch's own SessionEnd budget plus Claude
+   Code's margin when that is longer. Claude Code reads the budget as a whole
+   number of milliseconds, at least 1. */
+function claudeExitWaitMs(env: NodeJS.ProcessEnv): number {
+  const key = envKey(env, 'CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS');
+  const budget = key ? Number(env[key]) : Number.NaN;
+  if (!Number.isInteger(budget) || budget < 1) return CLAUDE_EXIT_WAIT_MS;
+  return Math.max(CLAUDE_EXIT_WAIT_MS, budget + SESSION_END_MARGIN_MS);
+}
+
+function forkHost(claudeExitWait: number): Host {
+  const child = utilityProcess.fork(hostScriptPath(), [], { stdio: 'ignore' });
+  const exited = new Promise<void>((resolve) => child.once('exit', () => resolve()));
+  const claudeExited = new Promise<void>((resolve) => {
+    child.on('message', (msg: HostMessage) => {
+      if (msg?.type === 'exit') resolve();
+    });
+  });
+  return { child, exited, claudeExited, claudeExitWaitMs: claudeExitWait };
+}
+
+/* Stops the host's PTY, then the host process itself, which would otherwise
+   idle until the app quits. Killing the host closes the PTY, so a claude
+   still running gets SIGHUP and exits after its SessionEnd hooks. */
+function stopHost(host: Host): void {
+  try {
+    host.child.postMessage({ type: 'kill' });
+    host.child.kill();
+  } catch { /* already gone */ }
+}
+
+/* The window may be gone by the time a host reports, as once it closed. */
+function notify(sender: WebContents, channel: string, ...args: unknown[]): void {
+  if (!sender.isDestroyed()) sender.send(channel, ...args);
+}
+
+/* What `promise` settles to, or `fallback` when it rejects or `ms` pass first. */
+function within<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    const done = (value: T) => {
+      clearTimeout(timer);
+      resolve(value);
+    };
+    promise.then(done, () => done(fallback));
+  });
+}
+
+async function relaunch(
   taskId: string,
   opts: CodingTerminalOptions,
   cols: number,
   rows: number,
   sender: WebContents,
+  state: StartState,
 ): Promise<StartResult> {
-  if (sessions.has(taskId)) return { ok: true };
-
   const detection = await detectClaudeCode();
   if (!detection.installed || !detection.path) {
-    return { ok: false, reason: 'Claude Code CLI not found on PATH.' };
+    return { ok: false, reason: 'Claude Code CLI not found on PATH.', code: 'notInstalled' };
   }
+  if (state.stopped) return STOPPED;
 
   let launch: PreparedRelaunch;
   try {
     launch = prepareRelaunch(taskId, opts);
-  } catch (err: any) {
-    if (err instanceof TaskFolderRefused) return { ok: false, reason: err.message };
-    diagnostic('main.coding-terminal', 'ERROR', 'coding_terminal_relaunch_not_prepared', '[coding-terminal] could not prepare the relaunch', err?.message || err);
-    return { ok: false, reason: `Couldn't prepare the relaunch: ${err?.message || err}` };
+  } catch (err) {
+    return notPrepared(err);
   }
+  /* Only a resume needs the floor, since an older claude reads a transcript's
+     path as a session name. A new session's --session-id works on any
+     version, and an older claude resumes a transcript in the user's own
+     config folder by its session id. A version that can't be read doesn't
+     block: the worst an older CLI does is open its session picker. */
+  let args = launch.args;
+  if (launch.plan.kind === 'resume') {
+    const version = await claudeCodeVersion(detection.path);
+    if (version && isOlderVersion(version, MIN_RELAUNCH_VERSION)) {
+      const byId = olderClaudeResumeArgs(launch.plan, launch.cwd);
+      if (!byId) {
+        return {
+          ok: false,
+          reason: `Claude Code ${version} can't reopen a saved conversation. Update it to ${MIN_RELAUNCH_VERSION} or later.`,
+          code: 'oldClaudeCode',
+          version,
+          minimum: MIN_RELAUNCH_VERSION,
+        };
+      }
+      args = byId;
+    }
+  }
+  if (state.stopped) return STOPPED;
 
-  const child = utilityProcess.fork(hostScriptPath(), [], { stdio: 'ignore' });
-  const notice = noticeFor(launch.plan);
+  /* Recorded right before the fork, so a refused relaunch records nothing,
+     and the next relaunch finds this session even when this one ends before
+     Claude Code writes its first line. */
+  try {
+    await recordSessionId(launch.sessionsFile, taskId, launch.plan.sessionId);
+  } catch (err) {
+    return notPrepared(err);
+  }
+  if (state.stopped) return STOPPED;
+
+  const host = forkHost(claudeExitWaitMs(launch.env));
+  state.host = host;
+  const { child } = host;
 
   return new Promise((resolve) => {
     let settled = false;
@@ -153,38 +401,60 @@ export async function startCodingTerminal(
       clearTimeout(timeout);
       resolve(result);
     };
+    /* Forgets the session this host runs and tells the renderer it exited,
+       once. A host that isn't the task's session any more, after a kill or
+       before it started, tells no one, so a late exit never reaches a newer
+       session of the same task. */
+    const forget = (exitCode: number) => {
+      if (sessions.get(taskId) !== host) return;
+      sessions.delete(taskId);
+      notify(sender, IPC.CODING_TERMINAL_EXIT, taskId, exitCode);
+    };
     const timeout = setTimeout(() => {
-      finish({ ok: false, reason: 'Timed out starting the coding terminal.' });
+      stopHost(host);
+      finish({ ok: false, reason: 'Timed out starting the coding terminal.', code: 'timedOut' });
     }, START_TIMEOUT_MS);
 
-    child.on('message', (msg: any) => {
+    child.on('message', (msg: HostMessage) => {
       switch (msg?.type) {
         case 'started':
-          sessions.set(taskId, child);
-          finish({ ok: true, notice });
+          /* A kill during the start, or a start that already timed out,
+             leaves nothing running. */
+          if (state.stopped || settled) {
+            stopHost(host);
+            finish(STOPPED);
+            break;
+          }
+          sessions.set(taskId, host);
+          finish({ ok: true, notice: launch.notice });
           break;
         case 'data':
-          sender.send(IPC.CODING_TERMINAL_DATA, taskId, msg.data);
+          if (sessions.get(taskId) === host) notify(sender, IPC.CODING_TERMINAL_DATA, taskId, msg.data);
           break;
         case 'exit':
-          sessions.delete(taskId);
-          sender.send(IPC.CODING_TERMINAL_EXIT, taskId, msg.exitCode);
+          forget(typeof msg.exitCode === 'number' ? msg.exitCode : -1);
+          stopHost(host);
           break;
         case 'error':
           diagnostic('main.coding-terminal', 'ERROR', 'coding_terminal_host_process_error', '[coding-terminal] host process error', msg.where, msg.reason, msg.stack);
-          finish({ ok: false, reason: msg.reason });
+          /* Before 'started', the start failed. After it, the PTY may still
+             run, so the session stays. */
+          if (!settled) {
+            stopHost(host);
+            finish({ ok: false, reason: msg.reason, code: 'hostError', detail: msg.reason });
+          }
           break;
       }
     });
     child.on('exit', () => {
-      sessions.delete(taskId);
-      finish({ ok: false, reason: 'Coding terminal process exited unexpectedly.' });
+      forget(-1);
+      finish(state.stopped ? STOPPED : { ok: false, reason: 'Coding terminal process exited unexpectedly.', code: 'hostExited' });
     });
 
     child.postMessage({
       type: 'start',
       claudePath: detection.path,
-      args: launchArgs(launch.plan),
+      args,
       cwd: launch.cwd,
       cols,
       rows,
@@ -193,35 +463,269 @@ export async function startCodingTerminal(
   });
 }
 
+/* Relaunches a saved task's `claude`, or reconnects when it already runs: the
+   user left the task view and came back, and the session keeps running. A
+   second call while the first still starts gets the first one's answer. */
+export async function startCodingTerminal(
+  taskId: string,
+  opts: CodingTerminalOptions,
+  cols: number,
+  rows: number,
+  sender: WebContents,
+): Promise<StartResult> {
+  if (sessions.has(taskId)) return { ok: true };
+  const inFlight = starting.get(taskId);
+  if (inFlight) return inFlight.result;
+
+  const state: StartState = { host: null, stopped: false };
+  const pending: PendingStart = { state, result: relaunch(taskId, opts, cols, rows, sender, state) };
+  starting.set(taskId, pending);
+  try {
+    return await pending.result;
+  } finally {
+    if (starting.get(taskId) === pending) starting.delete(taskId);
+  }
+}
+
 export function writeToCodingTerminal(taskId: string, data: string): void {
-  sessions.get(taskId)?.postMessage({ type: 'write', data });
+  sessions.get(taskId)?.child.postMessage({ type: 'write', data });
 }
 
 export function resizeCodingTerminal(taskId: string, cols: number, rows: number): void {
-  sessions.get(taskId)?.postMessage({ type: 'resize', cols, rows });
+  sessions.get(taskId)?.child.postMessage({ type: 'resize', cols, rows });
 }
 
+/* Stops a task's session, or its start, and its host process at once,
+   without waiting for either. A start that hasn't forked yet forks nothing. */
 export function killCodingTerminal(taskId: string): void {
-  const child = sessions.get(taskId);
-  if (!child) return;
-  sessions.delete(taskId);
+  const pending = starting.get(taskId);
+  if (pending) {
+    pending.state.stopped = true;
+    if (pending.state.host) stopHost(pending.state.host);
+  }
+  const host = sessions.get(taskId);
+  if (host) {
+    sessions.delete(taskId);
+    stopHost(host);
+  }
+}
+
+/* Asks the host to stop its claude and waits for claude's own exit, for at
+   most the host's wait. A host process that ends first leaves claude's exit
+   unknown. Then stops the host. Answers whether claude exited. */
+async function stopClaude(host: Host): Promise<boolean> {
   try {
-    child.postMessage({ type: 'kill' });
-    child.kill();
+    host.child.postMessage({ type: 'kill' });
   } catch { /* already gone */ }
+  const claudeExited = await within(
+    Promise.race([host.claudeExited.then(() => true), host.exited.then(() => false)]),
+    host.claudeExitWaitMs,
+    false,
+  );
+  stopHost(host);
+  await within(host.exited, HOST_EXIT_WAIT_MS, undefined);
+  return claudeExited;
+}
+
+/* Stops a task's session for a delete. A running session's claude is asked
+   to stop, and the stop waits for claude itself to exit, since Claude Code
+   runs its SessionEnd hooks as it exits and they can still write into the
+   worktree. A start in flight is killed at once, as killCodingTerminal does,
+   and counts as exited: its claude never reached the user. */
+export async function stopCodingTerminal(taskId: string): Promise<StopResult> {
+  const host = sessions.get(taskId);
+  const pending = starting.get(taskId);
+  const waits: Promise<unknown>[] = [];
+  if (pending) {
+    pending.state.stopped = true;
+    const forked = pending.state.host;
+    if (forked && forked !== host) {
+      stopHost(forked);
+      waits.push(forked.exited);
+    }
+    waits.push(pending.result);
+  }
+  let claudeExited = true;
+  if (host) {
+    sessions.delete(taskId);
+    claudeExited = await stopClaude(host);
+  }
+  if (waits.length > 0) await within(Promise.allSettled(waits), HOST_EXIT_WAIT_MS, []);
+  return { claudeExited };
 }
 
 export function killAllCodingTerminals(): void {
-  for (const taskId of Array.from(sessions.keys())) killCodingTerminal(taskId);
+  for (const taskId of new Set([...sessions.keys(), ...starting.keys()])) killCodingTerminal(taskId);
 }
 
-/* Called once a Claude Code task's conversation is deleted: stops its process,
-   removes its worktree and branch, and forgets its session id. */
-export async function removeCodingTask(taskId: string, projectPath: string): Promise<void> {
-  killCodingTerminal(taskId);
-  try {
-    await removeTaskWorktree(projectPath, taskId);
-  } finally {
-    forgetSessionId(sessionsFile(), taskId);
+/* A removal that threw, as an answer: a refused folder with its code and
+   path, or the step a removal stopped at with its code. */
+function failedRemoval(taskId: string, err: unknown): Extract<RemoveTaskResult, { readonly ok: false }> {
+  if (err instanceof TaskFolderRefused) return { ok: false, step: 'worktree', reason: err.message, code: err.code, path: err.path };
+  if (err instanceof TaskRemovalFailed) {
+    const { code, count, detail, path: where } = err.extra;
+    if (err.step === 'branch') {
+      return {
+        ok: false,
+        step: 'branch',
+        reason: err.message,
+        code: code === 'notAWorktree' ? undefined : code,
+        branch: taskBranchName(taskId),
+        count,
+        detail,
+      };
+    }
+    return { ok: false, step: 'worktree', reason: err.message, code: code === 'branchHasUnheldCommits' ? undefined : code, path: where, detail };
   }
+  return { ok: false, step: 'worktree', reason: err instanceof Error ? err.message : String(err) };
+}
+
+/* The project's real path, or the path as given when it can't be resolved. */
+function realPathOr(projectPath: string): string {
+  try {
+    return fs.realpathSync.native(projectPath);
+  } catch {
+    return projectPath;
+  }
+}
+
+/* What keys a project's queue of removals: its repository, as repositoryKey
+   names it, since the projects in one repository, such as a nested folder or
+   a linked worktree, share one set of branches. The project's real path keys
+   it when that lookup fails, so the removal still runs and answers. */
+async function removalKey(projectPath: string): Promise<string> {
+  try {
+    return await repositoryKey(projectPath);
+  } catch {
+    return realPathOr(projectPath);
+  }
+}
+
+/* Runs `run` once every removal queued before it in the same repository has
+   settled. Two removals that overlap there would each check while the other
+   task's branch still holds a commit both branches share, and then both
+   branches would go, with that commit named nowhere. */
+async function inRepositoryOrder<T>(projectPath: string, run: () => Promise<T>): Promise<T> {
+  const key = await removalKey(projectPath);
+  const result = (repositoryRemovals.get(key) ?? Promise.resolve()).then(run);
+  const settled = result.then(() => undefined, () => undefined);
+  repositoryRemovals.set(key, settled);
+  void settled.then(() => {
+    if (repositoryRemovals.get(key) === settled) repositoryRemovals.delete(key);
+  });
+  return result;
+}
+
+/* The worktree and branch a removal keeps when it stops before removing
+   anything, as far as the confirmed work names them. */
+function keptFolders(confirmed: TaskWork): { readonly worktree: string | null; readonly branch: string | null } {
+  return { worktree: confirmed.worktree, branch: confirmed.branch };
+}
+
+/* Whether `branch` exists in the repository around `dir`, or null when git
+   can't tell, as outside a repository. Git runs as coding-workspace.ts runs
+   it: without this app's own variables, and without taking the index lock. */
+function branchExists(dir: string, branch: string): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    execFile('git', ['--no-optional-locks', 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: dir, env: sanitizedParentEnv() }, (err) => {
+      /* --verify --quiet exits 1, with no message, when the ref doesn't exist. */
+      if (!err) resolve(true);
+      else resolve(err.code === 1 ? false : null);
+    });
+  });
+}
+
+/* The worktree and branch that stay, read from the disk: the task's folder
+   when it is still there, and claude/<taskId> when it exists. Each read is
+   best effort, and one that can't tell leaves its name out, so the answer
+   never names a folder or a branch the task doesn't have. */
+async function keptOnDisk(projectPath: string, taskId: string): Promise<{ readonly worktree?: string | null; readonly branch?: string | null }> {
+  let folder: TaskFolder;
+  try {
+    folder = taskFolder(projectPath, taskId);
+  } catch {
+    /* A refused folder or task id names nothing. */
+    return {};
+  }
+  const branch = taskBranchName(taskId);
+  const exists = await branchExists(folder.projectPath, branch);
+  return {
+    worktree: folder.kind === 'worktree' ? folder.path : null,
+    ...(exists === null ? {} : { branch: exists ? branch : null }),
+  };
+}
+
+/* The record only helps a later relaunch, so a failure to edit it never
+   changes what the removal answers. */
+async function forgetSessions(taskId: string): Promise<void> {
+  try {
+    await forgetSessionId(sessionsFile(), taskId);
+  } catch (err: any) {
+    diagnostic('main.coding-terminal', 'WARNING', 'coding_terminal_session_ids_not_forgotten', "[coding-terminal] could not forget a deleted task's session ids", err?.message || err);
+  }
+}
+
+async function removeStoppedTask(
+  taskId: string,
+  projectPath: string,
+  confirmed: TaskWork | null,
+  alsoDeleting: readonly string[],
+): Promise<RemoveTaskResult> {
+  if (confirmed) {
+    const check = await checkTaskWork(projectPath, taskId, alsoDeleting);
+    if (!check.ok) {
+      return { ok: false, step: 'worktree', reason: check.reason, code: check.code, path: check.path, detail: check.detail, ...keptFolders(confirmed) };
+    }
+    const newWork = newWorkSince(confirmed, check.work);
+    if (newWork) return { ok: false, step: 'newWork', newWork };
+  }
+
+  let result: RemoveTaskResult = { ok: true };
+  try {
+    /* Under a failed check the prompt named no commit, so a branch that holds
+       one no other branch holds stays. */
+    await removeTaskWorktree(projectPath, taskId, { keepUnheldBranch: confirmed === null, alsoDeleting });
+  } catch (err) {
+    const failed = failedRemoval(taskId, err);
+    /* A removal that stopped at the worktree may have removed part of it,
+       so the disk, not the check, says what stays. */
+    result = failed.step === 'worktree' ? { ...failed, ...(await keptOnDisk(projectPath, taskId)) } : failed;
+  }
+  await forgetSessions(taskId);
+  return result;
+}
+
+/* Called once a Claude Code task's conversation is deleted. It stops the
+   task's claude and waits for claude itself to exit, so nothing writes into
+   the worktree any more; a claude that doesn't exit in time keeps the
+   worktree and branch. `confirmed` is the work the delete prompt named: the
+   worktree is checked again, and when that check fails or finds work the user
+   didn't confirm, the worktree and branch stay. A null `confirmed` means the
+   user deleted under a failed check: the worktree goes, and the branch stays
+   when it holds a commit no other branch holds. `alsoDeleting` holds the
+   other tasks of the same delete, whose branches don't count as holding a
+   commit, as in the prompt's own check. Then it forgets the task's session
+   ids. Removals in one repository run one at a time. It answers every
+   outcome instead of throwing. */
+export async function removeCodingTask(
+  taskId: string,
+  projectPath: string,
+  confirmed: TaskWork | null,
+  alsoDeleting: readonly string[] = [],
+): Promise<RemoveTaskResult> {
+  const { claudeExited } = await stopCodingTerminal(taskId);
+  if (!claudeExited) {
+    /* The confirmed work names what stays. Under a failed check, which
+       named nothing, the disk does. */
+    const kept = confirmed ? keptFolders(confirmed) : await keptOnDisk(projectPath, taskId);
+    await forgetSessions(taskId);
+    return {
+      ok: false,
+      step: 'worktree',
+      reason: "Claude Code didn't exit in time, so Cowork left everything in place.",
+      code: 'stillRunning',
+      ...kept,
+    };
+  }
+  return inRepositoryOrder(projectPath, () => removeStoppedTask(taskId, projectPath, confirmed, alsoDeleting));
 }

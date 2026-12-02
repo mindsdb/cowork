@@ -278,6 +278,11 @@
       "fixed": "このタスクのモデルは固定されています",
       "model": "モデル",
       "connectProvider": "モデルを選ぶには、設定でプロバイダーを接続してください",
+      "loading": "モデルを読み込み中",
+      "loadingTitle": "モデルを読み込み中… クリックして再試行",
+      "unavailable": "モデルを読み込めませんでした",
+      "unavailableTitle": "クリックして再試行するか、設定でプロバイダーを確認してください",
+      "loaded": "モデルを読み込みました",
       "choose": "モデルを選択",
       "select": "モデルを選択",
       "effort": "推論レベル"
@@ -371,6 +376,15 @@
   "codingTerminal": {
     "unavailable": "このビルドでは埋め込みターミナルを利用できません。",
     "couldNotStart": "Claude Codeを起動できませんでした。",
+    "updateDesktop": "このタスクを自分のサインインで再起動するには、デスクトップアプリをアップデートしてください。",
+    "oldClaudeCode": "Claude Code {version} では保存された会話を再開できません。Claude Code を {minimum} 以降にアップデートしてから、このタスクを再起動してください。",
+    "notInstalled": "CoworkはこのコンピュータでClaude Codeを見つけられません。Claude Codeをインストールしてから、このタスクを再起動してください。",
+    "recordUnreadable": "CoworkはClaude Codeのセッション記録（{path}）を読み取れません。このファイルを別の場所に移動すると、次回の再起動で新しい記録が作成されます。",
+    "timedOut": "Claude Codeの起動に時間がかかりすぎました。もう一度このタスクを再起動してください。",
+    "hostExited": "Claude Codeが起動する前にターミナルが停止しました。もう一度このタスクを再起動してください。",
+    "stopped": "Claude Codeが起動する前に再起動が中止されました。",
+    "prepareFailed": "Coworkは再起動の準備ができませんでした。",
+    "hostError": "ターミナルでClaude Codeを起動できませんでした。",
     "exited": "Claude Codeが終了しました（コード{code}）。",
     "relaunchOwn": "自分のサインインで再起動",
     "relaunchOwnHint": "このタスクのフォルダーで、自分のサインインと設定を使ってご自身のClaude Codeを起動します。",
@@ -662,7 +676,8 @@
     "delete": "削除",
     "scheduledTask": "スケジュール済みタスク",
     "runs": "{count, plural, other {#回実行}}",
-    "openLatestRun": "最新の実行を開く"
+    "openLatestRun": "最新の実行を開く",
+    "select": "{title} を選択"
   },
   "taskList": {
     "title": "タスク",
@@ -814,7 +829,10 @@
     "allowMicrophone": "音声通話を始めるには、ブラウザでマイクを許可してください。",
     "noMicrophone": "マイクが見つかりません。",
     "couldNotStart": "音声通話を開始できませんでした。",
-    "endedReason": "通話が終了しました（{reason}）。"
+    "endedReason": "通話が終了しました（{reason}）。",
+    "needsCredits": "音声モードを使うには、アカウントにクレジットを追加してください。",
+    "needsCreditsMobile": "音声モードにはアカウントのクレジットが必要です。",
+    "addCredits": "クレジットを追加"
   },
   "connectorDraft": {
     "notSaved": "コネクタのテンプレート · 未保存",

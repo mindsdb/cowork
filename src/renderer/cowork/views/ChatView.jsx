@@ -3659,6 +3659,7 @@ export default function ChatView({
 
         {isClaudeCodeTask ? (
           <CodingTerminal
+            key={task.id}
             taskId={task.id}
             projectPath={artifactProjectPath}
             projectId={task.projectId ?? project?.id ?? null}

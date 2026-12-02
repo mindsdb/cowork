@@ -78,10 +78,39 @@
     "failed": "无法删除此对话，它已回到你的列表中。请重试。",
     "checkingWork": "正在检查任务的 worktree 中是否有删除后会丢失的工作…",
     "checkFailed": "Cowork 无法检查任务的 worktree 中是否有未保存的工作：{reason}",
+    "notAWorktree": "Git 不将 {path} 视为 worktree，因此删除任务会移除该文件夹及其中的所有内容。",
+    "gitFailed": "Git 报告了一个错误。",
+    "updateDesktopToCheck": "请更新桌面应用以检查此任务的 worktree。在此之前，删除任务会将它的 worktree 和分支留在你的项目中。",
     "uncommitted": "{count, plural, other {删除将移除任务 worktree 中 # 处未提交的更改：}}",
     "unheldCommits": "{count, plural, other {删除将移除 # 个其他分支都不包含的提交：}}",
+    "removesWorktreeAndBranch": "删除还会移除它的 worktree {worktree} 和分支 {branch}。",
+    "removesWorktree": "删除还会移除它的 worktree {worktree}。",
+    "removesBranch": "删除还会移除它的分支 {branch}。",
+    "ignored": "{count, plural, other {它的 worktree 中还有 # 个被 Git 忽略的文件或文件夹：}}",
     "andMore": "另有 {count} 项",
-    "worktreeNotRemoved": "任务已删除，但 Cowork 无法移除它的 worktree。"
+    "worktreeNotRemoved": "任务已删除，但 Cowork 无法移除它的 worktree {worktree}。该 worktree 及其分支 {branch} 会保留在你的项目中。",
+    "worktreeNotRemovedNoBranch": "任务已删除，但 Cowork 无法移除它的 worktree {worktree}，该 worktree 会保留在你的项目中。",
+    "worktreeAndBranchNotRemoved": "任务已删除，但 Cowork 既无法移除它的 worktree，也无法移除它的分支 {branch}。",
+    "cleanupStopped": "任务已删除，但 Cowork 未能完成清理。",
+    "notAWorktreeKept": "Git 不将 {path} 视为 worktree，因此 Cowork 将该文件夹原样保留。",
+    "stillRunning": "Claude Code 未能及时停止，因此 Cowork 将一切原样保留。",
+    "branchNotRemoved": "任务已删除，但 Cowork 无法移除它的分支 {branch}。",
+    "keptBranchUnheld": "{count, plural, other {任务已删除，但由于它的分支 {branch} 包含 # 个其他分支都没有的提交，Cowork 保留了该分支。}}",
+    "keptNewWork": "任务已删除，但由于你确认后出现了新的工作，Cowork 保留了它的 worktree {worktree} 和分支 {branch}。",
+    "keptNewWorkWorktree": "任务已删除，但由于你确认后出现了新的工作，Cowork 保留了它的 worktree {worktree}。",
+    "keptNewWorkBranch": "任务已删除，但由于你确认后出现了新的工作，Cowork 保留了它的分支 {branch}。",
+    "keptChanges": "{count, plural, other {# 个新增或更改的文件：{paths}。}}",
+    "keptIgnored": "{count, plural, other {# 个新的被 Git 忽略的文件或文件夹：{paths}。}}",
+    "keptCommits": "{count, plural, other {# 个其他分支都不包含的提交：{commits}。}}",
+    "keptCommitCount": "{count, plural, other {有 # 个其他分支都不包含的提交。}}",
+    "leftForUpdate": "任务已删除。在你更新桌面应用之前，它的 worktree 和分支会保留在你的项目中。"
+  },
+  "codingFolder": {
+    "link": "{path} 是一个链接，因此 Cowork 不会使用它。",
+    "missingProject": "项目文件夹 {path} 不存在。",
+    "notAFolder": "{path} 不是文件夹，因此 Cowork 不会使用它。",
+    "badTaskId": "Cowork 无法将任务 ID“{path}”用作文件夹名称。",
+    "badProjectPath": "“{path}”不是完整路径，因此 Cowork 无法将其用作项目文件夹。"
   },
   "deleteTurn": {
     "title": "删除这轮问答？",
@@ -175,9 +204,11 @@
     "newVersion": "有新版本可用{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "上次重启失败。更新仍已下载，请重试重启。",
     "abortedHintReason": "上次重启失败：{reason}。更新仍已下载，请重试重启。",
+    "abortedHintAuthDeclined": "macOS 请求管理员授权以替换应用，但请求被拒绝。更新仍已下载，请重试并批准授权以重启。",
     "debInstallStep": "在下载目录中运行 {command}",
     "otaHint": "重新加载应用以完成更新{hasVersion, select, yes {（更新到 {version}）} other {}}。下次打开应用时也会自动应用。",
-    "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}"
+    "otaFailed": "更新失败{hasVersion, select, yes {（{version}）} other {}}",
+    "serverRecoveryFailed": "更新后服务器无法启动。请重启应用以恢复。"
   },
   "shellSupport": {
     "tooOld": {
@@ -281,5 +312,9 @@
   "notion": {
     "connectTitle": "连接 Notion？",
     "connectMessage": "你需要连接 Notion 工作区才能从 Notion 添加页面。"
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {删除 # 个任务？}}",
+    "message": "这些任务的对话记录和每个任务的草稿单元格都将被删除。此操作无法撤销。"
   }
 }

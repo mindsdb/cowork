@@ -26,7 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
-import { DeleteTaskWork } from './components/DeleteTaskWork';
+import { DeleteTaskWork, confirmedTaskWork, hasTaskWorkNote, removalWarning } from './components/DeleteTaskWork';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -34,6 +34,12 @@ import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import GalleryStarters from './components/gallery/GalleryStarters';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
+import { galleryOffered } from './components/gallery/galleryRules';
+import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
@@ -104,8 +110,9 @@ import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
+import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
@@ -115,7 +122,7 @@ import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
 import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
-import { deriveUpdateBanner, restartUnderway } from '../../shared/update-banner';
+import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
@@ -947,7 +954,9 @@ function AppCore() {
   const deletedTaskIdsRef = useRef(new Set());
   const [projects, setProjects] = useState([]);
   const runnableProjects = useMemo(() => projects.filter(canRunProject), [projects]);
-  const [moveModalTask, setMoveModalTask] = useState(null);  // task pending a move-to-project
+  // Tasks pending a move-to-project: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no dialog.
+  const [moveModalTasks, setMoveModalTasks] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
   // False until the first artifacts fetch settles, so Live Artifacts shows
   // skeletons instead of a premature "No artifacts yet".
@@ -1067,9 +1076,12 @@ function AppCore() {
   const [pendingDisconnect, setPendingDisconnect] = useState(null);
   const [disconnectBusy, setDisconnectBusy] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
-  const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState(null);
-  /* A saved Claude Code task's delete prompt names the work its worktree
-     would lose: { taskId, check }, where check is null while main inspects it. */
+  // Ids awaiting the delete confirm: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no modal.
+  const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
+  /* The work each saved Claude Code task in the pending delete would lose:
+     { key, checks: { [taskId]: check } }, where key names the pending ids and
+     a check is null while main inspects that task's worktree. */
   const [pendingDeleteWork, setPendingDeleteWork] = useState(null);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
@@ -2114,6 +2126,10 @@ function AppCore() {
           id,
           role: 'assistant',
           streamStatus: 'error',
+          // History may still contain only the question. The failure frame
+          // already tells us when the server stopped the partial answer.
+          ...(event?.type === 'response.failed' && Number.isFinite(event.at_ms)
+            ? { endedAt: event.at_ms } : {}),
           ...(dropped && !id ? { _dropped: true, _userMessageId: event?.user_message_id ?? null } : {}),
         }];
       })));
@@ -2191,9 +2207,6 @@ function AppCore() {
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
   );
-  // Picker metadata for the composer's model menu, passed as one bag so the
-  // components in between don't grow a prop each. The composer groups rather than
-  // App because ChatView builds its own single-item list, which stays ungrouped.
   // One throttled re-check for every picker outside Settings ('all') and the availability
   // triggers ('minds'). A deferred call is queued, not dropped; stale responses are dropped.
   const availability = useRef(null);
@@ -2209,32 +2222,7 @@ function AppCore() {
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
-  const refreshCreditLocks = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
-
-  const modelMeta = useMemo(() => ({
-    modelProviders: settings.modelProviders,
-    modelFamilies: settings.modelFamilies,
-    modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
-    modelDisabledReasons: settings.modelDisabledReasons,
-    // Which plan covers each model (ENG-4186), for the picker's tier tags.
-    modelCoveredByTier: settings.modelCoveredByTier,
-    // Which models advertise reasoning-effort levels (ENG-1940) — same
-    // settings key SettingsView's per-role effort picker reads, so
-    // Composer's EffortSelect stays in lockstep with it.
-    modelEfforts: settings.modelEfforts,
-    // The effort saved beside the planning model in Settings. A turn with no
-    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
-    planningReasoningEffort: settings.planningReasoningEffort,
-    onRefresh: refreshModelAvailability,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability]);
-  // The composer's catalog and picker metadata for the artifact viewer's chat
-  // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2253,7 +2241,6 @@ function AppCore() {
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
   } = useSidebarNav({ isNarrow });
   const orgMode = useOrgMode();
@@ -2353,9 +2340,7 @@ function AppCore() {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        // Cowork mirrors Main's task-only affordance; Code treats the whole
-        // workspace as one collapsible navigation scope.
-        if (!sidebarCollapsibleRoutes.has(routeRef.current)) return;
+        // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
       } else if (key === 'k') {
@@ -2372,7 +2357,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sidebarCollapsibleRoutes]);
+  }, []);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2538,7 +2523,20 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
-  const gallery = useHomeGallery({ onHome: route === 'home' && effectiveWorkspaceMode === 'cowork', tasks, tasksStatus });
+  // The mode switch's own state (ENG-4923): Compare reached from it opens a
+  // new comparison; Code chosen from it on the web offers the desktop app.
+  const [compareOpensNew, setCompareOpensNew] = useState(false);
+  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  const gallery = useHomeGallery({
+    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
+    wanted: route === 'artifacts',
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
+    tasks,
+    tasksStatus,
+  });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
   // with content; the home stage keeps the full ambient motion.
@@ -2552,12 +2550,9 @@ function AppCore() {
     window.gravityField?.setFrameRate?.(denseWorkspace ? 1 : 4);
     return () => document.body.classList.remove('gf-quiet');
   }, [effectiveWorkspaceMode, route]);
-  // Cowork preserves Main's focused task-only collapse behavior. Code's
-  // project, connector, skill, new-task, and task surfaces all share one
-  // stable desktop navigation pane, so collapse is available throughout the
-  // workspace. Narrow/tablet layouts continue to use the overlay drawer.
-  const activeSidebarRoute = effectiveWorkspaceMode === 'code' ? 'code' : route;
-  const sidebarCanCollapse = !sidebarPopout && sidebarCollapsibleRoutes.has(activeSidebarRoute);
+  // The docked sidebar collapses to its icon rail on every route, in Cowork
+  // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
+  const sidebarCanCollapse = !sidebarPopout;
   const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
@@ -2628,52 +2623,25 @@ function AppCore() {
 
   const toastManager = useToastManager();
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
-  // OTA UI update + shell (desktop binary) update lifecycle — status, the
-  // apply/download/dismiss handlers, and the host subscriptions that feed
-  // them — all live in useAppUpdates.
   const {
-    updateStatus,
-    shellUpdate,
-    shellAutoUpdate,
-    shellUpdateDismissed,
-    handleApplyUpdate,
-    handleDownloadShellUpdate,
-    handleShellAutoUpdateDownload,
-    handleShellAutoUpdateInstall,
-    handleShellAutoUpdateRetry,
-    handleShellAutoUpdateAction,
+    updateState,
+    updateBanner,
+    handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
   /* The OTA update curtain covers the window while an update downloads and
      the UI reloads. It counts as an overlay, so the desktop browser pane's
      native view steps aside rather than draw over it. */
-  const updateCurtainUp = updateStatus?.phase === 'downloading' || updateStatus?.phase === 'reloading';
+  const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
   useNativeOverlay(updateCurtainUp);
 
-  // Collapse the three update mechanisms into one shell-first banner (or null).
-  // The manual notice is dismissal-filtered here before it can win the slot.
-  const updateBanner = deriveUpdateBanner({
-    ota: updateStatus,
-    shellAuto: shellAutoUpdate,
-    // Linux ships a .deb, which is installed rather than launched, so the
-    // notice names the install command instead of saying to open it.
-    shellManual: shellUpdate && shellUpdate.version !== shellUpdateDismissed
-      ? { version: shellUpdate.version, debInstaller: host.getPlatform() === 'linux' }
-      : null,
-  }, tApp);
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
   // without this the modal stays up over the update overlay.
-  const restartInProgress = restartUnderway({ ota: updateStatus, shellAuto: shellAutoUpdate });
+  const restartInProgress = restartUnderway(updateState);
   useEffect(() => {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
-  const handleUpdateAction = useCallback((action) => {
-    if (action === 'apply-ota') return handleApplyUpdate();
-    if (action === 'shell-auto') return handleShellAutoUpdateAction();
-    if (action === 'download-installer') return handleDownloadShellUpdate();
-    return undefined;
-  }, [handleApplyUpdate, handleShellAutoUpdateAction, handleDownloadShellUpdate]);
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
@@ -3974,13 +3942,66 @@ function AppCore() {
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
   useModelAvailabilityTriggers({
-    refresh: refreshCreditLocks,
+    refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
     modelDisabledReasons: settings.modelDisabledReasons,
     mindsIds: settings.recommendedModels?.['minds-cloud'],
     usage: hubUsage,
     canNarrowRefresh: () => serverHonorsRefreshScope(REFRESH_SCOPE.minds),
   });
+  /* The settings load fills the MindsHub list once. When the server's MindsHub
+     listing was slow or failed, the list comes back empty, or holds the ids
+     the server stored at its last good listing (`mindsCatalog` 'stored'),
+     with no labels, effort levels or grouping. Where MindsHub runs this
+     person's planning and is configured for them (mindsHubConfigured), App
+     re-fetches the list through the availability refresher until a live one
+     arrives. A stored list shows the picker meanwhile. An empty one makes the
+     composer's model pill read as loading instead of sending the person to
+     Settings, and as unavailable once the backoff's last retry has fired
+     (MODEL_LIST_SETTLE_AFTER_MS into a visible wait). A desktop with nobody signed in and no
+     provider never polls. */
+  const mindsHubPlanning = llmViaMindsHub(settings)
+    && mindsHubConfigured({ platformUi: PLATFORM_UI, hostedMindsHub, health });
+  const mindsModelsLoading = mindsHubPlanning && mindsModels.length === 0;
+  const { unavailable: mindsModelsUnavailable } = useModelListRetry({
+    waiting: settingsLoaded && mindsHubPlanning && (mindsModels.length === 0 || settings.mindsCatalog === 'stored'),
+    refresh: refreshMindsModels,
+  });
+
+  // Picker metadata for the composer's model menu, passed as one bag so the
+  // components in between don't grow a prop each. The composer groups rather than
+  // App because ChatView builds its own single-item list, which stays ungrouped.
+  const modelMeta = useMemo(() => ({
+    modelProviders: settings.modelProviders,
+    modelFamilies: settings.modelFamilies,
+    modelEnabled: settings.modelEnabled,
+    // Why a row above is unavailable, so an admin-restricted model reads
+    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
+    // in step with modelEnabled).
+    modelDisabledReasons: settings.modelDisabledReasons,
+    // Which plan covers each model (ENG-4186), for the picker's tier tags.
+    modelCoveredByTier: settings.modelCoveredByTier,
+    // Which models advertise reasoning-effort levels (ENG-1940) — same
+    // settings key SettingsView's per-role effort picker reads, so
+    // Composer's EffortSelect stays in lockstep with it.
+    modelEfforts: settings.modelEfforts,
+    // The effort saved beside the planning model in Settings. A turn with no
+    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
+    // the server falls back to this one (providers.build_llm_client), so the
+    // composer's effort pill reads it to show the level that will run.
+    planningReasoningEffort: settings.planningReasoningEffort,
+    onRefresh: refreshModelAvailability,
+    /* While the MindsHub list is empty and App retries it (above), the
+       composer's empty-catalog pill reads as loading, then as unavailable
+       once the retries have run out. A click on it retries only the MindsHub
+       listing, so it never forces a custom endpoint's listing as well. */
+    modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
+    modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
+    onRetryModels: refreshMindsModels,
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  // The composer's catalog and picker metadata for the artifact viewer's chat
+  // bar (ENG-4227), the same ones the composer gets.
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
@@ -5737,6 +5758,9 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
+  // Folded to its icon rail, the sidebar holds the call's button above the
+  // account avatar (ENG-4923), and the card floats just past the rail.
+  const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
   // On a phone, in a task, the card sits at the top of the chat, above the
   // browser (ChatView's phone dock).
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
@@ -6304,52 +6328,70 @@ function AppCore() {
     }
   };
 
+  /* The other tasks of the same delete. Their branches go too, so main
+     doesn't count a commit only they hold as kept, in the prompt's check or
+     in the removal's second check. */
+  const alsoDeletingWith = (ids, taskId) => ids.filter((id) => id !== taskId);
+
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
-  const handleDeleteTask = async (taskId) => {
+  // Takes one id or a list of them (a list's selection); either way the
+  // person confirms once.
+  const handleDeleteTask = async (taskIdOrIds) => {
+    const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
+    if (!ids.length) return;
     // eslint-disable-next-line no-console
-    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', taskId);
-    setPendingDeleteTaskId(taskId);
+    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
+    setPendingDeleteTaskIds(ids);
     setPendingDeleteWork(null);
-    const task = tasks.find((t) => t.id === taskId);
-    if (!(task?.harness === 'claude-code' && task?.projectPath)) return;
     /* A saved Claude Code task may hold uncommitted changes or unmerged
        commits in its worktree, which removing the worktree and its branch
-       would lose, so the prompt waits for main's check and names them. */
-    setPendingDeleteWork({ taskId, check: null });
-    let check;
-    try {
-      check = await host.inspectCodingTask(taskId, task.projectPath);
-    } catch (e) {
-      check = { ok: false, reason: e?.message || String(e) };
-    }
-    setPendingDeleteWork((prev) => (prev?.taskId === taskId ? { taskId, check } : prev));
+       would lose, so the prompt waits for main's check of each such task and
+       names the work. */
+    const codingTasks = ids
+      .map((id) => tasks.find((t) => t.id === id))
+      .filter((task) => task?.harness === 'claude-code' && task?.projectPath);
+    if (!codingTasks.length) return;
+    const key = ids.join('\n');
+    setPendingDeleteWork({ key, checks: Object.fromEntries(codingTasks.map((task) => [task.id, null])) });
+    await Promise.all(codingTasks.map(async (task) => {
+      let check;
+      try {
+        check = await host.inspectCodingTask(task.id, task.projectPath, alsoDeletingWith(ids, task.id));
+      } catch (e) {
+        check = { ok: false, reason: e?.message || String(e) };
+      }
+      setPendingDeleteWork((prev) => (prev?.key === key ? { key, checks: { ...prev.checks, [task.id]: check } } : prev));
+    }));
   };
   /* Removes a deleted Claude Code task's worktree and branch. It runs only
      after the conversation's delete succeeded, so a refused delete brings the
-     task back with its work where it was. */
-  const removeCodingTaskFolder = async (taskId, projectPath) => {
+     task back with its work where it was, and its session keeps running. Main
+     stops the session first and compares the worktree with the work the
+     prompt named in `check`. When anything new appeared, main keeps the
+     worktree and branch. Each step that stopped the removal gets its own
+     warning, naming where the worktree and branch stay. */
+  const removeCodingTaskFolder = async (taskId, projectPath, check, alsoDeleting) => {
+    let result;
     try {
-      await host.removeCodingTask(taskId, projectPath);
+      result = await host.removeCodingTask(taskId, projectPath, confirmedTaskWork(check), alsoDeleting);
     } catch (e) {
-      toastManager.add({
-        type: 'warning',
-        timeout: 0,
-        title: tApp('deleteTask.worktreeNotRemoved'),
-        description: e?.message,
-      });
+      result = { ok: false, step: 'worktree', reason: e?.message || String(e) };
     }
+    if (result?.ok !== false) return;
+    // The name main's taskBranchName gives the branch, for a warning nothing else names it in.
+    toastManager.add({ type: 'warning', timeout: 0, ...removalWarning(tApp, result, check, `claude/${taskId}`) });
   };
-  const performDeleteTask = async (taskId) => {
+  /* `confirmedCheck` is the check the delete prompt showed for this task,
+     undefined for a task that isn't a saved Claude Code task, and
+     `alsoDeleting` the other tasks of the same delete, as its check had them. */
+  const performDeleteTask = async (taskId, confirmedCheck, alsoDeleting = []) => {
     if (!taskId) return;
     // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
     const codingProjectPath = task?.harness === 'claude-code' && task?.projectPath ? task.projectPath : null;
-    /* Stop its terminal first, so nothing writes into the worktree while the
-       delete runs. A no-op on web and for other tasks. */
-    if (codingProjectPath) host.killCodingTerminal(taskId);
     deletedTaskIdsRef.current.add(taskId);
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
     // Its unsent reply draft has nowhere to go back to.
@@ -6372,7 +6414,7 @@ function AppCore() {
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
-      if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath);
+      if (codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
       return;
     }
     let deleted = false;
@@ -6441,9 +6483,15 @@ function AppCore() {
         description: e?.message,
       });
     }
-    if (deleted && codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath);
+    if (deleted && codingProjectPath) await removeCodingTaskFolder(taskId, codingProjectPath, confirmedCheck, alsoDeleting);
     fetchPins().then((data) => setPins(data.pins || [])).catch(() => {});
   };
+  /* The delete prompt's note for each saved Claude Code task in the pending
+     delete that has something to show. Empty while the checks belong to an
+     earlier pending delete, so the prompt passes no note at all. */
+  const pendingDeleteNotes = pendingDeleteWork?.key === pendingDeleteTaskIds.join('\n')
+    ? Object.entries(pendingDeleteWork.checks).filter(([, check]) => hasTaskWorkNote(check))
+    : [];
 
   // Pending delete-turn confirm payload — null when no modal is open.
   // The user clicked the trash on the turn's anchor row (the assistant
@@ -6978,26 +7026,41 @@ function AppCore() {
 
   // Opening the picker just stashes the task; the modal collects the
   // destination + "move everything" choice and calls handleConfirmMove.
-  const handleOpenMoveModal = (task) => {
-    if (task?.id) setMoveModalTask(task);
+  // Takes one task or a list of them (a list's selection).
+  const handleOpenMoveModal = (taskOrTasks) => {
+    const list = (Array.isArray(taskOrTasks) ? taskOrTasks : [taskOrTasks]).filter((task) => task?.id);
+    if (list.length) setMoveModalTasks(list);
   };
 
   const handleConfirmMove = async (destName, options = {}) => {
-    const task = moveModalTask;
     try {
-      await moveTask(task, destName, options);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      await moveTasks(moveModalTasks, destName, options);
     } finally {
-      setMoveModalTask(null);
+      setMoveModalTasks([]);
     }
     await refreshAfterMove();
   };
 
-  // Throws when the move fails; the caller refreshes either way.
+  // A new project is created once, by the first move; the rest move into it.
+  // One task failing doesn't stop the others.
+  const moveTasks = async (list, destName, { isNew = false, moveEverything = true } = {}) => {
+    let target = destName;
+    let create = isNew;
+    for (const task of list) {
+      try {
+        target = (await moveTask(task, target, { isNew: create, moveEverything })) || target;
+        create = false;
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      }
+    }
+  };
+
+  // Throws when the move fails; the caller refreshes either way. Resolves the
+  // project it moved into, which a new project may have renamed.
   const moveTask = async (task, destName, { isNew = false, moveEverything = true } = {}) => {
-    if (!task || !destName) return;
+    if (!task || !destName) return null;
     let targetName = destName;
     let targetPath = task.projectPath;
     if (isNew) {
@@ -7016,6 +7079,7 @@ function AppCore() {
         : t
     ));
     await moveTaskToProject(task.id, targetName, moveEverything);
+    return targetName;
   };
 
   // Server is canonical — refresh tasks + projects after a move.
@@ -7279,14 +7343,16 @@ function AppCore() {
   // One shell-owned top inset the content header uses to clear the macOS
   // traffic lights and the floating open-sidebar button when neither is
   // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout) and a collapsed sidebar on the chat route. Reserving
+  // off-canvas popout). Reserving
   // the space on TOP (not the left) keeps every header's title/crumb aligned
   // with the body beneath it and uses the full width, instead of shoving the
   // header right into a lopsided gutter. Both the lights and the hamburger
   // sit within the top ~44px, so 52 clears them on either platform (web has
   // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
   // on <main> and consumed by PageHeader / view headers.
-  const contentChromeExposed = sidebarPopout || sidebarCollapsedEffective;
+  // A collapsed sidebar is a rail that still covers the traffic lights and
+  // holds the expand control (ENG-4923), so it exposes neither.
+  const contentChromeExposed = sidebarPopout;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -7360,12 +7426,40 @@ function AppCore() {
     },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);
       else setOffTaskBrowserOpen(true);
     } : null,
   };
+
+  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
+  // each new-task screen under its box, opposite its project picker. Only
+  // folded: open, the sidebar has its own switch at the top. On the web,
+  // Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    if (next === 'compare') setCompareOpensNew(true);
+    navigate(next === 'compare' ? 'compare' : 'home');
+  };
+  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+    <WorkspaceModeSwitch
+      iconOnly
+      withCompare={showCompare}
+      codeOffersDesktop={codeOffered}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      onChange={switchToMode}
+    />
+  ) : null;
 
   // Desktop corner button. Each Appearance switch gates only its own control
   // (ENG-3201): both on opens Display settings, one on flips just that one.
@@ -7400,7 +7494,7 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
-    <div style={{
+    <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
       ...appStyle, ...accentCss,
       display: 'flex', gap: 9, padding: 9,
       position: 'relative',
@@ -7519,6 +7613,7 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
@@ -7545,6 +7640,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
+          railCall={railVoiceCall ? voiceCallShortcut : null}
           callCard={dockVoiceCall ? (
             <>
               <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
@@ -7615,8 +7711,8 @@ function AppCore() {
         isMobile={isMobile}
         mainBg={mainBg}
         titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout ? !navPopoutOpen : sidebarCollapsedEffective}
-        onOpenSidebar={sidebarPopout ? () => setNavPopoutOpen(true) : () => setSidebarCollapsed(false)}
+        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
+        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
@@ -7634,6 +7730,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
@@ -7984,6 +8081,23 @@ function AppCore() {
           <ConversationTranscriptsContext.Provider value={artifactTranscripts}>
           <RoutedArtifactsView
             artifacts={artifacts}
+            // No artifacts yet: the gallery's examples under the empty card,
+            // each opening on Home in the gallery (ENG-4923).
+            starters={gallery.available ? (
+              <GalleryStarters
+                manifest={gallery.manifest}
+                onOpen={(entry) => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: entry.id });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+                onOpenAll={() => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: null });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+              />
+            ) : null}
             onArtifactChanged={handleArtifactChanged}
             onRefreshArtifacts={reloadArtifacts}
             loading={!artifactsLoaded}
@@ -8059,6 +8173,8 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
+            modeSwitch={modeSwitch}
+            opensNew={compareOpensNew}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -8084,6 +8200,7 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
+              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -8151,12 +8268,8 @@ function AppCore() {
               isSsoConnected={ssoConnected}
               ssoError={ssoError}
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-              shellUpdate={shellUpdate}
-              onDownloadShellUpdate={handleDownloadShellUpdate}
-              shellAutoUpdate={shellAutoUpdate}
-              onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-              onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-              onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+              updateState={updateState}
+              onUpdateAction={handleUpdateAction}
             />
           </Modal>
         ) : (
@@ -8217,12 +8330,8 @@ function AppCore() {
                 isSsoConnected={ssoConnected}
                 ssoError={ssoError}
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-                shellUpdate={shellUpdate}
-                onDownloadShellUpdate={handleDownloadShellUpdate}
-                shellAutoUpdate={shellAutoUpdate}
-                onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-                onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-                onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+                updateState={updateState}
+                onUpdateAction={handleUpdateAction}
               />
             </ModalBody>
           </Modal>
@@ -8292,6 +8401,13 @@ function AppCore() {
         }}
       />
 
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
+      />
+
       <ThemeModal
         open={themeModalOpen}
         onClose={() => setThemeModalOpen(false)}
@@ -8324,7 +8440,7 @@ function AppCore() {
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
       {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
+      {!dockVoiceCall && !railVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
@@ -8344,20 +8460,33 @@ function AppCore() {
       />
 
       <ConfirmModal
-        open={pendingDeleteTaskId != null}
-        title={tApp('deleteTask.title')}
-        message={tApp('deleteTask.message')}
-        note={pendingDeleteWork?.taskId === pendingDeleteTaskId ? <DeleteTaskWork check={pendingDeleteWork.check} /> : null}
+        open={pendingDeleteTaskIds.length > 0}
+        title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
+        message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
+        note={pendingDeleteNotes.length > 0 ? (
+          <div className="grid gap-3">
+            {pendingDeleteNotes.map(([id, check]) => (
+              <div key={id} className="grid gap-1">
+                {pendingDeleteTaskIds.length > 1 && <div className="font-medium">{tasks.find((t) => t.id === id)?.title}</div>}
+                <DeleteTaskWork check={check} />
+              </div>
+            ))}
+          </div>
+        ) : null}
         confirmLabel={tApp('common.delete')}
         cancelLabel={tApp('common.keep')}
         destructive
-        confirmDisabled={pendingDeleteWork?.taskId === pendingDeleteTaskId && pendingDeleteWork?.check === null}
-        onClose={() => { setPendingDeleteTaskId(null); setPendingDeleteWork(null); }}
+        confirmDisabled={pendingDeleteWork?.key === pendingDeleteTaskIds.join('\n') && Object.values(pendingDeleteWork.checks).some((check) => check === null)}
+        onClose={() => { setPendingDeleteTaskIds([]); setPendingDeleteWork(null); }}
         onConfirm={async () => {
-          const id = pendingDeleteTaskId;
-          setPendingDeleteTaskId(null);
+          const ids = pendingDeleteTaskIds;
+          // Each removal compares the worktree with the work this prompt named for that task.
+          const checks = pendingDeleteWork?.key === ids.join('\n') ? pendingDeleteWork.checks : {};
+          setPendingDeleteTaskIds([]);
           setPendingDeleteWork(null);
-          await performDeleteTask(id);
+          // Each delete keeps its own recovery: a refused one puts its row
+          // back and says so, without holding up the others.
+          await Promise.allSettled(ids.map((id) => performDeleteTask(id, checks[id], alsoDeletingWith(ids, id))));
         }}
       />
 
@@ -8397,10 +8526,10 @@ function AppCore() {
       />
 
       <MoveToProjectModal
-        open={!!moveModalTask}
-        task={moveModalTask}
+        open={moveModalTasks.length > 0}
+        tasks={moveModalTasks}
         projects={runnableProjects}
-        onClose={() => setMoveModalTask(null)}
+        onClose={() => setMoveModalTasks([])}
         onConfirm={handleConfirmMove}
       />
 
@@ -8497,9 +8626,9 @@ function AppCore() {
             color: 'var(--text-strong, #e0e0e0)',
             fontFamily: 'var(--font-sans)',
           }}>
-            {updateStatus.phase === 'downloading'
-              ? (updateStatus.version
-                  ? tApp('update.updatingTo', { version: updateStatus.version })
+            {updateState.applying === 'downloading'
+              ? (updateState.version
+                  ? tApp('update.updatingTo', { version: updateState.version })
                   : tApp('update.updating'))
               : tApp('update.almostThere')}
           </div>

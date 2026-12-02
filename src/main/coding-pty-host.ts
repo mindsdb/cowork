@@ -25,6 +25,9 @@ interface PtyProcess {
 }
 
 let proc: PtyProcess | null = null;
+// Set by a 'kill'. A kill that lands while 'start' still loads node-pty
+// means no claude is spawned at all.
+let killed = false;
 
 function reportError(err: unknown, where: string) {
   const e = err as any;
@@ -48,6 +51,7 @@ parentPort.on('message', async (e) => {
     case 'start': {
       try {
         const pty = await import('node-pty');
+        if (killed) return;
         proc = pty.spawn(msg.claudePath, msg.args, {
           name: 'xterm-256color',
           cols: msg.cols,
@@ -69,7 +73,14 @@ parentPort.on('message', async (e) => {
     case 'resize':
       proc?.resize(msg.cols, msg.rows);
       break;
+    // Stops claude: on macOS and Linux node-pty sends it SIGHUP, which Claude
+    // Code answers by running its SessionEnd hooks and then exiting. The
+    // onExit above then posts 'exit', and main stops this host once that
+    // message arrives, so a delete knows claude itself is gone before it
+    // checks the worktree again. The host doesn't exit on its own here, which
+    // could cut off that last message.
     case 'kill':
+      killed = true;
       try { proc?.kill(); } catch { /* already gone */ }
       break;
   }

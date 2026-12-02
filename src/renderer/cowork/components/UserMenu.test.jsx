@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const hostMock = vi.hoisted(() => ({
   host: {
@@ -136,7 +136,6 @@ describe('UserMenu — dropdown (ENG-1545 curated items)', () => {
     // Same shape as the console: who you are on top, which organization below.
     expect(screen.getByText('hazem@example.com')).toBeInTheDocument();
     expect(screen.getByText('Organization')).toBeInTheDocument();
-    expect(screen.getByText('Account')).toBeInTheDocument();
     expect(screen.getAllByText('MindsDB').length).toBeGreaterThan(0);
     for (const label of ['Settings', 'Billing & Usage', 'Members', 'API keys', 'API docs', 'Help & Feedback', 'Logout']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeInTheDocument();
@@ -569,7 +568,7 @@ describe('UserMenu — organization picker', () => {
     renderMenu(<UserMenu user={{ ...user, org: null }} />);
     openMenu();
     expect(screen.queryByText('Organization')).toBeNull();
-    expect(screen.getByText('Account')).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Settings/ })).toBeInTheDocument();
   });
 
   it('says so when the switch is refused, and leaves the check where it was', async () => {
@@ -658,5 +657,33 @@ describe('UserMenu — organization picker', () => {
     expect(hostMock.openExternal).toHaveBeenCalledWith(
       consoleUrlFor(MINDS_GENERAL_URL, { organizationId: ACME.id, subject: 'user-1' }),
     );
+  });
+});
+
+describe('UserMenu — Perplexity-style account menu (ENG-4923)', () => {
+  it('heads the menu with the name and the email under it', () => {
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    const menu = screen.getByRole('menu');
+    expect(within(menu).getByText('Hazem Ahmed')).toBeInTheDocument();
+    expect(within(menu).getByText('hazem@example.com')).toBeInTheDocument();
+  });
+
+  it('opens Display settings from Appearance, and only offers it when it can', () => {
+    const onOpenAppearance = vi.fn();
+    const { unmount } = renderMenu(<UserMenu user={user} onOpenAppearance={onOpenAppearance} />);
+    openMenu();
+    fireEvent.click(screen.getByRole('menuitem', { name: /Appearance/ }));
+    expect(onOpenAppearance).toHaveBeenCalledOnce();
+    unmount();
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    expect(screen.queryByRole('menuitem', { name: /Appearance/ })).toBeNull();
+  });
+
+  it('names the current language beside Language', () => {
+    renderMenu(<UserMenu user={user} />);
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Language/ })).toHaveTextContent(/Match system \(English\)/);
   });
 });

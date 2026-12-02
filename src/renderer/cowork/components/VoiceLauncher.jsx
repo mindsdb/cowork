@@ -7,11 +7,12 @@ import './voice-call.css';
    folded), so the call starts where it will show. `call` is the shortcut
    App builds: {label, onClick, live, disabled}. Hidden while a call's card
    is showing; while a call fades out and still listens, it brings it back. */
-export default function VoiceLauncher({ call, docked = false }) {
+// `rail`: the collapsed sidebar's icon rail, above the account avatar (ENG-4923).
+export default function VoiceLauncher({ call, docked = false, rail = false }) {
   if (!call || (call.live && !call.onClick)) return null;
   return (
-    <div className={`voice-launcher${docked ? ' voice-launcher--docked' : ''}`}>
-      <Tooltip content={call.label}>
+    <div className={`voice-launcher${docked ? ' voice-launcher--docked' : ''}${rail ? ' voice-launcher--rail' : ''}`}>
+      <Tooltip content={call.label} side={rail ? 'right' : undefined}>
         <button
           type="button"
           className={`voice-launcher__button${call.live ? ' is-live' : ''}`}
@@ -19,7 +20,7 @@ export default function VoiceLauncher({ call, docked = false }) {
           aria-label={call.label}
           aria-disabled={call.disabled || undefined}
         >
-          {Ico.voice(20)}
+          {Ico.voice(rail ? 16 : 20)}
         </button>
       </Tooltip>
     </div>

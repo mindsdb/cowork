@@ -4,6 +4,12 @@ import VoiceWaves from './VoiceWaves';
 import { VOICES, setVoicePrefs, useVoicePrefs, voiceLabel } from '../lib/voice/voicePrefs';
 import './voice-call.css';
 import { useTranslation } from '../../lib/i18n';
+import { host } from '../../platform/host';
+import { offersBilling } from '../lib/billingLinks';
+import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
+import { useHubUsageContext } from '../lib/hubUsageContext';
+import { useConsoleLink } from '../hooks/useConsoleLink';
+import { trackBillingOpened } from '../lib/analytics';
 
 // The voice call's card (ENG-4138, prototype): the call's sound waves, who is
 // on it and what they are doing, and mute. The X in the corner ends the call
@@ -25,6 +31,8 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
   const { phase, notice, working, micOn, meters, closing, lingering } = call;
   const prefs = useVoicePrefs();
   const { t } = useTranslation('chat');
+  const usageContext = useHubUsageContext();
+  const consoleLink = useConsoleLink();
   if (phase === 'idle') return null;
   const live = phase === 'live';
   const ended = phase === 'ended';
@@ -106,6 +114,21 @@ export default function VoiceCallWindow({ call, agentLabel = 'Anton', docked = f
             {live && <span className="voice-call__dot" aria-hidden="true" />}
             {status}
           </div>
+          {/* Refused for want of credits (ENG-4923): straight to adding some. */}
+          {ended && call.needsCredits && offersBilling() && (
+            <button
+              type="button"
+              className="voice-call__text-btn voice-call__add-credits"
+              onClick={() => {
+                trackBillingOpened('voice_call');
+                host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, {
+                  isBillingOwner: Boolean(usageContext?.usage?.isBillingOwner),
+                })));
+              }}
+            >
+              {t('voiceCall.addCredits')}
+            </button>
+          )}
         </div>
         {!ended && (
           <div className="voice-call__controls">

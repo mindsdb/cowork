@@ -107,7 +107,7 @@ describe('BrowserSettingsSection', () => {
       fetchBrowseStatus.mockRejectedValue(noRoute());
       renderSection();
       // The usage-events group shows whatever the browser's status.
-      await screen.findByRole('switch', { name: 'Send anonymous usage events' });
+      await screen.findByRole('switch', { name: 'Send agent usage events' });
       await settled();
       expect(screen.queryByRole('heading', { level: 2, name: 'Browser mode' })).not.toBeInTheDocument();
       expect(screen.queryByRole('switch', { name: 'Browser mode' })).not.toBeInTheDocument();
@@ -440,7 +440,7 @@ describe('BrowserSettingsSection', () => {
     it('offers no usage-events switch', async () => {
       renderSection();
       await screen.findByRole('switch', { name: 'Browser mode' });
-      expect(screen.queryByRole('switch', { name: 'Send anonymous usage events' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: 'Send agent usage events' })).not.toBeInTheDocument();
     });
   });
 
@@ -510,11 +510,17 @@ describe('BrowserSettingsSection', () => {
 
     it("offers a switch for the agent's usage events, on by default, that saves through the app", async () => {
       renderSection();
-      const toggle = await screen.findByRole('switch', { name: 'Send anonymous usage events' });
+      const toggle = await screen.findByRole('switch', { name: 'Send agent usage events' });
       expect(toggle).toBeChecked();
       expect(screen.getByText(usageEventsHelp('Cowork'))).toBeInTheDocument();
       // It names the agent whose events stop, and MindsDB, which receives them.
-      expect(usageEventsHelp('Cowork')).toBe("Cowork sends MindsDB anonymous usage events, with an installation id, the browser's included, never page text or addresses. Off stops them from the next time you restart the app.");
+      expect(usageEventsHelp('Cowork')).toBe([
+        'Cowork sends MindsDB usage events with an installation ID, including events from its browser.',
+        'When you’re signed in, completed turns include your account and organization IDs. MindsDB can use the installation ID to link other agent events to your account.',
+        'Agent events exclude your messages and file contents. Browser events also exclude page text and the addresses you visit.',
+        'If you turn this off, agent events stop the next time you restart the app.',
+        'The desktop app continues sending its own analytics.',
+      ].join(' '));
       fireEvent.click(toggle);
       await waitFor(() => expect(shell.setUsageEvents).toHaveBeenCalledWith(false));
       expect(toggle).not.toBeChecked();
@@ -529,14 +535,14 @@ describe('BrowserSettingsSection', () => {
       shell.inApp = inApp;
       answer();
       renderSection();
-      expect(await screen.findByRole('switch', { name: 'Send anonymous usage events' })).toBeChecked();
+      expect(await screen.findByRole('switch', { name: 'Send agent usage events' })).toBeChecked();
       expect(screen.getByRole('heading', { level: 2, name: 'Usage events' })).toBeInTheDocument();
     });
 
     it('puts the usage-events switch back when the app could not save it', async () => {
       shell.setUsageEvents = vi.fn(async () => false);
       renderSection();
-      const toggle = await screen.findByRole('switch', { name: 'Send anonymous usage events' });
+      const toggle = await screen.findByRole('switch', { name: 'Send agent usage events' });
       fireEvent.click(toggle);
       await waitFor(() => expect(shell.setUsageEvents).toHaveBeenCalledWith(false));
       await waitFor(() => expect(toggle).toBeChecked());
@@ -545,7 +551,7 @@ describe('BrowserSettingsSection', () => {
     it('offers no browser while the server says the browser is not registered', async () => {
       fetchBrowseStatus.mockResolvedValue({ enabled: true, available: false, status: 'unavailable' });
       renderSection();
-      await screen.findByRole('switch', { name: 'Send anonymous usage events' });
+      await screen.findByRole('switch', { name: 'Send agent usage events' });
       expect(screen.queryByRole('heading', { level: 2, name: 'Browser mode' })).not.toBeInTheDocument();
       expect(screen.queryByRole('switch', { name: 'Browser mode' })).not.toBeInTheDocument();
     });

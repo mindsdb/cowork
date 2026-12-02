@@ -278,6 +278,11 @@
       "fixed": "이 작업의 모델은 고정되어 있습니다",
       "model": "모델",
       "connectProvider": "모델을 선택하려면 설정에서 공급자를 연결하세요",
+      "loading": "모델을 불러오는 중",
+      "loadingTitle": "모델을 불러오는 중… 클릭하여 다시 시도",
+      "unavailable": "모델을 불러오지 못했습니다",
+      "unavailableTitle": "클릭하여 다시 시도하거나 설정에서 공급자를 확인하세요",
+      "loaded": "모델을 불러왔습니다",
       "choose": "모델 선택",
       "select": "모델 선택",
       "effort": "추론 수준"
@@ -371,6 +376,15 @@
   "codingTerminal": {
     "unavailable": "이 빌드에서는 내장 터미널을 사용할 수 없습니다.",
     "couldNotStart": "Claude Code를 시작할 수 없습니다.",
+    "updateDesktop": "내 로그인으로 이 작업을 다시 시작하려면 데스크톱 앱을 업데이트하세요.",
+    "oldClaudeCode": "Claude Code {version}에서는 저장된 대화를 다시 열 수 없습니다. Claude Code를 {minimum} 이상으로 업데이트한 뒤 이 작업을 다시 시작하세요.",
+    "notInstalled": "Cowork가 이 컴퓨터에서 Claude Code를 찾을 수 없습니다. Claude Code를 설치한 뒤 이 작업을 다시 시작하세요.",
+    "recordUnreadable": "Cowork가 Claude Code 세션 기록 파일 {path}을(를) 읽을 수 없습니다. 이 파일을 다른 곳으로 옮기면 다음에 다시 시작할 때 새 기록이 만들어집니다.",
+    "timedOut": "Claude Code를 시작하는 데 너무 오래 걸렸습니다. 이 작업을 다시 시작해 보세요.",
+    "hostExited": "Claude Code가 시작되기 전에 터미널이 중지되었습니다. 이 작업을 다시 시작해 보세요.",
+    "stopped": "Claude Code가 시작되기 전에 다시 시작 과정이 중지되었습니다.",
+    "prepareFailed": "Cowork가 다시 시작을 준비하지 못했습니다.",
+    "hostError": "터미널에서 Claude Code를 시작하지 못했습니다.",
     "exited": "Claude Code가 종료되었습니다(코드 {code}).",
     "relaunchOwn": "내 로그인으로 다시 시작",
     "relaunchOwnHint": "이 작업의 폴더에서 내 로그인과 설정으로 내 Claude Code를 시작합니다.",
@@ -662,7 +676,8 @@
     "delete": "삭제",
     "scheduledTask": "예약된 작업",
     "runs": "{count, plural, other {#회 실행}}",
-    "openLatestRun": "최근 실행 열기"
+    "openLatestRun": "최근 실행 열기",
+    "select": "{title} 선택"
   },
   "taskList": {
     "title": "작업",
@@ -814,7 +829,10 @@
     "allowMicrophone": "음성 통화를 시작하려면 브라우저에서 마이크를 허용하세요.",
     "noMicrophone": "마이크를 찾을 수 없습니다.",
     "couldNotStart": "음성 통화를 시작할 수 없습니다.",
-    "endedReason": "통화가 종료되었습니다({reason})."
+    "endedReason": "통화가 종료되었습니다({reason}).",
+    "needsCredits": "음성 모드를 사용하려면 계정에 크레딧을 추가해야 합니다.",
+    "needsCreditsMobile": "음성 모드를 사용하려면 계정에 크레딧이 필요합니다.",
+    "addCredits": "크레딧 추가"
   },
   "connectorDraft": {
     "notSaved": "커넥터 템플릿 · 저장되지 않음",
