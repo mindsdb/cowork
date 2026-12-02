@@ -229,6 +229,27 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     expect([fs.lstatSync(link).isSymbolicLink(), fs.lstatSync(link).uid]).toEqual([true, 0]);
   });
 
+  /* The pass passes over root's link to a folder whose group can write it
+   * when that group holds only root and the administrators, as python.org's
+   * root:admin 0775 framework folders on macOS. The sidecar still reads
+   * through it, so what another account made below that folder refuses the
+   * home. The group root holds only root here, by the real account database. */
+  it('passes over root’s link to a root:root 0775 folder outside the home, and refuses the home once another account makes a file below that folder', async () => {
+    const home = folder(path.join(fixture, '.cowork'), 0o700);
+    const shared = path.join(fixture, 'roots-group-writable');
+    const link = path.join(home, 'lib');
+    sudo('sh', '-c', 'install -d -m 0775 -o root -g root "$1" && printf x > "$1/mod.py" && chmod 644 "$1/mod.py" && ln -s "$1" "$2"', 'sh', shared, link);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+    expect(diagnostics.events).toContain('private_files_left_entries_root_owns_that_the_user_cannot_read');
+
+    const theirs = path.join(shared, 'planted.py');
+    sudo('install', '-m', '0644', '-o', 'nobody', '/dev/null', theirs);
+    fs.rmSync(path.join(home, PRIVATE_MODES_MARKER));
+    expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: link, named: { entries: [link], count: 1 } });
+    expect([fs.existsSync(theirs), modeOf(shared), modeOf(path.join(shared, 'mod.py'))]).toEqual([true, 0o775, 0o644]);
+  });
+
   it('refuses an accounts folder on another filesystem, and pins no account root in it', () => {
     const home = folder(path.join(fixture, '.cowork'), 0o700);
     const accounts = path.join(home, 'accounts');
