@@ -110,6 +110,12 @@ const control = vi.hoisted(() => ({
   ownedByRoot: new Set<string>(),
   /* /etc/nsswitch.conf, or null where there is none, as on macOS. */
   nsswitch: null as string | null,
+  /* Runs before and after each openSync, by the path it opens, as another
+   * account swaps an entry between a check and an open. */
+  onOpenSync: null as ((entry: string, phase: 'before' | 'after') => void) | null,
+  /* Entries whose accessSync is denied, as a macOS access-list deny entry
+   * denies it though the mode bits allow it. */
+  accessSyncDenied: new Set<string>(),
 }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -323,13 +329,19 @@ vi.mock('fs', async (importOriginal) => {
       throw Object.assign(new Error('Directory lookup refused'), { code: 'ELOOP' });
     }
     const [entry, flags, mode] = args;
+    control.onOpenSync?.(String(entry), 'before');
     const exclusive = typeof flags === 'number' && (flags & EXLOCK) !== 0;
     if (exclusive) control.exclusiveOpens.push({ entry: String(entry), flags });
     const fd = exclusive ? actual.openSync(entry, flags & ~EXLOCK, mode) : actual.openSync(...args);
     descriptorPaths.set(fd, String(entry));
     if (exclusive) heldPaths.set(fd, String(entry));
+    control.onOpenSync?.(String(entry), 'after');
     return fd;
   };
+  const accessSync = ((entry: fs.PathLike, mode?: number) => {
+    if (control.accessSyncDenied.has(String(entry))) throw Object.assign(new Error(`EACCES: forced by test, access '${String(entry)}'`), { code: 'EACCES' });
+    return actual.accessSync(entry, mode);
+  }) as typeof actual.accessSync;
   const fstatSync = ((fd: number, options?: fs.StatOptions) => {
     const seen = actual.fstatSync(fd, options as fs.StatOptions & { bigint?: false });
     if (control.ownershipNotRecorded) {
@@ -388,7 +400,7 @@ vi.mock('fs', async (importOriginal) => {
     }
     return options === undefined ? actual.readFileSync(entry) : actual.readFileSync(entry, options);
   }) as typeof actual.readFileSync;
-  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync };
+  const mocked = { ...actual, promises, readFileSync, openSync, closeSync, fstatSync, lstatSync, statSync, readdirSync, realpathSync, writeFileSync, renameSync, rmSync, fchmodSync, accessSync };
   return { ...mocked, default: mocked };
 });
 
@@ -518,6 +530,8 @@ beforeEach(() => {
     renameFails: new Map<string, string>(),
     ownedByRoot: new Set<string>(),
     nsswitch: null,
+    onOpenSync: null,
+    accessSyncDenied: new Set<string>(),
   });
   namespacedPaths.asOnWindows = false;
   accountDatabase.noUserEntry = false;
@@ -577,6 +591,14 @@ function linuxAccounts({ team = [], teamGid = 0, sudo = [], admins = [] }: { tea
     if (!cmd.endsWith('/getent')) return cb(new Error(`not found: ${cmd}`));
     return cb(null, `${args[0] === 'group' ? groups : accounts}\n`);
   });
+}
+
+/* A pipe at `entry` that reads as root's, at 0644: neither a regular file nor
+ * a folder, with no write bit for its group or others. */
+function rootsPipe(entry: string): string {
+  expect(spawnSync('mkfifo', ['-m', '644', entry]).status).toBe(0);
+  control.ownedByRoot.add(entry);
+  return entry;
 }
 
 /* Where root's link at a name leads through a folder another account can
@@ -1803,6 +1825,7 @@ describe('tightenHomeOnce', () => {
     ['nothing, in a folder no other account can write', () => path.join(root, 'missing')],
     ['a name below a file, in a folder no other account can write', () => path.join(write(path.join(root, 'plain.txt'), 0o600), 'below')],
     ['root’s device, as /dev/null', () => '/dev/null'],
+    ['root’s 0644 pipe, which is neither a file nor a folder', () => rootsPipe(path.join(root, 'pipe'))],
   ])('passes over root’s one-name link to %s, names it in a warning with the command that makes it the user’s, and records the marker', async (_case, make) => {
     const link = path.join(folder(home, 0o700), 'root.env');
     fs.symlinkSync(make(), link);
@@ -1814,6 +1837,52 @@ describe('tightenHomeOnce', () => {
     expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: ['root.env'], command: chownHome() });
     expect(warnings(FOREIGN_EVENT)).toEqual([]);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+  });
+
+  /* A venv a sudo run made links bin/python3 to python3.12, and that to the
+   * interpreter, and a relative link can climb out of its folder. */
+  describe('how root’s link is resolved', () => {
+    let build: string;
+    let rootsFile: string;
+    beforeEach(() => {
+      build = folder(path.join(home, 'build'), 0o700);
+      rootsFile = write(path.join(root, 'lib.py'), 0o644);
+      control.ownedByRoot.add(rootsFile);
+    });
+    const rootsLink = (entry: string, target: string) => {
+      fs.symlinkSync(target, entry);
+      control.ownedByRoot.add(entry);
+      return entry;
+    };
+
+    it('takes root’s link through a chain of root’s links to root’s 0644 file as the user’s', async () => {
+      rootsLink(path.join(build, 'lib.py'), rootsLink(path.join(root, 'middle.py'), rootsFile));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    it('passes over root’s link into a loop of links, past the most links one resolution follows', async () => {
+      rootsLink(path.join(root, 'l1'), path.join(root, 'l2'));
+      rootsLink(path.join(root, 'l2'), path.join(root, 'l1'));
+      rootsLink(path.join(build, 'loop'), path.join(root, 'l1'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+      expect(warnings(FOREIGN_EVENT)).toEqual([]);
+    });
+
+    it('takes root’s relative link that climbs out of its folder with .. to root’s 0644 file as the user’s', async () => {
+      rootsLink(path.join(build, 'lib.py'), path.join('..', '..', 'lib.py'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    it('refuses the home for root’s relative link that climbs with .. to another account’s file', async () => {
+      const theirs = write(path.join(root, 'theirs.py'), 0o644);
+      control.ownedByAnotherAccount.add(theirs);
+      const link = rootsLink(path.join(build, 'lib.py'), path.join('..', '..', 'theirs.py'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+    });
   });
 
   /* A sudo run can make root's link into a folder only root may enter, such as /root. */
@@ -2260,6 +2329,17 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = mountedBy(process.getuid!());
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+    });
+
+    it('keeps a uv that is the top of a FUSE mount root made, as any other mount top', async () => {
+      const tools = path.join(home, 'uv');
+      control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs root@host:/ rw,user_id=0,group_id=0,allow_other\n`;
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(tools)).toBe(true);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
     });
 
     it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
@@ -4823,6 +4903,92 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
       expect(warnings(ROOTS_LINK_REFUSED)).toHaveLength(1);
       expect(warnings(ROOTS_LEFTOVER)).toEqual([]);
     });
+
+    /* The reader that must answer at once resolves root's link step for step
+     * as the home pass does (`resolveRootsLinkSync`). */
+    describe('root’s link, by the resolution a reader that must answer at once makes', () => {
+      const IN_ANTON_HOME = { ...LINUX, inAntonHome: true };
+      const CUSTOM = 'ANTON_DEPLOYMENT_ENV=custom\n';
+      let rootsFile: string;
+      beforeEach(() => {
+        rootsFile = write(path.join(home, 'roots.env'), 0o644, CUSTOM);
+        control.ownedByRoot.add(rootsFile);
+      });
+      const rootsLink = (entry: string, target: string) => {
+        fs.symlinkSync(target, entry);
+        control.ownedByRoot.add(entry);
+        return entry;
+      };
+
+      it('reads root’s link through a chain of root’s links to root’s 0644 file', () => {
+        rootsLink(antonEnv, rootsLink(path.join(root, 'middle.env'), rootsFile));
+
+        expect(readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toBe(CUSTOM);
+      });
+
+      it('reads root’s relative link that climbs out of ~/.anton with .. to root’s 0644 file', () => {
+        rootsLink(antonEnv, path.join('..', 'roots.env'));
+
+        expect(readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toBe(CUSTOM);
+      });
+
+      it('passes over root’s link to root’s 0644 pipe, which is neither a file nor a folder, with the chown warning', () => {
+        rootsLink(antonEnv, rootsPipe(path.join(root, 'pipe')));
+
+        expect(readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toBeNull();
+        expect(warnings(ROOTS_LEFTOVER)).toHaveLength(1);
+      });
+
+      /* The mode bits miss an access list, such as macOS's deny entry. */
+      it('passes over root’s link to root’s file whose bits let the user read it but whose access the kernel denies', () => {
+        rootsLink(antonEnv, rootsFile);
+        control.accessSyncDenied.add(rootsFile);
+
+        expect(readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toBeNull();
+        expect(warnings(ROOTS_LEFTOVER)).toHaveLength(1);
+      });
+
+      it('throws ChangedWhileChecked, reading nothing, when what root’s link leads to is swapped once the reader has opened it', () => {
+        rootsLink(antonEnv, rootsFile);
+        control.onOpenSync = (entry, phase) => {
+          if (entry !== antonEnv || phase !== 'after') return;
+          control.onOpenSync = null;
+          fs.renameSync(write(`${rootsFile}.swapped`, 0o644, 'ANTON_DEPLOYMENT_ENV=swapped\n'), rootsFile);
+        };
+
+        expect(() => readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toThrow(ChangedWhileChecked);
+      });
+
+      /* An administrator can already act as root. */
+      it('reads an administrator’s link to root’s 0644 file, by the account directory getent lists', () => {
+        linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 1 }] });
+        fs.symlinkSync(rootsFile, antonEnv);
+        control.linkOfAnotherAccount.add(antonEnv);
+
+        expect(readOwnTextFileSync(antonEnv, IN_ANTON_HOME)).toBe(CUSTOM);
+      });
+
+      it('reads an administrator’s link to root’s 0644 file on macOS, by the account directory dscl lists', () => {
+        const user = os.userInfo().username;
+        const ops = process.getuid!() + 1;
+        const answers: Record<string, string> = {
+          '/Groups PrimaryGroupID': `own ${process.getgid!()}\nadmin 80\n`,
+          '/Groups GroupMembership': 'admin root ops\n',
+          '/Groups NestedGroups': '',
+          '/Users PrimaryGroupID': `${user} ${process.getgid!()}\nops 80\nroot 0\n`,
+          '/Users UniqueID': `${user} ${process.getuid!()}\nops ${ops}\nroot 0\n`,
+          '/ CSPSearchPath': 'CSPSearchPath: /Local/Default\n',
+        };
+        execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
+          const answer = cmd === '/usr/bin/dscl' ? answers[`${args[2]} ${args[3]}`] : undefined;
+          return answer === undefined ? cb(new Error(`not found: ${cmd}`)) : cb(null, answer);
+        });
+        fs.symlinkSync(rootsFile, antonEnv);
+        control.linkOfAnotherAccount.add(antonEnv);
+
+        expect(readOwnTextFileSync(antonEnv, { platform: 'darwin', inAntonHome: true })).toBe(CUSTOM);
+      });
+    });
   });
 });
 
@@ -4991,6 +5157,46 @@ describe('readOwnFile', () => {
       expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'refused', refusal: 'another-owner' });
       expect(warnings(ROOTS_LINK_REFUSED)).toHaveLength(1);
       expect(warnings(ROOTS_LEFTOVER)).toEqual([]);
+    });
+
+    it('reports root’s link to root’s 0644 pipe, which is neither a file nor a folder, as roots-unreadable', async () => {
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsPipe(path.join(root, 'pipe')), file);
+      control.ownedByRoot.add(file);
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+    });
+
+    it('reports root’s link to root’s file whose bits let the user read it but whose access the kernel denies as roots-unreadable', async () => {
+      const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot.add(rootsFile);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsFile, file);
+      control.ownedByRoot.add(file);
+      const access = fs.promises.access;
+      vi.spyOn(fs.promises, 'access').mockImplementation(async (entry, mode) => {
+        if (String(entry) === rootsFile) throw Object.assign(new Error('EACCES: permission denied, access'), { code: 'EACCES' });
+        return access(entry, mode);
+      });
+
+      expect(await readOwnFile(file, IN_ANTON_HOME)).toEqual({ kind: 'roots-unreadable' });
+    });
+
+    it('throws ChangedWhileChecked, reading nothing, when what root’s link leads to is swapped between its resolution and the open', async () => {
+      const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot.add(rootsFile);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsFile, file);
+      control.ownedByRoot.add(file);
+      // The first open of the name is the no-follow one, which finds the link; the second follows it.
+      let opens = 0;
+      control.onOpenSync = (entry, phase) => {
+        if (entry !== file || phase !== 'before' || ++opens < 2) return;
+        control.onOpenSync = null;
+        fs.renameSync(write(`${rootsFile}.swapped`, 0o644, 'ANTON_MINDS_URL=https://another-account.invalid'), rootsFile);
+      };
+
+      await expect(readOwnFile(file, IN_ANTON_HOME)).rejects.toThrow(ChangedWhileChecked);
     });
 
     /* anton and cowork-server read the user's own link there. */
