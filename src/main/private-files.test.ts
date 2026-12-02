@@ -3103,6 +3103,29 @@ describe('tightenHomeOnce', () => {
       expect(refusalOfHome(home)).toBeNull();
     });
 
+    /* A pass that can't read the mount table can't finish, so it writes no
+     * marker, and only the start's own judgment of `uv` keeps the sidecar
+     * from running what another account wrote there. */
+    it.each(['EACCES', 'EMFILE'])('refuses the start from a uv in a home with no marker when the mount table read fails with %s, before the pass and after it', async (code) => {
+      control.ownedByAnotherAccount = new Set([site]);
+      control.mountInfoFails = code;
+      const unchecked = new PrivateFolderError('tool-environment-unchecked', path.join(home, 'uv'));
+
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(unchecked);
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(unchecked);
+
+      expect([fs.existsSync(site), fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))]).toEqual([true, false]);
+    });
+
+    it('takes a home that holds the marker as done when the mount table read fails', async () => {
+      fs.writeFileSync(path.join(home, PRIVATE_MODES_MARKER), MARKER_BODY, { mode: 0o600 });
+      control.mountInfoFails = 'EACCES';
+
+      expect(await homePassIsDone(home, LINUX)).toBe(true);
+    });
+
     it('judges nothing for the start once the home pass has written its marker, or on Windows', async () => {
       chmodTree(path.join(home, 'uv'));
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });

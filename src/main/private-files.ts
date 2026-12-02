@@ -3934,12 +3934,14 @@ export async function tightenHomeOnce(home: string, { platform = process.platfor
  * nothing. Also true wherever the pass walks nothing for another reason: on
  * Windows, which has its own walk of a home outside the profile, for a home
  * that is not there, and for one another account owns, which the pin refuses.
- * True too when the home or the Linux mount table can't be read to look,
- * since the pass could not walk it either, and a pass that can't finish never
- * holds the start. False for a home that is itself the top of a FUSE mount
- * another account made, whatever marker that account's daemon serves there,
- * so the start waits for the pass, which refuses the home
- * (`refuseHomeOnOthersFuse`), and judges `uv` itself
+ * True too when the home can't be read to look, since the pass could not walk
+ * it either, and a pass that can't finish never holds the start. Where the
+ * Linux mount table can't be read, the marker alone decides: without one, the
+ * start judges `uv` itself, and that judgment, which reads the table too,
+ * refuses the start (`judgeToolEnvironment`). False for a home that is
+ * itself the top of a FUSE mount another account made, whatever marker that
+ * account's daemon serves there, so the start waits for the pass, which
+ * refuses the home (`refuseHomeOnOthersFuse`), and judges `uv` itself
  * (`toolEnvironmentRefusal`).
  */
 export async function homePassIsDone(home: string, { platform = process.platform }: PlatformOption = {}): Promise<boolean> {
@@ -3959,7 +3961,8 @@ export async function homePassIsDone(home: string, { platform = process.platform
     try {
       mounts = await linuxMountsBelow(real, platform, directoryOnce(platform));
     } catch {
-      return true;
+      // The marker decides; without one, the verdict on `uv` reads the table and refuses the start.
+      mounts = { mountPoints: new Set(), othersFuse: new Set() };
     }
     if (mounts.othersFuse.has(real)) return false;
     return await hasMarker(openDirectoryPath(handle.fd, real), HOME_PASS.marker, { uid, checkModes: true });
