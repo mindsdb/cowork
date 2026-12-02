@@ -1568,6 +1568,9 @@ interface PassRun {
   dev: bigint;
   root: string;
   mountPoints: ReadonlySet<string>;
+  /* The mount points below the root of the FUSE mounts another account made
+   * (`MountsBelow.othersFuse`), which count as that account's entries. */
+  othersFuse: ReadonlySet<string>;
   compareOwners: boolean;
   hardLinksProtected: boolean;
   /* The home pass (`OncePass.home`). */
@@ -2137,9 +2140,10 @@ function recordFailure(run: PassRun, err: unknown, entry: string): void {
  * a link of root's or an administrator's by its resolution, and passes over
  * what it reads nothing from (`ownerOfEntry`); the legacy pass leaves every
  * entry root owns to anton's walk (`LEGACY_ANTON_CUT`). The home pass
- * names an entry another account owns on the home's device
- * (`PassRun.foreign`), leaves one on another device or at a mount top as it
- * is, never enters the home's `.moved-aside` or a `uv` it moved out of the
+ * names an entry another account owns on the home's device, and the top of
+ * a FUSE mount another account made anywhere (`PassRun.foreign`,
+ * `PassRun.othersFuse`), leaves any other entry of another account's on
+ * another device or at a mount top as it is, never enters the home's `.moved-aside` or a `uv` it moved out of the
  * way when they are the user's (another account's is named as any other),
  * leaves the home's `uv` to its own judgment (`walkToolEnvironment`),
  * and, while `run.deferring`, leaves
@@ -2160,7 +2164,9 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
   try {
     throwIfPastPathMax(anchor, name);
     const seen = await fs.promises.lstat(entry, { bigint: true });
-    const owner = await ownerOfEntry(run, entry, logical, seen);
+    // Its daemon reports the owner and mode there, so they say nothing (`isFuseMountOfAnotherAccount`).
+    const othersFuse = run.othersFuse.has(logicalEntry);
+    const owner = othersFuse ? 'another-accounts' : await ownerOfEntry(run, entry, logical, seen);
     if (owner === 'roots-unread') {
       run.rootsUnread.push(logicalEntry);
       run.skipped += 1;
@@ -2168,7 +2174,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
     }
     if (owner === 'another-accounts') {
       if (!run.home) leaveUnchecked(run, { refusal: 'another-owner', entry: logicalEntry });
-      else if (seen.dev === run.dev && !run.mountPoints.has(logicalEntry)) run.foreign.push(logicalEntry);
+      else if (othersFuse || (seen.dev === run.dev && !run.mountPoints.has(logicalEntry))) run.foreign.push(logicalEntry);
       return;
     }
     if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) return;
@@ -2503,6 +2509,7 @@ async function runOncePass(
     dev: 0n,
     root: dir,
     mountPoints: new Set(),
+    othersFuse: new Set(),
     compareOwners,
     hardLinksProtected: false,
     home: pass.home,
@@ -2544,7 +2551,7 @@ async function runOncePass(
     run.root = root;
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
-    run.mountPoints = await nestedLinuxMounts(root, platform);
+    ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
     if (pass.home && toolEnvironmentJudgments.get(root)?.made) toolEnvironmentJudgments.delete(root);
@@ -2638,19 +2645,34 @@ async function enterDeferred(run: PassRun): Promise<void> {
   }
 }
 
-/* A Linux bind mount, including a mount of a single file, can report the same
- * device as its parent. Skip its path before the initial mode pass touches it.
- * mountinfo escapes whitespace and backslashes in its mount-point field.
- * Where there is no /proc, no mount is listed, and the device number the
- * pass compares is the only boundary (`directoryMountId`). Any other failure
- * to read the table rejects, so the pass reports itself incomplete rather
- * than enter a mount it could have listed. */
-async function nestedLinuxMounts(root: string, platform: NodeJS.Platform): Promise<ReadonlySet<string>> {
-  const mounts = new Set<string>();
-  for (const { mountPoint } of await linuxMountTable(platform)) {
-    if (mountPoint.startsWith(root + path.sep)) mounts.add(mountPoint);
+/* The mounts below a folder on Linux (`linuxMountsBelow`): every mount
+ * point, which a pass or a judgment never enters, and those of them that are
+ * a FUSE mount another account made (`isFuseMountOfAnotherAccount`). */
+interface MountsBelow {
+  mountPoints: ReadonlySet<string>;
+  othersFuse: ReadonlySet<string>;
+}
+
+/* The mounts below the real path `root`, by their mount points. A Linux bind
+ * mount, including a mount of a single file, can report the same device as
+ * its parent, so its path is skipped before the initial mode pass touches
+ * it. mountinfo escapes whitespace and backslashes in its mount-point field,
+ * and its last line for a mount point is the mount on top. Where there is no
+ * /proc, no mount is listed, and the device number the pass compares is the
+ * only boundary (`directoryMountId`). Any other failure to read the table
+ * rejects, so the pass reports itself incomplete rather than enter a mount it
+ * could have listed. The account directory is read, through `directory`, only
+ * for a FUSE mount whose account is neither the user nor root. */
+async function linuxMountsBelow(root: string, platform: NodeJS.Platform, directory: DirectoryOnce): Promise<MountsBelow> {
+  const tops = new Map<string, MountInfoLine>();
+  for (const line of await linuxMountTable(platform)) {
+    if (line.mountPoint.startsWith(root + path.sep)) tops.set(line.mountPoint, line);
   }
-  return mounts;
+  const othersFuse = new Set<string>();
+  for (const [mountPoint, mount] of tops) {
+    if (await isFuseMountOfAnotherAccount(mount, directory)) othersFuse.add(mountPoint);
+  }
+  return { mountPoints: new Set(tops.keys()), othersFuse };
 }
 
 /* One line of /proc/self/mountinfo: where the mount is, its filesystem type,
@@ -2682,22 +2704,22 @@ async function linuxMountTable(platform: NodeJS.Platform): Promise<MountInfoLine
   });
 }
 
-/* Whether the mount at `mountPoint` is a FUSE mount another account made. On
- * Linux, fusermount lets any account that can write a folder mount its own
- * filesystem there, and the kernel records that account as the mount's
- * `user_id`; with `user_allow_other`, the user's processes then read what
- * that account serves. Root's mount, an administrator's, who can already act
- * as root (`countsLikeRoot`), and the user's own are no other account's; a
- * `user_id` that is no number is. The last line for a mount point is the
- * mount on top. False off Linux, where there is no /proc, and for any other
- * filesystem, which only root, or the user through an fstab entry an
- * administrator wrote, can mount. */
-async function fuseMountOfAnotherAccount(mountPoint: string, platform: NodeJS.Platform): Promise<boolean> {
-  const mount = (await linuxMountTable(platform)).filter((line) => line.mountPoint === mountPoint).at(-1);
-  if (mount === undefined || !(mount.fsType === 'fuse' || mount.fsType === 'fuseblk' || mount.fsType.startsWith('fuse.'))) return false;
+/* Whether `mount`, a line of the Linux mount table, is a FUSE mount another
+ * account made. fusermount lets any account that can write a folder mount
+ * its own filesystem there, and the kernel records that account as the
+ * mount's `user_id`; with `user_allow_other`, the user's processes then read
+ * what that account serves, with whatever owner and mode its daemon reports,
+ * as sshfs's `-o uid=` sets them. Root's mount, an administrator's, who can
+ * already act as root (`countsLikeRoot`), and the user's own are no other
+ * account's; a `user_id` that is no number is. The account directory is read,
+ * through `directory`, only for a `user_id` that is neither the user's nor
+ * root's. Any other filesystem only root, or the user through an fstab entry
+ * an administrator wrote, can mount. */
+async function isFuseMountOfAnotherAccount(mount: MountInfoLine, directory: DirectoryOnce): Promise<boolean> {
+  if (!(mount.fsType === 'fuse' || mount.fsType === 'fuseblk' || mount.fsType.startsWith('fuse.'))) return false;
   const owner = mount.superOptions.find((option) => option.startsWith('user_id='))?.slice('user_id='.length);
-  if (owner === undefined || owner === String(currentUid())) return false;
-  return !/^\d+$/.test(owner) || !countsLikeRoot(BigInt(owner), await readAccountDirectory(platform));
+  if (owner === undefined || owner === String(currentUid()) || owner === '0') return false;
+  return !/^\d+$/.test(owner) || !countsLikeRoot(BigInt(owner), await directory());
 }
 
 /* Unlike recursive rm, this removes only entries on the open home's mount.
@@ -2829,18 +2851,20 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * with mode 0666 whatever the umask and never reads, is passed over
  * (`UV_LOCKS_IN_A_HOME`), or every pass that runs after a `uv tool install`
  * would remove that `uv`; the walk of a kept `uv` then tightens it as any
- * other file. A `uv` at a mount top is kept as it is, and
- * not entered, unless it is a FUSE mount another account made
- * (`fuseMountOfAnotherAccount`): fusermount lets any account that can write
- * a folder mount there, so that counts as another account's, and takes the
- * path below. Any other mount there only root, or the user through an fstab
- * entry an administrator wrote, can make. On proven exposure, it moves `uv` out of the
+ * other file. A FUSE mount another account made at `uv` or anywhere below
+ * it (`isFuseMountOfAnotherAccount`) is exposure, at its mount point, whatever
+ * owner and mode its daemon reports there: fusermount lets any account that
+ * can write a folder mount there. Any other mount at `uv` is kept as it is,
+ * and not entered, since only root, or the user through an fstab entry an
+ * administrator wrote, can make one, and the judgment never enters a mount
+ * below `uv`. On proven exposure, it moves `uv` out of the
  * way in one rename through the open home, to a new name in the home
  * (`DISCARDED_TOOLS_PREFIX`): the parent stays the same, so the rename needs
  * no write access on `uv`, and what `uv` holds, such as a folder another
  * account owns or a mount, does not matter. Then it removes that folder as
- * far as it can, and each later launch removes what is left of it when the
- * user owns that folder (`removeDiscardedToolEnvironments`). When the rename
+ * far as it can, and each later launch tries again to remove what is left of
+ * it when the user owns that folder (`removeDiscardedToolEnvironments`), which
+ * fails for good where it holds what the user can't remove. When the rename
  * fails, as for a mount top or on EIO, every mode in `uv` stays as it was, so
  * the next launch judges it again, and the verdict refuses the sidecar's start
  * from it. A judgment that fails refuses the start too. It changes no mode. */
@@ -2853,12 +2877,13 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     const anchor = openDirectoryPath(handle.fd, home);
     throwIfPastPathMax(anchor, TOOLS_DIR);
     const tools = await lstatIfPresent(path.join(anchor, TOOLS_DIR));
-    const mountPoints = await nestedLinuxMounts(home, platform);
+    const { mountPoints, othersFuse } = await linuxMountsBelow(home, platform, directoryOnce(platform));
     if (tools === undefined) return { kind: 'kept' };
     const mountTop = tools.dev !== homeStat.dev || mountPoints.has(logical);
-    if (mountTop && !(await fuseMountOfAnotherAccount(logical, platform))) return { kind: 'kept' };
-    const exposure: ProvenExposure = mountTop
-      ? { kind: 'exposed', entry: logical, reason: 'another-owner' }
+    const othersMount = [...othersFuse].sort().find((mountPoint) => mountPoint === logical || mountPoint.startsWith(logical + path.sep));
+    if (mountTop && othersMount === undefined) return { kind: 'kept' };
+    const exposure: ProvenExposure = othersMount !== undefined
+      ? { kind: 'exposed', entry: othersMount, reason: 'another-owner' }
       : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
     if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
@@ -3073,7 +3098,7 @@ export type ProvenExposure =
  *  by, and each entry below it, when `entry` is a path through an open folder
  *  (`openDirectoryPath`); `entry` itself by default. `mountPoints`: the mount
  *  points below it, by those names, which it never enters, as
- *  /proc/self/mountinfo lists them on Linux (`nestedLinuxMounts`).
+ *  /proc/self/mountinfo lists them on Linux (`linuxMountsBelow`).
  *  `rootsEntries`: which of root's entries count as root's, not another
  *  account's. `every-entry`, the default, takes each one, as the rule for
  *  proven exposure does, which fits system files, where root's files often
@@ -3797,7 +3822,10 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * another account's entry there, or one another account can write, refuses
  * the home, and one the pass can't read passes the link over.
  * One on another device, or at a mount top on the home's own device, which
- * only the user or an administrator can make, is left as it is. The home's
+ * only the user or an administrator can make, is left as it is, except the
+ * top of a FUSE mount another account made, whose daemon reports any owner
+ * it likes: that counts as that account's entry wherever it is
+ * (`isFuseMountOfAnotherAccount`). The home's
  * `.moved-aside`, where an earlier build moved such entries, is never
  * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;

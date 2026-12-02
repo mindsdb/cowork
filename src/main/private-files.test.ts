@@ -1631,6 +1631,21 @@ describe('tightenHomeOnce', () => {
     expect(refusedThen[0]).toMatchObject({ refusal: 'another-owner-in-home', entry: planted });
   });
 
+  /* fusermount lets any account that can write a folder mount its own
+   * filesystem there, as an older build's group-writable folders let one,
+   * and its daemon reports whatever owner and mode it likes. */
+  it('refuses the home for the top of a FUSE mount another account made anywhere in it, naming it, and leaves one the user made', async () => {
+    const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+    const mountedBy = (uid: number) => `36 25 0:50 / ${streams} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${uid},group_id=${uid},allow_other\n`;
+    control.mountInfo = mountedBy(process.getuid!() + 1);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([streams]));
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+
+    control.mountInfo = mountedBy(process.getuid!());
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+  });
+
   it('never enters .moved-aside, so what an earlier pass moved there stays as it is', async () => {
     const earlier = write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o666);
     fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
@@ -2761,7 +2776,7 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
     });
 
-    it('keeps a uv that is the top of a FUSE mount root made, as any other mount top', async () => {
+    it('keeps a uv that is the top of a FUSE mount root made, as any other mount top, and reads no account directory for it', async () => {
       const tools = path.join(home, 'uv');
       control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs root@host:/ rw,user_id=0,group_id=0,allow_other\n`;
       control.renameFails = new Map([[tools, 'EBUSY']]);
@@ -2770,6 +2785,39 @@ describe('tightenHomeOnce', () => {
 
       expect(fs.existsSync(tools)).toBe(true);
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+      expect(execFile).not.toHaveBeenCalled();
+    });
+
+    /* The kernel writes a decimal uid, and an administrator counts like root
+     * only where the account directory can be read. */
+    it.each([
+      ['whose user_id is no number', () => 'abc'],
+      ['that an administrator made, where the account directory can’t be read', () => {
+        const admin = process.getuid!() + 2;
+        linuxAccounts({ admins: [{ name: 'ops', uid: admin }] });
+        control.nsswitch = 'passwd: files ldap\ngroup: files ldap\n';
+        return String(admin);
+      }],
+    ])('refuses the sidecar’s start from a uv that is the top of a FUSE mount %s', async (_case, owner) => {
+      const tools = path.join(home, 'uv');
+      control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs x@host:/ rw,user_id=${owner()},group_id=0,allow_other\n`;
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete', failure: { kind: 'entry', entry: tools } });
+
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(new PrivateFolderError('cannot-remove-shared-folder', tools));
+    });
+
+    /* The account that made it decides what its daemon reports there, the
+     * user's uid and 0755 included. */
+    it('removes a uv that holds the top of a FUSE mount another account made below it', async () => {
+      const mounted = folder(path.join(home, 'uv', 'tools', 'x'), 0o755);
+      control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'x'), reason: 'another-owner' });
     });
 
     /* An administrator can already act as root. */
