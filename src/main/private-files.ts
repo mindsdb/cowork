@@ -1599,6 +1599,11 @@ function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry 
   return (usersAccess(seen) & need) === need ? 'kept' : 'passed-over';
 }
 
+/* The errors that say the kernel keeps the user out of an entry: a mode or
+ * an access list (EACCES), or macOS's privacy protection or a file flag
+ * (EPERM). */
+const DENIED_CODES = new Set(['EACCES', 'EPERM']);
+
 /* Whether the kernel lets the user read the entry at `entry`, and search it
  * when it is a folder: the mode bits `usersAccess` reads miss an
  * access list, such as macOS's, or a mount option. A denial is an answer;
@@ -1608,7 +1613,7 @@ async function kernelLetsRead(entry: string, folder: boolean): Promise<boolean> 
     await fs.promises.access(entry, fs.constants.R_OK | (folder ? fs.constants.X_OK : 0));
     return true;
   } catch (err) {
-    if (['EACCES', 'EPERM'].includes(errorCode(err) ?? '')) return false;
+    if (DENIED_CODES.has(errorCode(err) ?? '')) return false;
     throw err;
   }
 }
@@ -1619,7 +1624,7 @@ function kernelLetsReadSync(entry: string, folder: boolean): boolean {
     fs.accessSync(entry, fs.constants.R_OK | (folder ? fs.constants.X_OK : 0));
     return true;
   } catch (err) {
-    if (['EACCES', 'EPERM'].includes(errorCode(err) ?? '')) return false;
+    if (DENIED_CODES.has(errorCode(err) ?? '')) return false;
     throw err;
   }
 }
@@ -1971,7 +1976,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
 }
 
 async function enterFolder(entry: string, logical: string, seen: fs.BigIntStats, mode: number, role: FolderRole, run: PassRun): Promise<void> {
-  // A folder its owner can't list or search, or whose open is denied.
+  // A folder its owner can't list or search, or whose open the kernel denies (`DENIED_CODES`).
   const unlistable = () => leaveUnchecked(run, { refusal: 'unlistable', entry: logical });
   if ((mode & OWNER_LIST_AND_SEARCH) !== OWNER_LIST_AND_SEARCH) return unlistable();
   let handle: fs.promises.FileHandle;
@@ -1980,7 +1985,7 @@ async function enterFolder(entry: string, logical: string, seen: fs.BigIntStats,
   } catch (err) {
     const code = errorCode(err);
     if (code === 'ELOOP' || code === 'ENOTDIR') return;
-    if (code !== 'EACCES') throw err;
+    if (!DENIED_CODES.has(code ?? '')) throw err;
     return unlistable();
   }
   try {
@@ -3197,8 +3202,9 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
  * another account can write, by its name under `named`, or null. It never
  * follows a link, stays on the device it started on, never enters a mount
  * point, and reaches each child through its open folder
- * (`openDirectoryPath`). An entry it can't read is noted in
- * `judgment.notProven`, and the walk goes on. */
+ * (`openDirectoryPath`). An entry the kernel keeps it out of
+ * (`DENIED_CODES`), as macOS's privacy protection does with EPERM, is noted
+ * in `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
   const reason = await exposureOf(entry, named, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
@@ -3213,7 +3219,7 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
   } catch (err) {
     const code = errorCode(err);
     if (code === 'ELOOP' || code === 'ENOTDIR' || code === 'ENOENT') return null;
-    if (code === 'EACCES') return unread();
+    if (DENIED_CODES.has(code ?? '')) return unread();
     throw err;
   }
   try {
@@ -3224,7 +3230,7 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
     try {
       names = await fs.promises.readdir(anchor);
     } catch (err) {
-      if (errorCode(err) === 'EACCES') return unread();
+      if (DENIED_CODES.has(errorCode(err) ?? '')) return unread();
       throw err;
     }
     for (const name of names) {
@@ -3235,7 +3241,7 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
         childSeen = await fs.promises.lstat(child, { bigint: true });
       } catch (err) {
         if (errorCode(err) === 'ENOENT') continue;
-        if (errorCode(err) === 'EACCES') {
+        if (DENIED_CODES.has(errorCode(err) ?? '')) {
           judgment.notProven ??= path.join(named, name);
           continue;
         }
@@ -3265,7 +3271,8 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * entered; under `rootsEntries: 'root-made'`, root's link is read by stat, to
  * judge what it leads to. The walk stays on the device `entry` is on and
  * never enters a mount point (`ExposureOptions.mountPoints`). An entry it
- * can't read is not proven either way (`not-proven`), and an exposure found
+ * can't read, as the kernel denies it with EACCES or EPERM, is not proven
+ * either way (`not-proven`), and an exposure found
  * on a filesystem that keeps no modes or records no owner, which a probe file
  * shows, is `modes-not-kept`. It changes no mode. Rejects on any other
  * error, such as EIO, or an entry swapped while it is read
@@ -3284,7 +3291,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     seen = await fs.promises.lstat(entry, { bigint: true });
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return { kind: 'absent' };
-    if (errorCode(err) === 'EACCES') return { kind: 'not-proven', entry: named };
+    if (DENIED_CODES.has(errorCode(err) ?? '')) return { kind: 'not-proven', entry: named };
     throw err;
   }
   const judgment: ExposureJudgment = {

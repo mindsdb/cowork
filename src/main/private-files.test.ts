@@ -73,6 +73,9 @@ const control = vi.hoisted(() => ({
   volumeIdsResolve: true,
   /* Folders whose open is denied, as a macOS access-list deny entry denies it. */
   openDenied: new Set<string>(),
+  /* The errno an open of `openDenied` fails with: EPERM where macOS's privacy
+   * protection or a file flag denies it. */
+  openDeniedCode: 'EACCES',
   /* Folders whose listing fails with this errno, by the path it was asked for. */
   readdirFails: new Map<string, string>(),
   /* The mode each folder had when the pass listed it, by its path. */
@@ -149,7 +152,7 @@ vi.mock('fs', async (importOriginal) => {
       actual.renameSync(replacement, replace.entry);
     }
     if (control.openDenied.has(logical)) {
-      throw Object.assign(new Error(`EACCES: permission denied, open '${logical}'`), { code: 'EACCES' });
+      throw Object.assign(new Error(`${control.openDeniedCode}: permission denied, open '${logical}'`), { code: control.openDeniedCode });
     }
     const [file, flags, mode] = args;
     const followed = control.openFollowsLinks && typeof flags === 'number' ? flags & ~actual.constants.O_NOFOLLOW : flags;
@@ -517,6 +520,7 @@ beforeEach(() => {
     folderChmod: null,
     volumeIdsResolve: true,
     openDenied: new Set<string>(),
+    openDeniedCode: 'EACCES',
     readdirFails: new Map<string, string>(),
     modesWhenListed: new Map<string, number>(),
     widenModes: false,
@@ -3049,6 +3053,22 @@ describe('cutForeignHardLinksOnce', () => {
 
       expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'left-unchecked' });
 
+      expect([fs.existsSync(session), fs.existsSync(unread)]).toEqual([true, true]);
+      expect(warnings('private_files_kept_a_scratchpad_folder_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('scratchpad-venvs', 'pad') });
+    });
+
+    /* macOS's privacy protection, or a file flag, fails an open with EPERM:
+     * it can't read that folder either, so exposure is not proven. */
+    it('keeps the scratchpad folders, with a warning, when an open there fails with EPERM and it finds nothing exposed', async () => {
+      linuxAccounts([]);
+      const unread = folder(path.join(legacy, 'scratchpad-venvs', 'pad'), 0o755);
+      fs.chmodSync(path.dirname(unread), 0o700);
+      control.openDenied = new Set([unread]);
+      control.openDeniedCode = 'EPERM';
+
+      const result = await cutForeignHardLinksOnce(legacy, LINUX);
+
+      expect(result).toMatchObject({ kind: 'left-unchecked' });
       expect([fs.existsSync(session), fs.existsSync(unread)]).toEqual([true, true]);
       expect(warnings('private_files_kept_a_scratchpad_folder_it_could_not_read_all_of')[0][4]).toEqual({ entry: path.join('scratchpad-venvs', 'pad') });
     });
