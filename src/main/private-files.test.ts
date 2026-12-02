@@ -725,7 +725,7 @@ function refusedFor(entries: string[], count = entries.length): OncePassResult {
 /* The home pass's refusal of a home that holds `mounts`, the tops of FUSE
  * mounts another account made, which its message says to unmount. */
 function mountsRefusedFor(mounts: string[]): OncePassResult {
-  return { kind: 'refused', refusal: 'another-owner-in-home', entry: mounts[0], named: { entries: mounts, count: mounts.length, mounts } };
+  return { kind: 'refused', refusal: 'another-owner-in-home', entry: mounts[0], named: { entries: mounts, count: mounts.length, mounts: { entries: mounts, count: mounts.length } } };
 }
 
 const FOREIGN_EVENT = 'private_files_refused_a_home_that_holds_entries_another_account_owns';
@@ -2333,7 +2333,7 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = fuseLine(tools, theirs());
 
       const refused = startRefusalOfHome(home, LINUX);
-      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', entry: tools, named: { entries: [tools], count: 1, mounts: [tools] } });
+      expect(refused).toMatchObject({ refusal: 'another-owner-in-home', entry: tools, named: { entries: [tools], count: 1, mounts: { entries: [tools], count: 1 } } });
       expect(refused?.message).toBe(`Another account mounted its own files at ${tools} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
 
       fs.rmSync(marker());
@@ -2342,16 +2342,51 @@ describe('tightenHomeOnce', () => {
       control.ownedByAnotherAccount = new Set([planted]);
       control.mountInfo = fuseLine(streams, theirs());
       const result = await tightenHomeOnce(home, LINUX);
-      expect(result).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: streams, named: { entries: [streams, planted], count: 2, mounts: [streams] } });
+      expect(result).toEqual({ kind: 'refused', refusal: 'another-owner-in-home', entry: streams, named: { entries: [streams, planted], count: 2, mounts: { entries: [streams], count: 1 } } });
       const named = result.kind === 'refused' ? result.named! : { entries: [], count: 0 };
       expect(new PrivateFolderError('another-owner-in-home', streams, { named }).message).toBe(
         `Another account mounted its own files at ${streams} in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again. Another account owns ${planted} in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
       );
-      // Mounts that fill the names the message gives leave the rest as a count.
-      const tops = Array.from({ length: NAMED_ENTRIES_CAP }, (_, index) => path.join(home, `mount-${index}`));
-      expect(new PrivateFolderError('another-owner-in-home', tops[0], { named: { entries: tops, count: NAMED_ENTRIES_CAP + 2, mounts: tops } }).message).toContain(
-        `Unmount them (sudo umount), or ask an administrator to, then start Cowork again. Another account owns 2 more entries in your Cowork folder, or can change them or what they lead to. Delete them`,
+    });
+
+    /* Each mount top past the names the message gives is still a mount top,
+     * which neither a delete nor a chown changes. */
+    it('says to unmount every such top, those past the names it gives included, and gives the delete advice only for the other entries', async () => {
+      write(marker(), 0o600, MARKER_BODY);
+      const tops = Array.from({ length: NAMED_ENTRIES_CAP + 2 }, (_, index) => folder(path.join(home, `m${index}`), 0o700));
+      control.mountInfo = tops.map((top) => fuseLine(top, theirs())).join('');
+
+      const named = tops.slice(0, NAMED_ENTRIES_CAP);
+      const started = startRefusalOfHome(home, LINUX);
+      expect(started).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: named, count: tops.length, mounts: { entries: named, count: tops.length } } });
+      expect(started?.message).toBe(`Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them (sudo umount), or ask an administrator to, then start Cowork again`);
+
+      fs.rmSync(marker());
+      const planted = write(path.join(home, 'planted.txt'), 0o644);
+      control.ownedByAnotherAccount = new Set([planted]);
+      const result = await tightenHomeOnce(home, LINUX);
+      expect(result).toMatchObject({ kind: 'refused', named: { entries: named, count: tops.length + 1, mounts: { entries: named, count: tops.length } } });
+      const message = result.kind === 'refused' ? new PrivateFolderError('another-owner-in-home', tops[0], { named: result.named }).message : '';
+      expect(message).toBe(
+        `Another account mounted its own files at ${named.join(', ')} and 2 more in your Cowork folder, which neither a delete nor a chown changes. Unmount them (sudo umount), or ask an administrator to, then start Cowork again. Another account owns 1 more entry in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
       );
+    });
+
+    /* The walk enters the checkouts folders last, so such a mount made there
+     * after the pass read the table is found after every other entry. */
+    it('names such a top first, and says to unmount it, where the walk finds it after the entries the message names', async () => {
+      const planted = Array.from({ length: NAMED_ENTRIES_CAP }, (_, index) => write(path.join(home, `planted-${index}.txt`), 0o644));
+      control.ownedByAnotherAccount = new Set(planted);
+      const late = folder(path.join(home, 'coding', 'late'), 0o700);
+      control.onAnotherDevice.add(late);
+      control.mountInfo = () => (control.lstatCalls.includes(late) ? fuseLine(late, theirs()) : '');
+
+      const result = await tightenHomeOnce(home, LINUX);
+
+      expect(result).toMatchObject({ kind: 'refused', entry: late, named: { count: NAMED_ENTRIES_CAP + 1, mounts: { entries: [late], count: 1 } } });
+      const named = result.kind === 'refused' ? result.named! : { entries: [], count: 0 };
+      expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
+      expect(new PrivateFolderError('another-owner-in-home', late, { named }).message).toContain(`Unmount it (sudo umount), or ask an administrator to, then start Cowork again. Another account owns ${named.entries.slice(1).join(', ')} and 1 more in your Cowork folder`);
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it

@@ -99,22 +99,27 @@ export type PrivateFolderRefusal =
   | 'cannot-remove-shared-folder'
   | 'tool-environment-unchecked';
 
-/** The entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and
- *  how many it found in all. `mounts`: those of `entries` that are the tops
- *  of FUSE mounts another account made, on Linux, which neither a delete nor
- *  a chown changes, since both would go to that account's daemon: only an
- *  unmount ends one. */
-export interface NamedEntries {
+/** Entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and how
+ *  many it found in all. */
+export interface EntryList {
   entries: readonly string[];
   count: number;
-  mounts?: readonly string[];
+}
+
+/** The entries a refusal names (`EntryList`). `mounts`: those of them that
+ *  are the tops of FUSE mounts another account made, on Linux, named first,
+ *  with how many such tops it found in all. Neither a delete nor a chown
+ *  changes one, since both would go to that account's daemon: only an
+ *  unmount ends one. */
+export interface NamedEntries extends EntryList {
+  mounts?: EntryList;
 }
 
 /** How many entries a refusal of a home names before it gives only a count. */
 export const NAMED_ENTRIES_CAP = 5;
 
 /* `a`, `a and b`, `a, b, c and 4 more`, or `4 more entries` where it names none. */
-function listOfEntries({ entries, count }: NamedEntries): string {
+function listOfEntries({ entries, count }: EntryList): string {
   const more = count - entries.length;
   if (entries.length === 0) return `${more} more ${more === 1 ? 'entry' : 'entries'}`;
   if (more > 0) return `${entries.join(', ')} and ${more} more`;
@@ -137,14 +142,15 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
    * the pass takes it without following it, and what it leads to is still
    * that account's to change, so a link must go. */
   'another-owner-in-home': (_entry, named) => {
-    const mounts = named.mounts ?? [];
-    const unmount = `Another account mounted its own files at ${listOfEntries({ entries: mounts, count: mounts.length })} in your Cowork folder, which neither a delete nor a chown changes. Unmount ${mounts.length === 1 ? 'it' : 'them'} (sudo umount), or ask an administrator to, then start Cowork again`;
-    const owned: NamedEntries = { entries: named.entries.filter((entry) => !mounts.includes(entry)), count: named.count - mounts.length };
+    const mounts = named.mounts ?? { entries: [], count: 0 };
+    const unmount = `Another account mounted its own files at ${listOfEntries(mounts)} in your Cowork folder, which neither a delete nor a chown changes. Unmount ${mounts.count === 1 ? 'it' : 'them'} (sudo umount), or ask an administrator to, then start Cowork again`;
+    // Every mount top counts here, a top past the names included, so none of them gets the advice below.
+    const owned: EntryList = { entries: named.entries.filter((entry) => !mounts.entries.includes(entry)), count: named.count - mounts.count };
     if (owned.count === 0) return unmount;
     const them = owned.count === 1 ? 'it' : 'them';
     const lead = owned.count === 1 ? 'it leads' : 'they lead';
     const owns = `Another account owns ${listOfEntries(owned)} in your Cowork folder, or can change ${them} or what ${lead} to. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`;
-    return mounts.length === 0 ? owns : `${unmount}. ${owns}`;
+    return mounts.count === 0 ? owns : `${unmount}. ${owns}`;
   },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
@@ -2267,14 +2273,16 @@ function leaveUnchecked(run: PassRun, unchecked: RefusedEntry): void {
 
 /* The refusal of a home whose pass or Windows walk found the entries
  * `foreign`, which another account owns, naming the first
- * `NAMED_ENTRIES_CAP` of them by `named`, with their count, and, among them,
- * those `mounts` holds, the tops of FUSE mounts another account made
- * (`NamedEntries.mounts`), whose message says to unmount them. */
+ * `NAMED_ENTRIES_CAP` of them by `named`, with their count. Those `mounts`
+ * holds, the tops of FUSE mounts another account made, come first, as one
+ * the walk found after other entries, with how many there are in all
+ * (`NamedEntries.mounts`): the message says to unmount each of them, those
+ * past the names included. */
 function foreignEntriesRefusal(foreign: readonly string[], { named = (entry: string) => entry, mounts = new Set<string>() }: { named?: (entry: string) => string; mounts?: ReadonlySet<string> } = {}): PrivateFolderError {
-  const picked = foreign.slice(0, NAMED_ENTRIES_CAP);
-  const mounted = picked.filter((entry) => mounts.has(entry)).map(named);
-  const entries = picked.map(named);
-  return new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: foreign.length, mounts: mounted.length > 0 ? mounted : undefined } });
+  const mounted = foreign.filter((entry) => mounts.has(entry));
+  const entries = [...mounted, ...foreign.filter((entry) => !mounts.has(entry))].slice(0, NAMED_ENTRIES_CAP).map(named);
+  const namedMounts: EntryList | undefined = mounted.length > 0 ? { entries: mounted.slice(0, NAMED_ENTRIES_CAP).map(named), count: mounted.length } : undefined;
+  return new PrivateFolderError('another-owner-in-home', entries[0], { named: { entries, count: foreign.length, mounts: namedMounts } });
 }
 
 /* The home pass's event and message when it finds entries another account
