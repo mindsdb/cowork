@@ -266,10 +266,35 @@ function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = 
   };
 }
 
+function interruptedTask(overrides: Partial<CodingSession> = {}): CodingSession {
+  return {
+    ...session('interrupted'), status: 'interrupted', run_status: 'interrupted',
+    run_id: 'run-1', computer_id: 'local', computer_is_local: true, workspace_path: '',
+    ...overrides,
+  };
+}
+
+function recoveryOption(name: string, local = false) {
+  return {
+    computer: { id: name, name, is_local: local, capabilities: { platform: local ? 'darwin' : 'linux' } },
+    mode: local ? 'restore' : 'recreate', recommended: local,
+  };
+}
+
+function renderInterruptedTask(task: CodingSession) {
+  mocks.useCodingSession.mockReturnValue({
+    session: null, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+    refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+  });
+  return renderCode({ sessions: [task], selectedId: task.id });
+}
+
 
 describe('CodeView session-list reconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.recoveryOptions.mockReset();
+    mocks.recover.mockReset();
     credentialListeners.clear();
     mocks.engines.mockResolvedValue([]);
     mocks.sessions.mockResolvedValue({ items: [] });
@@ -297,26 +322,13 @@ describe('CodeView session-list reconciliation', () => {
   });
 
   it.each([false, true])('checks fresh-copy destinations after local preparation stops (worker available: %s)', async (workerAvailable) => {
-    const task: CodingSession = {
-      ...session('interrupted'), status: 'interrupted', run_status: 'interrupted',
-      run_id: 'run-1', computer_is_local: true, workspace_path: '',
-    };
-    mocks.useCodingSession.mockReturnValue({
-      session: task, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
-      refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
-    });
+    const task = interruptedTask();
     // Rendering with an older server must also discard its option to restore the missing local copy.
-    const options = [{
-      computer: { id: 'local', name: 'Original computer', capabilities: { platform: 'darwin' } },
-      mode: 'restore', recommended: true,
-    }];
-    if (workerAvailable) options.push({
-      computer: { id: 'worker', name: 'Linux worker', capabilities: { platform: 'linux' } },
-      mode: 'recreate', recommended: false,
-    });
+    const options = [recoveryOption('Original computer', true)];
+    if (workerAvailable) options.push(recoveryOption('Linux worker'));
     mocks.recoveryOptions.mockResolvedValue({ run_id: 'run-1', options });
-    mocks.recover.mockResolvedValue({ ...task, computer_is_local: false, computer_id: 'worker' });
-    renderCode({ sessions: [task], selectedId: task.id });
+    mocks.recover.mockResolvedValue({ ...task, computer_is_local: false, computer_id: 'Linux worker' });
+    renderInterruptedTask(task);
 
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeDisabled();
@@ -328,12 +340,67 @@ describe('CodeView session-list reconciliation', () => {
       expect(within(dialog).queryByText('Original computer')).toBeNull();
       expect(mocks.recover).not.toHaveBeenCalled();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Start fresh copy' }));
-      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'worker', true));
+      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'Linux worker', true));
     } else {
       await waitFor(() => expect(input).toHaveAttribute('placeholder', 'Start a new task to continue'));
       expect(screen.getByText('Task did not start.')).toBeVisible();
       expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
     }
+  });
+
+  it.each([false, true])('keeps interrupted Plan tasks local with an older server (workspace prepared: %s)', async prepared => {
+    const task = interruptedTask({ task_mode: 'plan', workspace_path: prepared ? '/work/saved' : '' });
+    mocks.recoveryOptions.mockResolvedValue({
+      run_id: task.run_id, options: [recoveryOption('worker'), recoveryOption('local', true)],
+    });
+    renderInterruptedTask(task);
+
+    if (prepared) {
+      fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'local', false));
+    } else {
+      expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+      expect(mocks.recoveryOptions).not.toHaveBeenCalled();
+    }
+    expect(screen.queryByRole('dialog', { name: 'Reopen task' })).toBeNull();
+  });
+
+  it.each([false, true])('refreshes workers on reopen and after rejection (selected worker still available: %s)', async stillAvailable => {
+    const task = interruptedTask();
+    const workers = (...names: string[]) => ({ run_id: task.run_id, options: names.map(name => recoveryOption(name)) });
+    mocks.recoveryOptions
+      .mockResolvedValueOnce(workers('old worker'))
+      .mockResolvedValueOnce(workers('worker A', 'worker B'))
+      .mockResolvedValueOnce(stillAvailable ? workers('worker C', 'worker B') : workers('worker C'));
+    mocks.recover.mockRejectedValueOnce(new Error('Worker unavailable')).mockResolvedValue(task);
+    renderInterruptedTask(task);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen task' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reopen task' }));
+    expect(dialog.queryByText('old worker')).toBeNull();
+    fireEvent.click(dialog.getByRole('radio', { name: /worker B/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Start fresh copy' }));
+    await dialog.findByRole('radio', { name: /worker C/ });
+    expect(dialog.getByText('Worker unavailable')).toBeVisible();
+    const selected = stillAvailable ? 'worker B' : 'worker C';
+    expect(dialog.getByRole('radio', { name: new RegExp(selected) })).toBeChecked();
+    expect(mocks.recover).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole('button', { name: 'Start fresh copy' }));
+    await waitFor(() => expect(mocks.recover).toHaveBeenLastCalledWith(task.id, selected, true));
+  });
+
+  it('ignores a late restore option after the user selects another task', async () => {
+    const task = interruptedTask({ workspace_path: '/work/saved' });
+    const pending = deferred<{ run_id: string; options: ReturnType<typeof recoveryOption>[] }>();
+    mocks.recoveryOptions.mockReturnValueOnce(pending.promise);
+    const { props, rerender } = renderInterruptedTask(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    const next = session('other');
+    rerender(<CodeView {...props} sessions={[task, next]} selectedId={next.id} />);
+    await act(async () => pending.resolve({ run_id: 'run-1', options: [recoveryOption('local', true)] }));
+    expect(mocks.recover).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Reopen task' })).toBeNull();
   });
 
   it('bills an Add credits click in the composer lip to the Code workspace', () => {

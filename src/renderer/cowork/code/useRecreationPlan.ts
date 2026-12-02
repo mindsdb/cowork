@@ -1,8 +1,29 @@
 import { useEffect, useState } from 'react';
-import { codingApi, type RecoveryPlan } from './api';
+import { codingApi, type CodingSession, type RecoveryOption, type RecoveryPlan } from './api';
+import { taskNeverStarted } from './composerNotices';
 import { useAppVisible } from './useAppVisible';
 
 export type RecreationPlan = RecoveryPlan | 'loading' | 'error' | null;
+
+type RecoveryDestinations = 'any' | 'local-restore' | 'recreate' | 'none';
+
+export function recoveryDestinations(session: CodingSession): RecoveryDestinations {
+  if (session.task_mode === 'plan') {
+    return session.computer_is_local !== false && session.workspace_path ? 'local-restore' : 'none';
+  }
+  return taskNeverStarted(session) ? 'recreate' : 'any';
+}
+
+export function permitsRecovery(option: RecoveryOption, destinations: RecoveryDestinations): boolean {
+  // Older servers can offer a missing local copy or a worker that runs Plan tasks in Build mode.
+  if (destinations === 'local-restore') return option.mode === 'restore' && option.computer.is_local !== false;
+  return destinations === 'any' || (destinations === 'recreate' && option.mode === 'recreate');
+}
+
+export async function readRecoveryPlan(sessionId: string, destinations: RecoveryDestinations): Promise<RecoveryPlan> {
+  const plan = await codingApi.recoveryOptions(sessionId);
+  return { ...plan, options: plan.options.filter(option => permitsRecovery(option, destinations)) };
+}
 
 /** A task without a local workspace can still have a fresh-copy destination. */
 export function useRecreationPlan(sessionId: string | null): RecreationPlan {
@@ -16,10 +37,8 @@ export function useRecreationPlan(sessionId: string | null): RecreationPlan {
     const refresh = async () => {
       let plan: RecreationPlan;
       try {
-        const response = await codingApi.recoveryOptions(sessionId);
-        // Older servers can also offer to restore the missing local copy.
-        const options = response.options.filter(option => option.mode === 'recreate');
-        plan = options.length ? { ...response, options } : null;
+        const response = await readRecoveryPlan(sessionId, 'recreate');
+        plan = response.options.length ? response : null;
       } catch {
         plan = 'error';
       }

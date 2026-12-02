@@ -19,7 +19,7 @@ import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, taskNeverStarted, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -46,7 +46,7 @@ import { SkillScopeContext } from './useSkillLibrary';
 import { codeFixtureReviewOpen } from './fixtures';
 import { isActiveStatus, promptHistory } from './presentation';
 import { useComposerNotice } from './useComposerNotice';
-import { useRecreationPlan } from './useRecreationPlan';
+import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
 import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
@@ -162,6 +162,7 @@ export default function CodeView({
   const [recoveryPlan, setRecoveryPlan] = useState<RecoveryPlan | null>(null);
   const [recoveryComputerId, setRecoveryComputerId] = useState('');
   const [recoveryError, setRecoveryError] = useState('');
+  const recoveryRequest = useRef(0);
   const [referenceRequest, setReferenceRequest] = useState<{ id: number; sessionId: string; item: InputReference } | null>(null);
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
@@ -249,6 +250,7 @@ export default function CodeView({
     setRecoveryComputerId('');
     setRecoveryError('');
     setReferenceRequest(null);
+    return () => { recoveryRequest.current++; };
   }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
 
   // Keep the editor across explicit Connectors round trips, including a new
@@ -292,7 +294,7 @@ export default function CodeView({
   const latestErrorEvent = detail.latestEvents.error?.latest;
   const taskRecovering = !!session && recoveringTaskId === session.id;
   const recreationPlan = useRecreationPlan(
-    active && !newTask && !managementOpen && session?.run_id && taskNeverStarted(session) ? session.id : null,
+    active && !newTask && !managementOpen && session?.run_id && recoveryDestinations(session) === 'recreate' ? session.id : null,
   );
   // One lip at a time, most blocking first; queued follow-ups come last.
   const lip = useComposerNotice(session ? [
@@ -313,40 +315,45 @@ export default function CodeView({
     : session?.pending_approval;
   const suggestedUpdate = detail.latestEvents.agent_message?.latestWithText?.text.trim() || '';
   const history = useMemo(() => promptHistory(detail.events), [detail.events]);
-  const performRecovery = async (sessionId: string, option: RecoveryOption) => {
-    setRecoveringTaskId(sessionId);
-    setRecoveryError('');
-    try {
-      await runAction(
-        () => codingApi.recover(sessionId, option.computer.id, option.mode === 'recreate'),
-        true,
-        true,
-      );
-      setRecoveryPlan(null);
-    } catch (reason) {
-      setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
-    } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
-    }
+  const showRecoveryPlan = (plan: RecoveryPlan, preferredId?: string) => {
+    setRecoveryPlan(plan);
+    const selected = plan.options.find(option => option.computer.id === preferredId)
+      ?? plan.options.find(option => option.recommended) ?? plan.options[0];
+    setRecoveryComputerId(selected?.computer.id ?? '');
   };
-  const recoverTask = async (sessionId: string) => {
-    setRecoveringTaskId(sessionId);
+  const recoverTask = async (task: CodingSession, confirmed?: RecoveryOption) => {
+    const request = ++recoveryRequest.current;
+    const stillSelected = () => recoveryRequest.current === request;
+    const destinations = recoveryDestinations(task);
+    const loadPlan = () => readRecoveryPlan(task.id, destinations);
+    setRecoveringTaskId(task.id);
     setRecoveryError('');
     try {
-      const plan = recreationPlan && typeof recreationPlan === 'object'
-        ? recreationPlan
-        : await codingApi.recoveryOptions(sessionId);
-      const recommended = plan.options.find((option) => option.recommended) || plan.options[0];
-      if (plan.options.length === 1 && recommended?.mode === 'restore') {
-        await performRecovery(sessionId, recommended);
-        return;
+      let option = confirmed;
+      if (!option || !permitsRecovery(option, destinations)) {
+        const plan = await loadPlan();
+        if (!stillSelected()) return;
+        const [only] = plan.options;
+        if (confirmed || plan.options.length !== 1 || only.mode !== 'restore') {
+          showRecoveryPlan(plan);
+          return;
+        }
+        option = only;
       }
-      setRecoveryPlan(plan);
-      setRecoveryComputerId(recommended?.computer.id || '');
+      const { computer, mode } = option;
+      try {
+        await runAction(() => codingApi.recover(task.id, computer.id, mode === 'recreate'), true, true);
+        if (stillSelected()) setRecoveryPlan(null);
+      } catch (reason) {
+        if (!stillSelected()) return;
+        setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
+        const updated = await loadPlan();
+        if (stillSelected()) showRecoveryPlan(updated, computer.id);
+      }
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
+      if (stillSelected()) setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
     } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
+      if (stillSelected()) setRecoveringTaskId(null);
     }
   };
   const startProjectAction = async (action: ProjectActionSummary) => {
@@ -386,7 +393,7 @@ export default function CodeView({
           error={recoveryError}
           onSelect={setRecoveryComputerId}
           onClose={() => { if (!recoveringTaskId) setRecoveryPlan(null); }}
-          onConfirm={(option) => { if (selectedId) void performRecovery(selectedId, option); }}
+          onConfirm={(option) => { if (session) void recoverTask(session, option); }}
         />
         {!newTask && !managementOpen && selectedId && taskBarSession && (
           <TaskBar
@@ -576,7 +583,7 @@ export default function CodeView({
                           subject: account?.sub ?? null,
                         }));
                       }}
-                      onReopen={() => void recoverTask(session.id)}
+                      onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(
                         () => codingApi.updateSession(session.id, { writes_allowed: true }),
                         true,
