@@ -573,6 +573,24 @@ describe('migrateLegacyHomeInto (legacy ~/.anton seeding is PROD-ONLY)', () => {
     expect(diagnostics.events.includes('cowork_home_did_not_import_the_legacy_env_which_is_a_link_or_another_accounts')).toBe(warned);
   });
 
+  /* Root's link that leads nowhere, behind folders no other account can
+   * write, is passed over: nothing is read, and the warning says why. */
+  it('prod: imports no legacy .env that is root’s link to nothing, and says it leads to no file', async () => {
+    seedLegacy();
+    const env = path.join(legacyHome, '.env');
+    fs.rmSync(env);
+    fs.symlinkSync(path.join(root, 'gone.env'), env);
+    fsControl.rootOwns = new Set([env]);
+
+    expect(await migrateLegacyHomeInto('prod', home, legacyHome, { platform: 'linux' })).toBe(legacyHome);
+
+    expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
+    expect(fs.readFileSync(path.join(home, 'state.json'), 'utf8')).toBe('{"from":"legacy"}');
+    expect(diagnostics.calls.filter(([, , event]) => event === 'cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read').map(([, , , message]) => message)).toEqual([
+      '[cowork-home] did not import a legacy file in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; sudo chown -R "$USER" ~/.anton/ makes it yours',
+    ]);
+  });
+
   it('a migration that throws midway has still created the home at 0700', async () => {
     // A folder where the legacy .env should be makes the copy throw.
     fs.mkdirSync(path.join(legacyHome, '.env'), { recursive: true });

@@ -582,7 +582,7 @@ async function copyLegacyFile({ source, target, notImportedEvent, inAntonHome }:
   }
   if (read.kind === 'absent') return;
   if (read.kind === 'roots-unreadable') {
-    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read", '[cowork-home] did not import a legacy file in ~/.anton that root owns, as running anton with sudo can leave one, since you can’t read it or another account could write it; sudo chown -R "$USER" ~/.anton/ makes it yours', { entry: path.basename(source) });
+    diagnostic("main.cowork-home", "WARNING", "cowork_home_did_not_import_a_legacy_file_root_owns_that_you_cannot_read", '[cowork-home] did not import a legacy file in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; sudo chown -R "$USER" ~/.anton/ makes it yours', { entry: path.basename(source) });
     return;
   }
   if (read.kind === 'refused') {

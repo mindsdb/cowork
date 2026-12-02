@@ -926,13 +926,15 @@ function readThroughLink(file: string, judge: (opened: fs.BigIntStats) => 'read'
 const CHOWN_ANTON_HOME = 'sudo chown -R "$USER" ~/.anton/';
 
 /* The warning for root's leftover at `file`, directly in the legacy
- * `~/.anton`, that a reader did not read: one it passed over, which the user
- * can't read or another account could write (`roots-unread`), and root's or
+ * `~/.anton`, that a reader did not read: one it passed over (`roots-unread`),
+ * a file of root's the user can't read or whose group or others can write
+ * it, or root's or an administrator's link that leads to such an entry, to
+ * no file, or nowhere (`resolveRootsLink`), and root's or
  * an administrator's link it refused (`roots-link-refused`), which the user
  * can delete once the chown has made the folder that holds it theirs. */
 function warnRootsLeftover(file: string, taken: 'roots-unread' | 'roots-link-refused'): void {
   if (taken === 'roots-unread') {
-    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home', `[private-files] did not read an entry in ~/.anton that root owns, as running anton with sudo can leave one, since you can’t read it or another account could write it; ${CHOWN_ANTON_HOME} makes it yours`, { entry: path.basename(file) });
+    diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home', `[private-files] did not read an entry in ~/.anton that root or an administrator owns, as running anton with sudo can leave one, since you can’t read it or what it leads to, its group or others can write it, or it leads to no file; ${CHOWN_ANTON_HOME} makes it yours`, { entry: path.basename(file) });
   } else {
     diagnostic(LOGGER, 'WARNING', 'private_files_did_not_read_a_link_root_owns_in_the_legacy_home', `[private-files] did not read a link in ~/.anton that root or an administrator owns, since it leads through a folder another account can write, or to another account’s entry; run ${CHOWN_ANTON_HOME}, then delete the link`, { entry: path.basename(file) });
   }
