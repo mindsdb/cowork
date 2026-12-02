@@ -5373,6 +5373,37 @@ describe('checkPrivateEntries', () => {
     expect(refusal).toMatchObject({ refusal: 'another-owner', entry: config });
   });
 
+  /* fusermount lets any account that can write a folder mount there, as an
+   * older build's group-writable `tasks` let one, and its daemon answers each
+   * lookup there as it likes, the user's own folder included. */
+  it.each([
+    ['at config', () => path.join(dir, 'config')],
+    ['at tasks', () => path.join(dir, 'tasks')],
+    ['at a task’s checkout below tasks', () => path.join(dir, 'tasks', 't1', 'src')],
+  ])('refuses the top of a FUSE mount another account made %s, by the mount table, before any lookup of it', async (_case, top) => {
+    const mounted = folder(top(), 0o700);
+    control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.lstatFails = new Map([[mounted, 'EIO']]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: mounted });
+  });
+
+  it('passes the top of a FUSE mount the user made below tasks', async () => {
+    const mounted = folder(path.join(dir, 'tasks', 't1'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs me@host:/ rw,user_id=${process.getuid!()},group_id=0,allow_other\n`;
+
+    await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
+  });
+
+  it('refuses to pin a Code mode folder that is itself the top of a FUSE mount another account made, before any lookup of it', () => {
+    control.mountInfo = `36 25 0:50 / ${dir} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.lstatFails = new Map([[dir, 'EIO']]);
+
+    expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(`Another account owns ${dir}`);
+  });
+
   it('skips the owner comparison on a filesystem that records no owner', async () => {
     const config = folder(path.join(dir, 'config'), 0o755);
     control.ownedByAnotherAccount = new Set([config]);

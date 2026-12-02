@@ -487,7 +487,9 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
 
 /** Pin a home, including a home intentionally relocated by a link. Project
  * directories use the no-follow leaf policy instead (`allowHomeLink: false`),
- * and a link there is refused. A refused home (`refusalOfHome`) is refused
+ * and a link there is refused, as is a folder there that is the top of a FUSE
+ * mount another account made (`othersFuseRefusal`), before any lookup of it,
+ * as Code mode's `.claude-mindshub`. A refused home (`refusalOfHome`) is refused
  * before anything else, so nothing Cowork writes afterwards goes there: on
  * Linux, a home that is itself the top of a FUSE mount another account made,
  * or a link to one, which the mount table shows before any lookup of the
@@ -510,8 +512,8 @@ function pinDirectory(
   { platform = process.platform, allowHomeLink = true }: PlatformOption & { allowHomeLink?: boolean },
   wantedMode: (seen: fs.Stats) => number | null,
 ): PinnedFolder {
-  // Before any lookup of the home, which another account's FUSE daemon would answer as it likes.
-  const refused = allowHomeLink ? refusalOfHome(dir, { platform }) : null;
+  // Before any lookup of the folder, which another account's FUSE daemon would answer as it likes.
+  const refused = allowHomeLink ? refusalOfHome(dir, { platform }) : othersFuseRefusal(dir, platform);
   if (refused !== null) throw refused;
   makeFolder(dir, allowHomeLink);
   if (!allowHomeLink && !fs.lstatSync(dir).isDirectory()) throw new PrivateFolderError('link', dir);
@@ -4143,6 +4145,26 @@ function othersFuseTopOf(dir: string, platform: NodeJS.Platform): string | null 
   return null;
 }
 
+/* The first top, in order, of a FUSE mount another account made at or below
+ * one of the entries `names` of the folder at `dir`, by the Linux mount table
+ * (`isFuseMountOfAnotherAccount`), named under `dir`, or null. It looks
+ * nothing up below `dir`. Null off Linux, and where `dir` or the table can't
+ * be read, as `othersFuseTopOf` takes it. */
+function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): string | null {
+  if (platform !== 'linux') return null;
+  try {
+    const tops = mountsOnTop(linuxMountTableSync(platform));
+    if (![...tops.values()].some((mount) => fuseMountMaker(mount) !== null)) return null;
+    const real = fs.realpathSync.native(dir);
+    const atOrBelow = (mountPoint: string) => names.some((name) => mountPoint === path.join(real, name) || mountPoint.startsWith(path.join(real, name) + path.sep));
+    const directory = directoryOnceSync(platform);
+    const [mounted] = [...tops].filter(([mountPoint, mount]) => atOrBelow(mountPoint) && isFuseMountOfAnotherAccountSync(mount, directory)).map(([mountPoint]) => mountPoint).sort();
+    return mounted === undefined ? null : path.join(dir, path.relative(real, mounted));
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Give, once, every file under the legacy `~/.anton` at `dir` that has a second
  * name another account may have made its own inode: a regular file with more
@@ -4522,6 +4544,13 @@ async function rewriteAsSingleNameAsync(entry: string, seen: fs.BigIntStats, mod
  *   (`rewriteAsSingleName`), unless the link can only be the user's own
  *   (`isOwnHardLink`).
  *
+ * - On Linux, the top of a FUSE mount another account made at or below an
+ *   entry, as an older build's group-writable `tasks` let one make, is
+ *   refused as that account's (`othersFuseBelow`), before any lookup there,
+ *   whatever its daemon would answer: a task's checkout written there would
+ *   go to that daemon, which could then serve settings whose hooks Claude
+ *   Code runs as the user.
+ *
  * Where the folder's filesystem records no owner (`ownershipRecorded` false),
  * every entry reports the same foreign owner, so the owner comparisons are
  * skipped. On Windows the owners are compared by SID in
@@ -4532,6 +4561,8 @@ export async function checkPrivateEntries(
   names: readonly string[],
   { platform = process.platform, ownershipRecorded = true }: PlatformOption & { ownershipRecorded?: boolean } = {},
 ): Promise<void> {
+  const mounted = othersFuseBelow(dir, names, platform);
+  if (mounted !== null) throw new PrivateFolderError('another-owner', mounted);
   const compareOwners = platform !== 'win32' && ownershipRecorded;
   const uid = compareOwners ? BigInt(currentUid()) : 0n;
   const hardLinksProtected = await hardLinksAreProtected();
