@@ -2564,6 +2564,8 @@ async function runOncePass(
   const underDir = (entry: string) => path.join(dir, path.relative(root, entry));
   let rootHandle: fs.promises.FileHandle | undefined;
   try {
+    // Before any lookup of the home: that account's daemon answers it, and serves the marker, as it likes.
+    if (pass.home && (await homeAsOthersFuseTop(dir, platform)) !== null) return refuseHomeOnOthersFuse(dir);
     try {
       root = await fs.promises.realpath(dir);
     } catch (err) {
@@ -2577,11 +2579,10 @@ async function runOncePass(
     if (compareOwners && rootStat.uid !== run.uid) return { kind: 'skipped', reason: 'another-owner' };
     const anchor = openDirectoryPath(rootHandle.fd, root);
     run.root = root;
-    ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
-    // Before the marker: that account's daemon serves the marker there too.
-    if (pass.home && run.othersFuse.has(root)) return refuseHomeOnOthersFuse(dir);
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
+    ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
+    if (pass.home && run.othersFuse.has(root)) return refuseHomeOnOthersFuse(dir);
     if (pass.home) nameOthersFuseInHome(run);
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
@@ -2643,12 +2644,14 @@ async function runOncePass(
 }
 
 /* The home pass's refusal of the home at `home` when it is itself the top of
- * a FUSE mount another account made (`isFuseMountOfAnotherAccount`), whatever
- * owner, mode and marker that account's daemon reports there: everything
- * Cowork reads or writes in the home goes to that daemon, sign-in and
- * settings writes included. So the home counts as that account's folder, as
- * the pin refuses one another account owns, and every later pin of it
- * refuses it too (`recordRefusedHome`), as does the sidecar's start. */
+ * a FUSE mount another account made (`isFuseMountOfAnotherAccount`), which
+ * the pass finds before any lookup of the home (`homeAsOthersFuseTop`), so
+ * whatever owner, mode, marker or error that account's daemon gives there:
+ * everything Cowork reads or writes in the home goes to that daemon, sign-in
+ * and settings writes included. So the home counts as that account's folder,
+ * as the pin refuses one another account owns, and every later pin of it
+ * refuses it too (`recordRefusedHome`), as does the sidecar's start
+ * (`toolEnvironmentRefusal`). */
 function refuseHomeOnOthersFuse(home: string): OncePassResult {
   recordRefusedHome(home, new PrivateFolderError('another-owner', home));
   return { kind: 'refused', refusal: 'another-owner', entry: home };
@@ -3052,7 +3055,10 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * `tool-environment-unchecked`, as when an lstat in `uv` blocks on a dead
  * mount. A refused verdict refuses the start, for this launch only: it never
  * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
- * itself goes on.
+ * itself goes on. A home that is the top of a FUSE mount another account
+ * made (`homeAsOthersFuseTop`) is refused with `another-owner` first, at
+ * every start, before any lookup of the home, since that account's daemon
+ * serves `uv` and answers such a lookup as it likes, with an error included.
  *
  * On Windows the home walk judges `uv` (`walkHomeOnWindows`), after the
  * home's list and a listing of the home, and an owner read of `uv` that can
@@ -3065,6 +3071,8 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
   if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
+  const othersFuseHome = await homeAsOthersFuseTop(home, platform);
+  if (othersFuseHome !== null) return new PrivateFolderError('another-owner', othersFuseHome);
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
@@ -3901,8 +3909,9 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * `.claude-mindshub/tasks` included, apart from `uv`, which the verdict on
  * `uv` judges, and below a name the pass never enters
  * (`nameOthersFuseInHome`). A home that is itself the top of such a mount is
- * refused as that account's folder, whatever marker it holds, and so is
- * every later pin of it (`refuseHomeOnOthersFuse`). The home's
+ * refused as that account's folder before any lookup of it, whatever owner,
+ * marker or error its daemon gives, and so is every later pin of it
+ * (`refuseHomeOnOthersFuse`). The home's
  * `.moved-aside`, where an earlier build moved such entries, is never
  * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
@@ -3935,17 +3944,19 @@ export async function tightenHomeOnce(home: string, { platform = process.platfor
  * Windows, which has its own walk of a home outside the profile, for a home
  * that is not there, and for one another account owns, which the pin refuses.
  * True too when the home can't be read to look, since the pass could not walk
- * it either, and a pass that can't finish never holds the start. Where the
+ * it either, and a pass that can't finish never holds the start. False for a
+ * home that is the top of a FUSE mount another account made
+ * (`homeAsOthersFuseTop`), found before any lookup of the home, so whatever
+ * owner, marker or error that account's daemon gives there, the start waits
+ * for the pass, which refuses the home (`refuseHomeOnOthersFuse`), and judges
+ * `uv` itself, which refuses the start (`toolEnvironmentRefusal`). Where the
  * Linux mount table can't be read, the marker alone decides: without one, the
  * start judges `uv` itself, and that judgment, which reads the table too,
- * refuses the start (`judgeToolEnvironment`). False for a home that is
- * itself the top of a FUSE mount another account made, whatever marker that
- * account's daemon serves there, so the start waits for the pass, which
- * refuses the home (`refuseHomeOnOthersFuse`), and judges `uv` itself
- * (`toolEnvironmentRefusal`).
+ * refuses the start (`judgeToolEnvironment`).
  */
 export async function homePassIsDone(home: string, { platform = process.platform }: PlatformOption = {}): Promise<boolean> {
   if (platform === 'win32') return true;
+  if ((await homeAsOthersFuseTop(home, platform)) !== null) return false;
   let handle: fs.promises.FileHandle;
   let real: string;
   try {
@@ -3957,17 +3968,49 @@ export async function homePassIsDone(home: string, { platform = process.platform
   try {
     const uid = BigInt(currentUid());
     if ((await handle.stat({ bigint: true })).uid !== uid) return true;
-    let mounts: MountsBelow;
-    try {
-      mounts = await linuxMountsBelow(real, platform, directoryOnce(platform));
-    } catch {
-      // The marker decides; without one, the verdict on `uv` reads the table and refuses the start.
-      mounts = { mountPoints: new Set(), othersFuse: new Set() };
-    }
-    if (mounts.othersFuse.has(real)) return false;
     return await hasMarker(openDirectoryPath(handle.fd, real), HOME_PASS.marker, { uid, checkModes: true });
   } finally {
     await handle.close();
+  }
+}
+
+/* The path at which the Linux mount table names `home` as the top of a FUSE
+ * mount another account made (`isFuseMountOfAnotherAccount`), or null. That
+ * account's daemon answers every lookup of the home as it likes, with another
+ * owner, an error, or nothing at all, and can answer the sidecar it serves
+ * otherwise. So this never looks the home up: it joins the real path of the
+ * folder that holds the home to the home's own name, since the table names
+ * every mount point by its real path, and where the home is a link, it reads
+ * the link and does the same for what it leads to, for at most
+ * `MAX_LINKS_FOLLOWED` links. Null off Linux, and where a folder on the way,
+ * a link, or the table can't be read; the verdict on `uv` then reads the
+ * table itself (`judgeToolEnvironment`). */
+async function homeAsOthersFuseTop(home: string, platform: NodeJS.Platform): Promise<string | null> {
+  if (platform !== 'linux') return null;
+  let at = home;
+  try {
+    for (let followed = 0; followed <= MAX_LINKS_FOLLOWED; followed += 1) {
+      const top = path.join(await fs.promises.realpath(path.dirname(at)), path.basename(at));
+      if (await isTopOfOthersFuse(top, platform)) return top;
+      // Only now that `top` is no such mount does a lookup of it leave that account's daemon out.
+      at = path.resolve(path.dirname(top), await fs.promises.readlink(top));
+    }
+  } catch {
+    // Not a link, as a folder is not, or nothing to read.
+  }
+  return null;
+}
+
+/* Whether the mount on top at the real path `mountPoint` is a FUSE mount
+ * another account made (`isFuseMountOfAnotherAccount`), by the Linux mount
+ * table's last line for it. False off Linux, and where the table can't be
+ * read. */
+async function isTopOfOthersFuse(mountPoint: string, platform: NodeJS.Platform): Promise<boolean> {
+  try {
+    const onTop = (await linuxMountTable(platform)).filter((line) => line.mountPoint === mountPoint).pop();
+    return onTop !== undefined && (await isFuseMountOfAnotherAccount(onTop, directoryOnce(platform)));
+  } catch {
+    return false;
   }
 }
 

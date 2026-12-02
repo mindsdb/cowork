@@ -1736,6 +1736,54 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
     });
 
+    /* sshfs reports its own account as each entry's owner unless `-o uid=`
+     * says otherwise, so the pin and the pass take such a home for another
+     * account's, and only the mount table shows whose daemon serves `uv`. */
+    it('refuses the start from a home that is itself its top when its daemon reports that account as the home’s owner', async () => {
+      control.mountInfo = fuseLine(home, theirs());
+      control.ownedByAnotherAccount = new Set([home]);
+
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+    });
+
+    /* That account's daemon can fail Cowork's lookups and still serve the
+     * sidecar, which a FUSE daemon tells apart by the process that asks. */
+    const failsLookupsOf = (...entries: string[]) => {
+      const realpath = fs.promises.realpath;
+      vi.spyOn(fs.promises, 'realpath').mockImplementation((async (...args: Parameters<typeof fs.promises.realpath>) => {
+        if (entries.includes(String(args[0]))) throw Object.assign(new Error(`EIO: i/o error, realpath '${String(args[0])}'`), { code: 'EIO' });
+        return realpath(...args);
+      }) as typeof fs.promises.realpath);
+      control.openDenied = new Set(entries);
+      control.openDeniedCode = 'EIO';
+      control.lstatFails = new Map(entries.map((entry) => [entry, 'EIO']));
+    };
+
+    it('refuses the start, the pass and every later pin of a home that is itself its top when its daemon fails every lookup of the home', async () => {
+      control.mountInfo = fuseLine(home, theirs());
+      failsLookupsOf(home);
+
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home)).toMatchObject({ refusal: 'another-owner', entry: home });
+    });
+
+    it('refuses the start from a home that is a link to its top, reading the link but never the top', async () => {
+      const mounted = folder(path.join(root, 'shared', 'cowork'), 0o700);
+      const linked = path.join(root, 'linked-home');
+      fs.symlinkSync(path.join('shared', 'cowork'), linked);
+      control.mountInfo = fuseLine(mounted, theirs());
+      failsLookupsOf(linked, mounted);
+
+      expect(await homePassIsDone(linked, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+    });
+
     it('passes a home that is the top of the user’s own FUSE mount', async () => {
       control.mountInfo = fuseLine(home, process.getuid!());
       folder(home, 0o700);
@@ -3536,6 +3584,14 @@ describe('cutForeignHardLinksOnce', () => {
   const marker = () => path.join(legacy, HARD_LINKS_CUT_MARKER);
   beforeEach(() => {
     legacy = folder(path.join(root, '.anton'), 0o755);
+  });
+
+  it('takes a folder whose marker shows as done when the mount table read fails', async () => {
+    write(path.join(legacy, 'notes.md'), 0o644);
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toMatchObject({ kind: 'tightened' });
+    control.mountInfoFails = 'EMFILE';
+
+    expect(await cutForeignHardLinksOnce(legacy, LINUX)).toEqual({ kind: 'already-tightened' });
   });
 
   /* anton's walk of `~/.anton` takes root's entries by its own rule: it
