@@ -43,6 +43,23 @@ describe('recoverFromFailedStart', () => {
     expect(deps.recordUpdatePhase).toHaveBeenCalledWith({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'broken-install' });
   });
 
+  /* The recreate already ran a clean --force --reinstall, and a second one
+   * right after it could leave the environment half written. */
+  it('starts again once after a recreated environment, and runs no repair when that start fails too', async () => {
+    const failedAgain = { ok: false, reason: 'exited with code 1' };
+    const deps = makeDeps({
+      recreateVenvIfUnsupportedPython: vi.fn(async () => true),
+      startServer: vi.fn(async () => failedAgain),
+    });
+
+    expect(await recoverFromFailedStart({ ok: false, reason: 'exited with code 1' }, deps)).toBe(failedAgain);
+
+    expect(deps.startServer).toHaveBeenCalledTimes(1);
+    expect(deps.repairServerInstall).not.toHaveBeenCalled();
+    expect(deps.recordUpdatePhase).toHaveBeenCalledTimes(1);
+    expect(deps.recordUpdatePhase).toHaveBeenCalledWith({ channel: 'server', phase: 'repaired', trigger: 'boot', errorCode: 'unsupported-python' });
+  });
+
   it('runs nothing after a start that succeeded', async () => {
     const deps = makeDeps();
     const started = { ok: true, port: 4242 };
