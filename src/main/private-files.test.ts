@@ -1960,6 +1960,79 @@ describe('tightenHomeOnce', () => {
     });
   });
 
+  /* The sidecar and anton read what a folder outside the home holds through
+   * root's link to it, and the pass's walk never follows the link, so the
+   * folder counts only by everything below it, as anton takes one. */
+  describe('a folder outside the home that root’s link leads to', () => {
+    let outside: string;
+    let link: string;
+    beforeEach(() => {
+      outside = folder(path.join(root, 'opt', 'lib'), 0o755);
+      control.ownedByRoot.add(outside);
+      control.ownedByRoot.add(write(path.join(outside, 'site.py'), 0o644));
+      control.ownedByRoot.add(folder(path.join(outside, 'pkg'), 0o755));
+      control.ownedByRoot.add(write(path.join(outside, 'pkg', 'mod.py'), 0o644));
+      link = path.join(folder(path.join(home, 'build'), 0o700), 'lib');
+      fs.symlinkSync(outside, link);
+      control.ownedByRoot.add(link);
+    });
+    const rootsLink = (entry: string, target: string) => {
+      fs.symlinkSync(target, entry);
+      control.ownedByRoot.add(entry);
+      return entry;
+    };
+
+    it('takes root’s link as the user’s when nothing below the folder is another account’s or one it can write, a link below that leads back into it included', async () => {
+      rootsLink(path.join(outside, 'pkg', 'up'), outside);
+      rootsLink(path.join(outside, 'mod.py'), path.join('pkg', 'mod.py'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+    });
+
+    it.each([
+      ['another account owns a file below it', () => {
+        control.ownedByAnotherAccount.add(write(path.join(outside, 'pkg', 'theirs.py'), 0o644));
+      }],
+      ['root’s file below it is one others can write', () => {
+        control.ownedByRoot.add(write(path.join(outside, 'pkg', 'open.py'), 0o666));
+      }],
+      ['a folder below it is one others can write', () => {
+        control.ownedByRoot.add(folder(path.join(outside, 'pkg', 'drop'), 0o777));
+      }],
+      ['a link below it leads to another account’s file', () => {
+        const theirs = write(path.join(root, 'theirs.py'), 0o644);
+        control.ownedByAnotherAccount.add(theirs);
+        rootsLink(path.join(outside, 'pkg', 'plugin.py'), theirs);
+      }],
+      ['a link below it leads to another folder outside the home that holds another account’s file', () => {
+        const more = folder(path.join(root, 'opt', 'more'), 0o755);
+        control.ownedByRoot.add(more);
+        control.ownedByAnotherAccount.add(write(path.join(more, 'theirs.py'), 0o644));
+        rootsLink(path.join(outside, 'more'), more);
+      }],
+    ])('refuses the home for root’s link, as another account’s entry, when %s', async (_case, arrange) => {
+      arrange();
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('passes over root’s link, names it in the warning, and records the marker, when it can’t list a folder below and finds nothing exposed', async () => {
+      const locked = folder(path.join(outside, 'pkg', 'locked'), 0o755);
+      control.ownedByRoot.add(locked);
+      fs.chmodSync(locked, 0o000);
+      try {
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+
+        expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      } finally {
+        fs.chmodSync(locked, 0o755);
+      }
+    });
+  });
+
   /* A sudo run can make root's link into a folder only root may enter, such as /root. */
   it('passes over root’s one-name link to a target behind a folder the user can’t search, rather than refuse the home', async () => {
     const locked = folder(path.join(root, 'locked'), 0o755);
@@ -2793,6 +2866,33 @@ describe('provenExposure', () => {
     } finally {
       fs.chmodSync(locked, 0o755);
     }
+  });
+
+  /* The sidecar runs what a folder outside uv holds through root's link to
+   * it, and the walk of uv never follows the link. */
+  it('judges root’s one-name link under root-made to root’s folder outside the judged entry by everything below that folder', async () => {
+    const outside = folder(path.join(root, 'opt', 'site'), 0o755);
+    const locked = folder(path.join(outside, 'locked'), 0o755);
+    const theirs = write(path.join(root, 'opt', 'other', 'theirs.py'), 0o644);
+    control.ownedByRoot = new Set([outside, locked, path.dirname(theirs)]);
+    const toOutside = path.join(dir, 'site-packages');
+    fs.symlinkSync(outside, toOutside);
+    control.ownedByRoot.add(toOutside);
+    const rootMade = { ...LINUX, rootsEntries: 'root-made' } as const;
+
+    expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'not-exposed' });
+
+    fs.chmodSync(locked, 0o000);
+    try {
+      expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'not-proven', entry: toOutside });
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+
+    control.ownedByAnotherAccount.add(theirs);
+    fs.symlinkSync(path.dirname(theirs), path.join(locked, 'other'));
+    control.ownedByRoot.add(path.join(locked, 'other'));
+    expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'exposed', entry: toOutside, reason: 'another-owner' });
   });
 
   /* A pipe is no file the walk can judge by its bytes, but decision 3's test
