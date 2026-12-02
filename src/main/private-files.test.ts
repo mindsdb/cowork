@@ -7179,13 +7179,13 @@ describe('restrictToOwnerOnWindows', () => {
         expect(fs.existsSync(site)).toBe(true);
       });
 
-      it.each([
+      it.each<[string, () => Record<string, FakeOwner>]>([
         ['the folder above the home passes another account a write grant down, and uv takes its list from its folder', (): Record<string, FakeOwner> => exposedTools()],
         ['another account owns an entry in it', (): Record<string, FakeOwner> => ({ [site]: ANOTHER_ACCOUNT })],
         ['an entry’s own list lets another account write it', (): Record<string, FakeOwner> => ({ [site]: { sddl: `O:${USER}G:${USER}D:AI(A;;0x1301bf;;;BU)(A;ID;FA;;;${USER})` } })],
         ['an entry’s own list lets everyone in', (): Record<string, FakeOwner> => ({ [site]: { sddl: `O:${USER}G:${USER}D:NO_ACCESS_CONTROL` } })],
         // Windows writes an exact KEY_ALL_ACCESS, KEY_WRITE or KEY_READ mask by these names, whatever the object.
-        ...(['KA', 'KW', 'KR', 'KX'] as const).map((rights) => [`an entry’s own list lets another account write it by the mask SDDL names ${rights}`, (): Record<string, FakeOwner> => ({ [site]: { sddl: `O:${USER}G:${USER}D:AI(A;;${rights};;;BU)(A;ID;FA;;;${USER})` } })] as const),
+        ...['KA', 'KW', 'KR', 'KX'].map((rights): [string, () => Record<string, FakeOwner>] => [`an entry’s own list lets another account write it by the mask SDDL names ${rights}`, () => ({ [site]: { sddl: `O:${USER}G:${USER}D:AI(A;;${rights};;;BU)(A;ID;FA;;;${USER})` } })]),
       ])('removes uv when %s, and records the marker', async (_case, owners) => {
         windowsTools({ owners: owners() });
 
