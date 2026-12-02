@@ -5,15 +5,23 @@ import * as path from 'path';
 
 /* The real reader, except for the files a test names: there it fails as it
  * does where one owner read of a file in a Windows home outside the profile
- * fails while PowerShell runs, before the walk has checked the home. */
+ * fails while PowerShell runs, before the walk has checked the home. And the
+ * real refusals, except for the folders a test names, whose judgment fails,
+ * as a real path read that Windows denies fails it in a home another account
+ * owns. */
 const unread = vi.hoisted(() => new Set<string>());
+const unjudged = vi.hoisted(() => new Set<string>());
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
     if (unread.has(file)) throw new actual.OwnerUnread(file);
     return actual.readOwnTextFileSync(file, options);
   };
-  return { ...actual, readOwnTextFileSync };
+  const judged = <T extends (folder: string, options?: { platform?: NodeJS.Platform }) => unknown>(refusal: T): T => ((folder: string, options?: { platform?: NodeJS.Platform }) => {
+    if (unjudged.has(folder)) throw Object.assign(new Error(`EACCES: permission denied, realpath '${folder}'`), { code: 'EACCES' });
+    return refusal(folder, options);
+  }) as T;
+  return { ...actual, readOwnTextFileSync, refusalOfHome: judged(actual.refusalOfHome), refusalOfFolderTree: judged(actual.refusalOfFolderTree) };
 });
 
 // This module decides which account's data a session reads, so the whole
@@ -731,6 +739,25 @@ describe('stale quarantine roots', () => {
     sweepStaleQuarantineRoots(home);
     expect(fs.existsSync(accountRoot(B))).toBe(true);
     expect(knownAccountRoots(home)).toContain(B);
+  });
+
+  /* A sweep that skips a folder loses nothing, so a folder whose refusal
+   * can't be judged is left, and the rest is still swept. */
+  it('one whose refusal cannot be judged is left, with the folder it cannot list, and the rest is swept', () => {
+    makeAccountRoot('_unresolved-deadbeef');
+    makeAccountRoot('_unresolved-feedface');
+    const unlisted = path.join(home, ORGS_DIR);
+    fs.mkdirSync(path.join(unlisted, '_unresolved-0ddba11'), { recursive: true });
+    unjudged.add(accountRoot('_unresolved-deadbeef'));
+    unjudged.add(unlisted);
+    try {
+      sweepStaleQuarantineRoots(home);
+    } finally {
+      unjudged.clear();
+    }
+    expect(fs.existsSync(accountRoot('_unresolved-deadbeef'))).toBe(true);
+    expect(fs.existsSync(path.join(unlisted, '_unresolved-0ddba11'))).toBe(true);
+    expect(fs.existsSync(accountRoot('_unresolved-feedface'))).toBe(false);
   });
 });
 

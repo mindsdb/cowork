@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
-import { OwnerUnread, readOwnTextFileSync, refusalOfHome, throwIfFileRefused, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -198,7 +198,11 @@ export function observePreExistingData(home: string, incumbentAccountId: string 
      * wrote while an older build left the home open, is replaced below,
      * never written through. */
     if (readPreExistingRecord(home) !== null) return;
-    const hadData = rootHoldsUserData(home);
+    /* Another account's FUSE mount below the home, as at its `data-vault`,
+     * would answer the look for data there, and so decide what is
+     * recorded: such a home counts as one that had data, the direction an
+     * unrecorded one reads too, with no look there (`refusalOfFolderTree`). */
+    const hadData = refusalOfFolderTree(home) !== null || rootHoldsUserData(home);
     // Only meaningful alongside data. On a fresh install the first account
     // claims the root through the ordinary path, so recording an identity here
     // would be state kept for nothing.
@@ -1001,6 +1005,7 @@ export function settleOwnership(home: string): void {
  */
 function reapQuarantineRoot(root: string, name: string): void {
   if (!name.startsWith(QUARANTINE_PREFIX) || name === QUARANTINE_ACCOUNT) return;
+  if (!mayRemove(root)) return;
   if (rootHoldsUserData(root)) {
     diagnostic("main.account-data", "WARNING", "account_data_a_quarantined_session_left_data_behind_at_s", '[account-data] a quarantined session left data behind at %s', root);
     return;
@@ -1019,12 +1024,11 @@ function reapQuarantineRoot(root: string, name: string): void {
  *  the common case rather than the rare one. */
 export function sweepStaleQuarantineRoots(home: string): void {
   const accounts = path.join(home, ACCOUNTS_DIR);
-  const accountRoots = (mayList(accounts) ? knownAccountRoots(home) : []).map((n) => path.join(accounts, n)).filter(mayList);
+  const accountRoots = (mayList(accounts) ? knownAccountRoots(home) : []).map((n) => path.join(accounts, n));
   for (const accountRoot of [home, ...accountRoots]) {
     if (!mayList(path.join(accountRoot, ORGS_DIR))) continue;
     for (const name of listOrgSegments(accountRoot)) {
-      const root = path.join(accountRoot, ORGS_DIR, name);
-      if (mayList(root)) reapQuarantineRoot(root, name);
+      reapQuarantineRoot(path.join(accountRoot, ORGS_DIR, name), name);
     }
   }
   for (const root of accountRoots) {
@@ -1032,14 +1036,27 @@ export function sweepStaleQuarantineRoots(home: string): void {
   }
 }
 
-/* Whether the sweep may list, and remove from, the folder at `folder`: not
- * in a refused home, nor at or below another account's FUSE mount, whose
- * daemon would answer each lookup there and get each removal
- * (`refusalOfHome`). A folder it can't judge is left too, as a sweep that
- * skips one loses nothing. */
+/* Whether the sweep may list the folder at `folder`: not in a refused home,
+ * nor at or below another account's FUSE mount, whose daemon would answer
+ * each lookup there (`refusalOfHome`). A folder it can't judge is left too,
+ * as a sweep that skips one loses nothing. */
 function mayList(folder: string): boolean {
   try {
     return refusalOfHome(folder) === null;
+  } catch {
+    return false;
+  }
+}
+
+/* Whether the sweep may look for data in, and remove, the quarantine root at
+ * `root`: as `mayList`, and with no FUSE mount another account made below it
+ * either (`refusalOfFolderTree`), since the look for data lists the root's
+ * data folders, and the removal goes into every folder below the root, such
+ * a mount's top included, through that account's daemon. A root it can't
+ * judge is left too. */
+function mayRemove(root: string): boolean {
+  try {
+    return refusalOfFolderTree(root) === null;
   } catch {
     return false;
   }

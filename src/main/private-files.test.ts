@@ -562,6 +562,7 @@ import {
   QUARANTINE_PREFIX,
   claimOrgRoot,
   clearActiveAccountRecord,
+  hadPreExistingData,
   isOwnershipSettled,
   markActiveAccountUnresolved,
   observePreExistingData,
@@ -2129,6 +2130,73 @@ describe('tightenHomeOnce', () => {
       control.syncLookupsFail = new Set();
       expect(fs.existsSync(theirsBelow)).toBe(true);
       expect(fs.existsSync(mine)).toBe(false);
+    });
+
+    /* A quarantine root that is itself such a top, at the accounts folder or
+     * at an organization root, is that daemon's too: the sweep's look for
+     * data and its removal would go there. */
+    it('sweeps no quarantine root that is itself its top, as an account root or an organization root, and looks nothing up there', async () => {
+      const account = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}x`), 0o700);
+      const org = folder(path.join(home, 'accounts', 'a', 'orgs', `${QUARANTINE_PREFIX}y`), 0o700);
+      const served = [write(path.join(account, 'theirs.txt'), 0o600), write(path.join(org, 'theirs.txt'), 0o600)];
+      const mine = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}z`), 0o700);
+      control.mountInfo = fuseLine(account, theirs()) + fuseLine(org, theirs());
+      control.syncLookupsFail = new Set([account, org]);
+
+      await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(served.every((file) => fs.existsSync(file))).toBe(true);
+      expect(fs.existsSync(mine)).toBe(false);
+    });
+
+    /* `fs.rmSync` goes into every folder below the root it removes, a
+     * mount's top included, and the look for data lists the root's data
+     * folders, so such a top below a quarantine root keeps the root. The fs
+     * fake records only the path a removal is given, not what it goes into,
+     * so the file that daemon serves must still be there. */
+    it('sweeps no quarantine root with its top below it, looks nothing up there, and removes nothing that daemon serves', async () => {
+      const account = folder(path.join(home, 'accounts', `${QUARANTINE_PREFIX}q`), 0o700);
+      const cache = folder(path.join(account, 'cache'), 0o700);
+      const served = write(path.join(cache, 'theirs.txt'), 0o600, 'served by their daemon\n');
+      const org = folder(path.join(home, 'orgs', `${QUARANTINE_PREFIX}r`), 0o700);
+      const vault = folder(path.join(org, 'data-vault'), 0o700);
+      const mine = folder(path.join(home, 'orgs', `${QUARANTINE_PREFIX}s`, 'cache'), 0o700);
+      control.mountInfo = fuseLine(cache, theirs()) + fuseLine(vault, theirs()) + fuseLine(mine, process.getuid!());
+      control.syncLookupsFail = new Set([cache, vault]);
+
+      await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+      expect(fs.existsSync(vault)).toBe(true);
+      expect(fs.existsSync(path.dirname(mine))).toBe(false);
+    });
+
+    /* Boot records once whether the install had data, and that daemon would
+     * answer the look for it, so it would decide whether the first account
+     * to sign in may take the default root. */
+    it('records that a home had data, with no look there, where its top sits at a data folder of the home', async () => {
+      const vault = folder(path.join(home, 'data-vault'), 0o700);
+      control.mountInfo = fuseLine(vault, theirs());
+      control.syncLookupsFail = new Set([vault]);
+
+      await asLinuxProcess(() => observePreExistingData(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(hadPreExistingData(home)).toBe(true);
+    });
+
+    it('records that a home had no data where the user made the FUSE mount at its data folder, and it is empty', async () => {
+      const vault = folder(path.join(home, 'data-vault'), 0o700);
+      control.mountInfo = fuseLine(vault, process.getuid!());
+
+      await asLinuxProcess(() => observePreExistingData(home));
+
+      expect(hadPreExistingData(home)).toBe(false);
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it

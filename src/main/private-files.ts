@@ -310,6 +310,21 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
   return othersFuseRefusal(home, platform) ?? recordedRefusalHolding(home);
 }
 
+/** Why Cowork neither looks into nor removes the folder at `folder`, one it
+ *  keeps in a home or an account root, or null, asked before any lookup
+ *  there: on Linux, the top of a FUSE mount another account made sits at the
+ *  folder, above it or anywhere below it (`othersFuseAtOrBelow`), whose
+ *  daemon would answer each look there for what the folder holds, and get
+ *  each removal, since a recursive removal goes into every folder below,
+ *  a mount's top included; otherwise, the folder sits in a home refused in
+ *  this process (`recordRefusedHome`). For boot's sweep of empty quarantine
+ *  roots and its record of whether the install had data (account-data.ts),
+ *  and the browser's cleanup of its staged downloads (browser-host.ts). */
+export function refusalOfFolderTree(folder: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
+  const top = othersFuseAtOrBelow(folder, platform);
+  return top === null ? recordedRefusalHolding(folder) : new PrivateFolderError('another-owner', top);
+}
+
 /* Why Cowork neither reads nor writes the file at `file`, a file it keeps in
  * a home, an account root or the legacy `~/.anton`, or null: on Linux, the
  * file, or a folder above it, is the top of a FUSE mount another account
@@ -4341,6 +4356,27 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     if ('top' in resolved) return new PrivateFolderError('another-owner', resolved.top);
     const mounted = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted.length === 0 ? null : foreignEntriesRefusal(mounted);
+  } catch {
+    return null;
+  }
+}
+
+/* The top of a FUSE mount another account made at the folder at `folder`, or
+ * at a folder above it, as the kernel resolves its path
+ * (`resolveBesideOthersFuse`), or else the first top, in order, of one below
+ * it, by the Linux mount table, found before any lookup at or below such a
+ * top, or null (`refusalOfFolderTree`). Null off Linux, at once while the
+ * table lists no FUSE mount another account could have made, and where the
+ * table or a name on the way can't be read, a folder that is not there
+ * included, as `othersFuseHolding` takes it. */
+function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string | null {
+  try {
+    const fuse = fuseMountsSync(platform);
+    if (fuse === null) return null;
+    const resolved = resolveBesideOthersFuse(folder, fuse);
+    if ('top' in resolved) return resolved.top;
+    const [mounted] = [...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(resolved.real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
+    return mounted ?? null;
   } catch {
     return null;
   }

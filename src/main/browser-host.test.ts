@@ -11,6 +11,7 @@ import { browserMemoryPartition, browserProfilePath } from './browser-profile';
 import type { TabFactory, TabHooks } from './browser-sessions';
 import { BrowserStore } from './browser-store';
 import type { TabContext } from './browser-view';
+import { PrivateFolderError, recordRefusedHome } from './private-files';
 
 vi.mock('electron', () => ({ WebContentsView: class {}, nativeImage: {} }));
 
@@ -366,6 +367,24 @@ describe('the profile', () => {
     expect(warnings(warn).filter((r) => r.logger === 'main.browser-host' && r.event === 'browser_host_could_not_clear_staged_downloads')).toHaveLength(1);
   });
 
+  /* A home another account owns: on Windows, one outside the profile that
+     the boot step refused (`recordRefusedHome`); on Linux, another account's
+     FUSE mount at, above or below the staging folder, by the mount table
+     (`refusalOfFolderTree` in private-files.ts, whose cases cover that). */
+  it('clears no staged download in a home another account owns, and logs why, while the profile still locks down', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const staged = path.join(root, 'browser-downloads', 'waiting.part');
+    fs.mkdirSync(path.dirname(staged), { recursive: true });
+    fs.writeFileSync(staged, 'theirs');
+    recordRefusedHome(root, new PrivateFolderError('another-owner', root));
+    host.attachWindow(fakeWindow().window);
+    await host.rendererIsReady();
+    await open('t-a');
+    expect(profileOf(root).webRequest.onBeforeRequest).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(staged, 'utf8')).toBe('theirs');
+    expect(warnings(warn).filter((r) => r.logger === 'main.browser-host' && r.event === 'browser_host_could_not_clear_staged_downloads')).toHaveLength(1);
+  });
+
   it('writes the cleared cookies to disk before Sign out of all sites answers', async () => {
     await host.clearData();
     const ses = profileOf(root);
@@ -712,6 +731,20 @@ describe('downloads', () => {
     expect(seen.at(-1)).toMatchObject({ state: 'completed' });
     expect(fs.existsSync(path.join(folder(), 'invoice.pdf'))).toBe(true);
     expect(fs.readdirSync(path.join(root, 'browser-downloads'))).toEqual([]);
+  });
+
+  /* The staged file would be written in the account root, which that
+     account, or its FUSE daemon on Linux, would get. */
+  it('stages no download in a home another account owns, and says it was interrupted', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    recordRefusedHome(root, new PrivateFolderError('another-owner', root));
+    const item = fakeItem('invoice.pdf');
+    const { seen, hooks: h } = hooks(false);
+    host.placeDownload(root, item as never, h);
+    expect(item.cancel).toHaveBeenCalled();
+    expect(item.setSavePath).not.toHaveBeenCalled();
+    expect(seen.at(-1)).toMatchObject({ name: 'invoice.pdf', state: 'interrupted' });
+    expect(fs.existsSync(path.join(root, 'browser-downloads'))).toBe(false);
   });
 
   it('cancels it and lands nothing when the person says no', () => {
