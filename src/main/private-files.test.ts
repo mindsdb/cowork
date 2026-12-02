@@ -4230,7 +4230,7 @@ describe('checkPrivateTreeOnce', () => {
 
         expect(await checkPrivateTreeOnce(config, WINDOWS)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
 
-        expect(restores).toEqual([{ parent: path.dirname(entry), name: '﻿session', sddl: kept }]);
+        expect(restores).toEqual([{ parent: path.dirname(entry), name: '\ufeffsession', sddl: kept }]);
       });
 
       /* Windows refuses a rename over a read-only file, so the name goes
@@ -6166,8 +6166,8 @@ describe('restrictToOwnerOnWindows', () => {
     expect(await restrictToOwnerOnWindows(dir, { ...WINDOWS, entries: ['config', 'tasks'] })).toEqual(LISTED);
 
     expect(restores).toEqual([
-      { name: `﻿${path.basename(dir)}`, sddl: OWNER_ONLY },
-      { name: '﻿config', sddl: kept },
+      { name: `\ufeff${path.basename(dir)}`, sddl: OWNER_ONLY },
+      { name: '\ufeffconfig', sddl: kept },
     ]);
   });
 
@@ -7811,7 +7811,7 @@ describe('restrictToOwnerOnWindows', () => {
       await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', theirs));
 
       expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[])[0])).not.toContain(theirs);
-      expect(restores.map(({ name }) => name)).not.toContain('﻿.env');
+      expect(restores.map(({ name }) => name)).not.toContain('\ufeff.env');
     });
 
     /* Nothing below an entry the walk names is the walk's to change: the
@@ -7825,7 +7825,7 @@ describe('restrictToOwnerOnWindows', () => {
       await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toThrow(new PrivateFolderError('another-owner-in-home', theirs));
 
       expect(execFile.mock.calls.filter(([cmd]) => cmd === ICACLS).map(([, args]) => (args as string[])[0])).not.toContain(mine);
-      expect(restores.map(({ name }) => name)).not.toContain('﻿mine.json');
+      expect(restores.map(({ name }) => name)).not.toContain('\ufeffmine.json');
     });
 
     it('walks nothing at a later launch that finds the list already on and the user’s marker', async () => {

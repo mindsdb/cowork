@@ -71,7 +71,7 @@ export function linkOwnerReadAnswer(paths: readonly string[], ownerOf: (entry: s
  *  then its access list `sddl`, each on a line of its own, in UTF-16 with a
  *  byte order mark, as icacls writes them. */
 export function writeSavedList(args: readonly string[], sddl: string): void {
-  fs.writeFileSync(args[2], Buffer.from(`﻿${path.basename(args[0])}\r\n${sddl}\r\n`, 'utf16le'));
+  fs.writeFileSync(args[2], Buffer.from(`\ufeff${path.basename(args[0])}\r\n${sddl}\r\n`, 'utf16le'));
 }
 
 /** What an `icacls <parent> /restore <file>` call sets: the name of the
