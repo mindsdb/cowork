@@ -18,7 +18,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchSessionResult: (...args) => spies.fetchSessionResult(...args),
   fetchOlderMessages: vi.fn(async () => ({ messages: [] })),
   fetchConversationList: vi.fn(async () => []),
-  fetchProjects: vi.fn(async () => [{ name: 'general', path: '/tmp/general' }]),
+  fetchProjects: vi.fn(),
   fetchComparisons: vi.fn(async () => ({ comparisons: [], hasMore: false })),
   fetchArtifacts: vi.fn(async () => []),
   fetchSettings: vi.fn(async () => ({ configReady: true })),
@@ -67,6 +67,7 @@ vi.mock('../platform/host', async (importOriginal) => {
 });
 
 import App from './App';
+import { fetchProjects } from './api';
 
 const GMAIL_OFF = { engine: 'gmail', name: 'Work mail' };
 
@@ -134,6 +135,7 @@ async function send(user, bodies, text) {
 }
 
 beforeEach(() => {
+  vi.mocked(fetchProjects).mockResolvedValue([{ name: 'general', path: '/tmp/general' }]);
   spies.fetchSessions.mockReset().mockResolvedValue([
     { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
     { id: 'conv-b', title: 'Beta task', messages: [], status: 'idle', projectName: 'general' },
@@ -150,7 +152,8 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the side panel's connection switches", () => {
-  it('send a connection switched off in the next message, and stop sending it once back on', async () => {
+  it('apply to the next message in a saved chat without a resolved project or memories', async () => {
+    vi.mocked(fetchProjects).mockResolvedValue([]);
     const bodies = serveTurns();
     const user = userEvent.setup();
     render(<App />);

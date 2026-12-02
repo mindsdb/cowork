@@ -677,6 +677,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const totalMemoryFiles = useMemo(() => ordered.reduce((n, s) => n + s.files.length, 0), [ordered]);
   const totalProjectFiles = projectFiles.length + driveFiles.length + notionPages.length;
   const hasAnyProjectFiles = totalProjectFiles > 0;
+  const hasConnections = Array.isArray(connections) && connections.length > 0;
 
   // Suppress the whole card only when there's truly nothing to act
   // on AND no project to upload into. Inside a project we always
@@ -685,6 +686,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
   const blockGlobalEmpty = !project?.name
     && totalMemoryFiles === 0
     && !hasAnyProjectFiles
+    && !hasConnections
     && !sessionRelevant;
 
   // Drag OS files onto the context card to add them as PROJECT files.
@@ -1056,7 +1058,7 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
       )}
       {sessionRelevant && !canUseWorkingFolders && desktopOfferAvailable() && <ChatFoldersOffer />}
 
-      {Array.isArray(connections) && (
+      {hasConnections && (
         <ActiveConnectionsSection
           key={conversationId}
           connections={connections}
