@@ -638,8 +638,11 @@ describe('makeHomesPrivateAtBoot', () => {
 
       finishApply!();
       // The apply records its marker, and the walk of the home its own.
-      await vi.waitFor(() => expect(fs.readdirSync(real).sort()).toEqual(['.owner-only-list', PRIVATE_MODES_MARKER]));
-      expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toHaveLength(1);
+      // The marker shows before its write resolves, so the INFO that follows may still be pending.
+      await vi.waitFor(() => {
+        expect(fs.readdirSync(real).sort()).toEqual(['.owner-only-list', PRIVATE_MODES_MARKER]);
+        expect(logged('INFO', 'cowork_home_checked_the_access_lists_of_the_homes_outside_the_profile')).toHaveLength(1);
+      });
       await vi.waitFor(() => expect(homePassIsHeld()).toBe(false));
     });
 
