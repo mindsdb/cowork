@@ -32,6 +32,8 @@ const h = vi.hoisted(() => {
     ownerReadFailsFor: new Set<string>(),
     // Whether Windows runs no PowerShell at all, as where AppLocker blocks it.
     powershellBlocked: { value: false },
+    // What a read of Linux's /proc/self/mountinfo gives, or null to read the real one.
+    mountInfo: { value: null as string | null },
   };
 });
 
@@ -70,8 +72,8 @@ vi.mock('electron', () => {
   };
 });
 
-// Real fs, with two switches: a rename that fails a set number of times, and a
-// write to one path that always fails.
+// Real fs, with three switches: a rename that fails a set number of times, a
+// write to one path that always fails, and the Linux mount table.
 vi.mock('fs', async (importActual) => {
   const actual = await importActual<typeof import('fs')>();
   const renameSync: typeof actual.renameSync = (from, to) => {
@@ -88,7 +90,11 @@ vi.mock('fs', async (importActual) => {
     }
     return actual.writeFileSync(file, data, options);
   }) as typeof actual.writeFileSync;
-  return { ...actual, default: { ...actual, renameSync, writeFileSync }, renameSync, writeFileSync };
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (args[0] === '/proc/self/mountinfo' && h.mountInfo.value !== null) return h.mountInfo.value;
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  return { ...actual, default: { ...actual, renameSync, writeFileSync, readFileSync }, renameSync, writeFileSync, readFileSync };
 });
 
 vi.mock('os', async (importActual) => {
@@ -224,6 +230,7 @@ beforeEach(() => {
   h.ownerReadBlocked.value = false;
   h.ownerReadFailsFor.clear();
   h.powershellBlocked.value = false;
+  h.mountInfo.value = null;
 });
 
 afterEach(() => {
@@ -311,6 +318,23 @@ describe('token-store persistence', () => {
 
     store = await bootStore('linux');
     expect(store.getRefreshToken()).toBe('fallback-refresh-token');
+  });
+
+  /* With no Secret Service the token sits in the Cowork home, and in a home
+   * that is the top of another account's FUSE mount, that account's daemon
+   * answers each read there and gets each write (refusalOfHome in
+   * private-files.ts). */
+  it('neither reads nor writes the fallback file in a home that is another account’s FUSE mount', async () => {
+    writeFallback('their-token');
+    h.mountInfo.value = `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    h.available.value = false;
+    const store = await bootStore('linux');
+    expect(store.getRefreshToken()).toBeNull();
+
+    store.saveTokens('at', 3600, 'users-token');
+    await store.flushTokenStore();
+    expect(readFallback()).toBe('their-token');
+    expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
   });
 
   it('treats a failing availability check as unavailable', async () => {

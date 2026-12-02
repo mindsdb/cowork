@@ -18,13 +18,20 @@ vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
  * of the store, as where AppLocker blocks PowerShell in a home outside the
  * profile that the walk has not checked. */
 const unread = vi.hoisted(() => ({ store: false }));
+/* Whether the home is refused (refusalOfHome in private-files.ts), as one
+ * that is the top of another account's FUSE mount is on Linux. */
+const refused = vi.hoisted(() => ({ home: false }));
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
     if (unread.store) throw new actual.OwnerUnread(String(file));
     return actual.readOwnTextFileSync(file, options);
   };
-  return { ...actual, readOwnTextFileSync };
+  const throwIfHomeRefused: typeof actual.throwIfHomeRefused = (home) => {
+    if (refused.home) throw new actual.PrivateFolderError('another-owner', home);
+    actual.throwIfHomeRefused(home);
+  };
+  return { ...actual, readOwnTextFileSync, throwIfHomeRefused };
 });
 
 import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from './keychain-fallback';
@@ -39,6 +46,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unread.store = false;
+  refused.home = false;
   fs.rmSync(path.dirname(h.userData), { recursive: true, force: true });
 });
 
@@ -100,6 +108,18 @@ describe('keychain-fallback', () => {
     expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
     unread.store = false;
     expect(getFallbackPassword('cowork-oauth', 'linear:x@y.com')).toBe('keep-me-too');
+  });
+
+  /* That account's daemon would serve a store of its own and get every
+   * secret written there. */
+  it('finds no entry in, and writes none to, a store in a home that is refused', () => {
+    setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'before');
+    const before = fs.readFileSync(STORE_FILE, 'utf8');
+    refused.home = true;
+
+    expect(getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBeNull();
+    expect(() => setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'after')).toThrow(`Another account owns ${h.home}`);
+    expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
   });
 
   it('treats a corrupt store file as empty rather than throwing', () => {

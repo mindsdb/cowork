@@ -22,7 +22,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { coworkHome } from './cowork-home';
-import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, throwIfHomeRefused, writePrivateFileSync } from './private-files';
 
 const FALLBACK_FILE = path.join(coworkHome(), 'keychain-fallback.json');
 
@@ -61,10 +61,14 @@ function decrypt(value: string): string {
  * secret ever lands in a file another account made or holds a second name to.
  * One whose owner Windows could not report may be the user's own, so this
  * throws `OwnerUnread` for it: a read finds no entry there, and no write
- * replaces the entries it holds. */
+ * replaces the entries it holds. In a home that is refused, as one that is
+ * another account's FUSE mount, whose daemon serves whatever file it likes
+ * and gets whatever is written there (`throwIfHomeRefused`), the store reads
+ * as empty and every write throws. */
 function readStore(): Record<string, string> {
   let raw: string | null;
   try {
+    throwIfHomeRefused(path.dirname(FALLBACK_FILE));
     raw = readOwnTextFileSync(FALLBACK_FILE);
   } catch (err) {
     if (err instanceof OwnerUnread) throw err;
@@ -82,6 +86,7 @@ function readStore(): Record<string, string> {
 }
 
 function writeStore(store: Record<string, string>): void {
+  throwIfHomeRefused(path.dirname(FALLBACK_FILE));
   fs.mkdirSync(path.dirname(FALLBACK_FILE), { recursive: true });
   writePrivateFileSync(FALLBACK_FILE, JSON.stringify(store));
 }

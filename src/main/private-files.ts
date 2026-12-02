@@ -309,6 +309,17 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
   return othersFuseRefusal(home, platform) ?? recordedRefusalOfHome(home);
 }
 
+/** Throws why the home at `home` is refused (`refusalOfHome`), for a store
+ *  that keeps a credential in a Cowork home without pinning it first, as the
+ *  refresh token's and the keychain's fallback files on Linux with no Secret
+ *  Service: in a home that is another account's FUSE mount, that account's
+ *  daemon would get each credential written there, and could serve one of its
+ *  own in its place. */
+export function throwIfHomeRefused(home: string): void {
+  const refused = refusalOfHome(home);
+  if (refused !== null) throw refused;
+}
+
 /* `another-owner` for the folder at `dir` when the Linux mount table names
  * it, or what its links lead to, as the top of a FUSE mount another account
  * made (`othersFuseTopOf`), or null. */

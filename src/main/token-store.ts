@@ -20,7 +20,7 @@ import { accountIdFromToken, activeOrgIdFromToken } from './jwt';
 import { accountDataRoot, coworkHome } from './cowork-home';
 import { IPC } from '../shared/ipc-channels';
 import { retryOnTransientLock } from './fs-retry';
-import { readOwnFileSync } from './private-files';
+import { readOwnFileSync, throwIfHomeRefused } from './private-files';
 import { registerQuitFlush } from './quit-flush';
 
 // Persistence for the Keycloak refresh token.
@@ -97,9 +97,12 @@ function mtimeMs(file: string): number | null {
 
 /* The fallback file sits in the Cowork home. A token another account wrote
  * there while an older build left the home open would sign the user in to that
- * account, so one that is not the user's reads as none (readOwnFileSync). */
+ * account, so one that is not the user's reads as none (readOwnFileSync), and
+ * so does any in a home that is refused, as one that is another account's
+ * FUSE mount, whose daemon serves whatever file it likes (throwIfHomeRefused). */
 function readFallbackFile(): string | null {
   try {
+    throwIfHomeRefused(path.dirname(FALLBACK_FILE));
     const data = readOwnFileSync(FALLBACK_FILE);
     return data === null ? null : decryptToken(data);
   } catch (e: any) {
@@ -118,6 +121,8 @@ const STORE_FILES = {
 // check and the rename. Resolves false when a newer one made this write stale.
 async function writeStore(kind: StoreKind, token: string, data: Buffer, generation: number): Promise<boolean> {
   const { file, tmp } = STORE_FILES[kind];
+  // The fallback file sits in the Cowork home, and a refused one, as another account's FUSE mount, gets no token.
+  if (kind === 'fallback') throwIfHomeRefused(path.dirname(file));
   // Removing the other kind's file keeps an older token there from shadowing
   // this one once the stores change roles.
   const staleCopy = STORE_FILES[kind === 'secure' ? 'fallback' : 'secure'].file;
