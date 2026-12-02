@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
-import { OwnerUnread, readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -335,6 +335,8 @@ function writeClaimRecord(dir: string, file: string, key: string, id: string): C
   const target = path.join(dir, file);
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   try {
+    // Another account's FUSE mount gets no claim, which then reads as unreadable.
+    throwIfFileRefused(target);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(tmp, JSON.stringify({ [key]: id }) + '\n', {
       encoding: 'utf-8',
@@ -467,8 +469,9 @@ function readActiveAccountOrUnread(home: string): ActiveAccount {
 }
 
 function stageUnresolved(home: string): { tmp: string; target: string } {
-  fs.mkdirSync(home, { recursive: true });
   const target = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(target);
+  fs.mkdirSync(home, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify({ unresolved: true }) + '\n', {
     encoding: 'utf-8',
@@ -522,8 +525,9 @@ function stageActiveAccount(
     if (namedByRecord(home) !== trimmed) _accountChangedThisLaunch = true;
     record = { accountId: trimmed, lastAccountId: trimmed };
   }
-  fs.mkdirSync(home, { recursive: true });
   const target = path.join(home, ACTIVE_FILE);
+  throwIfFileRefused(target);
+  fs.mkdirSync(home, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   fs.writeFileSync(tmp, JSON.stringify(record) + '\n', { encoding: 'utf-8', mode: 0o600 });
   return { tmp, target };
@@ -732,6 +736,7 @@ export function writeActiveOrgSync(accountRoot: string, orgId: string | null): v
     return;
   }
   assertUsableAsPathSegment(orgId);
+  throwIfFileRefused(target);
   fs.mkdirSync(accountRoot, { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`;
   try {

@@ -11,7 +11,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { OwnerUnread, readOwnTextFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused } from './private-files';
 import { BridgeError, MAX_SAVED_TABS_PER_PROJECT, type SavedTab } from '../shared/browser-contract';
 
 export const BROWSER_STORE_FILE = 'browser-host.json';
@@ -97,7 +97,9 @@ export class BrowserStore {
     }
   }
 
+  /* None goes into another account's FUSE mount (`throwIfFileRefused`). */
   private write(data: StoreFile): void {
+    throwIfFileRefused(this.file);
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     const temp = `${this.file}.${randomBytes(6).toString('hex')}.tmp`;
     try {

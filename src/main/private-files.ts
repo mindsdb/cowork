@@ -324,8 +324,12 @@ function refusalOfFileAt(file: string, platform: NodeJS.Platform): PrivateFolder
   return top === null ? recordedRefusalHolding(file) : new PrivateFolderError('another-owner', top);
 }
 
-/* Throws why Cowork writes nothing at `file` (`refusalOfFileAt`). */
-function throwIfFileRefused(file: string): void {
+/** Throws why Cowork writes nothing at `file`, a file it keeps in a home or
+ *  an account root (`refusalOfFileAt`), before any lookup there: for each
+ *  writer of such a file, `writePrivateFileSync` and `writeEnvFileAtomic`
+ *  included, and the account records and browser store, which write their
+ *  own temp file and rename or link it into place. */
+export function throwIfFileRefused(file: string): void {
   const refused = refusalOfFileAt(file, process.platform);
   if (refused !== null) throw refused;
 }

@@ -547,6 +547,8 @@ import { HOME_PASS_WAIT_LIMIT_MS, holdForHomePass, untilHomePassFinishes } from 
 import { migrateLegacyHomeInto, pinPrivateHomes, readEnvFileAt } from './cowork-home';
 import { antonDotenvNames } from './analytics-env';
 import { updateEnvFile } from './dotenv-update';
+import { claimOrgRoot, markActiveAccountUnresolved, writeActiveAccountSync, writeActiveOrgSync } from './account-data';
+import { BrowserStore } from './browser-store';
 
 const LINUX = { platform: 'linux' as const };
 const WINDOWS = { platform: 'win32' as const };
@@ -2029,6 +2031,23 @@ describe('tightenHomeOnce', () => {
       await expect(asLinuxProcess(() => updateEnvFile(env, (content) => `${content ?? ''}ANTON_API_KEY=secret\n`))).rejects.toThrow(`Another account owns ${account}`);
       expect(fs.readFileSync(env, 'utf8')).toBe('DEV_MODE=live\n');
       expect(fs.readdirSync(account)).toEqual(['.env']);
+    });
+
+    /* The account records and the browser store write their own temp file
+     * and rename or link it into place, and pin nothing first. */
+    it('writes no account record and no browser store in a home that is itself its top', async () => {
+      const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+      control.mountInfo = fuseLine(home, theirs());
+
+      await asLinuxProcess(() => {
+        expect(() => writeActiveAccountSync(home, 'acct-1')).toThrow(`Another account owns ${home}`);
+        expect(() => markActiveAccountUnresolved(home)).toThrow(`Another account owns ${home}`);
+        expect(() => writeActiveOrgSync(account, 'org-1')).toThrow(`Another account owns ${home}`);
+        expect(claimOrgRoot(account, 'org-1')).toEqual({ kind: 'unreadable' });
+        expect(() => BrowserStore.forAccountRoot(account).saveTab('p', { name: 't', url: 'https://example.test/', notes: '' })).toThrow(`Another account owns ${home}`);
+      });
+      expect(fs.readdirSync(home)).toEqual(['accounts']);
+      expect(fs.readdirSync(account)).toEqual([]);
     });
 
     /* That daemon's `.env` would outlast the mount, once the import copied it
