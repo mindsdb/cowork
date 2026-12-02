@@ -2083,6 +2083,27 @@ describe('tightenHomeOnce', () => {
       expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
     });
 
+    /* The pass walks the home itself, and takes the user's own link there as it is. */
+    it('lists no folder of the home that a link below the folder leads back to', async () => {
+      const files = folder(path.join(home, 'files'), 0o700);
+      fs.symlinkSync('/dev/null', path.join(files, 'quiet.log'));
+      rootsLink(path.join(outside, 'pkg', 'back'), files);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    it.each([
+      ['a link below it that leads to nothing', () => rootsLink(path.join(outside, 'pkg', 'gone'), path.join(outside, 'missing'))],
+      ['an entry below it whose lstat the kernel denies', () => {
+        control.lstatFails = new Map([[path.join(outside, 'pkg', 'mod.py'), 'EACCES']]);
+      }],
+    ])('passes over root’s link, names it in the warning, and records the marker, for %s', async (_case, arrange) => {
+      arrange();
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+      expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')[0][4]).toEqual({ count: 1, entries: [path.join('build', 'lib')], command: chownHome() });
+    });
+
     it('passes over root’s link, names it in the warning, and records the marker, when it can’t list a folder below and finds nothing exposed', async () => {
       const locked = folder(path.join(outside, 'pkg', 'locked'), 0o755);
       control.ownedByRoot.add(locked);
@@ -2114,6 +2135,25 @@ describe('tightenHomeOnce', () => {
     };
 
     /* The pass takes the user's own link as it is (`visitEntry`), wherever it leads. */
+    it('takes root’s link to a folder in the home as the user’s, and leaves that folder to the walk', async () => {
+      const lib = folder(path.join(home, 'lib'), 0o700);
+      fs.symlinkSync('/dev/null', path.join(lib, 'quiet.log'));
+      rootsLink(path.join(build, 'lib64'), path.join('..', 'lib'));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+    });
+
+    it('keeps a tool environment where root’s link leads to a folder in uv, and leaves that folder to the judgment’s walk', async () => {
+      const lib = folder(path.join(home, 'uv', 'tools', 'cowork-server', 'lib'), 0o755);
+      fs.symlinkSync('/dev/null', path.join(lib, 'quiet.log'));
+      rootsLink(path.join(home, 'uv', 'tools', 'cowork-server', 'lib64'), 'lib');
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(true);
+      expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
+    });
+
     it('lists none of the home’s own entries, and judges none, when root’s link leads to the folder that holds the home', async () => {
       const own = write(path.join(home, 'files', 'a.txt'), 0o666);
       // Root's 0666 device, which refuses root's link to it.
@@ -8408,6 +8448,22 @@ describe('restrictToOwnerOnWindows', () => {
       expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of').map(([, , , , fields]) => fields)).toEqual([{ entry: 'uv' }]);
       expect(fs.existsSync(path.join(real, 'uv'))).toBe(true);
       expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    /* With no uv, nothing stays unjudged; a home another account owns is
+     * refused whole (`recordRefusedHome`), so nothing starts from its uv. */
+    it.each([
+      ['the home holds no uv and the list apply fails', () => windowsTools({ applyFails: true, keepsAccessLists: true })],
+      ['the home is another account’s', () => {
+        write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+        windowsTools({ owners: { [real]: ANOTHER_ACCOUNT } });
+      }],
+    ])('warns nothing about uv when %s', async (_case, arrange) => {
+      arrange();
+
+      await expect(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile })).rejects.toBeInstanceOf(PrivateFolderError);
+
+      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')).toEqual([]);
     });
 
     /* A later launch's walk returns as soon as the marker counts, before its
