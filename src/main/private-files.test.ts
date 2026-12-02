@@ -7206,6 +7206,65 @@ describe('restrictToOwnerOnWindows', () => {
         expect(fs.existsSync(path.join(real, 'uv'))).toBe(false);
       });
 
+      /* Windows won't show the list, so whether another account could write
+       * uv under an older build is not proven. */
+      it('keeps uv, with a warning, when it can’t read the list of the folder above the home, and uv takes its list from its folder', async () => {
+        windowsTools({ owners: { ...exposedTools(), [path.dirname(real)]: 'denied' } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+        expect(warnings(DISCARDED_KEPT)[0][4]).toEqual({ entry: 'uv' });
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      });
+
+      /* Windows shows neither uv's owner nor its list: the walk then names uv
+       * as an entry whose owner it won't show, as any other. */
+      it('keeps uv, with a warning, when Windows won’t show its list and the folder above the home passes another account a write grant down, and refuses the home for it', async () => {
+        windowsTools({ owners: { ...exposedTools(), [path.join(real, 'uv')]: 'denied' } });
+
+        const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
+
+        expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+        expect(warnings(DISCARDED_KEPT)[0][4]).toEqual({ entry: 'uv' });
+        expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: [path.join(real, 'uv')] } });
+      });
+
+      it('keeps a protected uv with no warning though it can’t read the list of the folder above the home', async () => {
+        windowsTools({ owners: { [path.dirname(real)]: 'denied', [path.join(real, 'uv')]: { sddl: `O:${USER}G:${USER}D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;${USER})` } } });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(fs.existsSync(site)).toBe(true);
+        expect(warnings(DISCARDED_KEPT)).toEqual([]);
+      });
+
+      /* A PowerShell run past its time limit fails an owner read. */
+      it.each([
+        ['of the folder above the home and uv', exposedTools, (paths: string[]) => paths.includes(path.dirname(real))],
+        ['of uv’s entries', (): Record<string, FakeOwner> => ({}), (paths: string[]) => paths.includes(site) && !paths.includes(path.join(real, '.env'))],
+      ])('keeps uv, with a warning that gives the failure, when the owner read %s fails, and judges its entries with the rest', async (_case, owners, failsFor) => {
+        write(path.join(real, '.env'), 0o600, 'A=1\n');
+        windowsTools({ owners: owners() });
+        const answer = execFile.getMockImplementation()!;
+        let failed = false;
+        execFile.mockImplementation((cmd: string, args: string[], opts: { env?: Record<string, string> }, cb: (err: Error | null, stdout?: string) => void) => {
+          const paths = cmd === POWERSHELL ? ownerReadPaths(opts.env) : undefined;
+          if (failed || paths === undefined || !failsFor(paths)) return answer(cmd, args, opts, cb);
+          failed = true;
+          return cb(new Error('powershell ran past its time limit'));
+        });
+
+        await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+        expect(failed).toBe(true);
+        expect(fs.readFileSync(site, 'utf8')).toBe('import os');
+        const kept = warnings(DISCARDED_KEPT);
+        expect(kept[0][4]).toEqual({ entry: 'uv' });
+        expect(kept[0][5]).toBeInstanceOf(Error);
+        expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      });
+
       it('keeps uv, with a warning, when an entry’s list holds an entry it can’t read, as one with a condition', async () => {
         windowsTools({ owners: { [site]: { sddl: `O:${USER}G:${USER}D:PAI(A;;FA;;;${USER})(XA;;FA;;;WD;(Member_of {SID(WD)}))` } } });
 

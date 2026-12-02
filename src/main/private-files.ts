@@ -5939,9 +5939,11 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
  * (`readLinkOwners`): an entry another account owns, or whose own list lets
  * another account write it (`ListGrants.othersWrite`), is exposure. An entry
  * whose owner or list it can't read, or an owner read that fails, is not
- * proven: `uv` stays, with a warning, as POSIX keeps one it could not read all
- * of, and the walk judges its entries with the rest. A `uv` that is a link is
- * judged with the rest too, by its own owner. */
+ * proven, and so is the first evidence when `uv` takes its list from its
+ * folder and it can't read the folder above's. Then `uv` stays, with a warning,
+ * as POSIX keeps one it could not read all of, and the walk judges its
+ * entries with the rest. A `uv` that is a link is judged with the rest too,
+ * by its own owner. */
 async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<TreeListing, { kind: 'listed' }>): Promise<boolean> {
   const tools = path.join(home, TOOLS_DIR);
   if (!listing.entries.includes(tools)) return false;
@@ -5956,7 +5958,13 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   } catch (err) {
     return notProven(tools, err);
   }
-  if (first.lists.get(above)?.passesDownWrite && first.lists.get(tools)?.protected === false) return true;
+  const aboveList = first.lists.get(above);
+  const toolsList = first.lists.get(tools);
+  if (aboveList?.passesDownWrite && toolsList?.protected === false) return true;
+  /* `uv` takes its list from its folder, and the folder above's list, which
+   * says what it passes down, can't be read. One of `uv`'s own that can't be
+   * read is not proven below, where `uv` is read as an entry of its own. */
+  const firstNotProven = toolsList?.protected === false && (aboveList === undefined || aboveList.othersWrite === 'unknown');
   const entries = listing.entries.filter((entry) => isInsideFolder(tools, entry));
   const links = listing.unchecked.filter(({ refusal, entry }) => refusal === 'link' && isInsideFolder(tools, entry)).map(({ entry }) => entry);
   let owners: WindowsSecurity;
@@ -5976,7 +5984,7 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   const unreadLink = linkOwners.owners.findIndex((_, index) => linkVerdicts[index] === 'owner-unreadable');
   if (unread !== undefined) return notProven(unread);
   if (unreadLink >= 0) return notProven([...links, ...entries.filter((_, index) => verdicts[index] === 'link')][unreadLink]);
-  return false;
+  return firstNotProven ? notProven(tools) : false;
 }
 
 /* Remove only the entries the walk inventoried on the home's volume. Listing
