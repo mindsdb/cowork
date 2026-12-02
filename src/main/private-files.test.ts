@@ -5389,6 +5389,27 @@ describe('readOwnFile', () => {
       await expect(readOwnFile(file, IN_ANTON_HOME)).rejects.toThrow(ChangedWhileChecked);
     });
 
+    /* Root's file was there when the resolution kept the link, so a link
+     * that leads nowhere at the open changed while it was checked, and the
+     * import skips it, with no chown warning for a file that is gone. */
+    it('throws ChangedWhileChecked, reading nothing, when what root’s link leads to is gone between its resolution and the open', async () => {
+      const rootsFile = write(path.join(root, 'roots.env'), 0o644, 'ANTON_MINDS_URL=prod');
+      control.ownedByRoot.add(rootsFile);
+      const file = path.join(anton, '.env');
+      fs.symlinkSync(rootsFile, file);
+      control.ownedByRoot.add(file);
+      // The first open of the name is the no-follow one, which finds the link; the second follows it.
+      let opens = 0;
+      control.onOpenSync = (entry, phase) => {
+        if (entry !== file || phase !== 'before' || ++opens < 2) return;
+        control.onOpenSync = null;
+        fs.rmSync(rootsFile);
+      };
+
+      await expect(readOwnFile(file, IN_ANTON_HOME)).rejects.toThrow(ChangedWhileChecked);
+      expect(warnings('private_files_did_not_read_a_leftover_root_owns_in_the_legacy_home')).toEqual([]);
+    });
+
     /* The import wants a file: a link that leads to a folder, or one the
      * kernel can't follow to the end, is left out, and the import goes on. */
     it('refuses root’s link to root’s 0755 folder as a link, reading nothing', async () => {
