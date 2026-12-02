@@ -457,9 +457,10 @@ describe('inspectCoworkServerInstall — binary candidate resolution', () => {
   });
 });
 
-/* The home's first pass moves aside what another account owns in the home's
- * `uv`, and removes that folder when another account could write it, so the
- * install check looks for cowork-server only after that pass. */
+/* The home's first pass refuses the home, naming the entries, when another
+ * account owns an entry elsewhere in it, and removes the home's `uv` when
+ * another account could write it, so the install check looks for
+ * cowork-server only after that pass. */
 describe('installer startup gate', () => {
   afterEach(() => {
     holdForHomePass(Promise.resolve());

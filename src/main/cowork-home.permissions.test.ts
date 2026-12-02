@@ -313,7 +313,8 @@ describe('makeHomesPrivateAtBoot', () => {
   });
 
   /* The order: on the launch whose home holds no marker, the sidecar starts
-   * only once the pass has moved what another account left there aside. */
+   * only once the pass has judged what is there, and a pass that finds
+   * entries another account owns refuses the home and names them. */
   describe('the wait it sets for the sidecar’s start', () => {
     let letPassRun: () => void;
     const held = () => {

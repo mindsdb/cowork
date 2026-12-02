@@ -1738,9 +1738,10 @@ app.whenReady().then(async () => {
    * entries already inside take seconds on a large home, so they run after
    * it, in the background. On the launch that finds no pass marker in this
    * build's home, the sidecar's start and the install check wait for that
-   * home's pass, for at most three minutes, which moves what another account
-   * left there aside (`untilHomePassFinishes`). A later launch waits for
-   * nothing on macOS and Linux. */
+   * home's pass, for at most three minutes (`untilHomePassFinishes`). A pass
+   * that finds entries another account owns there leaves them where they are,
+   * refuses the home and names them, and the sidecar's start then refuses.
+   * A later launch waits for nothing on macOS and Linux. */
   await makeHomesPrivateAtBoot(legacyFolder);
 
   diagnostic("main.app", "INFO", "boot_account_data_root", '[boot] account data root');

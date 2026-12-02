@@ -1428,7 +1428,8 @@ describe('adopting a sidecar across organizations', () => {
 });
 
 /* The boot step holds the start on the launch whose home holds no pass
- * marker, until the pass has moved what another account left there aside. */
+ * marker, until the pass has judged what is there: a pass that finds entries
+ * another account owns refuses the home and names them. */
 describe('the home’s one-time pass', () => {
   afterEach(async () => {
     holdForHomePass(Promise.resolve());
