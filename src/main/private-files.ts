@@ -2613,15 +2613,18 @@ async function linuxMountTable(platform: NodeJS.Platform): Promise<MountInfoLine
  * Linux, fusermount lets any account that can write a folder mount its own
  * filesystem there, and the kernel records that account as the mount's
  * `user_id`; with `user_allow_other`, the user's processes then read what
- * that account serves. Root's mount and the user's own are no other
- * account's. The last line for a mount point is the mount on top. False off
- * Linux, where there is no /proc, and for any other filesystem, which only
- * root, or the user through an fstab entry an administrator wrote, can mount. */
+ * that account serves. Root's mount, an administrator's, who can already act
+ * as root (`countsLikeRoot`), and the user's own are no other account's; a
+ * `user_id` that is no number is. The last line for a mount point is the
+ * mount on top. False off Linux, where there is no /proc, and for any other
+ * filesystem, which only root, or the user through an fstab entry an
+ * administrator wrote, can mount. */
 async function fuseMountOfAnotherAccount(mountPoint: string, platform: NodeJS.Platform): Promise<boolean> {
   const mount = (await linuxMountTable(platform)).filter((line) => line.mountPoint === mountPoint).at(-1);
   if (mount === undefined || !(mount.fsType === 'fuse' || mount.fsType === 'fuseblk' || mount.fsType.startsWith('fuse.'))) return false;
   const owner = mount.superOptions.find((option) => option.startsWith('user_id='))?.slice('user_id='.length);
-  return owner !== undefined && owner !== '0' && owner !== String(currentUid());
+  if (owner === undefined || owner === String(currentUid())) return false;
+  return !/^\d+$/.test(owner) || !countsLikeRoot(BigInt(owner), await readAccountDirectory(platform));
 }
 
 /* Unlike recursive rm, this removes only entries on the open home's mount.

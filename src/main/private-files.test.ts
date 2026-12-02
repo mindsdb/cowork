@@ -2582,6 +2582,20 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
     });
 
+    /* An administrator can already act as root. */
+    it('keeps a uv that is the top of a FUSE mount an administrator made, as root’s, by the account directory getent lists', async () => {
+      const tools = path.join(home, 'uv');
+      const admin = process.getuid!() + 2;
+      linuxAccounts({ admins: [{ name: 'ops', uid: admin }] });
+      control.mountInfo = `36 25 0:50 / ${tools} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs ops@host:/ rw,user_id=${admin},group_id=27,allow_other\n`;
+      control.renameFails = new Map([[tools, 'EBUSY']]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(tools)).toBe(true);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toBeNull();
+    });
+
     it('leaves every mode in an exposed uv it can’t move as it is, writes no marker, refuses the sidecar’s start for that launch only, and judges uv again at the next launch', async () => {
       const tools = path.join(home, 'uv');
       control.renameFails = new Map([[tools, 'EBUSY']]);
