@@ -489,17 +489,17 @@ function makeFolder(dir: string, allowHomeLink: boolean): void {
  * directories use the no-follow leaf policy instead (`allowHomeLink: false`),
  * and a link there is refused, as is a folder there that is the top of a FUSE
  * mount another account made (`othersFuseRefusal`), before any lookup of it,
- * as Code mode's `.claude-mindshub`. A refused home (`refusalOfHome`) is refused
- * before anything else, so nothing Cowork writes afterwards goes there: on
- * Linux, a home that is itself the top of a FUSE mount another account made,
- * or a link to one, which the mount table shows before any lookup of the
- * home, so boot's first pin, and the legacy migration that writes into the
- * home after it, refuse it with no pass yet; and on Windows, where the pin
- * changes no mode, a home outside the profile that another account owns
- * (`recordRefusedHome`), as POSIX's pin refuses a home another account owns.
- * A home whose one-time pass found entries another account owns is pinned as
- * any other: that refuses the sidecar's start (`startRefusalOfHome`), not a
- * settings write. */
+ * as Code mode's `.claude-mindshub`. A refused home (`refusalOfHome`) is
+ * refused before anything else, so nothing Cowork writes afterwards goes
+ * there: on Linux, a home that is itself the top of a FUSE mount another
+ * account made, or a link to one, which the mount table shows before any
+ * lookup of the home, so boot's first pin, and the legacy migration that
+ * writes into the home after it, refuse it with no pass yet; and on Windows,
+ * where the pin changes no mode, a home outside the profile that another
+ * account owns (`recordRefusedHome`), as POSIX's pin refuses a home another
+ * account owns. A home whose one-time pass found entries another account owns
+ * is pinned as any other: that refuses the sidecar's start
+ * (`startRefusalOfHome`), not a settings write. */
 export function pinPrivateDir(
   dir: string,
   options: PlatformOption & { allowHomeLink?: boolean } = {},
@@ -1980,19 +1980,19 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * counts as that account's entry, with no look at it, whatever its daemon
  * would answer, and so does one the table names so when it is read again for
  * a mount top found below a folder there (`isOthersFuseTopNow`), as one made
- * since the first read. Each link there is resolved (`resolveRootsLink`) and taken by
- * the entry it reaches, as the link was, and a folder it reaches that the
- * walk leaves, by its name on disk (`folderWalkLeaves`), is looked into too,
- * one it passes over for a write bit no other account can use included. The
- * first entry that fails decides (`exposed`), so a look into a large tree
- * stops there. A folder or an entry it can't read, or a link there it passes
- * over, is `unread`: nothing shows whether another account can write it, or
- * the link counts as passed over. Each folder is listed once, by its device
- * and inode. What the walk covers is never listed: in `walked.root` itself,
- * which a link that climbs above it reaches, it reads only the names the
- * walk never enters, so it neither walks the home nor judges the user's
- * entries there before the pass has tightened them. Rejects on any other
- * error, such as EIO. */
+ * since the first read. Each link there is resolved (`resolveRootsLink`) and
+ * taken by the entry it reaches, as the link was, and a folder it reaches
+ * that the walk leaves, by its name on disk (`folderWalkLeaves`), is looked
+ * into too, one it passes over for a write bit no other account can use
+ * included. The first entry that fails decides (`exposed`), so a look into a
+ * large tree stops there. A folder or an entry it can't read, or a link there
+ * it passes over, is `unread`: nothing shows whether another account can
+ * write it, or the link counts as passed over. Each folder is listed once, by
+ * its device and inode. What the walk covers is never listed: in
+ * `walked.root` itself, which a link that climbs above it reaches, it reads
+ * only the names the walk never enters, so it neither walks the home nor
+ * judges the user's entries there before the pass has tightened them. Rejects
+ * on any other error, such as EIO. */
 async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
   const pending = [{ folder: top, seen }];
   const listed = new Set<string>();
