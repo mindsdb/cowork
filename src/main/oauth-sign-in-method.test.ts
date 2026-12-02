@@ -86,6 +86,12 @@ describe('the OAuth wiring in app.ts', () => {
     expect(connect).not.toMatch(/methods\??\.find\(/);
   });
 
+  it("signs in through the spec's relay on this environment's auth host", () => {
+    const call = slice('const pkceResult = await oauthConnect(', '});');
+    expect(connect).toContain('relayRedirectUri(MINDS_AUTH_HOST, oauthBlock.redirect_relay_path)');
+    expect(call).toMatch(/\n\s*redirectUri,\n/);
+  });
+
   it("refreshes with the connection's own method", () => {
     expect(refresh).toContain('signInMethodForSpec(spec, detail.method)');
     expect(refresh).not.toMatch(/methods\??\.find\(/);
