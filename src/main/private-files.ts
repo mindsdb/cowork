@@ -2689,9 +2689,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     const exposure: ProvenExposure = mountTop
       ? { kind: 'exposed', entry: logical, reason: 'another-owner' }
       : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made' });
-    if (exposure.kind === 'not-proven') {
-      diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, exposure.entry) });
-    }
+    if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
     if (exposure.kind !== 'exposed') return { kind: 'kept' };
     const discarded = `${DISCARDED_TOOLS_PREFIX}${new Date().toISOString().replace(/[-:]/g, '')}`;
@@ -5737,7 +5735,10 @@ export async function restrictToOwnerOnWindows(
  *  credential import verifies the list before writing.
  *  The boot pass does the walk. From the moment the boot pass starts on the
  *  home until its walk has judged the home's `uv`, the sidecar's start waits
- *  for that verdict (`toolEnvironmentRefusal`). Where Windows
+ *  for that verdict (`toolEnvironmentRefusal`). A boot pass that stops before
+ *  its walk judges `uv`, as when the list apply or the listing fails, settles
+ *  that wait at once and warns that `uv` stays unjudged
+ *  (`toolEnvironmentUnjudgedOnWindows`). Where Windows
  *  won't run the owner read at all, as where AppLocker blocks PowerShell
  *  (`ownerReadsCannotRun`), the home is used as Cowork uses a volume with no
  *  access lists: with one warning, no list and no walk, and its files are read
@@ -5762,7 +5763,8 @@ export async function restrictHomeOutsideProfile(
       listed = await restrictToOwnerOnWindows(real, { platform, verifyList: beforeImport, alsoRead: beforeImport ? [] : homePassMarkers(real) });
     } catch (err) {
       if (err instanceof PrivateFolderError && err.refusal === 'another-owner' && err.entry === real) recordRefusedHome(real, err);
-      if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
+      else if (!beforeImport && err instanceof PrivateFolderError && err.refusal === 'access-list' && ownerReadsCannotRun()) return;
+      else if (!beforeImport) toolEnvironmentUnjudgedOnWindows(real, err);
       throw err;
     }
     if (beforeImport && !listed.ownershipRecorded) throw new PrivateFolderError('access-list', real);
@@ -5774,6 +5776,30 @@ export async function restrictHomeOutsideProfile(
   } finally {
     verdictMade?.();
   }
+}
+
+/* The warning that the home's `uv` stays though whether another account can
+ * write it is not proven (decision 3), naming `entry`, by its path under
+ * `home`: the first entry there it could not read, or `uv` itself. POSIX's
+ * pass and the Windows walk give the same one. */
+function warnToolEnvironmentNotProven(home: string, entry: string, err?: unknown): void {
+  diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, entry) }, ...(err === undefined ? [] : [err]));
+}
+
+/* On Windows, a boot step that stops before its walk judges the home's `uv`,
+ * as when the list apply or the listing of the home fails, leaves `uv`
+ * unjudged, which is not proven either way: the sidecar's start goes on from
+ * it, and this warns, naming `uv` when there is one, with `err`. The next
+ * launch walks again. */
+function toolEnvironmentUnjudgedOnWindows(home: string, err: unknown): void {
+  const tools = path.join(home, TOOLS_DIR);
+  let present = true;
+  try {
+    present = fs.lstatSync(tools, { throwIfNoEntry: false }) !== undefined;
+  } catch {
+    // It may be there: say so.
+  }
+  if (present) warnToolEnvironmentNotProven(home, tools, err);
 }
 
 /* The incomplete-walk warning, the same for every way the walk can stop. */
@@ -5840,7 +5866,9 @@ function homeWalkIncomplete(err: unknown): void {
  * rejects. The home's `.moved-aside`, where an earlier build moved such
  * entries, is judged itself but never entered. A walk that can't finish
  * writes no marker, says so, and runs again at the next launch; the per-entry
- * records from its owner read still stand.
+ * records from its owner read still stand. One whose listing fails has not
+ * judged `uv`, so it also warns that `uv` stays unjudged
+ * (`toolEnvironmentUnjudgedOnWindows`).
  */
 async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRun, ownersAfterList }: WindowsListedFolder): Promise<void> {
   // A volume that records no owner reports the same one for every entry, and has no links.
@@ -5850,8 +5878,11 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   }
   const movedAside = path.join(home, MOVED_ASIDE_DIR);
   const listing = await listTreeOnWindows(home, true, { notEntered: (folder) => folder === movedAside || isCheckoutsFolder(home, folder), collect: true });
-  if (listing.kind === 'failed') return homeWalkIncomplete(listing.err);
-  if (listing.kind === 'refused') return homeWalkIncomplete(new PrivateFolderError(listing.refusal, listing.entry));
+  if (listing.kind !== 'listed') {
+    const err = listing.kind === 'failed' ? listing.err : new PrivateFolderError(listing.refusal, listing.entry);
+    toolEnvironmentUnjudgedOnWindows(home, err);
+    return homeWalkIncomplete(err);
+  }
   const walk: HomeWalkOnWindows = { home, foreign: [], failure: null };
 
   const discarded = [path.join(home, UI_CACHE_DIR)];
@@ -6028,7 +6059,7 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   if (!listing.entries.includes(tools)) return { exposed: false, read: null };
   let read: ToolEnvironmentRead | null = null;
   const notProven = (entry: string, err?: unknown): ToolEnvironmentOnWindows => {
-    diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, entry) }, ...(err === undefined ? [] : [err]));
+    warnToolEnvironmentNotProven(home, entry, err);
     return { exposed: false, read };
   };
   const above = path.dirname(home);

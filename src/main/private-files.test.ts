@@ -7790,6 +7790,44 @@ describe('restrictToOwnerOnWindows', () => {
       }
     });
 
+    /* A boot step that stops before its walk judges uv settles the start's
+     * wait at once: an entry it can't read is not proven either way, so the
+     * sidecar starts from that uv, with a warning that names it, and the next
+     * launch walks again. */
+    it.each([
+      ['the list apply fails', () => windowsTools({ applyFails: true, keepsAccessLists: true })],
+      ['the listing of the home fails', () => {
+        windowsTools();
+        control.readdirFails = new Map([[real, 'EIO']]);
+      }],
+    ])('lets the sidecar’s start go on at once from a uv the walk never judged when %s, and warns that uv stays unjudged', async (_case, arrange) => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+      arrange();
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }).catch(() => undefined);
+
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toBeNull();
+      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of').map(([, , , , fields]) => fields)).toEqual([{ entry: 'uv' }]);
+      expect(fs.existsSync(path.join(real, 'uv'))).toBe(true);
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    /* A later launch's walk returns as soon as the marker counts, before its
+     * uv step: the boot step settles the start's wait itself. */
+    it('lets the sidecar’s start go on at once at a later launch whose walk finds the marker counts, with no warning', async () => {
+      write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o600, 'import os');
+      windowsTools({ saved: OWNER_ONLY });
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+      expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
+      ownerReads = [];
+
+      await restrictHomeOutsideProfile(linked, { ...WINDOWS, profile });
+
+      expect(ownerReads.at(-1)).toEqual([path.join(real, PRIVATE_MODES_MARKER)]);
+      expect(await toolEnvironmentRefusal(linked, { ...WINDOWS, limitMs: 50 })).toBeNull();
+      expect(warnings('private_files_kept_a_tool_environment_it_could_not_read_all_of')).toEqual([]);
+    });
+
     it('lets the sidecar’s start wait for the walk’s verdict on uv from the moment the boot step starts on the home, and refuses it when the walk then can’t remove uv', async () => {
       write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'site.py'), 0o666, 'import os');
       windowsTools({ owners: exposedTools() });
