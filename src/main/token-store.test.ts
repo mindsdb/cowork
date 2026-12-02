@@ -34,6 +34,8 @@ const h = vi.hoisted(() => {
     powershellBlocked: { value: false },
     // What a read of Linux's /proc/self/mountinfo gives, or null to read the real one.
     mountInfo: { value: null as string | null },
+    // Each path statSync was asked for, in order.
+    statted: [] as string[],
   };
 });
 
@@ -73,7 +75,8 @@ vi.mock('electron', () => {
 });
 
 // Real fs, with three switches: a rename that fails a set number of times, a
-// write to one path that always fails, and the Linux mount table.
+// write to one path that always fails, and the Linux mount table; and a record
+// of each statSync.
 vi.mock('fs', async (importActual) => {
   const actual = await importActual<typeof import('fs')>();
   const renameSync: typeof actual.renameSync = (from, to) => {
@@ -94,7 +97,11 @@ vi.mock('fs', async (importActual) => {
     if (args[0] === '/proc/self/mountinfo' && h.mountInfo.value !== null) return h.mountInfo.value;
     return actual.readFileSync(...args);
   }) as typeof actual.readFileSync;
-  return { ...actual, default: { ...actual, renameSync, writeFileSync, readFileSync }, renameSync, writeFileSync, readFileSync };
+  const statSync = ((...args: Parameters<typeof actual.statSync>) => {
+    h.statted.push(String(args[0]));
+    return actual.statSync(...args);
+  }) as typeof actual.statSync;
+  return { ...actual, default: { ...actual, renameSync, writeFileSync, readFileSync, statSync }, renameSync, writeFileSync, readFileSync, statSync };
 });
 
 vi.mock('os', async (importActual) => {
@@ -345,8 +352,10 @@ describe('token-store persistence', () => {
     writeFallback('their-token');
     fs.writeFileSync(`${FALLBACK()}.tmp`, 'their-temp');
     h.mountInfo.value = `36 25 0:50 / ${fs.realpathSync(h.home)} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    h.statted.length = 0;
     const store = await bootStore('linux');
     expect(store.getRefreshToken()).toBeNull();
+    expect(h.statted.filter((entry) => entry === FALLBACK())).toEqual([]);
 
     store.saveTokens('at', 3600, 'users-token');
     await store.flushTokenStore();
