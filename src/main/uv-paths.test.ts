@@ -31,6 +31,7 @@ import {
   getEnvPath,
   findOnPath,
 } from './uv-paths';
+import { UV_LOCKS_IN_A_HOME } from './private-files';
 
 describe('writeUvOverrides', () => {
   const overrides = [
@@ -115,6 +116,12 @@ describe('uv-paths — per-channel isolation', () => {
   it('derives the channel tool/bin dirs under the data home', () => {
     expect(coworkUvToolDir()).toBe(path.join('/home/u/.cowork-stable', 'uv', 'tools'));
     expect(coworkUvBinDir()).toBe(path.join('/home/u/.cowork-stable', 'uv', 'bin'));
+  });
+
+  /* The home pass passes over uv's own lock file in this folder of a home's
+   * `uv` (`UV_LOCKS_IN_A_HOME` in private-files.ts). */
+  it('puts uv’s tool folder where the home pass passes over uv’s lock file', () => {
+    expect({ folders: [path.relative(path.join('/home/u/.cowork-stable', 'uv'), coworkUvToolDir())] }).toEqual(UV_LOCKS_IN_A_HOME);
   });
 
   it('applyChannelUvIsolation is a no-op for prod', () => {

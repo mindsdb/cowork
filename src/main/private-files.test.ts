@@ -2467,6 +2467,48 @@ describe('tightenHomeOnce', () => {
       expect(warnings(DISCARDED)).toEqual([]);
     });
 
+    /* Every `uv tool install` makes uv's lock file right in its tool folder
+     * with mode 0666, whatever the umask, so that every account that shares
+     * the folder can take the lock, and only takes an flock on it. */
+    it('keeps a tool environment where the only entry other accounts can write is uv’s own lock file, walks it, and tightens that file too', async () => {
+      linuxAccounts({});
+      const lock = write(path.join(home, 'uv', 'tools', '.lock'), 0o666, '');
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(warnings(DISCARDED)).toEqual([]);
+      expect(modeOf(lock)).toBe(0o600);
+    });
+
+    /* Another file there, or a file at the lock file's name that has a second
+     * name or another owner, could be one the user runs or one another account
+     * put there. */
+    it.each([
+      ['a lock file in the sidecar’s environment', path.join('tools', 'cowork-server', 'lib', '.lock'), 'file', 'other-write'],
+      ['a lock file in the folder of its commands', path.join('bin', '.lock'), 'file', 'other-write'],
+      ['another file right in uv’s tool folder', path.join('tools', '.gitignore'), 'file', 'other-write'],
+      ['a folder at the lock file’s name', path.join('tools', '.lock'), 'folder', 'other-write'],
+      ['a lock file with a second name', path.join('tools', '.lock'), 'second-name', 'other-write'],
+      ['a lock file another account owns', path.join('tools', '.lock'), 'another-owner', 'another-owner'],
+    ])('removes a tool environment beside uv’s own lock file when other accounts can write %s', async (_case, name, kind, reason) => {
+      linuxAccounts({});
+      write(path.join(home, 'uv', 'tools', '.lock'), 0o666, '');
+      const exposed = path.join(home, 'uv', name);
+      if (kind === 'folder') {
+        fs.rmSync(exposed);
+        folder(exposed, 0o777);
+      } else {
+        write(exposed, 0o666, '');
+      }
+      if (kind === 'second-name') fs.linkSync(exposed, path.join(root, 'second-name'));
+      if (kind === 'another-owner') control.ownedByAnotherAccount.add(exposed);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+      expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+      expect(warnings(DISCARDED).map(([, , , , detail]) => detail)).toEqual([{ entry: path.join('uv', name), reason }]);
+    });
+
     it.each([
       ['a listed member', { listed: ['mallory'] }],
       ['an account whose primary group it is', { primary: ['mallory'] }],

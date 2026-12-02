@@ -2104,6 +2104,12 @@ function logForeignEntries(foreign: readonly string[], home: string): void {
  * (`coworkUvToolDir` in uv-paths.ts). */
 const TOOLS_DIR = 'uv';
 
+/** Where uv keeps its lock files in a home's `uv` (`TOOLS_DIR`), by their
+ *  names there (`UvLockFolders`): right in its tool folder (`coworkUvToolDir`
+ *  in uv-paths.ts), where every `uv tool install` makes `.lock`.
+ *  uv-paths.test.ts pins this name against that function. */
+export const UV_LOCKS_IN_A_HOME: Required<UvLockFolders> = { folders: ['tools'] };
+
 function recordFailure(run: PassRun, err: unknown, entry: string): void {
   // An entry removed while the pass ran has nothing left to tighten.
   if (errorCode(err) === 'ENOENT') return;
@@ -2819,7 +2825,11 @@ const DISCARDED_TOOLS_PREFIX = '.cowork-discarded-uv-';
  * files in place, which no owner or mode shows later. A group-writable `uv`
  * in a group only the user is in is no exposure (`provenExposure`), and is
  * kept; so is one it could not read all of, or one on a filesystem that keeps
- * no modes, each with a warning. A `uv` at a mount top is kept as it is, and
+ * no modes, each with a warning. uv's own lock file there, which uv makes
+ * with mode 0666 whatever the umask and never reads, is passed over
+ * (`UV_LOCKS_IN_A_HOME`), or every pass that runs after a `uv tool install`
+ * would remove that `uv`; the walk of a kept `uv` then tightens it as any
+ * other file. A `uv` at a mount top is kept as it is, and
  * not entered, unless it is a FUSE mount another account made
  * (`fuseMountOfAnotherAccount`): fusermount lets any account that can write
  * a folder mount there, so that counts as another account's, and takes the
@@ -2849,7 +2859,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
     if (mountTop && !(await fuseMountOfAnotherAccount(logical, platform))) return { kind: 'kept' };
     const exposure: ProvenExposure = mountTop
       ? { kind: 'exposed', entry: logical, reason: 'another-owner' }
-      : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made' });
+      : await provenExposure(path.join(anchor, TOOLS_DIR), { platform, named: logical, mountPoints, rootsEntries: 'root-made', uvLocks: { folders: UV_LOCKS_IN_A_HOME.folders.map((name) => path.join(logical, name)) } });
     if (exposure.kind === 'not-proven') warnToolEnvironmentNotProven(home, exposure.entry);
     if (exposure.kind === 'modes-not-kept') warnModesNotKept(logical, 'modes_not_kept');
     if (exposure.kind !== 'exposed') return { kind: 'kept' };
@@ -3074,11 +3084,36 @@ export type ProvenExposure =
  *  can write, and root's link whose resolution passes through a folder another
  *  account can write or leads to another account's entry
  *  (`resolveRootsLink`), count as another account's. `named` must then be a
- *  real path, since a link's relative target starts from its folder's. */
+ *  real path, since a link's relative target starts from its folder's.
+ *  `uvLocks`: where the walk passes over uv's own lock files
+ *  (`UvLockFolders`), none by default. */
 export interface ExposureOptions extends PlatformOption {
   named?: string;
   mountPoints?: ReadonlySet<string>;
   rootsEntries?: 'every-entry' | 'root-made';
+  uvLocks?: UvLockFolders;
+}
+
+/** The folders, by their names under `ExposureOptions.named`, that hold a
+ *  lock file of uv's right in them, at `.lock`, which a `provenExposure` walk
+ *  passes over (`isUvLockFile`), as uv's tool folder holds one. */
+export interface UvLockFolders {
+  folders?: readonly string[];
+}
+
+/* Whether the entry at `named`, which lstat read as `seen`, is a lock file
+ * uv made where `uvLocks` says uv keeps them: a regular file of the user's
+ * (`uid`), with one name, at `.lock` right in a folder of `uvLocks.folders`.
+ * uv makes each with mode 0666, whatever the umask, so that every account
+ * that shares the folder can take its lock, and only takes an flock on it:
+ * it never reads or runs what the file holds, and with one name the file is
+ * no other file the user runs. So another account that could write it
+ * changes nothing the user runs, and the walk passes over it. A link or a
+ * folder at such a name, a file there that has a second name or another
+ * owner, and any other file, are judged as any entry is. */
+function isUvLockFile(named: string, seen: fs.BigIntStats, uid: bigint, uvLocks: UvLockFolders): boolean {
+  if (!seen.isFile() || seen.uid !== uid || seen.nlink !== 1n) return false;
+  return path.basename(named) === '.lock' && (uvLocks.folders ?? []).includes(path.dirname(named));
 }
 
 /* The members of each group, and who counts as an administrator, as
@@ -3407,6 +3442,8 @@ interface ExposureJudgment {
   uid: bigint;
   rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
   linksCount: boolean;
+  /* Where the walk passes over uv's own lock files (`isUvLockFile`). */
+  uvLocks: UvLockFolders;
   /* The entry the judgment walks, by its real path, outside which a folder a
    * link of root's leads to is judged on its own (`judgeFolderOutside`). */
   walked: WalkedFolder;
@@ -3461,13 +3498,15 @@ async function exposureOf(entry: string, named: string, seen: fs.BigIntStats, ju
 /* The first entry at or below `entry`, which lstat read as `seen`, that
  * another account can write, by its name under `named`, or null. It never
  * follows a link, and passes every link over where links count for nothing
- * (`ExposureJudgment.linksCount`). It stays on the device it started on,
+ * (`ExposureJudgment.linksCount`), and uv's own lock files where
+ * `judgment.uvLocks` says uv keeps them (`isUvLockFile`). It stays on the device it started on,
  * never enters a mount point, and reaches each child through its open folder
  * (`openDirectoryPath`). An entry the kernel keeps it out of
  * (`DENIED_CODES`), as macOS's privacy protection does with EPERM, is noted
  * in `judgment.notProven`, and the walk goes on. */
 async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, judgment: ExposureJudgment): Promise<Extract<ProvenExposure, { kind: 'exposed' }> | null> {
   if (!judgment.linksCount && seen.isSymbolicLink()) return null;
+  if (isUvLockFile(named, seen, judgment.uid, judgment.uvLocks)) return null;
   const reason = await exposureOf(entry, named, seen, judgment);
   if (reason !== null) return { kind: 'exposed', entry: named, reason };
   if (!seen.isDirectory() || seen.dev !== judgment.dev || judgment.mountPoints.has(named)) return null;
@@ -3532,8 +3571,9 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * one, is not exposed. A link's own mode means nothing, and it is never
  * entered; under `rootsEntries: 'root-made'`, root's link is read by stat, to
  * judge what it leads to. The walk stays on the device `entry` is on and
- * never enters a mount point (`ExposureOptions.mountPoints`). An entry it
- * can't read, as the kernel denies it with EACCES or EPERM, is not proven
+ * never enters a mount point (`ExposureOptions.mountPoints`). With
+ * `uvLocks`, it passes over the lock files uv keeps there, which uv makes
+ * with mode 0666 and never reads (`isUvLockFile`). An entry it can't read, as the kernel denies it with EACCES or EPERM, is not proven
  * either way (`not-proven`), and an exposure found
  * on a filesystem that keeps no modes or records no owner, which a probe file
  * shows, is `modes-not-kept`. It changes no mode. Rejects on any other
@@ -3549,7 +3589,7 @@ async function exposedBelow(entry: string, named: string, seen: fs.BigIntStats, 
  * One whose resolution reaches nothing it can judge is not proven
  * (`exposureOfRootsLink`).
  */
-export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), rootsEntries = 'every-entry' }: ExposureOptions = {}): Promise<ProvenExposure> {
+export async function provenExposure(entry: string, { platform = process.platform, named = entry, mountPoints = new Set(), rootsEntries = 'every-entry', uvLocks = {} }: ExposureOptions = {}): Promise<ProvenExposure> {
   let seen: fs.BigIntStats;
   try {
     seen = await fs.promises.lstat(entry, { bigint: true });
@@ -3562,6 +3602,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     uid: BigInt(currentUid()),
     rootsEntries,
     linksCount: true,
+    uvLocks,
     walked: { root: named, unwalked: ENTERS_EVERY_NAME },
     dev: seen.dev,
     mountPoints,
@@ -3631,6 +3672,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     uid: run.uid,
     rootsEntries: 'every-entry',
     linksCount: false,
+    uvLocks: {},
     walked: { root, unwalked: ENTERS_EVERY_NAME },
     dev: run.dev,
     mountPoints: run.mountPoints,
