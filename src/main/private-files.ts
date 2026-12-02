@@ -3615,8 +3615,10 @@ async function lstatIfPresent(entry: string): Promise<fs.BigIntStats | undefined
  * root owns, which this pass leaves to anton's walk, unchecked: that walk
  * judges root's link by what it leads to, gives root's readable file in the
  * user's folder the user's own copy, and writes no marker while it passes
- * over one of root's entries the user can't read, so that it names it again
- * at each start. Before its walk, the pass removes the scratchpad's folders
+ * over one of root's entries, such as one the user can't read, root's file
+ * its group or others can write, or root's link that leads nowhere it takes,
+ * so that it names it again at each start. Until the user owns such an
+ * entry, this pass then walks again at every launch too. Before its walk, the pass removes the scratchpad's folders
  * when other accounts could write them (`removeOpenScratchpadFolders`), as
  * anton's check does. */
 const LEGACY_ANTON_CUT: OncePass = {
@@ -3758,7 +3760,10 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * refuses that entry by name. An entry root owns is left the same way, never
  * entered, since anton's walk takes root's entries by a rule this pass does
  * not apply in full (`LEGACY_ANTON_CUT`): anton's walk then runs and decides,
- * and once it writes the marker, this pass stops too. It never rejects.
+ * and once it writes the marker, this pass stops too. anton writes it only
+ * when its walk passes over none of root's entries, so while one it passes
+ * over is there, this pass runs at every launch until the user owns it. It
+ * never rejects.
  */
 export async function cutForeignHardLinksOnce(dir: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
