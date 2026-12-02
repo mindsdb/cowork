@@ -74,30 +74,43 @@ export function useCodeTaskList({
   sessionsRef.current = sessions;
   onSessionsChangeRef.current = onSessionsChange;
   onSelectionChangeRef.current = onSelectionChange;
+  // Loads still waiting on the server; a poll tick does nothing while any is pending.
+  const inFlightLoadsRef = useRef(0);
+  // Bumped as each load starts, so a load can tell whether a later one has begun.
+  const loadGenerationRef = useRef(0);
 
   const load = useCallback(async (preferId?: string, activeOnly = false) => {
-    let items: CodingSession[] | null = null;
-    if (activeOnly) {
-      items = withKnownArchived((await codingApi.sessions(false)).items, sessionsRef.current);
+    const generation = ++loadGenerationRef.current;
+    inFlightLoadsRef.current += 1;
+    try {
+      let items: CodingSession[] | null = null;
+      if (activeOnly) {
+        items = withKnownArchived((await codingApi.sessions(false)).items, sessionsRef.current);
+      }
+      const page = { items: items ?? (await codingApi.sessions(true)).items };
+      /* A load that started later owns the list and the selection, so an older
+         answer goes back to its caller without changing any state. */
+      if (generation !== loadGenerationRef.current) return page.items;
+      setError('');
+      /* Polling returns fresh object identities even when no task changed. Keep
+         the existing list in that common case so large histories do not force a
+         full Code surface render every five seconds. */
+      if (sessionListChanged(sessionsRef.current, page.items)) {
+        onSessionsChangeRef.current(page.items);
+      }
+      const currentId = selectedIdRef.current;
+      const currentExists = !!currentId && page.items.some((item) => item.id === currentId);
+      const firstVisible = page.items.find((item) => !item.archived)?.id || page.items[0]?.id;
+      const nextId = preferId || (currentExists ? currentId : firstVisible) || null;
+      if (!page.items.length && !preferId && !newTaskRef.current) {
+        onSelectionChangeRef.current(null, true);
+      } else if (preferId || (!newTaskRef.current && !currentExists)) {
+        onSelectionChangeRef.current(nextId, false);
+      }
+      return page.items;
+    } finally {
+      inFlightLoadsRef.current -= 1;
     }
-    const page = { items: items ?? (await codingApi.sessions(true)).items };
-    setError('');
-    // Polling returns fresh object identities even when no task changed. Keep
-    // the existing list in that common case so large histories do not force a
-    // full Code surface render every five seconds.
-    if (sessionListChanged(sessionsRef.current, page.items)) {
-      onSessionsChangeRef.current(page.items);
-    }
-    const currentId = selectedIdRef.current;
-    const currentExists = !!currentId && page.items.some((item) => item.id === currentId);
-    const firstVisible = page.items.find((item) => !item.archived)?.id || page.items[0]?.id;
-    const nextId = preferId || (currentExists ? currentId : firstVisible) || null;
-    if (!page.items.length && !preferId && !newTaskRef.current) {
-      onSelectionChangeRef.current(null, true);
-    } else if (preferId || (!newTaskRef.current && !currentExists)) {
-      onSelectionChangeRef.current(nextId, false);
-    }
-    return page.items;
   }, []);
 
   const retry = useCallback(async () => {
@@ -118,13 +131,16 @@ export function useCodeTaskList({
       .finally(() => setLoading(false));
     let polls = 0;
     const refresh = (activeOnly = false) => {
-      if (!isAppVisible()) return;
+      if (!isAppVisible() || inFlightLoadsRef.current > 0) return;
       load(undefined, activeOnly).catch(() => {
         // The selected-task stream owns connectivity feedback during a
         // transient background-list refresh.
       });
     };
     const interval = window.setInterval(() => {
+      /* A tick skipped for a load still in flight does not count, so a server
+         slower than the interval still gets a full list every sixth poll. */
+      if (inFlightLoadsRef.current > 0) return;
       polls = (polls + 1) % FULL_REFRESH_EVERY;
       refresh(polls !== 0);
     }, 5_000);
