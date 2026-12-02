@@ -72,9 +72,10 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  whether the volume keeps access lists at all. `not-a-folder`: an entry that
  *  must be a folder, such as a task's checkout, is something else.
  *  `another-owner-in-home`: entries another account owns in a Cowork home,
- *  or root's or an administrator's links whose resolution, or the entry it
- *  reaches, another account can change, which the home pass found, named up
- *  to `NAMED_ENTRIES_CAP`.
+ *  root's files another account can write there, or root's or an
+ *  administrator's links whose resolution, or the entry it reaches, another
+ *  account can change, which the home pass found, named up to
+ *  `NAMED_ENTRIES_CAP`.
  *  `writable-outside-checkout`: a link in a task's checkout reaches a folder
  *  outside the checkout that the group or others can write.
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
@@ -132,7 +133,7 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
   'another-owner-in-home': (_entry, named) => {
     const them = named.count === 1 ? 'it' : 'them';
     const lead = named.count === 1 ? 'it leads' : 'they lead';
-    return `Another account owns ${listOfEntries(named)} in your Cowork folder, or can change what ${lead} to. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`;
+    return `Another account owns ${listOfEntries(named)} in your Cowork folder, or can change ${them} or what ${lead} to. Delete ${them}, or make ${them} yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`;
   },
   'shared-settings-file': (entry) => `${entry} shares its contents through a hard link outside Cowork’s control. Use a private copy of the settings file, then try again`,
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
@@ -1570,8 +1571,9 @@ interface PassRun {
   /* The home pass (`OncePass.home`). */
   home: boolean;
   takesRootsEntries: boolean;
-  /* The entries root owns that the pass passed over, which nothing reads
-   * (`rootMade`, `resolveRootsLink`). */
+  /* The entries root or an administrator owns that the pass passed over,
+   * which no other account can write, and which it names in a warning with
+   * the chown command (`rootMadeAt`). */
   rootsUnread: string[];
   /* The account directory, read at most once, when a root link's resolution
    * or an administrator's link needs it (`directoryOnce`). */
@@ -1636,10 +1638,12 @@ function usersAccess(seen: fs.BigIntStats): number {
  *   others can write. A caller then asks the kernel too (`kernelLetsRead`).
  * - `passed-over`: a folder the user can't both list and search, or such a
  *   file the user can't read, or that its group or others can write (`sudo`
- *   makes 0644 or 0600 files, so this costs nothing legitimate). The pass
- *   reads nothing from such an entry, so it leaves it, as anton's
- *   `_root_made` does, and names it in a warning that gives the chown
- *   command.
+ *   makes 0644 or 0600 files, so this costs nothing legitimate). It is left
+ *   as it is and named in a warning that gives the chown command, as anton's
+ *   `_root_made` leaves one in `~/.anton`, where nothing reads it. The
+ *   sidecar reads a Cowork home's entries by their path, so the home pass
+ *   takes such a file another account can write as another account's
+ *   (`rootMadeAt`).
  * - `not-root-made`: anything else, such as root's file or link with another
  *   name, or a socket or device. It counts as another account's. */
 function rootMade(seen: fs.BigIntStats, hardLinksProtected: boolean): RootEntry {
@@ -1860,14 +1864,16 @@ function resolveRootsLinkSync(link: string, folder: string, uid: bigint, directo
  * pass: an entry the bits keep must pass the kernel's answer too
  * (`kernelLetsRead`), and root's link with one name is taken by its
  * resolution (`resolveRootsLink`). The sidecar and anton read a Cowork home's
- * entries by their path, so the pass reads nothing for them: a link the
- * resolution passes over at an entry another account can write (decision 3's
- * test, `exposureWith`), as root's 0666 file or a folder such as /tmp, counts
- * as another account's, and the home is refused for it, where one whose write
+ * entries by their path, so the pass reads nothing for them: root's file that
+ * `rootMade` passes over and another account can write (decision 3's test,
+ * `exposureWith`), as a 0666 one, and a link the resolution passes over at
+ * such an entry, as root's 0666 file or a folder such as /tmp, count as
+ * another account's, and the home is refused for them, where one whose write
  * bits no other account can use, as a root:admin 0775 folder whose group
  * holds only administrators, is passed over and named in the warning. */
 async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, run: PassRun): Promise<RootEntry> {
   const made = rootMade(seen, run.hardLinksProtected);
+  if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
   const taken = await resolveRootsLink(entry, folder, run.uid, run.directory);
@@ -2409,7 +2415,7 @@ async function runOncePass(
     if (run.rootsUnread.length > 0) {
       // The command names the home's own folder, with a trailing slash, so chown follows a home that is a link.
       // A file of root's that another account could write may still be read by the sidecar, so the warning claims nothing about readers.
-      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root or an administrator owns as they are, since you can’t read them or another account could write them; the command in this entry makes them yours', {
+      diagnostic(LOGGER, 'WARNING', 'private_files_left_entries_root_owns_that_the_user_cannot_read', '[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, or a group only you and administrators are in can write them; the command in this entry makes them yours', {
         count: run.rootsUnread.length,
         entries: run.rootsUnread.slice(0, NAMED_ENTRIES_CAP).map((entry) => path.relative(root, entry)),
         command: `sudo chown -R "$USER" "${dir}${path.sep}"`,
@@ -3534,20 +3540,23 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * message, when the store roots are done before it stops waiting for the pass
  * and for the verdict on `uv` (`startServerUnlocked` in server-process.ts). A
  * pin of the home, and so sign-in and a settings write, still succeed.
- * One root made is left where it is, and walked as the user's, and one the
- * user can't read, by the bits or the kernel, root's file its group or others
- * can write, or a folder of root's the user can't both list and search, is
- * left as it is and named in a warning that gives the chown command for the
- * home's folder; root's file or link that has a second name, which another
- * account can make on macOS, counts as another account's (`rootMade`). A link
- * with one name that root or an administrator owns counts by its resolution
- * (`resolveRootsLink`): kept when every folder on the way passes
- * decision 3's test and it leads to the user's own entry, or to root's or an
+ * One root made is left where it is, and walked as the user's. One the user
+ * can't read, by the bits or the kernel, a folder of root's the user can't
+ * both list and search, and root's file its group can write whose group only
+ * the user and the administrators are in, are left as they are and named in a
+ * warning that gives the chown command for the home's folder. The sidecar
+ * reads the home's entries by their path, so root's file another account can
+ * write (decision 3's test), as a 0666 one, counts as another account's, and
+ * so does root's file or link that has a second name, which another account
+ * can make on macOS (`rootMade`, `rootMadeAt`). A link with one name that
+ * root or an administrator owns counts by its resolution
+ * (`resolveRootsLink`): kept when every folder on the way passes decision 3's
+ * test and it leads to the user's own entry, or to root's or an
  * administrator's file or folder no other account can write that the user can
  * read; refused, as another account's entry, when a folder on the way is one
- * another account can write, or another account owns what it leads to; and
- * passed over, with that warning, otherwise, as a link to nothing behind a
- * folder that passed.
+ * another account can write, or when what it leads to is another account's or
+ * one another account can write, as /tmp; and passed over, with that warning,
+ * otherwise, as a link to nothing behind a folder that passed.
  * One on another device, or at a mount top on the home's own device, which
  * only the user or an administrator can make, is left as it is. The home's
  * `.moved-aside`, where an earlier build moved such entries, is never

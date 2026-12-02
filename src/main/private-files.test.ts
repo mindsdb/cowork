@@ -1520,12 +1520,12 @@ describe('tightenHomeOnce', () => {
     expect(named.entries).toHaveLength(NAMED_ENTRIES_CAP);
     expect(theirs).toEqual(expect.arrayContaining([...named.entries]));
     expect(new PrivateFolderError('another-owner-in-home', named.entries[0], { named }).message).toBe(
-      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change what they lead to. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+      `Another account owns ${named.entries.join(', ')} and 2 more in your Cowork folder, or can change them or what they lead to. Delete them, or make them yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
     );
     expect(new PrivateFolderError('another-owner-in-home', theirs[0]).message).toBe(
-      `Another account owns ${theirs[0]} in your Cowork folder, or can change what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
+      `Another account owns ${theirs[0]} in your Cowork folder, or can change it or what it leads to. Delete it, or make it yours (sudo chown -R on macOS and Linux, takeown /r on Windows), then start Cowork again. Delete a link even once it is yours, since another account can still change what it leads to`,
     );
-    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change what they lead to. Delete them`);
+    expect(new PrivateFolderError('another-owner-in-home', theirs[0], { named: { entries: theirs.slice(0, 3), count: 3 } }).message).toContain(`${theirs[0]}, ${theirs[1]} and ${theirs[2]} in your Cowork folder, or can change them or what they lead to. Delete them`);
     expect(theirs.every((entry) => fs.existsSync(entry))).toBe(true);
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
     expect(warnings(FOREIGN_EVENT)).toHaveLength(1);
@@ -1979,22 +1979,38 @@ describe('tightenHomeOnce', () => {
   });
 
   /* `sudo` makes files 0644 or 0600, so a group or other write bit on root's
-   * file costs nothing legitimate. */
+   * file costs nothing legitimate. The sidecar reads the home's entries by
+   * their path, so one another account can write would let it read what that
+   * account writes, at every later launch, since the marker would stand. */
   it.each([
-    ['others', 0o666],
-    ['its group', 0o664],
-  ])('passes over root’s one-name file that %s can write, names it in a warning, and records the marker', async (_case, mode) => {
-    const rootsFile = write(path.join(home, 'root-made.log'), mode);
+    ['others can write', 0o666, () => undefined],
+    ['its group can write, whose group holds another account', 0o664, (rootsFile: string) => linuxAccounts({ team: ['mallory'], teamGid: fs.statSync(rootsFile).gid })],
+    ['its group can write, whose members can’t be read', 0o664, () => execFile.mockImplementation((cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null) => void) => cb(new Error(`not found: ${cmd}`)))],
+  ])('refuses the home for root’s one-name file that %s, as another account’s entry, and leaves it as it is', async (_case, mode, accounts) => {
+    const rootsFile = write(path.join(home, 'projects', 'notes.md'), mode);
     control.ownedByRoot = new Set([rootsFile]);
     control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+    accounts(rootsFile);
+
+    expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([rootsFile]));
+
+    expect(modeOf(rootsFile)).toBe(mode);
+    expect(warnings('private_files_left_entries_root_owns_that_the_user_cannot_read')).toEqual([]);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
+  it('passes over root’s one-name file that its group can write, whose group holds only the user and an administrator, names it in a warning, and records the marker', async () => {
+    const rootsFile = write(path.join(home, 'root-made.log'), 0o664);
+    control.ownedByRoot = new Set([rootsFile]);
+    control.failChmodFor = { entry: rootsFile, code: 'EPERM' };
+    linuxAccounts({ team: ['ops'], teamGid: fs.statSync(rootsFile).gid, admins: [{ name: 'ops', uid: process.getuid!() + 1 }] });
 
     expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
 
-    expect(modeOf(rootsFile)).toBe(mode);
+    expect(modeOf(rootsFile)).toBe(0o664);
     const left = warnings('private_files_left_entries_root_owns_that_the_user_cannot_read');
     expect(left[0][4]).toEqual({ count: 1, entries: ['root-made.log'], command: chownHome() });
-    // The sidecar can still read a file others can write, so the warning says nothing of who reads it.
-    expect(left[0][3]).toBe('[private-files] left entries root or an administrator owns as they are, since you can’t read them or another account could write them; the command in this entry makes them yours');
+    expect(left[0][3]).toBe('[private-files] left entries root or an administrator owns as they are, since they don’t count as yours: you can’t read them or what they lead to, or a group only you and administrators are in can write them; the command in this entry makes them yours');
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
   });
 
