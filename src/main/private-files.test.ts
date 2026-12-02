@@ -2444,6 +2444,18 @@ describe('tightenHomeOnce', () => {
         expect(control.lstatCalls).not.toContain(top);
       });
 
+      it('refuses the home for root’s link to a folder outside that holds root’s link to its top, without looking at that top', async () => {
+        const outside = folder(path.join(root, 'opt', 'lib'), 0o755);
+        control.ownedByRoot.add(outside);
+        const inner = path.join(outside, 'x');
+        fs.symlinkSync(top, inner);
+        control.ownedByRoot.add(inner);
+        const link = rootsLink(path.join(build, 'd'), outside);
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+        expect(control.lstatCalls).not.toContain(top);
+      });
+
       it('removes a uv where root’s link leads to its top', async () => {
         const server = folder(path.join(home, 'uv', 'tools', 'cowork-server'), 0o755);
         rootsLink(path.join(server, 'data'), path.relative(server, top));
