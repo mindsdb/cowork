@@ -30,7 +30,7 @@ import { MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
-import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, type LaunchHandoff } from '../shared/server-launch';
+import { HANDOFF_PROTOCOL, STDIN_FLAG, launchStdinLine, serverSecuritySwitches, type LaunchHandoff } from '../shared/server-launch';
 import { withServerLifecycle } from './server-lifecycle';
 import {
   endGroup,
@@ -81,8 +81,6 @@ const SIGKILL_GRACE_MS = 1_500;
 export const SERVER_STOP_CEILING_MS = PREPARE_SHUTDOWN_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
 const SERVER_HOST = '127.0.0.1';
 const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
-// The staging-ring build kinds (rolling staging and per-PR preview installers).
-const SLACK_CONNECTOR_BUILD_KINDS: ReadonlySet<string> = new Set(['stable', 'preview']);
 
 /* The sidecar binds a loopback port, which is machine-global, not
    per-OS-user. A per-OS-user, per-build-kind port keeps two users' apps, and
@@ -1032,11 +1030,10 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
       COWORK_SERVER_HOST: SERVER_HOST,
-      /* cowork-server turns its auth default off for a launch that looks
-         like a desktop from before the bearer token: host 127.0.0.1 and no
-         owner value, which is every launch from this app now. This app
-         always hands over the token, so it says so. */
-      COWORK_REQUIRE_AUTH: 'true',
+      /* No owner value: an empty OWNER outranks an OWNER line in a .env file
+         the server reads, so /health names none. COWORK_REQUIRE_AUTH, which
+         a launch with no owner would otherwise turn off, comes from
+         serverSecuritySwitches below. */
       OWNER: '',
       // The server builds OAuth redirect URIs from server_origin, which
       // otherwise defaults to the fixed :26866. Since ENG-439 the packaged
@@ -1061,17 +1058,22 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // The hand-off itself goes over stdin below: cell code inherits this
       // environment, so only the flag may appear here.
       [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
+      /* Auth, tenancy, identity headers and CORS origins. The server ranks
+         its environment above every .env file, and code the agent runs can
+         write those files, so these go after the inherited and account
+         variables and no .env line decides them. The environment the app
+         inherits is trusted here, as it already is for PYTHONPATH. */
+      ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
       // Propagate the client's environment (staging/dev) to the server so its
       // own env-aware MindsHub defaults resolve to the same host the desktop
       // build points at. Only set when the build is baked for a non-prod env
       // and the caller hasn't already pinned ENV explicitly.
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
-      // Slack's In-Browser Connect uses a Slack app that works only in our
-      // own workspace for now, so only staging builds offer it. A local dev
-      // run leaves it to cowork-server's .env. Prod builds leave it unset on
-      // purpose, so prod is switched on by changing cowork-server's default,
-      // without a shell release; never set it to 'false' here.
-      ...(SLACK_CONNECTOR_BUILD_KINDS.has(kind) ? { SLACK_CONNECTOR_ENABLED: 'true' } : {}),
+      // SLACK_CONNECTOR_ENABLED (Slack's In-Browser Connect through its MCP
+      // server) is left to cowork-server's default for every build: Slack's
+      // MCP refuses our app while it is distributed outside the Marketplace,
+      // so In-Browser Connect signs in for Slack's REST API. A local dev run
+      // can still set it in cowork-server's .env.
       // A staging, preview or dev build's turns are ours, not users'.
       // The person's switch for the agent's usage events (Settings), read from
       // the account's dotenv at each start.

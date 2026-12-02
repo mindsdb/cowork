@@ -338,6 +338,8 @@
       "restrictedDesc": "Wer den Link öffnen kann, ist noch nicht bekannt",
       "specificTitle": "Bestimmte Personen",
       "specificDesc": "Nur die von Ihnen angegebenen Personen",
+      "orgAlsoHasAccess": "Die Organisation kann dies ebenfalls öffnen.",
+      "orgAlsoHasAccessHint": "Um das zu beenden, wählen Sie „Nur ich“, „Passwortgeschützt“ oder „Öffentlich“.",
       "websiteTitle": "Öffentliche Website",
       "websiteDesc": "Eine eigene Webadresse, für alle im Internet offen"
     },
@@ -560,7 +562,12 @@
       "allAccess": "Alle Zugriffsstufen"
     },
     "openComments": "{count, plural, one {# offener Kommentar} other {# offene Kommentare}}",
-    "openCommentsHint": "Vorschau mit den Kommentaren öffnen"
+    "openCommentsHint": "Vorschau mit den Kommentaren öffnen",
+    "selectItem": "{title} auswählen",
+    "bulkDeleteTitle": "{count, plural, one {# Artefakt löschen?} other {# Artefakte löschen?}}",
+    "bulkDeleteMessage": "Zuerst funktionieren geteilte Links nicht mehr, dann werden die Dateien entfernt. Das lässt sich nicht rückgängig machen.",
+    "bulkDeleted": "{count, plural, one {# Artefakt gelöscht.} other {# Artefakte gelöscht.}}",
+    "bulkDeleteFailed": "{failed} von {total} konnten nicht gelöscht werden: {message}"
   },
   "compare": {
     "refused": "Diese Seite war noch mit ihrer letzten Runde beschäftigt und hat Ihre Nachricht daher nicht erhalten. Sie steht wieder im Feld unten.",

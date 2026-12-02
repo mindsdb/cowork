@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import { ComposerFrame } from '../components/chat/ComposerFrame';
+import { useFitTextarea } from '../components/chat/useFitTextarea';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import { Textarea } from '../components/ui/Input';
@@ -102,6 +103,7 @@ export const CodeComposer = memo(function CodeComposer({
   const [draftMode, setDraftMode] = useState<TaskMode | undefined>(() => readComposerDraft(session.id)?.taskMode);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useFitTextarea(textareaRef, prompt);
   const historyDraftRef = useRef('');
   const active = isActiveStatus(session.status);
   const canPlan = supportsPlanning && !!onModeSend;

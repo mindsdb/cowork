@@ -338,6 +338,8 @@
       "restrictedDesc": "On ne sait pas encore qui peut ouvrir le lien",
       "specificTitle": "Personnes spécifiques",
       "specificDesc": "Uniquement les personnes de votre liste",
+      "orgAlsoHasAccess": "L’organisation peut aussi l’ouvrir.",
+      "orgAlsoHasAccessHint": "Pour l’en empêcher, choisissez Moi uniquement, Protégé par mot de passe ou Public.",
       "websiteTitle": "Site web public",
       "websiteDesc": "Sa propre adresse web, ouverte à tous sur Internet"
     },
@@ -560,7 +562,12 @@
       "allAccess": "Tous les niveaux d’accès"
     },
     "openComments": "{count, plural, one {# commentaire ouvert} other {# commentaires ouverts}}",
-    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires"
+    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires",
+    "selectItem": "Sélectionner {title}",
+    "bulkDeleteTitle": "{count, plural, one {Supprimer # artefact ?} other {Supprimer # artefacts ?}}",
+    "bulkDeleteMessage": "Les liens partagés cessent d’abord de fonctionner, puis les fichiers sont supprimés. Cette action est irréversible.",
+    "bulkDeleted": "{count, plural, one {# artefact supprimé.} other {# artefacts supprimés.}}",
+    "bulkDeleteFailed": "Impossible de supprimer {failed} sur {total} : {message}"
   },
   "compare": {
     "refused": "Ce côté n’avait pas terminé son dernier tour : il n’a donc pas reçu votre message. Celui-ci a été remis dans la zone ci-dessous.",

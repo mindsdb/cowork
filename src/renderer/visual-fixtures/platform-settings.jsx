@@ -33,7 +33,7 @@ const initialSettings = {
   planningModel: model.id, codingModel: model.id, routerModel: model.id,
   modelMode: 'default', configReady: true,
   recommendedModels: { 'openai-compatible': [model.id] },
-  memoryMode: 'off', episodicMemory: false, proactiveDashboards: false, actFirst: true,
+  memoryMode: 'off', episodicMemory: false, proactiveDashboards: false, actFirst: true, inlineVisuals: true,
   maxToolRounds: '50', maxContinuations: '5', maxTurnTokens: '1250000',
 };
 

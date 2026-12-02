@@ -1633,6 +1633,7 @@
       "label": "Predefinito",
       "title": "Lascia che {product} scelga in base alla cartella e al computer di ogni attività."
     },
+    "initializeAndStart": "Inizializza Git e avvia attività",
     "initializeGit": "Inizializza Git",
     "initializeFailed": "Impossibile inizializzare Git. Riprova.",
     "unavailable": "Nessuna modalità di lavoro è disponibile per questa cartella.",

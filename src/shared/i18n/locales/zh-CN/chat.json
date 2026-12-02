@@ -278,6 +278,11 @@
       "fixed": "此任务的模型已固定",
       "model": "模型",
       "connectProvider": "在“设置”中连接提供商后即可选择模型",
+      "loading": "正在加载模型",
+      "loadingTitle": "正在加载模型… 点击重试",
+      "unavailable": "无法加载模型",
+      "unavailableTitle": "点击重试，或在“设置”中检查提供商",
+      "loaded": "模型已加载",
       "choose": "选择模型",
       "select": "选择模型",
       "effort": "推理强度"
@@ -657,7 +662,8 @@
     "delete": "删除",
     "scheduledTask": "定时任务",
     "runs": "{count, plural, other {# 次运行}}",
-    "openLatestRun": "打开最近一次运行"
+    "openLatestRun": "打开最近一次运行",
+    "select": "选择 {title}"
   },
   "taskList": {
     "title": "任务",
@@ -809,7 +815,10 @@
     "allowMicrophone": "请在浏览器中允许使用麦克风，以开始语音通话。",
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
-    "endedReason": "通话已结束（{reason}）。"
+    "endedReason": "通话已结束（{reason}）。",
+    "needsCredits": "你需要为账户添加额度才能使用语音模式。",
+    "needsCreditsMobile": "语音模式需要账户中有额度。",
+    "addCredits": "添加额度"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

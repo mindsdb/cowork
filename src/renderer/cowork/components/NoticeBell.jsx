@@ -19,13 +19,12 @@ export function badgeText(count) {
   return count > 99 ? '99+' : String(count);
 }
 
-export default function NoticeBell({
-  available, unreadCount = 0, notices = [], listStatus = 'idle', showList, openNotice, markAllRead,
+// The notices as menu rows: the bell's own menu, and the Notifications
+// fly-out in the collapsed rail's More menu (ENG-4923).
+export function useNoticeMenuItems({
+  unreadCount = 0, notices = [], listStatus = 'idle', openNotice, markAllRead,
 }) {
   const { t } = useTranslation('shell');
-  const [open, setOpen] = useState(false);
-  if (!available) return null;
-
   const label = t('notices.ariaLabel', { count: unreadCount });
 
   const rows = notices.map((notice) => {
@@ -81,6 +80,15 @@ export default function NoticeBell({
       onClick: () => markAllRead?.(),
     });
   }
+  return { label, items };
+}
+
+export default function NoticeBell(props) {
+  const { available, unreadCount = 0, showList } = props;
+  const [open, setOpen] = useState(false);
+  const { t } = useTranslation('shell');
+  const { label, items } = useNoticeMenuItems(props);
+  if (!available) return null;
 
   return (
     <Menu

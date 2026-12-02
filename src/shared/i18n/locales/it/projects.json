@@ -596,6 +596,7 @@
     "autoPaused": "In pausa automatica",
     "paused": "In pausa",
     "missed": "Mancata",
+    "disabled": "Non eseguibile",
     "lastFailed": "Ultima non riuscita",
     "lastRunFailed": "Ultima esecuzione non riuscita",
     "stoppedAtLimit": "Interrotta a un limite",
@@ -625,6 +626,8 @@
     "finishingTitle": "In pausa: l’esecuzione in corso verrà completata",
     "finishingNote": "Finché è in pausa non si avvia nient’altro. «Interrompi esecuzione» la termina subito; ciò che ha già fatto resta fatto.",
     "missedNote": "Era in ritardo di oltre un’ora, quindi non è stata eseguita automaticamente. Eseguila ora, oppure modificala per darle un nuovo orario.",
+    "disabledTitle": "Questa attività non può essere eseguita",
+    "disabledNote": "L’account a cui appartiene non è stato trovato. Eliminala e creala di nuovo.",
     "autoPausedTitleCount": "In pausa dopo {count} esecuzioni consecutive non riuscite",
     "autoPausedTitle": "In pausa dopo ripetute esecuzioni non riuscite",
     "autoPausedNote": "«Riprendi» riattiva la pianificazione e può recuperare un’esecuzione in sospeso. «Esegui ora» la esegue una volta, subito.",
@@ -710,6 +713,10 @@
     "project": "Progetto",
     "model": "Modello",
     "connections": "Connessioni",
+    "connectionsAll": "{count, plural, one {# connessione} other {Tutte le # connessioni}}",
+    "connectionsSome": "{used} di {total, plural, one {# connessione} other {# connessioni}}",
+    "connectionsChange": "Modifica",
+    "connectionsDone": "Fatto",
     "accountDefault": "Predefinito dell’account",
     "cancel": "Annulla",
     "saveAndRunOnce": "Salva ed esegui una volta",
@@ -918,7 +925,9 @@
     "cancel": "Annulla",
     "moving": "Spostamento…",
     "moveTo": "Sposta in {name}",
-    "move": "Sposta"
+    "move": "Sposta",
+    "subtitleMany": "{count, plural, one {Sposta # attività e il suo lavoro} other {Sposta # attività e il loro lavoro}}",
+    "alreadyInMany": "Queste attività sono già in “{name}”."
   },
   "projectsView": {
     "newProject": "Nuovo progetto",
@@ -963,6 +972,54 @@
       "title": "Ancora nessun progetto",
       "description": "Crea il tuo primo progetto per iniziare a raggruppare conversazioni e risultati.",
       "action": "Crea il tuo primo progetto"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Parti da un’idea",
+    "competitiveIntel": {
+      "title": "Analisi della concorrenza e dei prezzi",
+      "description": "Controlla siti dei concorrenti, pagine dei prezzi, offerte di lavoro e lanci su Product Hunt, confronta con l’esecuzione precedente e segnala solo i cambiamenti rilevanti.",
+      "prompt": "Controlla i siti web dei miei concorrenti, le loro pagine dei prezzi, le offerte di lavoro e i lanci recenti su Product Hunt. Confronta ciò che trovi con l’esecuzione precedente di questa attività e riporta solo i cambiamenti rilevanti: prezzi o piani nuovi o modificati, nuovi prodotti o funzionalità, assunzioni o ruoli degni di nota e lanci. Per ogni cambiamento indica cosa è cambiato, quando e perché è importante. Se non è cambiato nulla di rilevante, dillo in una riga. Se non sai ancora chi sono i miei concorrenti, chiedimelo una volta e ricordalo."
+    },
+    "morningBriefing": {
+      "title": "Briefing mattutino personalizzato",
+      "description": "Un riepilogo quotidiano all’ora che scegli: notizie di settore, andamento dei mercati, documenti SEC, meteo e risultati sportivi.",
+      "prompt": "Prepara il mio briefing mattutino. Includi le principali notizie del settore, l’andamento in borsa delle aziende e degli indici che seguo, i nuovi documenti depositati alla SEC che vale la pena conoscere, il meteo di oggi dove mi trovo e i risultati di ieri sera delle mie squadre. Pochi punti per sezione, prima le cose più importanti, con i link alle fonti. Se non conosci ancora il mio settore, i miei titoli, dove mi trovo o le mie squadre, chiedimelo una volta e ricordalo."
+    },
+    "pipelineWatchdog": {
+      "title": "Controllo di pipeline e SLA",
+      "description": "Controlla Salesforce, Linear o GitHub per trovare trattative ferme e avvisa il team se un rilascio o una scadenza salta.",
+      "prompt": "Esamina i miei strumenti collegati (Salesforce, Linear, GitHub) per trovare tutto ciò che è fermo o a rischio: trattative senza attività da più di una settimana, issue scadute o bloccate, pull request in attesa di revisione da più di due giorni e rilasci o scadenze programmati non rispettati. Elenca ogni elemento con il responsabile, da quanto tempo è fermo e un passo successivo suggerito. Parti dal più urgente."
+    },
+    "priceTracking": {
+      "title": "Monitoraggio dinamico di prezzi e utenze",
+      "description": "Tieni d’occhio i prezzi che cambiano durante il giorno, come le tariffe elettriche locali per ricaricare l’auto elettrica di notte, e avvisa via email o Slack.",
+      "prompt": "Controlla le tariffe elettriche di oggi nella mia zona e dimmi la fascia più economica stanotte per ricaricare la mia auto elettrica, con il prezzo previsto rispetto alla tariffa abituale. Avvisami via email o Slack se i prezzi sono insolitamente alti o bassi. Se non conosci ancora la mia zona o il mio fornitore, chiedimelo una volta e ricordalo."
+    },
+    "inboxBrief": {
+      "title": "Briefing mattutino di agenda e posta",
+      "description": "Un riepilogo alle 8:00 che incrocia il tuo calendario, segnala le email prioritarie ed elenca le scadenze di oggi.",
+      "prompt": "Prepara il mio briefing del mattino. Esamina il calendario di oggi e le email non lette. Elenca le riunioni di oggi con una riga di contesto ciascuna, segnala le email che richiedono la mia attenzione oggi e perché, ed elenca le attività in scadenza oggi. Abbastanza breve da leggerlo in due minuti."
+    },
+    "fileOrganization": {
+      "title": "Riordino di file e cartelle locali",
+      "description": "Un riordino settimanale che smista la cartella Download, rinomina le ricevute e archivia gli appunti sparsi in cartelle.",
+      "prompt": "Riordina la mia cartella Download. Smista i file in cartelle per tipo e scopo, rinomina ricevute e fatture con data, fornitore e importo e sposta gli appunti sparsi in una cartella Note, per argomento. Non eliminare nulla. Alla fine elenca cosa hai spostato e ciò su cui avevi dubbi."
+    },
+    "crmHygiene": {
+      "title": "Pulizia del CRM e della pipeline di vendita",
+      "description": "Smista ogni giorno i nuovi lead, prepara follow-up per lead fermi o pagamenti non riusciti e invia un quadro della pipeline il lunedì.",
+      "prompt": "Smista i lead arrivati ieri nel mio CRM: assegna un punteggio, segnala i migliori e annota i dati mancanti. Prepara email di follow-up per i lead senza risposta da più di una settimana e per i clienti con pagamenti non riusciti, da rivedere prima dell’invio. Il lunedì aggiungi un quadro della pipeline per fase con le variazioni rispetto alla settimana precedente."
+    },
+    "financialRollup": {
+      "title": "Riepilogo settimanale di attività e finanze",
+      "description": "Un report del venerdì che riporta le transazioni da Stripe o dagli estratti conto nei tuoi fogli di monitoraggio e contabilità.",
+      "prompt": "Prepara il mio riepilogo finanziario settimanale. Recupera le transazioni di questa settimana da Stripe e dalla mia banca o dagli estratti conto collegati, poi aggiorna il foglio dei ricavi, il registro degli abbonamenti e il foglio contabile mensile. Riassumi ricavi, rimborsi, abbonamenti nuovi e cancellati e spese rilevanti rispetto alla settimana scorsa, e segnala qualsiasi anomalia."
+    },
+    "teamStatus": {
+      "title": "Stato del team e preparazione delle riunioni",
+      "description": "Un report di stato il lunedì costruito da Slack e dai tuoi strumenti di progetto, più le azioni estratte dalle trascrizioni delle riunioni.",
+      "prompt": "Scrivi il report di stato del team di questa settimana. Raccogli gli aggiornamenti da Slack e dai miei strumenti di gestione progetti: cosa è stato rilasciato la settimana scorsa, cosa è in corso, cosa è bloccato e chi ne è responsabile. Aggiungi le azioni aperte dalle trascrizioni delle riunioni della settimana scorsa, con responsabili e scadenze. Formattalo in modo che possa incollarlo su Slack."
     }
   }
 }

@@ -14,6 +14,7 @@ import { forwardRef } from 'react';
 import type { ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react';
 import { cva } from 'class-variance-authority';
 import { cn } from '../../lib/cn';
+import { Checkbox } from '../ui/Checkbox';
 import { ITEM_ROOT, ItemActions, ItemTitle } from './itemParts';
 import type { ItemElement, ItemSlots } from './itemParts';
 
@@ -82,7 +83,7 @@ export interface ListItemProps extends ItemSlots, Omit<HTMLAttributes<HTMLElemen
 
 export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem({
   as: As = 'div', leading, title, badges, description, meta, actions,
-  onActivate, activateLabel, selected = false, busy = false, children, className, ...rest
+  onActivate, activateLabel, selected = false, select, busy = false, children, className, ...rest
 }, ref) {
   // Polymorphic tag; `any` sidesteps ref typing across tags (as in ui/Card).
   const Comp: any = As;
@@ -98,6 +99,11 @@ export const ListItem = forwardRef<HTMLElement, ListItemProps>(function ListItem
       )}
       {...rest}
     >
+      {select && (
+        <ItemActions>
+          <Checkbox size="sm" checked={select.checked} onCheckedChange={select.onChange} aria-label={select.label} />
+        </ItemActions>
+      )}
       {leading && <span className="inline-flex w-6 shrink-0 justify-center text-ink-4">{leading}</span>}
       {/* Title and meta wrap as one unit: the title column claims at least
           14rem, so once the row can't fit that beside the meta, the meta

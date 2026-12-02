@@ -338,6 +338,8 @@
       "restrictedDesc": "リンクを開ける人はまだ確認できていません",
       "specificTitle": "特定のユーザー",
       "specificDesc": "指定したユーザーのみ",
+      "orgAlsoHasAccess": "組織のメンバーも開くことができます。",
+      "orgAlsoHasAccessHint": "これを止めるには、「自分のみ」「パスワード保護」「公開」のいずれかを選択してください。",
       "websiteTitle": "公開Webサイト",
       "websiteDesc": "独自のWebアドレスで、インターネット上の誰でも開けます"
     },
@@ -560,7 +562,12 @@
       "allAccess": "すべてのアクセスレベル"
     },
     "openComments": "{count, plural, other {未解決のコメント # 件}}",
-    "openCommentsHint": "コメントを表示してプレビューを開く"
+    "openCommentsHint": "コメントを表示してプレビューを開く",
+    "selectItem": "{title} を選択",
+    "bulkDeleteTitle": "{count, plural, other {#件のアーティファクトを削除しますか？}}",
+    "bulkDeleteMessage": "共有リンクが無効になった後、ファイルが削除されます。元に戻すことはできません。",
+    "bulkDeleted": "{count, plural, other {#件のアーティファクトを削除しました。}}",
+    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}"
   },
   "compare": {
     "refused": "この側は前のターンをまだ処理中だったため、メッセージを受け取っていません。メッセージは下の入力欄に戻してあります。",

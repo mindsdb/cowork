@@ -265,14 +265,15 @@ const STATUS_DOT = {
   muted: 'bg-ink-4',
 };
 
-export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings }) {
+export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings, modeSwitch = null, opensNew = false }) {
   const { t } = useTranslation('artifacts');
   useEffect(() => { trackCompareViewOpened(); }, []);
   const [comparisons, setComparisons] = useState(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [mode, setMode] = useState('list');
+  // Reached from the Cowork | Compare | Code switch: straight to a new comparison.
+  const [mode, setMode] = useState(opensNew ? 'new' : 'list');
   const [openId, setOpenId] = useState(null);
   // The new-comparison form's prompt, sent by the detail screen once both
   // sides have loaded.
@@ -332,6 +333,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
   if (mode === 'new' || firstVisit) {
     return (
       <NewComparison
+        modeSwitch={modeSwitch}
         models={models}
         modelMeta={modelMeta}
         projects={projects}
@@ -668,7 +670,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
   );
 }
 
-function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
+function NewComparison({ models, modelMeta, projects, onCancel, onStarted, modeSwitch = null }) {
   const { t } = useTranslation('artifacts');
   const [prompt, setPrompt] = useState('');
   const [sides, setSides] = useState({ a: { model: '', reasoningEffort: '' }, b: { model: '', reasoningEffort: '' } });
@@ -710,7 +712,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col mode-enter">
       {onCancel && <PageHeader onBack={onCancel} backLabel={t('compare.historyTitle')} current={t('compare.newComparison')} />}
       <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-7 pb-12">
         <div className="w-full max-w-[640px] flex flex-col items-center gap-5">
@@ -774,6 +776,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
               </Tooltip>
             </div>
           </ComposerFrame>
+          {modeSwitch && <div className="w-full flex justify-end -mt-1">{modeSwitch}</div>}
 
           <div className="w-full flex items-center gap-2 max-sm:flex-col">
             <SidePicker label="a" value={sides.a} onChange={(next) => setSides((prev) => ({ ...prev, a: next }))} models={models} modelMeta={modelMeta} />

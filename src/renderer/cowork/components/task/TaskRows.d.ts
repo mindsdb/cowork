@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MenuItem } from '../ui/Menu';
-import type { StatusTone } from '../collection';
+import type { ItemSelect, StatusTone } from '../collection';
 
 export interface TaskRowProps {
   title?: string;
@@ -17,6 +17,9 @@ export interface TaskRowProps {
   /** Replaces the menu built from `menuItems`. */
   actions?: ReactNode;
   className?: string;
+  /** Select mode: the row's checkbox. Hides the ⋯ menu. */
+  select?: ItemSelect;
+  selected?: boolean;
 }
 
 export function TaskRow(props: TaskRowProps): JSX.Element;

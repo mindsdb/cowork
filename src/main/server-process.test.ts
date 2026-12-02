@@ -1607,11 +1607,7 @@ describe('the Slack connector switch', () => {
     return (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
   }
 
-  it.each(['stable', 'preview'])('is on for a %s (staging) build', async (kind) => {
-    expect((await spawnedEnvFor(kind)).SLACK_CONNECTOR_ENABLED).toBe('true');
-  });
-
-  it.each(['prod', 'dev'])('is left unset for a %s build', async (kind) => {
+  it.each(['stable', 'preview', 'prod', 'dev'])('is left unset for a %s build', async (kind) => {
     expect(await spawnedEnvFor(kind)).not.toHaveProperty('SLACK_CONNECTOR_ENABLED');
   });
 });
@@ -1686,6 +1682,73 @@ describe('the sidecar analytics destination', () => {
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
 
     expect(spawnedEnv().ANTON_ANALYTICS_ENABLED).toBe(process.env.ANTON_ANALYTICS_ENABLED);
+  });
+});
+
+/* cowork-server reads these four settings from its environment before any
+   .env file, and code the agent runs can write .env. The spawn environment
+   carries the local values whatever this app inherited. */
+describe('the security settings in the sidecar launch environment', () => {
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    if (isServerRunning()) await stopServer();
+  });
+
+  function spawnHealthy(): void {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+  }
+
+  const spawnedEnv = (): Record<string, string> =>
+    (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
+
+  /* Inherited values that would turn auth off, select the cloud tenancy,
+     trust client identity headers and allow a foreign origin. */
+  function inheritHostileSwitches(): void {
+    vi.stubEnv('COWORK_REQUIRE_AUTH', 'false');
+    vi.stubEnv('COWORK_TENANCY_MODE', 'org');
+    vi.stubEnv('COWORK_TRUST_IDENTITY_HEADERS', 'true');
+    vi.stubEnv('COWORK_ALLOWED_ORIGINS', '["https://example.com"]');
+  }
+
+  it('sets auth on, local tenancy, no identity headers and the loopback origins over inherited values', async () => {
+    inheritHostileSwitches();
+    vi.stubEnv('COWORK_RENDERER_PORT', undefined);
+    vi.stubEnv('VITE_RENDERER_PORT', undefined);
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    const env = spawnedEnv();
+    expect(env.COWORK_LISTEN_PORT).toBe(String(PORT));
+    expect(env.COWORK_REQUIRE_AUTH).toBe('true');
+    expect(env.COWORK_TENANCY_MODE).toBe('local');
+    expect(env.COWORK_TRUST_IDENTITY_HEADERS).toBe('false');
+    expect(JSON.parse(env.COWORK_ALLOWED_ORIGINS)).toEqual([
+      `http://localhost:${PORT}`,
+      `http://127.0.0.1:${PORT}`,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+    ]);
+  });
+
+  it('builds the renderer origins from the COWORK_RENDERER_PORT the server inherits', async () => {
+    inheritHostileSwitches();
+    vi.stubEnv('COWORK_RENDERER_PORT', '5199');
+    vi.stubEnv('VITE_RENDERER_PORT', '5288');
+    spawnHealthy();
+
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+
+    expect(JSON.parse(spawnedEnv().COWORK_ALLOWED_ORIGINS)).toEqual([
+      `http://localhost:${PORT}`,
+      `http://127.0.0.1:${PORT}`,
+      'http://localhost:5199',
+      'http://127.0.0.1:5199',
+    ]);
   });
 });
 

@@ -154,7 +154,7 @@ const EVENTS = {
   // again where a build carrying them meets an org on a plan.
   TOKEN_CAP_HIT:            'token_cap_hit',            // { reason: 'token_limit'|'included_allowance_exhausted'|'model_access_denied'|'window_allowance_exhausted'|'model_not_in_tier' } credit-block impression (ENG-385, widened ENG-1533 + ENG-1537 + ENG-4186)
   UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'compare'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
-  BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'window_allowance_exhausted'|'model_not_in_tier'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'usage_notice'|'usage_alert'|'usage_settings'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget).
+  BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'window_allowance_exhausted'|'model_not_in_tier'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'voice_call'|'usage_notice'|'usage_alert'|'usage_settings'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget).
   KEY_PROVISIONING_REFUSED: 'key_provisioning_refused', // { outcome: 'byok_offered'|'billing_opened'|'unhandled' } (ENG-1533)
   ORGANIZATION_CHANGED:     'organization_changed',     // { from_kind: 'personal'|'company', to_kind: 'personal'|'company', cause: 'menu'|'landing'|'outside_app' } this device found the account in a different organization than it last saw. 'outside_app' = nothing in this app instance asked for it: another tab, window, app or the server moved it
   APP_INSTALLED:            'app_installed',            // {}  desktop, once per install
@@ -490,16 +490,9 @@ function personSet() {
 
 // anton's analytics install id, learned from the sidecar's /health (ENG-1689).
 //
-// This is the join key, and it is the ONLY reason this value exists here.
-// `turn_completed` — written by anton — carries `aid` on 100% of events and an
-// identified person on 0%. cowork's events are the mirror image: aid on 0%,
-// identified on ~85%. Neither side can reach the other, so per-user cost is
-// unanswerable today; we can name the 78 people who hit ENG-1286's spend
-// ceiling but not what a single one of their turns cost.
-//
-// Stamping the same id on an event that already knows the person turns the
-// existing cost rows into attributable ones — including rows already stored.
-// It adds no cost data of its own; it is a lookup table.
+// Signed-in desktop events carry both the account ID and this installation ID.
+// The installation ID lets queries link agent events to the account even when
+// those events carry only the installation ID, including older cost rows.
 //
 // The app cannot compute it: it is a truncated SHA-256 of the machine's MAC,
 // produced inside anton's Python process and never written to disk on desktop

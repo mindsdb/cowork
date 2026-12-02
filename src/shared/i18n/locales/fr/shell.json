@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facultatif)"
+    },
+    "selection": {
+      "toolbar": "Sélection",
+      "select": "Sélectionner",
+      "done": "Terminé",
+      "clear": "Effacer",
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Effacer la sélection",
+      "count": "{count, plural, one {# sélectionné} other {# sélectionnés}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Espace de travail : {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "switchToCowork": "Passer à Cowork",
+    "switchToCode": "Passer à Code",
+    "switchToCompare": "Passer à Comparer les modèles"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -337,7 +349,9 @@
     "help": "Aide et commentaires",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
-    "signingOut": "Déconnexion…"
+    "signingOut": "Déconnexion…",
+    "appearance": "Apparence",
+    "installApp": "Obtenir l’application de bureau"
   },
   "sidebar": {
     "soon": "Bientôt",
@@ -349,6 +363,7 @@
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
     "collapse": "Réduire la barre latérale",
+    "rail": "Navigation",
     "newTask": "Nouvelle tâche",
     "newCodeTask": "Nouvelle tâche de code",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Épinglées",
-    "viewAllTasks": "Voir toutes les tâches",
+    "viewAllTasks": "Voir toutes les tâches et conversations",
     "viewAll": "Tout voir →",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
@@ -386,7 +401,8 @@
       "offline": "hors ligne"
     },
     "settings": "Paramètres",
-    "openSettings": "Ouvrir les paramètres"
+    "openSettings": "Ouvrir les paramètres",
+    "more": "Plus"
   },
   "mobile": {
     "tasks": "Tâches",
@@ -404,8 +420,8 @@
     "newProject": "Nouveau projet",
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
-    "chat": "Discussion",
-    "chatSubtitle": "Démarrer ou reprendre une conversation",
+    "chat": "Nouveau chat",
+    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -525,6 +541,7 @@
     "tryIt": "Essayer cet exemple",
     "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
-    "ownFile": "Utiliser mon propre fichier"
+    "ownFile": "Utiliser mon propre fichier",
+    "makeSomethingNew": "Créer quelque chose de nouveau"
   }
 }
