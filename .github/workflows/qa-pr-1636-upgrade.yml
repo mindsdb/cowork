@@ -8,7 +8,7 @@ permissions:
 jobs:
   upgrade:
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 75
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -16,11 +16,6 @@ jobs:
           artifact-ids: 14476967157
           github-token: ${{ github.token }}
           path: baseline
-      - uses: actions/download-artifact@v4
-        with:
-          run-id: 46996056955
-          github-token: ${{ github.token }}
-          path: candidate
       - name: Install and launch the signed pre-Slack package
         shell: bash
         run: |
@@ -50,6 +45,15 @@ jobs:
           cp "$profile/pr-1636-qa-marker" "$RUNNER_TEMP/expected-marker"
           kill -TERM "$pid"
           wait "$pid" || true
+      - name: Wait for the isolated ZIP build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 46996056955 --repo mindsdb/cowork --interval 30 --exit-status
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 46996056955
+          github-token: ${{ github.token }}
+          path: candidate
       - name: Apply the signed ZIP and launch the upgraded profile
         shell: bash
         run: |
