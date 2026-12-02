@@ -1906,6 +1906,20 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
     });
 
+    /* An administrator can already act as root; a `user_id` that is no
+     * number names no account Cowork can tell apart. */
+    it.each([
+      ['an administrator’s, as root’s', () => process.getuid!() + 2, false],
+      ['one whose user_id is no number, as another account’s', () => 'abc', true],
+    ])('judges a home that is itself the top of a FUSE mount by its maker at every pin: %s', (_case, maker, refused) => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      control.mountInfo = `36 25 0:50 / ${home} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs ops@host:/ rw,user_id=${maker()},group_id=27,allow_other\n`;
+
+      if (refused) expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      else expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
+      expect(refusalOfHome(home, LINUX) !== null).toBe(refused);
+    });
+
     it('passes a home that is the top of the user’s own FUSE mount', async () => {
       control.mountInfo = fuseLine(home, process.getuid!());
       folder(home, 0o700);
