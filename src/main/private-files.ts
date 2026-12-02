@@ -1993,7 +1993,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
         if (reached !== null) return { kind: 'exposed', reason: reached };
         unread = true;
       }
-      // A folder passed over for a write bit no other account uses is read through the link too.
+      // A folder passed over for a write bit no other account can use is read through it too.
       if ('seen' in taken) {
         const leaves = await folderWalkLeaves(taken, walked);
         if (leaves !== null) pending.push({ folder: leaves, seen: taken.seen });
