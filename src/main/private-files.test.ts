@@ -7182,6 +7182,21 @@ describe('restrictToOwnerOnWindows', () => {
         expect(fs.existsSync(path.join(real, PRIVATE_MODES_MARKER))).toBe(true);
       });
 
+      /* The owner read of a large uv is the slowest part of a first walk. */
+      it('reads the owner of each entry in a uv it keeps once, a link’s own owner included, and still names another account’s entry there', async () => {
+        const link = path.join(real, 'uv', 'tools', 'linked');
+        fs.symlinkSync(path.dirname(site), link);
+        const theirs = write(path.join(real, 'uv', 'tools', 'cowork-server', 'lib', 'denied.py'), 0o600);
+        windowsTools({ owners: { [theirs]: 'denied' } });
+
+        const refused = await refusalOf(restrictHomeOutsideProfile(linked, { ...WINDOWS, profile }));
+
+        expect(ownerReads.filter((paths) => paths.includes(site))).toHaveLength(1);
+        expect(linkOwnerReads.filter((paths) => paths.includes(link))).toHaveLength(1);
+        expect(fs.existsSync(site)).toBe(true);
+        expect(refused).toMatchObject({ refusal: 'another-owner-in-home', named: { entries: [theirs] } });
+      });
+
       it('keeps a uv whose folder above the home passes down only CREATOR OWNER’s grant, as a drive’s root does', async () => {
         windowsTools({ owners: { ...exposedTools(), [path.dirname(real)]: { sddl: 'O:BAG:SYD:AI(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIIOID;FA;;;CO)(A;OICIID;0x1200a9;;;BU)' } } });
 

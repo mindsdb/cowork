@@ -5758,7 +5758,8 @@ function homeWalkIncomplete(err: unknown): void {
  * installer and the next update check build them again (`discardOnWindows`):
  * under an older build the drive's inherited list could let other accounts
  * change those files in place, which no owner shows. A `uv` that exposure
- * isn't proven for stays, and is judged with the rest. A removal that fails leaves the
+ * isn't proven for stays, and is judged like the rest, from the owner reads
+ * that judgment made, so its entries are read once. A removal that fails leaves the
  * walk incomplete, so the next launch walks again, and holds what is left for
  * the rest of this launch (`HomeHold`): the sidecar's start refuses a `uv` it
  * could not remove, naming it (`toolEnvironmentRefusal`), and the window
@@ -5812,7 +5813,8 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   const walk: HomeWalkOnWindows = { home, foreign: [], failure: null };
 
   const discarded = [path.join(home, UI_CACHE_DIR)];
-  if (await toolEnvironmentExposedOnWindows(home, listing)) discarded.unshift(path.join(home, TOOLS_DIR));
+  const tools = await toolEnvironmentExposedOnWindows(home, listing);
+  if (tools.exposed) discarded.unshift(path.join(home, TOOLS_DIR));
   for (const dir of discarded) {
     try {
       await discardOnWindows(dir, listing);
@@ -5826,7 +5828,12 @@ async function walkHomeOnWindows(home: string, { ownershipRecorded, closedThisRu
   toolEnvironmentJudged(home);
   // What a removal that failed left is judged with the rest.
   const left = (entry: string) => !discarded.some((dir) => isInsideFolder(dir, entry)) || fs.lstatSync(entry, { throwIfNoEntry: false }) !== undefined;
-  const judged = await judgeOnWindows(walk, listing.entries.filter(left), listing.unchecked.filter(({ entry }) => left(entry)), listing.onAnotherVolume);
+  // A `uv` it kept is judged from the owner reads its judgment made, not read again.
+  const keptToolsRead = tools.exposed ? null : tools.read;
+  const elsewhere = (entry: string) => left(entry) && (keptToolsRead === null || !isInsideFolder(path.join(home, TOOLS_DIR), entry));
+  const judgedElsewhere = await judgeOnWindows(walk, listing.entries.filter(elsewhere), listing.unchecked.filter(({ entry }) => elsewhere(entry)), listing.onAnotherVolume);
+  const judgedTools = keptToolsRead === null || (await judgeOnWindows(walk, keptToolsRead.entries, keptToolsRead.unchecked, listing.onAnotherVolume, { known: keptToolsRead }));
+  const judged = judgedElsewhere && judgedTools;
   if (walk.foreign.length > 0) recordForeignEntries(home, foreignEntriesRefusal(walk.foreign));
   for (const checkouts of judged ? listing.entries.filter((entry) => isCheckoutsFolder(home, entry)) : []) {
     // Another account's, or a link, or gone since.
@@ -5891,16 +5898,18 @@ function refuseHomeOnWindows(walk: HomeWalkOnWindows): never {
  * folder's own list as one the first read left passing no grant to another
  * account down (`grantingOthersOf`), which a failure may have kept from being
  * true, so every entry below would be rewritten for nothing, and Windows would
- * pass the grant back down, at every launch. Resolves false when Windows can't report the owners, with the
+ * pass the grant back down, at every launch. With `known`, the owner reads the
+ * judgment of the home's `uv` made of exactly `entries` and `unchecked`
+ * (`ToolEnvironmentRead`), it reads nothing again. Resolves false when Windows can't report the owners, with the
  * failure in `walk.failure`, so the walk writes no marker: having named
  * nothing when the owner read fails, and, when only the link owner read
  * fails, having named what the owner read found and left the links
  * unjudged. */
-async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>, { inCheckouts = false }: { inCheckouts?: boolean } = {}): Promise<boolean> {
+async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[], unchecked: readonly RefusedEntry[], onAnotherVolume: ReadonlySet<string>, { inCheckouts = false, known }: { inCheckouts?: boolean; known?: ToolEnvironmentRead } = {}): Promise<boolean> {
   let owners: WindowsSecurity | null;
   let verdicts: (OwnerVerdict | 'gone')[];
   try {
-    owners = entries.length === 0 ? null : await readWindowsOwners(entries);
+    owners = known?.owners ?? (entries.length === 0 ? null : await readWindowsOwners(entries));
     verdicts = owners === null ? [] : verdictsOf(owners);
   } catch (err) {
     walk.failure ??= err;
@@ -5909,7 +5918,7 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
   const links = [...unchecked.filter(({ refusal }) => refusal === 'link').map(({ entry }) => entry), ...entries.filter((_, index) => verdicts[index] === 'link')];
   let linkVerdicts: (OwnerVerdict | 'gone')[] | null;
   try {
-    linkVerdicts = links.length === 0 ? [] : verdictsOf(await readLinkOwners(links));
+    linkVerdicts = known !== undefined ? verdictsOf(known.linkOwners) : links.length === 0 ? [] : verdictsOf(await readLinkOwners(links));
   } catch (err) {
     walk.failure ??= err;
     linkVerdicts = null;
@@ -5969,13 +5978,16 @@ async function judgeOnWindows(walk: HomeWalkOnWindows, entries: readonly string[
  * folder and it can't read the folder above's. Then `uv` stays, with a warning,
  * as POSIX keeps one it could not read all of, and the walk judges its
  * entries with the rest. A `uv` that is a link is judged with the rest too,
- * by its own owner. */
-async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<TreeListing, { kind: 'listed' }>): Promise<boolean> {
+ * by its own owner. The walk judges a `uv` this keeps from the owner reads
+ * this made (`ToolEnvironmentRead`), so the slowest part of a first walk runs
+ * once. */
+async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<TreeListing, { kind: 'listed' }>): Promise<ToolEnvironmentOnWindows> {
   const tools = path.join(home, TOOLS_DIR);
-  if (!listing.entries.includes(tools)) return false;
-  const notProven = (entry: string, err?: unknown) => {
+  if (!listing.entries.includes(tools)) return { exposed: false, read: null };
+  let read: ToolEnvironmentRead | null = null;
+  const notProven = (entry: string, err?: unknown): ToolEnvironmentOnWindows => {
     diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, entry) }, ...(err === undefined ? [] : [err]));
-    return false;
+    return { exposed: false, read };
   };
   const above = path.dirname(home);
   let first: WindowsSecurity;
@@ -5986,13 +5998,14 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   }
   const aboveList = first.lists.get(above);
   const toolsList = first.lists.get(tools);
-  if (aboveList?.passesDownWrite && toolsList?.protected === false) return true;
+  if (aboveList?.passesDownWrite && toolsList?.protected === false) return { exposed: true, read: null };
   /* `uv` takes its list from its folder, and the folder above's list, which
    * says what it passes down, can't be read. One of `uv`'s own that can't be
    * read is not proven below, where `uv` is read as an entry of its own. */
   const firstNotProven = toolsList?.protected === false && (aboveList === undefined || aboveList.othersWrite === 'unknown');
   const entries = listing.entries.filter((entry) => isInsideFolder(tools, entry));
-  const links = listing.unchecked.filter(({ refusal, entry }) => refusal === 'link' && isInsideFolder(tools, entry)).map(({ entry }) => entry);
+  const unchecked = listing.unchecked.filter(({ entry }) => isInsideFolder(tools, entry));
+  const links = unchecked.filter(({ refusal }) => refusal === 'link').map(({ entry }) => entry);
   let owners: WindowsSecurity;
   let linkOwners: WindowsOwners;
   try {
@@ -6002,15 +6015,38 @@ async function toolEnvironmentExposedOnWindows(home: string, listing: Extract<Tr
   } catch (err) {
     return notProven(tools, err);
   }
+  read = { entries, unchecked, owners, linkOwners };
   const verdicts = verdictsOf(owners);
   const linkVerdicts = verdictsOf(linkOwners);
-  if (verdicts.includes('another-owner') || linkVerdicts.includes('another-owner')) return true;
-  if (entries.some((entry) => owners.lists.get(entry)?.othersWrite === 'some')) return true;
+  if (verdicts.includes('another-owner') || linkVerdicts.includes('another-owner')) return { exposed: true, read };
+  if (entries.some((entry) => owners.lists.get(entry)?.othersWrite === 'some')) return { exposed: true, read };
   const unread = entries.find((entry, index) => verdicts[index] === 'owner-unreadable' || (verdicts[index] === 'accepted' && owners.lists.get(entry)?.othersWrite !== 'none'));
   const unreadLink = linkOwners.owners.findIndex((_, index) => linkVerdicts[index] === 'owner-unreadable');
   if (unread !== undefined) return notProven(unread);
   if (unreadLink >= 0) return notProven([...links, ...entries.filter((_, index) => verdicts[index] === 'link')][unreadLink]);
-  return firstNotProven ? notProven(tools) : false;
+  return firstNotProven ? notProven(tools) : { exposed: false, read };
+}
+
+/* The owner reads `toolEnvironmentExposedOnWindows` made of every entry in
+ * the home's `uv`, `uv` itself included: `entries`, and `unchecked`, what the
+ * listing found there but did not hand the owner read, by `owners`, and each
+ * junction and symbolic link among them by `linkOwners`, in the order
+ * `judgeOnWindows` asks for them. Neither read names the home itself, as the
+ * walk's read of the rest doesn't, so each entry's grants count the same way
+ * in both (`grantingOthersOf`). */
+interface ToolEnvironmentRead {
+  entries: string[];
+  unchecked: RefusedEntry[];
+  owners: WindowsSecurity;
+  linkOwners: WindowsOwners;
+}
+
+/* What `toolEnvironmentExposedOnWindows` found: whether another account can
+ * write the home's `uv`, and the owner reads it made of the entries there,
+ * or null where it made none. */
+interface ToolEnvironmentOnWindows {
+  exposed: boolean;
+  read: ToolEnvironmentRead | null;
 }
 
 /* Remove only the entries the walk inventoried on the home's volume. Listing
