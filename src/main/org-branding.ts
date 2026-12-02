@@ -18,7 +18,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app, BrowserWindow, nativeImage, type NativeImage } from 'electron';
 import { trustedAuthImageUrl } from '../shared/brand-image-url';
-import { readOwnFileSync, readOwnTextFileSync, writePrivateFileSync } from './private-files';
+import { readOwnFileSync, readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from './private-files';
 import { MINDS_AUTH_HOST } from './minds-urls';
 
 /** The org's image URLs, as the renderer got them from org-branding. */
@@ -101,6 +101,8 @@ export async function loadBrandImage(
     const type = sniffImageType(bytes);
     if (!type) return null;
     try {
+      // Before the cache folder is made, which would look it up in a refused home, as another account's FUSE mount.
+      throwIfFileRefused(file);
       fs.mkdirSync(dir, { recursive: true });
       writePrivateFileSync(file, bytes);
       writePrivateFileSync(source, url);
