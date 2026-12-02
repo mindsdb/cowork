@@ -8,11 +8,12 @@ import { vi } from 'vitest';
 // mkdirSync's recursive behavior are exercised for real.
 const h = vi.hoisted(() => {
   const base = `${process.env.TMPDIR || '/tmp'}/keychain-fallback-test-${process.pid}`;
-  return { userData: `${base}/userData`, home: `${base}/cowork-home` };
+  // `refusedHome`: a second home, for the one case that records a refusal, which outlives the case.
+  return { userData: `${base}/userData`, home: `${base}/cowork-home`, refusedHome: `${base}/refused-home`, homeIsRefused: { value: false } };
 });
 
 vi.mock('electron', () => ({ app: { getPath: () => h.userData } }));
-vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
+vi.mock('./cowork-home', () => ({ coworkHome: () => (h.homeIsRefused.value ? h.refusedHome : h.home) }));
 
 /* The real reader, except where a test says Windows won't run the owner read
  * of the store, as where AppLocker blocks PowerShell in a home outside the
@@ -47,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   unread.store = false;
   refused.home = false;
+  h.homeIsRefused.value = false;
   fs.rmSync(path.dirname(h.userData), { recursive: true, force: true });
 });
 
@@ -120,6 +122,26 @@ describe('keychain-fallback', () => {
     expect(getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBeNull();
     expect(() => setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'after')).toThrow(`Another account owns ${h.home}`);
     expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
+  });
+
+  /* On Windows the boot step records a home outside the profile that another
+   * account owns (`recordRefusedHome` in private-files.ts), and every later
+   * check of the home reads that record for the rest of the process, so
+   * this case's home is one no other case uses, and a fresh import puts the
+   * store there. */
+  it('finds no entry in, and writes none to, a store in a home outside the profile that the boot step found another account owns', async () => {
+    h.homeIsRefused.value = true;
+    vi.resetModules();
+    const files = await import('./private-files');
+    const fallback = await import('./keychain-fallback');
+    fallback.setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'before');
+    const store = path.join(h.refusedHome, 'keychain-fallback.json');
+    const before = fs.readFileSync(store, 'utf8');
+    files.recordRefusedHome(h.refusedHome, new files.PrivateFolderError('another-owner', h.refusedHome));
+
+    expect(fallback.getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBeNull();
+    expect(() => fallback.setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'after')).toThrow(`Another account owns ${h.refusedHome}`);
+    expect(fs.readFileSync(store, 'utf8')).toBe(before);
   });
 
   it('treats a corrupt store file as empty rather than throwing', () => {

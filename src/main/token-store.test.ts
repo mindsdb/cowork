@@ -337,6 +337,29 @@ describe('token-store persistence', () => {
     expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
   });
 
+  /* On Windows the boot step records a home outside the profile that another
+   * account owns (`recordRefusedHome` in private-files.ts); that account can
+   * read and change what is written there. */
+  it('neither reads nor writes the fallback file in a Windows home outside the profile that the boot step found another account owns', async () => {
+    h.profile.value = fs.mkdtempSync(path.join(path.dirname(path.dirname(h.home)), 'token-store-profile-'));
+    try {
+      writeFallback('their-token');
+      h.available.value = false;
+      const store = await loadStore('win32');
+      const files = await import('./private-files');
+      files.recordRefusedHome(h.home, new files.PrivateFolderError('another-owner', h.home));
+      await store.initTokenStore();
+      expect(store.getRefreshToken()).toBeNull();
+
+      store.saveTokens('at', 3600, 'users-token');
+      await store.flushTokenStore();
+      expect(readFallback()).toBe('their-token');
+      expect(logged('token_store_failed_to_persist_refresh_token')).toBe(true);
+    } finally {
+      fs.rmSync(h.profile.value, { recursive: true, force: true });
+    }
+  });
+
   it('treats a failing availability check as unavailable', async () => {
     h.available.value = 'throw';
     const store = await bootStore('linux');

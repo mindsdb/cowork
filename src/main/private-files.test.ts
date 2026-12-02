@@ -1741,10 +1741,15 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(marker())).toBe(false);
     });
 
-    it('leaves an entry on another device that the table, read again, names as no such mount, as a subvolume', async () => {
+    /* A btrfs subvolume sits on another device without being a mount, so the
+     * table lists nothing there. */
+    it.each([
+      ['as the user’s own FUSE mount', (streams: string) => fuseLine(streams, process.getuid!())],
+      ['as no mount at all, as a btrfs subvolume', () => ''],
+    ])('leaves an entry on another device that the table, read again, names %s', async (_case, readAgain) => {
       const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
       control.onAnotherDevice.add(streams);
-      control.mountInfo = () => (control.lstatCalls.includes(streams) ? fuseLine(streams, process.getuid!()) : '');
+      control.mountInfo = () => (control.lstatCalls.includes(streams) ? readAgain(streams) : '');
 
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
     });
@@ -1881,10 +1886,14 @@ describe('tightenHomeOnce', () => {
       fs.writeFileSync(path.join(legacy, '.env'), 'ANTON_API_KEY=secret\n', { mode: 0o600 });
       control.mountInfo = fuseLine(home, theirs());
       failsLookupsOf(home);
+      control.syncLookupsFail = new Set([home]);
 
       expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
       expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
       await expect(migrateLegacyHomeInto('prod', home, legacy, LINUX)).rejects.toThrow(`Another account owns ${home}`);
+      // No mkdirSync, lstatSync, realpathSync or other synchronous lookup of the home came first.
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
       expect(fs.existsSync(path.join(home, '.env'))).toBe(false);
     });
 
@@ -5655,11 +5664,15 @@ describe('checkPrivateEntries', () => {
     await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
   });
 
+  /* Every synchronous lookup of the folder fails, as that account's daemon
+   * can fail one, so a pin that looked it up first would throw EIO. */
   it('refuses to pin a Code mode folder that is itself the top of a FUSE mount another account made, before any lookup of it', () => {
     control.mountInfo = `36 25 0:50 / ${dir} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
     control.lstatFails = new Map([[dir, 'EIO']]);
+    control.syncLookupsFail = new Set([dir]);
 
     expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(`Another account owns ${dir}`);
+    expect(control.syncLookups).toEqual([]);
   });
 
   it('skips the owner comparison on a filesystem that records no owner', async () => {
