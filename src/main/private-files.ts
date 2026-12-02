@@ -5196,10 +5196,13 @@ interface ListGrants {
 /* The rights SDDL writes by name that let an account change a file or a
  * folder, or what it holds: full control and write, generic or file
  * (`FA`, `FW`, `GA`, `GW`), delete, change the list or the owner (`SD`,
- * `WD`, `WO`), and the directory-service names Windows writes for a file's
+ * `WD`, `WO`), the directory-service names Windows writes for a file's
  * write data, append, write extended attributes, delete child and write
- * attributes bits (`DC`, `LC`, `RP`, `DT`, `CR`). */
-const WRITE_RIGHT_NAMES = new Set(['FA', 'FW', 'GA', 'GW', 'SD', 'WD', 'WO', 'DC', 'LC', 'RP', 'DT', 'CR']);
+ * attributes bits (`DC`, `LC`, `RP`, `DT`, `CR`), and the registry names it
+ * writes for an exact mask whatever the object (`KA`, 0xF003F; `KW`,
+ * 0x20006; `KR` and `KX`, 0x20019, whose 0x10 is write extended attributes,
+ * as `RP`'s is). */
+const WRITE_RIGHT_NAMES = new Set(['FA', 'FW', 'GA', 'GW', 'SD', 'WD', 'WO', 'DC', 'LC', 'RP', 'DT', 'CR', 'KA', 'KW', 'KR', 'KX']);
 
 /* The same rights as access mask bits: write data or add file, append or add
  * subfolder, write extended attributes, delete child, write attributes,
