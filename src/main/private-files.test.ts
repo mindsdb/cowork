@@ -2056,6 +2056,63 @@ describe('tightenHomeOnce', () => {
     });
   });
 
+  /* The pass's own walk covers the home, apart from `.moved-aside` and a `uv`
+   * it moved out of the way, which it never enters, so root's link that
+   * leads into one of those counts by what it holds, and one that climbs
+   * above the home reaches those names through it. */
+  describe('what root’s link reaches that the pass walks, or never enters', () => {
+    let build: string;
+    beforeEach(() => {
+      build = folder(path.join(home, 'build'), 0o700);
+    });
+    const rootsLink = (entry: string, target: string) => {
+      fs.symlinkSync(target, entry);
+      control.ownedByRoot.add(entry);
+      return entry;
+    };
+
+    it('lists none of the home’s own entries, and judges none before the pass tightens them, when root’s link leads to the folder that holds the home', async () => {
+      const own = write(path.join(home, 'files', 'a.txt'), 0o666);
+      rootsLink(path.join(build, 'up'), root);
+      const listed: string[] = [];
+      const readdir = fs.promises.readdir;
+      vi.spyOn(fs.promises, 'readdir').mockImplementation(((entry: fs.PathLike, ...rest: unknown[]) => {
+        listed.push(String(entry));
+        return (readdir as (...args: unknown[]) => unknown)(entry, ...rest);
+      }) as typeof fs.promises.readdir);
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 0 });
+
+      expect(modeOf(own)).toBe(0o600);
+      expect(listed.filter((entry) => entry.startsWith(path.join(home, 'files')))).toEqual([]);
+    });
+
+    it.each([
+      ['the home’s .moved-aside', () => path.join('..', '..', MOVED_ASIDE_DIR)],
+      ['the home itself, through which a reader reaches .moved-aside', () => path.join('..', '..')],
+    ])('refuses the home for root’s link that leads to %s, which holds another account’s file', async (_case, target) => {
+      control.ownedByAnotherAccount.add(write(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z', 'planted.txt'), 0o644));
+      fs.chmodSync(path.join(home, MOVED_ASIDE_DIR), 0o700);
+      const link = rootsLink(path.join(folder(path.join(home, 'projects', 'p'), 0o700), 'data'), target());
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+      expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+    });
+
+    it('refuses the home for root’s link that leads to a uv the pass moved out of the way and could not remove all of, which holds another account’s file', async () => {
+      const discarded = path.join(home, '.cowork-discarded-uv-20261101T000000.000Z');
+      control.ownedByAnotherAccount.add(write(path.join(discarded, 'tools', 'theirs.py'), 0o644));
+      const unlink = fs.promises.unlink;
+      vi.spyOn(fs.promises, 'unlink').mockImplementation(async (entry) => {
+        if (path.basename(String(entry)) === 'theirs.py') throw Object.assign(new Error('EACCES: permission denied, unlink'), { code: 'EACCES' });
+        return unlink(entry);
+      });
+      const link = rootsLink(path.join(build, 'old'), path.join('..', path.basename(discarded)));
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+    });
+  });
+
   /* As python.org's root:admin 0775 framework folders on macOS: no other
    * account can write the folder itself, so root's link to it is passed
    * over, but the sidecar reads what it holds through the link, as through a

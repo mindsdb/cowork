@@ -1870,6 +1870,28 @@ function isOutsideFolder(inside: string, entry: string): boolean {
   return relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative);
 }
 
+/* The folder a pass or a judgment walks, by its real path `root`, and the
+ * names right in it that the walk never enters (`unwalked`), as the home
+ * pass's `.moved-aside` (`unwalkedInHome`). */
+interface WalkedFolder {
+  root: string;
+  unwalked: (name: string) => boolean;
+}
+
+/* A walk that enters every name in its folder, as a judgment of `uv` does. */
+const ENTERS_EVERY_NAME = (): boolean => false;
+
+/* Whether the walk of `walked` leaves the folder at the real path `entry`,
+ * which a link of root's or an administrator's leads to, to a look of its
+ * own (`judgeFolderOutside`): it sits outside `walked.root`, or at or below a
+ * name there the walk never enters, or it is `walked.root` itself, through
+ * which a reader reaches such names too. */
+function walkLeaves(walked: WalkedFolder, entry: string): boolean {
+  if (isOutsideFolder(walked.root, entry)) return true;
+  const [first] = path.relative(walked.root, entry).split(path.sep);
+  return first === '' || walked.unwalked(first);
+}
+
 /* What the folder a link of root's or an administrator's leads to holds,
  * where it sits outside the folder a pass or a judgment walks
  * (`judgeFolderOutside`): `exposed`, with why, at the first entry another
@@ -1879,23 +1901,26 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
 
 /* How the folder at the real path `top`, which lstat read as `seen`, is
  * taken by everything below it, where a link of root's or an
- * administrator's leads to it from inside the folder whose real path is
- * `inside`, but it sits outside that folder (`judgeRootsLink`), as anton's
+ * administrator's leads to it from inside the folder `walked` walks, but
+ * that walk leaves it (`walkLeaves`, `judgeRootsLink`), as anton's
  * `_judge_folder_outside` takes one (anton/utils/private_dir.py): the
  * sidecar, anton and a tool environment read what it holds by its path, and
  * no walk follows the link to check it. Each folder it lists must be one no
  * other account can write, and each entry there one another account neither
  * owns nor can write (decision 3's test, `exposureWith`); each link there is
  * resolved (`resolveRootsLink`) and taken by the entry it reaches, as the
- * link was, and a folder outside it reaches is looked into too, one it
- * passes over for a write bit no other account can use included. The first
- * entry that fails decides (`exposed`), so a look into a large tree stops
- * there. A folder or an entry it can't read, or a link there it passes over,
- * is `unread`: nothing shows whether another account can write it, or the
- * link counts as passed over. Each folder is listed once, by its device and
- * inode, and one inside `inside`, which the caller's own walk covers, is not
- * listed. Rejects on any other error, such as EIO. */
-async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: string, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
+ * link was, and a folder it reaches that the walk leaves is looked into too,
+ * one it passes over for a write bit no other account can use included. The
+ * first entry that fails decides (`exposed`), so a look into a large tree
+ * stops there. A folder or an entry it can't read, or a link there it passes
+ * over, is `unread`: nothing shows whether another account can write it, or
+ * the link counts as passed over. Each folder is listed once, by its device
+ * and inode. What the walk covers is never listed: in `walked.root` itself,
+ * which a link that climbs above it reaches, it reads only the names the
+ * walk never enters, so it neither walks the home nor judges the user's
+ * entries there before the pass has tightened them. Rejects on any other
+ * error, such as EIO. */
+async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
   const pending = [{ folder: top, seen }];
   const listed = new Set<string>();
   let unread = false;
@@ -1915,6 +1940,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
       unread = true;
       continue;
     }
+    if (folder === walked.root) names = names.filter(walked.unwalked);
     for (const name of names.sort()) {
       const entry = path.join(folder, name);
       let entrySeen: fs.BigIntStats;
@@ -1929,7 +1955,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
       if (!entrySeen.isSymbolicLink()) {
         const entryExposure = await exposureWith(entrySeen, uid, directory);
         if (entryExposure !== null) return { kind: 'exposed', reason: entryExposure };
-        if (entrySeen.isDirectory()) pending.push({ folder: entry, seen: entrySeen });
+        if (entrySeen.isDirectory() && walkLeaves(walked, entry)) pending.push({ folder: entry, seen: entrySeen });
         continue;
       }
       const taken = await resolveRootsLink(entry, folder, uid, directory);
@@ -1940,7 +1966,7 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
         unread = true;
       }
       // A folder it passes over for a write bit no other account can use is read through the link too.
-      if ('seen' in taken && taken.seen.isDirectory() && isOutsideFolder(inside, taken.entry)) {
+      if ('seen' in taken && taken.seen.isDirectory() && walkLeaves(walked, taken.entry)) {
         pending.push({ folder: taken.entry, seen: taken.seen });
       }
     }
@@ -1950,13 +1976,14 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
 
 /* What a link of root's or an administrator's, which `resolveRootsLink` took
  * as `taken`, lets another account write that a reader reads through it, for
- * a pass or a judgment that walks the folder whose real path is `inside`.
- * The sidecar, anton and a tool environment read a Cowork home's entries by
- * their path, through such a link too, whether a `~/.anton` reader would pass
- * it over or not, so a folder outside `inside` that it leads to counts by
- * everything below it (`judgeFolderOutside`), whether it is kept or passed
- * over for a write bit no other account can use, as a root:admin 0775 folder
- * whose group holds only administrators.
+ * a pass or a judgment that walks `walked`. The sidecar, anton and a tool
+ * environment read a Cowork home's entries by their path, through such a
+ * link too, whether a `~/.anton` reader would pass it over or not, so a
+ * folder it leads to that the walk leaves (`walkLeaves`), such as one outside
+ * the home or its `.moved-aside`, counts by everything below it
+ * (`judgeFolderOutside`), whether it is kept or passed over for a write bit
+ * no other account can use, as a root:admin 0775 folder whose group holds
+ * only administrators.
  * - `exposed`, with why: it is refused (`another-owner`), it is passed over at
  *   an entry another account can write (decision 3's test, `exposureWith`),
  *   or such a folder outside holds such an entry.
@@ -1967,14 +1994,14 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, inside: str
  * - `kept`: it is kept, and nothing below is exposed or unread. */
 type RootsLinkJudged = FolderOutside | { kind: 'passed-over' };
 
-async function judgeRootsLink(taken: RootsLink, inside: string, uid: bigint, directory: DirectoryOnce): Promise<RootsLinkJudged> {
+async function judgeRootsLink(taken: RootsLink, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce): Promise<RootsLinkJudged> {
   if (taken.kind === 'refused') return { kind: 'exposed', reason: 'another-owner' };
   if (!('seen' in taken)) return { kind: 'unread' };
   if (taken.kind === 'passed-over') {
     const reason = await exposureWith(taken.seen, uid, directory);
     if (reason !== null) return { kind: 'exposed', reason };
   }
-  const below: FolderOutside = taken.seen.isDirectory() && isOutsideFolder(inside, taken.entry) ? await judgeFolderOutside(taken.entry, taken.seen, inside, uid, directory) : { kind: 'kept' };
+  const below: FolderOutside = taken.seen.isDirectory() && walkLeaves(walked, taken.entry) ? await judgeFolderOutside(taken.entry, taken.seen, walked, uid, directory) : { kind: 'kept' };
   return below.kind === 'kept' && taken.kind === 'passed-over' ? { kind: 'passed-over' } : below;
 }
 
@@ -1998,7 +2025,7 @@ async function rootMadeAt(entry: string, folder: string, seen: fs.BigIntStats, r
   if (made === 'passed-over' && seen.isFile() && (await exposureWith(seen, run.uid, run.directory)) !== null) return 'not-root-made';
   if (made !== 'kept') return made;
   if (!seen.isSymbolicLink()) return (await kernelLetsRead(entry, seen.isDirectory())) ? 'kept' : 'passed-over';
-  const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory), run.root, run.uid, run.directory);
+  const judged = await judgeRootsLink(await resolveRootsLink(entry, folder, run.uid, run.directory), { root: run.root, unwalked: unwalkedInHome }, run.uid, run.directory);
   if (judged.kind === 'exposed') return 'not-root-made';
   return judged.kind === 'kept' ? 'kept' : 'passed-over';
 }
@@ -2025,6 +2052,17 @@ async function ownerOfEntry(run: PassRun, entry: string, folder: string, seen: f
  *  home. The pass never enters it, so what it holds stays as it is, and
  *  nothing in Cowork, cowork-server or anton reads it. */
 export const MOVED_ASIDE_DIR = '.moved-aside';
+
+/* The names right in a home that the user owns and its pass never enters
+ * (`visitEntry`): `MOVED_ASIDE_DIR`, whose entries stay as they are, and each
+ * `uv` the pass moved out of the way (`DISCARDED_TOOLS_PREFIX`), which counts
+ * as the user's, is never read, and is removed when the user owns it
+ * (`removeDiscardedToolEnvironments`). So a link of root's or an
+ * administrator's that leads into one counts by what it holds
+ * (`judgeRootsLink`). */
+function unwalkedInHome(name: string): boolean {
+  return name === MOVED_ASIDE_DIR || name.startsWith(DISCARDED_TOOLS_PREFIX);
+}
 
 /* An entry the pass can't check, as `run.uncheckedEntries` says. Where the
  * filesystem records no owner, a folder the user can't list says nothing about
@@ -2124,12 +2162,7 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
       return;
     }
     if (seen.dev !== run.dev || run.mountPoints.has(logicalEntry)) return;
-    if (run.home && logical === run.root) {
-      // What an earlier build's pass moved there stays as it is.
-      if (name === MOVED_ASIDE_DIR) return;
-      // One that counts as the user's: never read, and removed when the user owns it (`removeDiscardedToolEnvironments`).
-      if (name.startsWith(DISCARDED_TOOLS_PREFIX)) return;
-    }
+    if (run.home && logical === run.root && unwalkedInHome(name)) return;
     if (seen.isSymbolicLink()) return;
     if (role === 'legacy-anton' && isForeignHardLinkCandidate(seen, run.hardLinksProtected)) {
       await rewriteAsSingleNameAsync(entry, seen);
@@ -3370,9 +3403,9 @@ interface ExposureJudgment {
   uid: bigint;
   rootsEntries: NonNullable<ExposureOptions['rootsEntries']>;
   linksCount: boolean;
-  /* The real path of the entry the judgment walks, outside which a folder a
+  /* The entry the judgment walks, by its real path, outside which a folder a
    * link of root's leads to is judged on its own (`judgeFolderOutside`). */
-  inside: string;
+  walked: WalkedFolder;
   dev: bigint;
   mountPoints: ReadonlySet<string>;
   hardLinksProtected: boolean;
@@ -3397,7 +3430,7 @@ interface ExposureJudgment {
  * what it could not reach or read. */
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
   const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory);
-  const judged = await judgeRootsLink(taken, judgment.inside, judgment.uid, judgment.directory);
+  const judged = await judgeRootsLink(taken, judgment.walked, judgment.uid, judgment.directory);
   if (judged.kind === 'exposed') return judged.reason;
   if (judged.kind === 'unread') judgment.notProven ??= named;
   return null;
@@ -3525,7 +3558,7 @@ export async function provenExposure(entry: string, { platform = process.platfor
     uid: BigInt(currentUid()),
     rootsEntries,
     linksCount: true,
-    inside: named,
+    walked: { root: named, unwalked: ENTERS_EVERY_NAME },
     dev: seen.dev,
     mountPoints,
     hardLinksProtected: await hardLinksAreProtected(),
@@ -3594,7 +3627,7 @@ async function removeOpenScratchpadFolders(handle: fs.promises.FileHandle, root:
     uid: run.uid,
     rootsEntries: 'every-entry',
     linksCount: false,
-    inside: root,
+    walked: { root, unwalked: ENTERS_EVERY_NAME },
     dev: run.dev,
     mountPoints: run.mountPoints,
     hardLinksProtected: run.hardLinksProtected,
