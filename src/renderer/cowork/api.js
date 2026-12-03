@@ -1936,10 +1936,13 @@ export async function setActiveHubWorkspace(workspaceId) {
  * and an old sidecar with no such route all answer the same dark shape, and
  * the composer notice and Settings tab render nothing for it.
  */
-export async function fetchHubUsage() {
+export async function fetchHubUsage({ refresh = false } = {}) {
   if (!PLATFORM_UI) return { reachable: false };
   try {
-    const data = await req('/hub/usage/', { headers: await hubHeaders() });
+    // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
+    // the parameter and answers from its cache.
+    const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
+    const data = await req(path, { headers: await hubHeaders() });
     if (data && typeof data === 'object') return data;
   } catch { /* an old sidecar has no such route: stay dark */ }
   return { reachable: false };

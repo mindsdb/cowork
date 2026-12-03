@@ -133,11 +133,11 @@
     },
     "usageAlert": {
       "freeLow": "Resta {percent} da cota gratuita",
-      "freeLowRefills": "Resta {percent} da cota gratuita · renova às {time}",
+      "freeLowRefills": "Cota gratuita: resta {percent} · mais disponível às {time}",
       "freeUsed": "Cota gratuita esgotada · usando seu saldo agora",
       "freeUsedUntil": "Cota gratuita esgotada · usando seu saldo até {time}",
-      "windowLow": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados",
-      "windowLowResets": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados · renova às {time}",
+      "windowLow": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+      "windowLowResets": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} · mais disponível às {time}",
       "windowUsed": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
       "windowUsedUntil": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · pausado até {time}",
       "windowOnWallet": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · usando seu saldo a preços de API"

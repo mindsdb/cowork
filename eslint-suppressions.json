@@ -1754,11 +1754,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/lib/usageBarDismiss.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/lib/voice/operator.js": {
     "no-unused-vars": {
       "count": 1

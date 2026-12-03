@@ -17,7 +17,7 @@ import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
   waitOrOnline, RECONNECT_DELAYS_MS,
 } from './lib/droppedTurn';
-import { stampUserMessageId } from './lib/stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
@@ -60,6 +60,7 @@ import CompareView from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
+import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
@@ -110,9 +111,11 @@ import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
+import { useOnAnyFinished } from './hooks/useOnAnyFinished';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
+import { gaugeModelId } from './lib/usageGauge';
 import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
@@ -2912,6 +2915,24 @@ function AppCore() {
     }
   }, [route]);
 
+  // A run opened before it saved its prompt, such as one just started with
+  // Run now, loads with no question; the stream names it but doesn't carry it.
+  const loadTurnQuestion = useCallback(async (taskId, userMessageId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    if (task?.messages?.some((m) => m?.id === userMessageId)) return true;
+    const fresh = await fetchSession(taskId).catch(() => null);
+    if (unmountedRef.current || !Array.isArray(fresh?.messages)) return false;
+    const question = applySessionMessages(taskId, fresh.messages)
+      .find((m) => m.role === 'user' && m.id === userMessageId);
+    if (!question) return false;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const messages = withTurnQuestion(t.messages, question);
+      return messages === t.messages ? t : { ...t, messages };
+    }));
+    return true;
+  }, []);
+
   // Phase 2 reconnect — when the user opens a conversation whose
   // turn is still running server-side (closed-tab-and-came-back, or
   // opened from another window), re-attach to the producer's buffer
@@ -2949,6 +2970,7 @@ function AppCore() {
     markInFlight(taskId);
 
     let streamState = initialStreamState();
+    let questionLoad;
 
     const flushStreaming = () => {
       if (!isCurrentStream(taskId, ctrl)) return;
@@ -2984,6 +3006,9 @@ function AppCore() {
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
         stampUserMessageIdOnTasks([taskId], streamState.userMessageId);
+        if (streamState.userMessageId && !questionLoad) {
+          questionLoad = loadTurnQuestion(taskId, streamState.userMessageId);
+        }
         updateLiveStepsAndDrainQueue([taskId], streamState.steps);
         const open = streamState.steps.find((s) => s.status === 'in_progress' && s._isScratchpad);
         if (open?._scratchpadTabId) {
@@ -2996,6 +3021,12 @@ function AppCore() {
         const superseded = !isCurrentStream(taskId, ctrl);
         releaseStream(taskId, ctrl);
         if (superseded) return;
+        // The first read can still be pending when a short run finishes.
+        // Retry once if it missed the prompt, without delaying the answer.
+        const questionId = streamState.userMessageId;
+        questionLoad?.then((loaded) => {
+          if (!loaded && !unmountedRef.current) return loadTurnQuestion(taskId, questionId);
+        });
         if (activeStreamCtrlRef.current === ctrl) activeStreamCtrlRef.current = null;
         releaseSlotClaim(taskId);
         markInFlightDone(taskId);
@@ -3029,11 +3060,12 @@ function AppCore() {
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
           if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
+            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
           return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
+                _replyToUserId: questionId,
                 content: finalContent,
                 // Client-only: lets its steps fold shut instead of vanishing
                 // when the live turn is swapped for this message (ENG-3554).
@@ -3088,7 +3120,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -4054,16 +4086,42 @@ function AppCore() {
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  // In Code that is the open Code task's model, or the default on the new-task
+  // and management screens, which keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
+  const gaugeModel = gaugeModelId({
+    code: effectiveWorkspaceMode === 'code',
+    codeTaskOnScreen: gaugeCodeTaskOnScreen,
+    codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
+    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    route,
+    taskModel: currentTaskModel,
+    composerModel: selectedModel,
+  });
+  const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
-  const prevInFlightSize = useRef(inFlightSet.size);
-  useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
-    prevInFlightSize.current = inFlightSet.size;
-  }, [inFlightSet.size, refreshHubUsage]);
+    model: gaugeModel,
+    coveredByTier: gaugeCoveredByTier,
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  // A finished turn spent allowance the cached usage predates, so it reads
+  // past the sidecar's cache. A Code turn spends the same allowance and balance.
+  const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
+  useOnAnyFinished(inFlightSet, refreshUsageAfterTurn);
+  const runningCodingIds = codingSessions.filter((s) => isActiveStatus(s.status)).map((s) => s.id);
+  useOnAnyFinished(runningCodingIds, refreshUsageAfterTurn);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
@@ -8208,6 +8266,7 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+              onOpenUsage={() => openSettings('usage')}
               models={mindsModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}

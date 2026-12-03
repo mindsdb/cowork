@@ -6,7 +6,8 @@ import type { Context } from 'react';
 export interface HubUsageContextValue {
   usage: ({ isBillingOwner?: boolean } & Record<string, unknown>) | null;
   providerType?: string | null;
-  refresh?: () => unknown;
+  /** `{ fresh: true }` skips the sidecar cache; a turn ending passes it. */
+  refresh?: (opts?: { fresh?: boolean }) => unknown;
 }
 
 export const HubUsageContext: Context<HubUsageContextValue | null>;

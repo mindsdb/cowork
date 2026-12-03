@@ -563,5 +563,51 @@
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
     "ownFile": "내 파일 사용",
     "makeSomethingNew": "새로 만들기"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5시간 한도",
+      "7d": "주간 한도",
+      "allowance": "무료 제공량"
+    },
+    "left": "{percent} 남음",
+    "usedUp": "모두 사용함",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time}에 더 사용 가능",
+    "payingFromBalance": "잔액에서 결제 중 · {usd} 남음",
+    "payingFromBalanceNoAmount": "잔액에서 결제 중",
+    "payingFromOrgBalance": "조직 잔액에서 결제 중",
+    "payingFromOrgBalanceAmount": "조직 잔액에서 결제 중 · {usd} 남음",
+    "balanceShort": "잔액 · {usd}",
+    "balanceShortPaying": "잔액 · 결제 중",
+    "balanceEmpty": "잔액 없음",
+    "noLimits": "사용 한도 없음",
+    "loading": "사용량을 불러오는 중",
+    "ariaLabel": "사용량: {summary}",
+    "reason": {
+      "noAllowance": "이 계정에는 무료 제공량이 없습니다",
+      "outsidePlan": "이 모델은 플랜에 포함되어 있지 않습니다",
+      "outsideFree": "이 모델은 무료 제공량에 포함되어 있지 않습니다",
+      "limitSpent": "지금은 제공량을 모두 사용했습니다",
+      "limitSpentAt": "제공량: {time}에 더 사용 가능"
+    },
+    "pausedUntil": "{time}까지 작업이 일시 중지됩니다.",
+    "paused": "지금은 작업이 일시 중지되었습니다.",
+    "source": {
+      "label": "사용 출처",
+      "plan": "{tier, select, plus {Plus 플랜} pro {Pro 플랜} other {사용 중인 플랜}}",
+      "free": "무료 제공량",
+      "balance": "잔액",
+      "orgBalance": "조직 잔액"
+    },
+    "balance": "잔액",
+    "askOwner": "조직 소유자에게 자금 추가를 요청하세요.",
+    "manage": "사용량 관리",
+    "upgrade": "{tier, select, plus {Plus 시작하기} pro {Pro로 업그레이드} other {업그레이드}}",
+    "error": {
+      "title": "사용량을 불러오지 못했습니다",
+      "body": "사용량을 읽을 수 있게 되면 다시 표시됩니다.",
+      "tryAgain": "다시 시도"
+    }
   }
 }

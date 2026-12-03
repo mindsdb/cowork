@@ -563,5 +563,51 @@
     "tryItNote": "立即用示例数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
     "makeSomethingNew": "创建新内容"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5 小时限额",
+      "7d": "每周限额",
+      "allowance": "免费额度"
+    },
+    "left": "剩余 {percent}",
+    "usedUp": "已用完",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time} 有更多可用",
+    "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "payingFromBalanceNoAmount": "正在从余额支付",
+    "payingFromOrgBalance": "正在从你所在组织的余额支付",
+    "payingFromOrgBalanceAmount": "正在从你所在组织的余额支付 · 剩余 {usd}",
+    "balanceShort": "余额 · {usd}",
+    "balanceShortPaying": "余额 · 支付中",
+    "balanceEmpty": "余额已用完",
+    "noLimits": "无使用限额",
+    "loading": "正在加载用量",
+    "ariaLabel": "用量：{summary}",
+    "reason": {
+      "noAllowance": "此账户没有免费额度",
+      "outsidePlan": "此模型不在你的套餐中",
+      "outsideFree": "此模型不在免费额度中",
+      "limitSpent": "你的额度暂时已用完",
+      "limitSpentAt": "你的额度：{time} 有更多可用"
+    },
+    "pausedUntil": "任务将暂停到 {time}。",
+    "paused": "任务暂时已暂停。",
+    "source": {
+      "label": "用量来源",
+      "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
+      "free": "你的免费额度",
+      "balance": "你的余额",
+      "orgBalance": "你所在组织的余额"
+    },
+    "balance": "余额",
+    "askOwner": "请让你所在组织的所有者充值。",
+    "manage": "管理用量",
+    "upgrade": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
+    "error": {
+      "title": "无法加载用量",
+      "body": "能够读取后会再次显示用量。",
+      "tryAgain": "重试"
+    }
   }
 }

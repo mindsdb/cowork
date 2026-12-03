@@ -563,5 +563,51 @@
     "tryItNote": "Executa agora com dados de exemplo, como uma nova tarefa.",
     "ownFile": "Usar meu próprio arquivo",
     "makeSomethingNew": "Crie algo novo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite de 5 horas",
+      "7d": "Limite semanal",
+      "allowance": "Cota gratuita"
+    },
+    "left": "Resta {percent}",
+    "usedUp": "Esgotado",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Mais disponível às {time}",
+    "payingFromBalance": "Pagando com seu saldo · restam {usd}",
+    "payingFromBalanceNoAmount": "Pagando com seu saldo",
+    "payingFromOrgBalance": "Pagando com o saldo da sua organização",
+    "payingFromOrgBalanceAmount": "Pagando com o saldo da sua organização · restam {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · pagando",
+    "balanceEmpty": "Saldo vazio",
+    "noLimits": "Sem limites de uso",
+    "loading": "Carregando o uso",
+    "ariaLabel": "Uso: {summary}",
+    "reason": {
+      "noAllowance": "Esta conta não tem cota gratuita",
+      "outsidePlan": "Este modelo não está no seu plano",
+      "outsideFree": "Este modelo não está na cota gratuita",
+      "limitSpent": "Sua cota está esgotada por enquanto",
+      "limitSpentAt": "Sua cota: mais disponível às {time}"
+    },
+    "pausedUntil": "As tarefas ficam pausadas até às {time}.",
+    "paused": "As tarefas estão pausadas por enquanto.",
+    "source": {
+      "label": "Fonte de uso",
+      "plan": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}}",
+      "free": "Sua cota gratuita",
+      "balance": "Seu saldo",
+      "orgBalance": "O saldo da sua organização"
+    },
+    "balance": "Saldo",
+    "askOwner": "Peça a um proprietário da sua organização para adicionar fundos.",
+    "manage": "Gerenciar uso",
+    "upgrade": "{tier, select, plus {Assinar o Plus} pro {Fazer upgrade para o Pro} other {Fazer upgrade}}",
+    "error": {
+      "title": "Não foi possível carregar o uso",
+      "body": "O uso volta a aparecer quando puder ser lido.",
+      "tryAgain": "Tentar novamente"
+    }
   }
 }

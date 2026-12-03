@@ -133,11 +133,11 @@
     },
     "usageAlert": {
       "freeLow": "Queda {percent} del cupo gratuito",
-      "freeLowRefills": "Queda {percent} del cupo gratuito · se renueva a las {time}",
+      "freeLowRefills": "Cupo gratuito: queda {percent} · más disponible a las {time}",
       "freeUsed": "Cupo gratuito agotado · ahora se usa tu saldo",
       "freeUsedUntil": "Cupo gratuito agotado · se usa tu saldo hasta las {time}",
-      "windowLow": "{percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} usado",
-      "windowLowResets": "{percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} usado · se renueva a las {time}",
+      "windowLow": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
+      "windowLowResets": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} · más disponible a las {time}",
       "windowUsed": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
       "windowUsedUntil": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · en pausa hasta las {time}",
       "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API"
