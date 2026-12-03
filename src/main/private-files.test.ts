@@ -1703,18 +1703,24 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* Only a folder that lists both spellings keeps them apart, as only a
-   * filesystem that keeps case can hold both, so another account's mount on
-   * its own `THEIRS` changes nothing for the user's `theirs` beside it. */
-  it.skipIf(FOLDS_CASE)('passes the user’s own folder beside another account’s FUSE mount whose top differs from it only in case', () => {
+  /* A filesystem that keeps case lists both `theirs` and `THEIRS`, but one
+   * mounted with `nocase`, as a CIFS share or an ntfs3 disk, can list both
+   * and find the entry another account mounted on by either name, and the
+   * gate can't tell the two apart without a lookup there. So a listed name
+   * that folds to the own name of another account's mount top in that
+   * folder refuses the start, naming that top, with no folder to make. */
+  it.skipIf(FOLDS_CASE)('refuses the start, with no lookup there, where the user’s own folder sits beside another account’s FUSE mount whose top differs from it only in case', () => {
     folder(home, 0o700);
     folder(anton, 0o700);
     const top = folder(path.join(root, 'THEIRS'), 0o700);
-    folder(path.join(root, 'theirs', 'a'), 0o700);
-    fs.symlinkSync(path.join(root, 'theirs'), path.join(home, 'accounts'));
+    const mine = folder(path.join(root, 'theirs'), 0o700);
+    folder(path.join(mine, 'a'), 0o700);
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(mine, accounts);
     mountAt(top);
+    control.syncLookupsFail = new Set([top, mine]);
 
-    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toStrictEqual({ kind: 'others-fuse-beside', top, folder: accounts });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -5288,7 +5294,8 @@ describe('tightenHomeOnce', () => {
       });
 
       /* The table spells the folder that holds that top `DROP`, which the
-       * rule knows as `drop` by its device and inode, so root's link through
+       * folder outside lists only as `drop`, so the rule compares the device
+       * and inode of the entry each name finds, and root's link through
        * `drop/sub` meets that top at its own name there, and the resolution
        * refuses the link before it looks `sub` up. */
       it('refuses the home for root’s link that leads through a folder above that top, which the table spells in another case, without looking at that top', async () => {
@@ -5301,16 +5308,18 @@ describe('tightenHomeOnce', () => {
       });
 
       /* A filesystem that keeps case holds `drop` and `DROP` apart, and the
-       * folder lists both, so root's own folder beside that mount counts as
-       * it is. */
-      it.skipIf(FOLDS_CASE)('takes root’s link to a file in root’s folder beside that mount, whose top differs from it only in case, where the folder lists both', async () => {
+       * folder lists both, but one mounted with `nocase` can find the entry
+       * that mount sits on by either name, so a listed name that folds to
+       * that top's own name counts as at that top, and root's link through
+       * it refuses the home with no look at that top. */
+      it.skipIf(FOLDS_CASE)('refuses the home for root’s link to a file in root’s folder beside that mount, whose top differs from it only in case, though the folder lists both', async () => {
         const theirTop = folder(path.join(outside, 'DROP'), 0o755);
         control.mountInfo = theirMountAt(theirTop);
         relink(path.join(drop, 'evil.py'));
 
-        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
         expect(control.lstatCalls).not.toContain(theirTop);
-        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
       });
 
       /* The rule asks only a folder that holds such a top as one of its own
@@ -8322,16 +8331,20 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* Only a folder that lists both names byte for byte keeps them apart, as
-   * only a filesystem that keeps case can hold both. */
-  it.skipIf(FOLDS_CASE)('passes the user’s own tasks beside another account’s FUSE mount whose top differs from it only in case', async () => {
+  /* A filesystem that keeps case lists both `tasks` and `TASKS`, but one
+   * mounted with `nocase` can find the entry another account mounted on by
+   * either name, so a listed `tasks` that folds to the own name of such a
+   * top there refuses the task, naming that top, with no folder to make. */
+  it.skipIf(FOLDS_CASE)('refuses the user’s own tasks beside another account’s FUSE mount whose top differs from it only in case, before any lookup there', async () => {
     folder(path.join(dir, 'config'), 0o700);
-    folder(path.join(dir, 'tasks'), 0o700);
+    const tasks = folder(path.join(dir, 'tasks'), 0o700);
     const top = folder(path.join(dir, 'TASKS'), 0o700);
     control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
-    control.syncLookupsFail = new Set([top]);
+    control.syncLookupsFail = new Set([top, tasks]);
 
-    await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, missing: undefined, named: { mounts: { entries: [top], count: 1 } } });
     expect(control.syncLookups).toEqual([]);
   });
 
