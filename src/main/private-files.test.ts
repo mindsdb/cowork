@@ -577,7 +577,9 @@ import {
   readOwnTextFileSync,
   readWindowsOwners,
   refusalOfFileAt,
+  refusalOfFolderTree,
   refusalOfHome,
+  refusalOfName,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
   restrictToOwnerOnWindows,
@@ -1159,6 +1161,93 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
     expect(control.syncLookups).toEqual([]);
     expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* On a filesystem that ignores case, as an ext4 or tmpfs folder with
+   * casefolding, vfat, exFAT, a CIFS share or macOS's APFS, a lookup of
+   * `theirs` finds `THEIRS`, and of `café` composed finds `Café` decomposed.
+   * The table names a mount's top as its folder spells it, so another account
+   * that can write such a folder mounts on `THEIRS` and makes the user's path
+   * spell it `theirs`. The gate lists the folder, which asks nothing of a
+   * mount on one of its names, and takes the entry there as anton's gate
+   * does, and so does the second line. The fs fake fails, and records, each
+   * lookup at the top and at the name the user's path gives, which a
+   * filesystem that ignores case takes to the top. Each case makes the top
+   * and returns it, the name the user's path gives, the folder the refusal
+   * names and a file there. */
+  it.each([
+    ['a link at the home’s accounts names in another case', () => {
+      const top = folder(path.join(root, 'THEIRS'), 0o700);
+      folder(path.join(top, 'a'), 0o700);
+      fs.symlinkSync(path.join(root, 'theirs'), path.join(home, 'accounts'));
+      return { top, spelled: path.join(root, 'theirs'), named: path.join(home, 'accounts'), file: path.join(home, 'accounts', 'a', 'active-org.json') };
+    }],
+    ['a Cowork home’s own name is in another case', () => {
+      fs.rmSync(home, { recursive: true });
+      const top = folder(path.join(root, '.COWORK-TEST'), 0o700);
+      return { top, spelled: home, named: home, file: path.join(home, '.env') };
+    }],
+    ['a link at the home’s accounts names in another case and another Unicode form', () => {
+      const top = folder(path.join(root, 'Café'), 0o700);
+      fs.symlinkSync(path.join(root, 'café'), path.join(home, 'accounts'));
+      return { top, spelled: path.join(root, 'café'), named: path.join(home, 'accounts'), file: path.join(home, 'accounts', 'a', 'active-org.json') };
+    }],
+  ])('refuses the start, and reads no file, where %s than the top of another account’s FUSE mount', async (_case, makeTop) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const { top, spelled, named, file } = makeTop();
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, spelled]);
+    const opened: string[] = [];
+    control.onOpenSync = (entry, phase) => {
+      if (phase === 'before') opened.push(entry);
+    };
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: named });
+    expect(control.mountInfoReads).toBe(1);
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFolderTree(path.dirname(file), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(startRefusalOfHome(home, LINUX)?.entry ?? null).toBe(named === home ? top : null);
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(opened).toEqual([]);
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* The readers, and the sweep for each folder it lists, judge a name itself
+   * by the table before its lstat (`refusalOfName`), so a top at the very
+   * name, in another case than the user's path spells it, gets no lstat
+   * either. */
+  it('takes a file whose own name differs only in case from the top of another account’s FUSE mount as that top, before any lookup of it', () => {
+    folder(home, 0o700);
+    const theirFolder = folder(path.join(root, 'their-folder', 'a'), 0o755);
+    const top = write(path.join(theirFolder, 'ACTIVE-ORG.JSON'), 0o644);
+    fs.symlinkSync(path.dirname(theirFolder), path.join(home, 'accounts'));
+    const file = path.join(home, 'accounts', 'a', 'active-org.json');
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, path.join(theirFolder, 'active-org.json')]);
+
+    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A folder that holds the name itself keeps it apart from a case variant,
+   * as a filesystem that keeps case does, so another account's mount on its
+   * own `THEIRS` changes nothing for the user's `theirs` beside it. Only a
+   * filesystem that keeps case can hold both. */
+  it.skipIf(FOLDS_CASE)('passes the user’s own folder beside another account’s FUSE mount whose top differs from it only in case', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const top = folder(path.join(root, 'THEIRS'), 0o700);
+    folder(path.join(root, 'theirs', 'a'), 0o700);
+    fs.symlinkSync(path.join(root, 'theirs'), path.join(home, 'accounts'));
+    mountAt(top);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.syncLookups).toEqual([]);
   });
 
   /* Node reads a link's text as UTF-8, so the text of a link that holds a

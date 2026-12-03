@@ -4569,11 +4569,12 @@ type BesideOthersFuse = { top: string } | { real: string; ended: boolean };
  * (readlink) rather than looking it up. It is `{ top }`, the top of a FUSE
  * mount another account made (`isOthersFuseSync`) at `entry` or at a folder
  * above it, or else `{ real }`, the real path of `entry`. It looks a name up
- * only once `fuse` shows that name is no such top, so no lookup reaches that
- * account's daemon, which would answer one as it likes, with an error
- * included, or not at all. Throws where a name on the way can't be read,
- * ENOENT included, except for an error in `walkEnds`, which ends the walk
- * there (`ended`). Throws `LinkTextNotUtf8` for a link whose text is no
+ * only once `fuse` shows that name is no such top, a name that differs from
+ * such a top's only in case included (`nameTheFolderKeeps`), so no lookup
+ * reaches that account's daemon, which would answer one as it likes, with an
+ * error included, or not at all. Throws where a name on the way can't be
+ * read, ENOENT included, except for an error in `walkEnds`, which ends the
+ * walk there (`ended`). Throws `LinkTextNotUtf8` for a link whose text is no
  * valid UTF-8 (`linkTextAt`), whatever `walkEnds` holds. */
 function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): BesideOthersFuse {
   let followed = 0;
@@ -4584,8 +4585,13 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
       at = path.dirname(at);
       continue;
     }
-    const next = path.join(at, name);
+    let next = path.join(at, name);
     if (isOthersFuseSync(fuse, next)) return { top: next };
+    const kept = nameTheFolderKeeps(at, name, fuse);
+    if (kept !== name) {
+      next = path.join(at, kept);
+      if (isOthersFuseSync(fuse, next)) return { top: next };
+    }
     let target: string;
     try {
       target = linkTextAt(next);
@@ -4606,6 +4612,47 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
     names = [...link.names, ...names];
   }
   return { real: at, ended: false };
+}
+
+/* The name of the entry a lookup of `name` in the folder at the real path
+ * `folder` finds, where the top of a FUSE mount another account made sits
+ * at or below an entry there whose name differs from `name` only in case
+ * (`foldedName`): `name` itself, or that other name, as anton's gate takes
+ * it (`_name_the_folder_keeps`). On a filesystem that ignores case, as
+ * vfat, exFAT, a CIFS share or an ext4 or tmpfs folder with casefolding, a
+ * lookup of `theirs` finds `THEIRS`, so another account that can write such
+ * a folder could mount its filesystem on `THEIRS` and plant a link whose
+ * text says `theirs`, and a comparison of names with the table would pass
+ * it. So where the table holds such a top, the folder is listed, which
+ * reads its names and asks nothing of a mount on one of them. A folder that
+ * holds `name` itself keeps the two apart, as a filesystem that keeps case
+ * does. Otherwise a lookup of `name` finds that other entry, or nothing
+ * where the filesystem keeps case, so the walk takes that entry's name, and
+ * the table judges it. Throws where the listing fails, as for a folder the
+ * user may search but not list: that leaves the question open. */
+function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync): string {
+  const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
+  const folded = foldedName(name);
+  const firstNames = new Set([...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(prefix)).map((mountPoint) => mountPoint.slice(prefix.length).split(path.sep)[0]));
+  const variants = [...firstNames]
+    .filter((other) => other !== name && foldedName(other) === folded)
+    .filter((other) => [...fuse.candidates.keys()].some((mountPoint) => (mountPoint === prefix + other || mountPoint.startsWith(prefix + other + path.sep)) && isOthersFuseSync(fuse, mountPoint)))
+    .sort();
+  if (variants.length === 0) return name;
+  const held = new Set(fs.readdirSync(folder));
+  if (held.has(name)) return name;
+  return variants.find((variant) => held.has(variant)) ?? name;
+}
+
+/* `name` as a filesystem that ignores case compares it, as anton's gate
+ * folds it (`_folded`, Python's `str.casefold` in Unicode's decomposed
+ * form): decomposed, each character folded, and decomposed again. JavaScript
+ * has no case fold, but a lowercase, an uppercase and a lowercase again of
+ * each character on its own gives Python's fold of every character in
+ * Unicode 16, `ẞ` to `ss` and final `ς` to `σ` included, apart from the
+ * dotless `ı`, which Python's fold keeps as it is. */
+function foldedName(name: string): string {
+  return Array.from(name.normalize('NFD'), (character) => (character === 'ı' ? character : character.toLowerCase().toUpperCase().toLowerCase())).join('').normalize('NFD');
 }
 
 /** A link whose text is no valid UTF-8, at `link`, met on the way to a path
@@ -4638,15 +4685,19 @@ function linkTextAt(link: string): string {
 /* The top of a FUSE mount another account made at the folder that holds
  * `entry`, or above it, as the kernel resolves that folder's path
  * (`resolveBesideOthersFuse`), or at the name `entry` itself, not followed,
- * by the Linux mount table `fuse`, or null. An lstat of the name follows no
- * link there, but still reaches that account's daemon where the name is such
- * a top, so a look at the name asks this first. Throws as
- * `resolveBesideOthersFuse` does. */
+ * or at the entry a lookup of that name finds where it differs only in case
+ * (`nameTheFolderKeeps`), by the Linux mount table `fuse`, or null. An lstat
+ * of the name follows no link there, but still reaches that account's
+ * daemon where the name is such a top, so a look at the name asks this
+ * first. Throws as `resolveBesideOthersFuse` does. */
 function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
   const resolved = resolveBesideOthersFuse(path.dirname(entry), fuse);
   if ('top' in resolved) return resolved.top;
-  const named = path.join(resolved.real, path.basename(entry));
-  return isOthersFuseSync(fuse, named) ? named : null;
+  const name = path.basename(entry);
+  const named = path.join(resolved.real, name);
+  if (isOthersFuseSync(fuse, named)) return named;
+  const kept = path.join(resolved.real, nameTheFolderKeeps(resolved.real, name, fuse));
+  return isOthersFuseSync(fuse, kept) ? kept : null;
 }
 
 /* The top of a FUSE mount another account made at the entry at `entry`, or at
@@ -4751,15 +4802,19 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * resolves each folder's path one name at a time as the kernel does,
  * following each link, and checks each name against the table before it reads
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
- * top. It fails closed: a table it can't read, ENOENT included, refuses the
- * start. A name that isn't there or isn't a folder, one in a folder the user
- * may not search, a path with more links than the kernel follows, and a
- * FUSE mount whose program is gone, which the table lists as no other
- * account's (`GATE_WALK_ENDS`), each end the
- * walk, as they end every lookup of the user's there, and the rest of the
- * path is judged by its names: such a top at, above or inside the path it
- * gives refuses the start. Any other name on the way it can't read, as on
- * EIO, refuses the start too, since the next lookup may pass it.
+ * top. A name that differs from such a top's only in case is taken as that
+ * top where the folder holds no entry by the name itself, as a filesystem
+ * that ignores case finds it, and as anton's gate takes it
+ * (`nameTheFolderKeeps`). It fails closed: a table it can't read, ENOENT
+ * included, refuses the start. A name that isn't there or isn't a folder,
+ * one in a folder the user may not search, a path with more links than the
+ * kernel follows, and a FUSE mount whose program is gone, which the table
+ * lists as no other account's (`GATE_WALK_ENDS`), each end the walk, as they
+ * end every lookup of the user's there, and the rest of the path is judged
+ * by its names: such a top at, above or inside the path it gives refuses
+ * the start. Any other name on the way it can't read, as on EIO, refuses
+ * the start too, since the next lookup may pass it, and so does a folder on
+ * the way it must list to tell a case variant apart and can't.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a
