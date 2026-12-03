@@ -1157,9 +1157,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
     expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EILSEQ');
+    expect(control.mountInfoReads).toBe(1);
     expect(readOwnTextFileSync(path.join(accounts, 'a', 'active-org.json'), LINUX)).toBeNull();
     expect(control.syncLookups).toEqual([]);
-    expect(control.mountInfoReads).toBe(1);
   });
 
   it('refuses the start for another account’s FUSE mount at the folder that holds the homes, with no link on the way', () => {
