@@ -60,7 +60,7 @@ const pass = vi.hoisted(() => ({
   answer: null as import('./private-files').OncePassResult | null,
   restricted: [] as string[],
   /* The folders and the platform each ask of the start gate named. */
-  gated: [] as { folders: readonly string[]; platform: string | undefined }[],
+  gated: [] as { folders: import('./private-files').StartGateFolders; platform: string | undefined }[],
 }));
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
@@ -161,8 +161,9 @@ describe('the boot pin of every home', () => {
   });
 
   /* The start gate guards every channel's home by its name, there or not,
-   * so it looks none up to ask, and `~/.anton`; with the development
-   * override set, only that home, as the boot pin, and `~/.anton`. */
+   * so it looks none up to ask, with the account roots and organization roots
+   * in each, and `~/.anton`; with the development override set, only that
+   * home, as the boot pin, and `~/.anton`. */
   it('asks the start gate about every channel home and ~/.anton, or the override alone and ~/.anton', () => {
     delete process.env.COWORK_DEV_HOME;
     expect(startGateRefusal({ platform: 'darwin' })).toBeNull();
@@ -172,8 +173,8 @@ describe('the boot pin of every home', () => {
 
     const anton = path.join(userHome, '.anton');
     expect(pass.gated).toEqual([
-      { folders: [...['.cowork-dev', '.cowork-preview', '.cowork-stable', '.cowork'].map((name) => path.join(userHome, name)), anton], platform: 'darwin' },
-      { folders: [path.normalize(home), anton], platform: 'linux' },
+      { folders: { homes: ['.cowork-dev', '.cowork-preview', '.cowork-stable', '.cowork'].map((name) => path.join(userHome, name)), others: [anton] }, platform: 'darwin' },
+      { folders: { homes: [path.normalize(home)], others: [anton] }, platform: 'linux' },
     ]);
   });
 

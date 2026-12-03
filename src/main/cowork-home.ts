@@ -195,17 +195,18 @@ function privateHomePaths({ platform = process.platform }: PlatformOption): stri
 /**
  * The start gate's refusal of Cowork's start, or null (`othersFuseStartRefusal`
  * in private-files.ts): on Linux, the top of a FUSE mount another account made
- * sits at, above or inside a Cowork home, and so at or above an account root,
- * which sits in one, or `~/.anton`, or the mount table can't be read. It
- * guards every channel's home by name, there or not, so it looks up none to
- * ask, or only the development override, as the boot pin does
+ * sits at, above or inside a Cowork home, one of its account roots or
+ * organization roots, wherever a link at `accounts`, at `orgs` or at a root's
+ * own name puts that root, or `~/.anton`, or the mount table can't be read.
+ * It guards every channel's home by name, there or not, so it looks up none
+ * to ask, or only the development override, as the boot pin does
  * (`privateHomePaths`), and `~/.anton`. Boot asks it before anything else
  * touches those folders (`passStartGate` in start-gate.ts). Off Linux, null.
  */
 export function startGateRefusal(options: PlatformOption = {}): StartRefused | null {
   const override = developmentHomeOverride();
   const homes = override ? [override] : BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName));
-  return othersFuseStartRefusal([...homes, legacyAntonHome()], options);
+  return othersFuseStartRefusal({ homes, others: [legacyAntonHome()] }, options);
 }
 
 /**

@@ -21,11 +21,13 @@ const QUIT_AT_ONCE: StartGateExit = {
 
 /**
  * Whether boot may go on. On Linux, when another account's FUSE mount sits at,
- * above or inside a Cowork home or `~/.anton`, or the mount table can't be
- * read (`startGateRefusal` in cowork-home.ts), it logs the refusal, shows it,
- * naming the mount's top and saying to unmount it, exits at once, and returns
- * false, so the caller returns before the token store, the legacy migration,
- * boot's pins, the home pass or the sidecar's start. Off Linux, true.
+ * above or inside a Cowork home, one of its account roots or organization
+ * roots, wherever a link puts that root, or `~/.anton`, or the mount table
+ * can't be read (`startGateRefusal` in cowork-home.ts), it logs the refusal,
+ * shows it, naming the mount's top and saying to unmount it, exits at once,
+ * and returns false, so the caller returns before the token store, the legacy
+ * migration, boot's pins, the home pass or the sidecar's start. Off Linux,
+ * true.
  */
 export function passStartGate({ showErrorBox, exit }: StartGateExit = QUIT_AT_ONCE): boolean {
   const refused = startGateRefusal();

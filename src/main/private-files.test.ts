@@ -846,16 +846,20 @@ describe('othersFuseStartRefusal, the start gate', () => {
   const fuseLine = (mountPoint: string, maker: number | string) => `36 25 0:50 / ${mountPoint} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${maker},group_id=0,allow_other\n`;
   const theirs = () => process.getuid!() + 1;
   let anton: string;
-  let folders: string[];
+  let homes: string[];
+  let others: string[];
+  const gateFolders = () => ({ homes, others });
 
   beforeEach(() => {
     anton = path.join(root, '.anton');
-    folders = [home, anton];
+    homes = [home];
+    others = [anton];
   });
 
-  /* Each readlink the gate made of a name inside a folder it guards. It reads
-   * only the names on the way to each folder. */
-  const readlinksInside = () => control.readlinks.filter((entry) => folders.some((guarded) => entry.startsWith(guarded + path.sep)));
+  /* Each readlink the gate made of a name inside a folder it guards. Where a
+   * folder refuses the start, it read only the names on the way to each
+   * folder. */
+  const readlinksInside = () => control.readlinks.filter((entry) => [...homes, ...others].some((folder) => entry.startsWith(folder + path.sep)));
 
   const mountAt = (top: string) => {
     control.mountInfo = fuseLine(top, theirs());
@@ -880,7 +884,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const top = makeTop();
     mountAt(top);
 
-    const refused = othersFuseStartRefusal(folders, LINUX);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused).toBeInstanceOf(StartRefused);
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: guarded() });
@@ -899,9 +903,100 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const account = folder(path.join(home, 'accounts', 'a'), 0o700);
     mountAt(account);
 
-    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: account, folder: home });
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: account, folder: home });
     expect(control.syncLookups).toEqual([]);
     expect(readlinksInside()).toEqual([]);
+  });
+
+  /* A link at the home's `accounts`, at an account root's `orgs`, or at a
+   * root's own name, as another account plants one while an older build
+   * leaves the folder open, puts that root outside the home, where no check
+   * of the home's own path reaches. Cowork looks up each root's files by its
+   * path all the same: boot's look at the account roots for the sidecar's
+   * owner and routing lists `accounts`, and a sign-out looks at an account
+   * root's `orgs` and `cowork.db`. So the gate judges each such root as it
+   * judges the home, and names it by its path under the home. Each case
+   * makes the links and returns the root the refusal names and the top. */
+  const linkedRoots: [string, (mounted: string) => string][] = [
+    ['at the home’s accounts', (mounted) => {
+      fs.symlinkSync(mounted, path.join(home, 'accounts'));
+      return path.join(home, 'accounts');
+    }],
+    ['at an account root’s own name', (mounted) => {
+      folder(path.join(home, 'accounts'), 0o700);
+      fs.symlinkSync(mounted, path.join(home, 'accounts', 'a'));
+      return path.join(home, 'accounts', 'a');
+    }],
+    ['at an account root’s name in the folder another account’s link at accounts leads to', (mounted) => {
+      const elsewhere = folder(path.join(root, 'their-folder'), 0o755);
+      fs.symlinkSync(mounted, path.join(elsewhere, 'a'));
+      fs.symlinkSync(elsewhere, path.join(home, 'accounts'));
+      return path.join(home, 'accounts', 'a');
+    }],
+    ['at an account root’s orgs', (mounted) => {
+      folder(path.join(home, 'accounts', 'a'), 0o700);
+      fs.symlinkSync(mounted, path.join(home, 'accounts', 'a', 'orgs'));
+      return path.join(home, 'accounts', 'a', 'orgs');
+    }],
+    ['at an organization root’s own name in the home’s orgs', (mounted) => {
+      folder(path.join(home, 'orgs'), 0o700);
+      fs.symlinkSync(path.join(mounted, 'x'), path.join(home, 'orgs', 'o'));
+      return path.join(home, 'orgs', 'o');
+    }],
+  ];
+
+  it.each(linkedRoots)('refuses the start for another account’s FUSE mount a link %s leads to, naming that root and the top, with no lookup there', (_case, link) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'theirs'), 0o700);
+    const named = link(mounted);
+    mountAt(mounted);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top: mounted, folder: named });
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  it('refuses the start for another account’s FUSE mount inside the folder an account root’s link leads to', () => {
+    folder(home, 0o700);
+    const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
+    const top = folder(path.join(elsewhere, 'orgs', 'o', 'streams'), 0o700);
+    folder(path.join(home, 'accounts'), 0o700);
+    fs.symlinkSync(elsewhere, path.join(home, 'accounts', 'a'));
+    mountAt(top);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: path.join(home, 'accounts', 'a') });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  it('passes account roots and organization roots that links lead to the user’s own folders with no such mount', () => {
+    folder(home, 0o700);
+    const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
+    folder(path.join(elsewhere, 'orgs', 'o'), 0o700);
+    folder(path.join(home, 'accounts', 'b', 'orgs'), 0o700);
+    fs.symlinkSync(elsewhere, path.join(home, 'accounts', 'a'));
+    fs.symlinkSync(path.join(elsewhere, 'orgs', 'o'), path.join(home, 'accounts', 'b', 'orgs', 'o'));
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* No lookup of the user's gets below a folder that is not there, or one
+   * the user may not list and search, so the gate finds no root there. */
+  it.each([
+    ['fails to list', 'EIO', { kind: 'folder-unresolved', folder: '' }],
+    ['may not list', 'EACCES', null],
+  ])('judges the home’s accounts it %s (%s) as a walk that ends there', (_case, code, expected) => {
+    const accounts = folder(path.join(home, 'accounts'), 0o700);
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+    control.readdirFails.set(accounts, code);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal ?? null).toEqual(expected === null ? null : { ...expected, folder: accounts });
   });
 
   it('refuses the start for another account’s FUSE mount at the folder that holds the homes, with no link on the way', () => {
@@ -910,7 +1005,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const top = path.dirname(home);
     mountAt(top);
 
-    const refused = othersFuseStartRefusal(folders, LINUX);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
     expect(control.syncLookups).toEqual([]);
@@ -931,14 +1026,14 @@ describe('othersFuseStartRefusal, the start gate', () => {
     folder(anton, 0o700);
     control.mountInfo = fuseLine(home, maker()) + fuseLine(anton, maker()) + fuseLine(path.join(home, 'accounts', 'a'), maker());
 
-    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
   });
 
   it('refuses the start for a FUSE mount whose user_id is no number, as another account’s', () => {
     folder(home, 0o700);
     control.mountInfo = fuseLine(home, 'abc');
 
-    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: home, folder: home });
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: home, folder: home });
   });
 
   /* Another person's desktop mounts, such as `/run/user/<uid>/gvfs`, sit
@@ -949,23 +1044,23 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const beside = folder(`${home}-other`, 0o700);
     control.mountInfo = fuseLine(beside, theirs()) + fuseLine('/run/user/4242/gvfs', theirs());
 
-    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
     expect(execFileSync).not.toHaveBeenCalled();
   });
 
   it('passes a Cowork home and a ~/.anton that are not there, and a ~/.anton that links to nothing', () => {
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
-    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
 
     fs.symlinkSync(path.join(root, 'gone'), anton);
-    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
   });
 
   it.each(['EACCES', 'EMFILE', 'ENOENT'])('refuses the start where the mount table can’t be read (%s)', (code) => {
     folder(home, 0o700);
     control.mountInfoFails = code;
 
-    const refused = othersFuseStartRefusal(folders, LINUX);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'mount-table-unread' });
     expect(refused?.message).toBe(`Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`);
@@ -990,7 +1085,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.mountInfo = fuseLine(top, theirs());
     fs.chmodSync(locked, 0o000);
     try {
-      expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
     } finally {
       fs.chmodSync(locked, 0o700);
     }
@@ -1005,7 +1100,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     fs.symlinkSync(anton, path.join(root, '.anton-loop'));
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
 
-    const refused = othersFuseStartRefusal(folders, LINUX);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
     expect(refused?.message).toBe(`Cowork won't start, because it could not follow the path of ${anton} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`);
@@ -1015,19 +1110,19 @@ describe('othersFuseStartRefusal, the start gate', () => {
   it('refuses the start where a name on the way to a folder fails to read for a reason the kernel’s own lookup would not share', () => {
     const broken = folder(path.join(root, 'broken'), 0o755);
     const behind = path.join(broken, '.cowork');
-    folders = [behind, anton];
+    homes = [behind];
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
     control.syncLookupsFail = new Set([broken]);
 
-    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'folder-unresolved', folder: behind });
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'folder-unresolved', folder: behind });
   });
 
   it('reads nothing off Linux, where it is a no-op', () => {
     folder(home, 0o700);
     control.mountInfo = fuseLine(home, theirs());
 
-    expect(othersFuseStartRefusal(folders, { platform: 'darwin' })).toBeNull();
-    expect(othersFuseStartRefusal(folders, WINDOWS)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), { platform: 'darwin' })).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), WINDOWS)).toBeNull();
     expect(control.mountInfoReads).toBe(0);
   });
 
@@ -1035,7 +1130,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     folder(home, 0o700);
     control.mountInfo = fuseLine(path.join(home, 'accounts', 'a'), process.getuid!()) + `2 1 8:1 / ${home} rw - ext4 /dev/test rw\n`;
 
-    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
     expect(control.mountInfoReads).toBe(1);
     expect(control.readlinks).toEqual([]);
   });

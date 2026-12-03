@@ -4485,18 +4485,18 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
 /**
  * The start gate: on Linux, the refusal of Cowork's start when the top of a
  * FUSE mount another account made (`isOthersFuseSync`: anyone but the user,
- * root and the administrators) sits at, above or inside one of `folders`, or
- * when the mount table can't be read, or null. Boot asks it once, before
- * anything reads, writes, pins, walks or looks up those folders: the token
- * store, the legacy migration, boot's pins, the home pass and the sidecar's
- * start (`passStartGate` in start-gate.ts). That account's daemon answers
+ * root and the administrators) sits at, above or inside one of the folders
+ * it guards (`StartGateFolders`), or when the mount table can't be read, or
+ * null. Boot asks it once, before anything reads, writes, pins, walks or
+ * looks up those folders: the token store, the legacy migration, boot's pins,
+ * the home pass and the sidecar's start (`passStartGate` in start-gate.ts). That account's daemon answers
  * every lookup there as it likes, with any owner, mode or error, or never.
  *
  * It reads the mount table once and asks nothing of a mount's program. It
  * resolves each folder's path one name at a time as the kernel does,
  * following each link, and checks each name against the table before it reads
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
- * top, and none inside a folder at all. It fails closed: a table it can't
+ * top. It fails closed: a table it can't
  * read, ENOENT included, refuses the start. A name that isn't there or isn't
  * a folder, or one in a folder the user may not search (`GATE_WALK_ENDS`),
  * ends the walk, as it ends the kernel's own lookup, and the rest of the path
@@ -4504,13 +4504,22 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * refuses the start. Any other name on the way it can't read, and a path
  * with more links than the kernel follows (ELOOP), refuses the start too.
  *
+ * A home's account roots and organization roots sit inside it by their
+ * names, but a link at the home's `accounts`, at a root's `orgs`, or at a
+ * root's own name, as one another account planted while an older build left
+ * the folder open, puts a root elsewhere, and Cowork looks up each root's
+ * files by its path. So once every folder passed, the gate judges each of
+ * those the same way (`dataRootsRefusal`), naming it by its path under the
+ * home. That is the only place it looks inside a folder it guards, and only
+ * inside a home that passed, which holds no such top.
+ *
  * The per-file checks (`refusalOfHome`, `refusalOfFileAt`,
  * `refusalOfFolderTree`, `startRefusalOfHome`) stay as a second line, for a
  * mount made after the gate ran. Off Linux, which lets no other account mount
  * its own filesystem on the user's folder this way, it is a no-op and reads
  * nothing.
  */
-export function othersFuseStartRefusal(folders: readonly string[], { platform = process.platform }: PlatformOption = {}): StartRefused | null {
+export function othersFuseStartRefusal({ homes, others }: StartGateFolders, { platform = process.platform }: PlatformOption = {}): StartRefused | null {
   if (platform !== 'linux') return null;
   let table: string;
   try {
@@ -4521,22 +4530,103 @@ export function othersFuseStartRefusal(folders: readonly string[], { platform = 
   const candidates = fuseMountCandidates(mountsOnTop(mountInfoLines(table)));
   if (candidates.size === 0) return null;
   const fuse: FuseMountsSync = { candidates, directory: directoryOnceSync(platform) };
-  for (const folder of folders) {
-    let resolved: { top: string } | { real: string };
-    try {
-      resolved = resolveBesideOthersFuse(folder, fuse, GATE_WALK_ENDS);
-    } catch (err) {
-      return new StartRefused({ kind: 'folder-unresolved', folder }, { cause: err });
-    }
-    if ('top' in resolved) return new StartRefused({ kind: 'others-fuse-mount', top: resolved.top, folder });
-    const { real } = resolved;
-    /* At or above `real` only where the walk ended early, since a walk that
-     * went all the way stopped at any such top on it. */
-    const meets = (mountPoint: string) => mountPoint === real || real.startsWith(mountPoint + path.sep) || mountPoint.startsWith(real + path.sep);
-    const [met] = [...candidates.keys()].filter((mountPoint) => meets(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
-    if (met !== undefined) return new StartRefused({ kind: 'others-fuse-mount', top: met, folder });
+  const homeRoots: GateRoot[] = [];
+  for (const folder of [...homes, ...others]) {
+    const judged = gateVerdict({ named: folder, at: folder }, fuse);
+    if (judged instanceof StartRefused) return judged;
+    if (homes.includes(folder)) homeRoots.push({ named: folder, at: judged.real });
+  }
+  for (const home of homeRoots) {
+    const refused = dataRootsRefusal(home, fuse);
+    if (refused !== null) return refused;
   }
   return null;
+}
+
+/** The folders the start gate guards (`othersFuseStartRefusal`). */
+export interface StartGateFolders {
+  /** The Cowork homes. Each one's account roots and organization roots are
+   *  guarded too, wherever a link puts them (`dataRootsRefusal`). */
+  homes: readonly string[];
+  /** The other folders, each by its own path: the legacy `~/.anton`. */
+  others: readonly string[];
+}
+
+/* A folder the start gate judges: `named` is the path its refusal names, and
+ * `at` the path it walks, the real path of the folder that holds it joined
+ * with its name, so a walk below a root that passed starts where that root's
+ * own walk ended. */
+interface GateRoot {
+  named: string;
+  at: string;
+}
+
+/* The start gate's verdict on the folder `root`: its refusal, or the real
+ * path its walk gave. It resolves the folder's path as the kernel does,
+ * checking each name against the table before it reads it
+ * (`resolveBesideOthersFuse`), and refuses for the top of a FUSE mount
+ * another account made at, above or inside the path that gives. */
+function gateVerdict({ named, at }: GateRoot, fuse: FuseMountsSync): StartRefused | { real: string } {
+  let resolved: { top: string } | { real: string };
+  try {
+    resolved = resolveBesideOthersFuse(at, fuse, GATE_WALK_ENDS);
+  } catch (err) {
+    return new StartRefused({ kind: 'folder-unresolved', folder: named }, { cause: err });
+  }
+  if ('top' in resolved) return new StartRefused({ kind: 'others-fuse-mount', top: resolved.top, folder: named });
+  const { real } = resolved;
+  /* At or above `real` only where the walk ended early, since a walk that
+   * went all the way stopped at any such top on it. */
+  const meets = (mountPoint: string) => mountPoint === real || real.startsWith(mountPoint + path.sep) || mountPoint.startsWith(real + path.sep);
+  const [met] = [...fuse.candidates.keys()].filter((mountPoint) => meets(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
+  return met === undefined ? { real } : new StartRefused({ kind: 'others-fuse-mount', top: met, folder: named });
+}
+
+/* The start gate's refusal for an account root or an organization root of
+ * the home `home`, which passed, or null: the home's `accounts` and each
+ * account root in it, and the `orgs` of the home and of each account root,
+ * with each organization root in it. Each of those folders is judged as the
+ * home is (`gateVerdict`), and so is each root in one that is a link, since
+ * a link there can lead anywhere, into another account's folder included. A
+ * root in one that is a folder sits inside a path already judged. */
+function dataRootsRefusal(home: GateRoot, fuse: FuseMountsSync): StartRefused | null {
+  const accountRoots = rootsIn(home, ACCOUNTS_DIR, fuse);
+  if (accountRoots instanceof StartRefused) return accountRoots;
+  for (const accountRoot of [home, ...accountRoots]) {
+    const orgRoots = rootsIn(accountRoot, ORGS_DIR, fuse);
+    if (orgRoots instanceof StartRefused) return orgRoots;
+  }
+  return null;
+}
+
+/* The roots in the folder `name` of the root `root`, each a folder or a link
+ * there, once that folder passed the gate's judgment (`gateVerdict`) and each
+ * link passed too; or the first refusal. The folder is listed by the real
+ * path its walk gave, so the listing is of the folder judged. A listing that
+ * fails as a walk ends (`GATE_WALK_ENDS`) finds no root, since no lookup of
+ * the user's gets below there either; any other failure refuses, naming the
+ * folder. */
+function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefused | GateRoot[] {
+  const folder: GateRoot = { named: path.join(root.named, name), at: path.join(root.at, name) };
+  const judged = gateVerdict(folder, fuse);
+  if (judged instanceof StartRefused) return judged;
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(judged.real, { withFileTypes: true });
+  } catch (err) {
+    if (GATE_WALK_ENDS.has(errorCode(err) ?? '')) return [];
+    return new StartRefused({ kind: 'folder-unresolved', folder: folder.named }, { cause: err });
+  }
+  const roots: GateRoot[] = [];
+  for (const entry of entries) {
+    const found: GateRoot = { named: path.join(folder.named, entry.name), at: path.join(judged.real, entry.name) };
+    if (entry.isDirectory()) roots.push(found);
+    if (!entry.isSymbolicLink()) continue;
+    const linked = gateVerdict(found, fuse);
+    if (linked instanceof StartRefused) return linked;
+    roots.push({ named: found.named, at: linked.real });
+  }
+  return roots;
 }
 
 /**
