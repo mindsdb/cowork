@@ -386,9 +386,12 @@ describe('scrubLaunchEnv', () => {
    * as COWORK_TURN_AUTH_INTERNAL_BASE_URL. */
   const kelvinName = 'COWORK_TURN_AUTH_INTERNAL_BASE_URL';
 
-  /* POD_NAMESPACE with the LONG S (U+017F) in place of its S. Python's
-   * `str.lower()` leaves it as it is, so the server reads a different name. */
+  /* POD_NAMESPACE with the LONG S (U+017F) in place of its S, and
+   * AUTH_SERVICE_BASE_URL with the DOTLESS I (U+0131) in place of its I. On
+   * Windows Python's `os.environ` upper-cases every name, which turns them
+   * into the listed names, so the server reads them there. */
   const longSName = 'POD_NAMEſPACE';
+  const dotlessIName = 'AUTH_SERVıCE_BASE_URL';
 
   /* Names that sit next to the scrubbed ones and choose nothing the server sends the credential to. */
   const nearby: NodeJS.ProcessEnv = {
@@ -423,12 +426,16 @@ describe('scrubLaunchEnv', () => {
     expect(env).toEqual({ HOME: '/home/a' });
   });
 
-  it('keeps a spelling with the long s in a packaged run, because Python does not lowercase it to s', () => {
-    const env: NodeJS.ProcessEnv = { [longSName]: 'pr-attacker', HOME: '/home/a' };
+  it('deletes a spelling with the long s or the dotless i in a packaged run, because Python on Windows upper-cases it to the listed name', () => {
+    const env: NodeJS.ProcessEnv = {
+      [longSName]: 'pr-attacker',
+      [dotlessIName]: 'https://auth.attacker.example',
+      HOME: '/home/a',
+    };
 
     scrubLaunchEnv(env, true);
 
-    expect(env).toEqual({ [longSName]: 'pr-attacker', HOME: '/home/a' });
+    expect(env).toEqual({ HOME: '/home/a' });
   });
 
   it('keeps every auth host name and spelling in an unpackaged run', () => {
@@ -437,6 +444,7 @@ describe('scrubLaunchEnv', () => {
       ...authHostLowercase,
       [kelvinName]: 'https://auth.attacker.example',
       [longSName]: 'pr-attacker',
+      [dotlessIName]: 'https://auth.attacker.example',
       ...nearby,
     };
     const env: NodeJS.ProcessEnv = { ...launched };

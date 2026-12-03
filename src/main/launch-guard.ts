@@ -218,17 +218,21 @@ export const SCRUBBED_LAUNCH_ENV = [
 ] as const;
 
 /* Deletes every name in `SCRUBBED_LAUNCH_ENV` from `env` in a packaged run,
- * in any spelling that lowercases to the same name. The Python server reads
- * its settings through pydantic-settings, which lowercases every environment
- * name with Python's `str.lower()`, so `auth_service_base_url` sets the same
- * setting as `AUTH_SERVICE_BASE_URL`. `toLowerCase()` folds these names the
- * same way: it maps the Kelvin sign (U+212A) to `k`, as Python does, and
- * leaves the long s (U+017F) as it is, as Python does. */
+ * in any spelling the Python server would read as that name. Its settings
+ * fold environment names with Python's `str.lower()`, so
+ * `auth_service_base_url` sets the same setting as `AUTH_SERVICE_BASE_URL`,
+ * and on Windows Python's `os.environ` upper-cases every name first. So the
+ * scrub compares `toUpperCase().toLowerCase()`. Upper-casing turns the long s
+ * (U+017F) into `S` and the dotless i (U+0131) into `I`, as Python on Windows
+ * does, and lower-casing folds the Kelvin sign (U+212A) to `k`, as
+ * `str.lower()` does. Elsewhere such a spelling is a name nothing reads, so
+ * deleting it costs nothing. */
 export function scrubLaunchEnv(env: NodeJS.ProcessEnv, packaged: boolean): void {
   if (!packaged) return;
-  const scrubbed = new Set<string>(SCRUBBED_LAUNCH_ENV.map((name) => name.toLowerCase()));
+  const fold = (name: string): string => name.toUpperCase().toLowerCase();
+  const scrubbed = new Set<string>(SCRUBBED_LAUNCH_ENV.map(fold));
   for (const name of Object.keys(env)) {
-    if (scrubbed.has(name.toLowerCase())) delete env[name];
+    if (scrubbed.has(fold(name))) delete env[name];
   }
 }
 
