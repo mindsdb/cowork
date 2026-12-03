@@ -17,7 +17,7 @@ import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
   waitOrOnline, RECONNECT_DELAYS_MS,
 } from './lib/droppedTurn';
-import { stampUserMessageId } from './lib/stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
@@ -2912,6 +2912,23 @@ function AppCore() {
     }
   }, [route]);
 
+  // A run opened before it saved its prompt, such as one just started with
+  // Run now, loads with no question; the stream names it but doesn't carry it.
+  const loadTurnQuestion = useCallback(async (taskId, userMessageId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    if (task?.messages?.some((m) => m?.id === userMessageId)) return;
+    const fresh = await fetchSession(taskId).catch(() => null);
+    if (unmountedRef.current || !Array.isArray(fresh?.messages)) return;
+    const question = applySessionMessages(taskId, fresh.messages)
+      .find((m) => m.role === 'user' && m.id === userMessageId);
+    if (!question) return;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const messages = withTurnQuestion(t.messages, question);
+      return messages === t.messages ? t : { ...t, messages };
+    }));
+  }, []);
+
   // Phase 2 reconnect — when the user opens a conversation whose
   // turn is still running server-side (closed-tab-and-came-back, or
   // opened from another window), re-attach to the producer's buffer
@@ -2949,6 +2966,7 @@ function AppCore() {
     markInFlight(taskId);
 
     let streamState = initialStreamState();
+    let questionLoaded = false;
 
     const flushStreaming = () => {
       if (!isCurrentStream(taskId, ctrl)) return;
@@ -2984,6 +3002,10 @@ function AppCore() {
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
         stampUserMessageIdOnTasks([taskId], streamState.userMessageId);
+        if (streamState.userMessageId && !questionLoaded) {
+          questionLoaded = true;
+          loadTurnQuestion(taskId, streamState.userMessageId);
+        }
         updateLiveStepsAndDrainQueue([taskId], streamState.steps);
         const open = streamState.steps.find((s) => s.status === 'in_progress' && s._isScratchpad);
         if (open?._scratchpadTabId) {
@@ -3088,7 +3110,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
