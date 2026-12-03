@@ -597,11 +597,20 @@ export function throwIfHomeRefused(home: string): void {
 
 /* `another-owner`, naming the top, for the entry at `entry` when it, or a
  * folder above it, is the top of a FUSE mount another account made, by the
- * Linux mount table, as the kernel resolves its path (`othersFuseHolding`),
+ * Linux mount table, as the kernel resolves its path (`othersFuseFound`),
  * or null: a home, a file Cowork keeps, or Code mode's `.claude-mindshub`. */
 function othersFuseRefusal(entry: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  const top = othersFuseHolding(entry, platform);
-  return top === null ? null : new PrivateFolderError('another-owner', top);
+  const found = othersFuseFound(entry, platform);
+  return found === null ? null : othersFuseTopRefusal(found);
+}
+
+/* `another-owner` for `found`, which names a mount's top as one of the
+ * refusal's mounts (`NamedEntries.mounts`), so a message can say to unmount
+ * it, since neither a delete nor a chown changes it; a link named in a top's
+ * place (`topInPlaceOf`) is no mount. */
+function othersFuseTopRefusal({ top, mount }: OthersFuseFound): PrivateFolderError {
+  const named = { entries: [top], count: 1 };
+  return new PrivateFolderError('another-owner', top, mount ? { named: { ...named, mounts: named } } : undefined);
 }
 
 /* The refusal recorded for a home that is the folder at `folder`, or holds it
@@ -4942,13 +4951,27 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
  * and where the table or a name on the way can't be read: the verdict on
  * `uv` then reads the table itself (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
+  return othersFuseFound(entry, platform)?.top ?? null;
+}
+
+/* What a check after the start gate names, as the top of a FUSE mount
+ * another account made: `top`, with `mount` false for a link named in a
+ * top's place (`topInPlaceOf`). */
+interface OthersFuseFound {
+  top: string;
+  mount: boolean;
+}
+
+/* `othersFuseHolding`'s top, as `OthersFuseFound`, or null. */
+function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFound | null {
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
     const resolved = resolveBesideOthersFuse(entry, fuse);
-    return 'top' in resolved ? resolved.top : null;
+    return 'top' in resolved ? { top: resolved.top, mount: true } : null;
   } catch (err) {
-    return topInPlaceOf(err);
+    const link = topInPlaceOf(err);
+    return link === null ? null : { top: link, mount: false };
   }
 }
 
@@ -5011,11 +5034,11 @@ function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string 
  * device and inode of the folder at such a name (`topsHeldBelow`), or one a
  * lookup of such a name may reach where `dir` holds such a top as one of its
  * entries (`topNameMayReach`), by the Linux mount table
- * (`isFuseMountOfAnotherAccount`), named under `dir`, or null. It looks a
- * name up only once that rule passed it. Null off Linux, and where `dir`, a
- * name or the table can't be read, as `othersFuseHolding` takes it: the
- * caller's own lstat of each name meets the same failure. */
-function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): string | null {
+ * (`isFuseMountOfAnotherAccount`), named under `dir`, as `OthersFuseFound`,
+ * or null. It looks a name up only once that rule passed it. Null off Linux,
+ * and where `dir`, a name or the table can't be read, as `othersFuseHolding`
+ * takes it: the caller's own lstat of each name meets the same failure. */
+function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): OthersFuseFound | null {
   let real = dir;
   try {
     const fuse = fuseMountsSync(platform);
@@ -5028,10 +5051,10 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
       if (top !== undefined) reached.push(top);
     }
     const [mounted] = [...atOrBelow, ...reached].sort();
-    return mounted === undefined ? null : namedUnder(dir, real, mounted);
+    return mounted === undefined ? null : { top: namedUnder(dir, real, mounted), mount: true };
   } catch (err) {
     const top = topInPlaceOf(err);
-    return top === null ? null : namedUnder(dir, real, top);
+    return top === null ? null : { top: namedUnder(dir, real, top), mount: false };
   }
 }
 
@@ -5680,7 +5703,7 @@ export async function checkPrivateEntries(
   { platform = process.platform, ownershipRecorded = true }: PlatformOption & { ownershipRecorded?: boolean } = {},
 ): Promise<void> {
   const mounted = othersFuseBelow(dir, names, platform);
-  if (mounted !== null) throw new PrivateFolderError('another-owner', mounted);
+  if (mounted !== null) throw othersFuseTopRefusal(mounted);
   const compareOwners = platform !== 'win32' && ownershipRecorded;
   const uid = compareOwners ? BigInt(currentUid()) : 0n;
   const hardLinksProtected = await hardLinksAreProtected();

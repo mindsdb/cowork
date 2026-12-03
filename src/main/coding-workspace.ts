@@ -227,6 +227,10 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'dangling-link':
       return `The project’s ${entry} is a link that points at nothing, where another account could later put what it points at. Remove the link so Cowork can make a private folder there.`;
     case 'another-owner':
+      // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
+      if (err.named.mounts !== undefined) {
+        return `Another account’s FUSE mount at ${err.entry} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.`;
+      }
       return `The project’s ${entry} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
     case 'owner-unreadable':
       return `Windows would not show Cowork who owns the project’s ${entry}, so it may belong to another account on this computer. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;

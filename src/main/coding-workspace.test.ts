@@ -113,6 +113,21 @@ describe('coding-workspace', () => {
       expect(execFileMock).not.toHaveBeenCalled();
     });
 
+    /* A delete can't clear the top of another account's FUSE mount, so the
+     * message says to unmount it. */
+    it('says to unmount another account’s FUSE mount the pin refuses, rather than to remove it', async () => {
+      const top = '/proj/datasets';
+      vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
     /* Another account can make the check fail, so a check that can't finish
      * must never let a task through. */
     it.each([

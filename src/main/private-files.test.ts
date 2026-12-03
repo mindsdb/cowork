@@ -7864,9 +7864,9 @@ describe('checkPrivateEntries', () => {
    * a teammate's sshfs or rclone mount. Before the first task the project's
    * listing doesn't show `.claude-mindshub`, so where the project holds such
    * a top as one of its entries, the pin can't tell that name from another
-   * spelling of the top's, and refuses, naming the top. Once the folder is
-   * there, or where the project holds such a top only further down, the pin
-   * goes on. */
+   * spelling of the top's, and refuses, naming the top as a mount, which
+   * Code mode's message says to unmount. Once the folder is there, or where
+   * the project holds such a top only further down, the pin goes on. */
   it.each([
     ['directly in the project', ['datasets'], true],
     ['further down in the project', ['data', 'remote'], false],
@@ -7886,7 +7886,7 @@ describe('checkPrivateEntries', () => {
       } catch (err) {
         refusal = err;
       }
-      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
       expect(fs.existsSync(mindshub)).toBe(false);
       folder(mindshub, 0o700);
     }
