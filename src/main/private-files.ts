@@ -4952,12 +4952,13 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
 /**
  * The start gate: on Linux, the refusal of Cowork's start when the top of a
  * FUSE mount another account made (`isOthersFuseSync`: anyone but the user,
- * root and the administrators) sits at, above or inside one of the folders
- * it guards (`StartGateFolders`), or when the mount table can't be read, or
+ * root and the administrators) sits at, above or inside one of the folders it
+ * guards (`StartGateFolders`), or when the mount table can't be read, or
  * null. Boot asks it once, before anything reads, writes, pins, walks or
  * looks up those folders: the token store, the legacy migration, boot's pins,
- * the home pass and the sidecar's start (`passStartGate` in start-gate.ts). That account's daemon answers
- * every lookup there as it likes, with any owner, mode or error, or never.
+ * the home pass and the sidecar's start (`passStartGate` in start-gate.ts).
+ * That account's daemon answers every lookup there as it likes, with any
+ * owner, mode or error, or never.
  *
  * It reads the mount table once and asks nothing of a mount's program. It
  * resolves each folder's path one name at a time as the kernel does,
