@@ -62015,6 +62015,40 @@
       "text": "6467cd9cf4e2"
     }
   },
+  "code:composerLip.upgrade": {
+    "de": {
+      "from": "c2eb302126af",
+      "text": "e8331a90f1dc"
+    },
+    "es": {
+      "from": "c2eb302126af",
+      "text": "7807dd996d73"
+    },
+    "fr": {
+      "from": "c2eb302126af",
+      "text": "f9ab9fd0d869"
+    },
+    "it": {
+      "from": "c2eb302126af",
+      "text": "6dca9e1e5371"
+    },
+    "ja": {
+      "from": "c2eb302126af",
+      "text": "97e161ae909e"
+    },
+    "ko": {
+      "from": "c2eb302126af",
+      "text": "b415fb5bfd6a"
+    },
+    "pt-BR": {
+      "from": "c2eb302126af",
+      "text": "ef6c9525c797"
+    },
+    "zh-CN": {
+      "from": "c2eb302126af",
+      "text": "64278021d4df"
+    }
+  },
   "code:composerLip.viewBudgets": {
     "de": {
       "from": "b8c7092aee98",
@@ -62047,6 +62081,40 @@
     "zh-CN": {
       "from": "b8c7092aee98",
       "text": "7ff3fe66eccb"
+    }
+  },
+  "code:composerLip.viewUsage": {
+    "de": {
+      "from": "2e4ae39a4ee5",
+      "text": "cfb67d88b317"
+    },
+    "es": {
+      "from": "2e4ae39a4ee5",
+      "text": "36b1d26aac28"
+    },
+    "fr": {
+      "from": "2e4ae39a4ee5",
+      "text": "8d1847b1b020"
+    },
+    "it": {
+      "from": "2e4ae39a4ee5",
+      "text": "0fa9e5e74cbb"
+    },
+    "ja": {
+      "from": "2e4ae39a4ee5",
+      "text": "0e2ece3065f1"
+    },
+    "ko": {
+      "from": "2e4ae39a4ee5",
+      "text": "b7bcb98c9b36"
+    },
+    "pt-BR": {
+      "from": "2e4ae39a4ee5",
+      "text": "36b1d26aac28"
+    },
+    "zh-CN": {
+      "from": "2e4ae39a4ee5",
+      "text": "5073e9f5eddc"
     }
   },
   "code:composerNotices.allowanceExhausted.body": {

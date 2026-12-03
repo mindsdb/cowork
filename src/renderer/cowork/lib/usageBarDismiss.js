@@ -47,19 +47,17 @@ function write(kinds, scope) {
  */
 export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}) {
   const [state, setState] = useState(() => ({ scope, keys: read(scope) }));
-  // Another organization: its own dismissals, read fresh.
-  const dismissed = state.scope === scope ? state.keys : read(scope);
+  // Both adjust state during render, React's pattern for state that follows a
+  // prop: another organization reads its own dismissals fresh, and healthy
+  // usage forgets every dismissal for this organization.
+  let current = state;
+  if (current.scope !== scope) current = { scope, keys: read(scope) };
+  if (resetWhenClear && current.keys.length) current = { scope, keys: [] };
+  if (current !== state) setState(current);
+  const dismissed = current.keys;
   useEffect(() => {
-    if (state.scope !== scope) setState({ scope, keys: read(scope) });
-  }, [scope, state.scope]);
-
-  // Healthy again: forget every dismissal for this organization.
-  useEffect(() => {
-    if (resetWhenClear && dismissed.length) {
-      setState({ scope, keys: [] });
-      write([], scope);
-    }
-  }, [resetWhenClear, dismissed.length, scope]);
+    if (resetWhenClear) write([], scope);
+  }, [resetWhenClear, scope]);
 
   const dismiss = useCallback((key) => {
     if (!key) return;

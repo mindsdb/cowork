@@ -19,7 +19,7 @@ import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -50,8 +50,9 @@ import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationP
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
 import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
-import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -79,6 +80,7 @@ export default function CodeView({
   connections = [],
   onConnectionsChange = () => {},
   onOpenConnectors = () => {},
+  onOpenUsage,
   onOpenProjects = () => {},
   onOpenTasks = () => {},
   onOpenSkills = () => {},
@@ -112,6 +114,8 @@ export default function CodeView({
   connections?: ConnectorConnection[];
   onConnectionsChange?: (connections: ConnectorConnection[]) => void;
   onOpenConnectors?: () => void;
+  /** Settings > Usage, for a usage warning's View usage. */
+  onOpenUsage?: () => void;
   onOpenProjects?: () => void;
   onOpenTasks?: (projectId?: string | null) => void;
   onOpenSkills?: () => void;
@@ -125,7 +129,9 @@ export default function CodeView({
   taskActions?: CodeTaskListActions;
 }) {
   const { t } = useTranslation('code');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const hubUsage = useHubUsageContext();
+  const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
+  const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
   const openReview = useCallback(() => {
@@ -296,19 +302,33 @@ export default function CodeView({
   const recreationPlan = useRecreationPlan(
     active && !newTask && !managementOpen && session?.run_id && recoveryDestinations(session) === 'recreate' ? session.id : null,
   );
-  // One lip at a time, most blocking first; queued follow-ups come last.
+  const turnFailure = session ? failureNotice(
+    accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    models.find((model) => model.id === session.model)?.name || session.model,
+    (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
+  ) : null;
+  // The chat composer's usage rule, for this task's model: said before a turn
+  // stops, and left out once a billing failure already says why it stopped.
+  const usageWarning = session && hubUsage && !turnFailure?.billingTrigger
+    ? deriveComposerWarning(hubUsage.usage, {
+      // Code tasks always run on MindsHub, whatever provider chat uses.
+      providerType: 'minds-cloud',
+      model: session.model,
+      coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
+    })
+    : null;
+  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
   const lip = useComposerNotice(session ? [
-    failureNotice(
-      accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
-      models.find((model) => model.id === session.model)?.name || session.model,
-      (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
-    ),
+    turnFailure,
     recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
     writesNotice(session),
     queueNotice(session),
+    // The account's usage warning comes last: it can hold for hours, and must
+    // not hide the task's own short-lived controls (Allow edits, the queue).
+    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
   ] : [], selectedId);
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null
@@ -583,6 +603,8 @@ export default function CodeView({
                           subject: account?.sub ?? null,
                         }));
                       }}
+                      onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
+                      onViewUsage={onOpenUsage}
                       onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(
                         () => codingApi.updateSession(session.id, { writes_allowed: true }),

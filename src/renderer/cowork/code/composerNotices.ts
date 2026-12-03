@@ -23,6 +23,7 @@ export interface FailureRecovery {
 }
 
 export type BillingTrigger =
+  | 'usage_notice'
   | 'token_limit'
   | 'included_allowance_exhausted'
   | 'free_serving_paused'
@@ -182,6 +183,10 @@ export interface ComposerNotice {
   actionDisabled?: boolean;
   /** Queued follow-ups take the lip's place instead of a line of text. */
   queue?: boolean;
+  /** A plan the lip may offer: the usage warning's upgrade, already allowed for this session. */
+  upgradeTier?: 'plus' | 'pro';
+  /** Settings > Usage, from a usage warning. */
+  viewUsage?: boolean;
   dismissible?: boolean;
 }
 
@@ -339,4 +344,44 @@ export function releaseNotice(session: ReleaseState): ComposerNotice | null {
     };
   }
   return null;
+}
+
+
+/** A warning from the chat composer's usage rule (`deriveComposerWarning`). */
+export interface UsageWarning {
+  kind: string;
+  tone?: string;
+  title: string;
+  body?: string;
+  dismissKey?: string;
+  actions?: Array<{ key: string; tier?: string | null }>;
+}
+
+const WAIT_KINDS = new Set(['free_used', 'window_on_wallet', 'window_exhausted', 'window_low']);
+
+/**
+ * The composer's usage warning as a lip line, said before a Code task stops
+ * and by the same rule and copy as the chat composer's banner. `canUpgrade`
+ * says whether this session may buy the plan a warning offers; an upgrade it
+ * may not buy is left out.
+ */
+export function usageNotice(
+  warning: UsageWarning | null | undefined,
+  canUpgrade: (tier: string) => boolean = () => false,
+): ComposerNotice | null {
+  if (!warning) return null;
+  const keys = new Set((warning.actions || []).map((action) => action.key));
+  const offered = (warning.actions || []).find((action) => action.key === 'upgrade' && action.tier && canUpgrade(action.tier));
+  return {
+    key: `usage:${warning.dismissKey ?? warning.kind}`,
+    tone: warning.tone === 'danger' ? 'danger' : warning.tone === 'warning' ? 'warning' : 'neutral',
+    icon: WAIT_KINDS.has(warning.kind) ? 'clock' : 'warning',
+    title: warning.title,
+    body: warning.body || undefined,
+    addCredits: keys.has('addFunds') || undefined,
+    billingTrigger: keys.has('addFunds') ? 'usage_notice' : undefined,
+    upgradeTier: offered ? (offered.tier as 'plus' | 'pro') : undefined,
+    viewUsage: keys.has('viewUsage') || undefined,
+    dismissible: true,
+  };
 }

@@ -37,6 +37,19 @@ describe('useHubUsage', () => {
     expect(result.current.usage).toBe(first);
   });
 
+  it('asks past the sidecar cache only for a literal fresh refresh', async () => {
+    const { result } = renderHook(() => useHubUsage(USER, { pollMs: 0 }));
+    await waitFor(() => expect(result.current.usage).toEqual(VIEW));
+    apiMock.fetchHubUsage.mockClear();
+    await act(() => result.current.refresh({ fresh: true }));
+    await act(() => result.current.refresh());
+    // A click handler handed straight to `refresh` passes its event.
+    await act(() => result.current.refresh({ type: 'click', fresh: 'yes' }));
+    expect(apiMock.fetchHubUsage.mock.calls).toEqual([
+      [{ refresh: true }], [{ refresh: false }], [{ refresh: false }],
+    ]);
+  });
+
   it('keeps the last good read through a failed poll', async () => {
     const { result } = renderHook(() => useHubUsage(USER, { pollMs: 0 }));
     await waitFor(() => expect(result.current.usage).toEqual(VIEW));
