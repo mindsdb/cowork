@@ -176,7 +176,7 @@
       "count": 4
     },
     "no-empty": {
-      "count": 6
+      "count": 7
     }
   },
   "src/main/oauth-sign-in-method.ts": {
@@ -204,12 +204,25 @@
       "count": 3
     }
   },
-  "src/main/server-process.ts": {
+  "src/main/server-os.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/main/server-process.real-listeners.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
+    }
+  },
+  "src/main/server-process.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 3
     },
     "no-empty": {
-      "count": 4
+      "count": 3
     }
   },
   "src/main/server-source.ts": {
@@ -382,7 +395,7 @@
   },
   "src/renderer/cowork/code/CodeView.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
+      "count": 2
     },
     "react-hooks/immutability": {
       "count": 1
@@ -875,11 +888,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/artifact/ArtifactViewer.publishedApp.test.jsx": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": {
     "no-unused-vars": {
       "count": 2
@@ -900,7 +908,12 @@
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.js": {
     "react-hooks/refs": {
-      "count": 5
+      "count": 6
+    }
+  },
+  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
@@ -1621,6 +1634,11 @@
       "count": 2
     }
   },
+  "src/renderer/cowork/hooks/useUpgradeOffer.js": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
   "src/renderer/cowork/lib/accountVisit.js": {
     "no-empty": {
       "count": 3
@@ -1667,6 +1685,29 @@
       "count": 3
     },
     "no-unused-vars": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/lib/customMcpFinish.js": {
+    "no-empty": {
+      "count": 2
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/lib/customMcpFinish.keycloak.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/lib/customMcpWebConnect.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/cowork/lib/customMcpWebConnect.js": {
+    "no-useless-assignment": {
       "count": 1
     }
   },
@@ -1874,7 +1915,7 @@
       "count": 13
     },
     "react-hooks/set-state-in-effect": {
-      "count": 10
+      "count": 11
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
@@ -2105,6 +2146,11 @@
       "count": 6
     }
   },
+  "src/renderer/lib/viewSession.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "src/renderer/main.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -2150,7 +2196,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 3
+      "count": 4
     },
     "no-empty": {
       "count": 1
