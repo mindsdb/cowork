@@ -179,7 +179,7 @@ export class PrivateFolderError extends Error {
     super(REFUSAL_MESSAGES[refusal](shownInOneLine(entry), named), options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrivateFolderError';
     this.named = named;
-    if (options?.missing !== undefined) this.missing = options.missing;
+    this.missing = options?.missing;
   }
 }
 
@@ -5265,7 +5265,7 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
     const [mounted] = reached.sort((one, other) => (one.top < other.top ? -1 : one.top > other.top ? 1 : 0));
     if (mounted === undefined) return null;
     const found: OthersFuseFound = { top: namedUnder(dir, real, mounted.top), mount: true };
-    return mounted.missing === undefined ? found : { ...found, missing: mounted.missing };
+    return mounted.missing === undefined ? found : { ...found, missing: namedUnder(dir, real, mounted.missing) };
   } catch (err) {
     if (atOrBelow.length > 0) return { top: namedUnder(dir, real, atOrBelow[0]), mount: true };
     const top = topInPlaceOf(err);

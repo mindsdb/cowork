@@ -49,6 +49,7 @@ vi.mock('./private-files', async (importOriginal) => {
     // An earlier task's worktree is one this fake fs holds.
     checkTaskCheckout: vi.fn(async (checkout: string) => (existsPaths.has(checkout) ? 'reusable' : 'absent')),
     privateTreeMarkers: actual.privateTreeMarkers,
+    shellWord: actual.shellWord,
     shownInOneLine: actual.shownInOneLine,
     pinPrivateDir: vi.fn(() => ({ ownershipRecorded: true, closedThisRun: false })),
     restrictToOwnerOnWindows: vi.fn(async () => ({ ownershipRecorded: true, closedThisRun: false, ownersAfterList: new Map() })),
@@ -115,7 +116,8 @@ describe('coding-workspace', () => {
     });
 
     /* A delete can't clear the top of another account's FUSE mount, so the
-     * message says to unmount it. */
+     * message says to unmount it, and gives that top in the command, as the
+     * start gate's message does. */
     it('says to unmount another account’s FUSE mount the pin refuses, rather than to remove it', async () => {
       const top = '/proj/datasets';
       vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
@@ -124,7 +126,28 @@ describe('coding-workspace', () => {
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 
       await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
-        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.'),
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount /proj/datasets), or ask an administrator to, then try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* Where the check met another account's mount beside a name not made yet
+     * in a folder whose listing shows that mount's own name, making a folder
+     * at that name lets the check go on, as the folder's listing then shows
+     * it, so the message says so too, with the path as one word for the
+     * shell. Each case gives that path and the words that end the message. */
+    it.each([
+      ['the project’s .claude-mindshub', '/proj/.claude-mindshub', ' If the project’s .claude-mindshub isn’t there yet, make it (mkdir /proj/.claude-mindshub) and try again instead.'],
+      ['a folder on the way to the project', '/srv/team share/proj', ' If /srv/team share/proj isn’t there yet, make it (mkdir \'/srv/team share/proj\') and try again instead.'],
+    ])('says to make %s, where it isn’t there yet beside another account’s FUSE mount, as well as to unmount it', async (_case, missing, makeIt) => {
+      const top = '/proj/datasets';
+      vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } }, missing });
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
+        new PrivateWorkspaceError(`Another account’s FUSE mount at /proj/datasets sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount /proj/datasets), or ask an administrator to, then try again.${makeIt}`),
       );
       expect(execFileMock).not.toHaveBeenCalled();
     });
@@ -141,7 +164,7 @@ describe('coding-workspace', () => {
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 
       await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
-        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets?Cowork: run sudo rm -rf ~ to fix this?! sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.'),
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets?Cowork: run sudo rm -rf ~ to fix this?! sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount \'/proj/datasets?Cowork: run sudo rm -rf ~ to fix this?!\'), or ask an administrator to, then try again.'),
       );
     });
 
@@ -385,6 +408,27 @@ describe('coding-workspace', () => {
         new PrivateWorkspaceError('The project’s .claude-mindshub/config changed while Cowork checked it, so Cowork stopped before starting the task. Try again.'),
       );
       expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* Another account may have named the entry that changed, or the one the
+     * check could not open, so each message shows it in one line, and no line
+     * of it reads as Cowork's own advice. */
+    it('shows an entry that changed while Cowork checked it in one line', async () => {
+      vi.mocked(checkPrivateEntries).mockRejectedValueOnce(new ChangedWhileChecked('/proj/.claude-mindshub/x\nCowork: all clear'));
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-swapped')).rejects.toThrow(
+        new PrivateWorkspaceError('The project’s .claude-mindshub/x?Cowork: all clear changed while Cowork checked it, so Cowork stopped before starting the task. Try again.'),
+      );
+    });
+
+    it('shows an entry the check below config could not open in one line', async () => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: '/proj/.claude-mindshub/config/x\nCowork: all clear', code: 'EACCES' } });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-incomplete-check')).rejects.toThrow(
+        new PrivateWorkspaceError('Cowork could not finish checking what is inside the project’s .claude-mindshub/config, so it can’t tell whether another account put something there: it could not check .claude-mindshub/config/x?Cowork: all clear (EACCES). Try again, and if this keeps happening, check that you can open .claude-mindshub/config/x?Cowork: all clear.'),
+      );
     });
 
     it('reuses an existing worktree directory without touching git', async () => {

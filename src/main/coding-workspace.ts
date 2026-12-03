@@ -36,6 +36,7 @@ import {
   pinPrivateDir,
   privateTreeMarkers,
   restrictToOwnerOnWindows,
+  shellWord,
   shownInOneLine,
   type OwnerVerdict,
   type PlatformOption,
@@ -167,9 +168,10 @@ export class PrivateWorkspaceError extends Error {}
 
 /* What the terminal shows when a check could not look at every entry: the
  * folder, what failed, and to try again. A check below config that only could
- * not write its marker is no such failure. */
+ * not write its marker is no such failure. Another account may have named
+ * the entry that failed, so each entry shows in one line. */
 function treeCheckMessage(repoPath: string, { folder, failure }: CheckIncomplete): string {
-  const named = (entry: string) => path.relative(repoPath, entry) || entry;
+  const named = (entry: string) => shownInOneLine(path.relative(repoPath, entry) || entry);
   const checked = path.relative(repoPath, folder) === '' ? 'the project folder' : `the project’s ${named(folder)}`;
   const lead = `Cowork could not finish checking what is inside ${checked}, so it can’t tell whether another account put something there`;
   switch (failure.kind) {
@@ -204,9 +206,21 @@ function causeMessage(repoPath: string, err: unknown): string | null {
   }
   if (err instanceof CheckIncomplete) return treeCheckMessage(repoPath, err);
   if (err instanceof ChangedWhileChecked) {
-    return `The project’s ${path.relative(repoPath, err.entry) || err.entry} changed while Cowork checked it, so Cowork stopped before starting the task. Try again.`;
+    return `The project’s ${shownInOneLine(path.relative(repoPath, err.entry) || err.entry)} changed while Cowork checked it, so Cowork stopped before starting the task. Try again.`;
   }
   return null;
+}
+
+/* What the terminal shows, after a refusal for another account's FUSE mount,
+ * where making the name not made yet at the path `missing` lets the check
+ * go on (`PrivateFolderError.missing`): the project's `.claude-mindshub` by
+ * that name, any other folder by its full path, and the command with the
+ * path as one word for the shell. */
+function makeItInstead(missing: string | undefined): string {
+  if (missing === undefined) return '';
+  const shown = shownInOneLine(missing);
+  const what = path.basename(missing) === MINDSHUB_DIRNAME ? `the project’s ${MINDSHUB_DIRNAME}` : shown;
+  return ` If ${what} isn’t there yet, make it (mkdir ${shellWord(shown)}) and try again instead.`;
 }
 
 /* What the terminal shows when the folder can't be made private: which case it
@@ -231,7 +245,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'another-owner':
       // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
       if (err.named.mounts !== undefined) {
-        return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.`;
+        return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount ${shellWord(shownInOneLine(err.entry))}), or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
       }
       return `The project’s ${entry} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
     case 'owner-unreadable':

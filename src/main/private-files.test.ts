@@ -8178,9 +8178,9 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* The look by the listing rule stands in the folder by an lstat of it,
-   * which can fail, as on a share that fails one for a while. A mount the
-   * table names at `tasks` by its path still refuses the task then. */
+  /* A mount the table names at `tasks` by its path refuses the task whatever
+   * an lstat of the folder that holds it gives, as on a share that fails one
+   * for a while. */
   it('refuses the top of a FUSE mount another account made at tasks, by the table’s path, where the lstat of the folder that holds it fails', async () => {
     const top = folder(path.join(dir, 'tasks'), 0o700);
     control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
@@ -8195,9 +8195,10 @@ describe('checkPrivateEntries', () => {
 
   /* A table that spells `tasks` another way than the folder lists it, as
    * `TASKS` on a filesystem that ignores case, names a mount below it by
-   * that spelling, and the check still finds it below `tasks`, by the
-   * device and inode of the folder at that name. The fs fake finds `TASKS`
-   * as `tasks`. */
+   * that spelling, and the check still finds it below `tasks`: the folder
+   * lists `tasks` and not `TASKS`, so the check compares the device and
+   * inode of the entry each name finds. The fs fake finds `TASKS` as
+   * `tasks`. */
   it('refuses the top of a FUSE mount another account made below tasks, where the table spells tasks in another case, before any lookup there', async () => {
     folder(path.join(dir, 'config'), 0o700);
     const tasks = folder(path.join(dir, 'tasks'), 0o700);
@@ -8277,16 +8278,26 @@ describe('checkPrivateEntries', () => {
    * a name the folder doesn't list may find any entry there. So where the
    * folder doesn't list `tasks`, as before Cowork makes it, another account's
    * mount on an entry it lists may answer that lookup, and the check refuses
-   * the task, naming that top, by the start gate's listing rule. */
-  it('refuses a FUSE mount another account made on another entry the folder lists, where the folder doesn’t list tasks, before any lookup there', async () => {
+   * the task, naming that top, by the start gate's listing rule. Since the
+   * folder lists that top's own name, a folder made at `tasks` is listed by
+   * it, so the refusal also gives `tasks` as the folder to make, by the path
+   * the check was given, through a link too. */
+  it.each([
+    ['', (made: string) => made],
+    [', through a link to the project', (made: string) => {
+      fs.symlinkSync(path.dirname(made), path.join(root, 'w'));
+      return path.join(root, 'w', path.basename(made));
+    }],
+  ])('refuses a FUSE mount another account made on another entry the folder lists, where the folder doesn’t list tasks, before any lookup there, and says to make tasks%s', async (_case, reach) => {
     folder(path.join(dir, 'config'), 0o700);
     const top = folder(path.join(dir, 'notes'), 0o700);
     control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
     control.syncLookupsFail = new Set([top, path.join(dir, 'tasks')]);
+    const checked = reach(dir);
 
-    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+    const refusal = await refusalOf(checkPrivateEntries(checked, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: path.join(checked, 'notes'), missing: path.join(checked, 'tasks'), named: { mounts: { entries: [path.join(checked, 'notes')], count: 1 } } });
     expect(control.syncLookups).toEqual([]);
   });
 
