@@ -59,6 +59,8 @@ const pass = vi.hoisted(() => ({
   hold: null as Promise<void> | null,
   answer: null as import('./private-files').OncePassResult | null,
   restricted: [] as string[],
+  /* The folders and the platform each ask of the start gate named. */
+  gated: [] as { folders: readonly string[]; platform: string | undefined }[],
 }));
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
@@ -72,10 +74,14 @@ vi.mock('./private-files', async (importOriginal) => {
       pass.restricted.push(args[0]);
       return actual.restrictHomeOutsideProfile(...args);
     },
+    othersFuseStartRefusal: (...args: Parameters<typeof actual.othersFuseStartRefusal>) => {
+      pass.gated.push({ folders: args[0], platform: args[1]?.platform });
+      return actual.othersFuseStartRefusal(...args);
+    },
   };
 });
 
-import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, tightenPrivateHomes } from './cowork-home';
+import { accountDataRoot, coworkHome, ensureAccountDataRoot, makeHomesPrivateAtBoot, migrateLegacyHomeInto, pinPrivateHomes, startGateRefusal, tightenPrivateHomes } from './cowork-home';
 import { homePassIsHeld, untilHomePassFinishes } from './home-pass-gate';
 import { HARD_LINKS_CUT_MARKER, PRIVATE_MODES_MARKER, PrivateFolderError, pinPrivateDir, refusalOfHome, startRefusalOfHome } from './private-files';
 import { updateEnvFile } from './dotenv-update';
@@ -91,6 +97,7 @@ beforeEach(() => {
   pass.hold = null;
   pass.answer = null;
   pass.restricted = [];
+  pass.gated = [];
 });
 
 afterEach(() => {
@@ -151,6 +158,23 @@ describe('the boot pin of every home', () => {
   afterEach(() => {
     fakeHome.dir = '';
     fs.rmSync(userHome, { recursive: true, force: true });
+  });
+
+  /* The start gate guards every channel's home by its name, there or not,
+   * so it looks none up to ask, and `~/.anton`; with the development
+   * override set, only that home, as the boot pin, and `~/.anton`. */
+  it('asks the start gate about every channel home and ~/.anton, or the override alone and ~/.anton', () => {
+    delete process.env.COWORK_DEV_HOME;
+    expect(startGateRefusal({ platform: 'darwin' })).toBeNull();
+    process.env.COWORK_DEV_HOME = home;
+    // What it answers on Linux depends on this host's mount table; the folders it guards do not.
+    startGateRefusal({ platform: 'linux' });
+
+    const anton = path.join(userHome, '.anton');
+    expect(pass.gated).toEqual([
+      { folders: [...['.cowork-dev', '.cowork-preview', '.cowork-stable', '.cowork'].map((name) => path.join(userHome, name)), anton], platform: 'darwin' },
+      { folders: [path.normalize(home), anton], platform: 'linux' },
+    ]);
   });
 
   it('pins only the override when it is set, leaving the sibling and the channel homes alone', async () => {
@@ -652,6 +676,23 @@ describe('makeHomesPrivateAtBoot', () => {
 
       expect(homePassIsHeld()).toBe(false);
     });
+  });
+
+  /* Decision of the start gate: nothing reads, writes, pins, walks or looks
+   * up a Cowork home, an account root or ~/.anton before it, and a refused
+   * start returns before any of them. */
+  it('runs after the start gate in app.ts, which is boot’s first step and returns on a refusal before anything touches a home', () => {
+    const source = fs.readFileSync(path.join(__dirname, 'app.ts'), 'utf-8');
+    const boot = source.slice(source.indexOf('app.whenReady().then(async () => {'));
+    const gate = boot.indexOf('if (!passStartGate()) return;');
+
+    expect(gate).toBeGreaterThan(-1);
+    // Only log lines and the gate's own comment come before it.
+    const before = boot.slice(boot.indexOf('{') + 1, gate).split('\n').map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('/*') && !line.startsWith('*'));
+    expect(before.every((line) => line.startsWith('diagnostic('))).toBe(true);
+    for (const later of ['await initTokenStore();', 'await migrateLegacyHome();', 'await makeHomesPrivateAtBoot(', 'observePreExistingData(', 'claimForRecordedIncumbent(', 'sweepStaleQuarantineRoots(', 'applyChannelUvIsolation();', 'setupIPC();', 'createWindow();', 'startServer(']) {
+      expect({ later, after: boot.indexOf(later) > gate }).toEqual({ later, after: true });
+    }
   });
 
   it('is awaited in app.ts before the IPC that can start a sidecar is set up, a window opens, or the sidecar starts', () => {

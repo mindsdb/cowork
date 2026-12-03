@@ -172,6 +172,38 @@ export class PrivateFolderError extends Error {
   }
 }
 
+/** Why the start gate refused Cowork's start (`othersFuseStartRefusal`).
+ *  `others-fuse-mount`: the top of a FUSE mount another account made sits at,
+ *  above or inside `folder`, one of the folders the gate guards.
+ *  `mount-table-unread`: the Linux mount table could not be read, so the gate
+ *  could not tell. `folder-unresolved`: a name on the way to `folder` could
+ *  not be read for a reason the kernel's own lookup would not share, so the
+ *  gate could not tell where the folder is. */
+export type StartGateRefusal =
+  | { kind: 'others-fuse-mount'; top: string; folder: string }
+  | { kind: 'mount-table-unread' }
+  | { kind: 'folder-unresolved'; folder: string };
+
+function startGateMessage(refusal: StartGateRefusal): string {
+  switch (refusal.kind) {
+    case 'others-fuse-mount':
+      return `Cowork won't start, because another account's FUSE mount at ${refusal.top} sits at, above or inside ${refusal.folder}, which Cowork keeps private to you. Unmount it (sudo umount ${refusal.top}), or ask an administrator to, then start Cowork again`;
+    case 'mount-table-unread':
+      return `Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`;
+    case 'folder-unresolved':
+      return `Cowork won't start, because it could not follow the path of ${refusal.folder} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`;
+  }
+}
+
+/** The start gate's refusal of Cowork's start, with what it found
+ *  (`StartGateRefusal`), so boot can show it and quit. */
+export class StartRefused extends Error {
+  constructor(readonly refusal: StartGateRefusal, options?: { cause?: unknown }) {
+    super(startGateMessage(refusal), options?.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'StartRefused';
+  }
+}
+
 /** An entry that changed while Cowork checked it, such as a folder swapped for
  *  another between two looks at it. Another account can cause this, so the
  *  check stops rather than use what it did not check; trying again checks the
@@ -4433,6 +4465,60 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
   } catch {
     return null;
   }
+}
+
+/**
+ * The start gate: on Linux, the refusal of Cowork's start when the top of a
+ * FUSE mount another account made (`isOthersFuseSync`: anyone but the user,
+ * root and the administrators) sits at, above or inside one of `folders`, or
+ * when the mount table can't be read, or null. Boot asks it once, before
+ * anything reads, writes, pins, walks or looks up those folders: the token
+ * store, the legacy migration, boot's pins, the home pass and the sidecar's
+ * start (`passStartGate` in start-gate.ts). That account's daemon answers
+ * every lookup there as it likes, with any owner, mode or error, or never.
+ *
+ * It reads the mount table once and asks nothing of a mount's program. It
+ * resolves each folder's path one name at a time as the kernel does,
+ * following each link, and checks each name against the table before it reads
+ * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
+ * top, and none inside a folder at all. It fails closed: a table it can't
+ * read, ENOENT included, refuses the start, and so does a name on the way it
+ * can't read for a reason the kernel's own lookup would not share. A name
+ * that isn't there, isn't a folder, can't be searched, or ends a loop of
+ * links (`UNRESOLVED_CODES`) stops the kernel's lookup too, so nothing past
+ * it can reach such a mount, and that folder passes.
+ *
+ * The per-file checks (`refusalOfHome`, `refusalOfFileAt`,
+ * `refusalOfFolderTree`, `startRefusalOfHome`) stay as a second line, for a
+ * mount made after the gate ran. Off Linux, which lets no other account mount
+ * its own filesystem on the user's folder this way, it is a no-op and reads
+ * nothing.
+ */
+export function othersFuseStartRefusal(folders: readonly string[], { platform = process.platform }: PlatformOption = {}): StartRefused | null {
+  if (platform !== 'linux') return null;
+  let table: string;
+  try {
+    table = fs.readFileSync(MOUNT_TABLE, 'utf8');
+  } catch (err) {
+    return new StartRefused({ kind: 'mount-table-unread' }, { cause: err });
+  }
+  const candidates = fuseMountCandidates(mountsOnTop(mountInfoLines(table)));
+  if (candidates.size === 0) return null;
+  const fuse: FuseMountsSync = { candidates, directory: directoryOnceSync(platform) };
+  for (const folder of folders) {
+    let resolved: { top: string } | { real: string };
+    try {
+      resolved = resolveBesideOthersFuse(folder, fuse);
+    } catch (err) {
+      if (UNRESOLVED_CODES.has(errorCode(err) ?? '')) continue;
+      return new StartRefused({ kind: 'folder-unresolved', folder }, { cause: err });
+    }
+    if ('top' in resolved) return new StartRefused({ kind: 'others-fuse-mount', top: resolved.top, folder });
+    const { real } = resolved;
+    const [inside] = [...candidates.keys()].filter((mountPoint) => mountPoint.startsWith(real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
+    if (inside !== undefined) return new StartRefused({ kind: 'others-fuse-mount', top: inside, folder });
+  }
+  return null;
 }
 
 /**

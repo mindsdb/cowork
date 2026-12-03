@@ -32,6 +32,7 @@ import {
   recordForeignEntries,
   refusalOfFileAt,
   refusalOfFolderTree,
+  othersFuseStartRefusal,
   refusalOfHome,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
@@ -39,10 +40,12 @@ import {
   tightenLegacyHome,
   type OwnFileRead,
   type PlatformOption,
+  type StartRefused,
   type TightenedLegacyHome,
 } from './private-files';
 
-const LEGACY_HOME = path.join(os.homedir(), '.anton');
+/* The legacy `~/.anton`, which the migration imports from and the start gate guards. */
+const legacyAntonHome = () => path.join(os.homedir(), '.anton');
 
 export type { BuildKind };
 
@@ -187,6 +190,22 @@ function privateHomePaths({ platform = process.platform }: PlatformOption): stri
   return BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName)).filter((home) =>
     refusalOfHome(home, { platform }) !== null || fs.existsSync(home),
   );
+}
+
+/**
+ * The start gate's refusal of Cowork's start, or null (`othersFuseStartRefusal`
+ * in private-files.ts): on Linux, the top of a FUSE mount another account made
+ * sits at, above or inside a Cowork home, and so at or above an account root,
+ * which sits in one, or `~/.anton`, or the mount table can't be read. It
+ * guards every channel's home by name, there or not, so it looks up none to
+ * ask, or only the development override, as the boot pin does
+ * (`privateHomePaths`), and `~/.anton`. Boot asks it before anything else
+ * touches those folders (`passStartGate` in start-gate.ts). Off Linux, null.
+ */
+export function startGateRefusal(options: PlatformOption = {}): StartRefused | null {
+  const override = developmentHomeOverride();
+  const homes = override ? [override] : BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName));
+  return othersFuseStartRefusal([...homes, legacyAntonHome()], options);
 }
 
 /**
@@ -498,7 +517,7 @@ export async function migrateLegacyHome(): Promise<string | null> {
       pinPrivateDir(home);
       return null;
     }
-    return await migrateLegacyHomeInto(buildKind(), home, LEGACY_HOME, { packaged: app?.isPackaged });
+    return await migrateLegacyHomeInto(buildKind(), home, legacyAntonHome(), { packaged: app?.isPackaged });
   } catch (err) {
     // Best-effort migration: a failure here must not stop the app.
     diagnostic("main.cowork-home", "WARNING", "cowork_home_could_not_migrate_the_legacy_home", '[cowork-home] could not migrate the legacy home', err);

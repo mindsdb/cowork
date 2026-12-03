@@ -20,6 +20,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
+import { passStartGate } from './start-gate';
 import { recoverFromFailedStart } from './boot-recovery';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
@@ -1719,6 +1720,13 @@ diagnostic("main.app", "INFO", "boot_modules_loaded", '[boot] modules loaded');
 
 app.whenReady().then(async () => {
   diagnostic("main.app", "INFO", "boot_app_ready", '[boot] app ready');
+
+  diagnostic("main.app", "INFO", "boot_start_gate", '[boot] start gate');
+  /* On Linux, before anything reads, writes, pins, walks or looks up a Cowork
+   * home, an account root or ~/.anton: another account's FUSE mount at, above
+   * or inside one, or a mount table that can't be read, refuses the start,
+   * and the app quits with a message that names the mount's top. */
+  if (!passStartGate()) return;
 
   diagnostic("main.app", "INFO", "boot_token_store", '[boot] token store');
   // Everything below reads the stored session synchronously. No timeout: one

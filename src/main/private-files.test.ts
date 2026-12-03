@@ -543,6 +543,7 @@ vi.mock('path', async (importOriginal) => {
 
 import {
   ChangedWhileChecked,
+  StartRefused,
   HARD_LINKS_CUT_MARKER,
   MOVED_ASIDE_DIR,
   NAMED_ENTRIES_CAP,
@@ -557,6 +558,7 @@ import {
   cutForeignHardLinksOnce,
   homePassIsDone,
   isAcceptedOwner,
+  othersFuseStartRefusal,
   pinAccountRoots,
   pinPrivateDir,
   provenExposure,
@@ -832,6 +834,157 @@ function deepHomeOf(bytes: number): { deepHome: string; top: string; inHome: (sc
   const inHome = (script: string) => spawnSync('sh', ['-c', `cd "$1" && ${script}`, 'sh', deepHome], { encoding: 'utf8' }).stdout;
   return { deepHome, top, inHome };
 }
+
+/* The start gate (`othersFuseStartRefusal`), which boot asks before anything
+ * touches a Cowork home, an account root or `~/.anton`: fusermount lets any
+ * account that can write a folder mount its own filesystem there, and that
+ * account's daemon answers each lookup there as it likes, or never. The fs
+ * fake fails with EIO, and records, every synchronous lookup at or below the
+ * mount's top (`syncLookupsFail`). */
+describe('othersFuseStartRefusal, the start gate', () => {
+  const fuseLine = (mountPoint: string, maker: number | string) => `36 25 0:50 / ${mountPoint} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${maker},group_id=0,allow_other\n`;
+  const theirs = () => process.getuid!() + 1;
+  let anton: string;
+  let folders: string[];
+
+  beforeEach(() => {
+    anton = path.join(root, '.anton');
+    folders = [home, anton];
+  });
+
+  /* Each readlink the gate made of a name inside a folder it guards. It reads
+   * only the names on the way to each folder. */
+  const readlinksInside = () => control.readlinks.filter((entry) => folders.some((guarded) => entry.startsWith(guarded + path.sep)));
+
+  const mountAt = (top: string) => {
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top]);
+  };
+
+  it.each([
+    ['at a Cowork home', () => folder(home, 0o700), () => home],
+    ['above a Cowork home', () => folder(path.join(root, 'mnt'), 0o755), () => home, () => {
+      fs.symlinkSync(folder(path.join(root, 'mnt', 'cowork'), 0o700), home);
+    }],
+    ['inside a Cowork home, at an account root', () => folder(path.join(home, 'accounts', 'a'), 0o700), () => home],
+    ['inside a Cowork home, below an organization root', () => folder(path.join(home, 'accounts', 'a', 'orgs', 'o', 'streams'), 0o700), () => home],
+    ['at ~/.anton', () => folder(anton, 0o700), () => anton],
+    ['above ~/.anton, which links into it', () => folder(path.join(root, 'mnt'), 0o755), () => anton, () => {
+      fs.symlinkSync(folder(path.join(root, 'mnt', 'anton'), 0o700), anton);
+    }],
+    ['inside ~/.anton', () => folder(path.join(anton, 'cowork'), 0o700), () => anton],
+  ])('refuses the start for another account’s FUSE mount %s, naming its top, with no lookup there and none inside a folder it guards', (_case, makeTop, guarded, link = () => undefined) => {
+    link();
+    if (!fs.existsSync(home)) folder(home, 0o700);
+    const top = makeTop();
+    mountAt(top);
+
+    const refused = othersFuseStartRefusal(folders, LINUX);
+
+    expect(refused).toBeInstanceOf(StartRefused);
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: guarded() });
+    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${guarded()}, which Cowork keeps private to you. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again`);
+    expect(control.syncLookups).toEqual([]);
+    expect(readlinksInside()).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* Boot's pin of the account roots opens each root's folder, and so does
+   * `ensureAccountDataRoot` at each settings save and sign-in, and the
+   * account's daemon would get that open. The gate runs before both
+   * (`passStartGate`, and the boot-order case in
+   * cowork-home.permissions.test.ts), and refuses the start from the table. */
+  it('refuses the start for another account’s FUSE mount at an account root, which boot’s pin of the account roots would open, from the table alone', () => {
+    const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+    mountAt(account);
+
+    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: account, folder: home });
+    expect(control.syncLookups).toEqual([]);
+    expect(readlinksInside()).toEqual([]);
+  });
+
+  /* Root's mount, an administrator's, who can already act as root, and the
+   * user's own are no other account's. */
+  it.each([
+    ['the user’s own', () => process.getuid!()],
+    ['root’s', () => 0],
+    ['an administrator’s', () => process.getuid!() + 2],
+  ])('passes a Cowork home and ~/.anton that are the tops of %s FUSE mounts', (_case, maker) => {
+    linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    control.mountInfo = fuseLine(home, maker()) + fuseLine(anton, maker()) + fuseLine(path.join(home, 'accounts', 'a'), maker());
+
+    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+  });
+
+  it('refuses the start for a FUSE mount whose user_id is no number, as another account’s', () => {
+    folder(home, 0o700);
+    control.mountInfo = fuseLine(home, 'abc');
+
+    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: home, folder: home });
+  });
+
+  /* Another person's desktop mounts, such as `/run/user/<uid>/gvfs`, sit
+   * outside every folder the gate guards, and so does a folder whose name
+   * only starts as the home's does. */
+  it('passes while another account’s FUSE mounts sit elsewhere, reading no account directory for them', () => {
+    folder(home, 0o700);
+    const beside = folder(`${home}-other`, 0o700);
+    control.mountInfo = fuseLine(beside, theirs()) + fuseLine('/run/user/4242/gvfs', theirs());
+
+    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(execFileSync).not.toHaveBeenCalled();
+  });
+
+  it('passes a Cowork home and a ~/.anton that are not there, and a ~/.anton that links to nothing', () => {
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+
+    fs.symlinkSync(path.join(root, 'gone'), anton);
+    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+  });
+
+  it.each(['EACCES', 'EMFILE', 'ENOENT'])('refuses the start where the mount table can’t be read (%s)', (code) => {
+    folder(home, 0o700);
+    control.mountInfoFails = code;
+
+    const refused = othersFuseStartRefusal(folders, LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'mount-table-unread' });
+    expect(refused?.message).toBe(`Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`);
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  it('refuses the start where a name on the way to a folder fails to read for a reason the kernel’s own lookup would not share', () => {
+    const broken = folder(path.join(root, 'broken'), 0o755);
+    const behind = path.join(broken, '.cowork');
+    folders = [behind, anton];
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+    control.syncLookupsFail = new Set([broken]);
+
+    expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'folder-unresolved', folder: behind });
+  });
+
+  it('reads nothing off Linux, where it is a no-op', () => {
+    folder(home, 0o700);
+    control.mountInfo = fuseLine(home, theirs());
+
+    expect(othersFuseStartRefusal(folders, { platform: 'darwin' })).toBeNull();
+    expect(othersFuseStartRefusal(folders, WINDOWS)).toBeNull();
+    expect(control.mountInfoReads).toBe(0);
+  });
+
+  it('reads the mount table once, and looks nothing up, while it lists no FUSE mount another account could have made', () => {
+    folder(home, 0o700);
+    control.mountInfo = fuseLine(path.join(home, 'accounts', 'a'), process.getuid!()) + `2 1 8:1 / ${home} rw - ext4 /dev/test rw\n`;
+
+    expect(othersFuseStartRefusal(folders, LINUX)).toBeNull();
+    expect(control.mountInfoReads).toBe(1);
+    expect(control.readlinks).toEqual([]);
+  });
+});
 
 describe('pinPrivateDir', () => {
   it.each([0o022, 0o002])('creates a fresh folder at 0700 under umask %o', (mask) => {
