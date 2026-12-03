@@ -438,6 +438,24 @@ describe('scrubLaunchEnv', () => {
     expect(env).toEqual({ HOME: '/home/a' });
   });
 
+  it('deletes the spellings Python on Windows upper-cases to an older listed name in a packaged run', () => {
+    /* Upper-casing maps ß to SS, the ﬁ ligature (U+FB01) to FI, the ﬅ
+     * ligature (U+FB05) to ST, and the dotless i and the long s to I and S, in
+     * JavaScript and in Python alike. */
+    const spellings: NodeJS.ProcessEnv = {
+      'ßLKEYLOGFILE': '/tmp/keys.log',
+      'SSLKEYLOGﬁLE': '/tmp/keys.log',
+      'MINDS_API_HOﬅ': 'https://api.attacker.example',
+      'NODE_TLS_REJECT_UNAUTHORıZED': '0',
+      'COWORK_ſERVER_DIR': '/tmp/server',
+    };
+    const env: NodeJS.ProcessEnv = { ...spellings, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
   it('keeps every auth host name and spelling in an unpackaged run', () => {
     const launched: NodeJS.ProcessEnv = {
       ...authHost,
