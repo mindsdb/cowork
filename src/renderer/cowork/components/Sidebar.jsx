@@ -22,6 +22,7 @@ import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import DesktopOfferModal from './DesktopOfferModal';
 import VoiceLauncher from './VoiceLauncher';
+import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
@@ -687,6 +688,7 @@ export default function Sidebar({
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
       <VoiceLauncher rail call={railCall} />
+      {showsUserMenu && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -1174,6 +1176,11 @@ export default function Sidebar({
             task from, and the top of the rail is where the first task begins.
             Renders nothing until the org has a second workspace to move to.
             Hidden for now behind WORKSPACE_SELECTOR_ENABLED. */}
+        {/* What is left of the allowance, or that the balance is paying, one
+            click from the detail. Signed in only: there is no usage otherwise.
+            Above the workspace control, which stays docked with the account row. */}
+        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
+
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
         {/* Footer — the settings / backend-status controls stay

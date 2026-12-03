@@ -14,9 +14,14 @@ import { useCallback, useEffect, useState } from 'react';
 
 const KEY = 'anton.usageBar.dismissed';
 
-function read() {
+/* Dismissals are kept per organization: a warning closed in one organization
+   says nothing about another's allowance or balance. No organization (signed
+   out, or not known yet) uses the bare key. */
+const storageKey = (scope) => (scope ? `${KEY}:${scope}` : KEY);
+
+function read(scope) {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(storageKey(scope));
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr.filter((k) => typeof k === 'string') : [];
   } catch {
@@ -24,10 +29,10 @@ function read() {
   }
 }
 
-function write(kinds) {
+function write(kinds, scope) {
   try {
-    if (kinds.length) window.localStorage.setItem(KEY, JSON.stringify(kinds));
-    else window.localStorage.removeItem(KEY);
+    if (kinds.length) window.localStorage.setItem(storageKey(scope), JSON.stringify(kinds));
+    else window.localStorage.removeItem(storageKey(scope));
   } catch { /* storage unavailable: dismissals just don't persist */ }
 }
 
@@ -37,31 +42,43 @@ function write(kinds) {
  *        yet" and "unreachable" must not count (that was how a closed bar came
  *        back on every launch), and neither may a warning the person merely
  *        closed, or "healthy" would just mean "closed".
+ * @param opts.scope the organization the dismissals belong to.
  * @returns [dismissed keys, dismiss(key)]
  */
-export function useUsageBarDismiss({ resetWhenClear = false } = {}) {
-  const [dismissed, setDismissed] = useState(read);
+export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}) {
+  const [state, setState] = useState(() => ({ scope, keys: read(scope) }));
+  // Another organization: its own dismissals, read fresh.
+  const dismissed = state.scope === scope ? state.keys : read(scope);
+  useEffect(() => {
+    if (state.scope !== scope) setState({ scope, keys: read(scope) });
+  }, [scope, state.scope]);
 
-  // Healthy again: forget every dismissal.
+  // Healthy again: forget every dismissal for this organization.
   useEffect(() => {
     if (resetWhenClear && dismissed.length) {
-      setDismissed([]);
-      write([]);
+      setState({ scope, keys: [] });
+      write([], scope);
     }
-  }, [resetWhenClear, dismissed.length]);
+  }, [resetWhenClear, dismissed.length, scope]);
 
   const dismiss = useCallback((key) => {
     if (!key) return;
-    setDismissed((prev) => {
-      const next = prev.includes(key) ? prev : [...prev, key];
-      write(next);
-      return next;
+    setState((prev) => {
+      const keys = prev.scope === scope ? prev.keys : read(scope);
+      const next = keys.includes(key) ? keys : [...keys, key];
+      write(next, scope);
+      return { scope, keys: next };
     });
-  }, []);
+  }, [scope]);
 
   return [dismissed, dismiss];
 }
 
 export function resetUsageBarDismissForTests() {
-  write([]);
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+      const name = window.localStorage.key(i);
+      if (name === KEY || name?.startsWith(`${KEY}:`)) window.localStorage.removeItem(name);
+    }
+  } catch { /* storage unavailable */ }
 }

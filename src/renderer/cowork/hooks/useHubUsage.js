@@ -17,6 +17,9 @@ import { setUsagePlanTier } from '../lib/usagePlanTier';
 export const HUB_USAGE_POLL_MS = 30_000;
 
 const DARK = Object.freeze({ reachable: false });
+/* No account yet (signed out, or the sign-in still resolving at boot): no read
+   has been asked for, so a surface must not take it for a failed one. */
+const NO_ACCOUNT = Object.freeze({ reachable: false, noAccount: true });
 
 /**
  * `usage` is null until the first read answers, then the view or DARK. The
@@ -31,7 +34,7 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
   const refresh = useCallback(async () => {
     const mine = generation.current;
     if (!PLATFORM_UI || !sub) {
-      setUsage(DARK);
+      setUsage(PLATFORM_UI ? NO_ACCOUNT : DARK);
       return;
     }
     const payload = await fetchHubUsage();

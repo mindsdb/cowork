@@ -113,6 +113,7 @@ import { useHubUsage } from './hooks/useHubUsage';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
+import { gaugeModelId } from './lib/usageGauge';
 import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
@@ -4083,11 +4084,36 @@ function AppCore() {
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  // In Code that is the open Code task's model, or the default on the new-task
+  // and management screens, which keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
+  const gaugeModel = gaugeModelId({
+    code: effectiveWorkspaceMode === 'code',
+    codeTaskOnScreen: gaugeCodeTaskOnScreen,
+    codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
+    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    route,
+    taskModel: currentTaskModel,
+    composerModel: selectedModel,
+  });
+  const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
+    model: gaugeModel,
+    coveredByTier: gaugeCoveredByTier,
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   const prevInFlightSize = useRef(inFlightSet.size);
   useEffect(() => {
     if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();

@@ -998,7 +998,10 @@ grant's steps are 20%, 10% and 5% remaining, and 20% is also the band's own edge
 so a task that runs from healthy into the band crosses a mark like any other.
 That is what lets `usageTransitions` report a crossing mid-task rather than only
 reporting the tokens being gone. Every dismissal is forgotten once usage is
-healthy, and a standing figure never counts as something to forget.
+healthy, and a standing figure never counts as something to forget. Dismissals are
+kept per organization (`useUsageBarDismiss({ scope })`), so closing a warning in one
+organization never hides it in another, whose allowance and balance are its own.
+Compare's credit notice shares the same store, keys and scope.
 
 Closing the free warning steps down to the standing figure, never to nothing. The
 close button means stop shouting, not hide the number, and 20% left is where the
@@ -1010,12 +1013,34 @@ The free grant's 20% line is the console's 80%-used line read from the other sid
 same constant, so the meter's warning tint cannot drift from the bar.
 
 Money moves in the console, never here. Each action opens a console URL through
-`usageActionUrl`. A billing owner lands on the form itself: add credits for "Add
+`usageActionUrl`, except View usage, which opens Settings > Usage wherever the
+surface can open Settings (the chat, home and project composers), and the console
+elsewhere. A billing owner lands on the form itself: add credits for "Add
 funds", the automatic tab for "Set up auto top up". Anyone else gets the billing
 page, because every wallet control the console offers is owner-only and a member
 following a deep link would reach a dialog they cannot submit.
 
 Each Get Plus or Upgrade control opens the console's plan confirmation through `useUpgradeOffer`, with `?upgrade=<tier>&start_surface=cowork_<placement>` on the link. The same click records `upgrade_clicked` with `placement`, `start_surface`, `tier` and `from_tier`, and `surface` stays `desktop` or `web`, as on every event. The placements live in `UPGRADE_PLACEMENTS` in `src/renderer/lib/startSurface.ts`. A placement outside that list gets no start surface on the link or the event, and a click with no placement records `placement: 'unknown'`. The Manage link and the Add funds and auto top up links carry no start surface.
+
+The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
+by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
+limit closest to running out; in the wide sidebar it is a bar above the account
+row. Each shows a share left and, once a limit is at 20% or less, when more is
+available. The limits refresh continuously (usage stops counting 5 hours or 7 days
+after it happens), so the time is when room starts to come back, never a full
+refill. While the balance pays for the next task (a model the allowance does not
+cover, a used-up limit the balance carries on past, or an account with no
+allowance), the ring carries a "$" badge, or shows a coin alone when there are no
+limits to draw. Colour means the next task is likely to stop, as the banners do:
+amber at 20% or less and red at 10% or less only when nothing would take over.
+Either gauge opens a panel with what pays, the limits, the balance, the plan offer
+for a personal organization's owner, and Manage usage, which opens Settings >
+Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
+`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
+auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
+figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
+Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
+with `?theme=dark` for the dark pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the

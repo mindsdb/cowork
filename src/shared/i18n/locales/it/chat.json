@@ -133,11 +133,11 @@
     },
     "usageAlert": {
       "freeLow": "Quota gratuita rimanente: {percent}",
-      "freeLowRefills": "Quota gratuita rimanente: {percent} · si rinnova alle {time}",
+      "freeLowRefills": "Quota gratuita: {percent} rimanente · altro disponibile alle {time}",
       "freeUsed": "Quota gratuita esaurita · ora usi il tuo saldo",
       "freeUsedUntil": "Quota gratuita esaurita · usi il tuo saldo fino alle {time}",
-      "windowLow": "Hai usato il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
-      "windowLowResets": "Hai usato il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}} · si rinnova alle {time}",
+      "windowLow": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+      "windowLowResets": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}} · altro disponibile alle {time}",
       "windowUsed": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
       "windowUsedUntil": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · in pausa fino alle {time}",
       "windowOnWallet": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · usi il tuo saldo a tariffe API"

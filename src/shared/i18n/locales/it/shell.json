@@ -563,5 +563,51 @@
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite di 5 ore",
+      "7d": "Limite settimanale",
+      "allowance": "Quota gratuita"
+    },
+    "left": "{percent} rimanente",
+    "usedUp": "Esaurito",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Altro disponibile alle {time}",
+    "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
+    "payingFromOrgBalanceAmount": "Pagamento dal saldo della tua organizzazione · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
+    "noLimits": "Nessun limite di utilizzo",
+    "loading": "Caricamento dell'utilizzo",
+    "ariaLabel": "Utilizzo: {summary}",
+    "reason": {
+      "noAllowance": "Questo account non ha una quota gratuita",
+      "outsidePlan": "Questo modello non è incluso nel tuo piano",
+      "outsideFree": "Questo modello non è incluso nella quota gratuita",
+      "limitSpent": "La tua quota è esaurita per ora",
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+    },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
+    "source": {
+      "label": "Fonte di utilizzo",
+      "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
+      "free": "La tua quota gratuita",
+      "balance": "Il tuo saldo",
+      "orgBalance": "Il saldo della tua organizzazione"
+    },
+    "balance": "Saldo",
+    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "manage": "Gestisci l'utilizzo",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }

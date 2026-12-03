@@ -22,9 +22,9 @@ describe('useHubUsage', () => {
     await waitFor(() => expect(result.current.usage).toEqual(VIEW));
   });
 
-  it('never fetches while signed out', async () => {
+  it('never fetches while signed out, and marks the read as not asked for rather than failed', async () => {
     const { result } = renderHook(() => useHubUsage(null, { pollMs: 0 }));
-    await waitFor(() => expect(result.current.usage).toEqual({ reachable: false }));
+    await waitFor(() => expect(result.current.usage).toEqual({ reachable: false, noAccount: true }));
     expect(apiMock.fetchHubUsage).not.toHaveBeenCalled();
   });
 
@@ -64,7 +64,7 @@ describe('useHubUsage', () => {
     await waitFor(() => expect(usagePlanTier()).toBe('plus'));
     // A failed poll keeps the last good read, so sign-out is what clears it.
     rerender({ user: null });
-    await waitFor(() => expect(result.current.usage).toEqual({ reachable: false }));
+    await waitFor(() => expect(result.current.usage).toEqual({ reachable: false, noAccount: true }));
     expect(usagePlanTier()).toBeNull();
   });
 });
