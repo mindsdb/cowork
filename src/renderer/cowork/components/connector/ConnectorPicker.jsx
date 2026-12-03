@@ -25,6 +25,7 @@ import { Card } from '../ui/Card';
 import { Modal, ModalBody, ModalHeader, ModalToolbar } from '../ui/Modal';
 import { Alert, Badge, EmptyState, Select, Tooltip } from '../ui';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
 // Category → fallback Ico name when a connector doesn't ship its own
 // flat icon. Keep this map small and obvious; "other" → generic puzzle.
@@ -128,7 +129,7 @@ function ConnectorLogo({ connector, size = 22 }) {
   if (connector.logo_url) {
     return (
       <img
-        src={connector.logo_url}
+        src={publicAsset(connector.logo_url)}
         alt=""
         className="object-contain"
         style={{ width: size, height: size }}

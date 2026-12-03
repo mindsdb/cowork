@@ -12,11 +12,11 @@
       "noFreeGrant": "このアカウントには無料トークンが含まれていません。すべてのモデルで残高を使用します。",
       "allowanceStop": {
         "noGrant": "{noGrant}残高がないため、続けるには残高を追加してください。",
-        "withTime": "無料枠を使い切り、残高もありません。作業を続けるには残高を追加するか、{time}のリセットまでお待ちください。",
+        "withTime": "無料枠を使い切り、残高もありません。作業を続けるには資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
         "noTime": "無料枠を使い切り、残高もありません。作業を続けるには残高を追加してください。",
         "noTimeMobile": "無料枠を使い切り、残高もありません。",
         "noGrantMobile": "{noGrant} 残高がありません。",
-        "withTimeMobile": "無料枠を使い切り、残高もありません。{time}にリセットされます。"
+        "withTimeMobile": "無料枠を使い切り、残高もありません。{time}にさらに利用可能になります。"
       },
       "freeServingPaused": {
         "until": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "残高がありません",
         "body": "新しいタスクを開始するには残高を追加してください。",
-        "freeUsedToo": "無料枠も使い切りました。残高を追加するか、無料枠のリセットをお待ちください。",
-        "freeUsedTooWithTime": "無料枠も使い切りました。残高を追加するか、{time}のリセットまでお待ちください。",
+        "freeUsedToo": "無料枠も使い切りました。資金を追加するか、さらに利用可能になるまでお待ちください。",
+        "freeUsedTooWithTime": "無料枠も使い切りました。資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
         "freeUsedTooMobile": "無料枠も使い切りました。",
-        "freeUsedTooWithTimeMobile": "無料枠も使い切りました。 {time}にリセットされます。",
+        "freeUsedTooWithTimeMobile": "無料枠も使い切りました。{time}にさらに利用可能になります。",
         "bodyMobile": "残高がありません。有料モデルは利用できません。"
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "無料枠を使い切りました",
-        "body": "無料枠がリセットされるまで、無料モデルは残高を使用します。",
-        "bodyWithTime": "{time}に無料枠がリセットされるまで、無料モデルは残高を使用します。"
+        "body": "利用枠がさらに利用可能になるまで、無料モデルは残高を使用します。",
+        "bodyWithTime": "{time}に利用枠がさらに利用可能になるまで、無料モデルは残高を使用します。"
       },
       "freeLow": {
-        "body": "その後は、無料枠がリセットされるまで無料モデルは残高を使用します。",
-        "bodyWithTime": "その後は、{time}に無料枠がリセットされるまで無料モデルは残高を使用します。",
+        "body": "その後は、さらに利用可能になるまで無料モデルが残高を使用します。",
+        "bodyWithTime": "その後は、{time}にさらに利用可能になるまで無料モデルが残高を使用します。",
         "balanceLowToo": "残高も少なくなっています（{usd}）。"
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
-        "onWallet": "リセットされるまで、残高からAPI料金で支払います。",
-        "onWalletWithTime": "{time}にリセットされるまで、残高からAPI料金で支払います。",
-        "paused": "リセットされるまで、プランでのタスクは一時停止します。続けるには残高を追加してください。",
+        "onWallet": "さらに利用可能になるまで、API 料金で残高から続行します。",
+        "onWalletWithTime": "{time}にさらに利用可能になるまで、API 料金で残高から続行します。",
+        "paused": "さらに利用可能になるまで、プランのタスクは一時停止しています。続けるには資金を追加してください。",
         "pausedWithTime": "{time}まで、プランでのタスクは一時停止します。続けるには残高を追加してください。",
-        "pausedMobile": "リセットされるまで、プランでのタスクは一時停止します。",
+        "pausedMobile": "さらに利用可能になるまで、プランのタスクは一時停止しています。",
         "pausedWithTimeMobile": "{time}まで、プランでのタスクは一時停止します。",
-        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み",
-        "lowThenWallet": "その後は、リセットされるまで残高からAPI料金で支払います。",
-        "lowThenWalletWithTime": "その後は、{time}にリセットされるまで残高からAPI料金で支払います。",
-        "lowThenPause": "その後は、リセットされるまでタスクが一時停止します。",
+        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+        "lowThenWallet": "その後は、さらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenWalletWithTime": "その後は、{time}にさらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenPause": "その後は、さらに利用可能になるまでタスクが一時停止します。",
         "lowThenPauseWithTime": "その後は、{time}までタスクが一時停止します。"
       },
-      "resetsAt": "{time}にリセットされます。"
+      "resetsAt": "{time}にさらに利用可能になります。"
     },
     "scheduleWhen": {
       "timeZone": "{city}時間",

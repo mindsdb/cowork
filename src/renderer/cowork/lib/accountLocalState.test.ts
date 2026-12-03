@@ -402,7 +402,7 @@ describe('shouldReloadForAccountChange', () => {
     // The document passes through null between them, and the caller tracks the
     // last account RENDERED for, not the last value seen, so the pair is not
     // two non-changes.
-    let lastRendered: string | null = 'acct-a';
+    const lastRendered: string | null = 'acct-a';
     expect(shouldReloadForAccountChange(lastRendered, null)).toBe(false);
     expect(shouldReloadForAccountChange(lastRendered, 'acct-b')).toBe(true);
   });

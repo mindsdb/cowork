@@ -12,11 +12,11 @@
       "noFreeGrant": "Esta cuenta no incluye tokens gratuitos. Todos los modelos usan tu saldo.",
       "allowanceStop": {
         "noGrant": "{noGrant} Tu saldo está vacío, así que agrega fondos para continuar.",
-        "withTime": "Tu cupo gratuito se agotó y tu saldo está vacío. Agrega fondos para seguir trabajando o espera a que se renueve a las {time}.",
+        "withTime": "Tu cupo gratuito está agotado y tu saldo está vacío. Añade fondos para seguir trabajando, o espera a que haya más disponible a las {time}.",
         "noTime": "Tu cupo gratuito se agotó y tu saldo está vacío. Agrega fondos para seguir trabajando.",
         "noTimeMobile": "Tu cupo gratuito se agotó y tu saldo está vacío.",
         "noGrantMobile": "{noGrant} Tu saldo está vacío.",
-        "withTimeMobile": "Tu cupo gratuito se agotó y tu saldo está vacío. Se renueva a las {time}."
+        "withTimeMobile": "Tu cupo gratuito está agotado y tu saldo está vacío. Más disponible a las {time}."
       },
       "freeServingPaused": {
         "until": "Los modelos gratuitos están en pausa para todos hasta {until}. Esto no usa tu cupo. Agrega fondos para seguir trabajando ahora.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Saldo vacío",
         "body": "Agrega fondos para iniciar otra tarea.",
-        "freeUsedToo": "Tu cupo gratuito también se agotó. Agrega fondos o espera a que se renueve.",
-        "freeUsedTooWithTime": "Tu cupo gratuito también se agotó. Agrega fondos o espera a que se renueve a las {time}.",
+        "freeUsedToo": "Tu cupo gratuito también está agotado. Añade fondos o espera a que haya más disponible.",
+        "freeUsedTooWithTime": "Tu cupo gratuito también está agotado. Añade fondos o espera a que haya más disponible a las {time}.",
         "freeUsedTooMobile": "Tu cupo gratuito también se agotó.",
-        "freeUsedTooWithTimeMobile": "Tu cupo gratuito también se agotó. Se renueva a las {time}.",
+        "freeUsedTooWithTimeMobile": "Tu cupo gratuito también está agotado. Más disponible a las {time}.",
         "bodyMobile": "Tu saldo está vacío. Los modelos de pago no están disponibles."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Cupo gratuito agotado",
-        "body": "Los modelos gratuitos ahora usan tu saldo hasta que se renueve tu cupo.",
-        "bodyWithTime": "Los modelos gratuitos ahora usan tu saldo hasta que se renueve tu cupo a las {time}."
+        "body": "Los modelos gratuitos usan ahora tu saldo hasta que haya más cupo disponible.",
+        "bodyWithTime": "Los modelos gratuitos usan ahora tu saldo hasta que haya más cupo disponible a las {time}."
       },
       "freeLow": {
-        "body": "Después, los modelos gratuitos usarán tu saldo hasta que se renueve tu cupo.",
-        "bodyWithTime": "Después, los modelos gratuitos usarán tu saldo hasta que se renueve tu cupo a las {time}.",
+        "body": "Después, los modelos gratuitos usan tu saldo hasta que haya más disponible.",
+        "bodyWithTime": "Después, los modelos gratuitos usan tu saldo hasta que haya más disponible a las {time}.",
         "balanceLowToo": "Tu saldo también está bajo ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
-        "onWallet": "Se sigue usando tu saldo a tarifas de API hasta que se renueve.",
-        "onWalletWithTime": "Se sigue usando tu saldo a tarifas de API hasta que se renueve a las {time}.",
-        "paused": "Las tareas de tu plan están en pausa hasta que se renueve. Agrega fondos para seguir.",
+        "onWallet": "Continuando con tu saldo a tarifas de API hasta que haya más disponible.",
+        "onWalletWithTime": "Continuando con tu saldo a tarifas de API hasta que haya más disponible a las {time}.",
+        "paused": "Las tareas de tu plan están en pausa hasta que haya más disponible. Añade fondos para continuar.",
         "pausedWithTime": "Las tareas de tu plan están en pausa hasta las {time}. Agrega fondos para seguir.",
-        "pausedMobile": "Las tareas de tu plan están en pausa hasta que se renueve.",
+        "pausedMobile": "Las tareas de tu plan están en pausa hasta que haya más disponible.",
         "pausedWithTimeMobile": "Las tareas de tu plan están en pausa hasta las {time}.",
-        "lowTitle": "{percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} usado",
-        "lowThenWallet": "Después, las tareas usan tu saldo a tarifas de API hasta que se renueve.",
-        "lowThenWalletWithTime": "Después, las tareas usan tu saldo a tarifas de API hasta que se renueve a las {time}.",
-        "lowThenPause": "Después, las tareas se pausan hasta que se renueve.",
+        "lowTitle": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
+        "lowThenWallet": "Después, las tareas continúan con tu saldo a tarifas de API hasta que haya más disponible.",
+        "lowThenWalletWithTime": "Después, las tareas continúan con tu saldo a tarifas de API hasta que haya más disponible a las {time}.",
+        "lowThenPause": "Después, las tareas se pausan hasta que haya más disponible.",
         "lowThenPauseWithTime": "Después, las tareas se pausan hasta las {time}."
       },
-      "resetsAt": "Se renueva a las {time}."
+      "resetsAt": "Más disponible a las {time}."
     },
     "scheduleWhen": {
       "timeZone": "hora de {city}",

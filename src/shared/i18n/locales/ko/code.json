@@ -1420,7 +1420,9 @@
     "moreOptions": "옵션 더 보기",
     "dismiss": "닫기",
     "viewBudgets": "예산 보기",
-    "allowWrites": "편집 허용"
+    "allowWrites": "편집 허용",
+    "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
+    "viewUsage": "사용량 보기"
   },
   "composerNotices": {
     "thisModel": "이 모델",

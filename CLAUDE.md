@@ -68,6 +68,8 @@ npm run test:coverage        # + enforces coverage floors (vitest.config.ts)
 npm run test:e2e             # Playwright Electron boot smoke (needs npm run build)
 npx playwright test --config playwright.document-preview.config.ts  # document preview suite (web harness + Electron; electron project needs npm run build)
 npm run check:cowork-purity  # no direct window.antontron outside platform/host.ts
+npm run lint                 # ESLint: React hooks + React Compiler rules, typescript-eslint
+npm run lint:prune           # after fixing suppressed violations, drop them from the file
 ```
 
 **Norms:**
@@ -80,13 +82,20 @@ npm run check:cowork-purity  # no direct window.antontron outside platform/host.
   measured values — raise them when coverage grows, never lower them to make a
   failing PR pass**. `update-logic.ts` and `server-source.ts` are locked at
   100%.
+- **Lint violations that predate ESLint are recorded in
+  `eslint-suppressions.json`; new ones fail CI.** Fix the code rather than
+  adding to the file or writing an `eslint-disable` comment. When a change
+  fixes suppressed violations, run `npm run lint:prune` (CI fails until the
+  file matches). Never run `--suppress-all` to make a PR pass. The React
+  Compiler skips any component that breaks a `react-hooks/*` rule, so fixing
+  those is a speedup, not just cleanup.
 - Never touch `window.antontron` inside `src/renderer/cowork/` — go through
   [src/renderer/platform/host.ts](src/renderer/platform/host.ts). CI enforces
   this.
 - Test files never ship: production tsconfigs exclude `**/*.test.*`; keep it
   that way.
-- CI: `tests-unit.yml` gates PRs (typecheck + purity + coverage + renderer
-  build); `document-preview.yml` runs the document preview Playwright suite
+- CI: `tests-unit.yml` gates PRs (lint + typecheck + purity + coverage +
+  renderer build); `document-preview.yml` runs the document preview Playwright suite
   (web harness in Chromium, Electron under xvfb) on every PR and on pushes to
   `main` and `staging`; `pack-smoke.yml` and `tests-e2e.yml` run nightly,
   non-blocking.
@@ -131,7 +140,7 @@ Default: **git, branch `main`** for both — except **prod-kind builds, which de
 | `COWORK_SERVER_MIN_VERSION` | `0.1.10` static floor | pypi channel: minimum version for install/verify; release builds bake the latest published version |
 | `COWORK_SERVER_REF` | `main` | cowork-server branch / tag / commit (git channel) |
 | `ANTON_REF` | `main` | anton branch / tag / commit — applied via `uv ... --with`, overriding cowork-server's `tool.uv.sources` pin |
-| `COWORK_SERVER_PACKAGE` | — | escape hatch: a literal `uv` spec (local path, custom URL); wins over all |
+| `COWORK_SERVER_PACKAGE` | — | escape hatch: a literal `uv` spec (local path, custom URL); wins over all. Like every var in this table, it works in unpackaged runs only: a packaged build deletes it at start and uses the baked value |
 | `ANTON_PACKAGE` | — | escape hatch for anton; only honoured when `COWORK_SERVER_PACKAGE` is also set. Must be an absolute path or valid `uv` spec. **Requires** `backend/core_api/pyproject.toml` `[tool.uv.sources]` to be updated to `{ path = "../../core_agent" }` first — uv rejects conflicting URL sources for the same package. |
 
 ```sh
@@ -228,7 +237,7 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
 
 ## Misc
 
-- DevTools: `ANTON_DEVTOOLS=1` or Cmd+Option+I (auto-open removed).
+- DevTools: `ANTON_DEVTOOLS=1` (unpackaged runs; a packaged build deletes it at start) or Cmd+Option+I (auto-open removed).
 - Debug Electron with DevTools open from start: `npm run dev:debug`.
 - Renderer build-time globals: `__APP_VERSION__`, `__GIT_HASH__`, `__BUILD_TIME__` (baked by Vite).
 - Build target toggle: `BUILD_TARGET=web vite build src/renderer` for web SPA.

@@ -1094,7 +1094,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       showStatus('ok', t('chatView.artifactCard.opened'));
     }
     catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
       showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
       revalidateAfterFailure();
@@ -1121,7 +1120,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       await revealArtifact(path);
       showStatus('ok', platform === 'darwin' ? t('chatView.artifactCard.shownInFinder') : t('chatView.artifactCard.shownInFolder'));
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_reveal_failed", '[artifact-reveal] failed', e || bridgeError);
       showStatus('error', e?.message || bridgeError?.message || bridgeError || t('chatView.artifactCard.couldNotShow'));
       revalidateAfterFailure();
@@ -1951,9 +1949,9 @@ function UsageAlertCard({
   // the router resolves per turn and can land on a paid model.
   // No usable reset time drops the clause rather than leaving a bare "resets at".
   const refillsAt = formatResetTime(resetsAt);
-  // A Plus or Pro window (ENG-4186): its share used, or that it filled up,
-  // and when it frees up. Never a dollar or token figure.
-  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.round(Number(percentUsed) || 0)}%` };
+  // A Plus or Pro window: its share left, or that it filled up, and when more
+  // is available. Never a dollar or token figure.
+  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.max(0, 100 - Math.round(Number(percentUsed) || 0))}%` };
   let text;
   if (kind === 'window_low') {
     text = refillsAt ? t('chatView.usageAlert.windowLowResets', windowVars) : t('chatView.usageAlert.windowLow', windowVars);

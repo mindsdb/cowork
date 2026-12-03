@@ -657,7 +657,6 @@ export async function fetchSessions({ onItems } = {}) {
       } catch (err) {
         // Dropping it beats stranding the whole list, but a conversation that
         // silently vanishes from the sidebar is un-diagnosable without this.
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.api", "WARNING", "fetchsessions_skipped_a_malformed_conversation_row", '[fetchSessions] skipped a malformed conversation row', c?.id, err);
         return null;
       }
@@ -1986,10 +1985,13 @@ export async function setActiveHubWorkspace(workspaceId) {
  * and an old sidecar with no such route all answer the same dark shape, and
  * the composer notice and Settings tab render nothing for it.
  */
-export async function fetchHubUsage() {
+export async function fetchHubUsage({ refresh = false } = {}) {
   if (!PLATFORM_UI) return { reachable: false };
   try {
-    const data = await req('/hub/usage/', { headers: await hubHeaders() });
+    // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
+    // the parameter and answers from its cache.
+    const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
+    const data = await req(path, { headers: await hubHeaders() });
     if (data && typeof data === 'object') return data;
   } catch { /* an old sidecar has no such route: stay dark */ }
   return { reachable: false };
@@ -2291,6 +2293,21 @@ export async function revealSettingKey(name) {
     const res = await req(`/settings/reveal-key/${encodeURIComponent(name)}`);
     return res?.value || '';
   } catch {
+    return '';
+  }
+}
+
+// The key Code mode's Claude Code terminal bills with: the turn key pinned to the
+// mounted organization, never the login token. Throws a `turn_key_unavailable` refusal
+// when signed in with no key yet; only an older server without the route (404) reads reveal-key.
+export async function revealInferenceKey() {
+  if (host.isWeb) return '';
+  try {
+    const res = await req('/runtime-credential/minds/inference-key');
+    return res?.value || '';
+  } catch (err) {
+    if (err?.status === 404) return revealSettingKey('minds');
+    if (err?.status === 409) throw err;
     return '';
   }
 }

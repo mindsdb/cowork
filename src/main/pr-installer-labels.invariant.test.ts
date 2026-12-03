@@ -23,6 +23,7 @@ import yaml from 'js-yaml';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CALLER = path.join(REPO, '.github/workflows/dev-build-deploy.yml');
 const ORCHESTRATOR = path.join(REPO, '.github/workflows/build-installers.yml');
+const SIGNER = path.join(REPO, '.github/workflows/build-windows-installer.yml');
 const windowsApproval = 'needs.gate.outputs.windows_signing_sha == github.sha';
 
 /** Every platform toggle build-installers.yml accepts. */
@@ -85,6 +86,32 @@ describe('Windows preview signing approval', () => {
   };
   const gate = workflow.jobs.gate;
   const authorize = gate.steps.find(step => step.id === 'authorize-windows')!;
+  const signer = yaml.load(readFileSync(SIGNER, 'utf8')) as {
+    jobs: Record<string, { environment?: string; steps?: { name?: string; env?: Record<string, string> }[] }>;
+  };
+
+  // windows-signing admits only staging and main, so a preview that names it is
+  // refused before signing, and a release that names the preview environment
+  // waits for a reviewer on every push.
+  it('signs previews in the reviewer-gated environment and releases in windows-signing', () => {
+    const environments = Object.values(signer.jobs).flatMap((job) => (job.environment ? [job.environment] : []));
+    expect(environments).toEqual([
+      "${{ inputs.build_kind == 'preview' && 'windows-signing-preview' || 'windows-signing' }}",
+    ]);
+  });
+
+  // Until the signing environments hold their own eSigner values, staging and
+  // prod sign with the repository secrets. The environment value comes first,
+  // so it takes over as soon as an environment holds it.
+  it('reads each eSigner value from the signing environment first and the repository secret second', () => {
+    const sign = signer.jobs.build.steps?.find((step) => step.name === 'Package and sign Windows executables');
+    expect(sign?.env).toMatchObject({
+      SSL_USERNAME: '${{ secrets.WINDOWS_EV_USERNAME || secrets.SSL_USERNAME }}',
+      SSL_PASSWORD: '${{ secrets.WINDOWS_EV_PASSWORD || secrets.SSL_PASSWORD }}',
+      SSL_CREDENTIAL_ID: '${{ secrets.WINDOWS_EV_CREDENTIAL_ID || secrets.SSL_CREDENTIAL_ID }}',
+      SSL_TOTP_SECRET: '${{ secrets.WINDOWS_EV_TOTP_SECRET || secrets.SSL_TOTP_SECRET }}',
+    });
+  });
 
   it('checks who applied the Windows label only on a new eligible labeling event', () => {
     expect(authorize.if).toBe("steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");

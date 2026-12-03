@@ -262,6 +262,28 @@ describe('oauthConnect', () => {
     expect(await flow).toEqual({ ok: false, reason: 'Token exchange failed: invalid_code' });
   });
 
+  it.each([
+    [
+      'error_description when present',
+      {
+        error: 'incorrect_client_credentials',
+        error_description: 'The client_id and/or client_secret passed are incorrect.',
+        error_uri: 'https://docs.github.com/apps/managing-oauth-apps/troubleshooting-oauth-app-access-token-request-errors/#incorrect-client-credentials',
+      },
+      'Token exchange failed: The client_id and/or client_secret passed are incorrect.',
+    ],
+    ['the error code otherwise', { error: 'bad_verification_code' }, 'Token exchange failed: bad_verification_code'],
+  ])('fails the connect with the provider\'s %s when the exchange answers 200 with an OAuth error', async (_label, body, reason) => {
+    const nextAuthUrl = captureAuthUrl();
+    net.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => body })) as unknown as typeof net.fetch;
+
+    const flow = oauthConnect(OPTS);
+    const authUrl = await nextAuthUrl();
+    await hitCallback(authUrl, { code: 'c', state: authUrl.searchParams.get('state') as string });
+
+    expect(await flow).toEqual({ ok: false, reason });
+  });
+
   it('joins scopes with the caller\'s separator', async () => {
     const nextAuthUrl = captureAuthUrl();
     net.fetch = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ access_token: 'at' }) })) as unknown as typeof net.fetch;

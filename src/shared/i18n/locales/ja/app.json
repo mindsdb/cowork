@@ -70,6 +70,7 @@
     "needFolder": "Claude Codeを起動する前に、フォルダのあるプロジェクトを選択してください。",
     "needModel": "Claude Codeを起動する前に、モデルを選択してください。",
     "noKey": "MindsHubのAPIキーが設定されていません。コーディングモードを使用する前に、MindsHubでサインインするか、設定でキーを追加してください。",
+    "noTurnKey": "この組織のMindsHubキーはまだ利用できません。再接続してからもう一度お試しください。",
     "createFailed": "Claude Codeのタスクを作成できませんでした。"
   },
   "deleteTask": {

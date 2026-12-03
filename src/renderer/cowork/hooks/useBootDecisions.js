@@ -97,7 +97,6 @@ export function useBootDecisions({
         const created = findDefaultProject(fresh);
         if (created) setSelectedProject(created);
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.hooks.useBootDecisions", "WARNING", "default_project_could_not_bootstrap_general", '[default-project] could not bootstrap general', e);
         generalDefaultRef.current = false; // allow retry on next render
       }

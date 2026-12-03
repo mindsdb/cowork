@@ -70,6 +70,7 @@
     "needFolder": "Choisissez un projet avec un dossier avant de lancer Claude Code.",
     "needModel": "Choisissez un modèle avant de lancer Claude Code.",
     "noKey": "Aucune clé API MindsHub configurée : connectez-vous avec MindsHub ou ajoutez une clé dans les Paramètres avant d’utiliser le mode code.",
+    "noTurnKey": "La clé MindsHub de cette organisation n’est pas encore disponible. Reconnectez-vous et réessayez.",
     "createFailed": "Impossible de créer la tâche Claude Code."
   },
   "deleteTask": {

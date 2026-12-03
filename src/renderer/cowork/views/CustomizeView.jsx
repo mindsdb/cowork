@@ -620,7 +620,6 @@ export default function CustomizeView({
     // caller that omits it gets a loud console error instead of a CTA
     // that silently does nothing.
     if (!onConnectNew) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "ERROR", "connectors_customizeview_rendered_without_onconnectnew_the_connect_cta_has_no_effect", '[connectors] CustomizeView rendered without onConnectNew — the Connect CTA has no effect.');
       return;
     }
@@ -689,7 +688,6 @@ export default function CustomizeView({
       setList(next);
       onConnectionsSyncedRef.current?.(next);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "WARNING", "connectors_refresh_after_delete_failed", '[connectors] refresh after delete failed', e);
     }
     /* Project files' Context card holds its own Google Drive file list and has
@@ -758,7 +756,6 @@ export default function CustomizeView({
         if (e?.status !== 404) throw e;
       }
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "ERROR", "connectors_delete_failed", '[connectors] delete failed', e);
       setDeleteError(String(e?.message || e));
       return false;

@@ -1041,7 +1041,6 @@ export const MarkdownContent = memo(function MarkdownContent({
       return <pre className="my-2 overflow-x-auto" {...props} />;
     },
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, complete, conversationId, sz, variant, enableForms, enableCharts, codeOverflowCue, animateStreamingWords, loadImage]);
 
   return (

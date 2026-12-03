@@ -12,11 +12,11 @@
       "noFreeGrant": "This account does not include free tokens. Every model uses your balance.",
       "allowanceStop": {
         "noGrant": "{noGrant} Your balance is empty, so add funds to continue.",
-        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at {time}.",
+        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at {time}.",
         "noTime": "Your free allowance is used up and your balance is empty. Add funds to keep working.",
         "noTimeMobile": "Your free allowance is used up and your balance is empty.",
         "noGrantMobile": "{noGrant} Your balance is empty.",
-        "withTimeMobile": "Your free allowance is used up and your balance is empty. Resets at {time}."
+        "withTimeMobile": "Your free allowance is used up and your balance is empty. More available at {time}."
       },
       "freeServingPaused": {
         "until": "Free models are paused for everyone until {until}. This doesn't use your allowance. Add funds to keep working now.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Balance empty",
         "body": "Add funds to start another task.",
-        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait for it to reset.",
-        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait for it to reset at {time}.",
+        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait until more is available.",
+        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait until more is available at {time}.",
         "freeUsedTooMobile": "Your free allowance is used up too.",
-        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. Resets at {time}.",
+        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. More available at {time}.",
         "bodyMobile": "Your balance is empty. Paid models are unavailable."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Free allowance used up",
-        "body": "Free models now use your balance until your allowance resets.",
-        "bodyWithTime": "Free models now use your balance until your allowance resets at {time}."
+        "body": "Free models now use your balance until more of your allowance is available.",
+        "bodyWithTime": "Free models now use your balance until more of your allowance is available at {time}."
       },
       "freeLow": {
-        "body": "After that, free models use your balance until your allowance resets.",
-        "bodyWithTime": "After that, free models use your balance until your allowance resets at {time}.",
+        "body": "After that, free models use your balance until more is available.",
+        "bodyWithTime": "After that, free models use your balance until more is available at {time}.",
         "balanceLowToo": "Your balance is low too ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Weekly allowance used up} other {5-hour allowance used up}}",
-        "onWallet": "Continuing from your wallet at API rates until it resets.",
-        "onWalletWithTime": "Continuing from your wallet at API rates until it resets at {time}.",
-        "paused": "Tasks on your plan are paused until it resets. Add funds to keep going.",
+        "onWallet": "Continuing from your wallet at API rates until more is available.",
+        "onWalletWithTime": "Continuing from your wallet at API rates until more is available at {time}.",
+        "paused": "Tasks on your plan are paused until more is available. Add funds to keep going.",
         "pausedWithTime": "Tasks on your plan are paused until {time}. Add funds to keep going.",
-        "pausedMobile": "Tasks on your plan are paused until it resets.",
+        "pausedMobile": "Tasks on your plan are paused until more is available.",
         "pausedWithTimeMobile": "Tasks on your plan are paused until {time}.",
-        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance used",
-        "lowThenWallet": "After that, tasks continue from your wallet at API rates until it resets.",
-        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until it resets at {time}.",
-        "lowThenPause": "After that, tasks pause until it resets.",
+        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
+        "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
+        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until more is available at {time}.",
+        "lowThenPause": "After that, tasks pause until more is available.",
         "lowThenPauseWithTime": "After that, tasks pause until {time}."
       },
-      "resetsAt": "Resets at {time}."
+      "resetsAt": "More available at {time}."
     },
     "scheduleWhen": {
       "timeZone": "{city} time",

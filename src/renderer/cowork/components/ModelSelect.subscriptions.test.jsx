@@ -70,3 +70,86 @@ describe('ModelSelect on a plan', () => {
     expect(within(screen.getByRole('option', { name: /GLM 5\.3/ })).queryByText('Plus')).toBeNull();
   });
 });
+
+describe('ModelSelect on Free: a row the wallet locks names the plan that includes it', () => {
+  // A Free org with an empty wallet: auth locks priced models with no reason,
+  // never model_not_in_tier.
+  const FREE_META = {
+    modelEnabled: { mindshub_air: true, 'glm-5.3': false, opus: false },
+    modelDisabledReasons: {},
+    modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro' },
+  };
+  const openFree = async (planValue = plan('free')) => {
+    const usage = { reachable: true, isBillingOwner: true, plan: planValue };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, FREE_META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    return {
+      glm: await screen.findByRole('option', { name: /GLM 5\.3/ }),
+      opus: screen.getByRole('option', { name: /Claude Opus 5\.5/ }),
+    };
+  };
+
+  it('says Included in Plus, offers Plus beside Add credits, and records the picker as the start', async () => {
+    const { glm } = await openFree();
+    expect(within(glm).getByText('Included in Plus')).toBeInTheDocument();
+    expect(within(glm).queryByText('Needs credits')).toBeNull();
+    expect(within(glm).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
+    await userEvent.click(within(glm).getByRole('button', { name: 'Upgrade' }));
+    const url = new URL(hostSpies.openExternal.mock.calls.at(-1)[0]);
+    expect(url.searchParams.get('upgrade')).toBe('plus');
+    expect(url.searchParams.get('start_surface')).toBe('cowork_model_picker');
+    expect(analyticsSpies.trackUpgradeClicked).toHaveBeenCalledWith('model_picker', 'plus', 'free');
+  });
+
+  it('names Pro for a model only Pro includes', async () => {
+    const { opus } = await openFree();
+    expect(within(opus).getByText('Included in Pro')).toBeInTheDocument();
+    await userEvent.click(within(opus).getByRole('button', { name: 'Upgrade' }));
+    expect(analyticsSpies.trackUpgradeClicked).toHaveBeenCalledWith('model_picker', 'pro', 'free');
+  });
+
+  it('on Plus, says nothing about a plan on a row the wallet alone locks', async () => {
+    const { opus } = await openFree(plan('plus'));
+    expect(within(opus).queryByText(/Included in/)).toBeNull();
+    expect(within(opus).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+    expect(within(opus).getByText('Needs credits')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a free model whose allowance is spent', 'mindshub_air', 'free', 'included_allowance_exhausted'],
+    ['an admin-restricted model', 'glm-5.3', 'plus', 'model_restricted'],
+    ['a model whose budget is spent', 'glm-5.3', 'plus', 'budget_exceeded'],
+  ])('names no plan on %s', async (_label, id, tier, reason) => {
+    const meta = {
+      modelEnabled: { mindshub_air: true, 'glm-5.3': true, opus: false, [id]: false },
+      modelDisabledReasons: { [id]: reason },
+      modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro', [id]: tier },
+    };
+    const usage = { reachable: true, isBillingOwner: true, plan: plan('free') };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="opus" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, meta)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    const name = MODELS.find((m) => m.id === id).name.replace('.', '\\.');
+    const row = await screen.findByRole('option', { name: new RegExp(name) });
+    expect(within(row).queryByText(/Included in/)).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+  });
+
+  it.each([
+    ['no plan on the read', null, true],
+    ['a team organization', plan('free'), false],
+  ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal) => {
+    account.current = { ...account.current, orgIsPersonal: personal };
+    const { glm } = await openFree(planValue);
+    expect(within(glm).getByText('Needs credits')).toBeInTheDocument();
+    expect(within(glm).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+    expect(within(glm).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
+  });
+});

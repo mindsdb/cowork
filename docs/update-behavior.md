@@ -238,7 +238,7 @@ When enabled, main owns one immutable shell-update snapshot:
   - `failed`: nothing changed, or the rollback itself failed. `error_code` is
     `not-applied` (the UI download, checksum, extraction or activation
     failed; the app log says which, and `to` is the version the apply
-    downloaded, which can be newer than the one the check offered), `install` (the server reinstall
+    downloaded, which can be newer than the one the check offered), `renderer-refused` (the attempted UI version was not the verified renderer loaded in the window), `install` (the server reinstall
     failed), `uv-missing`, `unknown-installed-version`, `rollback-failed`,
     `restore-failed` (rolled back, but the restored server did not start) or
     `database-restore-failed` (rolled back, but the store's database could not be put back from its pre-migration backup, and the restored server did not start).
@@ -409,10 +409,14 @@ PR #401); update polling and server updates run in every packaged build.
   with the release key.
 - Past the gate, a UI bundle is taken only when `latest.json` and the bundle's
   own file list carry valid signatures, and it is served only while every
-  cached file still matches that list. The app checks this before every load.
-  A cached bundle that fails is deleted without a prompt, and the window loads
-  the renderer bundled with the shell. The next check downloads a clean copy.
-  The README's "Over-the-Air Updates → Security" section has the details.
+  cached file still matches that list. The app hashes every cached file right
+  before every load of the main window, reloads included. A cached bundle that
+  fails is deleted without a prompt, and the window loads the renderer bundled
+  with the shell. While the window runs, a `file://` handler serves each file
+  of the bundle only when its SHA-256 still matches the list verified at that
+  load. A changed file gets a 404, and the next load serves the bundled
+  renderer. The next update check downloads a clean copy. The README's
+  "Over-the-Air Updates → Security" section has the details.
 
 ## Stream repair: a prod install holding a pre-release
 
