@@ -36,6 +36,7 @@ import {
   pinPrivateDir,
   privateTreeMarkers,
   restrictToOwnerOnWindows,
+  shownInOneLine,
   type OwnerVerdict,
   type PlatformOption,
 } from './private-files';
@@ -216,7 +217,8 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
   if (!(err instanceof PrivateFolderError)) {
     return 'Cowork could not make the project’s .claude-mindshub folder private to you. Check that you can change that folder’s permissions, then try again.';
   }
-  const entry = path.relative(repoPath, err.entry) || err.entry;
+  // A name another account chose can hold a newline, so each shows in one line, as PrivateFolderError's own message shows it.
+  const entry = shownInOneLine(path.relative(repoPath, err.entry) || err.entry);
   switch (err.refusal) {
     case 'not-a-folder':
       return `The project’s ${entry} is not a folder, and Cowork keeps its private files only in a folder. Remove it so Cowork can make a private folder there.`;
@@ -229,7 +231,7 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     case 'another-owner':
       // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
       if (err.named.mounts !== undefined) {
-        return `Another account’s FUSE mount at ${err.entry} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.`;
+        return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.`;
       }
       return `The project’s ${entry} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
     case 'owner-unreadable':
@@ -311,7 +313,7 @@ function checkoutMessage(repoPath: string, err: unknown, place: TrustedFolder): 
   if (cause !== null) return cause;
   const { why, unchecked } = TRUSTED_FOLDER[place];
   if (!(err instanceof PrivateFolderError)) return unchecked;
-  const relative = path.relative(repoPath, err.entry);
+  const relative = shownInOneLine(path.relative(repoPath, err.entry));
   const subject = relative === '' ? 'The project folder' : `The project’s ${relative}`;
   switch (err.refusal) {
     case 'link':

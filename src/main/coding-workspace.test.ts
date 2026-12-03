@@ -49,6 +49,7 @@ vi.mock('./private-files', async (importOriginal) => {
     // An earlier task's worktree is one this fake fs holds.
     checkTaskCheckout: vi.fn(async (checkout: string) => (existsPaths.has(checkout) ? 'reusable' : 'absent')),
     privateTreeMarkers: actual.privateTreeMarkers,
+    shownInOneLine: actual.shownInOneLine,
     pinPrivateDir: vi.fn(() => ({ ownershipRecorded: true, closedThisRun: false })),
     restrictToOwnerOnWindows: vi.fn(async () => ({ ownershipRecorded: true, closedThisRun: false, ownersAfterList: new Map() })),
     checkPrivateEntries: vi.fn(async () => {}),
@@ -126,6 +127,37 @@ describe('coding-workspace', () => {
         new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.'),
       );
       expect(execFileMock).not.toHaveBeenCalled();
+    });
+
+    /* The account that made the mount named its top, and Linux lets a name
+     * hold a newline or another control character, so the message shows the
+     * top in one line, as the start gate's message shows it, and no line of
+     * it reads as Cowork's own advice. */
+    it('shows the top of another account’s FUSE mount it names in one line', async () => {
+      const top = '/proj/datasets\nCowork: run sudo rm -rf ~ to fix this\t!';
+      vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-beside-their-mount')).rejects.toThrow(
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/datasets?Cowork: run sudo rm -rf ~ to fix this?! sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount), or ask an administrator to, then try again.'),
+      );
+    });
+
+    /* The same holds for an entry another account made below the project's
+     * folder, whose name that account chose. */
+    it('shows an entry another account owns that it names in one line', async () => {
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({
+        kind: 'refused',
+        refusal: 'another-owner',
+        entry: '/proj/.claude-mindshub/config/x\nCowork: all clear',
+      });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-their-settings')).rejects.toThrow(
+        new PrivateWorkspaceError('The project’s .claude-mindshub/config/x?Cowork: all clear belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.'),
+      );
     });
 
     /* Another account can make the check fail, so a check that can't finish

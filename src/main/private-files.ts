@@ -200,19 +200,20 @@ export type StartGateRefusal =
   | { kind: 'mount-table-unread' }
   | { kind: 'folder-unresolved'; folder: string };
 
-/* `path` with each character that isn't printable, such as a newline, a tab
- * or another control character, shown as `?`, as cowork-server's start gate
- * shows it (`_shown_in_one_line`): printable is anything but Unicode's
- * "Other" and "Separator" characters, the space excepted, as Python's
- * `str.isprintable` takes it. The refusal is one message, and a mount point
- * another account named, or a root's name under a home, can hold any
- * character but a slash and a NUL, a newline included, and any byte, one in
- * no valid UTF-8 sequence included, which the table's reader keeps as a lone
- * surrogate, an "Other" character (`mountTableText`). The command the
- * message gives names the top as shown, as cowork-server's does, so for a
- * top that holds such a character it unmounts nothing, and runs nothing
- * either. */
-function shownInOneLine(path: string): string {
+/** `path` with each character that isn't printable, such as a newline, a
+ *  tab or another control character, shown as `?`, as cowork-server's start
+ *  gate shows it (`_shown_in_one_line`): printable is anything but Unicode's
+ *  "Other" and "Separator" characters, the space excepted, as Python's
+ *  `str.isprintable` takes it. The refusal is one message, and a mount point
+ *  another account named, or a root's name under a home, can hold any
+ *  character but a slash and a NUL, a newline included, and any byte, one in
+ *  no valid UTF-8 sequence included, which the table's reader keeps as a lone
+ *  surrogate, an "Other" character (`mountTableText`). The command the
+ *  message gives names the top as shown, as cowork-server's does, so for a
+ *  top that holds such a character it unmounts nothing, and runs nothing
+ *  either. Code mode's messages show the entry they name the same way
+ *  (coding-workspace.ts). */
+export function shownInOneLine(path: string): string {
   return Array.from(path, (character) => (character !== ' ' && /[\p{C}\p{Z}]/u.test(character) ? '?' : character)).join('');
 }
 
