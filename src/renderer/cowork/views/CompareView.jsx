@@ -421,11 +421,14 @@ function WinnerChip({ verdict, names }) {
 
 const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-[10.5px] text-ink-4 tracking-[0.10em] uppercase';
 
+// At module scope: a component defined inside a render is a new type on every
+// render, so React remounts its cells each time.
+function Cell({ children, center = false }) {
+  return <div className={`${LABEL_CLASS}${center ? ' text-center' : ''}`}>{children}</div>;
+}
+
 function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
-  const Cell = ({ children, center = false }) => (
-    <div className={`${LABEL_CLASS}${center ? ' text-center' : ''}`}>{children}</div>
-  );
   return (
     <div
       className="grid gap-[14px] py-[10px] px-[14px] border-b border-t-0 border-x-0 border-solid border-line"

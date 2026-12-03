@@ -3362,12 +3362,10 @@ function AppCore() {
     // us the values to pre-fill.
     const [full, savedRaw] = await Promise.all([
       fetchConnector(connection.engine).catch((e) => {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
         return null;
       }),
       fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
         return null;
       }),
@@ -3592,7 +3590,6 @@ function AppCore() {
       if (isCustomMcp(engine)) await disconnectCustomMcp(name, () => deleteDatasource(engine, name));
       else await deleteDatasource(engine, name);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_disconnect_failed", '[connectors] disconnect failed', e);
       // Answered in the dialog, which stays open: the connection is still
       // there and the next thing the person does is try again or give up.
@@ -3680,7 +3677,6 @@ function AppCore() {
     try {
       full = await fetchConnector(connector.id);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_falling_back_to_chat", '[connectors] failed to load full spec, falling back to chat', e);
     }
 
@@ -4372,7 +4368,6 @@ function AppCore() {
       // back stale — fall back to a name-only record so the caller adopts it.
       return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
       return null;
     }
@@ -6392,13 +6387,11 @@ function AppCore() {
   const handleDeleteTask = (taskIdOrIds) => {
     const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
     if (!ids.length) return;
-    // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
     setPendingDeleteTaskIds(ids);
   };
   const performDeleteTask = async (taskId) => {
     if (!taskId) return;
-    // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
     // Fire-and-forget: stop the PTY (if still running) and remove its git
@@ -6427,14 +6420,12 @@ function AppCore() {
     // Skip the server call for tasks that never got persisted (still
     // wearing a tmp- id from before the first stream chunk arrived).
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
       return;
     }
     try {
       await deleteConversation(taskId);
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_server_delete_ok", '[performDeleteTask] server delete ok');
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
@@ -6444,7 +6435,6 @@ function AppCore() {
       // restored row came back silently unpinned across reloads.
       await unpinTask(taskId).catch(() => {}); // unpin is a no-op if not pinned
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeletetask_server_delete_failed", '[performDeleteTask] server delete failed', e);
       /*
         The chat is still on the server, so put the row back rather than leave
@@ -6536,7 +6526,6 @@ function AppCore() {
       // into `messages: []`, blanking the transcript and reading as a re-sync.
       const res = await fetchSessionResult(taskId);
       if (res?.status !== 'ok' || !Array.isArray(res.task?.messages)) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_no_transcript_returned", '[resyncConversationAfterDelete] no transcript returned', res?.status);
         return null;
       }
@@ -6561,7 +6550,6 @@ function AppCore() {
       }));
       return { committed, pageIds: fresh.messages.map((m) => m?.id).filter(Boolean) };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_refetch_failed", '[resyncConversationAfterDelete] refetch failed', e);
       return null;
     }
@@ -6860,7 +6848,6 @@ function AppCore() {
             serverAnchorId = resolveTurnAnchor(res.task.messages, messageId);
           }
         } catch (e) {
-          // eslint-disable-next-line no-console -- the delete goes ahead with the local anchor
           diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_anchor_re_read_failed", '[performDeleteTurn] anchor re-read failed', e);
         }
       }
@@ -6869,7 +6856,6 @@ function AppCore() {
       try {
         result = await deleteConversationTurn(taskId, serverAnchorId);
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_server_delete_failed", '[performDeleteTurn] server delete failed', e);
         failure = e;
       }
@@ -6969,7 +6955,6 @@ function AppCore() {
     try {
       await deleteProject(project);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
       toastManager.add({
         type: 'danger',
@@ -7057,7 +7042,6 @@ function AppCore() {
         target = (await moveTask(task, target, { isNew: create, moveEverything })) || target;
         create = false;
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
       }
     }

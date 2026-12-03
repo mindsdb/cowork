@@ -65,7 +65,6 @@ describe('HTML visual editor runtime', () => {
       <a id="away" href="other.html">Elsewhere</a>`;
     pageClicks = 0;
     pageKeys = [];
-    // eslint-disable-next-line no-new-func
     new Function(createHtmlVisualEditorRuntime('tok'))();
     // The deck's own navigation, bound after the runtime as a page's would be.
     document.getElementById('next').addEventListener('click', () => {

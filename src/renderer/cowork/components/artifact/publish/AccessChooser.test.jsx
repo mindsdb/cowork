@@ -303,7 +303,6 @@ describe('AccessChooser password field', () => {
     await user.click(screen.getByTestId('access-dropdown'));
     const passwordOption = screen.getByRole('radio', { name: /^Password protected/ });
     const publicOption = screen.getByRole('radio', { name: /^Public/ });
-    // eslint-disable-next-line no-bitwise
     expect(passwordOption.compareDocumentPosition(publicOption) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     await user.click(passwordOption);
