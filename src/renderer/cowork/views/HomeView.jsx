@@ -417,7 +417,6 @@ export default function HomeView({
   ownWorkRef.current = ownWork;
   useEffect(() => () => {
     if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Picking a job keeps what the person wrote: after an untouched job, what
   // follows it; otherwise all of it, an edited job included, since that is

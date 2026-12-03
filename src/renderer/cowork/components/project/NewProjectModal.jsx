@@ -170,7 +170,6 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
         try {
           await writeProjectFile(finalName, ANTON_PROJECT_INSTRUCTIONS_PATH, trimmedInstr);
         } catch (e) {
-          // eslint-disable-next-line no-console
           diagnostic("renderer.cowork.components.project.NewProjectModal", "WARNING", "new_project_writing_anton_md_failed", '[new-project] writing anton.md failed', e);
         }
       }
@@ -192,7 +191,6 @@ export default function NewProjectModal({ open, onClose, onCreated }) {
             });
           }
         } catch (e) {
-          // eslint-disable-next-line no-console
           diagnostic("renderer.cowork.components.project.NewProjectModal", "WARNING", "new_project_uploads_failed", '[new-project] uploads failed', e);
           // cowork-server answers a 4xx before it writes any file. A 5xx from a
           // gateway, a dropped connection or an unreadable success can come

@@ -12,12 +12,14 @@ vi.mock('./ui-updater', () => ({
   checkForUIUpdate: vi.fn(),
   applyUIUpdate: vi.fn(async () => false),
   getRendererPath: vi.fn(() => '/renderer'),
+  resolveRendererLoad: vi.fn(),
   hasInternet: vi.fn(async () => true),
   rollbackUI: vi.fn(async () => undefined),
   isServingOta: vi.fn(() => false),
   verifyServedUiCompat: vi.fn(async () => 'verified'),
   fetchManifest: vi.fn(async () => null),
   getCachedVersion: vi.fn(() => null),
+  activatedUiVersion: vi.fn(() => null),
   lastUiApplyAttempt: vi.fn(() => null),
 }));
 vi.mock('./update-journal', async (importActual) => ({
@@ -48,7 +50,8 @@ vi.mock('./shell-auto-update-runtime', () => ({
 
 import { runUpdatePoll, handleUnifiedApply, updateCoordinator, initUpdater, checkForUpdates, feedServerUpdateStatus, type UpdatePollDeps, type ShellUpdateStatus } from './updater';
 import { createUpdateCoordinator, offerAfterCheck, type OtaCheck, type ShellSnapshot } from '../shared/update-coordinator';
-import { applyUIUpdate, checkForUIUpdate, fetchManifest, getCachedVersion, lastUiApplyAttempt } from './ui-updater';
+import { applyUIUpdate, checkForUIUpdate, fetchManifest, getCachedVersion, lastUiApplyAttempt, resolveRendererLoad, rollbackUI } from './ui-updater';
+import { recordUpdatePhase } from './update-journal';
 import { checkForServerUpdate, maybeUpdateServer } from './server-updater';
 import { countRunningTasks } from './running-tasks';
 import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
@@ -201,7 +204,8 @@ describe('an apply\'s progress settles with the page it was for', () => {
   it('a rolled-back bundle keeps its failure after the fallback load commits', async () => {
     await offerFound(uiFound);
     vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);
-    vi.mocked(getCachedVersion).mockReturnValue(uiFound.newVersion!);
+    vi.mocked(lastUiApplyAttempt).mockReturnValue(uiFound.newVersion!);
+    vi.mocked(resolveRendererLoad).mockReturnValueOnce({ kind: 'ota', path: '/cache/index.html', version: uiFound.newVersion! });
     const w = win({ navigates: false });
     let loads = 0;
     w.loadFile.mockImplementation(() => {
@@ -213,6 +217,23 @@ describe('an apply\'s progress settles with the page it was for', () => {
     await tick(5);
     expect(w.loadFile).toHaveBeenCalledTimes(2);
     expect(state()).toMatchObject({ applying: null, action: null, ui: { status: 'failed', error: 'rolled-back' } });
+  });
+
+  it('reports a failed apply when the activated slot is refused and the bundled page loads', async () => {
+    await offerFound(uiFound);
+    vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);
+    vi.mocked(lastUiApplyAttempt).mockReturnValue(uiFound.newVersion!);
+    vi.mocked(resolveRendererLoad).mockReturnValueOnce({ kind: 'bundled', path: '/bundled/index.html' });
+    const w = win();
+
+    expect(await handleUnifiedApply(() => w as never, { force: true })).toBe(false);
+
+    expect(w.loadFile).toHaveBeenCalledWith('/bundled/index.html');
+    expect(rollbackUI).not.toHaveBeenCalled();
+    expect(recordUpdatePhase).toHaveBeenCalledWith(expect.objectContaining({
+      channel: 'ui', phase: 'failed', errorCode: 'renderer-refused', to: uiFound.newVersion,
+    }));
+    expect(state().ui).toMatchObject({ status: 'failed', version: uiFound.newVersion, error: 'apply-failed' });
   });
 
   it('a window closed before its reload commits does not throw when the health window elapses', async () => {
@@ -302,6 +323,8 @@ describe('offers through main\'s entry points', () => {
   it('an offer for a newer UI found while one reloads survives the reload', async () => {
     await offerFound(uiFound);
     vi.mocked(applyUIUpdate).mockResolvedValueOnce(true);
+    vi.mocked(lastUiApplyAttempt).mockReturnValue(uiFound.newVersion!);
+    vi.mocked(resolveRendererLoad).mockReturnValueOnce({ kind: 'ota', path: '/cache/index.html', version: uiFound.newVersion! });
     const w = win({ navigates: false });
     const applying = handleUnifiedApply(() => w as never, { force: true });
     await vi.waitFor(() => expect(w.loadFile).toHaveBeenCalledTimes(1));
@@ -310,6 +333,7 @@ describe('offers through main\'s entry points', () => {
     w.emit('did-navigate');
     w.emit('did-finish-load');
     expect(await applying).toBe(true);
+    expect(recordUpdatePhase).toHaveBeenCalledWith(expect.objectContaining({ channel: 'ui', phase: 'applied', to: uiFound.newVersion }));
     expect(state()).toMatchObject({ applying: null, action: 'reload', ui: { status: 'ready', version: '2.26.10.8.1' } });
   });
 

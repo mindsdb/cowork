@@ -1094,7 +1094,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       showStatus('ok', t('chatView.artifactCard.opened'));
     }
     catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
       showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
       revalidateAfterFailure();
@@ -1121,7 +1120,6 @@ export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, i
       await revealArtifact(path);
       showStatus('ok', platform === 'darwin' ? t('chatView.artifactCard.shownInFinder') : t('chatView.artifactCard.shownInFolder'));
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_reveal_failed", '[artifact-reveal] failed', e || bridgeError);
       showStatus('error', e?.message || bridgeError?.message || bridgeError || t('chatView.artifactCard.couldNotShow'));
       revalidateAfterFailure();

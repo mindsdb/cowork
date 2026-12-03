@@ -60,7 +60,8 @@ on:
         required: false
       WINDOWS_EV_TOTP_SECRET:
         required: false
-      # Repository-level copies, read only while an environment lacks its own.
+      # The current eSigner account's repository secrets, read while an
+      # environment lacks its own values.
       # Delete them, and the fallback in the signing step, once both
       # environments hold the four WINDOWS_EV_* values.
       SSL_USERNAME:
@@ -247,6 +248,16 @@ jobs:
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
           COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
 
+      - name: Check release fuses
+        shell: pwsh
+        env:
+          COWORK_BUILD_KIND: ${{ inputs.build_kind }}
+        run: |
+          $product = node scripts/channel-identity.mjs value productName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $product) { $product = (Get-Content -Raw package.json | ConvertFrom-Json).productName }
+          node scripts/release-app-check.mjs "release/win-unpacked/$product.exe"
+
       - name: Read the packaged versions
         id: version
         shell: pwsh
@@ -287,7 +298,7 @@ jobs:
         env:
           SIGNER_REVISION: ${{ vars.WINDOWS_SIGNER_REVISION }}
         run: |
-          if ($env:SIGNER_REVISION -cnotmatch '^[0-9a-f]{40}$') { throw 'Set WINDOWS_SIGNER_REVISION to the reviewed signer commit in the windows-signing environment.' }
+          if ($env:SIGNER_REVISION -cnotmatch '^[0-9a-f]{40}$') { throw 'Set WINDOWS_SIGNER_REVISION to the reviewed signer commit in the signing environment this job runs in (windows-signing or windows-signing-preview).' }
 
       - name: Check out the trusted signing tools
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
