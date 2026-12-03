@@ -251,10 +251,12 @@ describe('ComposerLip', () => {
   });
 
   it('says that reopening restores the copy but does not continue the interrupted turn', () => {
-    renderRecovery(session({ status: 'interrupted', run_status: 'interrupted' }));
+    const { onReopen } = renderRecovery(session({ status: 'interrupted', run_status: 'interrupted' }));
 
     expect(screen.getByText(/send a message to continue the interrupted work/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /resume/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    expect(onReopen).toHaveBeenCalledOnce();
   });
 
   it('keeps the generic paused-task recovery for failure codes it does not know', () => {
@@ -280,6 +282,20 @@ describe('ComposerLip', () => {
     expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText(/disk is full/)).toBeVisible();
+  });
+
+  it('shows the start-again notice if startup interrupted local workspace preparation', () => {
+    renderRecovery(session({ status: 'interrupted', run_status: 'interrupted', computer_is_local: true, workspace_path: '' }));
+
+    expect(screen.getByText('Task did not start.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+  });
+
+  it('can reopen an interrupted remote task without a local workspace path', () => {
+    const { onReopen } = renderRecovery(session({ status: 'interrupted', run_status: 'interrupted', computer_is_local: false, workspace_path: '' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    expect(onReopen).toHaveBeenCalledOnce();
   });
 
   it('shows the reconnect in progress with the action held until it finishes', () => {

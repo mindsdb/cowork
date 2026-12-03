@@ -481,7 +481,27 @@
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
-    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。"
+    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。",
+    "continue": {
+      "label": "从上次中断的地方继续",
+      "dismiss": "关闭",
+      "open": "打开任务",
+      "allTasks": "全部任务（{count}）",
+      "waiting": "正在等待你的回答",
+      "stopped": "你在这个任务完成前停止了它。",
+      "failed": "这个任务没有完成。",
+      "noAllowance": "你的免费额度已用完，所以暂时无法运行下一步。你的任务仍在这里。",
+      "step": {
+        "ownData": "用我自己的数据做同样的事",
+        "anotherFile": "对另一个文件做同样的事",
+        "makePage": "做成一个页面",
+        "share": "分享",
+        "keepGoing": "继续",
+        "answer": "回答",
+        "resume": "从停止的地方继续",
+        "retry": "重试"
+      }
+    }
   },
   "logout": {
     "title": "退出 {product} 登录？",
