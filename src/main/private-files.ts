@@ -4554,15 +4554,20 @@ const NO_WALK_ENDS: ReadonlySet<string> = new Set();
 /* The errors that end the start gate's walk of a path where it stands, as an
  * end every lookup of the user's meets there too, Cowork's own included:
  * nothing at the name (ENOENT, ENOTDIR), a folder on the way the user may
- * not search (EACCES, EPERM), more links on the way than the kernel follows
- * (ELOOP), or a FUSE mount there whose program is gone (ENOTCONN). The
- * table lists that mount as no other account's, since the gate judges
- * another account's FUSE mount by the table before it reads its name, or
- * lists it nowhere, as one made after the table was read. The rest of the
- * path is then judged by its names (`othersFuseStartRefusal`).
- * An error the next lookup may not meet, as EIO, or ESTALE on a network
- * share, is no such end, and refuses. */
-const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ENOTCONN']);
+ * not search (EACCES, EPERM), or a FUSE mount there whose program is gone
+ * (ENOTCONN). The table lists that mount as no other account's, since the
+ * gate judges another account's FUSE mount by the table before it reads
+ * its name, or lists it nowhere, as one made after the table was read. The
+ * rest of the path is then judged by its names (`othersFuseStartRefusal`).
+ * Any other error is no such end, and refuses: one the next lookup may not
+ * meet, as EIO, or ESTALE on a network share, and more links on the way
+ * than the kernel follows in one path (ELOOP, `MAX_LINKS_FOLLOWED`). The
+ * kernel's own lookup ends there, but Node's `fs.realpathSync`, which
+ * Cowork runs on a home and on a folder it judges, resolves one name at a
+ * time with no such limit, so it follows a path whose links are spread over
+ * its names past the 40th onto whatever mount they lead to, as Python's
+ * `os.path.realpath` does in anton, whose gate takes the same ends. */
+const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ENOTCONN']);
 
 /* `FuseMountsSync` from the table read now, or null off Linux and while the
  * table lists no FUSE mount another account could have made. Throws where
@@ -4585,7 +4590,7 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
  * else `real`, its real path. `ended` is true where an error in the walk's
  * ends stopped the walk early: `real` is then the name it stopped at with
  * the rest of the path joined on by name, unresolved, which a later lookup
- * would resolve again from the start, with a fresh count of links. */
+ * would resolve again from the start. */
 type BesideOthersFuse = { top: string } | { real: string; ended: boolean };
 
 /* Where the path `entry` leads, as the kernel resolves it: one name at a time
@@ -4601,7 +4606,8 @@ type BesideOthersFuse = { top: string } | { real: string; ended: boolean };
  * error included, or not at all. Throws where a name on the way can't be
  * read, ENOENT included, except for an error in `walkEnds`, which ends the
  * walk there (`ended`). Throws `LinkTextNotUtf8` for a link whose text is no
- * valid UTF-8 (`linkTextAt`), whatever `walkEnds` holds. */
+ * valid UTF-8 (`linkTextAt`), and ELOOP past `MAX_LINKS_FOLLOWED` links,
+ * whatever `walkEnds` holds. */
 function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): BesideOthersFuse {
   let followed = 0;
   let { at, names } = linkSteps(entry, process.cwd());
@@ -4629,10 +4635,7 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
       at = next;
       continue;
     }
-    if (++followed > MAX_LINKS_FOLLOWED) {
-      if (walkEnds.has('ELOOP')) return { real: path.join(next, ...names), ended: true };
-      throw Object.assign(new Error(`ELOOP: too many links, ${entry}`), { code: 'ELOOP' });
-    }
+    if (++followed > MAX_LINKS_FOLLOWED) throw Object.assign(new Error(`ELOOP: too many links, ${entry}`), { code: 'ELOOP' });
     const link = linkSteps(target, at);
     at = link.at;
     names = [...link.names, ...names];
@@ -4836,16 +4839,17 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * top. A name that differs from such a top's only in case is taken as that
  * top unless the folder lists both names, as a filesystem that ignores case
  * finds it, and as anton's gate takes it (`nameTheFolderKeeps`). It fails
- * closed: a table it can't read, ENOENT
- * included, refuses the start. A name that isn't there or isn't a folder,
- * one in a folder the user may not search, a path with more links than the
- * kernel follows, and a FUSE mount whose program is gone, which the table
- * lists as no other account's (`GATE_WALK_ENDS`), each end the walk, as they
- * end every lookup of the user's there, and the rest of the path is judged
- * by its names: such a top at, above or inside the path it gives refuses
- * the start. Any other name on the way it can't read, as on EIO, refuses
- * the start too, since the next lookup may pass it, and so does a folder on
- * the way it must list to tell a case variant apart and can't.
+ * closed: a table it can't read, ENOENT included, refuses the start. A name
+ * that isn't there or isn't a folder, one in a folder the user may not
+ * search, and a FUSE mount whose program is gone, which the table lists as
+ * no other account's (`GATE_WALK_ENDS`), each end the walk, as they end
+ * every lookup of the user's there, and the rest of the path is judged by
+ * its names: such a top at, above or inside the path it gives refuses the
+ * start. Any other name on the way it can't read, as on EIO, refuses the
+ * start too, since the next lookup may pass it, and so does a path with
+ * more links than the kernel follows, which `fs.realpathSync` follows on,
+ * and a folder on the way it must list to tell a case variant apart and
+ * can't.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a

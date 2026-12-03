@@ -1159,57 +1159,88 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.mountInfoReads).toBe(1);
   });
 
-  /* A chain of `count` links in another account's folder `b`, from `c0` to
-   * `to`, as that account makes one while an older build leaves the home
+  /* A chain of `count` links in another account's folder `where`, from `c0`
+   * to `to`, as that account makes one while an older build leaves the home
    * open. Returns its first link. */
-  const chainOfLinks = (count: number, to: string): string => {
-    const chain = folder(path.join(root, 'b'), 0o755);
+  const chainOfLinks = (count: number, to: string, where = 'b'): string => {
+    const chain = folder(path.join(root, where), 0o755);
     for (let at = 0; at < count; at++) fs.symlinkSync(at === count - 1 ? to : path.join(chain, `c${at + 1}`), path.join(chain, `c${at}`));
     return path.join(chain, 'c0');
   };
 
   /* A walk that ends early gives a path with the rest of its names
    * unresolved, the link it stopped at included. A listing of that path, or
-   * any look at it, would resolve it again from the start, with a fresh
-   * count of links: past the 40th link of a longer chain into another
-   * account's FUSE mount, or through that account's folder once it lets the
-   * user search it again, or once it makes the name that wasn't there. No
-   * lookup of the user's gets below a walk's end, so the gate finds no root
-   * there, and lists nothing there and looks nothing up there. Each case
-   * makes the links that lead into the mount. */
+   * any look at it, would resolve it again from the start: through that
+   * account's folder once it lets the user search it again, or once it
+   * makes the name that wasn't there. No lookup of the user's gets below a
+   * walk's end, so the gate finds no root there, and lists nothing there and
+   * looks nothing up there. Each case makes the links that lead into the
+   * mount. */
   it.each([
-    ['the home’s accounts, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
-      fs.symlinkSync(chainOfLinks(45, folder(path.join(mounted, 'accts'), 0o700)), path.join(home, 'accounts'));
-    }],
-    ['the home’s accounts, at a link in another account’s folder the user may not search as the walk looks (EACCES)', (mounted: string) => {
-      const link = path.join(folder(path.join(root, 'b'), 0o755), 'x');
-      fs.symlinkSync(mounted, link);
-      fs.symlinkSync(link, path.join(home, 'accounts'));
-      control.readlinkFails.set(link, 'EACCES');
-    }],
-    ['the home’s accounts, at a name another account makes only once the walk looked (ENOENT)', (mounted: string) => {
-      const link = path.join(folder(path.join(root, 'b'), 0o755), 'x');
-      fs.symlinkSync(mounted, link);
-      fs.symlinkSync(link, path.join(home, 'accounts'));
-      control.readlinkFails.set(link, 'ENOENT');
-    }],
-    ['an account root’s own name, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
-      folder(path.join(mounted, 'orgs'), 0o700);
-      fs.symlinkSync(chainOfLinks(45, mounted), path.join(folder(path.join(home, 'accounts'), 0o700), 'a'));
-    }],
-    ['a home, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
-      folder(path.join(mounted, 'accounts'), 0o700);
-      homes = [path.join(root, 'linked-home')];
-      fs.symlinkSync(chainOfLinks(45, mounted), homes[0]);
-    }],
-  ])('finds no root, and lists and looks up nothing, where the walk to %s ends early', (_case, link) => {
+    ['at a link in another account’s folder the user may not search as the walk looks (EACCES)', 'EACCES'],
+    ['at a name another account makes only once the walk looked (ENOENT)', 'ENOENT'],
+  ])('finds no root, and lists and looks up nothing, where the walk to the home’s accounts ends early %s', (_case, code) => {
     folder(home, 0o700);
     folder(anton, 0o700);
     const mounted = folder(path.join(root, 'theirs'), 0o700);
-    link(mounted);
+    const link = path.join(folder(path.join(root, 'b'), 0o755), 'x');
+    fs.symlinkSync(mounted, link);
+    fs.symlinkSync(link, path.join(home, 'accounts'));
+    control.readlinkFails.set(link, code);
     mountAt(mounted);
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* The kernel follows at most 40 links in one path, but Node's
+   * `fs.realpathSync`, which Cowork runs on a home and on a folder it
+   * judges, resolves one name at a time, so it follows links spread over a
+   * path's names past the 40th, onto whatever mount they lead to, as for
+   * the home below whose path names two links. So a path past 40 links
+   * refuses the start, as anton's gate refuses it, rather than end the walk.
+   * Each case makes the links that lead into the mount and returns the
+   * folder the refusal names. */
+  it.each([
+    ['the home’s accounts, through a chain of 45', (mounted: string) => {
+      fs.symlinkSync(chainOfLinks(45, folder(path.join(mounted, 'accts'), 0o700)), path.join(home, 'accounts'));
+      return path.join(home, 'accounts');
+    }],
+    ['a home whose path names two links, 52 in all, though neither one’s chain passes 40,', (mounted: string) => {
+      const shared = folder(path.join(root, 'shared'), 0o755);
+      const between = folder(path.join(root, 'between'), 0o755);
+      folder(path.join(mounted, 'accounts'), 0o700);
+      fs.symlinkSync(chainOfLinks(25, mounted, 'b2'), path.join(between, 'y'));
+      fs.symlinkSync(chainOfLinks(25, between, 'b1'), path.join(shared, 'x'));
+      homes = [path.join(shared, 'x', 'y')];
+      // Node's own realpath follows it into the mount, where the kernel's stops.
+      expect(fs.realpathSync(homes[0])).toBe(mounted);
+      expect(() => fs.realpathSync.native(homes[0])).toThrow(/ELOOP/);
+      return homes[0];
+    }],
+    ['an account root’s own name, through a chain of 45', (mounted: string) => {
+      folder(path.join(mounted, 'orgs'), 0o700);
+      fs.symlinkSync(chainOfLinks(45, mounted), path.join(folder(path.join(home, 'accounts'), 0o700), 'a'));
+      return path.join(home, 'accounts', 'a');
+    }],
+    ['a home, through a chain of 45', (mounted: string) => {
+      folder(path.join(mounted, 'accounts'), 0o700);
+      homes = [path.join(root, 'linked-home')];
+      fs.symlinkSync(chainOfLinks(45, mounted), homes[0]);
+      return homes[0];
+    }],
+  ])('refuses the start, and lists and looks up nothing, where the walk to %s into another account’s FUSE mount passes the 40 links the kernel follows', (_case, link) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'theirs'), 0o700);
+    const named = link(mounted);
+    mountAt(mounted);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: named });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('ELOOP');
     expect(control.syncLookups).toEqual([]);
     expect(control.mountInfoReads).toBe(1);
   });
@@ -1514,26 +1545,28 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(readlinksInside()).toEqual([]);
   });
 
-  /* A loop of links, or more links than the kernel follows, ends every
-   * lookup of the path, Cowork's own included, as boot's list of the homes
-   * finds no home there. So it ends the gate's walk, and the rest of the
-   * path is judged by its names, as at a folder the user may not search. */
-  it('passes where ~/.anton is a loop of links, and refuses for a top among the rest of the path’s names', () => {
+  /* A loop of links passes the 40 links the kernel follows in one path, so
+   * the gate refuses it, as it refuses any path past 40 links, and the
+   * message names the folder. */
+  it('refuses the start where ~/.anton is a loop of links, or leads through one', () => {
     folder(home, 0o700);
     fs.symlinkSync(path.join(root, '.anton-loop'), anton);
     fs.symlinkSync(anton, path.join(root, '.anton-loop'));
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
 
-    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    const looped = othersFuseStartRefusal(gateFolders(), LINUX);
+    expect(looped?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
+    expect((looped?.cause as NodeJS.ErrnoException).code).toBe('ELOOP');
 
     fs.rmSync(anton);
     const loop = path.join(root, 'loop');
     fs.symlinkSync(loop, loop);
     fs.symlinkSync(path.join(loop, 'x', 'anton'), anton);
-    const top = path.join(loop, 'x', 'anton', 'cowork');
-    control.mountInfo = fuseLine(top, theirs());
+    control.mountInfo = fuseLine(path.join(loop, 'x', 'anton', 'cowork'), theirs());
 
-    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+    const through = othersFuseStartRefusal(gateFolders(), LINUX);
+    expect(through?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
+    expect((through?.cause as NodeJS.ErrnoException).code).toBe('ELOOP');
   });
 
   /* A name on the way that fails as every lookup of the user's fails there
