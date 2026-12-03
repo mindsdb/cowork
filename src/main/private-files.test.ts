@@ -1513,6 +1513,25 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* A listing reads a folder's names as bytes, and the rule reads them as
+   * the table's text is read (`mountTableText`), so a top whose own name
+   * holds a byte in no valid UTF-8 sequence, which only Linux lets a name
+   * hold, is one the listing shows, and the user's own entry the folder lists
+   * beside it passes. */
+  it.runIf(process.platform === 'linux')('passes the user’s own folder beside another account’s FUSE mount whose top’s name holds a byte in no valid UTF-8 sequence', () => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const target = path.join(shared, 'anton');
+    write(path.join(target, '.env'), 0o600, 'A=1\n');
+    fs.symlinkSync(target, anton);
+    const top = Buffer.concat([Buffer.from(shared + path.sep), Buffer.from([0xff])]);
+    fs.mkdirSync(top, { mode: 0o700 });
+    control.mountInfo = Buffer.concat([Buffer.from('36 25 0:50 / '), top, Buffer.from(` rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${theirs()},group_id=0,allow_other\n`)]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBe('A=1\n');
+  });
+
   /* The gate knows a folder that holds such a top by its device and inode,
    * found by an lstat of the path the table gives, so a path that spells a
    * folder above the top another way, as `share` for `SHARE` on a filesystem
@@ -1537,6 +1556,30 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
     expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBeNull();
     expect(await readOwnFile(path.join(anton, '.env'), LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A walk that ends at a guarded folder by another spelling of its path, as
+   * `share` for `SHARE` on a filesystem that ignores case, meets no top on
+   * the way and none by the table's paths. The gate still knows that folder
+   * by its device and inode as one that holds such a top at some depth, so
+   * the mount is inside the guarded folder, and the start is refused. The
+   * second line's look below a folder takes it the same way. */
+  it.each([
+    ['at an entry of', ['x']],
+    ['further down in', ['x', 'y']],
+  ])('refuses the start where ~/.anton links to a folder by another spelling of its path, and another account’s FUSE mount sits %s that folder', (_case, below) => {
+    folder(home, 0o700);
+    const made = folder(path.join(root, 'b', 'SHARE'), 0o777);
+    const top = folder(path.join(made, ...below), 0o700);
+    const share = path.join(root, 'b', 'share');
+    control.respelled.set(share, made);
+    fs.symlinkSync(share, anton);
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, path.join(share, ...below)]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
