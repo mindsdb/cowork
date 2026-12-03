@@ -18,22 +18,22 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { EXPECTED_API_ORIGIN } from './channel-origins.mjs';
 
 const DEFAULT_PORT = 26866; // ANTON on T9 keypad
 const SERVER_HOST = '127.0.0.1';
 
 let serverProcess = null;
 let serverStarted = false;
-/** The running server's hand-off (newLaunchHandoff), or null before a start. */
+/** The running server's Vite configuration, or null before a start. */
 let launch = null;
 /** The callback onUnexpectedExit registered for the running server, or null. */
 let unexpectedExitCallback = null;
 
 /* The launch contract, as src/shared/server-launch.ts holds it for desktop
    main: the stdin flag, the protocol, and the hand-off line with its keys
-   app_secret, auth_token, window_proof and stdin_held_open (launchStdinLine
-   below). This
-   script cannot import TypeScript, so it keeps a copy, and
+   app_secret, auth_token, window_proof, minds_api_origin and stdin_held_open.
+   This script cannot import TypeScript, so it keeps a copy, and
    src/shared/server-launch.test.ts pins the two equal. cowork-server's
    cowork/app_secret.py mirrors the same values. */
 export const STDIN_FLAG = 'COWORK_APP_SECRET_STDIN';
@@ -47,16 +47,18 @@ export const APP_CHALLENGE_HEADER = 'X-Cowork-App-Challenge';
  *  the bearer token and the window proof, each 32 random bytes in hex. */
 export function newLaunchHandoff() {
   const hex = () => randomBytes(32).toString('hex');
-  return { appSecret: hex(), authToken: hex(), windowProof: hex() };
+  const apiUrl = process.env.MINDS_API_HOST?.trim() || process.env.VITE_MINDS_API_URL?.trim() || EXPECTED_API_ORIGIN.dev;
+  const mindsApiOrigin = new URL(apiUrl).origin;
+  return { appSecret: hex(), authToken: hex(), windowProof: hex(), mindsApiOrigin };
 }
 
-/** The one stdin line the server reads at startup: a JSON object with exactly
- *  the keys app_secret, auth_token, window_proof and stdin_held_open. */
+/** The one protocol-2 stdin line cowork-server reads at startup. */
 export function launchStdinLine(handoff) {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    minds_api_origin: handoff.mindsApiOrigin,
     stdin_held_open: true,
   })}\n`;
 }
@@ -259,10 +261,10 @@ function startFailure(state, { serverDir, readyTimeoutMs, exit }) {
 
 export const SERVER_PORT = DEFAULT_PORT;
 
-/** Starts the server and resolves with its port and the bearer token and
- *  window proof it was handed, which dev-web.mjs passes to Vite's /api proxy. */
+/** Starts the server and returns the renderer's MindsHub origin and the
+ *  credentials that dev-web.mjs supplies to Vite's /api proxy. */
 export async function start({ readyTimeoutMs = 15000 } = {}) {
-  if (serverStarted) return { port: DEFAULT_PORT, authToken: launch.authToken, windowProof: launch.windowProof };
+  if (serverStarted) return { ...launch };
 
   const serverDir = getServerDir();
   if (!fs.existsSync(path.join(serverDir, 'pyproject.toml'))) {
@@ -348,9 +350,14 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     stop();
     throw new Error(startFailure(health, { serverDir, readyTimeoutMs, exit }));
   }
-  launch = handoff;
+  launch = {
+    port: DEFAULT_PORT,
+    authToken: handoff.authToken,
+    windowProof: handoff.windowProof,
+    mindsApiOrigin: handoff.mindsApiOrigin,
+  };
   serverStarted = true;
-  return { port: DEFAULT_PORT, authToken: handoff.authToken, windowProof: handoff.windowProof };
+  return { ...launch };
 }
 
 export function stop() {

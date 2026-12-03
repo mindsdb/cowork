@@ -1,12 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false } }));
 
 import {
   validateAnthropic,
-  validateMinds,
   validateOpenAICompatible,
   type HttpRequestOptions,
+  type RequestFn,
 } from './provider-validation';
 import { MINDS_REQUEST_KIND_HEADER, MINDS_REQUEST_KIND_PROBE } from './minds-urls';
 
@@ -31,28 +31,39 @@ function recorder(status = 200, body = '{}') {
 }
 
 describe('validateMinds', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  async function probe(key: string, launchHost: string, request: RequestFn) {
+    vi.stubEnv('MINDS_API_HOST', launchHost);
+    vi.resetModules();
+    const { validateMinds } = await import('./provider-validation');
+    return validateMinds(key, request);
+  }
+
   it('probes the model the included allowance covers, never a wallet-billed one', async () => {
     const { calls, request } = recorder();
-    const result = await validateMinds('mdb_x', 'https://api.mindshub.ai', request);
+    const result = await probe('mdb_x', 'https://api.mindshub.ai', request);
     expect(result).toEqual({ ok: true });
     expect(calls[0].payload.model).toBe('mindshub_air');
   });
 
   it('derives the chat path per host, matching the sidecar', async () => {
     const { calls, request } = recorder();
-    await validateMinds('mdb_x', 'https://api.mindshub.ai', request);
-    await validateMinds('mdb_x', 'https://mdb.ai', request);
-    await validateMinds('mdb_x', 'https://api.mindshub.ai/v1', request);
+    await probe('mdb_x', 'https://api.mindshub.ai', request);
+    await probe('mdb_x', 'https://mdb.ai', request);
+    await probe('mdb_x', 'https://api.mindshub.ai/v1', request);
+    await probe('mdb_x', 'http://gateway.example.test:8800', request);
     expect(calls.map((c) => c.url)).toEqual([
       'https://api.mindshub.ai/v1/chat/completions',
       'https://mdb.ai/api/v1/chat/completions',
       'https://api.mindshub.ai/v1/chat/completions',
+      'http://gateway.example.test:8800/v1/chat/completions',
     ]);
   });
 
   it('reports a rejected key as a bad key, not as an opaque status', async () => {
     const { request } = recorder(401, '{}');
-    expect(await validateMinds('mdb_bad', 'https://api.mindshub.ai', request)).toEqual({
+    expect(await probe('mdb_bad', 'https://api.mindshub.ai', request)).toEqual({
       ok: false,
       error: 'Invalid API key',
     });
@@ -62,7 +73,7 @@ describe('validateMinds', () => {
     // A drained wallet still fails, and the operator-readable reason is the
     // gateway's, not "HTTP 402".
     const { request } = recorder(402, '{"error":{"message":"Wallet balance is empty."}}');
-    expect(await validateMinds('mdb_x', 'https://api.mindshub.ai', request)).toEqual({
+    expect(await probe('mdb_x', 'https://api.mindshub.ai', request)).toEqual({
       ok: false,
       error: 'Wallet balance is empty.',
     });
@@ -72,14 +83,14 @@ describe('validateMinds', () => {
     const request = async () => {
       throw new Error('getaddrinfo ENOTFOUND');
     };
-    const result = await validateMinds('mdb_x', 'https://api.mindshub.ai', request);
+    const result = await probe('mdb_x', 'https://api.mindshub.ai', request);
     expect(result.ok).toBe(false);
     expect(result.error).toContain('Cannot connect');
   });
 
   it('marks the probe so the Traces list can hide it', async () => {
     const { calls, request } = recorder();
-    await validateMinds('mdb_x', 'https://api.mindshub.ai', request);
+    await probe('mdb_x', 'https://api.mindshub.ai', request);
     expect(calls[0].headers[MINDS_REQUEST_KIND_HEADER]).toBe(MINDS_REQUEST_KIND_PROBE);
   });
 });

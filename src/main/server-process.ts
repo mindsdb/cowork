@@ -26,7 +26,7 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { loadBundledServerCredentials } from './credential-provisioning';
-import { MINDS_ENV_SLUG } from './minds-urls';
+import { MINDS_API_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
@@ -1214,7 +1214,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch };
+    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: spawnCwd,
       env,

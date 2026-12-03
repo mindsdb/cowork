@@ -27,6 +27,7 @@
  */
 import { extractProviderError, classifyOpenAICompatibleResult } from './provider-error';
 import {
+  MINDS_API_HOST,
   MINDS_PROBE_MODEL,
   MINDS_REQUEST_KIND_HEADER,
   MINDS_REQUEST_KIND_PROBE,
@@ -82,7 +83,6 @@ export async function validateAnthropic(
 
 export async function validateMinds(
   apiKey: string,
-  baseUrl: string,
   request: RequestFn,
 ): Promise<ValidationResult> {
   try {
@@ -93,10 +93,9 @@ export async function validateMinds(
     // refuse a 1-token budget and fail the probe for a good key, which the
     // sidecar's _chat_probe documents. Mirrors minds_chat_base_url in
     // cowork-server: mdb.ai needs /api/v1, others need /v1.
-    const base = baseUrl.replace(/\/+$/, '');
-    const chatBase = base.endsWith('/v1')
-      ? base
-      : base.includes('mdb.ai') ? `${base}/api/v1` : `${base}/v1`;
+    const host = new URL(MINDS_API_HOST).hostname;
+    const apiPath = host === 'mdb.ai' || host.endsWith('.mdb.ai') ? '/api/v1' : '/v1';
+    const chatBase = MINDS_API_HOST + apiPath;
     const res = await request(`${chatBase}/chat/completions`, {
       method: 'POST',
       headers: {
