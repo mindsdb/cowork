@@ -2847,9 +2847,9 @@ describe('tightenHomeOnce', () => {
      * read of the table refuses the home. Where the first read lists that
      * mount, the pass names it from the table before its walk. */
     it.each([
-      ['after the pass’s first read', true],
-      ['before the pass’s first read', false],
-    ])('leaves to the start’s own check a mount made %s of the table at a case variant of a name in the home', async (_case, late) => {
+      ['after the pass’s first read', 'passes it over and records its marker', true],
+      ['before the pass’s first read', 'names its top and refuses the home', false],
+    ])('for a mount at a case variant of a name in the home made %s of the table, the pass %s, and the start’s own check refuses the home', async (_case, _verdict, late) => {
       const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
       const variant = path.join(home, 'accounts', 'a', 'STREAMS');
       control.onAnotherDevice.add(streams);
