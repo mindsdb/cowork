@@ -59,7 +59,8 @@ The renderer's `.js/.jsx` files are type-checked by `tsconfig.checkjs.json` (`ch
 - **No file may go above its count.** Fix the errors rather than raising the number, and run `--update-baseline` when a change lowers one (CI fails until the file matches).
 - **New renderer code is TypeScript.** A `.js/.jsx` file missing from the baseline fails the check, and `--update-baseline` never adds one.
 - When you edit a JS file, fix its type errors or convert it to `.ts/.tsx`.
-- A JS file with a hand-written `.d.ts` beside it (`api.js`, `App.jsx` and about 40 more) is not checked: tsc reads the `.d.ts` instead. Converting the file and deleting the `.d.ts` is the fix.
+- CI compares allowances with the PR base. Remove obsolete entries with `--update-baseline` after converting a file.
+- A null allowance records an existing exception. A JS file with a hand-written `.d.ts` beside it (`api.js`, `App.jsx` and about 40 more) is not checked: tsc reads the `.d.ts` instead. Converting the file and deleting the `.d.ts` is the fix.
 
 ### Testing
 

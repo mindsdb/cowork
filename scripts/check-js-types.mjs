@@ -40,58 +40,57 @@ function currentErrors() {
   return counts;
 }
 
-/** Every non-test renderer .js/.jsx file, so a new one can be told apart from a
- *  clean one. A file with a hand-written .d.ts beside it is left out: tsc reads
- *  the .d.ts in its place, so the file itself is never checked. */
-function jsFiles() {
-  const out = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'src/renderer'], { cwd: ROOT, encoding: 'utf8' });
-  const all = out.split('\n').filter((f) => /\.jsx?$/.test(f) && !/\.test\./.test(f) && !f.startsWith('src/renderer/public/'));
-  const shadowed = all.filter((f) => existsSync(path.join(ROOT, f.replace(/\.jsx?$/, '.d.ts'))));
-  return { checked: all.filter((f) => !shadowed.includes(f)), shadowed };
+// Git's NUL delimiter preserves non-ASCII paths and embedded whitespace.
+const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', 'src/renderer'], { cwd: ROOT, encoding: 'utf8' });
+const files = paths.split('\0').filter(f => /\.jsx?$/.test(f) && !/\.test\./.test(f)
+  && !f.startsWith('src/renderer/public/') && existsSync(path.join(ROOT, f)));
+const baseline = JSON.parse(readFileSync(BASELINE, 'utf8'));
+const base = process.env.CHECKJS_BASE;
+if (base) {
+  const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' });
+  // The rollout PR introduces the snapshot. A missing base commit is an error.
+  if (git('ls-tree', base, '--', 'checkjs-baseline.json')) {
+    const previous = JSON.parse(git('show', `${base}:checkjs-baseline.json`));
+    for (const [file, allowance] of Object.entries(baseline)) {
+      if (!Object.hasOwn(previous, file) || (allowance === null && previous[file] !== null)
+          || allowance > (previous[file] ?? 0)) {
+        throw new Error(`${file}: allowance exceeds the PR base`);
+      }
+    }
+  }
 }
 
 const counts = currentErrors();
-const { checked: files, shadowed } = jsFiles();
-const baseline = existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, 'utf8')) : null;
-
-if (!baseline || update) {
-  const next = {};
-  for (const f of [...files].sort()) {
-    const now = counts[f] || 0;
-    // Updating only lowers counts. It never admits a new JS file, so the
-    // TypeScript-for-new-files rule can't be bypassed through it.
-    if (baseline && !(f in baseline)) continue;
-    next[f] = baseline ? Math.min(baseline[f], now) : now;
-  }
-  writeFileSync(BASELINE, JSON.stringify(next, null, 2) + '\n');
-  const total = Object.values(next).reduce((a, b) => a + b, 0);
-  console.log(`✓ checkjs baseline written: ${total} errors in ${Object.values(next).filter(Boolean).length} of ${files.length} JS files`);
-  process.exit(0);
-}
-
+const next = {};
 const problems = [];
-const stale = [];
-for (const [f, n] of Object.entries(counts)) {
-  if (!/\.jsx?$/.test(f)) problems.push(`${f}: ${n} type error(s) in a TypeScript file`);
-  else if (!(f in baseline)) continue; // reported below as a new JS file
-  else if (n > baseline[f]) problems.push(`${f}: ${n} type errors, baseline ${baseline[f]}`);
+let shadowed = 0;
+for (const file of files.sort()) {
+  const allowance = baseline[file];
+  const errors = counts[file] || 0;
+  const declaration = existsSync(path.join(ROOT, file.replace(/\.jsx?$/, '.d.ts')));
+  if (allowance === undefined) {
+    problems.push(`${file}: write new renderer code in TypeScript`);
+  } else if (allowance !== null && (!Number.isSafeInteger(allowance) || allowance < 0)) {
+    problems.push(`${file}: invalid allowance`);
+  } else if (declaration) {
+    shadowed++;
+    if (allowance !== null) problems.push(`${file}: new declaration-backed exception`);
+    next[file] = null;
+  } else {
+    // Removing a declaration exposes the implementation to checking immediately.
+    if (errors > (allowance ?? 0)) problems.push(`${file}: ${errors} type errors, baseline ${allowance ?? 0}`);
+    next[file] = errors;
+  }
 }
-for (const f of files) {
-  if (!(f in baseline)) problems.push(`${f}: new JavaScript file. Write new renderer code in TypeScript (.ts/.tsx).`);
-  else if ((counts[f] || 0) < baseline[f]) stale.push(f);
+for (const [file, errors] of Object.entries(counts)) {
+  if (!/\.jsx?$/.test(file)) problems.push(`${file}: ${errors} TypeScript errors`);
 }
-
-const total = Object.values(counts).reduce((a, b) => a + b, 0);
-const clean = files.filter((f) => !counts[f]).length;
-console.log(`checkjs: ${total} errors; ${clean} of ${files.length} JS files clean; ${shadowed.length} not checked (hand-written .d.ts)`);
-if (problems.length) {
-  console.error(`\n✗ ${problems.length} file(s) over the JS type baseline:\n  ${problems.join('\n  ')}`);
-  console.error('\nRun `npx tsc -p tsconfig.checkjs.json` to see the errors. Fix them rather than raising the baseline.');
-  process.exit(1);
+if (problems.length) throw new Error(problems.join('\n'));
+if (update) {
+  writeFileSync(BASELINE, JSON.stringify(next, null, 2) + '\n');
+} else {
+  for (const file of Object.keys(baseline)) {
+    if (baseline[file] !== next[file]) throw new Error(`${file}: stale allowance. Run npm run typecheck:js -- --update-baseline`);
+  }
 }
-if (stale.length) {
-  console.error(`\n✗ ${stale.length} file(s) now have fewer errors than the baseline records:\n  ${stale.join('\n  ')}`);
-  console.error('\nRun `npm run typecheck:js -- --update-baseline` to lock in the improvement.');
-  process.exit(1);
-}
-console.log('✓ no file above its baseline');
+console.log(`checkjs: ${files.length - shadowed} checked JS files, ${shadowed} declaration-backed exceptions`);
