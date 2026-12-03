@@ -26,7 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
-import { ProjectDeleteImpactNote, OTHERS_WORK } from './components/project/ProjectDeleteImpactNote';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -1085,6 +1085,7 @@ function AppCore() {
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
   // What deleting it does with other people's work in it (ENG-4943).
   const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
+  const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -8511,13 +8512,15 @@ function AppCore() {
         message={
           pendingDeleteProject?.capabilities?.directoryIsExternal
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
-            : tApp('deleteProject.message')
+            : deleteImpactMembers.length > 0
+              ? tApp('deleteProject.messageShared')
+              : tApp('deleteProject.message')
         }
         // Other members' work in it is given back to them unless the owner
         // chooses to delete it too (ENG-4943).
         note={pendingDeleteProject ? (
           <ProjectDeleteImpactNote
-            project={pendingDeleteProject}
+            members={deleteImpactMembers}
             choice={deleteOthersWork}
             onChoiceChange={setDeleteOthersWork}
           />

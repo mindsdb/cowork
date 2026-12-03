@@ -186,7 +186,6 @@ export const onlyMeTitle = () => tr('onlyMeTitle');
 export const ONLY_ME_DESC = Object.freeze({
   [SHARED_KIND.SKILL]: 'Nobody else can use it',
   [SHARED_KIND.ARTIFACT]: 'Nobody else can open this',
-  [SHARED_KIND.PROJECT]: 'Nobody else can open this',
 });
 export const onlyMeDesc = (kind) => tr(kind === SHARED_KIND.SKILL ? 'onlyMeDesc.skill' : 'onlyMeDesc.artifact');
 /** "Specific teams and people", and its second line: an artifact also takes
@@ -196,8 +195,6 @@ export const specificTitle = () => tr('specificTitle');
 export const SPECIFIC_DESC = Object.freeze({
   [SHARED_KIND.SKILL]: 'Pick teams or colleagues',
   [SHARED_KIND.ARTIFACT]: 'Pick teams, colleagues or outside emails',
-  // A project reaches only people in the org, like a skill.
-  [SHARED_KIND.PROJECT]: 'Pick teams or colleagues',
 });
 export const specificDesc = (kind) => tr(kind === SHARED_KIND.ARTIFACT ? 'specificDesc.artifact' : 'specificDesc.skill');
 
@@ -526,11 +523,18 @@ const ARTIFACT_SECTION_TITLES = {
  * @returns {Array<{ id: string, title: string, artifacts: object[] }>}
  */
 export function groupArtifactsBySection(artifacts) {
+  return groupBySection(artifacts, artifactSection, 'artifacts');
+}
+
+/* "Yours" then "Shared by others", each holding the items `sectionOf` puts
+   there under `key`, in the order given; empty ones left out. Artifacts and
+   projects (ENG-4943) group the same way. */
+function groupBySection(items, sectionOf, key) {
   const buckets = { mine: [], shared_with_me: [] };
-  for (const artifact of artifacts || []) buckets[artifactSection(artifact)].push(artifact);
+  for (const item of items || []) buckets[sectionOf(item)].push(item);
   return ARTIFACT_SECTIONS
-    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), artifacts: buckets[id] }))
-    .filter((group) => group.artifacts.length > 0);
+    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), [key]: buckets[id] }))
+    .filter((group) => group[key].length > 0);
 }
 
 /* ── Projects (ENG-4943) ───────────────────────────────────────────────
@@ -597,11 +601,7 @@ export function projectSection(project) {
  * @returns {Array<{ id: string, title: string, projects: object[] }>}
  */
 export function groupProjectsBySection(projects) {
-  const buckets = { mine: [], shared_with_me: [] };
-  for (const project of projects || []) buckets[projectSection(project)].push(project);
-  return ARTIFACT_SECTIONS
-    .map((id) => ({ id, title: ARTIFACT_SECTION_TITLES[id](), projects: buckets[id] }))
-    .filter((group) => group.projects.length > 0);
+  return groupBySection(projects, projectSection, 'projects');
 }
 
 /** Who can see a project, as the AUDIENCE_CHOICE its tag shows: Only you,

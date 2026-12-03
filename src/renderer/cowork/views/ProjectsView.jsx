@@ -37,17 +37,19 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canUseSharedResource,
   isReservedProjectName,
+  ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
 import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
-import { ProjectShareMenu, ProjectSharedWithMenu, ownerDisplayName } from '../components/project/ProjectShareMenu';
+import { ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
 import { ProjectAccessTag, ProjectOwnerTag } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
@@ -125,22 +127,6 @@ function timestampOfProject(project, tasks) {
    omitted block reads the same either way. */
 function sameServerField(a, b) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-}
-
-// ─── Sections (ENG-4943) ─────────────────────────────────────────────────
-
-const SECTION_ICONS = {
-  mine: Ico.user,
-  shared_with_me: Ico.people,
-};
-
-function SectionTitle({ section }) {
-  return (
-    <h2 className="flex items-center gap-2 m-0 text-[13px] font-semibold">
-      <span className="inline-flex text-ink-4" aria-hidden="true">{SECTION_ICONS[section.id](14)}</span>
-      {section.title}
-    </h2>
-  );
 }
 
 // ─── Header ──────────────────────────────────────────────────────────────
@@ -340,6 +326,8 @@ function ProjectDetail({
 
   const [railOpen, setRailOpen] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
+  // The Share panel belongs to the project it was opened on.
+  useEffect(() => { setShareOpen(false); }, [project.id]);
   const access = sharing ? readProjectAccess(project) : null;
   const [menuRect, setMenuRect] = useState(null);
   const [actionFocused, setActionFocused] = useState(false);
@@ -1043,7 +1031,7 @@ export default function ProjectsView({
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
-                    <SectionTitle section={section} />
+                    <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
                   </div>
                   {renderGrid(section.projects, '')}
@@ -1056,7 +1044,7 @@ export default function ProjectsView({
                 <div key={section.id}>
                   {renderList(section.projects, '', {
                     'aria-label': section.title,
-                    title: <SectionTitle section={section} />,
+                    title: <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />,
                     description: <span data-testid="section-count">{section.projects.length}</span>,
                   })}
                 </div>

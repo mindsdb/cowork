@@ -12,7 +12,7 @@ import { useEffect, useState } from 'react';
 import { fetchProjectDeleteImpact } from '../../api';
 import { useKnownPeople } from '../../hooks/useOrgSharing';
 import { readProjectAccess } from '../../lib/orgSharing';
-import { ownerDisplayName } from './ProjectShareMenu';
+import { ownerDisplayName } from '../../lib/sharedResourceAccess';
 import { RadioGroup, Radio } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
 
@@ -53,9 +53,10 @@ export function useProjectDeleteImpact(project) {
   return members;
 }
 
-export function ProjectDeleteImpactNote({ project, choice = OTHERS_WORK.RETURN, onChoiceChange }) {
+/** `members` is what useProjectDeleteImpact read: the dialog reads it once,
+    since its message changes too when others worked there. */
+export function ProjectDeleteImpactNote({ members = NONE, choice = OTHERS_WORK.RETURN, onChoiceChange }) {
   const { t } = useTranslation('projects');
-  const members = useProjectDeleteImpact(project);
   const { people } = useKnownPeople(members.map((m) => m.user_id));
   if (members.length === 0) return null;
   const names = people.slice(0, NAMES_SHOWN).map(ownerDisplayName);

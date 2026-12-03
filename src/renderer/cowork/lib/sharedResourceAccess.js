@@ -33,6 +33,12 @@ export function isReservedProjectName(name, isWeb = host.isWeb) {
 export const OTHER_ACTOR_LABEL = 'Another member';
 export const otherActorLabel = () => tr('otherActor');
 
+/** A MindsHub person's name (or email) once known, else `fallback`
+    ("Another member" unless given): the owner on a "Shared by …" line. */
+export function ownerDisplayName(person, fallback = otherActorLabel()) {
+  return (person && !person.pending && !person.failed && (person.name || person.email)) || fallback;
+}
+
 /** Stands in for an actor the server could not identify at all. */
 export const UNKNOWN_ACTOR_LABEL = 'Unknown';
 export const unknownActorLabel = () => tr('unknownActor');

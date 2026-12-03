@@ -179,7 +179,7 @@ describe('Live Artifacts sidebar count', () => {
     spies.fetchProjects.mockResolvedValue([]);
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await expectCount(2);
   });
 });

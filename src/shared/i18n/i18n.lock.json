@@ -1529,6 +1529,40 @@
       "text": "826de2e8b915"
     }
   },
+  "app:deleteProject.messageShared": {
+    "de": {
+      "from": "c570a68c722a",
+      "text": "7fc10c14b74f"
+    },
+    "es": {
+      "from": "c570a68c722a",
+      "text": "1a73fb42aee2"
+    },
+    "fr": {
+      "from": "c570a68c722a",
+      "text": "c3acfefc57fd"
+    },
+    "it": {
+      "from": "c570a68c722a",
+      "text": "d0853d71bf8a"
+    },
+    "ja": {
+      "from": "c570a68c722a",
+      "text": "89d940e50107"
+    },
+    "ko": {
+      "from": "c570a68c722a",
+      "text": "4f32eb07ee5d"
+    },
+    "pt-BR": {
+      "from": "c570a68c722a",
+      "text": "4ce011c766a0"
+    },
+    "zh-CN": {
+      "from": "c570a68c722a",
+      "text": "720475264588"
+    }
+  },
   "app:deleteProject.title": {
     "de": {
       "from": "3820e1c1ba67",

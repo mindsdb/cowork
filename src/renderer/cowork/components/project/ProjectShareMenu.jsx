@@ -19,64 +19,26 @@ import { useEffect, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import Ico from '../Icons';
 import { Alert, Button, Spinner, Tooltip } from '../ui';
-import AudiencePanel, { everyoneOption, onlyMeOption, specificOption } from '../AudiencePanel';
+import SkillAudienceFields from '../SkillAudienceFields';
 import { shareStateIcon } from '../ShareStateLabel';
 import { UpToDateTag } from '../UpToDateTag';
 import { LoadStatus } from '../LoadStatus';
-import { NotifyConfirm, PanelHeader, SectionLabel } from '../artifact/publish/PublishMenu';
+import { AccessSummaryCard, NotifyConfirm, PanelHeader, SectionLabel } from '../artifact/publish/PublishMenu';
+import { SHARED_POPUP_STYLE, SHARED_TRIGGER_STYLE } from '../artifact/publish/SharedWithMenu';
 import { fetchProjectSharing, setProjectSharing } from '../../api';
 import { useKnownPeople, useMindsHubTeams } from '../../hooks/useOrgSharing';
 import {
   AUDIENCE_CHOICE,
   SHARED_KIND,
-  everyoneAtDesc,
-  everyoneAtLabel,
-  namesDefaultTeam,
-  orgShareLockReason,
   projectShareState,
   readProjectAccess,
   sameSkillAudience,
-  specificTitle,
-  withoutDefaultTeam,
 } from '../../lib/orgSharing';
 import { LOAD_STATUS, projectAccessRequest } from '../../lib/sharingContract';
-import { otherActorLabel } from '../../lib/sharedResourceAccess';
+import { ownerDisplayName } from '../../lib/sharedResourceAccess';
 import { useTranslation } from '../../../lib/i18n';
 
 const NONE = Object.freeze([]);
-
-const TRIGGER_STYLE = {
-  cursor: 'pointer',
-  fontFamily: "'Inter', system-ui, sans-serif", fontWeight: 600, fontSize: 13, lineHeight: 1,
-  display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
-  background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)',
-  padding: '7px 8px 7px 10px',
-};
-
-const POPUP_STYLE = {
-  width: 'min(380px, 92vw)',
-  background: 'var(--surface)', borderRadius: 14,
-  boxShadow: 'var(--sh-popup)', overflow: 'hidden',
-  fontFamily: "'Inter', system-ui, sans-serif", outline: 'none',
-  maxHeight: 'var(--available-height, 80vh)',
-  display: 'flex', flexDirection: 'column',
-};
-
-/** Which card an audience reads as. The org's default team is everyone. */
-export function projectAudienceMode(audience, teams = NONE) {
-  if (audience.orgAllowed || namesDefaultTeam(audience.teamIds, teams)) return AUDIENCE_CHOICE.ORG;
-  if (audience.teamIds.length > 0 || audience.userIds.length > 0) return AUDIENCE_CHOICE.SPECIFIC;
-  return AUDIENCE_CHOICE.PRIVATE;
-}
-
-/** The audience a card stands for, with the lists picked under Specific. */
-export function projectAudienceFor(mode, lists) {
-  if (mode === AUDIENCE_CHOICE.ORG) return { orgAllowed: true, teamIds: [], userIds: [] };
-  if (mode === AUDIENCE_CHOICE.SPECIFIC) {
-    return { orgAllowed: false, teamIds: [...lists.teamIds], userIds: [...lists.userIds] };
-  }
-  return { orgAllowed: false, teamIds: [], userIds: [] };
-}
 
 /** The people a save adds one by one over what was saved: whom to ask about emailing. */
 export function addedProjectPeople(next, saved) {
@@ -116,39 +78,6 @@ function useProjectSharing(projectId, open) {
   return { ...state, retry: () => setAttempt((n) => n + 1) };
 }
 
-function ProjectAudienceFields({ saved, teamsState, capabilities, orgName, onChange }) {
-  const { t } = useTranslation('projects');
-  const teams = teamsState.teams || NONE;
-  const [mode, setMode] = useState(() => projectAudienceMode(saved, teams));
-  const [lists, setLists] = useState(() => ({ teamIds: withoutDefaultTeam(saved.teamIds, teams), userIds: [...saved.userIds] }));
-  return (
-    <AudiencePanel
-      ariaLabel={t('projectSharing.whoCanOpen')}
-      value={mode}
-      onValueChange={(next) => {
-        setMode(next);
-        onChange(next, lists);
-      }}
-      options={[
-        onlyMeOption(SHARED_KIND.PROJECT),
-        everyoneOption({ orgName, lockReason: orgShareLockReason(capabilities, SHARED_KIND.PROJECT) }),
-        specificOption(SHARED_KIND.PROJECT),
-      ]}
-      specificValue={AUDIENCE_CHOICE.SPECIFIC}
-      recipients={{
-        value: { teamIds: lists.teamIds, userIds: lists.userIds, emails: [] },
-        onChange: (next) => {
-          const nextLists = { teamIds: next.teamIds, userIds: next.userIds };
-          setLists(nextLists);
-          onChange(AUDIENCE_CHOICE.SPECIFIC, nextLists);
-        },
-        orgName,
-        teamsState,
-      }}
-    />
-  );
-}
-
 /**
  * @param {{
  *   project: object,
@@ -179,7 +108,9 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
   const [error, setError] = useState('');
   const [notifyPrompt, setNotifyPrompt] = useState(null);
   const [notifyChoice, setNotifyChoice] = useState(null);
-  // Bumped each time the fields seed, so they re-seed from a fresh read.
+  // "Specific" with nobody picked yet: Update waits.
+  const [pending, setPending] = useState(false);
+  // Bumped on each fresh read, so the fields re-seed from it.
   const [generation, setGeneration] = useState(0);
 
   useEffect(() => {
@@ -193,11 +124,9 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
     if (sharing.status !== LOAD_STATUS.READY) return;
     setDraft(null);
     setGeneration((g) => g + 1);
-  }, [sharing.status, teamsState.status]);
+  }, [sharing.status]);
 
   const next = draft || saved;
-  const pending = !!draft && projectAudienceMode(draft, teams) === AUDIENCE_CHOICE.PRIVATE
-    && draft.pickedSpecific === true;
   const changed = !!draft && !sameSkillAudience(projectAccessRequest(draft), projectAccessRequest(saved));
 
   const commit = async (notify) => {
@@ -232,7 +161,7 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
   };
 
   const state = projectShareState(project, { teams, orgName });
-  const ready = sharing.status === LOAD_STATUS.READY && teamsState.status !== LOAD_STATUS.LOADING;
+  const ready = sharing.status === LOAD_STATUS.READY;
 
   return (
     <Popover.Root
@@ -247,7 +176,7 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
       }}
     >
       <Popover.Trigger
-        style={TRIGGER_STYLE}
+        style={SHARED_TRIGGER_STYLE}
         data-testid="project-share-trigger"
         data-share-state={state.kind}
         render={(props) => (
@@ -266,22 +195,25 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align={align} sideOffset={8} style={{ zIndex: 90 }}>
-          <Popover.Popup aria-label={t('projectSharing.whoCanOpen')} style={POPUP_STYLE}>
+          <Popover.Popup aria-label={t('projectSharing.whoCanOpen')} style={SHARED_POPUP_STYLE}>
             <PanelHeader title={ta('publish.share')} />
             <div className="min-h-0 flex-1 overflow-y-auto py-3 px-4" data-testid="project-share-body">
               <SectionLabel>{t('projectSharing.whoCanOpen')}</SectionLabel>
               {ready ? (
-                <ProjectAudienceFields
+                <SkillAudienceFields
                   key={generation}
-                  saved={saved}
-                  teamsState={teamsState}
+                  kind={SHARED_KIND.PROJECT}
+                  ariaLabel={t('projectSharing.whoCanOpen')}
+                  alwaysOnRow={false}
+                  value={{ orgAllowed: saved.orgAllowed, allowedTeamIds: saved.teamIds, allowedUserIds: saved.userIds, alwaysOn: false }}
+                  onChange={(audience) => {
+                    setNotifyPrompt(null);
+                    setDraft({ orgAllowed: audience.orgAllowed, teamIds: audience.allowedTeamIds, userIds: audience.allowedUserIds });
+                  }}
                   capabilities={capabilities}
                   orgName={orgName}
-                  onChange={(mode, lists) => {
-                    const audience = projectAudienceFor(mode, lists);
-                    setNotifyPrompt(null);
-                    setDraft({ ...audience, pickedSpecific: mode === AUDIENCE_CHOICE.SPECIFIC });
-                  }}
+                  canEdit
+                  onPendingChange={setPending}
                 />
               ) : (
                 <LoadStatus
@@ -316,12 +248,18 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
   );
 }
 
-/**
- * The owner's name for "Shared by …": MindsHub's name for their user id,
- * else "Another member" while it is unknown.
- */
-export function ownerDisplayName(person) {
-  return (person && !person.pending && !person.failed && (person.name || person.email)) || otherActorLabel();
+/** A project's audience as the artifact summary card reads one. Someone
+    else is never sent the project's lists, so a list reads as withheld. */
+export function projectAudienceView(access) {
+  return {
+    accessMode: 'restricted',
+    ownerOnly: false,
+    orgAllowed: !!(access?.orgAllowed || access?.mode === AUDIENCE_CHOICE.ORG),
+    allowedTeamIds: NONE,
+    allowedUserIds: NONE,
+    accessEmails: NONE,
+    names: false,
+  };
 }
 
 /** The same control as someone the project is shared with sees it: read only. */
@@ -331,14 +269,13 @@ export function ProjectSharedWithMenu({ project, orgName = null }) {
   const [open, setOpen] = useState(false);
   const access = readProjectAccess(project);
   const { people } = useKnownPeople(open && access?.ownerUserId ? [access.ownerUserId] : NONE);
-  const org = access?.mode === AUDIENCE_CHOICE.ORG || access?.orgAllowed;
-  const kind = org ? 'org' : 'specific';
+  const kind = access?.orgAllowed || access?.mode === AUDIENCE_CHOICE.ORG ? 'org' : 'specific';
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         aria-label={ta('publish.sharedWith.triggerLabel')}
         data-testid="project-shared-with-trigger"
-        style={TRIGGER_STYLE}
+        style={SHARED_TRIGGER_STYLE}
         render={(props) => (
           <Tooltip content={open ? null : ta('publish.sharedWith.hint')}>
             <button type="button" {...props} />
@@ -351,21 +288,11 @@ export function ProjectSharedWithMenu({ project, orgName = null }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} style={{ zIndex: 90 }}>
-          <Popover.Popup data-testid="project-shared-with-panel" style={POPUP_STYLE}>
+          <Popover.Popup data-testid="project-shared-with-panel" style={SHARED_POPUP_STYLE}>
             <PanelHeader title={ta('publish.sharedWith.title')} />
             <div className="min-h-0 overflow-y-auto py-3 px-4 flex flex-col gap-2">
-              <SectionLabel>{t('projectSharing.whoCanOpen')}</SectionLabel>
-              <div className="flex items-center gap-3 rounded-card border border-solid border-line bg-surface-2 py-[10px] px-3">
-                <span className="shrink-0 inline-flex text-ink-3">{org ? Ico.building(16) : Ico.people(16)}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block font-body font-semibold text-[13px] text-ink">
-                    {org ? everyoneAtLabel(orgName) : specificTitle()}
-                  </span>
-                  <span className="block font-body text-[11.5px] text-ink-3 mt-px">
-                    {org ? everyoneAtDesc() : ta('publish.sharedWith.listWithheld')}
-                  </span>
-                </span>
-              </div>
+              <SectionLabel>{ta('publish.sharedWith.whoCanOpen')}</SectionLabel>
+              <AccessSummaryCard pub={projectAudienceView(access)} sharing={{ teams: null }} orgName={orgName} readOnly />
               {access?.ownerUserId && (
                 <p className="m-0 font-body text-[12px] text-ink-3" data-testid="project-shared-by">
                   {t('projectSharing.sharedBy', { name: ownerDisplayName(people[0]) })}

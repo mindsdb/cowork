@@ -33,7 +33,7 @@ vi.mock('../../api', async (importOriginal) => ({
 import { ProjectShareMenu, ProjectSharedWithMenu } from './ProjectShareMenu';
 import { ProjectSharedNotice } from './ProjectSharedNotice';
 import { RemoveArtifactDialog } from './RemoveArtifactDialog';
-import { ProjectDeleteImpactNote, OTHERS_WORK } from './ProjectDeleteImpactNote';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './ProjectDeleteImpactNote';
 import { ProjectAccessTag } from './ProjectAccessTag';
 import { __resetOrgSharingForTests } from '../../hooks/useOrgSharing';
 
@@ -158,9 +158,8 @@ describe('ProjectSharedNotice', () => {
     const onKept = vi.fn();
     render(<ProjectSharedNotice project={noticed} orgName="Acme" onKept={onKept} />);
     fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
-    await waitFor(() => expect(screen.queryByTestId('project-shared-notice')).toBeNull());
+    await waitFor(() => expect(onKept).toHaveBeenCalled());
     expect(api.dismissProjectSharingNotice).toHaveBeenCalledWith('p1');
-    expect(onKept).toHaveBeenCalled();
   });
 
   it('is not shown to anyone else, or once dismissed', () => {
@@ -200,26 +199,29 @@ describe('RemoveArtifactDialog', () => {
   });
 });
 
+function DeleteImpactHarness({ project, choice, onChoiceChange }) {
+  const members = useProjectDeleteImpact(project);
+  return <ProjectDeleteImpactNote members={members} choice={choice} onChoiceChange={onChoiceChange} />;
+}
+
 describe('ProjectDeleteImpactNote', () => {
-  it('says whose work is given back instead of deleted', async () => {
+  it('names who else worked there and asks what happens to their work', async () => {
     api.fetchProjectDeleteImpact.mockResolvedValue({ returned: [
       { user_id: 'u-ana', conversations: 2, artifacts: 1 },
       { user_id: 'u-bo', conversations: 1, artifacts: 0 },
     ] });
-    render(<ProjectDeleteImpactNote project={project({ mode: 'org', org_allowed: true })} />);
+    render(<DeleteImpactHarness project={project({ mode: 'org', org_allowed: true })} />);
     await waitFor(() => expect(screen.getByTestId('project-delete-impact')).toHaveTextContent(
       'Ana Ruiz, Bo Chen worked here too. What should happen to their conversations and artifacts?',
     ));
     expect(api.fetchProjectDeleteImpact).toHaveBeenCalledWith('p1');
   });
 
-  it('offers to give their work back (the default) or delete it with the project', async () => {
-    api.fetchProjectDeleteImpact.mockResolvedValue({ returned: [{ user_id: 'u-ana', conversations: 1, artifacts: 0 }] });
+  it('offers to give their work back (the default) or delete it with the project', () => {
+    const members = [{ user_id: 'u-ana', conversations: 1, artifacts: 0 }];
     const onChoiceChange = vi.fn();
-    const { rerender } = render(
-      <ProjectDeleteImpactNote project={project({ mode: 'org', org_allowed: true })} onChoiceChange={onChoiceChange} />,
-    );
-    const giveBack = await screen.findByRole('radio', { name: 'Give them back to them, in their own private project' });
+    const { rerender } = render(<ProjectDeleteImpactNote members={members} onChoiceChange={onChoiceChange} />);
+    const giveBack = screen.getByRole('radio', { name: 'Give them back to them, in their own private project' });
     const remove = screen.getByRole('radio', { name: 'Delete them with the project' });
     expect(giveBack).toHaveAttribute('aria-checked', 'true');
     expect(remove).toHaveAttribute('aria-checked', 'false');
@@ -227,23 +229,17 @@ describe('ProjectDeleteImpactNote', () => {
     fireEvent.click(remove);
     expect(onChoiceChange).toHaveBeenCalledWith(OTHERS_WORK.DELETE);
 
-    rerender(
-      <ProjectDeleteImpactNote
-        project={project({ mode: 'org', org_allowed: true })}
-        choice={OTHERS_WORK.DELETE}
-        onChoiceChange={onChoiceChange}
-      />,
-    );
+    rerender(<ProjectDeleteImpactNote members={members} choice={OTHERS_WORK.DELETE} onChoiceChange={onChoiceChange} />);
     expect(screen.getByRole('radio', { name: 'Delete them with the project' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says nothing when nobody else worked there, the route fails, or the project has no access', async () => {
     api.fetchProjectDeleteImpact.mockResolvedValue({ returned: [] });
-    const { container, rerender } = render(<ProjectDeleteImpactNote project={project()} />);
+    const { container, rerender } = render(<DeleteImpactHarness project={project()} />);
     await waitFor(() => expect(api.fetchProjectDeleteImpact).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
     api.fetchProjectDeleteImpact.mockReset();
-    rerender(<ProjectDeleteImpactNote project={{ id: 'desktop', name: 'x' }} />);
+    rerender(<DeleteImpactHarness project={{ id: 'desktop', name: 'x' }} />);
     expect(api.fetchProjectDeleteImpact).not.toHaveBeenCalled();
     expect(container).toBeEmptyDOMElement();
   });

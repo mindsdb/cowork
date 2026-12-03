@@ -16,7 +16,7 @@ import { useTranslation } from '../../lib/i18n';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
 import { groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess } from '../lib/orgSharing';
 import { ProjectAccessTag, ProjectOwnerTag } from './project/ProjectAccessTag';
-import { ownerDisplayName } from './project/ProjectShareMenu';
+import { ownerDisplayName } from '../lib/sharedResourceAccess';
 
 export default function ProjectPicker({
   projects = [],

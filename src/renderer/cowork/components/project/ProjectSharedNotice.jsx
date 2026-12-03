@@ -19,14 +19,13 @@ export function ProjectSharedNotice({ project, orgName = null, onChange, onKept 
   const { t } = useTranslation('projects');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [kept, setKept] = useState(false);
-  if (kept || !showsSharedNotice(project)) return null;
+  // Kept: `onKept` clears `shared_notice` on the project, which hides this.
+  if (!showsSharedNotice(project)) return null;
   const keep = async () => {
     setBusy(true);
     setError('');
     try {
       await dismissProjectSharingNotice(project.id);
-      setKept(true);
       onKept?.();
     } catch (err) {
       setError(err?.message || t('projectSharing.notice.keepFailed'));

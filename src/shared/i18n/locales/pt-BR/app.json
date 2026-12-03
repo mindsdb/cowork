@@ -93,6 +93,7 @@
     "title": "Excluir o projeto \"{name}\"?",
     "messageExternal": "O projeto e suas conversas serão removidos. Sua pasta {path} continua onde está e seus próprios arquivos nela não são alterados, embora as pastas skills/ e .anton/ do Cowork fiquem dentro dela. Isso não pode ser desfeito.",
     "message": "Todas as conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
+    "messageShared": "Suas conversas, saídas do scratchpad, memória e artefatos deste projeto serão removidos do disco. Isso não pode ser desfeito.",
     "confirm": "Excluir projeto",
     "failed": "Não foi possível excluir este projeto. Nada foi removido; tente novamente."
   },
