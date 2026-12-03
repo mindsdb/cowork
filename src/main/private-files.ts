@@ -185,9 +185,11 @@ export class PrivateFolderError extends Error {
  *  could not tell. `folder-unresolved`: a name on the way to `folder`, or
  *  the listing of `folder` (`rootsIn`), failed for a reason the next lookup
  *  may not meet, as EIO, rather than one that ends every lookup there
- *  (`GATE_WALK_ENDS`), so the gate could not tell where the folder is or
- *  what it holds; or `folder` is one the user may search but not list,
- *  where a lookup by name reaches a root the gate can't see (`lookupsEndAt`). */
+ *  (`GATE_WALK_ENDS`), or the listing failed at one of its entries
+ *  (`isOwnListingFailure`), so the gate could not tell where the folder is
+ *  or what it holds; or `folder` is one the user may search but not list,
+ *  where a lookup by name reaches a root the gate can't see (`lookupsEndAt`);
+ *  or a link on the way holds text that is no valid UTF-8 (`LinkTextNotUtf8`). */
 export type StartGateRefusal =
   | { kind: 'others-fuse-mount'; top: string; folder: string }
   | { kind: 'mount-table-unread' }
@@ -4927,8 +4929,11 @@ function dataRootsRefusal(home: GateRoot, fuse: FuseMountsSync): StartRefused | 
  * than the kernel follows, or past a folder that account opened since. A
  * link there whose walk ended early holds no root either. Any other folder
  * is listed by the real path its walk gave, so the listing is of the folder
- * judged. A listing that fails as a walk ends finds no root, since no lookup
- * of the user's gets below there either (`lookupsEndAt`). A folder the user
+ * judged. A listing of the folder that itself fails as a walk ends finds no
+ * root, since no lookup of the user's gets below there either
+ * (`lookupsEndAt`). One that fails at the lstat of one entry, as Node's
+ * listing with types does (`isOwnListingFailure`), is no end at the folder,
+ * and refuses, as any other failure does. A folder the user
  * may search but not list is no such end: a listing needs its read bit,
  * while a lookup by name, as Cowork's of each account root and organization
  * root, needs only its search bit, so a root there that the gate can't see
@@ -4946,7 +4951,7 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
   try {
     entries = fs.readdirSync(judged.real, { withFileTypes: true });
   } catch (err) {
-    if (GATE_WALK_ENDS.has(errorCode(err) ?? '') && lookupsEndAt(judged.real, err)) return [];
+    if (isOwnListingFailure(err) && GATE_WALK_ENDS.has(errorCode(err) ?? '') && lookupsEndAt(judged.real, err)) return [];
     return new StartRefused({ kind: 'folder-unresolved', folder: folder.named }, { cause: err });
   }
   const roots: GateRoot[] = [];
@@ -4959,6 +4964,17 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
     if (!linked.ended) roots.push({ named: found.named, at: linked.real });
   }
   return roots;
+}
+
+/* Whether the listing's error `err` is the folder's own (`scandir`). On a
+ * filesystem that gives no entry types, as NFSv3, XFS without ftype or 9p,
+ * Node's listing with types looks at each entry by its lstat, and throws the
+ * first error that lstat meets (`lstat`): ENOENT for an entry removed since
+ * the listing, or for one whose name holds a byte no valid UTF-8 holds,
+ * which Node names with that byte replaced. That says nothing of the
+ * folder, whose other entries Cowork's lookups still reach. */
+function isOwnListingFailure(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.syscall === 'scandir';
 }
 
 /* Whether every lookup of a name in the folder at the real path `folder`,

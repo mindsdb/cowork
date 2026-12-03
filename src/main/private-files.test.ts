@@ -86,6 +86,12 @@ const control = vi.hoisted(() => ({
   /* Folders whose listing fails with this errno, by the path it was asked
    * for or, for a folder listed through its open descriptor, its own path. */
   readdirFails: new Map<string, string>(),
+  /* Folders whose synchronous listing with types fails with this errno at
+   * the lstat of one entry, by the path it was asked for, as Node's does on
+   * a filesystem that gives no entry types, as NFSv3, XFS without ftype or
+   * 9p, for an entry removed since the listing or one whose name holds a
+   * byte no valid UTF-8 holds. */
+  readdirEntryFails: new Map<string, string>(),
   /* The mode each folder had when the pass listed it, by its path. */
   modesWhenListed: new Map<string, number>(),
   /* A filesystem that keeps no modes, such as exFAT on macOS, which reports
@@ -392,7 +398,7 @@ vi.mock('fs', async (importOriginal) => {
     const listed = String(args[0]);
     const logicalFolder = directoryPaths.get(listed) ?? listed;
     const code = control.readdirFails.get(listed) ?? control.readdirFails.get(logicalFolder);
-    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${listed}'`), { code });
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${listed}'`), { code, syscall: 'scandir', path: listed });
     try {
       control.modesWhenListed.set(logicalFolder, actual.statSync(listed).mode & 0o7777);
     } catch {
@@ -408,7 +414,12 @@ vi.mock('fs', async (importOriginal) => {
   const readdirSync = ((...args: Parameters<typeof actual.readdirSync>) => {
     failSyncLookup('readdir', args[0]);
     const code = control.readdirFails.get(String(args[0]));
-    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code });
+    if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code, syscall: 'scandir', path: String(args[0]) });
+    const entryCode = control.readdirEntryFails.get(String(args[0]));
+    if (entryCode !== undefined && (args[1] as { withFileTypes?: boolean } | undefined)?.withFileTypes) {
+      const entry = path.join(String(args[0]), '\ufffd');
+      throw Object.assign(new Error(`${entryCode}: forced by test, lstat '${entry}'`), { code: entryCode, syscall: 'lstat', path: entry });
+    }
     return actual.readdirSync(...args);
   }) as typeof actual.readdirSync;
   const realpath = (async (...args: Parameters<typeof actual.promises.realpath>) => {
@@ -681,6 +692,7 @@ beforeEach(() => {
     openDenied: new Set<string>(),
     openDeniedCode: 'EACCES',
     readdirFails: new Map<string, string>(),
+    readdirEntryFails: new Map<string, string>(),
     modesWhenListed: new Map<string, number>(),
     widenModes: false,
     lstatMissing: new Set<string>(),
@@ -1066,6 +1078,33 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     expect(refused?.refusal ?? null).toEqual(refuses ? { kind: 'folder-unresolved', folder: accounts } : null);
     if (refuses) expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
+  });
+
+  /* On a filesystem that gives no entry types, as NFSv3, XFS without ftype
+   * or 9p, Node's listing with types looks at each entry by its lstat and
+   * throws the first error that lstat meets: ENOENT for an entry removed
+   * since the listing, or for one whose name holds a byte no valid UTF-8
+   * holds, which Node names with that byte replaced. That says nothing of
+   * the folder, whose other entries Cowork's lookups still reach, as another
+   * account's link there into its FUSE mount, so the gate refuses. */
+  it('refuses the start where the listing of the folder another account’s link at accounts leads to fails at the lstat of one entry (ENOENT)', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'theirs'), 0o700);
+    const theirFolder = folder(path.join(root, 'their-folder'), 0o755);
+    fs.symlinkSync(mounted, path.join(theirFolder, 'a'));
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(theirFolder, accounts);
+    control.linkOfAnotherAccount.add(accounts);
+    mountAt(mounted);
+    control.readdirEntryFails.set(theirFolder, 'ENOENT');
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('ENOENT');
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
   });
 
   /* Another account plants a folder it lets the user search but not list, at
