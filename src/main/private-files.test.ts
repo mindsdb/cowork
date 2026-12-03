@@ -995,6 +995,13 @@ describe('othersFuseStartRefusal, the start gate', () => {
       fs.symlinkSync(path.join(mounted, 'x'), path.join(home, 'orgs', 'o'));
       return path.join(home, 'orgs', 'o');
     }],
+    ['at the orgs of an account root that is the user’s own link to a folder elsewhere,', (mounted) => {
+      const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
+      fs.symlinkSync(mounted, path.join(elsewhere, 'orgs'));
+      folder(path.join(home, 'accounts'), 0o700);
+      fs.symlinkSync(elsewhere, path.join(home, 'accounts', 'a'));
+      return path.join(home, 'accounts', 'a', 'orgs');
+    }],
   ];
 
   it.each(linkedRoots)('refuses the start for another account’s FUSE mount that a link %s leads to, naming that root and the top, with no lookup there', (_case, link) => {
@@ -2938,6 +2945,23 @@ describe('tightenHomeOnce', () => {
       expect(knownAccountRoots(home)).toEqual(['a']);
     });
 
+    /* The default root is the home itself, whose own store no link at
+     * `accounts` moves, so a sign-out that can't name its account still
+     * marks it, with no look through that link. */
+    it('still marks the default root’s own store at a sign-out while the home’s accounts is another account’s link, with no look through it', async () => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      folder(home, 0o700);
+      write(path.join(home, 'cowork.db'), 0o600);
+      const accounts = path.join(home, 'accounts');
+      fs.symlinkSync(mounted, accounts);
+      control.linkOfAnotherAccount.add(accounts);
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(await asLinuxProcess(() => storesToClearAtSignOut(home, { kind: 'unknown' }, null, true))).toEqual([home]);
+
+      expect(control.syncLookups).toEqual([]);
+    });
+
     /* A filesystem that records no owner, as a CIFS share mounted without
      * uid=, reports one foreign owner for every entry, the user's own links
      * included (`folderRecordsOwners`). A link there is the user's to place,
@@ -2984,15 +3008,16 @@ describe('tightenHomeOnce', () => {
 
     /* Boot's sweep of quarantine roots lists the home's `accounts` and each
      * root's `orgs`, and judges each by the table first, which would follow
-     * a link there. */
-    it.each(['accounts', 'orgs'])('sweeps nothing through another account’s link at the home’s %s, while the table lists only that account’s gvfs, with no look through it', async (name) => {
+     * a link there while the table lists any FUSE mount another account could
+     * have made; with none listed, its listing would follow the link. */
+    it.each(tablesWithoutTheMount.flatMap(([listing, table]) => ['accounts', 'orgs'].map((name) => [name, listing, table] as const)))('sweeps nothing through another account’s link at the home’s %s, while the table lists %s, with no look through it', async (name, _listing, table) => {
       const mounted = folder(path.join(root, 'theirs'), 0o700);
       folder(path.join(mounted, `${QUARANTINE_PREFIX}q`), 0o700);
       folder(home, 0o700);
       const link = path.join(home, name);
       fs.symlinkSync(mounted, link);
       control.linkOfAnotherAccount.add(link);
-      control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+      control.mountInfo = table();
       control.syncLookupsFail = new Set([mounted]);
 
       await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
