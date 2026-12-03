@@ -41,5 +41,9 @@ const isLiveRow = (m) => m?.role === '_streaming' || (m?.role === 'activity' && 
 export function withTurnQuestion(messages, question) {
   if (!Array.isArray(messages) || !question?.id) return messages;
   if (messages.some((m) => m?.id === question.id)) return messages;
-  return [...messages.filter((m) => !isLiveRow(m)), question, ...messages.filter(isLiveRow)];
+  // Completion may have replaced the live row while the prompt was loading.
+  const reply = messages.findIndex((m) => m?._replyToUserId === question.id);
+  const index = reply >= 0 ? reply : messages.findIndex(isLiveRow);
+  if (index < 0) return [...messages, question];
+  return [...messages.slice(0, index), question, ...messages.slice(index)];
 }
