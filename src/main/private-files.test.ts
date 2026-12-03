@@ -572,6 +572,7 @@ import {
   readLinkOwners,
   readOwnTextFileSync,
   readWindowsOwners,
+  refusalOfFileAt,
   refusalOfHome,
   removeTreeOnParentMount,
   restrictHomeOutsideProfile,
@@ -1071,6 +1072,62 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(reached).toBe(mounted);
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: named() });
     expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EACCES');
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* Node reads a link's text as UTF-8, so the text of a link that holds a
+   * byte no valid UTF-8 holds would read with that byte replaced, naming a
+   * path that isn't there, while the kernel follows the link's own bytes.
+   * Another account plants such a link at the home's `accounts`, while an
+   * older build leaves the home open. The gate can't tell where it leads, so
+   * it refuses the start, and a reader takes a file through it as none,
+   * without a look at the file. */
+  it('refuses the start, and reads no file, through a link whose text is no valid UTF-8', async () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(Buffer.concat([Buffer.from(path.join(root, 'b') + path.sep), Buffer.from([0xff])]), accounts);
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+    const file = path.join(accounts, 'a', 'active-org.json');
+    const opened: string[] = [];
+    control.onOpenSync = (entry, phase) => {
+      if (phase === 'before') opened.push(entry);
+    };
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EILSEQ');
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: accounts });
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(opened).toEqual([]);
+    expect(warnings('private_files_skipped_a_file_another_account_owns_in_a_home')).toHaveLength(1);
+  });
+
+  /* The same, with a folder whose name holds that byte, which only Linux
+   * lets a folder's name hold, and a root there that leads into the mount:
+   * the kernel's lookup of the root by its name reaches the mount, while the
+   * text Node reads of the link at `accounts` names no folder at all. */
+  it.skipIf(process.platform !== 'linux')('refuses the start where a link whose text is no valid UTF-8 leads to a root that leads into another account’s FUSE mount', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'b', 'fuse'), 0o700);
+    const theirFolder = Buffer.concat([Buffer.from(path.join(root, 'b') + path.sep), Buffer.from([0xff])]);
+    fs.mkdirSync(theirFolder, { mode: 0o700 });
+    fs.symlinkSync(mounted, Buffer.concat([theirFolder, Buffer.from(path.sep + 'a')]));
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(theirFolder, accounts);
+    // The kernel's own lookup of the root by its name reaches that mount.
+    expect(fs.readlinkSync(path.join(accounts, 'a'))).toBe(mounted);
+    mountAt(mounted);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EILSEQ');
+    expect(readOwnTextFileSync(path.join(accounts, 'a', 'active-org.json'), LINUX)).toBeNull();
     expect(control.syncLookups).toEqual([]);
     expect(control.mountInfoReads).toBe(1);
   });

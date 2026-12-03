@@ -435,22 +435,25 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  * the file, which would follow it. That account decides where its link
  * leads, as into a folder of its own, where it can mount its own filesystem
  * at any moment, as right after the table was read, and its daemon would
- * then answer the look as it likes, or never. A table, or a name on the way,
- * that can't be read finds no such mount, as `othersFuseHolding` takes it. */
+ * then answer the look as it likes, or never. A link on the way whose text
+ * is no valid UTF-8 counts as such a mount (`LinkTextNotUtf8`). A table, or a
+ * name on the way, that can't be read finds no such mount, as
+ * `othersFuseHolding` takes it. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
   let fuse: FuseMountsSync | null = null;
   try {
     fuse = fuseMountsSync(platform);
     if (fuse !== null && 'top' in resolveBesideOthersFuse(path.dirname(file), fuse)) return 'another-owner';
-  } catch {
+  } catch (err) {
+    if (err instanceof LinkTextNotUtf8) return 'another-owner';
     fuse = null;
   }
   if (isOthersLinkForReader(file, inAntonHome, platform)) return 'others-link';
   if (fuse !== null) {
     try {
       if ('top' in resolveBesideOthersFuse(file, fuse)) return 'another-owner';
-    } catch {
-      /* As above. */
+    } catch (err) {
+      if (err instanceof LinkTextNotUtf8) return 'another-owner';
     }
   }
   return recordedRefusalHolding(path.dirname(file)) === null ? null : 'another-owner';
@@ -4461,7 +4464,8 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
  * included, or not at all. Throws where a name on the way can't be read,
  * ENOENT included, except for an error in `walkEnds`, which ends the walk
  * there: `real` is then the name it stopped at with the rest of the path
- * joined on by name. */
+ * joined on by name. Throws `LinkTextNotUtf8` for a link whose text is no
+ * valid UTF-8 (`linkTextAt`), whatever `walkEnds` holds. */
 function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): { top: string } | { real: string } {
   let followed = 0;
   let { at, names } = linkSteps(entry, process.cwd());
@@ -4475,8 +4479,9 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
     if (isOthersFuseSync(fuse, next)) return { top: next };
     let target: string;
     try {
-      target = fs.readlinkSync(next);
+      target = linkTextAt(next);
     } catch (err) {
+      if (err instanceof LinkTextNotUtf8) throw err;
       if (walkEnds.has(errorCode(err) ?? '')) return { real: path.join(next, ...names) };
       // Not a link, as a folder is not.
       if (errorCode(err) !== 'EINVAL') throw err;
@@ -4494,24 +4499,53 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
   return { real: at };
 }
 
+/** A link whose text is no valid UTF-8, at `link`, met on the way to a path
+ *  the Linux mount table is asked about. Node reads a path as UTF-8 text, so
+ *  it would read such a link's text with each such byte replaced, and name a
+ *  path that isn't there, while the kernel follows the link's own bytes,
+ *  wherever they lead: into another account's FUSE mount, as one that
+ *  account planted while an older build left a folder open. So the walk
+ *  can't tell where such a path leads, and the start gate refuses it
+ *  (`folder-unresolved`), and the checks after it refuse it too. */
+export class LinkTextNotUtf8 extends Error {
+  readonly code = 'EILSEQ';
+
+  constructor(readonly link: string) {
+    super(`EILSEQ: the text of the link at ${link} is no valid UTF-8`);
+    this.name = 'LinkTextNotUtf8';
+  }
+}
+
+/* The text of the link at `link`, read as its bytes, which must come back
+ * the same from a UTF-8 decode and encode; otherwise `LinkTextNotUtf8`.
+ * Throws as readlink does where `link` is no link or can't be read. */
+function linkTextAt(link: string): string {
+  const bytes = fs.readlinkSync(link, { encoding: 'buffer' });
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new LinkTextNotUtf8(link);
+  return text;
+}
+
 /* The top of a FUSE mount another account made at the entry at `entry`, or at
  * a folder above it, as the kernel resolves its path
  * (`resolveBesideOthersFuse`), by the Linux mount table, found before any
  * lookup of it, or null. That account's daemon answers every read there and
  * gets every write, whatever owner it reports. Synchronous, so a pin, a
  * reader or a writer, which must answer at once, asks it before anything else
- * (`refusalOfHome`, `refusalOfFileAt`). Null off Linux, at once while the
- * table lists no FUSE mount another account could have made, and where the
- * table or a name on the way can't be read: the verdict on `uv` then reads
- * the table itself (`judgeToolEnvironment`). */
+ * (`refusalOfHome`, `refusalOfFileAt`). A link on the way whose text is no
+ * valid UTF-8 counts as such a top, and is named in its place
+ * (`LinkTextNotUtf8`), since the kernel follows its bytes wherever they lead.
+ * Null off Linux, at once while the table lists no FUSE mount another account
+ * could have made, and where the table or a name on the way can't be read:
+ * the verdict on `uv` then reads the table itself (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
     const resolved = resolveBesideOthersFuse(entry, fuse);
     return 'top' in resolved ? resolved.top : null;
-  } catch {
-    return null;
+  } catch (err) {
+    return err instanceof LinkTextNotUtf8 ? err.link : null;
   }
 }
 
@@ -4522,9 +4556,11 @@ function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | n
  * `another-owner-in-home` naming the top of each such mount in the home
  * (`othersFuseInHome`), as one made after the pass read the table, whose
  * daemon may never answer the pass's look at it, or one at or below `uv` in
- * a home whose marker shows, where no verdict on `uv` runs. Null off Linux,
- * at once while the table lists no FUSE mount another account could have
- * made, and where the table or the home can't be read. */
+ * a home whose marker shows, where no verdict on `uv` runs. A link on the
+ * way to the home whose text is no valid UTF-8 counts as such a top, as
+ * `othersFuseHolding` takes it. Null off Linux, at once while the table lists
+ * no FUSE mount another account could have made, and where the table or the
+ * home can't be read. */
 function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): PrivateFolderError | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4533,8 +4569,8 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     if ('top' in resolved) return new PrivateFolderError('another-owner', resolved.top);
     const mounted = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted.length === 0 ? null : foreignEntriesRefusal(mounted, { mounts: new Set(mounted) });
-  } catch {
-    return null;
+  } catch (err) {
+    return err instanceof LinkTextNotUtf8 ? new PrivateFolderError('another-owner', err.link) : null;
   }
 }
 
@@ -4542,10 +4578,11 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * at a folder above it, as the kernel resolves its path
  * (`resolveBesideOthersFuse`), or else the first top, in order, of one below
  * it, by the Linux mount table, found before any lookup at or below such a
- * top, or null (`refusalOfFolderTree`). Null off Linux, at once while the
- * table lists no FUSE mount another account could have made, and where the
- * table or a name on the way can't be read, a folder that is not there
- * included, as `othersFuseHolding` takes it. */
+ * top, or null (`refusalOfFolderTree`). A link on the way whose text is no
+ * valid UTF-8 counts as such a top, as `othersFuseHolding` takes it. Null off
+ * Linux, at once while the table lists no FUSE mount another account could
+ * have made, and where the table or a name on the way can't be read, a
+ * folder that is not there included, as `othersFuseHolding` takes it. */
 function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4554,8 +4591,8 @@ function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string 
     if ('top' in resolved) return resolved.top;
     const [mounted] = [...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(resolved.real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    return err instanceof LinkTextNotUtf8 ? err.link : null;
   }
 }
 
@@ -4706,7 +4743,10 @@ function dataRootsRefusal(home: GateRoot, fuse: FuseMountsSync): StartRefused | 
  * lookup by name, as Cowork's of each account root and organization root,
  * needs only its search bit, so a root there that the gate can't see is one
  * Cowork can still reach. So that listing refuses, as any other failure does,
- * naming the folder. */
+ * naming the folder. A listed name that holds a byte no valid UTF-8 holds
+ * reads with that byte replaced, as Cowork's own listing reads it, and Cowork
+ * looks each root up by such a name, or by one it made, so the gate judges
+ * the name each of Cowork's lookups gives. */
 function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefused | GateRoot[] {
   const folder: GateRoot = { named: path.join(root.named, name), at: path.join(root.at, name) };
   const judged = gateVerdict(folder, fuse);
