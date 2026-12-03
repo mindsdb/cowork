@@ -185,14 +185,26 @@ export type StartGateRefusal =
   | { kind: 'mount-table-unread' }
   | { kind: 'folder-unresolved'; folder: string };
 
+/* `text` quoted for a POSIX shell: in single quotes, with each single quote
+ * in it closed, escaped and opened again. A mount point another account
+ * named, and a root's name under a home, can hold any character but a slash
+ * and a NUL, a `;`, a `$(` and a newline included, and the gate's message
+ * puts each in a command the user may copy into a terminal. Quoted, each one
+ * stays one argument, and the shell runs nothing it holds. */
+function shellQuoted(text: string): string {
+  return `'${text.replaceAll("'", "'\\''")}'`;
+}
+
 function startGateMessage(refusal: StartGateRefusal): string {
   switch (refusal.kind) {
-    case 'others-fuse-mount':
-      return `Cowork won't start, because another account's FUSE mount at ${refusal.top} sits at, above or inside ${refusal.folder}, which Cowork keeps private to you. Unmount it (sudo umount ${refusal.top}), or ask an administrator to, then start Cowork again`;
+    case 'others-fuse-mount': {
+      const top = shellQuoted(refusal.top);
+      return `Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${shellQuoted(refusal.folder)}, which Cowork keeps private to you. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again`;
+    }
     case 'mount-table-unread':
       return `Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`;
     case 'folder-unresolved':
-      return `Cowork won't start, because it could not follow the path of ${refusal.folder} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`;
+      return `Cowork won't start, because it could not follow the path of ${shellQuoted(refusal.folder)} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`;
   }
 }
 
