@@ -1013,18 +1013,66 @@ describe('othersFuseStartRefusal, the start gate', () => {
   });
 
   /* No lookup of the user's gets below a folder that is not there, or one
-   * the user may not list and search, so the gate finds no root there. */
+   * the user may neither list nor search, so the gate finds no root there.
+   * One the user may search but not list lets a lookup by name through, as
+   * Cowork's lookup of each account root is, so the gate refuses it, as it
+   * refuses a listing that fails for a reason the next one may not meet. */
   it.each([
-    ['fails to list', 'EIO', { kind: 'folder-unresolved', folder: '' }],
-    ['may not list', 'EACCES', null],
-  ])('judges the home’s accounts it %s (%s) as a walk that ends there', (_case, code, expected) => {
+    ['fails to list (EIO)', 'EIO', false, true],
+    ['may search but not list (EACCES)', 'EACCES', false, true],
+    ['may search but not list (EPERM)', 'EPERM', false, true],
+    ['may neither list nor search (EACCES)', 'EACCES', true, false],
+    ['may neither list nor search (EPERM)', 'EPERM', true, false],
+  ])('judges the home’s accounts it %s', (_case, code, searchDenied, refuses) => {
     const accounts = folder(path.join(home, 'accounts'), 0o700);
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
     control.readdirFails.set(accounts, code);
+    if (searchDenied) control.accessSyncDenied.add(accounts);
 
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
-    expect(refused?.refusal ?? null).toEqual(expected === null ? null : { ...expected, folder: accounts });
+    expect(refused?.refusal ?? null).toEqual(refuses ? { kind: 'folder-unresolved', folder: accounts } : null);
+    if (refuses) expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
+  });
+
+  /* Another account plants a folder it lets the user search but not list, at
+   * `accounts` or `orgs`, or its own link there to such a folder of its own,
+   * while an older build leaves the home open, with a link at a root's name
+   * inside it that leads into its FUSE mount. Cowork looks each root up by
+   * its name there (`accountDataHome`, `orgStoreRoot`), which needs only the
+   * search bit, so the gate refuses where it can't list. */
+  it.each([
+    ['the home’s own accounts', () => folder(path.join(home, 'accounts'), 0o700), () => path.join(home, 'accounts')],
+    ['the folder another account’s link at the home’s orgs leads to', () => {
+      const theirFolder = folder(path.join(root, 'their-folder'), 0o700);
+      const orgs = path.join(home, 'orgs');
+      fs.symlinkSync(theirFolder, orgs);
+      control.linkOfAnotherAccount.add(orgs);
+      return theirFolder;
+    }, () => path.join(home, 'orgs')],
+  ])('refuses the start where %s is a folder the user may search but not list, holding a link into another account’s FUSE mount', (_case, makeFolder, named) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'theirs'), 0o700);
+    const unlistable = makeFolder();
+    fs.symlinkSync(mounted, path.join(unlistable, 'a'));
+    mountAt(mounted);
+    fs.chmodSync(unlistable, 0o311);
+    let refused: StartRefused | null;
+    let reached: string;
+    try {
+      refused = othersFuseStartRefusal(gateFolders(), LINUX);
+      // The kernel's own lookup of the root by its name reaches that mount.
+      reached = fs.readlinkSync(path.join(unlistable, 'a'));
+    } finally {
+      fs.chmodSync(unlistable, 0o700);
+    }
+
+    expect(reached).toBe(mounted);
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: named() });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EACCES');
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
   });
 
   it('refuses the start for another account’s FUSE mount at the folder that holds the homes, with no link on the way', () => {

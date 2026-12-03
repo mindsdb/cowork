@@ -179,7 +179,9 @@ export class PrivateFolderError extends Error {
  *  could not tell. `folder-unresolved`: a name on the way to `folder`, or
  *  the listing of `folder` (`rootsIn`), failed for a reason the next lookup
  *  may not meet, as EIO, rather than one that ends every lookup there
- *  (`GATE_WALK_ENDS`), so the gate could not tell where the folder is. */
+ *  (`GATE_WALK_ENDS`), so the gate could not tell where the folder is or
+ *  what it holds; or `folder` is one the user may search but not list,
+ *  where a lookup by name reaches a root the gate can't see (`lookupsEndAt`). */
 export type StartGateRefusal =
   | { kind: 'others-fuse-mount'; top: string; folder: string }
   | { kind: 'mount-table-unread' }
@@ -4699,8 +4701,12 @@ function dataRootsRefusal(home: GateRoot, fuse: FuseMountsSync): StartRefused | 
  * link passed too; or the first refusal. The folder is listed by the real
  * path its walk gave, so the listing is of the folder judged. A listing that
  * fails as a walk ends (`GATE_WALK_ENDS`) finds no root, since no lookup of
- * the user's gets below there either; any other failure refuses, naming the
- * folder. */
+ * the user's gets below there either (`lookupsEndAt`). A folder the user may
+ * search but not list is no such end: a listing needs its read bit, while a
+ * lookup by name, as Cowork's of each account root and organization root,
+ * needs only its search bit, so a root there that the gate can't see is one
+ * Cowork can still reach. So that listing refuses, as any other failure does,
+ * naming the folder. */
 function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefused | GateRoot[] {
   const folder: GateRoot = { named: path.join(root.named, name), at: path.join(root.at, name) };
   const judged = gateVerdict(folder, fuse);
@@ -4709,7 +4715,7 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
   try {
     entries = fs.readdirSync(judged.real, { withFileTypes: true });
   } catch (err) {
-    if (GATE_WALK_ENDS.has(errorCode(err) ?? '')) return [];
+    if (GATE_WALK_ENDS.has(errorCode(err) ?? '') && lookupsEndAt(judged.real, err)) return [];
     return new StartRefused({ kind: 'folder-unresolved', folder: folder.named }, { cause: err });
   }
   const roots: GateRoot[] = [];
@@ -4722,6 +4728,25 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
     roots.push({ named: found.named, at: linked.real });
   }
   return roots;
+}
+
+/* Whether every lookup of a name in the folder at the real path `folder`,
+ * whose listing failed with `failure`, an error that ends a walk
+ * (`GATE_WALK_ENDS`), ends there too. For EACCES or EPERM, only where the
+ * user may not search the folder either (`X_OK`), as one root keeps at 0700:
+ * a folder the user may search but not list, as one at 0311 or 0711, lets
+ * each lookup by name through. The gate judged `folder` by the table before,
+ * so this look at it reaches no daemon of another account's. A search check
+ * that fails for any other reason can't tell, and so counts as no end. */
+function lookupsEndAt(folder: string, failure: unknown): boolean {
+  const code = errorCode(failure);
+  if (code !== 'EACCES' && code !== 'EPERM') return true;
+  try {
+    fs.accessSync(folder, fs.constants.X_OK);
+    return false;
+  } catch (err) {
+    return GATE_WALK_ENDS.has(errorCode(err) ?? '');
+  }
 }
 
 /**
