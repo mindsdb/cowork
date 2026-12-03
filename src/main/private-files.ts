@@ -442,17 +442,18 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  *  mount table, read before any lookup there (`othersFuseAtName`), whose
  *  daemon would answer that lstat; otherwise, that folder sits in a home
  *  refused in this process (`recordRefusedHome`). A link on the way whose
- *  text is no valid UTF-8 counts as such a top (`LinkTextNotUtf8`). Null
- *  where the table or a name on the way can't be read, as
- *  `othersFuseHolding` takes it. For boot's sweep of quarantine roots, which
- *  looks at each folder it lists by its own lstat first (account-data.ts). */
+ *  text is no valid UTF-8, and a case variant in a folder the case rule
+ *  can't list, count as such a top (`topInPlaceOf`). Null where the table or
+ *  a name on the way can't be read, as `othersFuseHolding` takes it. For
+ *  boot's sweep of quarantine roots, which looks at each folder it lists by
+ *  its own lstat first (account-data.ts). */
 export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   let top: string | null;
   try {
     const fuse = fuseMountsSync(platform);
     top = fuse === null ? null : othersFuseAtName(entry, fuse);
   } catch (err) {
-    top = err instanceof LinkTextNotUtf8 ? err.link : null;
+    top = topInPlaceOf(err);
   }
   return top === null ? recordedRefusalHolding(path.dirname(entry)) : new PrivateFolderError('another-owner', top);
 }
@@ -470,9 +471,9 @@ export function refusalOfName(entry: string, { platform = process.platform }: Pl
  * at any moment, as right after the table was read, and its daemon would
  * then answer the look as it likes, or never. A walk that fails for any
  * reason but a missing name while the table lists such a mount, or that meets
- * a link whose text is no valid UTF-8, counts as one
- * (`walkLeavesOthersFuseOpen`). A table that can't be read finds no such
- * mount, as `othersFuseHolding` takes it. */
+ * a link whose text is no valid UTF-8 or a case variant in a folder the case
+ * rule can't list, counts as one (`walkLeavesOthersFuseOpen`). A table that
+ * can't be read finds no such mount, as `othersFuseHolding` takes it. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
   let fuse: FuseMountsSync | null;
   try {
@@ -502,16 +503,16 @@ function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: b
 /* Whether a reader's walk beside the Linux mount table `fuse`, which failed
  * with `err`, leaves open whether the file sits at or below the top of a
  * FUSE mount another account made, so the reader reads nothing there: a
- * link on the way whose text is no valid UTF-8 (`LinkTextNotUtf8`), or any
- * failure but a name that isn't there (ENOENT, ENOTDIR) while the table
- * lists such a mount anywhere. Another account that planted a link while an
- * older build left a folder open decides where it leads, as into a folder
- * of its own. It can make that folder unsearchable while the walk looks and
+ * link on the way whose text is no valid UTF-8, or a case variant in a
+ * folder the case rule can't list (`topInPlaceOf`), or any failure but a
+ * name that isn't there (ENOENT, ENOTDIR) while the table lists such a
+ * mount anywhere. Another account that planted a link while an older build
+ * left a folder open decides where it leads, as into a folder of its own. It can make that folder unsearchable while the walk looks and
  * searchable again before the open, which then reaches its mount. Apart from
  * that race, the open meets the same failure, or one that passes, as EIO, so
  * a reader loses little it could read. */
 function walkLeavesOthersFuseOpen(err: unknown, fuse: FuseMountsSync): boolean {
-  if (err instanceof LinkTextNotUtf8) return true;
+  if (topInPlaceOf(err) !== null) return true;
   if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return false;
   return [...fuse.candidates.keys()].some((mountPoint) => isOthersFuseSync(fuse, mountPoint));
 }
@@ -4662,8 +4663,9 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
  * spelling for one entry, the name it was made with, while the table may
  * name a mount there by the spelling of the lookup that made it, so a
  * listing that holds `name` alone may name that mount, and one that holds
- * neither name may too. Throws where the listing fails, as for a folder the
- * user may search but not list: that leaves the question open. */
+ * neither name may too. Throws `CaseVariantUnlisted`, naming the other name
+ * the walk would take, where the listing fails, as for a folder the user may
+ * search but not list: that leaves the question open. */
 function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync): string {
   const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
   const folded = foldedName(name);
@@ -4673,9 +4675,45 @@ function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync):
     .filter((other) => [...fuse.candidates.keys()].some((mountPoint) => (mountPoint === prefix + other || mountPoint.startsWith(prefix + other + path.sep)) && isOthersFuseSync(fuse, mountPoint)))
     .sort();
   if (variants.length === 0) return name;
-  const held = new Set(fs.readdirSync(folder));
+  const taken = variants.find((variant) => isOthersFuseSync(fuse, prefix + variant)) ?? variants[0];
+  let held: Set<string>;
+  try {
+    held = new Set(fs.readdirSync(folder));
+  } catch (err) {
+    throw new CaseVariantUnlisted(prefix + taken, err);
+  }
   if (held.has(name) && variants.every((variant) => held.has(variant))) return name;
-  return variants.find((variant) => isOthersFuseSync(fuse, prefix + variant)) ?? variants[0];
+  return taken;
+}
+
+/* A folder the case rule must list to tell which entry a lookup of a name
+ * there finds, and can't, as one the user may search but not list, while
+ * the Linux mount table lists the top of a FUSE mount another account made
+ * at or below `top`, the entry there whose name differs from that one only
+ * in case (`nameTheFolderKeeps`). The kernel's lookup by name needs only
+ * the folder's search bit, so on a filesystem that ignores case it reaches
+ * that mount. So the start gate refuses it (`folder-unresolved`), and the
+ * checks after it take `top` as such a top (`topInPlaceOf`). `code` is the
+ * listing's own. */
+class CaseVariantUnlisted extends Error {
+  readonly code: string | undefined;
+
+  constructor(readonly top: string, listing: unknown) {
+    super(`the folder that holds ${top} can't be listed to tell its names apart by case`, { cause: listing });
+    this.name = 'CaseVariantUnlisted';
+    this.code = errorCode(listing);
+  }
+}
+
+/* What a check after the start gate names, as the top of a FUSE mount
+ * another account made, for a walk that failed with `err`: the link whose
+ * text is no valid UTF-8 (`LinkTextNotUtf8`), since the kernel follows its
+ * bytes wherever they lead, or the case variant in a folder the case rule
+ * can't list (`CaseVariantUnlisted`); otherwise null. */
+function topInPlaceOf(err: unknown): string | null {
+  if (err instanceof LinkTextNotUtf8) return err.link;
+  if (err instanceof CaseVariantUnlisted) return err.top;
+  return null;
 }
 
 /* `name` as a filesystem that ignores case compares it, as anton's gate
@@ -4743,11 +4781,13 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
  * gets every write, whatever owner it reports. Synchronous, so a pin, a
  * reader or a writer, which must answer at once, asks it before anything else
  * (`refusalOfHome`, `refusalOfFileAt`). A link on the way whose text is no
- * valid UTF-8 counts as such a top, and is named in its place
- * (`LinkTextNotUtf8`), since the kernel follows its bytes wherever they lead.
- * Null off Linux, at once while the table lists no FUSE mount another account
- * could have made, and where the table or a name on the way can't be read:
- * the verdict on `uv` then reads the table itself (`judgeToolEnvironment`). */
+ * valid UTF-8, since the kernel follows its bytes wherever they lead, and a
+ * case variant in a folder the case rule can't list, which the kernel's
+ * lookup by name may reach, each count as such a top, and are named in its
+ * place (`topInPlaceOf`). Null off Linux, at once while the table lists no
+ * FUSE mount another account could have made, and where the table or a name
+ * on the way can't be read: the verdict on `uv` then reads the table itself
+ * (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4755,7 +4795,7 @@ function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | n
     const resolved = resolveBesideOthersFuse(entry, fuse);
     return 'top' in resolved ? resolved.top : null;
   } catch (err) {
-    return err instanceof LinkTextNotUtf8 ? err.link : null;
+    return topInPlaceOf(err);
   }
 }
 
@@ -4767,10 +4807,11 @@ function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | n
  * (`othersFuseInHome`), as one made after the pass read the table, whose
  * daemon may never answer the pass's look at it, or one at or below `uv` in
  * a home whose marker shows, where no verdict on `uv` runs. A link on the
- * way to the home whose text is no valid UTF-8 counts as such a top, as
- * `othersFuseHolding` takes it. Null off Linux, at once while the table lists
- * no FUSE mount another account could have made, and where the table or the
- * home can't be read. */
+ * way to the home whose text is no valid UTF-8, and a case variant in a
+ * folder the case rule can't list, count as such a top, as
+ * `othersFuseHolding` takes them. Null off Linux, at once while the table
+ * lists no FUSE mount another account could have made, and where the table
+ * or the home can't be read. */
 function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): PrivateFolderError | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4780,7 +4821,8 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     const mounted = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted.length === 0 ? null : foreignEntriesRefusal(mounted, { mounts: new Set(mounted) });
   } catch (err) {
-    return err instanceof LinkTextNotUtf8 ? new PrivateFolderError('another-owner', err.link) : null;
+    const top = topInPlaceOf(err);
+    return top === null ? null : new PrivateFolderError('another-owner', top);
   }
 }
 
@@ -4789,10 +4831,11 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * (`resolveBesideOthersFuse`), or else the first top, in order, of one below
  * it, by the Linux mount table, found before any lookup at or below such a
  * top, or null (`refusalOfFolderTree`). A link on the way whose text is no
- * valid UTF-8 counts as such a top, as `othersFuseHolding` takes it. Null off
- * Linux, at once while the table lists no FUSE mount another account could
- * have made, and where the table or a name on the way can't be read, a
- * folder that is not there included, as `othersFuseHolding` takes it. */
+ * valid UTF-8, and a case variant in a folder the case rule can't list,
+ * count as such a top, as `othersFuseHolding` takes them. Null off Linux, at
+ * once while the table lists no FUSE mount another account could have made,
+ * and where the table or a name on the way can't be read, a folder that is
+ * not there included, as `othersFuseHolding` takes it. */
 function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4802,7 +4845,7 @@ function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string 
     const [mounted] = [...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(resolved.real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted ?? null;
   } catch (err) {
-    return err instanceof LinkTextNotUtf8 ? err.link : null;
+    return topInPlaceOf(err);
   }
 }
 

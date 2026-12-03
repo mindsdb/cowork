@@ -1359,6 +1359,59 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* The case rule lists the folder that holds a name the table lists a case
+   * variant of. A folder the user may search but not list, as another
+   * account's at 0711, fails that listing, while the kernel's lookup by name
+   * there needs only the search bit, and on a filesystem that ignores case
+   * reaches the mount. So the gate refuses the start, naming the folder it
+   * judged, and the second line takes the variant as that top: each reader,
+   * writer, pin and folder step. Each case makes the top and returns it, the
+   * folder that can't be listed, the name the user's path gives, the folder
+   * the gate names and a file there. */
+  it.each([
+    ['the link at the home’s accounts', () => {
+      const theirFolder = folder(path.join(root, 'b'), 0o711);
+      const top = folder(path.join(theirFolder, 'THEIRS'), 0o700);
+      folder(path.join(top, 'a'), 0o700);
+      fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
+      return { top, unlisted: theirFolder, spelled: path.join(theirFolder, 'theirs'), named: path.join(home, 'accounts'), file: path.join(home, 'accounts', 'a', 'active-org.json') };
+    }],
+    ['a Cowork home’s own path', () => {
+      fs.rmSync(home, { recursive: true });
+      const top = folder(path.join(root, '.COWORK-TEST'), 0o700);
+      return { top, unlisted: root, spelled: home, named: home, file: path.join(home, '.env') };
+    }],
+  ])('refuses the start, and reads, writes and pins nothing, where %s names, in a folder the user may search but not list, a case variant of another account’s FUSE mount top', async (_case, makeTop) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const { top, unlisted, spelled, named, file } = makeTop();
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, spelled]);
+    control.readdirFails.set(unlisted, 'EACCES');
+    const opened: string[] = [];
+    control.onOpenSync = (entry, phase) => {
+      if (phase === 'before') opened.push(entry);
+    };
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: named });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EACCES');
+    expect(control.mountInfoReads).toBe(1);
+    expect(control.syncLookups).toEqual([]);
+    const takenAsTop = { refusal: 'another-owner', entry: top };
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject(takenAsTop);
+    expect(refusalOfFolderTree(path.dirname(file), LINUX)).toMatchObject(takenAsTop);
+    expect(refusalOfName(file, LINUX)).toMatchObject(takenAsTop);
+    expect(refusalOfHome(home, LINUX)?.entry ?? null).toBe(named === home ? top : null);
+    expect(startRefusalOfHome(home, LINUX)?.entry ?? null).toBe(named === home ? top : null);
+    if (named === home) expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${top}`);
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(opened).toEqual([]);
+    expect(control.syncLookups).toEqual([]);
+  });
+
   /* Node reads a link's text as UTF-8, so the text of a link that holds a
    * byte no valid UTF-8 holds would read with that byte replaced, naming a
    * path that isn't there, while the kernel follows the link's own bytes.
