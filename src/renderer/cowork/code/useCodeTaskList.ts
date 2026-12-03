@@ -45,6 +45,27 @@ export function withKnownArchived(active: CodingSession[], previous: CodingSessi
 const FULL_REFRESH_EVERY = 6;
 
 
+// A row the list changed while a load was on its way (a pin, rename, archive or
+// delete, or the stream's projection) is newer than the load's answer, so the
+// answer keeps the local row and leaves a deleted one out. Only a local write
+// can change a row in that time: an answer from another load would have
+// dropped this one.
+export function keepLocalWrites(
+  answer: CodingSession[],
+  before: CodingSession[],
+  now: CodingSession[],
+): CodingSession[] {
+  const beforeById = new Map(before.map((item) => [item.id, item]));
+  const nowById = new Map(now.map((item) => [item.id, item]));
+  return answer.flatMap((item) => {
+    const was = beforeById.get(item.id);
+    const is = nowById.get(item.id);
+    if (!was || is === was) return [item];
+    return is ? [is] : [];
+  });
+}
+
+
 export function useCodeTaskList({
   active = true,
   sessions,
@@ -77,16 +98,14 @@ export function useCodeTaskList({
   /* The generations of the loads still waiting on the server. A poll tick does
      nothing while any is pending. */
   const pendingLoadsRef = useRef(new Set<number>());
-  // Bumped as each load starts and as the stream projects into the list, so
-  // every list write has its place in order.
+  // Bumped as each load starts, so every answer has its place in order.
   const loadGenerationRef = useRef(0);
   /* The generation of the newest load the list shows. */
   const appliedGenerationRef = useRef(0);
-  /* The stream's newest projection into the list, with its generation. */
-  const projectionRef = useRef<{ generation: number; session: CodingSession } | null>(null);
 
   const load = useCallback(async (preferId?: string, activeOnly = false) => {
     const generation = ++loadGenerationRef.current;
+    const before = sessionsRef.current;
     pendingLoadsRef.current.add(generation);
     try {
       let items: CodingSession[] | null = null;
@@ -101,12 +120,7 @@ export function useCodeTaskList({
       const newerPending = [...pendingLoadsRef.current].some((pending) => pending > generation);
       if (generation < appliedGenerationRef.current || newerPending) return page.items;
       appliedGenerationRef.current = generation;
-      /* A load that left before the stream's newest projection may hold an older
-         copy of that task, so the projected copy stays. */
-      const projection = projectionRef.current;
-      const listed = projection && projection.generation > generation
-        ? page.items.map((item) => item.id === projection.session.id ? projection.session : item)
-        : page.items;
+      const listed = keepLocalWrites(page.items, before, sessionsRef.current);
       setError('');
       /* Polling returns fresh object identities even when no task changed. Keep
          the existing list in that common case so large histories do not force a
@@ -182,11 +196,11 @@ export function useCodeTaskList({
     // stream cadence; only session fields which change its visible state need
     // an immediate projection.
     if (previous && !sidebarProjectionChanged(previous, currentSession)) return;
-    /* A list answer still on its way may hold an older copy of this task. */
-    projectionRef.current = { generation: ++loadGenerationRef.current, session: currentSession };
-    onSessionsChangeRef.current(
-      sessionsRef.current.map((item) => item.id === currentSession.id ? currentSession : item),
-    );
+    const next = sessionsRef.current.map((item) => item.id === currentSession.id ? currentSession : item);
+    /* Set before the parent renders it, so a list answer landing first still
+       sees the projection as a local write. */
+    sessionsRef.current = next;
+    onSessionsChangeRef.current(next);
   }, [currentSession]);
 
   return { loading, error, load, retry };

@@ -456,6 +456,46 @@ describe('useCodeTaskList', () => {
     expect(onSelectionChange).toHaveBeenLastCalledWith(forked.id, false);
   });
 
+  it.each([
+    ['a pin', (task: CodingSession) => [{ ...task, pinned: true }]],
+    ['a rename', (task: CodingSession) => [{ ...task, title: 'Renamed' }]],
+    ['an archive', (task: CodingSession) => [{ ...task, archived: true }]],
+    ['a delete', () => []],
+  ])('%s during a pending poll survives the poll answer', async (_, write) => {
+    vi.useFakeTimers();
+    try {
+      const task = codingSession();
+      const other = codingSession({ id: 'task-other' });
+      sessions.mockResolvedValueOnce({ items: [task, other] });
+      const onSessionsChange = vi.fn();
+      const view = renderHook(
+        ({ list }: { list: CodingSession[] }) => useCodeTaskList({
+          sessions: list,
+          selectedId: other.id,
+          newTask: false,
+          currentSession: null,
+          onSessionsChange,
+          onSelectionChange: vi.fn(),
+        }),
+        { initialProps: { list: [task, other] } },
+      );
+      await act(async () => { await Promise.resolve(); });
+
+      /* A poll reads the list before the write. */
+      const poll = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(poll.promise);
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+
+      /* The workspace writes the row, as the sidebar's task menu does. */
+      view.rerender({ list: [...write(task), other] });
+
+      await act(async () => { poll.resolve({ items: [{ ...task }, { ...other }] }); await poll.promise; });
+      expect(onSessionsChange).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("a newer load that fails doesn't discard an older load's answer", async () => {
     vi.useFakeTimers();
     try {
