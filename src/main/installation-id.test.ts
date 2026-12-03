@@ -14,7 +14,7 @@ vi.mock('./cowork-home', () => ({ coworkHome: () => h.home }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
-    if (args[0] === '/proc/self/mountinfo' && h.mountInfo !== null) return h.mountInfo;
+    if (args[0] === '/proc/self/mountinfo' && h.mountInfo !== null) return args[1] === undefined ? Buffer.from(h.mountInfo) : h.mountInfo;
     return actual.readFileSync(...args);
   }) as typeof actual.readFileSync;
   const mkdirSync = ((...args: Parameters<typeof actual.mkdirSync>) => {

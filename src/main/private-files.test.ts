@@ -56,7 +56,7 @@ const control = vi.hoisted(() => ({
   /* What each read of /proc/self/mountinfo gives, or what gives it at each
    * read, as a table that lists a mount made since an earlier read; null to
    * read the real one. */
-  mountInfo: null as string | (() => string) | null,
+  mountInfo: null as string | Buffer | (() => string) | null,
   /* The errno each read of /proc/self/mountinfo fails with, or null to read it. */
   mountInfoFails: null as string | null,
   /* The errnos the next reads of /proc/self/mountinfo fail with, one each, first. */
@@ -266,16 +266,20 @@ vi.mock('fs', async (importOriginal) => {
     return seen;
   }) as typeof actual.promises.stat;
   /* What a read of /proc/self/mountinfo gives, at once or not: the table the
-   * test names, or null to read the real one. */
-  const mountInfo = (): string | null => {
+   * test names, as its bytes, or as text where the read asks for an
+   * encoding, or null to read the real one. */
+  const mountInfo = (encoding: unknown): Buffer | string | null => {
     control.mountInfoReads += 1;
     const failure = control.mountInfoFailures.shift() ?? control.mountInfoFails;
     if (failure !== null) throw Object.assign(new Error(`${failure}: forced by test, open '/proc/self/mountinfo'`), { code: failure });
-    return typeof control.mountInfo === 'function' ? control.mountInfo() : control.mountInfo;
+    const table = typeof control.mountInfo === 'function' ? control.mountInfo() : control.mountInfo;
+    if (table === null) return null;
+    const bytes = Buffer.isBuffer(table) ? table : Buffer.from(table);
+    return encoding === undefined || encoding === null ? bytes : bytes.toString('utf8');
   };
   const readFile = async (...args: Parameters<typeof actual.promises.readFile>) => {
     if (String(args[0]) === '/proc/self/mountinfo') {
-      const table = mountInfo();
+      const table = mountInfo(args[1]);
       if (table !== null) return table;
     }
     if (String(args[0]).startsWith('/proc/self/fdinfo/') && control.fdInfo !== null) {
@@ -507,7 +511,7 @@ vi.mock('fs', async (importOriginal) => {
   }) as typeof actual.realpathSync;
   const readFileSync = ((entry: fs.PathOrFileDescriptor, options?: BufferEncoding) => {
     if (entry === '/proc/self/mountinfo') {
-      const table = mountInfo();
+      const table = mountInfo(options);
       if (table !== null) return table;
     }
     if (typeof entry === 'number' && control.forbidWholeFileRead &&
@@ -935,6 +939,25 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const word = `'${home}/x;sudo sh -c "$(curl -s e.vil)"'"'"'?rm -rf ~ |?'`;
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
     expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it (sudo umount ${word}), or ask an administrator to, then start Cowork again`);
+  });
+
+  /* A mount point another account named can hold any byte but a slash and a
+   * NUL, as one that is in no valid UTF-8 sequence. The table's reader keeps
+   * each such byte as Python's `surrogateescape` does, as cowork-server's
+   * reads the table, and the message shows each as `?`, as cowork-server's
+   * refusal does; a valid character, U+FFFD included, shows as it is. */
+  it('shows each byte of the top that is in no valid UTF-8 sequence as ?, as cowork-server’s refusal shows it', () => {
+    folder(home, 0o700);
+    const named = Buffer.from([0x78, 0xff, 0xe2, 0x82, 0x3b, 0xc3, 0xa9, 0xef, 0xbf, 0xbd, 0xed, 0xa0, 0x80, 0xf4, 0x90, 0x80, 0x80, 0xc0, 0xaf, 0x21]);
+    control.mountInfo = Buffer.concat([Buffer.from(`36 25 0:50 / ${home}/`), named, Buffer.from(` rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${theirs()},group_id=0,allow_other\n`)]);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    // As Python's bytes.decode('utf-8', 'surrogateescape') reads it, and then shows it by str.isprintable.
+    const top = `${home}/x\udcff\udce2\udc82;\u00e9\ufffd\udced\udca0\udc80\udcf4\udc90\udc80\udc80\udcc0\udcaf!`;
+    const shown = `${home}/x???;\u00e9\ufffd?????????!`;
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
+    expect(refused?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${shown} sits at, above or inside ${home}, which Cowork keeps private to you. Unmount it (sudo umount '${shown}'), or ask an administrator to, then start Cowork again`);
   });
 
   /* A link at the home's `accounts`, at an account root's `orgs`, or at a

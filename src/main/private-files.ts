@@ -193,7 +193,9 @@ export type StartGateRefusal =
  * "Other" and "Separator" characters, the space excepted, as Python's
  * `str.isprintable` takes it. The refusal is one message, and a mount point
  * another account named, or a root's name under a home, can hold any
- * character but a slash and a NUL, a newline included. The command the
+ * character but a slash and a NUL, a newline included, and any byte, one in
+ * no valid UTF-8 sequence included, which the table's reader keeps as a lone
+ * surrogate, an "Other" character (`mountTableText`). The command the
  * message gives names the top as shown, as cowork-server's does, so for a
  * top that holds such a character it unmounts nothing, and runs nothing
  * either. */
@@ -3133,7 +3135,7 @@ async function linuxMountTable(platform: NodeJS.Platform): Promise<MountInfoLine
   if (platform !== 'linux') return [];
   let table: string;
   try {
-    table = await fs.promises.readFile(MOUNT_TABLE, 'utf8');
+    table = mountTableText(await fs.promises.readFile(MOUNT_TABLE));
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return [];
     throw err;
@@ -3147,12 +3149,61 @@ function linuxMountTableSync(platform: NodeJS.Platform): MountInfoLine[] {
   if (platform !== 'linux') return [];
   let table: string;
   try {
-    table = fs.readFileSync(MOUNT_TABLE, 'utf8');
+    table = mountTableText(fs.readFileSync(MOUNT_TABLE));
   } catch (err) {
     if (errorCode(err) === 'ENOENT') return [];
     throw err;
   }
   return mountInfoLines(table);
+}
+
+/* The text of the mount table's bytes `bytes`, read as UTF-8, with each
+ * byte that is in no valid UTF-8 sequence kept as the lone surrogate U+DC00
+ * plus that byte, as Python's `surrogateescape` reads it, and so as
+ * cowork-server reads the table (`_mount_table_text`). A mount point another
+ * account named can hold any byte but a slash and a NUL; read so, each such
+ * byte is a character the start gate's message shows as `?`
+ * (`shownInOneLine`), as cowork-server's shows it, where a plain UTF-8 read
+ * would show U+FFFD. */
+function mountTableText(bytes: Buffer): string {
+  const text = bytes.toString('utf8');
+  if (Buffer.from(text, 'utf8').equals(bytes)) return text;
+  let escaped = '';
+  for (let at = 0; at < bytes.length; ) {
+    const length = utf8SequenceLength(bytes, at);
+    escaped += length === 0 ? String.fromCharCode(0xdc00 + bytes[at]) : bytes.toString('utf8', at, at + length);
+    at += Math.max(length, 1);
+  }
+  return escaped;
+}
+
+/* The length of the valid UTF-8 sequence that starts at `at` in `bytes`, or
+ * 0 where none does, as Python's UTF-8 codec takes it: no overlong form, no
+ * surrogate, nothing past U+10FFFF, and no sequence cut short. */
+function utf8SequenceLength(bytes: Buffer, at: number): number {
+  const first = bytes[at];
+  if (first < 0x80) return 1;
+  let length: number;
+  let low = 0x80;
+  let high = 0xbf;
+  if (first >= 0xc2 && first <= 0xdf) {
+    length = 2;
+  } else if (first >= 0xe0 && first <= 0xef) {
+    length = 3;
+    if (first === 0xe0) low = 0xa0;
+    if (first === 0xed) high = 0x9f;
+  } else if (first >= 0xf0 && first <= 0xf4) {
+    length = 4;
+    if (first === 0xf0) low = 0x90;
+    if (first === 0xf4) high = 0x8f;
+  } else {
+    return 0;
+  }
+  if (at + length > bytes.length || bytes[at + 1] < low || bytes[at + 1] > high) return 0;
+  for (let next = at + 2; next < at + length; next++) {
+    if (bytes[next] < 0x80 || bytes[next] > 0xbf) return 0;
+  }
+  return length;
 }
 
 /* The lines of `table`, as /proc/self/mountinfo writes it: it escapes
@@ -4694,7 +4745,7 @@ export function othersFuseStartRefusal({ homes, others }: StartGateFolders, { pl
   if (platform !== 'linux') return null;
   let table: string;
   try {
-    table = fs.readFileSync(MOUNT_TABLE, 'utf8');
+    table = mountTableText(fs.readFileSync(MOUNT_TABLE));
   } catch (err) {
     return new StartRefused({ kind: 'mount-table-unread' }, { cause: err });
   }

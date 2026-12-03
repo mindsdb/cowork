@@ -26,7 +26,7 @@ vi.mock('fs', async (importActual) => {
     actual.rmSync(target, options);
   }) as typeof actual.rmSync;
   const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
-    if (args[0] === '/proc/self/mountinfo' && failRemoval.mountInfo !== null) return failRemoval.mountInfo;
+    if (args[0] === '/proc/self/mountinfo' && failRemoval.mountInfo !== null) return args[1] === undefined ? Buffer.from(failRemoval.mountInfo) : failRemoval.mountInfo;
     return actual.readFileSync(...args);
   }) as typeof actual.readFileSync;
   return { ...actual, default: { ...actual, rmSync, readFileSync }, rmSync, readFileSync };

@@ -94,7 +94,7 @@ vi.mock('fs', async (importActual) => {
     return actual.writeFileSync(file, data, options);
   }) as typeof actual.writeFileSync;
   const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
-    if (args[0] === '/proc/self/mountinfo' && h.mountInfo.value !== null) return h.mountInfo.value;
+    if (args[0] === '/proc/self/mountinfo' && h.mountInfo.value !== null) return args[1] === undefined ? Buffer.from(h.mountInfo.value) : h.mountInfo.value;
     return actual.readFileSync(...args);
   }) as typeof actual.readFileSync;
   const statSync = ((...args: Parameters<typeof actual.statSync>) => {
