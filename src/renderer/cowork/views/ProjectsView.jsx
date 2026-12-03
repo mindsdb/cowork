@@ -49,7 +49,7 @@ import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrg
 import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
-import { ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
+import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
 import { ProjectAccessTag, ProjectOwnerTag } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
@@ -454,10 +454,11 @@ function ProjectDetail({
             </div>
           </div>
           {/* Share / Shared (ENG-4943): the owner's dropdown, or the read-only
-              "Shared with" for anyone it's shared with. */}
+              "Shared with" for anyone it's shared with. The caller's own
+              General can't be shared, and says so. */}
           {access && !editing && (
             <div className="flex items-center shrink-0 ml-3 [-webkit-app-region:no-drag]">
-              {access.isOwner ? (
+              {project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
                 <ProjectShareMenu
                   project={project}
                   capabilities={sharing.capabilities}

@@ -2,6 +2,7 @@
 // Artifacts page and tag each project; an open project gets Share / Shared.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
 
 const sharing = vi.hoisted(() => ({ capabilities: { enabled: true, canShareArtifactsOrg: true } }));
 vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
@@ -79,6 +80,25 @@ describe('Projects page', () => {
     expect(screen.queryByTestId('project-share-trigger')).toBeNull();
     expect(screen.getByTestId('project-shared-with-trigger')).toBeInTheDocument();
     expect(screen.queryByTestId('project-shared-notice')).toBeNull();
+  });
+
+  /* The caller's own General is theirs alone: no Share, a "Not shareable"
+     that says why on hover and opens nothing. */
+  it('says the own General is not shareable, and why on hover', async () => {
+    const general = {
+      id: 'p-general', name: '_general-abc', display_name: 'General', display_label: 'General',
+      is_default: true, access: access(),
+    };
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ProjectsView projects={[general]} selectedProject={general} />);
+    expect(screen.queryByTestId('project-share-trigger')).toBeNull();
+    const button = screen.getByTestId('project-not-shareable');
+    expect(button).toHaveTextContent('Not shareable');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    await user.hover(button);
+    expect(await screen.findByText(/General is your own private space/)).toBeInTheDocument();
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 

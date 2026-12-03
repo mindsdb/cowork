@@ -1049,6 +1049,10 @@
       "label": "Ihre Unterhaltungen und Artefakte",
       "giveBack": "Ihnen zurückgeben, in ihr eigenes privates Projekt",
       "delete": "Mit dem Projekt löschen"
+    },
+    "notShareable": {
+      "label": "Nicht teilbar",
+      "hint": "General ist dein privater Bereich und kann nicht geteilt werden. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
     }
   }
 }

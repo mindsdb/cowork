@@ -1049,6 +1049,10 @@
       "label": "Their conversations and artifacts",
       "giveBack": "Give them back to them, in their own private project",
       "delete": "Delete them with the project"
+    },
+    "notShareable": {
+      "label": "Not shareable",
+      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }

@@ -263,6 +263,29 @@ export function projectAudienceView(access) {
 }
 
 /** The same control as someone the project is shared with sees it: read only. */
+/**
+ * In place of Share on the caller's own General, which is theirs alone and
+ * can't be shared (the server refuses it too). Looks like the Share button,
+ * does nothing, and says why on hover. aria-disabled rather than disabled,
+ * so the hover still reaches the tooltip.
+ */
+export function ProjectNotShareable() {
+  const { t } = useTranslation('projects');
+  return (
+    <Tooltip content={t('projectSharing.notShareable.hint')}>
+      <button
+        type="button"
+        aria-disabled="true"
+        data-testid="project-not-shareable"
+        style={{ ...SHARED_TRIGGER_STYLE, cursor: 'default', opacity: 0.6 }}
+        onClick={(e) => e.preventDefault()}
+      >
+        {t('projectSharing.notShareable.label')}
+      </button>
+    </Tooltip>
+  );
+}
+
 export function ProjectSharedWithMenu({ project, orgName = null }) {
   const { t } = useTranslation('projects');
   const { t: ta } = useTranslation('artifacts');

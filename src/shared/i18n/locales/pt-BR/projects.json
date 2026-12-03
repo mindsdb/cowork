@@ -1049,6 +1049,10 @@
       "label": "As conversas e os artefatos dessas pessoas",
       "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
       "delete": "Excluir com o projeto"
+    },
+    "notShareable": {
+      "label": "Não pode ser compartilhado",
+      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }
