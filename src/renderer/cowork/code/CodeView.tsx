@@ -377,7 +377,7 @@ export default function CodeView({
         <TaskAttentionBar sessions={sessions} selectedId={newTask ? null : selectedId} active={active} scopeKey={skillScopeKey} onSelect={id => onAttentionSelect ? onAttentionSelect(id) : onSelectionChange(id, false)} />
         <DeliveryAutomationMonitor
           sessions={sessions}
-          onSessionsChange={onSessionsChange}
+          loadSessions={taskList.load}
           onError={(sessionId, message) => setAutomationErrors((current) => {
             if ((current[sessionId] || '') === message) return current;
             const next = { ...current };

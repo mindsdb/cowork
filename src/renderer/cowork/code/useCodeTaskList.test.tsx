@@ -307,6 +307,54 @@ describe('useCodeTaskList', () => {
     }
   });
 
+  it('drops a poll that answers while a newer explicit load is still pending', async () => {
+    vi.useFakeTimers();
+    try {
+      const existing = codingSession({ id: 'task-existing' });
+      const created = codingSession({ id: 'task-created', updated_at: '2026-08-31T09:00:02Z' });
+      sessions.mockResolvedValueOnce({ items: [existing] });
+      const onSessionsChange = vi.fn();
+      const onSelectionChange = vi.fn();
+      const view = renderHook(
+        ({ selectedId }: { selectedId: string }) => useCodeTaskList({
+          sessions: [existing],
+          selectedId,
+          newTask: false,
+          currentSession: null,
+          onSessionsChange,
+          onSelectionChange,
+        }),
+        { initialProps: { selectedId: existing.id } },
+      );
+      await act(async () => { await Promise.resolve(); });
+
+      /* A poll leaves before the task exists. */
+      const poll = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(poll.promise);
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+      expect(sessions).toHaveBeenLastCalledWith(false);
+
+      /* The create flow selects the new task and loads the list with it. */
+      view.rerender({ selectedId: created.id });
+      const createLoad = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(createLoad.promise);
+      let loading: Promise<CodingSession[]> = Promise.resolve([]);
+      act(() => { loading = view.result.current.load(created.id); });
+      expect(sessions).toHaveBeenLastCalledWith(true);
+
+      /* The older poll answers first, without the new task. */
+      await act(async () => { poll.resolve({ items: [existing] }); await poll.promise; });
+      expect(onSessionsChange).not.toHaveBeenCalled();
+      expect(onSelectionChange).not.toHaveBeenCalled();
+
+      await act(async () => { createLoad.resolve({ items: [created, existing] }); await loading; });
+      expect(onSessionsChange).toHaveBeenCalledExactlyOnceWith([created, existing]);
+      expect(onSelectionChange).toHaveBeenCalledExactlyOnceWith(created.id, false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('returns a superseded load its own items without applying them', async () => {
     const view = renderTaskList(false);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -330,6 +378,133 @@ describe('useCodeTaskList', () => {
     expect(view.onSessionsChange).toHaveBeenCalledWith(newerItems);
     expect(view.onSelectionChange).toHaveBeenCalledOnce();
     expect(view.onSelectionChange).toHaveBeenCalledWith('task-newer', false);
+  });
+
+  it("a projection during a pending poll keeps the stream's newer state", async () => {
+    vi.useFakeTimers();
+    try {
+      const running = codingSession();
+      sessions.mockResolvedValueOnce({ items: [running] });
+      const onSessionsChange = vi.fn();
+      const view = renderHook(
+        ({ list, currentSession }: { list: CodingSession[]; currentSession: CodingSession }) => useCodeTaskList({
+          sessions: list,
+          selectedId: running.id,
+          newTask: false,
+          currentSession,
+          onSessionsChange,
+          onSelectionChange: vi.fn(),
+        }),
+        { initialProps: { list: [running], currentSession: running } },
+      );
+      await act(async () => { await Promise.resolve(); });
+      onSessionsChange.mockClear();
+
+      /* The poll reads the task while it is still running. */
+      const poll = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(poll.promise);
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+      expect(sessions).toHaveBeenLastCalledWith(false);
+
+      /* The stream then reports the task completed, and CodeView applies the projection. */
+      const completed = codingSession({ status: 'completed', event_count: 2 });
+      view.rerender({ list: [running], currentSession: completed });
+      expect(onSessionsChange).toHaveBeenLastCalledWith([completed]);
+      view.rerender({ list: onSessionsChange.mock.lastCall![0], currentSession: completed });
+
+      await act(async () => { poll.resolve({ items: [codingSession()] }); await poll.promise; });
+      expect(onSessionsChange).toHaveBeenCalledOnce();
+      expect(onSessionsChange).not.toHaveBeenCalledWith([codingSession()]);
+      expect(onSessionsChange).toHaveBeenLastCalledWith([completed]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a projection during a pending fork load still lands the fork and keeps the stream state', async () => {
+    const running = codingSession();
+    const forked = codingSession({ id: 'task-forked', updated_at: '2026-08-31T09:00:02Z' });
+    const onSessionsChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const view = renderHook(
+      ({ list, currentSession }: { list: CodingSession[]; currentSession: CodingSession }) => useCodeTaskList({
+        active: false,
+        sessions: list,
+        selectedId: running.id,
+        newTask: false,
+        currentSession,
+        onSessionsChange,
+        onSelectionChange,
+      }),
+      { initialProps: { list: [running], currentSession: running } },
+    );
+
+    /* The fork's load reads the source task while it is still running. */
+    const forkLoad = deferred<{ items: CodingSession[] }>();
+    sessions.mockReturnValueOnce(forkLoad.promise);
+    let loading: Promise<CodingSession[]> = Promise.resolve([]);
+    act(() => { loading = view.result.current.load(forked.id); });
+
+    /* The stream then reports the source task completed. */
+    const completed = codingSession({ status: 'completed', event_count: 2 });
+    view.rerender({ list: [running], currentSession: completed });
+    expect(onSessionsChange).toHaveBeenLastCalledWith([completed]);
+    view.rerender({ list: [completed], currentSession: completed });
+
+    await act(async () => { forkLoad.resolve({ items: [forked, running] }); await loading; });
+    expect(onSessionsChange).toHaveBeenLastCalledWith([forked, completed]);
+    expect(onSelectionChange).toHaveBeenLastCalledWith(forked.id, false);
+  });
+
+  it("a newer load that fails doesn't discard an older load's answer", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = renderTaskList(true);
+      await act(async () => { await Promise.resolve(); });
+      view.onSessionsChange.mockClear();
+
+      const poll = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(poll.promise);
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+      expect(sessions).toHaveBeenCalledTimes(2);
+
+      sessions.mockRejectedValueOnce(new Error('Offline'));
+      await act(async () => { await expect(view.result.current.load()).rejects.toThrow('Offline'); });
+      expect(sessions).toHaveBeenCalledTimes(3);
+
+      const fresh = [codingSession({ id: 'task-fresh' })];
+      await act(async () => { poll.resolve({ items: fresh }); await poll.promise; });
+      expect(view.onSessionsChange).toHaveBeenCalledOnce();
+      expect(view.onSessionsChange).toHaveBeenCalledWith(fresh);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('returning to view while a load is pending makes the next counted tick a full refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      renderTaskList(true);
+      await act(async () => { await Promise.resolve(); });
+
+      const poll = deferred<{ items: CodingSession[] }>();
+      sessions.mockReturnValueOnce(poll.promise);
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+      expect(sessions).toHaveBeenCalledTimes(2);
+      expect(sessions).toHaveBeenLastCalledWith(false);
+
+      /* The catch-up on return finds the active-only poll still pending. */
+      act(() => windowSignal.send!(false));
+      act(() => windowSignal.send!(true));
+      expect(sessions).toHaveBeenCalledTimes(2);
+
+      await act(async () => { poll.resolve({ items: [] }); await poll.promise; });
+      await act(async () => { vi.advanceTimersByTime(5_000); });
+      expect(sessions).toHaveBeenCalledTimes(3);
+      expect(sessions).toHaveBeenLastCalledWith(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps polling after a poll request fails', async () => {

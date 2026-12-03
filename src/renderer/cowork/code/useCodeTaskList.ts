@@ -74,42 +74,58 @@ export function useCodeTaskList({
   sessionsRef.current = sessions;
   onSessionsChangeRef.current = onSessionsChange;
   onSelectionChangeRef.current = onSelectionChange;
-  // Loads still waiting on the server; a poll tick does nothing while any is pending.
-  const inFlightLoadsRef = useRef(0);
-  // Bumped as each load starts, so a load can tell whether a later one has begun.
+  /* The generations of the loads still waiting on the server. A poll tick does
+     nothing while any is pending. */
+  const pendingLoadsRef = useRef(new Set<number>());
+  // Bumped as each load starts and as the stream projects into the list, so
+  // every list write has its place in order.
   const loadGenerationRef = useRef(0);
+  /* The generation of the newest load the list shows. */
+  const appliedGenerationRef = useRef(0);
+  /* The stream's newest projection into the list, with its generation. */
+  const projectionRef = useRef<{ generation: number; session: CodingSession } | null>(null);
 
   const load = useCallback(async (preferId?: string, activeOnly = false) => {
     const generation = ++loadGenerationRef.current;
-    inFlightLoadsRef.current += 1;
+    pendingLoadsRef.current.add(generation);
     try {
       let items: CodingSession[] | null = null;
       if (activeOnly) {
         items = withKnownArchived((await codingApi.sessions(false)).items, sessionsRef.current);
       }
       const page = { items: items ?? (await codingApi.sessions(true)).items };
-      /* A load that started later owns the list and the selection, so an older
-         answer goes back to its caller without changing any state. */
-      if (generation !== loadGenerationRef.current) return page.items;
+      /* An answer applies only when no newer load has applied and none is still
+         on its way. So an older poll can't overwrite a newer load, and a newer
+         load that fails doesn't discard an older good answer. A dropped answer
+         still goes back to its caller. */
+      const newerPending = [...pendingLoadsRef.current].some((pending) => pending > generation);
+      if (generation < appliedGenerationRef.current || newerPending) return page.items;
+      appliedGenerationRef.current = generation;
+      /* A load that left before the stream's newest projection may hold an older
+         copy of that task, so the projected copy stays. */
+      const projection = projectionRef.current;
+      const listed = projection && projection.generation > generation
+        ? page.items.map((item) => item.id === projection.session.id ? projection.session : item)
+        : page.items;
       setError('');
       /* Polling returns fresh object identities even when no task changed. Keep
          the existing list in that common case so large histories do not force a
          full Code surface render every five seconds. */
-      if (sessionListChanged(sessionsRef.current, page.items)) {
-        onSessionsChangeRef.current(page.items);
+      if (sessionListChanged(sessionsRef.current, listed)) {
+        onSessionsChangeRef.current(listed);
       }
       const currentId = selectedIdRef.current;
-      const currentExists = !!currentId && page.items.some((item) => item.id === currentId);
-      const firstVisible = page.items.find((item) => !item.archived)?.id || page.items[0]?.id;
+      const currentExists = !!currentId && listed.some((item) => item.id === currentId);
+      const firstVisible = listed.find((item) => !item.archived)?.id || listed[0]?.id;
       const nextId = preferId || (currentExists ? currentId : firstVisible) || null;
-      if (!page.items.length && !preferId && !newTaskRef.current) {
+      if (!listed.length && !preferId && !newTaskRef.current) {
         onSelectionChangeRef.current(null, true);
       } else if (preferId || (!newTaskRef.current && !currentExists)) {
         onSelectionChangeRef.current(nextId, false);
       }
-      return page.items;
+      return listed;
     } finally {
-      inFlightLoadsRef.current -= 1;
+      pendingLoadsRef.current.delete(generation);
     }
   }, []);
 
@@ -131,7 +147,7 @@ export function useCodeTaskList({
       .finally(() => setLoading(false));
     let polls = 0;
     const refresh = (activeOnly = false) => {
-      if (!isAppVisible() || inFlightLoadsRef.current > 0) return;
+      if (!isAppVisible() || pendingLoadsRef.current.size > 0) return;
       load(undefined, activeOnly).catch(() => {
         // The selected-task stream owns connectivity feedback during a
         // transient background-list refresh.
@@ -140,11 +156,18 @@ export function useCodeTaskList({
     const interval = window.setInterval(() => {
       /* A tick skipped for a load still in flight does not count, so a server
          slower than the interval still gets a full list every sixth poll. */
-      if (inFlightLoadsRef.current > 0) return;
+      if (pendingLoadsRef.current.size > 0) return;
       polls = (polls + 1) % FULL_REFRESH_EVERY;
       refresh(polls !== 0);
     }, 5_000);
-    const unsubscribeVisibility = subscribeAppVisibility(() => refresh());
+    const unsubscribeVisibility = subscribeAppVisibility(() => {
+      /* A load still on its way may be active-only, so the next counted tick fetches the full list. */
+      if (pendingLoadsRef.current.size > 0) {
+        polls = FULL_REFRESH_EVERY - 1;
+        return;
+      }
+      refresh();
+    });
     return () => {
       window.clearInterval(interval);
       unsubscribeVisibility();
@@ -159,6 +182,8 @@ export function useCodeTaskList({
     // stream cadence; only session fields which change its visible state need
     // an immediate projection.
     if (previous && !sidebarProjectionChanged(previous, currentSession)) return;
+    /* A list answer still on its way may hold an older copy of this task. */
+    projectionRef.current = { generation: ++loadGenerationRef.current, session: currentSession };
     onSessionsChangeRef.current(
       sessionsRef.current.map((item) => item.id === currentSession.id ? currentSession : item),
     );
