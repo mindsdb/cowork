@@ -678,9 +678,11 @@ describe('makeHomesPrivateAtBoot', () => {
     });
   });
 
-  /* Decision of the start gate: nothing reads, writes, pins, walks or looks
-   * up a Cowork home, an account root or ~/.anton before it, and a refused
-   * start returns before any of them. */
+  /* The start gate's rule: nothing reads, writes, pins, walks or looks up a
+   * Cowork home, an account root or ~/.anton before it, and a refused start
+   * returns before any of them. This reads the source of `whenReady`'s body
+   * only. What app.ts and the modules it imports do as they load, before
+   * `whenReady`, is app.module-load.test.ts's. */
   it('runs after the start gate in app.ts, which is boot’s first step and returns on a refusal before anything touches a home', () => {
     const source = fs.readFileSync(path.join(__dirname, 'app.ts'), 'utf-8');
     const boot = source.slice(source.indexOf('app.whenReady().then(async () => {'));

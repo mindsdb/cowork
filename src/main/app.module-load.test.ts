@@ -1,0 +1,106 @@
+/* What app.ts and every module it imports do as they load. That runs before
+ * `whenReady`, and so before the start gate (`passStartGate`), which refuses
+ * the start on Linux when another account's FUSE mount sits at, above or
+ * inside a Cowork home or `~/.anton`. That account's daemon would answer any
+ * lookup there, so nothing that runs as a module loads may read, write, pin,
+ * walk or look up those folders. The boot-order case in
+ * cowork-home.permissions.test.ts covers what runs in `whenReady`.
+ *
+ * Electron is a stub whose `whenReady` never settles, so only the module
+ * loads run. The fs is the real one, imported as every module in src/main
+ * imports it, and records each call that names a path at or below a folder
+ * the gate guards. A module that loaded fs with `require` would not be seen,
+ * and none does. */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as os from 'os';
+import * as path from 'path';
+
+const recorded = vi.hoisted(() => {
+  const state = { guarded: [] as string[], calls: [] as string[] };
+  const pathOf = (value: unknown): string | null => {
+    if (typeof value === 'string') return value;
+    if (value instanceof URL && value.protocol === 'file:') return decodeURIComponent(value.pathname);
+    return null;
+  };
+  const isGuarded = (entry: string) => {
+    const resolved = require('path').resolve(entry) as string;
+    return state.guarded.some((folder) => resolved === folder || resolved.startsWith(folder + require('path').sep));
+  };
+  /* Each function of `module`, and of its `promises`, records the paths it is
+   * given, its first two arguments, as rename and copy take two. */
+  const recording = <T extends object>(module: T): T => {
+    const wrap = (source: Record<string, unknown>, name: string) => {
+      const out: Record<string, unknown> = { ...source };
+      for (const [key, value] of Object.entries(source)) {
+        if (typeof value !== 'function' || /^[A-Z]/.test(key)) continue;
+        out[key] = (...args: unknown[]) => {
+          for (const arg of args.slice(0, 2)) {
+            const entry = pathOf(arg);
+            if (entry !== null && isGuarded(entry)) state.calls.push(`${name}${key} ${entry}`);
+          }
+          return (value as (...a: unknown[]) => unknown)(...args);
+        };
+      }
+      return out;
+    };
+    const wrapped = wrap(module as Record<string, unknown>, '');
+    const promises = (module as { promises?: Record<string, unknown> }).promises;
+    if (promises) wrapped.promises = wrap(promises, 'promises.');
+    return { ...wrapped, default: wrapped } as T;
+  };
+  /* An Electron API that answers every property and call with another stub,
+   * a string where one is printed, and a `whenReady` that never settles. */
+  const electronStub = (name: string): unknown => new Proxy(function stub() {}, {
+    get(_target, prop) {
+      if (prop === 'then' || prop === Symbol.iterator) return undefined;
+      if (prop === Symbol.toPrimitive) return () => name;
+      if (prop === 'whenReady') return () => new Promise(() => {});
+      if (prop === 'isPackaged') return false;
+      if (prop === 'getPath') return (which: string) => require('path').join(require('os').tmpdir(), 'electron-stub', which);
+      if (prop === 'getVersion') return () => '0.0.0';
+      if (prop === 'getName') return () => 'Cowork';
+      if (prop === 'getAppPath') return () => process.cwd();
+      if (prop === 'getLocale') return () => 'en-US';
+      return electronStub(`${name}.${String(prop)}`);
+    },
+    apply: () => electronStub(`${name}()`),
+    construct: () => electronStub(`new ${name}`) as object,
+  });
+  return { state, recording, electronStub };
+});
+
+vi.mock('fs', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs')>()));
+vi.mock('node:fs', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs')>()));
+vi.mock('fs/promises', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs/promises')>()));
+vi.mock('node:fs/promises', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs/promises')>()));
+vi.mock('electron', () => {
+  const electron = recorded.electronStub('electron') as Record<string, unknown>;
+  return new Proxy({}, {
+    get: (_target, prop) => (prop === 'then' ? undefined : prop === 'default' ? electron : electron[prop as string]),
+    has: () => true,
+  });
+});
+
+describe('app.ts as it loads, before the start gate', () => {
+  const platform = process.platform;
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', { value: platform });
+  });
+
+  /* The gate runs on Linux, where a module's code for Linux runs as it loads.
+   * The host's own platform runs too, unfaked. */
+  it.each([...new Set<NodeJS.Platform>([platform, 'linux'])])('reads, writes and looks up nothing in a Cowork home or ~/.anton as app.ts and every module it imports load, on %s', async (loadedOn) => {
+    Object.defineProperty(process, 'platform', { value: loadedOn });
+    vi.resetModules();
+    const { BUILD_KINDS, CHANNELS } = await import('./channels');
+    recorded.state.guarded = [
+      ...BUILD_KINDS.map((kind) => path.join(os.homedir(), CHANNELS[kind].homeDirName)),
+      path.join(os.homedir(), '.anton'),
+    ];
+    recorded.state.calls = [];
+
+    await import('./app');
+
+    expect(recorded.state.calls).toEqual([]);
+  }, 120_000);
+});
