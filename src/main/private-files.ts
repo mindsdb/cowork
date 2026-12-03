@@ -406,6 +406,60 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
   return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(path.dirname(file));
 }
 
+/* What a reader of the file at `file` meets before it opens it, by one read
+ * of the Linux mount table: `another-owner` where `refusalOfFileAt` refuses
+ * the file, or `others-link` where its name is a link another account owns
+ * (`isOthersLinkForReader`), which `readOwnFileSync` and `readOwnFile` take
+ * as none without a look through it; or null. The folder that holds the file
+ * is judged by the table first, so the lstat of its name looks up nothing at
+ * or below such a mount, and the link is judged before the table's check of
+ * the file, which would follow it. That account decides where its link
+ * leads, as into a folder of its own, where it can mount its own filesystem
+ * at any moment, as right after the table was read, and its daemon would
+ * then answer the look as it likes, or never. A table, or a name on the way,
+ * that can't be read finds no such mount, as `othersFuseHolding` takes it. */
+function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
+  let fuse: FuseMountsSync | null = null;
+  try {
+    fuse = fuseMountsSync(platform);
+    if (fuse !== null && 'top' in resolveBesideOthersFuse(path.dirname(file), fuse)) return 'another-owner';
+  } catch {
+    fuse = null;
+  }
+  if (isOthersLinkForReader(file, inAntonHome, platform)) return 'others-link';
+  if (fuse !== null) {
+    try {
+      if ('top' in resolveBesideOthersFuse(file, fuse)) return 'another-owner';
+    } catch {
+      /* As above. */
+    }
+  }
+  return recordedRefusalHolding(path.dirname(file)) === null ? null : 'another-owner';
+}
+
+/* Whether the name `file` is a link another account owns, by its own lstat,
+ * which follows no link at that name, so a reader takes it as none, as the
+ * owner checks after its open would (`posixOwnerOf`, `readLinkInAntonHome`).
+ * Root's and an administrator's link directly in the legacy `~/.anton`
+ * (`inAntonHome`) is left to the root rule, which judges where it leads
+ * (`rootsLeftoverInAntonHomeSync`), and so is any link on a filesystem that
+ * records no owner (`folderRecordsOwners`), where every entry reports the
+ * same foreign one. Off Windows only: there the walk of a home outside the
+ * profile judges a link, and a reader takes none (`readOwnerCheckedFileSync`,
+ * `readOwnFileOnWindows`). An lstat that fails is left to the read, which
+ * meets the same error. */
+function isOthersLinkForReader(file: string, inAntonHome: boolean, platform: NodeJS.Platform): boolean {
+  if (platform === 'win32') return false;
+  try {
+    const named = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
+    if (named === undefined || !named.isSymbolicLink() || named.uid === BigInt(currentUid())) return false;
+    if (inAntonHome && (named.uid === ROOT_UID || countsLikeRoot(named.uid, directoryOnceSync(platform)()))) return false;
+    return folderRecordsOwners(path.dirname(file));
+  } catch {
+    return false;
+  }
+}
+
 /** Throws why Cowork writes nothing at `file`, a file it keeps in a home or
  *  an account root (`refusalOfFileAt`), before any lookup there: for each
  *  writer of such a file, `writePrivateFileSync` and `writeEnvFileAtomic`
@@ -983,7 +1037,9 @@ export async function readOwnFile(
   { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {},
 ): Promise<OwnFileRead> {
   // Before any lookup of the file, which that account's daemon would answer as it likes.
-  if (refusalOfFileAt(file, { platform }) !== null) return { kind: 'refused', refusal: 'another-owner' };
+  const met = readerRefusalAt(file, platform, inAntonHome);
+  if (met === 'another-owner') return { kind: 'refused', refusal: 'another-owner' };
+  if (met === 'others-link') return { kind: 'refused', refusal: 'link' };
   if (platform === 'win32') return readOwnFileOnWindows(file, profile);
   let fd: number;
   try {
@@ -1335,7 +1391,7 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  */
 export function readOwnFileSync(file: string, { platform = process.platform, profile = os.homedir(), inAntonHome = false }: PlatformOption & { profile?: string; inAntonHome?: boolean } = {}): Buffer | null {
   // Before any lookup of the file, which that account's daemon would answer as it likes.
-  if (refusalOfFileAt(file, { platform }) !== null) {
+  if (readerRefusalAt(file, platform, inAntonHome) !== null) {
     warnSkippedInHome();
     return null;
   }

@@ -18,6 +18,7 @@ import { readOwnTextFileSync, throwIfFileRefused, writePrivateFileSync } from '.
 import {
   ORGS_DIR,
   accountDataHome,
+  isReachedThroughAnotherAccountsLink,
   listOrgSegments,
   orgStoreRoot,
   readAccountClaim,
@@ -96,6 +97,10 @@ function incumbentOwnsDefaultRoot(home: string): boolean {
  * active one, whose sidecar may not have created it yet. Any entry at the
  * database's name counts, by its own lstat (`entryAt`), a link included, which
  * is never followed: such a store is marked, the direction that clears more.
+ * None for an account root reached through a link another account owns, at
+ * `accounts` or at the root's own name (`isReachedThroughAnotherAccountsLink`):
+ * that account decides where it leads, so no store below it is the user's,
+ * and each look there would follow it.
  */
 export function storesToClearAtSignOut(
   home: string,
@@ -105,6 +110,7 @@ export function storesToClearAtSignOut(
 ): string[] {
   if (serverClears === false) return [];
   const accountRoot = accountDataHome(home, active);
+  if (isReachedThroughAnotherAccountsLink(home, accountRoot)) return [];
   let candidates: string[];
   if (active.kind !== 'unknown') {
     candidates = accountStores(accountRoot);

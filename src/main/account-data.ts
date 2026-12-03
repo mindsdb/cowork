@@ -286,15 +286,40 @@ function readPreExistingRecord(home: string): string | null {
   return readOwnTextFileSync(path.join(home, PRE_EXISTING_FILE));
 }
 
-/** Every per-account root this install has created, by directory name. */
+/** Every per-account root this install has created, by directory name.
+ *  None where `accounts` is a link the user does not own, by its own lstat
+ *  (`isAnotherAccountsLink`), as one another account planted while an older
+ *  build left the home open: readdir would list the folder that account
+ *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
+ *  never. Its names are no root of the user's, so a session routes as on a
+ *  home that holds no account root. A link at a root's own name is no
+ *  folder, so it is never listed. */
 export function knownAccountRoots(home: string): string[] {
+  const accounts = path.join(home, ACCOUNTS_DIR);
   try {
+    if (isAnotherAccountsLink(accounts)) return [];
     return fs
-      .readdirSync(path.join(home, ACCOUNTS_DIR), { withFileTypes: true })
+      .readdirSync(accounts, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch {
     return [];
+  }
+}
+
+/** Whether `accountRoot`, the home `home` itself or a root in its `accounts`,
+ *  is reached through a link the user does not own: at `accounts`, or at
+ *  the root's own name, each by its own lstat, `accounts` first, so neither
+ *  look follows such a link (`isAnotherAccountsLink`). Another account
+ *  planted it while an older build left the folder open, and decides where
+ *  it leads, so the stores below it are no stores of the user's. False where
+ *  it can't be looked at, as the look that follows meets the same error. */
+export function isReachedThroughAnotherAccountsLink(home: string, accountRoot: string): boolean {
+  if (accountRoot === home) return false;
+  try {
+    return isAnotherAccountsLink(path.join(home, ACCOUNTS_DIR)) || isAnotherAccountsLink(accountRoot);
+  } catch {
+    return false;
   }
 }
 
@@ -1060,17 +1085,34 @@ function reapQuarantineRoot(root: string, name: string): void {
  *  has no `accounts/<id>` directory of its own, and a single-account install is
  *  the common case rather than the rare one. */
 export function sweepStaleQuarantineRoots(home: string): void {
-  const accounts = path.join(home, ACCOUNTS_DIR);
-  const accountRoots = (mayList(accounts) ? knownAccountRoots(home) : []).map((n) => path.join(accounts, n));
+  const accountRoots = sweepableIn(home, ACCOUNTS_DIR, () => knownAccountRoots(home));
   for (const accountRoot of [home, ...accountRoots]) {
-    if (!mayList(path.join(accountRoot, ORGS_DIR))) continue;
-    for (const name of listOrgSegments(accountRoot)) {
-      reapQuarantineRoot(path.join(accountRoot, ORGS_DIR, name), name);
+    for (const orgRoot of sweepableIn(accountRoot, ORGS_DIR, () => listOrgSegments(accountRoot))) {
+      reapQuarantineRoot(orgRoot, path.basename(orgRoot));
     }
   }
   for (const root of accountRoots) {
     reapQuarantineRoot(root, path.basename(root));
   }
+}
+
+/* The roots in the folder `name` of the root at `root`, listed by `list`, by
+ * their paths, or none: where the root itself may not be listed (`mayList`),
+ * where that folder is a link the user does not own, by its own lstat
+ * (`isAnotherAccountsLink`), or where the folder may not be listed either.
+ * The root is judged by the table first, so the lstat looks nothing up at or
+ * below another account's FUSE mount, and the link is judged before the
+ * table's check of the folder, which would follow it into the folder that
+ * account decides, where it can mount at any moment, as right after the
+ * table was read. A sweep that skips a folder loses nothing. */
+function sweepableIn(root: string, name: string, list: () => string[]): string[] {
+  const folder = path.join(root, name);
+  try {
+    if (!mayList(root) || isAnotherAccountsLink(folder) || !mayList(folder)) return [];
+  } catch {
+    return [];
+  }
+  return list().map((entry) => path.join(folder, entry));
 }
 
 /* Whether the sweep may list the folder at `folder`: not in a refused home,

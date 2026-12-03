@@ -593,9 +593,11 @@ import {
   clearActiveAccountRecord,
   hadPreExistingData,
   isOwnershipSettled,
+  knownAccountRoots,
   listOrgSegments,
   markActiveAccountUnresolved,
   observePreExistingData,
+  resolveAccountRoot,
   settleOwnership,
   sweepStaleQuarantineRoots,
   writeActiveAccountSync,
@@ -2727,6 +2729,94 @@ describe('tightenHomeOnce', () => {
       // The user's own link there is the user's to place, and is listed through.
       control.linkOfAnotherAccount.delete(orgs);
       expect(listOrgSegments(account)).toEqual(['org-served']);
+    });
+
+    /* Boot lists the home's `accounts` for the sidecar's owner and for
+     * routing, and a sign-out looks at each store of the session's account
+     * root. Another account's link at `accounts`, or at an account root's
+     * own name, leads into a folder that account decides, where it can mount
+     * at any moment, as right after the table was read. Neither follows such
+     * a link, whether the table lists no FUSE mount or only that account's
+     * gvfs elsewhere, which makes a check by the table read through it. */
+    it.each(tablesWithoutTheMount)('lists no account root, routes no session and marks no store through another account’s link at the home’s accounts, while the table lists %s, with no look through it', async (_listing, table) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      write(path.join(folder(path.join(mounted, 'a'), 0o700), 'cowork.db'), 0o600);
+      folder(home, 0o700);
+      write(path.join(home, '.pre-existing-data'), 0o600, JSON.stringify({ hadData: true, incumbent: null }));
+      const accounts = path.join(home, 'accounts');
+      fs.symlinkSync(mounted, accounts);
+      control.linkOfAnotherAccount.add(accounts);
+      control.mountInfo = table();
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(knownAccountRoots(home)).toEqual([]);
+      expect(await asLinuxProcess(() => resolveAccountRoot(home, { kind: 'unknown' }))).toBeNull();
+      expect(await asLinuxProcess(() => storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'a' }, null, true))).toEqual([]);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      // The user's own link there is the user's to place, and is listed through.
+      control.linkOfAnotherAccount.delete(accounts);
+      expect(knownAccountRoots(home)).toEqual(['a']);
+    });
+
+    it.each(tablesWithoutTheMount)('marks no store through another account’s link at an account root’s own name, while the table lists %s, with no look through it', async (_listing, table) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      write(path.join(mounted, 'cowork.db'), 0o600);
+      const account = path.join(folder(path.join(home, 'accounts'), 0o700), 'a');
+      fs.symlinkSync(mounted, account);
+      control.linkOfAnotherAccount.add(account);
+      control.mountInfo = table();
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(await asLinuxProcess(() => storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'a' }, account, true))).toEqual([]);
+
+      expect(control.syncLookups).toEqual([]);
+    });
+
+    /* Boot's sweep of quarantine roots lists the home's `accounts` and each
+     * root's `orgs`, and judges each by the table first, which would follow
+     * a link there. */
+    it.each(['accounts', 'orgs'])('sweeps nothing through another account’s link at the home’s %s, while the table lists only that account’s gvfs, with no look through it', async (name) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      folder(path.join(mounted, `${QUARANTINE_PREFIX}q`), 0o700);
+      folder(home, 0o700);
+      const link = path.join(home, name);
+      fs.symlinkSync(mounted, link);
+      control.linkOfAnotherAccount.add(link);
+      control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+      control.syncLookupsFail = new Set([mounted]);
+
+      await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.existsSync(path.join(mounted, `${QUARANTINE_PREFIX}q`))).toBe(true);
+    });
+
+    /* The main window reads the home's `.env` for `DEV_MODE` each time it
+     * opens one (`readEnvFileAt`), and the legacy import reads a file of
+     * `~/.anton` (`readOwnFile`). Each takes another account's link at the
+     * file's name as none, by its lstat, before any look through it. */
+    it.each(tablesWithoutTheMount)('reads none through another account’s link at the home’s .env, while the table lists %s, with no look through it', async (_listing, table) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'env'), 0o600, 'DEV_MODE=live\n');
+      folder(home, 0o700);
+      const env = path.join(home, '.env');
+      fs.symlinkSync(served, env);
+      control.linkOfAnotherAccount.add(env);
+      control.mountInfo = table();
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
+      expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'link' });
+
+      expect(control.syncLookups).toEqual([]);
+      expect(warnings(SKIPPED)).toHaveLength(1);
+      control.syncLookupsFail = new Set();
+      // The user's own link to the user's own file is read, as before.
+      control.linkOfAnotherAccount.delete(env);
+      expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({ DEV_MODE: 'live' });
     });
 
     /* A stale legacy copy is a folder another account could have made under
