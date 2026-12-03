@@ -2141,6 +2141,13 @@ export default function SettingsView({
               aria-label={t('memory.actFirst.title')}
             />
           </Section>
+          <Section title={t('memory.inlineVisuals.title')} subtitle={t('memory.inlineVisuals.subtitle')}>
+            <Switch
+              checked={settings.inlineVisuals ?? true}
+              onCheckedChange={(v) => setSetting('inlineVisuals', v)}
+              aria-label={t('memory.inlineVisuals.title')}
+            />
+          </Section>
         </SettingsGroup>
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />

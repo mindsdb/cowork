@@ -4230,6 +4230,7 @@ export const MOCK_DATA = {
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,
+    inlineVisuals: true,
     anthropicApiKey: '',
     openaiApiKey: '',
     providers: [],
