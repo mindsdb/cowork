@@ -14,9 +14,11 @@
  * module starts as it loads may fire before Electron is ready, and so before
  * the gate, whatever its delay, so the timers are fake while the modules
  * load, and every timer they started, and every timer those started, runs
- * before the check. A module that
- * loaded fs or child_process with `require` would not be seen, and none
- * does. */
+ * before the check. A call through fs or child_process loaded with
+ * `require` would not be seen, and none runs as the modules load:
+ * ui-updater.ts loads child_process that way only inside `extractTarGz`.
+ * Nor would a child process that reaches a guarded folder through `~`,
+ * `$HOME` or another variable rather than by its path. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as os from 'os';
 import * as path from 'path';
