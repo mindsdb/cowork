@@ -41,6 +41,7 @@ import {
   markOrganizationUnresolvedInMemory,
   hadPreExistingData,
   isOwnershipSettled,
+  isReachedThroughAnotherAccountsLink,
   knownAccountRoots,
   knownOrgRoots,
   needsOwnershipDecision,
@@ -759,6 +760,22 @@ describe('stale quarantine roots', () => {
     expect(fs.existsSync(path.join(unlisted, '_unresolved-0ddba11'))).toBe(true);
     expect(fs.existsSync(accountRoot('_unresolved-feedface'))).toBe(false);
   });
+
+  /* The lstat of an account root's `orgs`, which comes before the sweep
+   * lists it, fails in a root the user may not search: the sweep leaves that
+   * root's organizations, and sweeps the rest. */
+  it('skips the organizations of an account root whose orgs it cannot look at, and sweeps the rest', () => {
+    makeAccountRoot(B);
+    makeAccountRoot('_unresolved-feedface');
+    fs.chmodSync(accountRoot(B), 0o000);
+    try {
+      expect(() => sweepStaleQuarantineRoots(home)).not.toThrow();
+    } finally {
+      fs.chmodSync(accountRoot(B), 0o700);
+    }
+    expect(fs.existsSync(accountRoot(B))).toBe(true);
+    expect(fs.existsSync(accountRoot('_unresolved-feedface'))).toBe(false);
+  });
 });
 
 describe('accountOwnerToken', () => {
@@ -797,6 +814,14 @@ describe('the fail-safes, when the disk will not cooperate', () => {
     fs.writeFileSync(blocked, 'not a directory', 'utf-8');
     expect(() => observePreExistingData(path.join(blocked, 'home'))).not.toThrow();
     expect(hadPreExistingData(path.join(blocked, 'home'))).toBe(true);
+  });
+
+  /* A file where `accounts` belongs fails the lstat of a root below it
+   * (ENOTDIR), as the look that follows fails too, so no link is found. */
+  it('an account root it cannot look at is reached through no link of another account', () => {
+    fs.writeFileSync(path.join(home, 'accounts'), 'not a directory', 'utf-8');
+    expect(isReachedThroughAnotherAccountsLink(home, accountRoot(A))).toBe(false);
+    expect(isReachedThroughAnotherAccountsLink(home, home)).toBe(false);
   });
 
   it('the sweep does not throw when a root cannot be removed', () => {
