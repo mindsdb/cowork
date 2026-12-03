@@ -2839,6 +2839,27 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(marker())).toBe(false);
     });
 
+    /* The pass judges a mount made after its first read of the table by the
+     * table read again at the name it reached, compared exactly. So where
+     * that account mounted through another spelling of the name, as `STREAMS`
+     * on a filesystem that folds case, the pass passes the mount over and
+     * records its marker, as the README's limit says, and the start's own
+     * read of the table refuses the home. Where the first read lists that
+     * mount, the pass names it from the table before its walk. */
+    it.each([
+      ['after the pass’s first read', true],
+      ['before the pass’s first read', false],
+    ])('leaves to the start’s own check a mount made %s of the table at a case variant of a name in the home', async (_case, late) => {
+      const streams = folder(path.join(home, 'accounts', 'a', 'streams'), 0o700);
+      const variant = path.join(home, 'accounts', 'a', 'STREAMS');
+      control.onAnotherDevice.add(streams);
+      control.mountInfo = late ? () => (control.lstatCalls.includes(streams) ? fuseLine(variant, theirs()) : '') : fuseLine(variant, theirs());
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(late ? { kind: 'tightened', changed: 2, skipped: 0 } : mountsRefusedFor([variant]));
+      expect(fs.existsSync(marker())).toBe(late);
+      expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: variant });
+    });
+
     /* A btrfs subvolume sits on another device without being a mount, so the
      * table lists nothing there. */
     it.each([
