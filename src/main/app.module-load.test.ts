@@ -9,8 +9,14 @@
  * Electron is a stub whose `whenReady` never settles, so only the module
  * loads run. The fs is the real one, imported as every module in src/main
  * imports it, and records each call that names a path at or below a folder
- * the gate guards. A module that loaded fs with `require` would not be seen,
- * and none does. */
+ * the gate guards. So does child_process, for each call with a string that
+ * names one, as a command, an argument or the folder it runs in. A timer a
+ * module starts as it loads may fire before Electron is ready, and so before
+ * the gate, whatever its delay, so the timers are fake while the modules
+ * load, and every timer they started, and every timer those started, runs
+ * before the check. A module that
+ * loaded fs or child_process with `require` would not be seen, and none
+ * does. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as os from 'os';
 import * as path from 'path';
@@ -66,13 +72,37 @@ const recorded = vi.hoisted(() => {
     apply: () => electronStub(`${name}()`),
     construct: () => electronStub(`new ${name}`) as object,
   });
-  return { state, recording, electronStub };
+  /* Each function of the child_process `module` records a call with a
+   * string that names a folder the gate guards: the command, an argument,
+   * or the folder it runs in (`cwd`). */
+  const recordingChildProcess = <T extends object>(module: T): T => {
+    const out: Record<string, unknown> = { ...(module as Record<string, unknown>) };
+    const strings = (args: unknown[]) => args.flatMap((arg): string[] => {
+      if (typeof arg === 'string') return [arg];
+      if (Array.isArray(arg)) return arg.filter((item): item is string => typeof item === 'string');
+      const cwd = (arg as { cwd?: unknown } | null)?.cwd;
+      return typeof cwd === 'string' ? [cwd] : [];
+    });
+    for (const [key, value] of Object.entries(module)) {
+      if (typeof value !== 'function' || /^[A-Z]/.test(key)) continue;
+      out[key] = (...args: unknown[]) => {
+        for (const text of strings(args)) {
+          if (state.guarded.some((folder) => text.includes(folder))) state.calls.push(`child_process.${key} ${text}`);
+        }
+        return (value as (...a: unknown[]) => unknown)(...args);
+      };
+    }
+    return { ...out, default: out } as T;
+  };
+  return { state, recording, recordingChildProcess, electronStub };
 });
 
 vi.mock('fs', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs')>()));
 vi.mock('node:fs', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs')>()));
 vi.mock('fs/promises', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs/promises')>()));
 vi.mock('node:fs/promises', async (importOriginal) => recorded.recording(await importOriginal<typeof import('fs/promises')>()));
+vi.mock('child_process', async (importOriginal) => recorded.recordingChildProcess(await importOriginal<typeof import('child_process')>()));
+vi.mock('node:child_process', async (importOriginal) => recorded.recordingChildProcess(await importOriginal<typeof import('child_process')>()));
 vi.mock('electron', () => {
   const electron = recorded.electronStub('electron') as Record<string, unknown>;
   return new Proxy({}, {
@@ -84,6 +114,7 @@ vi.mock('electron', () => {
 describe('app.ts as it loads, before the start gate', () => {
   const platform = process.platform;
   afterEach(() => {
+    vi.useRealTimers();
     Object.defineProperty(process, 'platform', { value: platform });
   });
 
@@ -98,8 +129,10 @@ describe('app.ts as it loads, before the start gate', () => {
       path.join(os.homedir(), '.anton'),
     ];
     recorded.state.calls = [];
+    vi.useFakeTimers();
 
     await import('./app');
+    await vi.runAllTimersAsync();
 
     expect(recorded.state.calls).toEqual([]);
   }, 120_000);
