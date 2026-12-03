@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Código",
-    "switchToCowork": "Mudar para o Cowork",
-    "switchToCode": "Mudar para o Code",
-    "switchToCompare": "Mudar para Comparar modelos"
+    "coworkHint": "Modo Cowork: atribua tarefas",
+    "codeHint": "Modo Code: programe com IA",
+    "compareHint": "Modo Comparar: compare o desempenho dos modelos em uma tarefa"
   },
   "search": {
     "label": "Pesquisar no {product}",
@@ -481,7 +481,27 @@
       "dismiss": "Dispensar"
     },
     "ownWorkHeading": "No que o {product} deve trabalhar?",
-    "galleryHint": "Do exemplo {title}. Altere o que quiser e clique em Enviar."
+    "galleryHint": "Do exemplo {title}. Altere o que quiser e clique em Enviar.",
+    "continue": {
+      "label": "Continue de onde parou",
+      "dismiss": "Dispensar",
+      "open": "Abrir tarefa",
+      "allTasks": "Todas as tarefas ({count})",
+      "waiting": "Aguardando sua resposta",
+      "stopped": "Você interrompeu esta tarefa antes de terminar.",
+      "failed": "Esta tarefa não terminou.",
+      "noAllowance": "Sua cota gratuita acabou, então por enquanto não há uma próxima etapa para executar. Sua tarefa continua aqui.",
+      "step": {
+        "ownData": "Fazer isso com meus próprios dados",
+        "anotherFile": "Fazer o mesmo com outro arquivo",
+        "makePage": "Transformar em uma página",
+        "share": "Compartilhar",
+        "keepGoing": "Continuar",
+        "answer": "Responder",
+        "resume": "Retomar de onde parou",
+        "retry": "Tentar novamente"
+      }
+    }
   },
   "logout": {
     "title": "Sair do {product}?",

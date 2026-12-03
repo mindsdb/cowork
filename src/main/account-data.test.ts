@@ -10,7 +10,6 @@ import * as path from 'path';
 // sent away from data that already was.
 import {
   accountDataHome,
-  accountOwnerToken,
   adoptDefaultRootAsIncumbent,
   claimDefaultRoot,
   clearActiveAccountRecord,
@@ -26,6 +25,8 @@ import {
   rendererAccountSession,
   settleOwnership,
   claimOrgRoot,
+  clearOrganizationQuarantine,
+  markOrganizationUnresolvedInMemory,
   readActiveOrg,
   writeActiveOrgSync,
   orgStoreEnv,
@@ -354,6 +355,11 @@ describe('the ownership question', () => {
     upgraded();
     expect(needsOwnershipDecision(home, signedOut(A))).toBe(false);
     expect(needsOwnershipDecision(home, NEVER)).toBe(false);
+  });
+
+  it('is not asked of an account id that cannot name a folder', () => {
+    upgraded();
+    expect(needsOwnershipDecision(home, signedIn('../escape'))).toBe(false);
   });
 
   it('stops being asked after "start fresh", and leaves the data alone', () => {
@@ -700,22 +706,6 @@ describe('stale quarantine roots', () => {
   });
 });
 
-describe('accountOwnerToken', () => {
-  const SECRET = 'a-server-owner-secret';
-
-  it('is the secret itself when there is no account', () => {
-    expect(accountOwnerToken(SECRET, null)).toBe(SECRET);
-  });
-
-  it('differs per account so one cannot adopt another server', () => {
-    const a = accountOwnerToken(SECRET, A);
-    expect(a).not.toBe(accountOwnerToken(SECRET, B));
-    expect(a).not.toBe(SECRET);
-    expect(a).not.toContain(SECRET);
-    expect(accountOwnerToken(SECRET, A)).toBe(a);
-  });
-});
-
 describe('the fail-safes, when the disk will not cooperate', () => {
   it('a blank account id is refused by both claim paths', () => {
     fresh();
@@ -981,6 +971,17 @@ describe('recording which organization a session is operating as', () => {
   it('reads null before anything was recorded, so an upgrade stays on its root', () => {
     expect(readActiveOrg(root)).toBeNull();
     expect(orgStoreRoot(root, readActiveOrg(root))).toBe(root);
+  });
+
+  it('reads null while the organization is quarantined, and the record again once it is lifted', () => {
+    writeActiveOrgSync(root, 'org-aaaa');
+    markOrganizationUnresolvedInMemory();
+    try {
+      expect(readActiveOrg(root)).toBeNull();
+    } finally {
+      clearOrganizationQuarantine();
+    }
+    expect(readActiveOrg(root)).toBe('org-aaaa');
   });
 
   it('reads null from a corrupt record rather than naming an organization', () => {

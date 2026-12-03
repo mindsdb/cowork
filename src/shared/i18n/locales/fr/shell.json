@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Code",
-    "switchToCowork": "Passer à Cowork",
-    "switchToCode": "Passer à Code",
-    "switchToCompare": "Passer à Comparer les modèles"
+    "coworkHint": "Mode Cowork : confiez des tâches",
+    "codeHint": "Mode Code : codez avec l’IA",
+    "compareHint": "Mode Comparer : comparez les modèles sur une tâche"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -481,7 +481,27 @@
       "dismiss": "Fermer"
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
-    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer."
+    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
+    "continue": {
+      "label": "Reprendre là où vous en étiez",
+      "dismiss": "Fermer",
+      "open": "Ouvrir la tâche",
+      "allTasks": "Toutes les tâches ({count})",
+      "waiting": "En attente de votre réponse",
+      "stopped": "Vous avez arrêté cette tâche avant la fin.",
+      "failed": "Cette tâche ne s’est pas terminée.",
+      "noAllowance": "Votre quota gratuit est épuisé : aucune étape suivante ne peut être lancée pour l’instant. Votre tâche est toujours là.",
+      "step": {
+        "ownData": "Le faire avec mes propres données",
+        "anotherFile": "Faire de même avec un autre fichier",
+        "makePage": "En faire une page",
+        "share": "Le partager",
+        "keepGoing": "Continuer",
+        "answer": "Répondre",
+        "resume": "Reprendre là où elle s’est arrêtée",
+        "retry": "Réessayer"
+      }
+    }
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",

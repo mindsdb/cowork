@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Code",
-    "switchToCowork": "Zu Cowork wechseln",
-    "switchToCode": "Zu Code wechseln",
-    "switchToCompare": "Zu Modelle vergleichen wechseln"
+    "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
+    "codeHint": "Code-Modus: Mit KI programmieren",
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -481,7 +481,27 @@
       "dismiss": "Schließen"
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
-    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden."
+    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden.",
+    "continue": {
+      "label": "Dort weitermachen, wo Sie aufgehört haben",
+      "dismiss": "Schließen",
+      "open": "Aufgabe öffnen",
+      "allTasks": "Alle Aufgaben ({count})",
+      "waiting": "Wartet auf Ihre Antwort",
+      "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen.",
+      "noAllowance": "Ihr Gratiskontingent ist aufgebraucht, daher gibt es vorerst keinen nächsten Schritt. Ihre Aufgabe bleibt erhalten.",
+      "step": {
+        "ownData": "Mit meinen eigenen Daten machen",
+        "anotherFile": "Dasselbe mit einer anderen Datei",
+        "makePage": "Eine Seite daraus machen",
+        "share": "Teilen",
+        "keepGoing": "Weitermachen",
+        "answer": "Antworten",
+        "resume": "Dort weitermachen, wo sie gestoppt hat",
+        "retry": "Erneut versuchen"
+      }
+    }
   },
   "logout": {
     "title": "Von {product} abmelden?",

@@ -96,6 +96,7 @@ vi.mock('./api', async (importOriginal) => {
       return handle;
     },
     tailInFlight: (...args) => {
+      if (spies.useActualStreams) return actual.tailInFlight(...args);
       const handle = { kind: 'tail', opts: args[args.length - 1], abort: vi.fn() };
       streams.push(handle);
       return handle;
@@ -654,6 +655,44 @@ describe('a background task draining files while another is on screen', () => {
 });
 
 describe('reconnected background stream (tailInFlight)', () => {
+  it.each(['saved failure', 'failure frame'])('shows the shutdown time on reconnect from the %s', async (source) => {
+    const started = Date.now() - 350_000;
+    const events = [
+      { type: 'response.created', conversation_id: 'conv-a', user_message_id: 'user-run', at_ms: started },
+      { type: 'response.output_text.delta', delta: 'Checking the latest figures.', at_ms: started + 10_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_start',
+        content: 'tool_start: search', message: 'search', at_ms: started + 20_000 },
+      { type: 'response.in_progress', thought_role: 'thought.progress', phase: 'tool_done',
+        content: 'tool_done: search', message: 'search', at_ms: started + 40_000 },
+      { type: 'response.output_text.delta', delta: 'Partial report', at_ms: started + 45_000 },
+      { type: 'response.failed', code: 'turn_lost', error: 'Run interrupted by shutdown',
+        assistant_message_id: 'partial-run', ...(source === 'failure frame' ? { at_ms: started + 157_000 } : {}) },
+    ];
+    spies.useActualStreams = true;
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    const api = await vi.importActual('./api');
+    spies.fetchSession.mockImplementation(api.fetchSession);
+    const items = [{ role: 'user', id: 'user-run', content: 'Run report' }];
+    if (source === 'saved failure') {
+      // Shutdown can save an unstamped response.failed alongside the assistant row.
+      items.push({ role: 'assistant', id: 'partial-run', content: 'Partial report', events,
+        created_at: new Date(started + 157_000).toISOString().slice(0, -1) });
+    }
+    vi.stubGlobal('fetch', async (url) => {
+      if (String(url).includes('/conversations/conv-a/items?')) return Response.json({ items });
+      if (String(url).endsWith('/conversations/conv-a')) return Response.json({ id: 'conv-a', title: 'Alpha task' });
+      if (!String(url).includes('/responses/tail?')) throw new Error(`Unexpected fetch: ${url}`);
+      return new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
+    });
+    try {
+      await openTask(userEvent.setup());
+      expect(await screen.findByText('Partial report')).toBeInTheDocument();
+      expect(await screen.findByText('Worked for 2m 37s')).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('releases a pending question when the reattached stream dies', async () => {
     const user = userEvent.setup();
     // The server says a producer is still running for this conversation, so

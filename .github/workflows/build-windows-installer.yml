@@ -201,6 +201,12 @@ jobs:
             echo "::error::cowork-server $VERSION, the floor this build would bake, does not read the launch hand-off: its cowork/app_secret.py lacks 'HANDOFF_PROTOCOL = $PROTOCOL'. Rerun once a cowork-server release that does is on PyPI."
             exit 1
           fi
+          # It must also watch the pipe the desktop holds open (stdin_held_open),
+          # or a packaged install's server outlives a crashed or force-quit app.
+          if ! python -c 'import re, sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); n = "cowork/app_secret.py"; t = z.read(n).decode() if n in z.namelist() else ""; sys.exit(0 if re.search(r"\bstdin_held_open\b", t) else 1)' "$WHEEL"; then
+            echo "::error::cowork-server $VERSION, the floor this build would bake, does not watch the launch pipe: its cowork/app_secret.py lacks 'stdin_held_open'. Rerun once a cowork-server release that does is on PyPI."
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Baking cowork-server floor $VERSION (build_kind=$BUILD_KIND)"
 

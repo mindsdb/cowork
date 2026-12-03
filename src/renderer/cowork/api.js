@@ -241,6 +241,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *   server_busy, or api.js's own stalled, interrupted, stream_error or
  *   reconnect_error.
  * @property {string} [type] `response.failed` when the server ended the turn.
+ * @property {number} [at_ms] Server timestamp on a failed turn frame.
  * @property {string} [user_message_id] The question's id, from this stream's
  *   response.created.
  * @property {number} [http_status] The status of a question refused before
@@ -392,7 +393,7 @@ function _hydrateAssistantEvents(messages) {
       out.push(group);
       continue;
     }
-    const state = reduceServerEvents(m.events, null);
+    const state = reduceServerEvents(m.events, null, m.created_at);
     const { events: _drop, ...rest } = m;
     // The turn's response id, so an add-on saved against it can find it.
     if (state.responseId) rest._responseId = state.responseId;
