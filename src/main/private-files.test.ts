@@ -5115,8 +5115,8 @@ describe('provenExposure', () => {
     expect(await provenExposure(dir, rootMade)).toEqual({ kind: 'exposed', entry: toOutside, reason: 'another-owner' });
   });
 
-  /* A pipe is no file the walk can judge by its bytes, but decision 3's test
-   * still reads who can write it. */
+  /* A pipe is no file the walk can judge by its bytes, but the
+   * proven-exposure test (`exposureWith`) still reads who can write it. */
   it.each([
     ['exposed when others can write it', 0o666, (toPipe: string) => ({ kind: 'exposed', entry: toPipe, reason: 'other-write' })],
     ['not exposed when no other account can write it', 0o644, () => ({ kind: 'not-exposed' })],

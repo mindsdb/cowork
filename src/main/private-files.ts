@@ -1244,7 +1244,7 @@ function rootsFileInAntonHome(file: string, seen: fs.BigIntStats, hardLinksProte
   return made === 'passed-over' ? 'roots-unreadable' : 'another-owner';
 }
 
-/* Whether the folder at `dir` records owners, by the R3 probe
+/* Whether the folder at `dir` records owners, by the owner probe
  * (`folderOwnership`), once per folder in this process. Asked only when an
  * entry in it reports a foreign owner. */
 const foldersRecordOwners = new Map<string, boolean>();
@@ -2069,16 +2069,16 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * may be a path through that folder's descriptor (`openDirectoryPath`). It
  * resolves one name at a time, from `folder` or from `/`, follows each link
  * by its text (readlink), at most `MAX_LINKS_FOLLOWED` of them, and judges
- * every folder it looks a name up in by decision 3's test (`exposureBy`),
- * reading the account directory once, only when an owner or a group-write bit
- * needs it (`directory`). Then the entry it resolves to decides
- * (`finalOfLink`): the user's own, or root's or an administrator's regular
- * file or folder that the user can read, by the bits and the kernel, and that
- * neither its group nor others can write, is kept. A name on the way that
- * `othersFuse` holds, the top of a FUSE mount another account made, refuses
- * the link before any lookup of it, whatever its daemon would answer there.
- * Rejects on any other error, such as EIO, and the caller's check stops, to
- * run again. */
+ * every folder it looks a name up in by the proven-exposure test
+ * (`exposureBy`), reading the account directory once, only when an owner or a
+ * group-write bit needs it (`directory`). Then the entry it resolves to
+ * decides (`finalOfLink`): the user's own, or root's or an administrator's
+ * regular file or folder that the user can read, by the bits and the kernel,
+ * and that neither its group nor others can write, is kept. A name on the way
+ * that `othersFuse` holds, the top of a FUSE mount another account made,
+ * refuses the link before any lookup of it, whatever its daemon would answer
+ * there. Rejects on any other error, such as EIO, and the caller's check
+ * stops, to run again. */
 async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce, othersFuse: OthersFuse = NO_FUSE_MOUNTS): Promise<RootsLink> {
   try {
     let followed = 1;
@@ -2234,28 +2234,28 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * one (anton/utils/private_dir.py): the sidecar, anton and a tool
  * environment read what it holds by its path, and no walk follows the link
  * to check it. Each folder it lists, the user's own included, must be one no
- * other account can write (decision 3's test, `exposureWith`), since such an
- * account could add an entry after the look. Each other entry there counts
- * as the user's when it is the user's own, whatever its mode, as when the
- * link leads to it (`finalOfLink`) and as anton's `_link_end_taken` takes
+ * other account can write (the proven-exposure test, `exposureWith`), since
+ * such an account could add an entry after the look. Each other entry there
+ * counts as the user's when it is the user's own, whatever its mode, as when
+ * the link leads to it (`finalOfLink`) and as anton's `_link_end_taken` takes
  * it, and must otherwise be one another account neither owns nor can write.
  * The top of a FUSE mount another account made (`WalkedFolder.othersFuse`)
  * counts as that account's entry, with no look at it, whatever its daemon
- * would answer, and so does one the table names so when it is read again for
- * a mount top found below a folder there (`isOthersFuseTopNow`), as one made
+ * would answer, and so does one the table names so when it is read again for a
+ * mount top found below a folder there (`isOthersFuseTopNow`), as one made
  * since the first read. Each link there is resolved (`resolveRootsLink`) and
- * taken by the entry it reaches, as the link was, and a folder it reaches
- * that the walk leaves, by its name on disk (`folderWalkLeaves`), is looked
- * into too, one it passes over for a write bit no other account can use
- * included. The first entry that fails decides (`exposed`), so a look into a
- * large tree stops there. A folder or an entry it can't read, or a link there
- * it passes over, is `unread`: nothing shows whether another account can
- * write it, or the link counts as passed over. Each folder is listed once, by
- * its device and inode. What the walk covers is never listed: in
- * `walked.root` itself, which a link that climbs above it reaches, it reads
- * only the names the walk never enters, so it neither walks the home nor
- * judges the user's entries there before the pass has tightened them. Rejects
- * on any other error, such as EIO. */
+ * taken by the entry it reaches, as the link was, and a folder it reaches that
+ * the walk leaves, by its name on disk (`folderWalkLeaves`), is looked into
+ * too, one it passes over for a write bit no other account can use included.
+ * The first entry that fails decides (`exposed`), so a look into a large tree
+ * stops there. A folder or an entry it can't read, or a link there it passes
+ * over, is `unread`: nothing shows whether another account can write it, or
+ * the link counts as passed over. Each folder is listed once, by its device
+ * and inode. What the walk covers is never listed: in `walked.root` itself,
+ * which a link that climbs above it reaches, it reads only the names the walk
+ * never enters, so it neither walks the home nor judges the user's entries
+ * there before the pass has tightened them. Rejects on any other error, such
+ * as EIO. */
 async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: WalkedFolder, uid: bigint, directory: DirectoryOnce): Promise<FolderOutside> {
   const pending = [{ folder: top, seen }];
   const listed = new Set<string>();
@@ -2326,8 +2326,8 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
  * no other account can use, as a root:admin 0775 folder whose group holds
  * only administrators.
  * - `exposed`, with why: it is refused (`another-owner`), it is passed over at
- *   an entry another account can write (decision 3's test, `exposureWith`),
- *   or such a folder outside holds such an entry.
+ *   an entry another account can write (the proven-exposure test,
+ *   `exposureWith`), or such a folder outside holds such an entry.
  * - `unread`: it is passed over at an entry it could not reach or the user
  *   can't read, or such a folder outside holds one it could not read.
  * - `passed-over`: it is passed over at root's or an administrator's entry
@@ -2353,10 +2353,10 @@ async function judgeRootsLink(taken: RootsLink, walked: WalkedFolder, uid: bigin
  * (`kernelLetsRead`), and root's link with one name is taken by its
  * resolution (`resolveRootsLink`). The sidecar and anton read a Cowork home's
  * entries by their path, so the pass reads nothing for them: root's file that
- * `rootMade` passes over and another account can write (decision 3's test,
- * `exposureWith`), as a 0666 one, counts as another account's, and the home
- * is refused for it, where one whose write bits no other account can use is
- * passed over and named in the warning. Root's link counts by what another
+ * `rootMade` passes over and another account can write (the proven-exposure
+ * test, `exposureWith`), as a 0666 one, counts as another account's, and the
+ * home is refused for it, where one whose write bits no other account can use
+ * is passed over and named in the warning. Root's link counts by what another
  * account can write through it (`judgeRootsLink`): as another account's when
  * that is anything, as root's 0666 file, a folder such as /tmp, or an entry
  * below a folder outside the home it leads to; passed over when it is passed
@@ -4010,7 +4010,7 @@ function needsDirectory(seen: fs.BigIntStats, uid: bigint): boolean {
   return !seen.isSymbolicLink() && (mode & 0o002) === 0 && (mode & 0o020) !== 0;
 }
 
-/* Why another account can write the entry `seen` (decision 3),
+/* Why another account can write the entry `seen` (the proven-exposure test),
  * or null: another account, neither the user `uid` nor one that counts like
  * root, owns it; it has the other-write bit; or it has the group-write bit
  * and its group has a member other than the user and the administrators, or
@@ -4061,17 +4061,17 @@ interface ExposureJudgment {
  * named `named`, which root or an administrator owns, leads to, under
  * `root-made` (`ExposureOptions.rootsEntries`), by its resolution
  * (`resolveRootsLink`) and what another account can write through it
- * (`judgeRootsLink`): `another-owner` when it is refused; decision 3's test
- * of the entry it is passed over at, root's or an administrator's entry its
- * group or others can write or one that is neither a regular file nor a
+ * (`judgeRootsLink`): `another-owner` when it is refused; the proven-exposure
+ * test of the entry it is passed over at, root's or an administrator's entry
+ * its group or others can write or one that is neither a regular file nor a
  * folder, as a pipe (`exposureWith`); and, for a folder outside the judged
- * entry that it leads to, kept or passed over for a write bit no other
- * account can use, the first exposure below it. Nothing otherwise. When it is
- * passed over at an entry the resolution did not reach or the user can't
- * read, or such a folder holds one it could not read, it is not proven: the
- * judgment notes it (`ExposureJudgment.notProven`), and the caller warns and
- * keeps the folder, since nothing shows whether another account can write
- * what it could not reach or read. */
+ * entry that it leads to, kept or passed over for a write bit no other account
+ * can use, the first exposure below it. Nothing otherwise. When it is passed
+ * over at an entry the resolution did not reach or the user can't read, or
+ * such a folder holds one it could not read, it is not proven: the judgment
+ * notes it (`ExposureJudgment.notProven`), and the caller warns and keeps the
+ * folder, since nothing shows whether another account can write what it could
+ * not reach or read. */
 async function exposureOfRootsLink(entry: string, named: string, judgment: ExposureJudgment): Promise<ExposureReason | null> {
   const taken = await resolveRootsLink(entry, path.dirname(named), judgment.uid, judgment.directory, judgment.walked.othersFuse);
   const judged = await judgeRootsLink(taken, judgment.walked, judgment.uid, judgment.directory);
@@ -4243,7 +4243,7 @@ const SCRATCHPAD_FOLDERS = ['scratchpad-sessions', 'scratchpad-venvs'] as const;
 
 /* Removes every folder of `SCRATCHPAD_FOLDERS` in the legacy `~/.anton`, open
  * at `anchor`, when one of them, or an entry below it, is one another account
- * can write (decision 3's test, `exposedBelow`, with the pass's account
+ * can write (the proven-exposure test, `exposedBelow`, with the pass's account
  * directory), before the legacy cut walks the folder and writes the marker
  * anton's own check of `~/.anton` takes as done. That check makes the same
  * removal before its own walk, but only when no marker counts: it returns at
@@ -4389,38 +4389,37 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * the user and the administrators are in, are left as they are and named in a
  * warning that gives the chown command for the home's folder. The sidecar
  * reads the home's entries by their path, so root's file another account can
- * write (decision 3's test), as a 0666 one, counts as another account's, and
- * so does root's file or link that has a second name, which another account
- * can make on macOS (`rootMade`, `rootMadeAt`). A link with one name that
- * root or an administrator owns counts by its resolution
- * (`resolveRootsLink`): kept when every folder on the way passes decision 3's
- * test and it leads to the user's own entry, or to root's or an
- * administrator's file or folder that the user can read and that neither its
- * group nor others can write; refused, as another account's entry, when a
- * folder on the way is one another account can write, or when what it leads
- * to is another account's or one another account can write, as /tmp; and
- * passed over, with that warning, otherwise, as a link to nothing behind a
- * folder that passed. A kept link to
- * a folder outside the home, which the walk never follows, counts by
- * everything below that folder, as anton takes one (`judgeFolderOutside`):
- * another account's entry there, or one another account can write, refuses
- * the home, and one the pass can't read passes the link over.
- * One on another device, or at a mount top on the home's own device, which
- * only the user or an administrator can make, is left as it is, except the
- * top of a FUSE mount another account made (`isFuseMountOfAnotherAccount`),
- * whose daemon answers each lookup there as it likes: the pass names it from
- * the mount table, without looking at it, wherever it sits in the home,
- * `.claude-mindshub/tasks` included, apart from `uv`, which the verdict on
- * `uv` judges, and below a name the pass never enters
- * (`nameOthersFuseInHome`); one the pass finds on another device that the
- * table did not name when the pass read it, as one made since, counts by the
- * table read again (`isOthersFuseTopNow`). A home at or below the top of
+ * write (the proven-exposure test, `exposureWith`), as a 0666 one, counts as
+ * another account's, and so does root's file or link that has a second name,
+ * which another account can make on macOS (`rootMade`, `rootMadeAt`). A link
+ * with one name that root or an administrator owns counts by its resolution
+ * (`resolveRootsLink`): kept when every folder on the way passes the
+ * proven-exposure test and it leads to the user's own entry, or to root's or
+ * an administrator's file or folder that the user can read and that neither
+ * its group nor others can write; refused, as another account's entry, when a
+ * folder on the way is one another account can write, or when what it leads to
+ * is another account's or one another account can write, as /tmp; and passed
+ * over, with that warning, otherwise, as a link to nothing behind a folder
+ * that passed. A kept link to a folder outside the home, which the walk never
+ * follows, counts by everything below that folder, as anton takes one
+ * (`judgeFolderOutside`): another account's entry there, or one another
+ * account can write, refuses the home, and one the pass can't read passes the
+ * link over. One on another device, or at a mount top on the home's own
+ * device, which only the user or an administrator can make, is left as it is,
+ * except the top of a FUSE mount another account made
+ * (`isFuseMountOfAnotherAccount`), whose daemon answers each lookup there as
+ * it likes: the pass names it from the mount table, without looking at it,
+ * wherever it sits in the home, `.claude-mindshub/tasks` included, apart from
+ * `uv`, which the verdict on `uv` judges, and below a name the pass never
+ * enters (`nameOthersFuseInHome`); one the pass finds on another device that
+ * the table did not name when the pass read it, as one made since, counts by
+ * the table read again (`isOthersFuseTopNow`). A home at or below the top of
  * such a mount is refused as that account's folder before any lookup there,
  * the removal of a moved `uv` included, whatever owner, marker or error its
  * daemon gives, and so is every pin of it, from boot's first on, by the same
  * reading of the table (`refuseHomeOnOthersFuse`, `refusalOfHome`). The home's
- * `.moved-aside`, where an earlier build moved such entries, is never
- * entered (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
+ * `.moved-aside`, where an earlier build moved such entries, is never entered
+ * (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
  * an entry another account owns there refuses nothing, since it is such an
  * exposure (`judgeToolEnvironment`). The OTA UI cache in the home is removed
@@ -5433,8 +5432,9 @@ export async function checkTaskCheckout(
   // Each folder walked, by device and inode, whatever name reached it.
   const walked = new Set<string>();
   /* Leaves only the owner's bits on the folder open at `handle`, at `real`
-   * inside the checkout, by the R4 errno rule. A folder outside the checkout
-   * keeps its mode, and is refused when others can write it. */
+   * inside the checkout, warning where the filesystem keeps no modes
+   * (`modesNotKept`). A folder outside the checkout keeps its mode, and is
+   * refused when others can write it. */
   const closeCheckoutFolder = async (handle: fs.promises.FileHandle, dir: string, real: string, seen: fs.BigIntStats) => {
     const mode = Number(seen.mode) & MODE_BITS;
     if (projectItself || (mode & GROUP_AND_OTHER) === 0) return;
@@ -7056,9 +7056,9 @@ export async function restrictHomeOutsideProfile(
 }
 
 /* The warning that the home's `uv` stays though whether another account can
- * write it is not proven (decision 3), naming `entry`, by its path under
- * `home`: the first entry there it could not read, or `uv` itself. POSIX's
- * pass and the Windows walk give the same one. */
+ * write it is not proven (the proven-exposure test, `provenExposure`), naming
+ * `entry`, by its path under `home`: the first entry there it could not read,
+ * or `uv` itself. POSIX's pass and the Windows walk give the same one. */
 function warnToolEnvironmentNotProven(home: string, entry: string, err?: unknown): void {
   diagnostic(LOGGER, 'WARNING', 'private_files_kept_a_tool_environment_it_could_not_read_all_of', '[private-files] kept the sidecar’s tool environment, though it could not read all of it to tell whether another account could write it', { entry: path.relative(home, entry) }, ...(err === undefined ? [] : [err]));
 }
