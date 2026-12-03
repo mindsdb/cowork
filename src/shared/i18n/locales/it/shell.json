@@ -481,7 +481,27 @@
       "dismiss": "Chiudi"
     },
     "ownWorkHeading": "Su cosa deve lavorare {product}?",
-    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia."
+    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia.",
+    "continue": {
+      "label": "Riprendi da dove avevi lasciato",
+      "dismiss": "Chiudi",
+      "open": "Apri attività",
+      "allTasks": "Tutte le attività ({count})",
+      "waiting": "In attesa della tua risposta",
+      "stopped": "Hai interrotto questa attività prima che finisse.",
+      "failed": "Questa attività non è stata completata.",
+      "noAllowance": "Hai esaurito la quota gratuita, quindi per ora non c’è un passo successivo da eseguire. La tua attività è ancora qui.",
+      "step": {
+        "ownData": "Farlo con i miei dati",
+        "anotherFile": "Fare lo stesso con un altro file",
+        "makePage": "Trasformarlo in una pagina",
+        "share": "Condividilo",
+        "keepGoing": "Continua",
+        "answer": "Rispondi",
+        "resume": "Riprendi da dove si è interrotta",
+        "retry": "Riprova"
+      }
+    }
   },
   "logout": {
     "title": "Uscire da {product}?",

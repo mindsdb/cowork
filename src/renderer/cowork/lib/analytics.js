@@ -78,6 +78,14 @@ const EVENTS = {
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
+  // The Continue card on Home (lib/continueCard): the person's last task, with
+  // one next step. `state` is how that task ended; `step` the step offered
+  // (null when none can run); `age_days` whole days since the task's last
+  // activity; `conversation_id` the card's task, the key a turn sent after a
+  // click joins on. Never the task's title or text.
+  HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', step: 'own_data'|'another_file'|'make_page'|'share'|'keep_going'|'answer'|'resume'|'retry'|null, result_kind, age_days } — once per task per app run
+  HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'step'|'open'|'all_tasks', state, step } — 'step' opens the task with the step ready to send, 'open' just opens it
+  HOME_CONTINUE_DISMISSED:  'home_continue_dismissed',  // { conversation_id, state, step } — hidden for that task on this device
   NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed? } — the first message of a new task; never carries its text
   FIRST_QUERY:              'first_query',              // {}  once per user (ENG-501)
   FIRST_RESPONSE:           'first_response',           // { outcome: 'success'|'error', reason } once per user (ENG-736)
@@ -977,6 +985,36 @@ export function trackOnboardingRowClicked(stepId) {
 
 export function trackOnboardingStepCompleted(stepId, via) {
   capture(EVENTS.ONBOARDING_STEP_COMPLETED, { step_id: stepId, via });
+}
+
+const continueShownFor = new Set();
+
+// The card's task id, the key its events join turns on. A client placeholder
+// (`tmp-…`, a task not yet saved) matches nothing on the server, so it is left out.
+const continueConversationId = (taskId) => (
+  typeof taskId === 'string' && taskId && !taskId.startsWith('tmp-') ? taskId : undefined
+);
+
+export function trackContinueShown(taskId, { state, step = null, resultKind = null, ageDays = null } = {}) {
+  if (!taskId || continueShownFor.has(taskId)) return;
+  continueShownFor.add(taskId);
+  capture(EVENTS.HOME_CONTINUE_SHOWN, {
+    conversation_id: continueConversationId(taskId),
+    state: state || 'unknown',
+    step: step || null,
+    result_kind: resultKind || null,
+    age_days: Number.isInteger(ageDays) ? ageDays : null,
+  });
+}
+
+export function trackContinueClicked(taskId, { action, state, step = null } = {}) {
+  capture(EVENTS.HOME_CONTINUE_CLICKED, {
+    conversation_id: continueConversationId(taskId), action: action || 'open', state: state || 'unknown', step: step || null,
+  });
+}
+
+export function trackContinueDismissed(taskId, { state, step = null } = {}) {
+  capture(EVENTS.HOME_CONTINUE_DISMISSED, { conversation_id: continueConversationId(taskId), state: state || 'unknown', step: step || null });
 }
 
 export function trackGalleryShown(how) {
