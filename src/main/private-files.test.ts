@@ -3112,6 +3112,21 @@ describe('tightenHomeOnce', () => {
       );
     });
 
+    /* A mount top is a name another account chose, which can hold a newline,
+     * and the refusal is one message: it shows each name in one line, as the
+     * start gate does, and keeps each as it is. */
+    it('shows each top it names in one line, in a refusal of a home that holds them and in one of a home that is one', () => {
+      write(marker(), 0o600, MARKER_BODY);
+      const top = path.join(home, 'm\nrm -rf ~\t');
+      control.mountInfo = fuseLine(top.replaceAll('\n', '\\012').replaceAll('\t', '\\011').replaceAll(' ', '\\040'), theirs());
+
+      const started = startRefusalOfHome(home, LINUX);
+      expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      expect(started?.message).toBe(`Another account mounted its own files at ${home}/m?rm -rf ~? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+
+      expect(refusalOfHome(top, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top, message: `Another account owns ${home}/m?rm -rf ~?` });
+    });
+
     /* The walk enters the checkouts folders last, so such a mount made there
      * after the pass read the table is found after every other entry. */
     it('names such a top first, and says to unmount it, where the walk finds it after the entries the message names', async () => {

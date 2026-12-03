@@ -118,13 +118,16 @@ export interface NamedEntries extends EntryList {
 /** How many entries a refusal of a home names before it gives only a count. */
 export const NAMED_ENTRIES_CAP = 5;
 
-/* `a`, `a and b`, `a, b, c and 4 more`, or `4 more entries` where it names none. */
+/* `a`, `a and b`, `a, b, c and 4 more`, or `4 more entries` where it names
+ * none, each name shown in one line (`shownInOneLine`), since a mount top
+ * among them is a name another account chose. */
 function listOfEntries({ entries, count }: EntryList): string {
-  const more = count - entries.length;
-  if (entries.length === 0) return `${more} more ${more === 1 ? 'entry' : 'entries'}`;
-  if (more > 0) return `${entries.join(', ')} and ${more} more`;
-  if (entries.length < 2) return entries.join('');
-  return `${entries.slice(0, -1).join(', ')} and ${entries[entries.length - 1]}`;
+  const shown = entries.map(shownInOneLine);
+  const more = count - shown.length;
+  if (shown.length === 0) return `${more} more ${more === 1 ? 'entry' : 'entries'}`;
+  if (more > 0) return `${shown.join(', ')} and ${more} more`;
+  if (shown.length < 2) return shown.join('');
+  return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
 const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: NamedEntries) => string> = {
@@ -160,13 +163,16 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
 
 /** A refusal, with the entry it names, so the caller can tell the user which
  *  case it is and what to do. `named` holds every entry the message names,
- *  `entry` first; a refusal of one entry names only `entry`. */
+ *  `entry` first; a refusal of one entry names only `entry`. The message
+ *  shows each in one line (`shownInOneLine`), as the top of a FUSE mount
+ *  another account named can hold a newline; `entry` and `named` keep each
+ *  as it is. */
 export class PrivateFolderError extends Error {
   readonly named: NamedEntries;
 
   constructor(readonly refusal: PrivateFolderRefusal, readonly entry: string, options?: { cause?: unknown; named?: NamedEntries }) {
     const named = options?.named ?? { entries: [entry], count: 1 };
-    super(REFUSAL_MESSAGES[refusal](entry, named), options?.cause === undefined ? undefined : { cause: options.cause });
+    super(REFUSAL_MESSAGES[refusal](shownInOneLine(entry), named), options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrivateFolderError';
     this.named = named;
   }
