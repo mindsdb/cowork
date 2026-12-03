@@ -4605,17 +4605,34 @@ describe('tightenHomeOnce', () => {
           return drop;
         }],
         ['the table spells a folder above that top in another case', theirSub],
-        ['root’s link leads through a folder above that top, which the table spells in another case', () => {
-          const top = theirSub();
-          relink(path.join(top, 'evil.py'));
-          return top;
-        }],
       ])('refuses the home for root’s link, without looking at that mount’s top, where %s', async (_case, arrange) => {
         const top = arrange();
 
         expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
         expect(control.lstatCalls.filter((entry) => entry.toLowerCase() === top.toLowerCase())).toEqual([]);
         expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+
+      /* The resolution looks a case variant of a folder above that top up by
+       * the table's spelling, so the next name meets the table. A volume
+       * that folds case finds that folder there. On one that keeps case,
+       * where the folder lists only the link's spelling, nothing is at the
+       * table's, and the link is passed over, as one that leads to nothing. */
+      it.runIf(FOLDS_CASE)('refuses the home for root’s link that leads through a folder above that top, which the table spells in another case, without looking at that top, on a volume that folds case', async () => {
+        const top = theirSub();
+        relink(path.join(top, 'evil.py'));
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+        expect(control.lstatCalls.filter((entry) => entry.toLowerCase() === top.toLowerCase())).toEqual([]);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+
+      it.skipIf(FOLDS_CASE)('passes over root’s link that leads through a folder above that top, which the table spells in another case, without looking at that top, on a volume that keeps case', async () => {
+        const top = theirSub();
+        relink(path.join(top, 'evil.py'));
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 1 });
+        expect(control.lstatCalls.filter((entry) => entry.toLowerCase() === top.toLowerCase())).toEqual([]);
       });
 
       /* A filesystem that keeps case holds `drop` and `DROP` apart, and the
