@@ -658,6 +658,8 @@ const MARKER_BODY = `${JSON.stringify({ tightenedAt: '2026-11-27T12:00:00.000Z' 
 
 let root: string;
 let home: string;
+/* The folder beside `root` that `desktopMountElsewhere` makes, if a case asks for one. */
+let elsewhere: string | undefined;
 
 beforeEach(() => {
   diagnostics.diagnostic.mockClear();
@@ -733,6 +735,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   fs.rmSync(root, { recursive: true, force: true });
+  if (elsewhere !== undefined) fs.rmSync(elsewhere, { recursive: true, force: true });
+  elsewhere = undefined;
 });
 
 const modeOf = (entry: string) => fs.lstatSync(entry).mode & 0o7777;
@@ -751,13 +755,18 @@ function folder(entry: string, mode: number): string {
 }
 
 /* The stand-in for another person's desktop mount, as `/run/user/<uid>/gvfs`,
- * outside every folder a check guards. The kernel's table names a mount only
- * on an entry that is there, and the spelling rule takes a top at a name a
- * folder on the way doesn't list as one a lookup there may reach
- * (`topAnotherSpellingMayReach`), so the stand-in sits on a folder that is
- * there, below the tests' root: macOS's `/` holds no `run`. */
+ * outside every folder a check guards, and outside the folder that holds
+ * them, as `/run` sits beside `/home`. The kernel's table names a mount only
+ * on an entry that is there, and the spelling rule takes a top at or below a
+ * name a folder on the way doesn't list, or at or below any other name there
+ * where the folder doesn't list the name on the way, a name not made yet
+ * included, as one a lookup there may reach (`topAnotherSpellingMayReach`).
+ * So the stand-in sits on a folder that is there, below a folder beside the
+ * tests' root, `elsewhere`, which no walk to a folder a check guards enters:
+ * macOS's `/` holds no `run`. */
 function desktopMountElsewhere(uid: number, name = 'gvfs'): string {
-  return folder(path.join(root, 'run', 'user', String(uid), name), 0o700);
+  elsewhere ??= fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'cowork-elsewhere-')));
+  return folder(path.join(elsewhere, 'run', 'user', String(uid), name), 0o700);
 }
 
 const warnings = (event: string) =>
@@ -1054,6 +1063,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
   it('refuses the start for another account’s FUSE mount inside the folder an account root’s link leads to', () => {
     folder(home, 0o700);
+    folder(anton, 0o700);
     const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
     const top = folder(path.join(elsewhere, 'orgs', 'o', 'streams'), 0o700);
     folder(path.join(home, 'accounts'), 0o700);
@@ -1482,25 +1492,6 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* Python's case fold, which anton's gate uses, keeps the dotless `ı` as it
-   * is, so a name that holds it is no case variant of one that holds `i`.
-   * Where the folder lists another account's top at the `ı` name, and not
-   * the `i` name the path gives, which isn't there, the gate takes that top
-   * as another entry, and its walk ends at the name that isn't there. */
-  it('takes a name with a dotless ı as no case variant of one with i, so it passes a link to a name with i that isn’t there beside another account’s FUSE mount top', () => {
-    folder(home, 0o700);
-    folder(anton, 0o700);
-    const theirFolder = folder(path.join(root, 'b'), 0o755);
-    const top = folder(path.join(theirFolder, 'theırs'), 0o700);
-    fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
-    mountAt(top);
-
-    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
-    expect(refusalOfFileAt(path.join(home, 'accounts', 'a', 'active-org.json'), LINUX)).toBeNull();
-    expect(control.readdirs).toContain(theirFolder);
-    expect(control.syncLookups).toEqual([]);
-  });
-
   /* vfat and exFAT find an entry by its name with the dots at its end
    * dropped, and vfat by its 8.3 short name too, and list it by neither. So
    * a shared folder on such a drive lists `anton` alone, while the table
@@ -1538,23 +1529,110 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* A name the folder lists, and that is no case variant of the name on the
-   * way, is another entry. So another account's mount on its own folder
-   * beside the user's, as `shared/theirs` beside `shared/anton`, lets the
-   * start go on, whether the user's folder is there or not made yet, and
-   * the readers read the user's file. */
-  it.each([['made', true], ['not made yet', false]])('passes ~/.anton beside another account’s FUSE mount on another entry the shared folder lists, with ~/.anton’s folder %s', (_case, made) => {
+  /* Two names the folder lists are two entries. So another account's mount
+   * on its own folder beside the user's, as `shared/theirs` beside
+   * `shared/anton`, lets the start go on, and the readers read the user's
+   * file. */
+  it('passes ~/.anton beside another account’s FUSE mount on another entry the shared folder lists', () => {
     folder(home, 0o700);
     const shared = folder(path.join(root, 'shared'), 0o777);
     const target = path.join(shared, 'anton');
-    if (made) write(path.join(target, '.env'), 0o600, 'A=1\n');
+    write(path.join(target, '.env'), 0o600, 'A=1\n');
     fs.symlinkSync(target, anton);
     mountAt(folder(path.join(shared, 'theirs'), 0o700));
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
     expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toBeNull();
-    expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBe(made ? 'A=1\n' : null);
+    expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBe('A=1\n');
     expect(control.readdirs).toContain(shared);
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A folder lists each entry once, by the name it was made with, while
+   * vfat and exFAT find an entry by its name with dots or spaces at its end
+   * dropped too, and vfat by its 8.3 short name, as `THEIR-~1` for
+   * `their-files`. So where another account mounted its filesystem on an
+   * entry the shared folder lists, and `~/.anton` links to a name that
+   * folder doesn't list, a name not made yet included, a lookup of that
+   * name may find that entry and reach that daemon. The gate refuses the
+   * start, naming that top, and the second line takes it as that top. The
+   * fs fake fails, and records, each lookup at that name. */
+  it.each([
+    ['a name not made yet', 'anton'],
+    ['the top’s name with a dot at its end', 'their-files.'],
+    ['the top’s name with a space at its end', 'their-files '],
+    ['the top’s 8.3 short name', 'THEIR-~1'],
+  ])('refuses the start, and reads no file, where ~/.anton links to %s, which a shared folder doesn’t list, beside another account’s FUSE mount on an entry it lists', async (_case, name) => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const target = path.join(shared, name);
+    fs.symlinkSync(target, anton);
+    const top = folder(path.join(shared, 'their-files'), 0o700);
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, target]);
+    const env = path.join(anton, '.env');
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfName(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+    expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* The same, through a link at the home's `accounts` that names the entry
+   * another account mounted on by a spelling the shared folder doesn't list:
+   * the kernel's lookup of `x.` there finds the entry `x`, which is that
+   * mount's top. The gate names the root by its path under the home. */
+  it.each([
+    ['x', 'x.'],
+    ['x', 'x '],
+    ['project-data', 'PROJEC~1'],
+  ])('refuses the start, and reads no file, where a link at the home’s accounts names another account’s FUSE mount top %s in a shared folder by the spelling %s, which that folder doesn’t list', async (listed, spelling) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const top = folder(path.join(shared, listed), 0o700);
+    const linkText = path.join(shared, spelling);
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(linkText, accounts);
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, linkText]);
+    const file = path.join(accounts, 'a', 'state.json');
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: accounts });
+    expect(control.mountInfoReads).toBe(1);
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFolderTree(accounts, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(control.readlinks.filter((entry) => entry === linkText)).toEqual([]);
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Of two tops at or below the name a lookup may reach, the outer one,
+   * which the table lists first, is the one to unmount: the inner one sits
+   * on that account's own filesystem. */
+  it('names the outer of two of another account’s FUSE mount tops, one inside the other, at an entry a shared folder lists, where ~/.anton links to another spelling of it', () => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const outer = folder(path.join(shared, 'theirs'), 0o700);
+    const inner = folder(path.join(outer, 'inner'), 0o700);
+    fs.symlinkSync(path.join(shared, 'theirs.'), anton);
+    control.mountInfo = fuseLine(outer, theirs()) + fuseLine(inner, theirs()).replace(/^36 25/, '37 36');
+    control.syncLookupsFail = new Set([outer, path.join(shared, 'theirs.')]);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top: outer, folder: anton });
+    expect(refused?.message).toContain(`sudo umount ${outer})`);
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: outer });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -1718,6 +1796,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * names none is one the table's reading lost, and a gap in the reading
    * never reads as the user's own mount, as cowork-server takes it. */
   it('refuses the start, and reads no file, for a FUSE mount whose table line names no user_id, as another account’s', () => {
+    folder(home, 0o700);
     folder(anton, 0o700);
     const env = write(path.join(anton, '.env'), 0o600, 'A=1\n');
     control.mountInfo = `36 25 0:50 / ${anton} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,group_id=0,allow_other\n`;
@@ -1730,9 +1809,11 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
   /* Another person's desktop mounts, such as `/run/user/<uid>/gvfs`, sit
    * outside every folder the gate guards, and so does a folder whose name
-   * only starts as the home's does. */
+   * only starts as the home's does. The folder that holds both lists the
+   * home and `~/.anton` as entries apart from it. */
   it('passes while another account’s FUSE mounts sit elsewhere, reading no account directory for them', () => {
     folder(home, 0o700);
+    folder(anton, 0o700);
     const beside = folder(`${home}-other`, 0o700);
     control.mountInfo = fuseLine(beside, theirs()) + fuseLine(desktopMountElsewhere(4242), theirs());
 
@@ -3948,7 +4029,10 @@ describe('tightenHomeOnce', () => {
 
     /* Boot lists each channel's home before it pins any, and that account's
      * daemon would answer a look at whether the home is there as it likes,
-     * or never. */
+     * or never. Each other channel's home, which isn't there, sits in the
+     * folder that lists that top, at a name it doesn't list, which a lookup
+     * may take to that top (`topAnotherSpellingMayReach`), so its pin
+     * refuses it too, naming that top. */
     it('lists at boot a channel home that is itself its top without any lookup of it, and its pin refuses it', () => {
       // The table names a mount only on an entry that is there.
       const prodHome = folder(path.join(root, '.cowork'), 0o700);
@@ -3966,7 +4050,8 @@ describe('tightenHomeOnce', () => {
 
       expect(control.syncLookups).toEqual([]);
       const pinRefusals = diagnostics.diagnostic.mock.calls.filter(([, , event]) => event === 'cowork_home_could_not_pin_a_home_to_its_owner');
-      expect(pinRefusals.map(([, , , , err]) => String(err))).toEqual([`PrivateFolderError: Another account owns ${prodHome}`]);
+      expect(pinRefusals.length).toBeGreaterThan(0);
+      expect(new Set(pinRefusals.map(([, , , , err]) => String(err)))).toEqual(new Set([`PrivateFolderError: Another account owns ${prodHome}`]));
     });
 
     /* The verdict on `uv` runs only while the home's marker is missing, and
@@ -4714,11 +4799,13 @@ describe('tightenHomeOnce', () => {
        * filesystem that folds case, a lookup of `drop` finds the mount at
        * `DROP`, and on vfat or exFAT it finds the mount at `drop.` too, and
        * on vfat the one at the 8.3 short name `DROP~1`. So a top at, or
-       * below, a name the folder that holds it doesn't list, or at a case
-       * variant where the folder doesn't list both spellings, counts as at
+       * below, a name the folder that holds it doesn't list counts as at
        * `drop`, and so does one in a folder the look can't list to tell
-       * them apart. Each case returns the folder a lookup of `drop`, or the
-       * name below it, reaches. */
+       * them apart. The other way round, on vfat or exFAT a lookup of
+       * `drop.` or `drop ` finds `drop`, so a name root's link gives that
+       * the folder doesn't list counts as at each name the folder lists at
+       * or below which such a top sits. Each case returns the folder a
+       * lookup of `drop`, or the name below it, reaches. */
       const theirSub = () => {
         const top = folder(path.join(drop, 'sub'), 0o755);
         control.ownedByRoot.add(top);
@@ -4748,6 +4835,14 @@ describe('tightenHomeOnce', () => {
         }],
         ['the table names that top by an 8.3 short name', () => {
           control.mountInfo = theirMountAt(path.join(outside, 'DROP~1'));
+          return drop;
+        }],
+        ['root’s link names that top with a dot at its end, which the folder that holds it doesn’t list', () => {
+          relink(path.join(outside, 'drop.', 'evil.py'));
+          return drop;
+        }],
+        ['root’s link names that top with a space at its end, which the folder that holds it doesn’t list', () => {
+          relink(path.join(outside, 'drop ', 'evil.py'));
           return drop;
         }],
       ])('refuses the home for root’s link, without looking at that mount’s top, where %s', async (_case, arrange) => {
@@ -4814,6 +4909,22 @@ describe('tightenHomeOnce', () => {
 
         expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
         expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'lib'), reason: 'another-owner' });
+      });
+
+      /* On vfat or exFAT a lookup of `drop.` finds `drop`, that mount's top,
+       * which the folder lists, while it lists no `drop.`. */
+      it('removes the tool environment where root’s link there names that mount’s top with a dot at its end, which the folder that holds it doesn’t list', async () => {
+        fs.unlinkSync(link);
+        write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o700);
+        const inTools = path.join(home, 'uv', 'tools', 'lib');
+        fs.symlinkSync(path.join(outside, 'drop.'), inTools);
+        control.ownedByRoot.add(inTools);
+
+        expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened' });
+
+        expect(fs.existsSync(path.join(home, 'uv'))).toBe(false);
+        expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')[0][4]).toEqual({ entry: path.join('uv', 'tools', 'lib'), reason: 'another-owner' });
+        expect(control.lstatCalls.filter((entry) => entry === drop || entry.startsWith(path.join(outside, 'drop.')))).toEqual([]);
       });
     });
 
@@ -7628,9 +7739,42 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* A folder lists each entry once, by the name it was made with, and on a
+   * filesystem that finds an entry by other names too, as vfat, a lookup of
+   * a name the folder doesn't list may find any entry there. So where the
+   * folder doesn't list `tasks`, as before Cowork makes it, another account's
+   * mount on an entry it lists may answer that lookup, and the check refuses
+   * the task, naming that top. */
+  it('refuses a FUSE mount another account made on another entry the folder lists, where the folder doesn’t list tasks, before any lookup there', async () => {
+    folder(path.join(dir, 'config'), 0o700);
+    const top = folder(path.join(dir, 'notes'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([top, path.join(dir, 'tasks')]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A name that only starts as `tasks` does names another entry, which the
+   * folder lists beside `config` and `tasks`, and a mount there is none at
+   * or below either. */
+  it('passes another account’s FUSE mount at a name that only starts as tasks does, where the folder lists config and tasks', async () => {
+    folder(path.join(dir, 'config'), 0o700);
+    folder(path.join(dir, 'tasks'), 0o700);
+    const top = folder(path.join(dir, 'tasks-old'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([top]);
+
+    await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
+    expect(control.syncLookups).toEqual([]);
+  });
+
   /* Only a folder that lists both spellings keeps them apart, as only a
    * filesystem that keeps case can hold both. */
   it.skipIf(FOLDS_CASE)('passes the user’s own tasks beside another account’s FUSE mount whose top differs from it only in case', async () => {
+    folder(path.join(dir, 'config'), 0o700);
     folder(path.join(dir, 'tasks'), 0o700);
     const top = folder(path.join(dir, 'TASKS'), 0o700);
     control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;

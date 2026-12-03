@@ -444,10 +444,9 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  *  refused in this process (`recordRefusedHome`). A link on the way whose
  *  text is no valid UTF-8, and another spelling of a name in a folder the
  *  spelling rule can't list, count as such a top (`topInPlaceOf`). Null
- *  where the table or a name on the way can't be read, as
- *  `othersFuseHolding` takes it. For
- *  boot's sweep of quarantine roots, which looks at each folder it lists by
- *  its own lstat first (account-data.ts). */
+ *  where the table or a name on the way can't be read, as `othersFuseHolding`
+ *  takes it. For boot's sweep of quarantine roots, which looks at each folder
+ *  it lists by its own lstat first (account-data.ts). */
 export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   let top: string | null;
   try {
@@ -2125,12 +2124,13 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * up the name `name` in the folder at `folder` (`resolveRootsLink`,
  * `judgeFolderOutside`), by the mount table's first read (`othersFuse`):
  * that name is the top of a FUSE mount another account made, or the start
- * gate's spelling rule finds such a top at or below another spelling of it
- * that the folder's listing can't tell apart from it, as a case variant, a
- * name with a dot at its end or an 8.3 short name
- * (`OthersFuse.topAnotherSpellingMayReach`), or it can't list the folder to
- * tell (`SpellingUnlisted`), as one the user may search but not list. That
- * account's daemon would answer the lookup as it likes. */
+ * gate's spelling rule finds such a top at or below another name there that
+ * the folder's listing can't tell apart from it, as a case variant, a name
+ * with a dot at its end or an 8.3 short name, or any name the folder lists
+ * where it doesn't list `name` (`OthersFuse.topAnotherSpellingMayReach`), or
+ * it can't list the folder to tell (`SpellingUnlisted`), as one the user may
+ * search but not list. That account's daemon would answer the lookup as it
+ * likes. */
 async function othersFuseMayAnswer(othersFuse: OthersFuse, folder: string, name: string): Promise<boolean> {
   if (await othersFuse.has(path.join(folder, name))) return true;
   try {
@@ -2323,15 +2323,14 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * counts as that account's entry, with no look at it, whatever its daemon
  * would answer, and so does a name at or below another spelling of which the
  * start gate's spelling rule finds such a top, or at which it can't list the
- * folder to tell (`othersFuseMayAnswer`). So does
- * one the table names so, at the name the look reached, when it is read
- * again for a mount top found below a folder there (`isOthersFuseTopNow`), as
- * one made since the first read. Each link there is resolved
- * (`resolveRootsLink`) and taken by the entry it reaches, as the link was,
- * and a folder it reaches that the walk leaves, by its name on disk
- * (`folderWalkLeaves`), is looked into too, one it passes over for a write
- * bit no other account can use included.
- * The first entry that fails decides (`exposed`), so a look into a large tree
+ * folder to tell (`othersFuseMayAnswer`). So does one the table names so, at
+ * the name the look reached, when it is read again for a mount top found
+ * below a folder there (`isOthersFuseTopNow`), as one made since the first
+ * read. Each link there is resolved (`resolveRootsLink`) and taken by the
+ * entry it reaches, as the link was, and a folder it reaches that the walk
+ * leaves, by its name on disk (`folderWalkLeaves`), is looked into too, one
+ * it passes over for a write bit no other account can use included. The
+ * first entry that fails decides (`exposed`), so a look into a large tree
  * stops there. A folder or an entry it can't read, or a link there it passes
  * over, is `unread`: nothing shows whether another account can write it, or
  * the link counts as passed over. Each folder is listed once, by its device
@@ -4643,16 +4642,17 @@ type BesideOthersFuse = { top: string } | { real: string; ended: boolean };
  * (readlink) rather than looking it up. It is `{ top }`, the top of a FUSE
  * mount another account made (`isOthersFuseSync`) at `entry` or at a folder
  * above it, or else `{ real }`, the real path of `entry`. It looks a name up
- * only once `fuse` shows that neither that name nor another spelling of it
- * that the folder's listing can't tell apart from it, as a case variant, a
- * name with a dot at its end or an 8.3 short name, sits at or below such a
- * top (`topAnotherSpellingMayReach`), so no lookup
- * reaches that account's daemon, which would answer one as it likes, with an
- * error included, or not at all. Throws where a name on the way can't be
- * read, ENOENT included, except for an error in `walkEnds`, which ends the
- * walk there (`ended`). Throws `LinkTextNotUtf8` for a link whose text is no
- * valid UTF-8 (`linkTextAt`), and ELOOP past `MAX_LINKS_FOLLOWED` links,
- * whatever `walkEnds` holds. */
+ * only once `fuse` shows that neither that name nor another name there that
+ * the folder's listing can't tell apart from it, as a case variant, a name
+ * with a dot at its end, an 8.3 short name, or any name where the folder
+ * doesn't list the one looked up, sits at or below such a top
+ * (`topAnotherSpellingMayReach`), so no lookup reaches that account's
+ * daemon, which would answer one as it likes, with an error included, or not
+ * at all. Throws where a name on the way can't be read, ENOENT included,
+ * except for an error in `walkEnds`, which ends the walk there (`ended`).
+ * Throws `LinkTextNotUtf8` for a link whose text is no valid UTF-8
+ * (`linkTextAt`), and ELOOP past `MAX_LINKS_FOLLOWED` links, whatever
+ * `walkEnds` holds. */
 function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): BesideOthersFuse {
   let followed = 0;
   let { at, names } = linkSteps(entry, process.cwd());
@@ -4688,21 +4688,28 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
 /* The top of a FUSE mount another account made that a lookup of `name` in
  * the folder at the real path `folder` may reach by another spelling of the
  * entry it finds, or null where the folder's listing keeps every such
- * spelling apart from `name` (`spellingsMayReach`), as anton's gate takes it
- * (`_top_another_spelling_may_reach`). Some filesystems find one entry by
- * more than one name. One that ignores case, as vfat, exFAT, a CIFS share
- * or an ext4 or tmpfs folder with casefolding, finds `THEIRS` at a lookup of
- * `theirs`. vfat, exFAT and a share a Windows server serves also drop the
- * dots at a name's end, and vfat, and such a share where the server keeps
- * short names, find an entry by its 8.3 short name too, as `ANTON~1` for
- * `.anton`. Another account that can write such a folder could mount its
- * filesystem on the entry by one of those spellings, which the table then
- * names, and plant a link whose text gives `name`, and a comparison of
- * names with the table would pass it. A top at such a spelling itself comes
- * first, so the check refuses before any lookup, else the first top below
- * one, as at `name`. Throws `SpellingUnlisted`, naming that top, where the
- * listing fails, as for a folder the user may search but not list: that
- * leaves the question open. */
+ * spelling apart from `name` (`spellingsMayReach`). anton's gate
+ * (`_top_another_spelling_may_reach`) takes it the same way, except that
+ * where the mount table puts the folder on one of Linux's own local
+ * filesystems or overlayfs, it takes a name the folder doesn't list as
+ * reaching a top at a name the folder lists only when that name is a case or
+ * Unicode variant of it; this check takes it as reaching a top at any name
+ * there, on every filesystem. Some filesystems find one entry by more than
+ * one name. One that ignores case, as vfat, exFAT, a CIFS share or an ext4
+ * or tmpfs folder with casefolding, finds `THEIRS` at a lookup of `theirs`.
+ * vfat, exFAT and a share a Windows server serves also drop the dots at a
+ * name's end, and vfat, and such a share where the server keeps short names,
+ * find an entry by its 8.3 short name too, as `ANTON~1` for `.anton`.
+ * Another account that can write such a folder could mount its filesystem on
+ * the entry by one of those spellings, which the table then names, and plant
+ * a link whose text gives `name`, or mount it on the entry by the name the
+ * folder lists and plant a link whose text gives another spelling of it, as
+ * `theirs.` or `THEIRS~1` for `theirs`, and a comparison of names with the
+ * table would pass either. A top at such a spelling itself comes first, so
+ * the check refuses before any lookup, else the first top below one, as at
+ * `name`. Throws `SpellingUnlisted`, naming that top, where the listing
+ * fails, as for a folder the user may search but not list: that leaves the
+ * question open. */
 function topAnotherSpellingMayReach(folder: string, name: string, fuse: FuseMountsSync): string | null {
   const spellings = spellingsMayReach(folder, name, fuse.candidates.keys());
   const tops = [...fuse.candidates.keys()].filter((mountPoint) => isAtOrBelowAny(folder, spellings.names, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
@@ -4723,14 +4730,15 @@ interface Spellings {
  * listed only where there is such a name, which reads its names and asks
  * nothing of a mount on one of them. A folder lists each entry once, by the
  * name it was made with, so a name the listing doesn't hold may be another
- * spelling of any entry there, `name`'s included, as `.anton.` or `ANTON~1`
- * on vfat, which lists `.anton` alone. A name that differs from `name` only
- * in case or Unicode form (`foldedName`) is another spelling of it unless
- * the listing holds both, since only a filesystem that keeps case can hold
- * both, so another account's mount on its own `THEIRS` changes nothing for
- * the user's `theirs` beside it. Any other name the listing holds is
- * another entry. Where the listing fails, it gives every such name, with the
- * listing's error (`unlisted`). */
+ * spelling of any entry there: `.anton.` or `ANTON~1` on vfat, which lists
+ * `.anton` alone, and `theirs` on a folder that ignores case and lists
+ * `THEIRS`. So the two names are kept apart only where the listing holds
+ * both, as two entries, so another account's mount on its own `THEIRS`
+ * changes nothing for the user's `theirs` beside it, and `name` that the
+ * listing doesn't hold, a name not made yet included, may reach each such
+ * name, as `other` that it doesn't hold may be reached from `name`. Where
+ * the listing fails, it gives every such name, with the listing's error
+ * (`unlisted`). */
 function spellingsMayReach(folder: string, name: string, mountPoints: Iterable<string>): Spellings {
   const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
   const firstNames = new Set([...mountPoints].filter((mountPoint) => mountPoint.startsWith(prefix)).map((mountPoint) => mountPoint.slice(prefix.length).split(path.sep)[0]));
@@ -4743,8 +4751,7 @@ function spellingsMayReach(folder: string, name: string, mountPoints: Iterable<s
   } catch (err) {
     return { names: others, unlisted: err as NodeJS.ErrnoException };
   }
-  const folded = foldedName(name);
-  return { names: others.filter((other) => !held.has(other) || (!held.has(name) && foldedName(other) === folded)) };
+  return { names: others.filter((other) => !held.has(other) || !held.has(name)) };
 }
 
 /* Whether the mount point `mountPoint` sits at or below one of the entries
@@ -4798,19 +4805,6 @@ function topInPlaceOf(err: unknown): string | null {
   if (err instanceof LinkTextNotUtf8) return err.link;
   if (err instanceof SpellingUnlisted) return err.top;
   return null;
-}
-
-/* `name` as a filesystem that ignores case compares it, as anton's gate
- * folds it (`_folded`, Python's `str.casefold` in Unicode's decomposed
- * form): decomposed, each character folded, and decomposed again. JavaScript
- * has no case fold, but a lowercase, an uppercase and a lowercase again of
- * each character on its own, apart from the dotless `ı`, which Python's fold
- * keeps as it is, takes two characters as one exactly where Python's fold
- * does, for every character in Unicode 16, `ẞ` and `ss`, and final `ς` and
- * `σ`, included. Its text differs from Python's only for Cherokee, which it
- * folds to the small letters and Python to the capitals. */
-function foldedName(name: string): string {
-  return Array.from(name.normalize('NFD'), (character) => (character === 'ı' ? character : character.toLowerCase().toUpperCase().toLowerCase())).join('').normalize('NFD');
 }
 
 /** A link whose text is no valid UTF-8, at `link`, met on the way to a path
@@ -4869,9 +4863,8 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
  * which the kernel's lookup by name may reach, each count as such a top, and
  * are named in its place (`topInPlaceOf`). Null off Linux, at once while the
  * table lists no FUSE mount another account could have made, and where the
- * table or a name
- * on the way can't be read: the verdict on `uv` then reads the table itself
- * (`judgeToolEnvironment`). */
+ * table or a name on the way can't be read: the verdict on `uv` then reads
+ * the table itself (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4892,10 +4885,9 @@ function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | n
  * daemon may never answer the pass's look at it, or one at or below `uv` in
  * a home whose marker shows, where no verdict on `uv` runs. A link on the
  * way to the home whose text is no valid UTF-8, and a folder the spelling
- * rule can't list, count as such a top, as
- * `othersFuseHolding` takes them. Null off Linux, at once while the table
- * lists no FUSE mount another account could have made, and where the table
- * or the home can't be read. */
+ * rule can't list, count as such a top, as `othersFuseHolding` takes them.
+ * Null off Linux, at once while the table lists no FUSE mount another
+ * account could have made, and where the table or the home can't be read. */
 function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): PrivateFolderError | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4916,10 +4908,10 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * it, by the Linux mount table, found before any lookup at or below such a
  * top, or null (`refusalOfFolderTree`). A link on the way whose text is no
  * valid UTF-8, and a folder the spelling rule can't list, count as such a
- * top, as `othersFuseHolding` takes them. Null off Linux, at
- * once while the table lists no FUSE mount another account could have made,
- * and where the table or a name on the way can't be read, a folder that is
- * not there included, as `othersFuseHolding` takes it. */
+ * top, as `othersFuseHolding` takes them. Null off Linux, at once while the
+ * table lists no FUSE mount another account could have made, and where the
+ * table or a name on the way can't be read, a folder that is not there
+ * included, as `othersFuseHolding` takes it. */
 function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string | null {
   try {
     const fuse = fuseMountsSync(platform);
@@ -4973,9 +4965,10 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
  * top. A top at another spelling of a name on the way, as a case variant, a
  * name with a dot at its end or an 8.3 short name, counts as at that name
- * unless the folder's listing tells the two apart, as a filesystem that
- * ignores case or drops such dots finds it, and as anton's gate takes it
- * (`topAnotherSpellingMayReach`). It fails
+ * unless the folder's listing tells the two apart, by holding both, as a
+ * filesystem that ignores case or drops such dots finds it, and so does a
+ * top at any name there where the folder doesn't list the name on the way,
+ * a name not made yet included (`topAnotherSpellingMayReach`). It fails
  * closed: a table it can't read, ENOENT included, refuses the start. A name
  * that isn't there or isn't a folder, one in a folder the user may not
  * search, and a FUSE mount whose program is gone, which the table lists as
@@ -5548,12 +5541,16 @@ async function rewriteAsSingleNameAsync(entry: string, seen: fs.BigIntStats, mod
  *   (`isOwnHardLink`).
  *
  * - On Linux, the top of a FUSE mount another account made at or below an
- *   entry, as an older build's group-writable `tasks` let one make, or at or
- *   below a name that differs from the entry's only in case, as the start
- *   gate takes it, is refused as that account's (`othersFuseBelow`), before
- *   any lookup there, whatever its daemon would answer: a task's checkout
- *   written there would go to that daemon, which could then serve settings
- *   whose hooks Claude Code runs as the user.
+ *   entry, as an older build's group-writable `tasks` let one make, is
+ *   refused as that account's (`othersFuseBelow`), before any lookup there,
+ *   whatever its daemon would answer: a task's checkout written there would
+ *   go to that daemon, which could then serve settings whose hooks Claude
+ *   Code runs as the user. So is such a top at or below another name in the
+ *   folder that a lookup of the entry's name may reach, by the start gate's
+ *   spelling rule (`topAnotherSpellingMayReach`): a name the folder doesn't
+ *   list, as `tasks.` or a case variant, or any name there where the folder
+ *   doesn't list the entry, as before Cowork makes it, and one in a folder
+ *   the rule can't list.
  *
  * Where the folder's filesystem records no owner (`ownershipRecorded` false),
  * every entry reports the same foreign owner, so the owner comparisons are
