@@ -3928,11 +3928,20 @@ const ADMINISTRATOR_GROUPS: Partial<Record<NodeJS.Platform, readonly string[]>> 
  * `localaccounts`. */
 const COMPUTED_GROUPS_ON_MACOS = ['everyone', 'localaccounts', 'netaccounts', 'authedusers', 'interactusers', 'netusers', 'consoleusers'] as const;
 
-/* Whether `dscl /Search -read / CSPSearchPath` names a directory node beyond
- * the local ones, as on a Mac bound to Active Directory or LDAP, whose
- * accounts the local node doesn't list. */
+/* Whether `dscl /Search -read / SearchPath`, the search path of the policy
+ * in effect, names a directory node beyond the local ones, as on a Mac bound
+ * to Active Directory or LDAP, or one on the automatic policy that took an
+ * LDAP server from DHCP, whose accounts the local node doesn't list. The
+ * custom path (`CSPSearchPath`) is no such answer, since a Mac on the
+ * automatic policy keeps it but doesn't search it. dscl gives the values on
+ * the key's line, or each on an indented line of its own. An answer that
+ * names no node, as `No such key: SearchPath`, which dscl prints with exit
+ * status 0, counts as one that does, so the account directory is then
+ * unknown. */
 function searchesAnotherDirectory(searchPath: string): boolean {
-  return searchPath.split(/\s+/).some((node) => node.startsWith('/') && !node.startsWith('/Local/') && !node.startsWith('/BSD/'));
+  const value = /^SearchPath:(.*(?:\n[ \t].*)*)/m.exec(searchPath)?.[1] ?? '';
+  const nodes = value.split(/\s+/).filter((word) => word.startsWith('/'));
+  return nodes.length === 0 || nodes.some((node) => !node.startsWith('/Local/') && !node.startsWith('/BSD/'));
 }
 
 const ACCOUNT_READ_LIMITS = { timeout: 10_000, maxBuffer: 16 * 1024 * 1024 };
@@ -4018,7 +4027,7 @@ function getentSync(database: 'group' | 'passwd'): string | null {
 /* What `dscl` reads on macOS, by the arguments it runs with: each
  * `dscl . -list <path> <key>`, then the search path. */
 const DSCL_LISTS = [['/Groups', 'PrimaryGroupID'], ['/Groups', 'GroupMembership'], ['/Groups', 'NestedGroups'], ['/Users', 'PrimaryGroupID'], ['/Users', 'UniqueID']] as const;
-const DSCL_SEARCH_PATH = ['/Search', '-read', '/', 'CSPSearchPath'] as const;
+const DSCL_SEARCH_PATH = ['/Search', '-read', '/', 'SearchPath'] as const;
 
 /* `dscl . -list <path> <key>`'s lines: a record's name, then the key's
  * values, split on blanks. */

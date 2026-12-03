@@ -5788,21 +5788,28 @@ describe('tightenHomeOnce', () => {
     /* `group` names the group the file below uv/tools has. opendirectoryd
      * computes who is in `everyone`, every local account included, and
      * `dscl` lists none of them. A Mac bound to a directory has accounts the
-     * local node doesn't list. */
+     * local node doesn't list, and so does one on the automatic search
+     * policy that took an LDAP server from DHCP, whose search path names it
+     * though its custom path, which every case leaves local, doesn't. An
+     * answer that names no node, which dscl gives with exit status 0, leaves
+     * the directory unknown. */
     it.each([
       ['keeps', 'the user and an administrator', { primary: ['admin-user'] }, false],
       ['removes', 'another account', { primary: ['mallory'] }, true],
       ['removes', 'only the user, but nests another group', { nested: true }, true],
       ['removes', 'every account, as everyone does, which it can’t list', { group: 'everyone' }, true],
-      ['removes', 'only the user it can list, on a Mac bound to a directory', { searchPath: 'CSPSearchPath:\n /Local/Default\n /Active Directory/EXAMPLE/All Domains\n' }, true],
-    ] as const)('on macOS, %s a group-writable tool environment whose group holds %s', async (_verb, _case, { primary = [], nested = false, group = 'team', searchPath = 'CSPSearchPath: /Local/Default\n' }: { primary?: readonly string[]; nested?: boolean; group?: string; searchPath?: string }, removed) => {
+      ['removes', 'only the user it can list, on a Mac bound to a directory', { searchPath: 'SearchPath:\n /Local/Default\n /Active Directory/EXAMPLE/All Domains\n' }, true],
+      ['removes', 'only the user it can list, on a Mac on the automatic search policy with an LDAP server from DHCP', { searchPath: 'SearchPath:\n /Local/Default\n /LDAPv3/dhcp.example.test\n' }, true],
+      ['removes', 'only the user it can list, where dscl names no search path', { searchPath: 'No such key: SearchPath\n' }, true],
+    ] as const)('on macOS, %s a group-writable tool environment whose group holds %s', async (_verb, _case, { primary = [], nested = false, group = 'team', searchPath = 'SearchPath: /Local/Default\n' }: { primary?: readonly string[]; nested?: boolean; group?: string; searchPath?: string }, removed) => {
       const answers: Record<string, string> = {
         '/Groups PrimaryGroupID': `${group} ${gid}\nadmin 80\n`,
         '/Groups GroupMembership': 'admin root admin-user\n',
         '/Groups NestedGroups': nested ? `${group} ABCDEFAB-CDEF-ABCD-EFAB-CDEF00000099\n` : '',
         '/Users PrimaryGroupID': [`${user} ${gid}`, 'root 0', ...primary.map((name) => `${name} ${gid}`)].join('\n'),
         '/Users UniqueID': [`${user} ${process.getuid!()}`, 'root 0', ...primary.map((name, index) => `${name} ${3000 + index}`)].join('\n'),
-        '/ CSPSearchPath': searchPath,
+        '/ SearchPath': searchPath,
+        '/ CSPSearchPath': 'CSPSearchPath: /Local/Default\n',
       };
       execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
         const answer = cmd === '/usr/bin/dscl' ? answers[`${args[2]} ${args[3]}`] : undefined;
@@ -9174,7 +9181,7 @@ describe('readOwnTextFileSync, and the account dotenv readers that use it', () =
           '/Groups NestedGroups': '',
           '/Users PrimaryGroupID': `${user} ${process.getgid!()}\nops 80\nroot 0\n`,
           '/Users UniqueID': `${user} ${process.getuid!()}\nops ${ops}\nroot 0\n`,
-          '/ CSPSearchPath': 'CSPSearchPath: /Local/Default\n',
+          '/ SearchPath': 'SearchPath: /Local/Default\n',
         };
         execFile.mockImplementation((cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout?: string) => void) => {
           const answer = cmd === '/usr/bin/dscl' ? answers[`${args[2]} ${args[3]}`] : undefined;
