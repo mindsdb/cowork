@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
-import { OwnerUnread, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, throwIfFileRefused, writePrivateFileSync } from './private-files';
+import { OwnerUnread, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, refusalOfName, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -1097,18 +1097,20 @@ export function sweepStaleQuarantineRoots(home: string): void {
 }
 
 /* The roots in the folder `name` of the root at `root`, listed by `list`, by
- * their paths, or none: where the root itself may not be listed (`mayList`),
+ * their paths, or none: where the root, or the folder's own name, sits at or
+ * below another account's FUSE mount, or in a refused home (`refusalOfName`),
  * where that folder is a link the user does not own, by its own lstat
- * (`isAnotherAccountsLink`), or where the folder may not be listed either.
- * The root is judged by the table first, so the lstat looks nothing up at or
- * below another account's FUSE mount, and the link is judged before the
- * table's check of the folder, which would follow it into the folder that
- * account decides, where it can mount at any moment, as right after the
- * table was read. A sweep that skips a folder loses nothing. */
+ * (`isAnotherAccountsLink`), or where the folder may not be listed either
+ * (`mayList`). The root and the name are judged by the table first, so the
+ * lstat looks nothing up at or below such a mount, a top at that very name
+ * included, and the link is judged before the table's check of the folder,
+ * which would follow it into the folder that account decides, where it can
+ * mount at any moment, as right after the table was read. A sweep that skips
+ * a folder loses nothing. */
 function sweepableIn(root: string, name: string, list: () => string[]): string[] {
   const folder = path.join(root, name);
   try {
-    if (!mayList(root) || isAnotherAccountsLink(folder) || !mayList(folder)) return [];
+    if (refusalOfName(folder) !== null || isAnotherAccountsLink(folder) || !mayList(folder)) return [];
   } catch {
     return [];
   }

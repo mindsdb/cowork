@@ -425,14 +425,37 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
   return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(path.dirname(file));
 }
 
+/** Why Cowork looks nothing up at the name `entry` itself, not even by an
+ *  lstat, which follows no link there, or null: on Linux, the folder that
+ *  holds it sits at or below the top of a FUSE mount another account made,
+ *  as the kernel resolves its path, or the name itself is such a top, by the
+ *  mount table, read before any lookup there (`othersFuseAtName`), whose
+ *  daemon would answer that lstat; otherwise, that folder sits in a home
+ *  refused in this process (`recordRefusedHome`). A link on the way whose
+ *  text is no valid UTF-8 counts as such a top (`LinkTextNotUtf8`). Null
+ *  where the table or a name on the way can't be read, as
+ *  `othersFuseHolding` takes it. For boot's sweep of quarantine roots, which
+ *  looks at each folder it lists by its own lstat first (account-data.ts). */
+export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
+  let top: string | null;
+  try {
+    const fuse = fuseMountsSync(platform);
+    top = fuse === null ? null : othersFuseAtName(entry, fuse);
+  } catch (err) {
+    top = err instanceof LinkTextNotUtf8 ? err.link : null;
+  }
+  return top === null ? recordedRefusalHolding(path.dirname(entry)) : new PrivateFolderError('another-owner', top);
+}
+
 /* What a reader of the file at `file` meets before it opens it, by one read
  * of the Linux mount table: `another-owner` where `refusalOfFileAt` refuses
  * the file, or `others-link` where its name is a link another account owns
  * (`isOthersLinkForReader`), which `readOwnFileSync` and `readOwnFile` take
- * as none without a look through it; or null. The folder that holds the file
- * is judged by the table first, so the lstat of its name looks up nothing at
- * or below such a mount, and the link is judged before the table's check of
- * the file, which would follow it. That account decides where its link
+ * as none without a look through it; or null. The folder that holds the file,
+ * and the file's own name, not followed, are judged by the table first
+ * (`othersFuseAtName`), so the lstat of its name looks up nothing at or below
+ * such a mount, a top at that very name included, and the link is judged
+ * before the table's check of the file, which would follow it. That account decides where its link
  * leads, as into a folder of its own, where it can mount its own filesystem
  * at any moment, as right after the table was read, and its daemon would
  * then answer the look as it likes, or never. A link on the way whose text
@@ -443,7 +466,7 @@ function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: b
   let fuse: FuseMountsSync | null = null;
   try {
     fuse = fuseMountsSync(platform);
-    if (fuse !== null && 'top' in resolveBesideOthersFuse(path.dirname(file), fuse)) return 'another-owner';
+    if (fuse !== null && othersFuseAtName(file, fuse) !== null) return 'another-owner';
   } catch (err) {
     if (err instanceof LinkTextNotUtf8) return 'another-owner';
     fuse = null;
@@ -4524,6 +4547,20 @@ function linkTextAt(link: string): string {
   const text = bytes.toString('utf8');
   if (!Buffer.from(text, 'utf8').equals(bytes)) throw new LinkTextNotUtf8(link);
   return text;
+}
+
+/* The top of a FUSE mount another account made at the folder that holds
+ * `entry`, or above it, as the kernel resolves that folder's path
+ * (`resolveBesideOthersFuse`), or at the name `entry` itself, not followed,
+ * by the Linux mount table `fuse`, or null. An lstat of the name follows no
+ * link there, but still reaches that account's daemon where the name is such
+ * a top, so a look at the name asks this first. Throws as
+ * `resolveBesideOthersFuse` does. */
+function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
+  const resolved = resolveBesideOthersFuse(path.dirname(entry), fuse);
+  if ('top' in resolved) return resolved.top;
+  const named = path.join(resolved.real, path.basename(entry));
+  return isOthersFuseSync(fuse, named) ? named : null;
 }
 
 /* The top of a FUSE mount another account made at the entry at `entry`, or at

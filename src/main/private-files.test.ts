@@ -2949,6 +2949,49 @@ describe('tightenHomeOnce', () => {
       expect(fs.existsSync(path.join(mounted, `${QUARANTINE_PREFIX}q`))).toBe(true);
     });
 
+    /* An lstat of a name follows no link there, but its answer at the top of
+     * a FUSE mount comes from that mount's daemon. Another account mounts on
+     * the very name the sweep looks at, after the start gate ran, and the
+     * table lists that mount when the sweep runs. */
+    it.each(['accounts', 'orgs'])('sweeps nothing at the home’s %s where that name is the top of another account’s FUSE mount the table lists, with no look at the name', async (name) => {
+      folder(home, 0o700);
+      const top = folder(path.join(home, name), 0o700);
+      folder(path.join(top, `${QUARANTINE_PREFIX}q`), 0o700);
+      control.mountInfo = fuseLine(top, theirs());
+      control.syncLookupsFail = new Set([top]);
+
+      await asLinuxProcess(() => sweepStaleQuarantineRoots(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.existsSync(path.join(top, `${QUARANTINE_PREFIX}q`))).toBe(true);
+    });
+
+    /* Another account's link at the home's `accounts` leads to a folder of
+     * its own, where it mounts its own filesystem at the very name of a file
+     * Cowork reads below an account root, after the start gate ran, and the
+     * table lists that mount when the reader runs. The reader judges the
+     * file's own name by the table before its lstat of that name. */
+    it('reads no file whose own name is the top of another account’s FUSE mount the table lists, through another account’s link at the home’s accounts, with no look at the name', async () => {
+      const theirFolder = folder(path.join(root, 'their-folder'), 0o755);
+      folder(path.join(theirFolder, 'a'), 0o755);
+      const top = folder(path.join(theirFolder, 'a', 'active-org.json'), 0o755);
+      folder(home, 0o700);
+      const accounts = path.join(home, 'accounts');
+      fs.symlinkSync(theirFolder, accounts);
+      control.linkOfAnotherAccount.add(accounts);
+      control.mountInfo = fuseLine(top, theirs());
+      control.syncLookupsFail = new Set([top]);
+      const file = path.join(accounts, 'a', 'active-org.json');
+
+      expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+      expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+      expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+
+      expect(control.syncLookups).toEqual([]);
+      expect(warnings(SKIPPED)).toHaveLength(1);
+    });
+
     /* The main window reads the home's `.env` for `DEV_MODE` each time it
      * opens one (`readEnvFileAt`), and the legacy import reads a file of
      * `~/.anton` (`readOwnFile`). Each takes another account's link at the
