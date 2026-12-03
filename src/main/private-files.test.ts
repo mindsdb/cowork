@@ -904,6 +904,21 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(readlinksInside()).toEqual([]);
   });
 
+  it('refuses the start for another account’s FUSE mount at the folder that holds the homes, with no link on the way', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const top = path.dirname(home);
+    mountAt(top);
+
+    const refused = othersFuseStartRefusal(folders, LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: home });
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+    // The test's own cleanup removes that folder.
+    control.syncLookupsFail = new Set();
+  });
+
   /* Root's mount, an administrator's, who can already act as root, and the
    * user's own are no other account's. */
   it.each([
@@ -956,6 +971,45 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(refused?.message).toBe(`Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`);
     expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
     expect(control.mountInfoReads).toBe(1);
+  });
+
+  /* A folder on the way that the user may not search ends the kernel's own
+   * lookup there, as it ends the gate's walk, but the account that owns that
+   * folder can open it at any moment. So the rest of the path is judged by
+   * its names, and such a top there, or inside the folder it names, refuses
+   * the start, as a mount it made before the gate read the table. */
+  it.each([
+    ['above the folder it names', (locked: string) => path.join(locked, 'x', 'y'), (locked: string) => path.join(locked, 'x', 'y', 'anton')],
+    ['inside the folder it names', (locked: string) => path.join(locked, 'x', 'anton', 'cowork'), (locked: string) => path.join(locked, 'x', 'anton')],
+  ])('refuses the start where the walk to ~/.anton ends at a folder the user may not search, and the rest of the path names a top of another account’s FUSE mount %s', (_case, topIn, linkTo) => {
+    folder(home, 0o700);
+    const locked = folder(path.join(root, 'locked'), 0o700);
+    folder(path.join(locked, 'x'), 0o700);
+    const top = topIn(locked);
+    fs.symlinkSync(linkTo(locked), anton);
+    control.mountInfo = fuseLine(top, theirs());
+    fs.chmodSync(locked, 0o000);
+    try {
+      expect(othersFuseStartRefusal(folders, LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+    } finally {
+      fs.chmodSync(locked, 0o700);
+    }
+    expect(readlinksInside()).toEqual([]);
+  });
+
+  /* A loop of links, or more links than the kernel follows, leaves the gate
+   * no folder to judge, as it leaves Cowork none to use. */
+  it('refuses the start where ~/.anton is a loop of links', () => {
+    folder(home, 0o700);
+    fs.symlinkSync(path.join(root, '.anton-loop'), anton);
+    fs.symlinkSync(anton, path.join(root, '.anton-loop'));
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+
+    const refused = othersFuseStartRefusal(folders, LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
+    expect(refused?.message).toBe(`Cowork won't start, because it could not follow the path of ${anton} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`);
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('ELOOP');
   });
 
   it('refuses the start where a name on the way to a folder fails to read for a reason the kernel’s own lookup would not share', () => {

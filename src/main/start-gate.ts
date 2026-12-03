@@ -1,6 +1,6 @@
 // The start gate, which boot passes before anything reads, writes, pins, walks
 // or looks up a Cowork home, an account root or `~/.anton`. anton and
-// cowork-server each have their own gate, with the same rule.
+// cowork-server each have their own gate.
 
 import { app, dialog } from 'electron';
 import { diagnostic } from '../shared/diagnostics';

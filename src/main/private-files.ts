@@ -177,8 +177,9 @@ export class PrivateFolderError extends Error {
  *  above or inside `folder`, one of the folders the gate guards.
  *  `mount-table-unread`: the Linux mount table could not be read, so the gate
  *  could not tell. `folder-unresolved`: a name on the way to `folder` could
- *  not be read for a reason the kernel's own lookup would not share, so the
- *  gate could not tell where the folder is. */
+ *  not be read, for a reason other than nothing being there or a folder the
+ *  user may not search, or the path has more links than the kernel follows,
+ *  so the gate could not tell where the folder is. */
 export type StartGateRefusal =
   | { kind: 'others-fuse-mount'; top: string; folder: string }
   | { kind: 'mount-table-unread' }
@@ -4329,6 +4330,17 @@ interface FuseMountsSync {
   directory: () => AccountDirectory | null;
 }
 
+/* No error ends `resolveBesideOthersFuse`'s walk: each one throws. */
+const NO_WALK_ENDS: ReadonlySet<string> = new Set();
+
+/* The errors that end the start gate's walk of a path where it stands, as an
+ * end the kernel's own lookup can't pass either: nothing at the name (ENOENT,
+ * ENOTDIR), or a folder on the way the user may not search (EACCES, EPERM).
+ * The rest of the path is then judged by its names
+ * (`othersFuseStartRefusal`). Too many links (ELOOP) is no such end, and
+ * refuses. */
+const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);
+
 /* `FuseMountsSync` from the table read now, or null off Linux and while the
  * table lists no FUSE mount another account could have made. Throws where
  * the table can't be read. */
@@ -4355,8 +4367,10 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
  * only once `fuse` shows that name is no such top, so no lookup reaches that
  * account's daemon, which would answer one as it likes, with an error
  * included, or not at all. Throws where a name on the way can't be read,
- * ENOENT included. */
-function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync): { top: string } | { real: string } {
+ * ENOENT included, except for an error in `walkEnds`, which ends the walk
+ * there: `real` is then the name it stopped at with the rest of the path
+ * joined on by name. */
+function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): { top: string } | { real: string } {
   let followed = 0;
   let { at, names } = linkSteps(entry, process.cwd());
   while (names.length > 0) {
@@ -4371,6 +4385,7 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync): { top: st
     try {
       target = fs.readlinkSync(next);
     } catch (err) {
+      if (walkEnds.has(errorCode(err) ?? '')) return { real: path.join(next, ...names) };
       // Not a link, as a folder is not.
       if (errorCode(err) !== 'EINVAL') throw err;
       at = next;
@@ -4482,11 +4497,12 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * following each link, and checks each name against the table before it reads
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
  * top, and none inside a folder at all. It fails closed: a table it can't
- * read, ENOENT included, refuses the start, and so does a name on the way it
- * can't read for a reason the kernel's own lookup would not share. A name
- * that isn't there, isn't a folder, can't be searched, or ends a loop of
- * links (`UNRESOLVED_CODES`) stops the kernel's lookup too, so nothing past
- * it can reach such a mount, and that folder passes.
+ * read, ENOENT included, refuses the start. A name that isn't there or isn't
+ * a folder, or one in a folder the user may not search (`GATE_WALK_ENDS`),
+ * ends the walk, as it ends the kernel's own lookup, and the rest of the path
+ * is judged by its names: such a top at, above or inside the path it gives
+ * refuses the start. Any other name on the way it can't read, and a path
+ * with more links than the kernel follows (ELOOP), refuses the start too.
  *
  * The per-file checks (`refusalOfHome`, `refusalOfFileAt`,
  * `refusalOfFolderTree`, `startRefusalOfHome`) stay as a second line, for a
@@ -4508,15 +4524,17 @@ export function othersFuseStartRefusal(folders: readonly string[], { platform = 
   for (const folder of folders) {
     let resolved: { top: string } | { real: string };
     try {
-      resolved = resolveBesideOthersFuse(folder, fuse);
+      resolved = resolveBesideOthersFuse(folder, fuse, GATE_WALK_ENDS);
     } catch (err) {
-      if (UNRESOLVED_CODES.has(errorCode(err) ?? '')) continue;
       return new StartRefused({ kind: 'folder-unresolved', folder }, { cause: err });
     }
     if ('top' in resolved) return new StartRefused({ kind: 'others-fuse-mount', top: resolved.top, folder });
     const { real } = resolved;
-    const [inside] = [...candidates.keys()].filter((mountPoint) => mountPoint.startsWith(real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
-    if (inside !== undefined) return new StartRefused({ kind: 'others-fuse-mount', top: inside, folder });
+    /* At or above `real` only where the walk ended early, since a walk that
+     * went all the way stopped at any such top on it. */
+    const meets = (mountPoint: string) => mountPoint === real || real.startsWith(mountPoint + path.sep) || mountPoint.startsWith(real + path.sep);
+    const [met] = [...candidates.keys()].filter((mountPoint) => meets(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
+    if (met !== undefined) return new StartRefused({ kind: 'others-fuse-mount', top: met, folder });
   }
   return null;
 }
