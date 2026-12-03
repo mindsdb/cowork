@@ -10,6 +10,7 @@ import {
   type ConnectorSpec,
 } from '../api';
 import i18n, { useTranslation } from '../../lib/i18n';
+import { publicAsset } from '../../lib/publicAsset';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { DataVaultForm } from '../components/datavault/DataVaultForm';
 import Ico from '../components/Icons';
@@ -285,7 +286,7 @@ export function CodeConnectorsView({
             <ListGroup key={provider.id} aria-labelledby={`code-connector-${provider.id}`}>
               <ListItem
                 leading={<span className="inline-grid size-6 place-items-center overflow-hidden rounded-md border border-solid border-line bg-white" aria-hidden="true">
-                  <img src={provider.logo} alt="" className="block size-3.5" />
+                  <img src={publicAsset(provider.logo)} alt="" className="block size-3.5" />
                 </span>}
                 title={<span role="heading" aria-level={2} id={`code-connector-${provider.id}`}>{provider.label}</span>}
                 description={t(provider.descriptionKey)}
