@@ -86,6 +86,19 @@ describe('Windows preview signing approval', () => {
   const gate = workflow.jobs.gate;
   const authorize = gate.steps.find(step => step.id === 'authorize-windows')!;
 
+  // windows-signing admits only staging and main, so a preview that names it is
+  // refused before signing, and a release that names the preview environment
+  // waits for a reviewer on every push.
+  it('signs previews in the reviewer-gated environment and releases in windows-signing', () => {
+    const signer = yaml.load(readFileSync(path.join(REPO, '.github/workflows/build-windows-installer.yml'), 'utf8')) as {
+      jobs: Record<string, { environment?: string }>;
+    };
+    const environments = Object.values(signer.jobs).flatMap((job) => (job.environment ? [job.environment] : []));
+    expect(environments).toEqual([
+      "${{ inputs.build_kind == 'preview' && 'windows-signing-preview' || 'windows-signing' }}",
+    ]);
+  });
+
   it('checks who applied the Windows label only on a new eligible labeling event', () => {
     expect(authorize.if).toBe("steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");
     expect(gate.outputs.windows_signing_sha).toBe('${{ steps.authorize-windows.outputs.sha }}');

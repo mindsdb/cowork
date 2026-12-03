@@ -263,7 +263,9 @@ jobs:
       || (inputs.build_kind == 'stable' && github.event_name == 'push' && github.ref == 'refs/heads/staging')
       || (inputs.build_kind == 'prod' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
     runs-on: windows-latest
-    environment: windows-signing
+    # windows-signing admits only the staging and main branches, so a PR preview
+    # signs in windows-signing-preview, whose reviewer approves each run.
+    environment: ${{ inputs.build_kind == 'preview' && 'windows-signing-preview' || 'windows-signing' }}
     permissions:
       contents: read
     outputs:

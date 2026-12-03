@@ -1604,9 +1604,14 @@ Hosted runners run Windows Server, not Windows 11, and x64 only; a person's chec
 
 Apple signing: `APPLE_DEV_ID_APP_CERT_B64`, `APPLE_DEV_ID_APP_CERT_PASSWORD`, `APPLE_DEV_ID_INSTALLER_CERT_B64`, `APPLE_DEV_ID_INSTALLER_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_INSTALLER_IDENTITY`
 
-Windows CI prepares the unpacked app on one runner. The protected `windows-signing` environment uses a fresh runner and a reviewed tooling commit pinned by `WINDOWS_SIGNER_REVISION`. It signs the app after electron-builder writes the release fuses and asar integrity resource. NSIS embeds the signed app and uninstaller, then signs the finished installer. A separate Windows runner verifies the installed files and opens the original app before publication on every channel.
+Windows CI prepares the unpacked app on one runner. A signing environment then uses a fresh runner and a reviewed tooling commit pinned by `WINDOWS_SIGNER_REVISION`. It signs the app after electron-builder writes the release fuses and asar integrity resource. NSIS embeds the signed app and uninstaller, then signs the finished installer. A separate Windows runner verifies the installed files and opens the original app before publication on every channel.
 
-To request a signed PR preview after a push, reapply `signed-windows-ev` to the revision to sign. The environment reviewer checks the commit and the signing workflow before releasing its four environment secrets (`WINDOWS_EV_USERNAME`, `WINDOWS_EV_PASSWORD`, `WINDOWS_EV_CREDENTIAL_ID`, and `WINDOWS_EV_TOTP_SECRET`). Keep these values exclusively in that environment.
+Two environments hold the signing inputs, and each one holds `WINDOWS_SIGNER_REVISION` and the four secrets `WINDOWS_EV_USERNAME`, `WINDOWS_EV_PASSWORD`, `WINDOWS_EV_CREDENTIAL_ID`, and `WINDOWS_EV_TOTP_SECRET`. Keep these values only in the two environments.
+
+- `windows-signing` signs Stable and prod builds. Its deployment branch rule admits only `staging` and `main`, whose rulesets take changes through reviewed pull requests, so these builds sign without waiting.
+- `windows-signing-preview` signs PR previews. Its required reviewer checks the commit and the signing workflow before each run. To request a signed preview after a push, reapply `signed-windows-ev` to the revision to sign.
+
+A change to a file the signing job checks out (the signing scripts, `package.json`, `package-lock.json`, or `electron-builder.yml`) needs a new reviewed `WINDOWS_SIGNER_REVISION` in both environments. Until then, the signer keeps using the tools at the pinned commit.
 
 To replay the unsigned-app regression, run the Windows setup smoke manually with the Stable channel, the historical installer URL, its recorded SHA-256, and `expect-unsigned-app` selected. The run requires the smoke to accept the installer and reject the registered app with `NotSigned`.
 
