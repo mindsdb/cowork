@@ -20,19 +20,18 @@ export async function detectClaudeCode(): Promise<ClaudeCodeDetection> {
   return { installed: resolved !== null, path: resolved };
 }
 
-/** Reveal the persisted MindsHub API key from cowork-server's own settings
- * store (`GET /settings/reveal-key/minds`) — loopback-gated, which a
- * main-process fetch to 127.0.0.1 satisfies. This is the same long-lived
- * `mdb_*` credential cowork-server itself uses to call MindsHub Inference;
- * no separate mint step is needed for the embedded CLI process. */
+/** The MindsHub key the embedded Claude Code CLI bills with: the turn key pinned to
+ * the organization this desktop has mounted (`GET /runtime-credential/minds/inference-key`).
+ * Never the login token, which bills whatever organization the Web has active. An older
+ * server without that route answers 404, and only then is `reveal-key/minds` read. */
 export async function revealMindsApiKey(): Promise<string | null> {
   const port = getServerPort();
   if (!port) return null;
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/v1/settings/reveal-key/minds`, {
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { ...authHeader() },
-    });
+    const origin = `http://127.0.0.1:${port}/api/v1`;
+    const init = { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), headers: { ...authHeader() } };
+    let res = await fetch(`${origin}/runtime-credential/minds/inference-key`, init);
+    if (res.status === 404) res = await fetch(`${origin}/settings/reveal-key/minds`, init);
     if (!res.ok) return null;
     const data = (await res.json()) as { value?: unknown };
     const value = typeof data?.value === 'string' ? data.value : null;

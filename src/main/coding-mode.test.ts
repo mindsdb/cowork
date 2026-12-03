@@ -36,9 +36,25 @@ describe('revealMindsApiKey', () => {
     globalThis.fetch = vi.fn() as unknown as typeof fetch;
   });
 
-  it('returns the key when the server has one set', async () => {
-    (globalThis.fetch as any).mockResolvedValue({ ok: true, json: async () => ({ value: 'mdb_test_token' }) });
+  it('returns the turn key pinned to the mounted organization, not the login token', async () => {
+    (globalThis.fetch as any).mockResolvedValue({ ok: true, status: 200, json: async () => ({ value: 'mdb_turn' }) });
+    await expect(revealMindsApiKey()).resolves.toBe('mdb_turn');
+    expect((globalThis.fetch as any).mock.calls).toHaveLength(1);
+    expect((globalThis.fetch as any).mock.calls[0][0]).toBe('http://127.0.0.1:26866/api/v1/runtime-credential/minds/inference-key');
+  });
+
+  it('reads reveal-key only from an older server without the turn-key route', async () => {
+    (globalThis.fetch as any)
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ value: 'mdb_test_token' }) });
     await expect(revealMindsApiKey()).resolves.toBe('mdb_test_token');
+    expect((globalThis.fetch as any).mock.calls[1][0]).toBe('http://127.0.0.1:26866/api/v1/settings/reveal-key/minds');
+  });
+
+  it('falls back to nothing when the organization has no turn key yet', async () => {
+    (globalThis.fetch as any).mockResolvedValue({ ok: true, status: 200, json: async () => ({ value: '' }) });
+    await expect(revealMindsApiKey()).resolves.toBeNull();
+    expect((globalThis.fetch as any).mock.calls).toHaveLength(1);
   });
 
   it('returns null when the server has no key set', async () => {

@@ -236,6 +236,7 @@ describe('coding-terminal', () => {
 
   it('reconnecting to a task whose worktree already exists uses --continue and skips retyping the message', async () => {
     ensureTaskWorktreeMock.mockResolvedValue({ path: '/proj/.claude-mindshub/tasks/task-old', isNew: false });
+    revealMindsApiKeyMock.mockResolvedValue('mdb_turn');
     const { startCodingTerminal } = await import('./coding-terminal');
     const child = new FakeUtilityProcess();
     forkMock.mockReturnValue(child);
@@ -249,6 +250,8 @@ describe('coding-terminal', () => {
       cwd: '/proj/.claude-mindshub/tasks/task-old',
       args: ['--model', 'kimi', '--continue'],
       initialInput: undefined,
+      // A reopened conversation bills the pinned turn key, like a new one.
+      env: expect.objectContaining({ ANTHROPIC_AUTH_TOKEN: 'mdb_turn' }),
     }));
   });
 
