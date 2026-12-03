@@ -38,7 +38,7 @@ vi.mock('./uv-paths', () => ({
 vi.mock('./credential-provisioning', () => ({
   loadBundledServerCredentials: vi.fn().mockResolvedValue({}),
 }));
-vi.mock('./minds-urls', () => ({ MINDS_API_HOST: 'https://gateway.example.test:8443', MINDS_ENV_SLUG: '' }));
+vi.mock('./minds-urls', () => ({ MINDS_API_HOST: 'https://gateway.example.test:8443', MINDS_ENV_SLUG: '', MINDS_AUTH_HOST: 'https://auth.example.test' }));
 /* A user id no real account has, so the port these tests derive is never the
    one this machine's own Cowork Preview uses. */
 vi.mock('os', async (importOriginal) => {
