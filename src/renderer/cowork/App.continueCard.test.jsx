@@ -103,4 +103,12 @@ describe('Continue card for a task the warm-up never read', () => {
     expect(screen.queryByTestId('continue-card')).toBeNull();
     expect(screen.getByText('Quarterly budget review')).toBeInTheDocument();
   });
+
+  it('leaves a task the warm-up reads to the warm-up', async () => {
+    spies.fetchSessions.mockReset().mockResolvedValue([ownTask, ...scheduledRuns.slice(0, 5)]);
+    render(<App />);
+    await screen.findByText('Quarterly budget review');
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(spies.fetchSession).not.toHaveBeenCalledWith('own');
+  });
 });

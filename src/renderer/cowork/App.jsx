@@ -130,7 +130,7 @@ import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
 import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -793,6 +793,9 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
+  // The conversations that warm-up reads, so the Continue card doesn't read
+  // one of them a second time.
+  const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   // The voice call with Anton (ENG-4138): GPT-Live through MindsHub
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
@@ -2704,6 +2707,7 @@ function AppCore() {
         onboardingFreshnessResolvedRef.current = true;
         if (data.length > 0) dismissIfUntouched();
       }
+      if (warming) warmingIdsRef.current = new Set(data.slice(0, WARMED_CONVERSATIONS).map((t) => t.id));
       setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
     });
     fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).finally(() => setProjectsLoaded(true));
@@ -3961,7 +3965,7 @@ function AppCore() {
   const continueTaskId = continueTask?.id ?? null;
   const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
   useEffect(() => {
-    if (!continueTaskId || continueTaskLoaded) return;
+    if (!continueTaskId || continueTaskLoaded || warmingIdsRef.current.has(continueTaskId)) return;
     fetchSession(continueTaskId).then((fresh) => {
       if (!fresh || !Array.isArray(fresh.messages)) return;
       setTasks((prev) => prev.map((t) => {

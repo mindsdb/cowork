@@ -541,7 +541,7 @@ export async function createConversation({ project, projectId, topic, harness, m
 /** How many recent conversations get their transcript warmed in the
  * background. Unchanged from the original eager fan-out — see ENG-2246's
  * "deliberately not in scope" for why the depth is left alone. */
-const EAGER = 50;
+export const EAGER = 50;
 
 /** How many of those warm-up reads run at once. Every page load warms, so
  * firing all 50 together turned each reload into a 50-request burst; one
