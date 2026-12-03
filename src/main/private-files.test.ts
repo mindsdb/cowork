@@ -2938,6 +2938,36 @@ describe('tightenHomeOnce', () => {
       expect(knownAccountRoots(home)).toEqual(['a']);
     });
 
+    /* A filesystem that records no owner, as a CIFS share mounted without
+     * uid=, reports one foreign owner for every entry, the user's own links
+     * included (`folderRecordsOwners`). A link there is the user's to place,
+     * as the pass takes it: the account roots' lists go through one at
+     * `accounts` and at a root's `orgs`, a sign-out marks the store it leads
+     * to, and a reader reads through one at a file's name. */
+    it('lists account roots and organizations, marks a store and reads a file through a link on a filesystem that records no owner', () => {
+      const elsewhere = folder(path.join(root, 'elsewhere'), 0o700);
+      write(path.join(folder(path.join(elsewhere, 'a'), 0o700), 'cowork.db'), 0o600);
+      const orgFolder = folder(path.join(root, 'org-folder'), 0o700);
+      folder(path.join(orgFolder, 'o'), 0o700);
+      const served = write(path.join(root, 'env'), 0o600, 'A=1\n');
+      folder(home, 0o700);
+      const accounts = path.join(home, 'accounts');
+      fs.symlinkSync(elsewhere, accounts);
+      const account = path.join(accounts, 'a');
+      const orgs = path.join(account, 'orgs');
+      fs.symlinkSync(orgFolder, orgs);
+      const env = path.join(home, '.env');
+      fs.symlinkSync(served, env);
+      control.linkOfAnotherAccount = new Set([accounts, orgs, env]);
+      control.ownershipNotRecorded = true;
+
+      expect(knownAccountRoots(home)).toEqual(['a']);
+      expect(listOrgSegments(account)).toEqual(['o']);
+      expect(storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'a' }, account, true)).toEqual([account]);
+      expect(readOwnTextFileSync(env, LINUX)).toBe('A=1\n');
+      expect(warnings(SKIPPED)).toEqual([]);
+    });
+
     it.each(tablesWithoutTheMount)('marks no store through another account’s link at an account root’s own name, while the table lists %s, with no look through it', async (_listing, table) => {
       const mounted = folder(path.join(root, 'theirs'), 0o700);
       write(path.join(mounted, 'cowork.db'), 0o600);

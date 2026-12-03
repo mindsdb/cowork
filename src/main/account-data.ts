@@ -23,7 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
-import { OwnerUnread, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, refusalOfName, throwIfFileRefused, writePrivateFileSync } from './private-files';
+import { OwnerUnread, isAnotherAccountsLink, readOwnTextFileSync, refusalOfFolderTree, refusalOfHome, refusalOfName, throwIfFileRefused, writePrivateFileSync } from './private-files';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -121,15 +121,6 @@ function assertUsableAsPathSegment(accountId: string): void {
   }
 }
 
-/* Whether `entry` is a link the user does not own, by its own lstat, which
- * follows no link at that name. Off Windows only: there the walk of a home
- * outside the profile judges a link's own owner, and lstat reports none. */
-function isAnotherAccountsLink(entry: string): boolean {
-  if (process.platform === 'win32') return false;
-  const seen = fs.lstatSync(entry, { throwIfNoEntry: false });
-  return seen !== undefined && seen.isSymbolicLink() && seen.uid !== process.getuid!();
-}
-
 function dirHoldsEntries(dir: string): boolean {
   try {
     return fs.readdirSync(dir).length > 0;
@@ -172,7 +163,7 @@ function envHoldsCredential(root: string): boolean {
  * empty and the first account to sign in would claim it and inherit those
  * credentials, and the connector vault, with nobody asked.
  *
- * First, on macOS and Linux, a name that is a link the user does not own
+ * First, on macOS and Linux, a name that is a link another account owns
  * counts as data, by its own lstat, with no look through it
  * (`isAnotherAccountsLink`), as one another account planted while an older
  * build left the root open. That account owns the folder the link leads to,
@@ -287,7 +278,7 @@ function readPreExistingRecord(home: string): string | null {
 }
 
 /** Every per-account root this install has created, by directory name.
- *  None where `accounts` is a link the user does not own, by its own lstat
+ *  None where `accounts` is a link another account owns, by its own lstat
  *  (`isAnotherAccountsLink`), as one another account planted while an older
  *  build left the home open: readdir would list the folder that account
  *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
@@ -308,7 +299,7 @@ export function knownAccountRoots(home: string): string[] {
 }
 
 /** Whether `accountRoot`, the home `home` itself or a root in its `accounts`,
- *  is reached through a link the user does not own: at `accounts`, or at
+ *  is reached through a link another account owns: at `accounts`, or at
  *  the root's own name, each by its own lstat, `accounts` first, so neither
  *  look follows such a link (`isAnotherAccountsLink`). Another account
  *  planted it while an older build left the folder open, and decides where
@@ -865,7 +856,7 @@ export function knownOrgRoots(accountRoot: string): string[] {
  *  buckets included. Callers that must not count a quarantine bucket filter it
  *  themselves, because the two questions differ: "has this root been
  *  partitioned" excludes them, "is this orphan one of ours" does not.
- *  None where `orgs` is a link the user does not own, by its own lstat
+ *  None where `orgs` is a link another account owns, by its own lstat
  *  (`isAnotherAccountsLink`), as one another account planted while an older
  *  build left the root open: readdir would list the folder that account
  *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
@@ -1099,7 +1090,7 @@ export function sweepStaleQuarantineRoots(home: string): void {
 /* The roots in the folder `name` of the root at `root`, listed by `list`, by
  * their paths, or none: where the root, or the folder's own name, sits at or
  * below another account's FUSE mount, or in a refused home (`refusalOfName`),
- * where that folder is a link the user does not own, by its own lstat
+ * where that folder is a link another account owns, by its own lstat
  * (`isAnotherAccountsLink`), or where the folder may not be listed either
  * (`mayList`). The root and the name are judged by the table first, so the
  * lstat looks nothing up at or below such a mount, a top at that very name

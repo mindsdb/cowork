@@ -497,20 +497,43 @@ function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: b
  * (`inAntonHome`) is left to the root rule, which judges where it leads
  * (`rootsLeftoverInAntonHomeSync`), and so is any link on a filesystem that
  * records no owner (`folderRecordsOwners`), where every entry reports the
- * same foreign one. Off Windows only: there the walk of a home outside the
- * profile judges a link, and a reader takes none (`readOwnerCheckedFileSync`,
- * `readOwnFileOnWindows`). An lstat that fails is left to the read, which
- * meets the same error. */
+ * same foreign one. Off Windows only (`othersLinkOwner`). An lstat that fails
+ * is left to the read, which meets the same error. */
 function isOthersLinkForReader(file: string, inAntonHome: boolean, platform: NodeJS.Platform): boolean {
-  if (platform === 'win32') return false;
   try {
-    const named = fs.lstatSync(file, { bigint: true, throwIfNoEntry: false });
-    if (named === undefined || !named.isSymbolicLink() || named.uid === BigInt(currentUid())) return false;
-    if (inAntonHome && (named.uid === ROOT_UID || countsLikeRoot(named.uid, directoryOnceSync(platform)()))) return false;
+    const owner = othersLinkOwner(file, platform);
+    if (owner === null) return false;
+    if (inAntonHome && (owner === ROOT_UID || countsLikeRoot(owner, directoryOnceSync(platform)()))) return false;
     return folderRecordsOwners(path.dirname(file));
   } catch {
     return false;
   }
+}
+
+/** Whether the name `entry` is a link another account owns, by its own
+ *  lstat, which follows no link at that name: one whose owner is not the
+ *  user, on a filesystem that records owners (`folderRecordsOwners`). One
+ *  that records none, as a CIFS share mounted without uid=, reports the same
+ *  foreign owner for every entry, the user's own links included, so a link
+ *  there is the user's to place, as the pass and each reader take it. Off
+ *  Windows only (`othersLinkOwner`). Throws where the lstat, or the look at
+ *  whether the folder that holds it records owners, fails. For the account
+ *  roots' lists and looks, which neither list nor look through such a link
+ *  (account-data.ts). */
+export function isAnotherAccountsLink(entry: string, { platform = process.platform }: PlatformOption = {}): boolean {
+  return othersLinkOwner(entry, platform) !== null && folderRecordsOwners(path.dirname(entry));
+}
+
+/* The owner of the link at the name `entry`, by its own lstat, which follows
+ * no link there, where that owner is not the user; null where nothing is
+ * there, where it is no link, where the user owns it, and on Windows, where
+ * lstat reports no owner and the walk of a home outside the profile judges
+ * a link's own owner instead (`readOwnerCheckedFileSync`,
+ * `readOwnFileOnWindows`). Throws where the lstat fails. */
+function othersLinkOwner(entry: string, platform: NodeJS.Platform): bigint | null {
+  if (platform === 'win32') return null;
+  const named = fs.lstatSync(entry, { bigint: true, throwIfNoEntry: false });
+  return named === undefined || !named.isSymbolicLink() || named.uid === BigInt(currentUid()) ? null : named.uid;
 }
 
 /** Throws why Cowork writes nothing at `file`, a file it keeps in a home or
