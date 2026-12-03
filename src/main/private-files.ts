@@ -4422,10 +4422,11 @@ const NO_WALK_ENDS: ReadonlySet<string> = new Set();
  * end every lookup of the user's meets there too, Cowork's own included:
  * nothing at the name (ENOENT, ENOTDIR), a folder on the way the user may
  * not search (EACCES, EPERM), more links on the way than the kernel follows
- * (ELOOP), or a FUSE mount there whose program is gone (ENOTCONN). That
- * mount is the user's, root's or an administrator's, since the gate judges
- * another account's FUSE mount by the table before it reads its name. The
- * rest of the path is then judged by its names (`othersFuseStartRefusal`).
+ * (ELOOP), or a FUSE mount there whose program is gone (ENOTCONN). The
+ * table lists that mount as no other account's, since the gate judges
+ * another account's FUSE mount by the table before it reads its name, or
+ * lists it nowhere, as one made after the table was read. The rest of the
+ * path is then judged by its names (`othersFuseStartRefusal`).
  * An error the next lookup may not meet, as EIO, or ESTALE on a network
  * share, is no such end, and refuses. */
 const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ENOTCONN']);
@@ -4590,8 +4591,9 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
  * top. It fails closed: a table it can't read, ENOENT included, refuses the
  * start. A name that isn't there or isn't a folder, one in a folder the user
- * may not search, a path with more links than the kernel follows, and the
- * user's own FUSE mount whose program is gone (`GATE_WALK_ENDS`) each end the
+ * may not search, a path with more links than the kernel follows, and a
+ * FUSE mount whose program is gone, which the table lists as no other
+ * account's (`GATE_WALK_ENDS`), each end the
  * walk, as they end every lookup of the user's there, and the rest of the
  * path is judged by its names: such a top at, above or inside the path it
  * gives refuses the start. Any other name on the way it can't read, as on
