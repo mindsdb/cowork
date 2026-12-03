@@ -3944,7 +3944,7 @@ function AppCore() {
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
   // Home's Continue card (lib/continueCard): the last task, read from the list
-  // and the transcripts the app already warms.
+  // and its transcript.
   const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
   const continueTask = useMemo(
     () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
@@ -3955,6 +3955,27 @@ function AppCore() {
     () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
     [continueTask, continueCanRun],
   );
+  // The startup warm-up reads only the newest conversations, and scheduled
+  // runs count among them, so the card's task can sit past it and never load.
+  // Read that one transcript here, merged like the warm-up's.
+  const continueTaskId = continueTask?.id ?? null;
+  const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
+  useEffect(() => {
+    if (!continueTaskId || continueTaskLoaded) return;
+    fetchSession(continueTaskId).then((fresh) => {
+      if (!fresh || !Array.isArray(fresh.messages)) return;
+      setTasks((prev) => prev.map((t) => {
+        if (t.id !== continueTaskId || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
+        return {
+          ...t,
+          messages: fresh.messages,
+          messagesStatus: 'loaded',
+          hasMoreMessages: fresh.hasMoreMessages ?? false,
+          messagesCursor: fresh.messagesCursor ?? null,
+        };
+      }));
+    }).catch(() => {});
+  }, [continueTaskId, continueTaskLoaded]);
   // A Share step opens the task with its artifact's share dialog, which the
   // task's own view owns (ChatView consumes this for the task on screen).
   const [shareRequest, setShareRequest] = useState(null);
