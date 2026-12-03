@@ -14,16 +14,6 @@ export default tseslint.config(
       ecmaVersion: 'latest',
       sourceType: 'module',
       parserOptions: { ecmaFeatures: { jsx: true } },
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-        // Baked in by Vite (src/renderer/vite.config.ts) and vitest.config.ts.
-        __APP_VERSION__: 'readonly',
-        __GIT_HASH__: 'readonly',
-        __BUILD_TIME__: 'readonly',
-        __PLATFORM_UI__: 'readonly',
-        __WEB_BUILD__: 'readonly',
-      },
     },
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
@@ -35,5 +25,23 @@ export default tseslint.config(
     },
   },
   { files: [`src/**/*.{ts,tsx}`], extends: [tseslint.configs.recommended] },
-  { files: [`src/**/*.test.${SOURCE.slice(5)}`], languageOptions: { globals: globals.vitest } },
+  {
+    files: [`src/renderer/${SOURCE}`],
+    ignores: ['src/renderer/vite.config.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        // Baked in by Vite (src/renderer/vite.config.ts) and vitest.config.ts.
+        __APP_VERSION__: 'readonly',
+        __GIT_HASH__: 'readonly',
+        __BUILD_TIME__: 'readonly',
+        __PLATFORM_UI__: 'readonly',
+        __WEB_BUILD__: 'readonly',
+      },
+    },
+  },
+  {
+    files: [`src/main/${SOURCE}`, 'src/renderer/vite.config.ts', 'src/**/*.test.{js,jsx,ts,tsx}'],
+    languageOptions: { globals: globals.node },
+  },
 );
