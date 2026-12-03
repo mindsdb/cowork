@@ -1044,6 +1044,11 @@
       "deleted": "Deleted",
       "givenBack": "Given back"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} one {{names} and # other} other {{names} and # others}} worked here too. Their conversations and artifacts will be given back to them, not deleted."
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} and # other} other {{names} and # others}} worked here too. What should happen to their conversations and artifacts?",
+    "deleteOthers": {
+      "label": "Their conversations and artifacts",
+      "giveBack": "Give them back to them, in their own private project",
+      "delete": "Delete them with the project"
+    }
   }
 }

@@ -1,7 +1,9 @@
-// The line in the delete-project dialog that says whose work is given back
-// instead of deleted (ENG-4943). Deleting a project its owner shared moves
-// other members' conversations and artifacts to their own private
-// `personal-<project>`; `GET /projects/{id}/delete-impact` lists them as
+// The part of the delete-project dialog about other people's work (ENG-4943).
+// When others worked in the project, its owner chooses: give their
+// conversations and artifacts back (moved to their own private
+// `personal-<project>`, the default) or delete them with the project.
+// `DELETE /projects/{id}?others_work=return|delete` carries the choice;
+// `GET /projects/{id}/delete-impact` lists them as
 // `{ returned: [{ user_id, conversations, artifacts }] }`. Nothing shows
 // while it loads, when it fails (an older server has no such route), or when
 // nobody else's work is in the project.
@@ -11,7 +13,11 @@ import { fetchProjectDeleteImpact } from '../../api';
 import { useKnownPeople } from '../../hooks/useOrgSharing';
 import { readProjectAccess } from '../../lib/orgSharing';
 import { ownerDisplayName } from './ProjectShareMenu';
+import { RadioGroup, Radio } from '../ui';
 import { useTranslation } from '../../../lib/i18n';
+
+/** What happens to other people's work when the project is deleted. */
+export const OTHERS_WORK = Object.freeze({ RETURN: 'return', DELETE: 'delete' });
 
 const NONE = Object.freeze([]);
 const NAMES_SHOWN = 3;
@@ -47,7 +53,7 @@ export function useProjectDeleteImpact(project) {
   return members;
 }
 
-export function ProjectDeleteImpactNote({ project }) {
+export function ProjectDeleteImpactNote({ project, choice = OTHERS_WORK.RETURN, onChoiceChange }) {
   const { t } = useTranslation('projects');
   const members = useProjectDeleteImpact(project);
   const { people } = useKnownPeople(members.map((m) => m.user_id));
@@ -55,8 +61,21 @@ export function ProjectDeleteImpactNote({ project }) {
   const names = people.slice(0, NAMES_SHOWN).map(ownerDisplayName);
   const more = members.length - names.length;
   return (
-    <span data-testid="project-delete-impact">
-      {t('projectSharing.deleteImpact', { names: names.join(', '), more })}
+    <span className="grid gap-2" data-testid="project-delete-impact">
+      <span>{t('projectSharing.deleteImpact', { names: names.join(', '), more })}</span>
+      <RadioGroup
+        value={choice}
+        onValueChange={(next) => onChoiceChange?.(next)}
+        aria-label={t('projectSharing.deleteOthers.label')}
+        className="grid gap-2"
+      >
+        <Radio value={OTHERS_WORK.RETURN} variant="card" size="sm">
+          <span className="text-sm text-ink">{t('projectSharing.deleteOthers.giveBack')}</span>
+        </Radio>
+        <Radio value={OTHERS_WORK.DELETE} variant="card" size="sm">
+          <span className="text-sm text-ink">{t('projectSharing.deleteOthers.delete')}</span>
+        </Radio>
+      </RadioGroup>
     </span>
   );
 }

@@ -1044,6 +1044,11 @@
       "deleted": "削除しました",
       "givenBack": "返却しました"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} other {{names} ほか # 人}} もここで作業しています。その人たちの会話とアーティファクトは削除されず、本人に返却されます。"
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} ほか # 人}} もここで作業しました。その人たちの会話とアーティファクトをどうしますか？",
+    "deleteOthers": {
+      "label": "その人たちの会話とアーティファクト",
+      "giveBack": "本人に返す（本人の非公開プロジェクトへ）",
+      "delete": "プロジェクトと一緒に削除する"
+    }
   }
 }

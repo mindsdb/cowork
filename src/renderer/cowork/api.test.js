@@ -1192,6 +1192,20 @@ describe('a refused request with an object detail', () => {
     expect(err.status).toBe(403);
   });
 
+  it('deleteProject asks the server to delete other people\'s work only when told to (ENG-4943)', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteProject({ id: 'proj-1', name: 'shared' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'return' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'delete' });
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[1]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[2]).toMatch(/\/projects\/proj-1\?others_work=delete$/);
+  });
+
   it('req shows a plain-text error body, which a JSON read used to consume', async () => {
     vi.stubGlobal('fetch', refuse(500, 'Internal Server Error'));
 

@@ -1044,6 +1044,11 @@
       "deleted": "Supprimé",
       "givenBack": "Rendu"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} one {{names} et # autre personne} other {{names} et # autres personnes}} ont aussi travaillé ici. Leurs conversations et artefacts leur seront rendus, pas supprimés."
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} et # autre personne} other {{names} et # autres personnes}} ont aussi travaillé ici. Que faire de leurs conversations et artefacts ?",
+    "deleteOthers": {
+      "label": "Leurs conversations et artefacts",
+      "giveBack": "Les leur rendre, dans leur propre projet privé",
+      "delete": "Les supprimer avec le projet"
+    }
   }
 }

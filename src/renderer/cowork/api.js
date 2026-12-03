@@ -1488,7 +1488,10 @@ export async function deleteArtifact(artifact) {
 }
 
 // Delete a project by object (with id) or name string.
-export async function deleteProject(projectOrName) {
+// `othersWork` (ENG-4943): what happens to other people's work in the
+// project. 'return' (the server's default) gives it back to them; 'delete'
+// deletes it with the project.
+export async function deleteProject(projectOrName, { othersWork } = {}) {
   let id = projectOrName?.id;
   const name = typeof projectOrName === 'string' ? projectOrName : projectOrName?.name;
   if (!id) {
@@ -1498,7 +1501,8 @@ export async function deleteProject(projectOrName) {
     id = match.id;
   }
   // Idempotent: 404 = "already gone" = success.
-  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}`, {
+  const query = othersWork === 'delete' ? '?others_work=delete' : '';
+  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}${query}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });

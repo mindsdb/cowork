@@ -33,7 +33,7 @@ vi.mock('../../api', async (importOriginal) => ({
 import { ProjectShareMenu, ProjectSharedWithMenu } from './ProjectShareMenu';
 import { ProjectSharedNotice } from './ProjectSharedNotice';
 import { RemoveArtifactDialog } from './RemoveArtifactDialog';
-import { ProjectDeleteImpactNote } from './ProjectDeleteImpactNote';
+import { ProjectDeleteImpactNote, OTHERS_WORK } from './ProjectDeleteImpactNote';
 import { ProjectAccessTag } from './ProjectAccessTag';
 import { __resetOrgSharingForTests } from '../../hooks/useOrgSharing';
 
@@ -208,9 +208,33 @@ describe('ProjectDeleteImpactNote', () => {
     ] });
     render(<ProjectDeleteImpactNote project={project({ mode: 'org', org_allowed: true })} />);
     await waitFor(() => expect(screen.getByTestId('project-delete-impact')).toHaveTextContent(
-      'Ana Ruiz, Bo Chen worked here too. Their conversations and artifacts will be given back to them, not deleted.',
+      'Ana Ruiz, Bo Chen worked here too. What should happen to their conversations and artifacts?',
     ));
     expect(api.fetchProjectDeleteImpact).toHaveBeenCalledWith('p1');
+  });
+
+  it('offers to give their work back (the default) or delete it with the project', async () => {
+    api.fetchProjectDeleteImpact.mockResolvedValue({ returned: [{ user_id: 'u-ana', conversations: 1, artifacts: 0 }] });
+    const onChoiceChange = vi.fn();
+    const { rerender } = render(
+      <ProjectDeleteImpactNote project={project({ mode: 'org', org_allowed: true })} onChoiceChange={onChoiceChange} />,
+    );
+    const giveBack = await screen.findByRole('radio', { name: 'Give them back to them, in their own private project' });
+    const remove = screen.getByRole('radio', { name: 'Delete them with the project' });
+    expect(giveBack).toHaveAttribute('aria-checked', 'true');
+    expect(remove).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(remove);
+    expect(onChoiceChange).toHaveBeenCalledWith(OTHERS_WORK.DELETE);
+
+    rerender(
+      <ProjectDeleteImpactNote
+        project={project({ mode: 'org', org_allowed: true })}
+        choice={OTHERS_WORK.DELETE}
+        onChoiceChange={onChoiceChange}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: 'Delete them with the project' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('says nothing when nobody else worked there, the route fails, or the project has no access', async () => {

@@ -1044,6 +1044,11 @@
       "deleted": "已删除",
       "givenBack": "已归还"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 等 # 人}}也在此处工作过。他们的对话和工件将归还给他们，而不会被删除。"
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 等另外 # 人}}也在这里工作过。要如何处理他们的对话和制品？",
+    "deleteOthers": {
+      "label": "他们的对话和制品",
+      "giveBack": "归还给他们，放入各自的私人项目",
+      "delete": "与项目一起删除"
+    }
   }
 }

@@ -26,7 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
-import { ProjectDeleteImpactNote } from './components/project/ProjectDeleteImpactNote';
+import { ProjectDeleteImpactNote, OTHERS_WORK } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -1081,6 +1081,8 @@ function AppCore() {
   const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
+  // What deleting it does with other people's work in it (ENG-4943).
+  const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -6888,26 +6890,27 @@ function AppCore() {
     // Re-confirming a delete that is already on the wire would fire a duplicate
     // DELETE; the project shows its waiting state until the server answers.
     if (deletingProjectKeys.includes(project.id || project.name)) return;
+    setDeleteOthersWork(OTHERS_WORK.RETURN);
     setPendingDeleteProject(project);
   };
-  const performDeleteProject = async (project) => {
+  const performDeleteProject = async (project, options = {}) => {
     if (!project?.name) return;
     const deletingKey = project.id || project.name;
     setDeletingProjectKeys((prev) => (
       prev.includes(deletingKey) ? prev : [...prev, deletingKey]
     ));
     try {
-      await runDeleteProject(project);
+      await runDeleteProject(project, options);
     } finally {
       setDeletingProjectKeys((prev) => prev.filter((key) => key !== deletingKey));
     }
   };
-  const runDeleteProject = async (project) => {
+  const runDeleteProject = async (project, options = {}) => {
     // Authorization is server-owned. Do not remove the project, its tasks, or
     // their drafts until DELETE succeeds: a member's 403 must leave the UI in
     // the exact pre-confirmation state instead of briefly looking successful.
     try {
-      await deleteProject(project);
+      await deleteProject(project, options);
     } catch (e) {
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
@@ -8446,8 +8449,15 @@ function AppCore() {
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
             : tApp('deleteProject.message')
         }
-        // Other members' work in it is given back to them, not deleted (ENG-4943).
-        note={pendingDeleteProject ? <ProjectDeleteImpactNote project={pendingDeleteProject} /> : null}
+        // Other members' work in it is given back to them unless the owner
+        // chooses to delete it too (ENG-4943).
+        note={pendingDeleteProject ? (
+          <ProjectDeleteImpactNote
+            project={pendingDeleteProject}
+            choice={deleteOthersWork}
+            onChoiceChange={setDeleteOthersWork}
+          />
+        ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}
         destructive
@@ -8455,7 +8465,7 @@ function AppCore() {
         onConfirm={async () => {
           const p = pendingDeleteProject;
           setPendingDeleteProject(null);
-          await performDeleteProject(p);
+          await performDeleteProject(p, { othersWork: deleteOthersWork });
         }}
       />
 

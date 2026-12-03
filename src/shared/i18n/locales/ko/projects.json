@@ -1044,6 +1044,11 @@
       "deleted": "삭제됨",
       "givenBack": "돌려줌"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 외 #명}}도 여기서 작업했습니다. 이들의 대화와 아티팩트는 삭제되지 않고 돌려줍니다."
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 외 #명}}도 여기서 작업했습니다. 이들의 대화와 아티팩트를 어떻게 할까요?",
+    "deleteOthers": {
+      "label": "이들의 대화와 아티팩트",
+      "giveBack": "본인에게 돌려주기 (본인의 비공개 프로젝트로)",
+      "delete": "프로젝트와 함께 삭제"
+    }
   }
 }

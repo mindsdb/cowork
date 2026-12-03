@@ -1044,6 +1044,11 @@
       "deleted": "Gelöscht",
       "givenBack": "Zurückgegeben"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} one {{names} und # weitere Person} other {{names} und # weitere Personen}} haben hier auch gearbeitet. Ihre Unterhaltungen und Artefakte werden ihnen zurückgegeben, nicht gelöscht."
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} und # weitere Person} other {{names} und # weitere Personen}} haben hier ebenfalls gearbeitet. Was soll mit ihren Unterhaltungen und Artefakten geschehen?",
+    "deleteOthers": {
+      "label": "Ihre Unterhaltungen und Artefakte",
+      "giveBack": "Ihnen zurückgeben, in ihr eigenes privates Projekt",
+      "delete": "Mit dem Projekt löschen"
+    }
   }
 }

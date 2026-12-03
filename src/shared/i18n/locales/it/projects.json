@@ -1044,6 +1044,11 @@
       "deleted": "Eliminato",
       "givenBack": "Restituito"
     },
-    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e # altra persona} other {{names} e altre # persone}} hanno lavorato anche qui. Le loro conversazioni e i loro artefatti verranno restituiti, non eliminati."
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e # altra persona} other {{names} e altre # persone}} hanno lavorato qui. Cosa deve succedere alle loro conversazioni e ai loro artefatti?",
+    "deleteOthers": {
+      "label": "Le loro conversazioni e i loro artefatti",
+      "giveBack": "Restituirli, nel loro progetto privato",
+      "delete": "Eliminarli insieme al progetto"
+    }
   }
 }
