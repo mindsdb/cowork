@@ -1106,6 +1106,61 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.mountInfoReads).toBe(1);
   });
 
+  /* A chain of `count` links in another account's folder `b`, from `c0` to
+   * `to`, as that account makes one while an older build leaves the home
+   * open. Returns its first link. */
+  const chainOfLinks = (count: number, to: string): string => {
+    const chain = folder(path.join(root, 'b'), 0o755);
+    for (let at = 0; at < count; at++) fs.symlinkSync(at === count - 1 ? to : path.join(chain, `c${at + 1}`), path.join(chain, `c${at}`));
+    return path.join(chain, 'c0');
+  };
+
+  /* A walk that ends early gives a path with the rest of its names
+   * unresolved, the link it stopped at included. A listing of that path, or
+   * any look at it, would resolve it again from the start, with a fresh
+   * count of links: past the 40th link of a longer chain into another
+   * account's FUSE mount, or through that account's folder once it lets the
+   * user search it again, or once it makes the name that wasn't there. No
+   * lookup of the user's gets below a walk's end, so the gate finds no root
+   * there, and lists nothing there and looks nothing up there. Each case
+   * makes the links that lead into the mount. */
+  it.each([
+    ['the home’s accounts, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
+      fs.symlinkSync(chainOfLinks(45, folder(path.join(mounted, 'accts'), 0o700)), path.join(home, 'accounts'));
+    }],
+    ['the home’s accounts, at a link in another account’s folder the user may not search as the walk looks (EACCES)', (mounted: string) => {
+      const link = path.join(folder(path.join(root, 'b'), 0o755), 'x');
+      fs.symlinkSync(mounted, link);
+      fs.symlinkSync(link, path.join(home, 'accounts'));
+      control.readlinkFails.set(link, 'EACCES');
+    }],
+    ['the home’s accounts, at a name another account makes only once the walk looked (ENOENT)', (mounted: string) => {
+      const link = path.join(folder(path.join(root, 'b'), 0o755), 'x');
+      fs.symlinkSync(mounted, link);
+      fs.symlinkSync(link, path.join(home, 'accounts'));
+      control.readlinkFails.set(link, 'ENOENT');
+    }],
+    ['an account root’s own name, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
+      folder(path.join(mounted, 'orgs'), 0o700);
+      fs.symlinkSync(chainOfLinks(45, mounted), path.join(folder(path.join(home, 'accounts'), 0o700), 'a'));
+    }],
+    ['a home, at a link past the 40 the kernel follows, in a chain of 45 into the mount', (mounted: string) => {
+      folder(path.join(mounted, 'accounts'), 0o700);
+      homes = [path.join(root, 'linked-home')];
+      fs.symlinkSync(chainOfLinks(45, mounted), homes[0]);
+    }],
+  ])('finds no root, and lists and looks up nothing, where the walk to %s ends early', (_case, link) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const mounted = folder(path.join(root, 'theirs'), 0o700);
+    link(mounted);
+    mountAt(mounted);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.syncLookups).toEqual([]);
+    expect(control.mountInfoReads).toBe(1);
+  });
+
   /* Node reads a link's text as UTF-8, so the text of a link that holds a
    * byte no valid UTF-8 holds would read with that byte replaced, naming a
    * path that isn't there, while the kernel follows the link's own bytes.

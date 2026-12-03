@@ -4554,6 +4554,14 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
   return mount !== undefined && isFuseMountOfAnotherAccountSync(mount, fuse.directory);
 }
 
+/* Where `resolveBesideOthersFuse` found a path leads: `top`, the top of a
+ * FUSE mount another account made at that path or at a folder above it; or
+ * else `real`, its real path. `ended` is true where an error in the walk's
+ * ends stopped the walk early: `real` is then the name it stopped at with
+ * the rest of the path joined on by name, unresolved, which a later lookup
+ * would resolve again from the start, with a fresh count of links. */
+type BesideOthersFuse = { top: string } | { real: string; ended: boolean };
+
 /* Where the path `entry` leads, as the kernel resolves it: one name at a time
  * from `/`, or from the working folder for a relative path, following each
  * link by its text (`linkSteps`), at most `MAX_LINKS_FOLLOWED` of them, so
@@ -4565,10 +4573,9 @@ function isOthersFuseSync(fuse: FuseMountsSync, mountPoint: string): boolean {
  * account's daemon, which would answer one as it likes, with an error
  * included, or not at all. Throws where a name on the way can't be read,
  * ENOENT included, except for an error in `walkEnds`, which ends the walk
- * there: `real` is then the name it stopped at with the rest of the path
- * joined on by name. Throws `LinkTextNotUtf8` for a link whose text is no
+ * there (`ended`). Throws `LinkTextNotUtf8` for a link whose text is no
  * valid UTF-8 (`linkTextAt`), whatever `walkEnds` holds. */
-function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): { top: string } | { real: string } {
+function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS): BesideOthersFuse {
   let followed = 0;
   let { at, names } = linkSteps(entry, process.cwd());
   while (names.length > 0) {
@@ -4584,21 +4591,21 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
       target = linkTextAt(next);
     } catch (err) {
       if (err instanceof LinkTextNotUtf8) throw err;
-      if (walkEnds.has(errorCode(err) ?? '')) return { real: path.join(next, ...names) };
+      if (walkEnds.has(errorCode(err) ?? '')) return { real: path.join(next, ...names), ended: true };
       // Not a link, as a folder is not.
       if (errorCode(err) !== 'EINVAL') throw err;
       at = next;
       continue;
     }
     if (++followed > MAX_LINKS_FOLLOWED) {
-      if (walkEnds.has('ELOOP')) return { real: path.join(next, ...names) };
+      if (walkEnds.has('ELOOP')) return { real: path.join(next, ...names), ended: true };
       throw Object.assign(new Error(`ELOOP: too many links, ${entry}`), { code: 'ELOOP' });
     }
     const link = linkSteps(target, at);
     at = link.at;
     names = [...link.names, ...names];
   }
-  return { real: at };
+  return { real: at, ended: false };
 }
 
 /** A link whose text is no valid UTF-8, at `link`, met on the way to a path
@@ -4761,7 +4768,10 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * files by its path. So once every folder passed, the gate judges each of
  * those the same way (`dataRootsRefusal`), naming it by its path under the
  * home. That is the only place it looks inside a folder it guards, and only
- * inside a home that passed, which holds no such top.
+ * inside a home that passed, which holds no such top, and only at a real
+ * path its walk resolved all the way: a folder whose walk ended early is
+ * neither listed nor asked anything, since no lookup of the user's gets
+ * below it (`rootsIn`).
  *
  * The per-file checks (`refusalOfHome`, `refusalOfFileAt`,
  * `refusalOfFolderTree`, `startRefusalOfHome`) stay as a second line, for a
@@ -4784,7 +4794,8 @@ export function othersFuseStartRefusal({ homes, others }: StartGateFolders, { pl
   for (const folder of [...homes, ...others]) {
     const judged = gateVerdict({ named: folder, at: folder }, fuse);
     if (judged instanceof StartRefused) return judged;
-    if (homes.includes(folder)) homeRoots.push({ named: folder, at: judged.real });
+    // No lookup of the user's gets below a home whose walk ended early (`rootsIn`).
+    if (homes.includes(folder) && !judged.ended) homeRoots.push({ named: folder, at: judged.real });
   }
   for (const home of homeRoots) {
     const refused = dataRootsRefusal(home, fuse);
@@ -4812,24 +4823,25 @@ interface GateRoot {
 }
 
 /* The start gate's verdict on the folder `root`: its refusal, or the real
- * path its walk gave. It resolves the folder's path as the kernel does,
- * checking each name against the table before it reads it
- * (`resolveBesideOthersFuse`), and refuses for the top of a FUSE mount
- * another account made at, above or inside the path that gives. */
-function gateVerdict({ named, at }: GateRoot, fuse: FuseMountsSync): StartRefused | { real: string } {
-  let resolved: { top: string } | { real: string };
+ * path its walk gave, with whether the walk ended early (`ended`). It
+ * resolves the folder's path as the kernel does, checking each name against
+ * the table before it reads it (`resolveBesideOthersFuse`), and refuses for
+ * the top of a FUSE mount another account made at, above or inside the path
+ * that gives. */
+function gateVerdict({ named, at }: GateRoot, fuse: FuseMountsSync): StartRefused | { real: string; ended: boolean } {
+  let resolved: BesideOthersFuse;
   try {
     resolved = resolveBesideOthersFuse(at, fuse, GATE_WALK_ENDS);
   } catch (err) {
     return new StartRefused({ kind: 'folder-unresolved', folder: named }, { cause: err });
   }
   if ('top' in resolved) return new StartRefused({ kind: 'others-fuse-mount', top: resolved.top, folder: named });
-  const { real } = resolved;
+  const { real, ended } = resolved;
   /* At or above `real` only where the walk ended early, since a walk that
    * went all the way stopped at any such top on it. */
   const meets = (mountPoint: string) => mountPoint === real || real.startsWith(mountPoint + path.sep) || mountPoint.startsWith(real + path.sep);
   const [met] = [...fuse.candidates.keys()].filter((mountPoint) => meets(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
-  return met === undefined ? { real } : new StartRefused({ kind: 'others-fuse-mount', top: met, folder: named });
+  return met === undefined ? { real, ended } : new StartRefused({ kind: 'others-fuse-mount', top: met, folder: named });
 }
 
 /* The start gate's refusal for an account root or an organization root of
@@ -4851,22 +4863,30 @@ function dataRootsRefusal(home: GateRoot, fuse: FuseMountsSync): StartRefused | 
 
 /* The roots in the folder `name` of the root `root`, each a folder or a link
  * there, once that folder passed the gate's judgment (`gateVerdict`) and each
- * link passed too; or the first refusal. The folder is listed by the real
- * path its walk gave, so the listing is of the folder judged. A listing that
- * fails as a walk ends (`GATE_WALK_ENDS`) finds no root, since no lookup of
- * the user's gets below there either (`lookupsEndAt`). A folder the user may
- * search but not list is no such end: a listing needs its read bit, while a
- * lookup by name, as Cowork's of each account root and organization root,
- * needs only its search bit, so a root there that the gate can't see is one
- * Cowork can still reach. So that listing refuses, as any other failure does,
- * naming the folder. A listed name that holds a byte no valid UTF-8 holds
- * reads with that byte replaced, as Cowork's own listing reads it, and Cowork
- * looks each root up by such a name, or by one it made, so the gate judges
- * the name each of Cowork's lookups gives. */
+ * link passed too; or the first refusal. A folder whose walk ended early
+ * (`GATE_WALK_ENDS`) holds no root, and is neither listed nor asked anything:
+ * no lookup of the user's gets below it, and the path the walk gave keeps
+ * the rest of its names unresolved, the link it stopped at included, which a
+ * listing would resolve again from the start, with a fresh count of links,
+ * as into another account's FUSE mount at the end of a chain of more links
+ * than the kernel follows, or past a folder that account opened since. A
+ * link there whose walk ended early holds no root either. Any other folder
+ * is listed by the real path its walk gave, so the listing is of the folder
+ * judged. A listing that fails as a walk ends finds no root, since no lookup
+ * of the user's gets below there either (`lookupsEndAt`). A folder the user
+ * may search but not list is no such end: a listing needs its read bit,
+ * while a lookup by name, as Cowork's of each account root and organization
+ * root, needs only its search bit, so a root there that the gate can't see
+ * is one Cowork can still reach. So that listing refuses, as any other
+ * failure does, naming the folder. A listed name that holds a byte no valid
+ * UTF-8 holds reads with that byte replaced, as Cowork's own listing reads
+ * it, and Cowork looks each root up by such a name, or by one it made, so
+ * the gate judges the name each of Cowork's lookups gives. */
 function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefused | GateRoot[] {
   const folder: GateRoot = { named: path.join(root.named, name), at: path.join(root.at, name) };
   const judged = gateVerdict(folder, fuse);
   if (judged instanceof StartRefused) return judged;
+  if (judged.ended) return [];
   let entries: fs.Dirent[];
   try {
     entries = fs.readdirSync(judged.real, { withFileTypes: true });
@@ -4881,7 +4901,7 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
     if (!entry.isSymbolicLink()) continue;
     const linked = gateVerdict(found, fuse);
     if (linked instanceof StartRefused) return linked;
-    roots.push({ named: found.named, at: linked.real });
+    if (!linked.ended) roots.push({ named: found.named, at: linked.real });
   }
   return roots;
 }
@@ -4891,9 +4911,11 @@ function rootsIn(root: GateRoot, name: string, fuse: FuseMountsSync): StartRefus
  * (`GATE_WALK_ENDS`), ends there too. For EACCES or EPERM, only where the
  * user may not search the folder either (`X_OK`), as one root keeps at 0700:
  * a folder the user may search but not list, as one at 0311 or 0711, lets
- * each lookup by name through. The gate judged `folder` by the table before,
- * so this look at it reaches no daemon of another account's. A search check
- * that fails for any other reason can't tell, and so counts as no end. */
+ * each lookup by name through. `rootsIn` asks this only of a folder whose
+ * walk went all the way, so `folder` is its real path, every name of which
+ * the gate judged by the table before, and this look at it reaches no
+ * daemon of another account's. A search check that fails for any other
+ * reason can't tell, and so counts as no end. */
 function lookupsEndAt(folder: string, failure: unknown): boolean {
   const code = errorCode(failure);
   if (code !== 'EACCES' && code !== 'EPERM') return true;
