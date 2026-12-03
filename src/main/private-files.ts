@@ -4682,9 +4682,11 @@ function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync):
  * folds it (`_folded`, Python's `str.casefold` in Unicode's decomposed
  * form): decomposed, each character folded, and decomposed again. JavaScript
  * has no case fold, but a lowercase, an uppercase and a lowercase again of
- * each character on its own gives Python's fold of every character in
- * Unicode 16, `ẞ` to `ss` and final `ς` to `σ` included, apart from the
- * dotless `ı`, which Python's fold keeps as it is. */
+ * each character on its own, apart from the dotless `ı`, which Python's fold
+ * keeps as it is, takes two characters as one exactly where Python's fold
+ * does, for every character in Unicode 16, `ẞ` and `ss`, and final `ς` and
+ * `σ`, included. Its text differs from Python's only for Cherokee, which it
+ * folds to the small letters and Python to the capitals. */
 function foldedName(name: string): string {
   return Array.from(name.normalize('NFD'), (character) => (character === 'ı' ? character : character.toLowerCase().toUpperCase().toLowerCase())).join('').normalize('NFD');
 }
