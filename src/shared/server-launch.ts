@@ -2,9 +2,9 @@
  * What the desktop hands each cowork-server it launches, and the names both
  * sides read it under. cowork-server's cowork/app_secret.py mirrors the stdin
  * flag, the protocol number, the proof header and the refusal prefix under the
- * same names, and the hand-off line's three keys (app_secret, auth_token and
- * window_proof, which launchStdinLine writes) as its LaunchHandoff model's
- * fields. scripts/start-server.mjs mirrors them for the dev scripts, which
+ * same names, and the hand-off line's keys (app_secret, auth_token,
+ * window_proof and stdin_held_open, which launchStdinLine writes) as its
+ * LaunchHandoff model's fields. scripts/start-server.mjs mirrors them for the dev scripts, which
  * cannot import TypeScript. server-launch.test.ts pins every value and the
  * script's copy.
  *
@@ -12,6 +12,15 @@
  * memory only. The server reads them from one stdin line and holds them only
  * in memory too: the bearer token never sits in the server's .env and never
  * enters any process environment, which cell code inherits.
+ *
+ * The launcher keeps stdin open after the line, for as long as it wants the
+ * server to run, and says so with `stdin_held_open: true`. The server then
+ * exits when the pipe closes, so it doesn't outlive a crashed app. A server
+ * too old to know the key ignores it and runs as before.
+ *
+ * It also holds the security settings desktop main sets in every launch
+ * environment (serverSecuritySwitches), which scripts/start-server.mjs
+ * mirrors the same way and server-launch.test.ts keeps equal.
  */
 
 /* Set in the server's spawn environment, to String(HANDOFF_PROTOCOL), to say
@@ -43,11 +52,73 @@ export interface LaunchHandoff {
 }
 
 /* The one stdin line the server reads at startup: a JSON object with exactly
-   the keys app_secret, auth_token and window_proof. */
+   the keys app_secret, auth_token, window_proof and stdin_held_open. */
 export function launchStdinLine(handoff: LaunchHandoff): string {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    stdin_held_open: true,
   })}\n`;
+}
+
+/* The renderer port cowork-server falls back to when its environment sets
+   neither COWORK_RENDERER_PORT nor VITE_RENDERER_PORT. */
+const DEFAULT_RENDERER_PORT = 5173;
+
+/* cowork-server reads these four settings from its process environment first
+   and from .env files second, and code the agent runs as the user can write
+   those .env files. Set in the launch environment, they decide the server's
+   security, and no .env line can change them. Each value is what cowork-server
+   uses by default for a local launch. */
+export interface ServerSecuritySwitches {
+  /* Every request except /health must carry the bearer token. */
+  readonly COWORK_REQUIRE_AUTH: 'true';
+  /* One user on one machine, never the multi-tenant cloud mode. */
+  readonly COWORK_TENANCY_MODE: 'local';
+  /* Never take a user or organization from X-User-Id and X-Organization-Id. */
+  readonly COWORK_TRUST_IDENTITY_HEADERS: 'false';
+  /* A JSON array of origins, which the server parses as list[str]. */
+  readonly COWORK_ALLOWED_ORIGINS: string;
+}
+
+export interface ServerSecuritySwitchesInput {
+  /* The port the server listens on (COWORK_LISTEN_PORT). */
+  readonly serverPort: number;
+  /* The environment the server inherits, read for the renderer port. */
+  readonly env: Readonly<Record<string, string | undefined>>;
+}
+
+/* The renderer port from `env`, under the names cowork-server reads, in its
+   order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+   DEFAULT_RENDERER_PORT. A .env value is not read, so it cannot add an origin. */
+function rendererPort(env: Readonly<Record<string, string | undefined>>): string {
+  return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
+}
+
+/* The origins a launched server accepts browser requests from: localhost and
+   127.0.0.1 on the server's port, then on the renderer's port, in the order
+   cowork-server's own default builds them (_default_allowed_origins). The one
+   place desktop main lists them; scripts/start-server.mjs keeps a copy. */
+function serverAllowedOrigins(serverPort: number, renderer: string): string[] {
+  return [
+    `http://localhost:${serverPort}`,
+    `http://127.0.0.1:${serverPort}`,
+    `http://localhost:${renderer}`,
+    `http://127.0.0.1:${renderer}`,
+  ];
+}
+
+/* The four settings to set in a launch environment after every inherited and
+   account-derived variable, so that no .env line decides them. The inherited
+   environment is trusted, as it already is for PYTHONPATH. cowork-server
+   names the same four in SECURITY_SWITCHES (cowork/launch_switches.py), which
+   reports a .env line these override; change both sides together. */
+export function serverSecuritySwitches({ serverPort, env }: ServerSecuritySwitchesInput): ServerSecuritySwitches {
+  return {
+    COWORK_REQUIRE_AUTH: 'true',
+    COWORK_TENANCY_MODE: 'local',
+    COWORK_TRUST_IDENTITY_HEADERS: 'false',
+    COWORK_ALLOWED_ORIGINS: JSON.stringify(serverAllowedOrigins(serverPort, rendererPort(env))),
+  };
 }

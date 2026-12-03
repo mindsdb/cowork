@@ -67,6 +67,9 @@ export interface ServerTokenListenerDeps {
   readonly mainWindow: () => MainWindowContents | null;
   /* Vite's port when the renderer is served from Vite, else null. */
   readonly viteDevPort: string | null;
+  /* The port Vite's /api proxy forwards to (vite.config.ts), when the
+     renderer is served from Vite, else null. */
+  readonly viteProxyPort: number | null;
   /* Returns false to let the request go now, or true after taking it to
      settle later. */
   readonly gate: (details: TokenRequestDetails, settle: SettleHeldRequest) => boolean;
@@ -159,9 +162,12 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
            Vite's own port and Vite proxies them to the sidecar. This
            listener never sees the proxied request, so it adds the headers to
            the call to Vite. Only /api/ paths, so Vite's static asset and
-           module requests go without them. */
+           module requests go without them, and only while Vite forwards to
+           the server's own port: otherwise the call reaches whatever else
+           listens on the port Vite forwards to. */
         const isViteProxiedApiCall =
-          deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/');
+          deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
+          && deps.viteProxyPort === deps.serverPort();
         if (isDirectServerCall || isViteProxiedApiCall) {
           removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
           const token = tokenAllowed ? deps.token() : null;

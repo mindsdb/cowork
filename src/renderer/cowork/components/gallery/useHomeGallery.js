@@ -13,7 +13,7 @@ const OFFERED = galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isM
 const SURFACE = host.isWeb ? 'web' : 'desktop';
 // Where the person is in the column: kept here, not in the column, so folding
 // it (which unmounts it) and reopening it returns to the same place.
-const START_PLACE = { query: '', category: ALL_CATEGORIES, openId: null };
+const START_PLACE = { query: '', category: ALL_CATEGORIES, openId: null, openedFrom: null };
 // Read when the app loads; kept for the tab across the sign-in redirect.
 const PREVIEW = typeof window !== 'undefined'
   && takeFirstRunPreview({ search: window.location.search, apiBase: MINDS_API_BASE });

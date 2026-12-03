@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Code",
-    "switchToCowork": "Switch to Cowork",
-    "switchToCode": "Switch to Code",
-    "switchToCompare": "Switch to Compare Models"
+    "coworkHint": "Cowork Mode: Assign tasks",
+    "codeHint": "Code Mode: Code with AI",
+    "compareHint": "Compare Mode: Compare how models perform on a task"
   },
   "search": {
     "label": "Search {product}",
@@ -481,7 +481,27 @@
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
-    "galleryHint": "From the example {title}. Change anything, then press Send."
+    "galleryHint": "From the example {title}. Change anything, then press Send.",
+    "continue": {
+      "label": "Pick up where you left off",
+      "dismiss": "Dismiss",
+      "open": "Open task",
+      "allTasks": "All tasks ({count})",
+      "waiting": "Waiting for your answer",
+      "stopped": "You stopped this task before it finished.",
+      "failed": "This task didn’t finish.",
+      "noAllowance": "Your free allowance is used up, so there’s no next step to run for now. Your task is still here.",
+      "step": {
+        "ownData": "Do this with my own data",
+        "anotherFile": "Do the same to another file",
+        "makePage": "Turn it into a page",
+        "share": "Share it",
+        "keepGoing": "Keep going",
+        "answer": "Answer",
+        "resume": "Pick up where it stopped",
+        "retry": "Try again"
+      }
+    }
   },
   "logout": {
     "title": "Sign out of {product}?",

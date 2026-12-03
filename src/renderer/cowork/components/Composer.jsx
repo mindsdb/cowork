@@ -36,6 +36,8 @@ import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
 import { connectionMuteKey } from '../lib/connectionMutes';
+import { listedConnectionIdentity } from '../lib/connectionIdentity';
+import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
@@ -1503,6 +1505,8 @@ export default function Composer({
                         ) : (
                           connectors.map((c) => {
                             const muted = isConnectionDisabled(c);
+                            const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                            const named = subtitle ? `${title} · ${subtitle}` : title;
                             return (
                               <div
                                 key={`${c.engine}:${c.name}`}
@@ -1518,17 +1522,15 @@ export default function Composer({
                                 }}
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
-                                <span className="inline-flex text-ink-2 shrink-0">{Ico.link(14)}</span>
-                                <span className="flex-[1_1_120px] min-w-0 flex flex-col items-start gap-0.5">
-                                  <span className="font-medium">{c.name}</span>
-                                  <span className="text-xs text-ink-3">{c.display_name || c.engine}</span>
+                                <span className="flex-[1_1_120px] min-w-0">
+                                  <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                                 </span>
                                 {canMuteConnectors ? (
                                   <button
                                     type="button"
                                     role="switch"
                                     aria-checked={!muted}
-                                    aria-label={muted ? t('composer.menu.enableConnector', { name: c.name }) : t('composer.menu.disableConnector', { name: c.name })}
+                                    aria-label={t(muted ? 'composer.menu.enableConnector' : 'composer.menu.disableConnector', { name: named })}
                                     className={`toggle shrink-0${!muted ? ' on' : ''}`}
                                     disabled={busy}
                                     onClick={(e) => {

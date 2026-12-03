@@ -32,12 +32,15 @@ export function useDocBesideChat({ taskId, projectId, streaming, onSend, enabled
     artifactId: artifact.id,
     title: artifact.title || '',
   });
-  const open = (artifact) => {
+  // `share`: open the doc with its Share panel open (a Share asked for outside
+  // the pane, such as Home's Continue card). The request is a fresh object, so
+  // the pane's PublishMenu opens it once.
+  const open = (artifact, { share = false } = {}) => {
     if (!enabled || !artifact?.id) return;
     // Another doc: the one it replaces stops riding on this chat's messages now,
     // not once the new one has loaded (and so never, if it fails to).
     if (doc && doc.artifactId !== artifact.id) clearDocView(taskId);
-    setDoc(docFor(artifact));
+    setDoc({ ...docFor(artifact), shareRequest: share ? {} : null });
   };
   const close = () => {
     if (doc?.artifactId) dismissed.current.add(doc.artifactId);
