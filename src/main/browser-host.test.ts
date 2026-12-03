@@ -753,23 +753,28 @@ describe('downloads', () => {
   });
 
   /* On Linux, another account's FUSE mount at or above the staging folder
-     would get the staged file. So may one below it: the staged file's name
-     is one the folder doesn't list yet, and on a filesystem that finds an
-     entry by more than one name, a lookup of such a name may reach that
-     top, so staging takes it as reached there (`throwIfFileRefused`). One
-     beside the staging folder, at a name the account root lists beside
-     `browser-downloads`, gets nothing, and the download is staged: staging
-     checks the staged file, and only the cleanup in `lockedProfile`, whose
-     removal would go into a mount below, checks the folder's whole tree. A
-     `user_id` that is no number counts as another account's. */
+     would get the staged file. So may one in it: the staged file's name is
+     one the folder doesn't list yet, and on a filesystem that finds an entry
+     by more than one name, a lookup of such a name may reach that top, so
+     staging takes it as reached there (`throwIfFileRefused`), by the start
+     gate's listing rule. The same holds for one beside the staging folder in
+     the account root before that folder is made. Once the account root lists
+     `browser-downloads`, one beside it gets nothing, and neither does one
+     further below the staging folder, which holds it only further down, and
+     the download is staged: staging checks the staged file, and only the
+     cleanup in `lockedProfile`, whose removal would go into a mount below,
+     checks the folder's whole tree. A `user_id` that is no number counts as
+     another account's. */
   it.each([
-    ['at the staging folder', 'browser-downloads', true],
-    ['below the staging folder', path.join('browser-downloads', 'older'), true],
-    ['beside the staging folder, at a name the account root lists', 'older-downloads', false],
-  ])("on Linux, with another account's FUSE mount %s, stages the download only where that mount is beside the staging folder", (_case, at, refused) => {
+    ['at the staging folder', 'browser-downloads', true, true],
+    ['in the staging folder', path.join('browser-downloads', 'older'), true, true],
+    ['further below the staging folder', path.join('browser-downloads', 'older', 'deep'), true, false],
+    ['beside the staging folder, at a name the account root lists', 'older-downloads', true, false],
+    ['beside the staging folder, before that folder is made', 'older-downloads', false, true],
+  ])("on Linux, with another account's FUSE mount %s, stages the download only where it can tell the staged file apart from that mount", (_case, at, stagingMade, refused) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const staging = path.join(root, 'browser-downloads');
-    fs.mkdirSync(staging, { recursive: true });
+    if (stagingMade) fs.mkdirSync(staging, { recursive: true });
     fs.mkdirSync(path.join(root, at), { recursive: true });
     const top = fs.realpathSync(path.join(root, at));
     failRemoval.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs x@host:/ rw,user_id=abc,group_id=0,allow_other\n`;
