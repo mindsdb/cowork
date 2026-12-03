@@ -2083,7 +2083,7 @@ const UNRESOLVED_LINK: RootsLink = { kind: 'passed-over', reason: 'unresolved' }
 const MAX_LINKS_FOLLOWED = 40;
 
 /* No FUSE mount of another account's, as off Linux. */
-const NO_FUSE_MOUNTS: OthersFuse = { has: async () => false, where: async () => [] };
+const NO_FUSE_MOUNTS: OthersFuse = { has: async () => false, where: async () => [], keptName: async (_folder, name) => name };
 
 /* The errors that stop a resolution at a folder that passed, which pass the
  * link over: nothing is there, a name is no folder, the user can't look, or
@@ -2118,6 +2118,33 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
   return (usersAccess(seen) & need) === need ? 'kernel' : { kind: 'passed-over', reason: 'unreadable' };
 }
 
+/* The path at which a look below a link of root's or an administrator's
+ * looks up the name `name` in the folder at `folder` (`resolveRootsLink`,
+ * `judgeFolderOutside`), by the mount table's first read (`othersFuse`), or
+ * null where that look must not look it up: that name is the top of a FUSE
+ * mount another account made, or it differs from such a top's name only in
+ * case and the start gate's case rule takes it as that top, as a filesystem
+ * that folds case finds it (`OthersFuse.keptName`), or the case rule can't
+ * list the folder to tell them apart (`CaseVariantUnlisted`), as one the
+ * user may search but not list. That account's daemon would answer the
+ * lookup as it likes. Otherwise the path is `folder` joined with the name
+ * the case rule keeps: `name` itself, or a case variant of the name of a
+ * folder above such a top. */
+async function lookupBesideOthersFuse(othersFuse: OthersFuse, folder: string, name: string): Promise<string | null> {
+  const entry = path.join(folder, name);
+  if (await othersFuse.has(entry)) return null;
+  let kept: string;
+  try {
+    kept = await othersFuse.keptName(folder, name);
+  } catch (err) {
+    if (err instanceof CaseVariantUnlisted) return null;
+    throw err;
+  }
+  if (kept === name) return entry;
+  const variant = path.join(folder, kept);
+  return (await othersFuse.has(variant)) ? null : variant;
+}
+
 /* How the link with one name at `link`, which root or an administrator owns,
  * is taken (`RootsLink`), by its resolution (anton's and
  * cowork-server's resolvers follow the same rule). `folder` is the real path
@@ -2131,10 +2158,13 @@ function finalOfLink({ entry, seen }: { entry: string; seen: fs.BigIntStats }, u
  * decides (`finalOfLink`): the user's own, or root's or an administrator's
  * regular file or folder that the user can read, by the bits and the kernel,
  * and that neither its group nor others can write, is kept. A name on the way
- * that `othersFuse` holds, the top of a FUSE mount another account made,
+ * that `othersFuse` holds, the top of a FUSE mount another account made, a
+ * name the case rule takes as such a top included (`lookupBesideOthersFuse`),
  * refuses the link before any lookup of it, whatever its daemon would answer
- * there. Rejects on any other error, such as EIO, and the caller's check
- * stops, to run again. */
+ * there, and a name it takes as a case variant of a folder above one is
+ * looked up by that variant, so the next name meets the table's spelling.
+ * Rejects on any other error, such as EIO, and the caller's check stops, to
+ * run again. */
 async function resolveRootsLink(link: string, folder: string, uid: bigint, directory: DirectoryOnce, othersFuse: OthersFuse = NO_FUSE_MOUNTS): Promise<RootsLink> {
   try {
     let followed = 1;
@@ -2148,8 +2178,8 @@ async function resolveRootsLink(link: string, folder: string, uid: bigint, direc
       }
       const here = await fs.promises.lstat(at, { bigint: true });
       const exposure = exposureBy(here, uid, needsDirectory(here, uid) ? await directory() : null);
-      const entry = path.join(at, name);
-      if (await othersFuse.has(entry)) return REFUSED_LINK;
+      const entry = await lookupBesideOthersFuse(othersFuse, at, name);
+      if (entry === null) return REFUSED_LINK;
       let seen: fs.BigIntStats;
       try {
         seen = await fs.promises.lstat(entry, { bigint: true });
@@ -2297,12 +2327,16 @@ type FolderOutside = { kind: 'kept' } | { kind: 'unread' } | { kind: 'exposed'; 
  * it, and must otherwise be one another account neither owns nor can write.
  * The top of a FUSE mount another account made (`WalkedFolder.othersFuse`)
  * counts as that account's entry, with no look at it, whatever its daemon
- * would answer, and so does one the table names so when it is read again for a
- * mount top found below a folder there (`isOthersFuseTopNow`), as one made
- * since the first read. Each link there is resolved (`resolveRootsLink`) and
- * taken by the entry it reaches, as the link was, and a folder it reaches that
- * the walk leaves, by its name on disk (`folderWalkLeaves`), is looked into
- * too, one it passes over for a write bit no other account can use included.
+ * would answer, and so does a name the start gate's case rule takes as such
+ * a top, or as a case variant of a folder above one, which holds it, or that
+ * it can't list the folder to tell apart (`lookupBesideOthersFuse`). So does
+ * one the table names so, at the name the look reached, when it is read
+ * again for a mount top found below a folder there (`isOthersFuseTopNow`), as
+ * one made since the first read. Each link there is resolved
+ * (`resolveRootsLink`) and taken by the entry it reaches, as the link was,
+ * and a folder it reaches that the walk leaves, by its name on disk
+ * (`folderWalkLeaves`), is looked into too, one it passes over for a write
+ * bit no other account can use included.
  * The first entry that fails decides (`exposed`), so a look into a large tree
  * stops there. A folder or an entry it can't read, or a link there it passes
  * over, is `unread`: nothing shows whether another account can write it, or
@@ -2335,8 +2369,8 @@ async function judgeFolderOutside(top: string, seen: fs.BigIntStats, walked: Wal
     if (folder === walked.root) names = names.filter(walked.unwalked);
     for (const name of names.sort()) {
       const entry = path.join(folder, name);
-      // That account's daemon would answer the lstat as it likes.
-      if (await walked.othersFuse.has(entry)) return { kind: 'exposed', reason: 'another-owner' };
+      // That account's daemon would answer the lstat as it likes, and a case variant of a folder above its top holds it.
+      if ((await lookupBesideOthersFuse(walked.othersFuse, folder, name)) !== entry) return { kind: 'exposed', reason: 'another-owner' };
       let entrySeen: fs.BigIntStats;
       try {
         entrySeen = await fs.promises.lstat(entry, { bigint: true });
@@ -3137,6 +3171,11 @@ interface OthersFuse {
   has(mountPoint: string): Promise<boolean>;
   /* The mount points `pick` takes that are another account's, in order. */
   where(pick: (mountPoint: string) => boolean): Promise<string[]>;
+  /* The name of the entry a lookup of `name` in the folder at `folder`
+   * finds, by the start gate's case rule (`nameTheFolderKeeps`), which lists
+   * that folder only where the table holds a case variant of `name` there.
+   * Throws `CaseVariantUnlisted` where that listing fails. */
+  keptName(folder: string, name: string): Promise<string>;
 }
 
 /* `OthersFuse` of `tops`, the mounts on top in the table, reading the account
@@ -3154,7 +3193,13 @@ function othersFuseIn(tops: ReadonlyMap<string, MountInfoLine>, directory: Direc
     }
     return found;
   };
-  return { has, where };
+  const keptName = async (folder: string, name: string): Promise<string> => {
+    // The account directory is read only for a case variant the table holds there.
+    if (caseVariantsListed(folder, name, candidates.keys()).length === 0) return name;
+    const read = await directory();
+    return nameTheFolderKeeps(folder, name, { candidates, directory: () => read });
+  };
+  return { has, where, keptName };
 }
 
 /* The mounts below the real path `root`, by their mount points, and the
@@ -4668,10 +4713,7 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
  * search but not list: that leaves the question open. */
 function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync): string {
   const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
-  const folded = foldedName(name);
-  const firstNames = new Set([...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(prefix)).map((mountPoint) => mountPoint.slice(prefix.length).split(path.sep)[0]));
-  const variants = [...firstNames]
-    .filter((other) => other !== name && foldedName(other) === folded)
+  const variants = caseVariantsListed(folder, name, fuse.candidates.keys())
     .filter((other) => [...fuse.candidates.keys()].some((mountPoint) => (mountPoint === prefix + other || mountPoint.startsWith(prefix + other + path.sep)) && isOthersFuseSync(fuse, mountPoint)))
     .sort();
   if (variants.length === 0) return name;
@@ -4684,6 +4726,17 @@ function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync):
   }
   if (held.has(name) && variants.every((variant) => held.has(variant))) return name;
   return taken;
+}
+
+/* The names of the entries in the folder at `folder`, by the mount points
+ * `mountPoints` at or below them, that differ from `name` only in case
+ * (`foldedName`), whoever made those mounts: the case variants the case rule
+ * judges (`nameTheFolderKeeps`). It reads nothing. */
+function caseVariantsListed(folder: string, name: string, mountPoints: Iterable<string>): string[] {
+  const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
+  const folded = foldedName(name);
+  const firstNames = new Set([...mountPoints].filter((mountPoint) => mountPoint.startsWith(prefix)).map((mountPoint) => mountPoint.slice(prefix.length).split(path.sep)[0]));
+  return [...firstNames].filter((other) => other !== name && foldedName(other) === folded);
 }
 
 /* A folder the case rule must list to tell which entry a lookup of a name

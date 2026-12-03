@@ -4357,6 +4357,24 @@ describe('tightenHomeOnce', () => {
       expect(warnings('private_files_discarded_a_tool_environment_another_account_could_write')).toEqual([]);
     });
 
+    /* Another person's desktop mounts sit in the table on every multi-user
+     * computer. The case rule in the look at root's link asks the account
+     * directory only where the table holds a case variant of a name it
+     * meets (`OthersFuse.keptName`), so the look reads none here, where every
+     * folder it meets is the user's. */
+    it('reads no account directory for root’s link into the home’s .moved-aside where the table lists only another person’s desktop mounts elsewhere', async () => {
+      linuxAccounts({});
+      folder(path.join(home, MOVED_ASIDE_DIR), 0o700);
+      const moved = folder(path.join(home, MOVED_ASIDE_DIR, '20261101T000000.000Z'), 0o700);
+      folder(path.join(moved, 'sub'), 0o700);
+      rootsLink(path.join(build, 'd'), path.relative(build, moved));
+      const theirs = process.getuid!() + 1;
+      control.mountInfo = ['gvfs', 'doc'].map((name, index) => `${36 + index} 25 0:50 / /run/user/${theirs}/${name} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${theirs},group_id=0,allow_other\n`).join('');
+
+      expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'tightened', skipped: 0 });
+      expect([...execFile.mock.calls, ...execFileSync.mock.calls].filter(([cmd]) => String(cmd).endsWith('/getent'))).toEqual([]);
+    });
+
     /* The pass leaves such a mount, since nothing reads it but through a
      * link like this one, and its daemon reports any owner and mode there,
      * the user's included, so only the mount table shows whose it is. */
@@ -4526,18 +4544,79 @@ describe('tightenHomeOnce', () => {
      * another account can mount on root's 0777 folder below, and its daemon
      * then reports root's owner and mode there. */
     describe('with a FUSE mount another account made on root’s folder below it, whose daemon reports root’s 0755', () => {
+      const theirMountAt = (top: string) => `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+      const relink = (target: string) => {
+        fs.unlinkSync(link);
+        fs.symlinkSync(target, link);
+      };
       let drop: string;
       beforeEach(() => {
         drop = folder(path.join(outside, 'drop'), 0o755);
         control.ownedByRoot.add(drop);
         control.ownedByRoot.add(write(path.join(drop, 'evil.py'), 0o644));
-        control.mountInfo = `36 25 0:50 / ${drop} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+        control.mountInfo = theirMountAt(drop);
       });
 
       it('refuses the home for root’s link, without looking at that mount’s top', async () => {
         expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
         expect(control.lstatCalls).not.toContain(drop);
         expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+
+      /* The start gate's case rule (`nameTheFolderKeeps`): on a filesystem
+       * that folds case, a lookup of `drop` finds the mount at `DROP`, so a
+       * name that differs from that top's, or from the name of a folder
+       * above it, only in case counts as that top, or as that folder, unless
+       * the folder that holds it lists both spellings, and a name in a
+       * folder the look can't list to tell them apart counts as that top.
+       * Each case returns the top. */
+      const theirSub = () => {
+        const top = folder(path.join(drop, 'sub'), 0o755);
+        control.ownedByRoot.add(top);
+        control.ownedByRoot.add(write(path.join(top, 'evil.py'), 0o644));
+        control.mountInfo = theirMountAt(path.join(outside, 'DROP', 'sub'));
+        return top;
+      };
+      it.each([
+        ['the table spells that top in another case', () => {
+          control.mountInfo = theirMountAt(path.join(outside, 'DROP'));
+          return drop;
+        }],
+        ['root’s link spells that top in another case', () => {
+          relink(path.join(outside, 'DROP', 'evil.py'));
+          return drop;
+        }],
+        ['root’s link names that top in a folder the look can’t list, while the table spells it in another case', () => {
+          control.mountInfo = theirMountAt(path.join(outside, 'DROP'));
+          control.readdirFails.set(outside, 'EACCES');
+          relink(path.join(drop, 'evil.py'));
+          return drop;
+        }],
+        ['the table spells a folder above that top in another case', theirSub],
+        ['root’s link leads through a folder above that top, which the table spells in another case', () => {
+          const top = theirSub();
+          relink(path.join(top, 'evil.py'));
+          return top;
+        }],
+      ])('refuses the home for root’s link, without looking at that mount’s top, where %s', async (_case, arrange) => {
+        const top = arrange();
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
+        expect(control.lstatCalls.filter((entry) => entry.toLowerCase() === top.toLowerCase())).toEqual([]);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+      });
+
+      /* A filesystem that keeps case holds `drop` and `DROP` apart, and the
+       * folder lists both, so root's own folder beside that mount counts as
+       * it is. */
+      it.skipIf(FOLDS_CASE)('takes root’s link to a file in root’s folder beside that mount, whose top differs from it only in case, where the folder lists both', async () => {
+        const theirTop = folder(path.join(outside, 'DROP'), 0o755);
+        control.mountInfo = theirMountAt(theirTop);
+        relink(path.join(drop, 'evil.py'));
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+        expect(control.lstatCalls).not.toContain(theirTop);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
       });
 
       it('refuses the home for root’s link when that mount is made after the pass read the table, by the table read again', async () => {
