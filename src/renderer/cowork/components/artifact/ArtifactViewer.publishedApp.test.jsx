@@ -198,7 +198,10 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     publishedFrameCredential.mockResolvedValue({ origin: ORIGIN, credential: 'k3m7q2xwp6n4tahd5rzc2bvy7e', exp: null });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    expect((await frameOf()).getAttribute('src')).toMatch(new RegExp(`^${ORIGIN.replace(/[.]/g, '\\.')}/_t/k3m7q2xwp6n4tahd5rzc2bvy7e/\\?v=`));
+    const src = new URL((await frameOf()).getAttribute('src'));
+    expect(src.origin).toBe(ORIGIN);
+    expect(src.pathname).toBe('/_t/k3m7q2xwp6n4tahd5rzc2bvy7e/');
+    expect(src.searchParams.get('v')).toBeTruthy();
   });
 
   it("uses the card's address before the publish state has loaded", async () => {

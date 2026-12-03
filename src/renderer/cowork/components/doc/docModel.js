@@ -18,10 +18,14 @@ const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 /** A fresh id in the server's shape (`b_` + 8 chars), so the server keeps it. */
 export function newId(prefix = 'b_') {
-  let out = prefix;
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
-  return out;
+  let id = '';
+  // Six random bits per draw, kept only below 36, so every character is equally likely.
+  while (id.length < 8) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      if ((b & 63) < ALPHABET.length) id += ALPHABET[b & 63];
+    }
+  }
+  return prefix + id.slice(0, 8);
 }
 
 export const isTextBlock = (b) => !!b && TEXT_TYPES.includes(b.type);
@@ -333,10 +337,9 @@ export function inlineToHtml(text) {
 
 /** Plain words of inline Markdown (search, labels, the agent's quote). */
 export function inlineToPlain(text) {
-  const div = typeof document !== 'undefined' ? document.createElement('div') : null;
-  if (!div) return String(text || '');
-  div.innerHTML = inlineToHtml(text);
-  return div.textContent || '';
+  if (typeof DOMParser === 'undefined') return String(text || '');
+  // An inert document: nothing in it loads or runs.
+  return new DOMParser().parseFromString(inlineToHtml(text), 'text/html').body.textContent || '';
 }
 
 function escapeMd(text) {
