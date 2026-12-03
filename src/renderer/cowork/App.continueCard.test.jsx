@@ -3,7 +3,7 @@
 // account with a busy schedule had its last own task past the warm-up and
 // never got a card. Home now reads that one transcript itself.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -100,8 +100,50 @@ describe('Continue card for a task the warm-up never read', () => {
     render(<App />);
     await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
     await new Promise((r) => { setTimeout(r, 300); });
+    expect(spies.fetchSession).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('continue-card')).toBeNull();
     expect(screen.getByText('Quarterly budget review')).toBeInTheDocument();
+  });
+
+  it('keeps a transcript that arrived while its read was pending', async () => {
+    let finishRead;
+    spies.fetchSession.mockReset().mockImplementation((id) => (id === 'own'
+      ? new Promise((resolve) => { finishRead = resolve; })
+      : Promise.resolve(null)));
+    let onItems;
+    spies.fetchSessions.mockReset().mockImplementation(async (opts = {}) => {
+      if (opts.onItems) onItems = opts.onItems;
+      return [...scheduledRuns, ownTask];
+    });
+    render(<App />);
+    await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
+    // The task fills by another path (here the warm-up's callback) first.
+    act(() => {
+      onItems('own', [
+        { role: 'user', id: 'u1', content: 'Review my budget' },
+        { role: 'assistant', id: 'a1', content: 'Rent is your largest cost this quarter.' },
+      ], { hasMoreMessages: false, messagesCursor: null });
+    });
+    const card = await screen.findByTestId('continue-card', {}, { timeout: 5000 });
+    expect(card).toHaveTextContent('Rent is your largest cost this quarter.');
+    await act(async () => {
+      finishRead({
+        ...ownTask,
+        messagesStatus: 'loaded',
+        messages: [{ role: 'assistant', id: 'a0', content: 'An older page that must not replace it.' }],
+        hasMoreMessages: false,
+        messagesCursor: null,
+      });
+    });
+    expect(screen.getByTestId('continue-card')).toHaveTextContent('Rent is your largest cost this quarter.');
+    expect(screen.getByTestId('continue-card')).not.toHaveTextContent('An older page');
+  });
+
+  it('reads the task once, not again after it loads', async () => {
+    render(<App />);
+    await screen.findByTestId('continue-card', {}, { timeout: 5000 });
+    await new Promise((r) => { setTimeout(r, 300); });
+    expect(spies.fetchSession.mock.calls.filter(([id]) => id === 'own')).toHaveLength(1);
   });
 
   it('leaves a task the warm-up reads to the warm-up', async () => {
