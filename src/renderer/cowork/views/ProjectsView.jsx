@@ -41,7 +41,7 @@ import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canUseSharedResource,
-  isReservedProjectName,
+  isReservedProject,
   ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
@@ -333,7 +333,7 @@ function ProjectDetail({
   const [actionFocused, setActionFocused] = useState(false);
   const kebabRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
   const { revealed, hoverProps } = useRevealOnHover(!!menuRect);
   /* Reveal state only, never the reserved check. A reserved project's kebab is
      withheld by not rendering it at all, so no stylesheet can hand a coarse
@@ -476,7 +476,7 @@ function ProjectDetail({
           anchorRect={menuRect}
           project={project}
           isReserved={isReserved}
-          undeletable={project.name === 'general'}
+          undeletable={isReserved}
           hideOpen
           hidePin
           onClose={() => setMenuRect(null)}
@@ -1059,7 +1059,7 @@ export default function ProjectsView({
         anchorRect={menuFor?.rect}
         project={menuFor?.project}
         pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
-        isReserved={isReservedProjectName(menuFor?.project?.name)}
+        isReserved={isReservedProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
         onOpen={handleOpen}
         onRename={handleRenameStart}

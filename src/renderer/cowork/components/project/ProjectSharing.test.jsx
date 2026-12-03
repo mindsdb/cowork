@@ -140,6 +140,14 @@ describe('ProjectAccessTag', () => {
     rerender(<ProjectAccessTag project={project({ mode: 'org', org_allowed: true })} orgName="Acme" />);
     expect(screen.getByTestId('project-access-tag')).toHaveTextContent('Everyone at Acme');
   });
+
+  it('names who a restricted project is shared with on hover', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<ProjectAccessTag project={project({ mode: 'specific', allowed_user_ids: ['u-ana', 'u-bo'] })} orgName="Acme" />);
+    expect(api.byIds).not.toHaveBeenCalled();
+    await user.hover(screen.getByTestId('project-access-tag'));
+    expect(await screen.findByText(/Shared with Ana Ruiz, Bo Chen/)).toBeInTheDocument();
+  });
 });
 
 describe('ProjectSharedNotice', () => {
