@@ -593,6 +593,7 @@ import {
   clearActiveAccountRecord,
   hadPreExistingData,
   isOwnershipSettled,
+  listOrgSegments,
   markActiveAccountUnresolved,
   observePreExistingData,
   settleOwnership,
@@ -601,7 +602,7 @@ import {
   writeActiveOrgSync,
 } from './account-data';
 import { BrowserStore } from './browser-store';
-import { hasPendingCredentialClear, installedServerClearsPendingCredentials, markStoresForCredentialClear, settleUnconfirmedClears } from './pending-credential-clear';
+import { hasPendingCredentialClear, installedServerClearsPendingCredentials, markStoresForCredentialClear, settleUnconfirmedClears, storesToClearAtSignOut } from './pending-credential-clear';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 
 const LINUX = { platform: 'linux' as const };
@@ -2536,6 +2537,30 @@ describe('tightenHomeOnce', () => {
       expect(control.syncLookups).toEqual([]);
       control.syncLookupsFail = new Set();
       expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+    });
+
+    /* A sign-out lists an account root's `orgs` for the stores it marks, and
+     * the sidecar's start lists it for the organization subtrees. A link
+     * another account planted at that name would have readdir list the
+     * folder that account decides, and look up each store below it. */
+    it('lists no organization through another account’s link at an account root’s orgs, so a sign-out marks only the root’s own store, and looks nothing up through it', () => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      write(path.join(folder(path.join(mounted, 'org-served'), 0o700), 'cowork.db'), 0o600);
+      const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+      write(path.join(account, 'cowork.db'), 0o600);
+      const orgs = path.join(account, 'orgs');
+      fs.symlinkSync(mounted, orgs);
+      control.linkOfAnotherAccount.add(orgs);
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(listOrgSegments(account)).toEqual([]);
+      expect(storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'a' }, null, true)).toEqual([account]);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      // The user's own link there is the user's to place, and is listed through.
+      control.linkOfAnotherAccount.delete(orgs);
+      expect(listOrgSegments(account)).toEqual(['org-served']);
     });
 
     /* A stale legacy copy is a folder another account could have made under

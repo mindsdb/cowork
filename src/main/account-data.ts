@@ -839,11 +839,18 @@ export function knownOrgRoots(accountRoot: string): string[] {
 /** Every organization subtree directory under an account root, quarantine
  *  buckets included. Callers that must not count a quarantine bucket filter it
  *  themselves, because the two questions differ: "has this root been
- *  partitioned" excludes them, "is this orphan one of ours" does not. */
+ *  partitioned" excludes them, "is this orphan one of ours" does not.
+ *  None where `orgs` is a link the user does not own, by its own lstat
+ *  (`isAnotherAccountsLink`), as one another account planted while an older
+ *  build left the root open: readdir would list the folder that account
+ *  decides, as its own FUSE mount, whose daemon would answer as it likes, or
+ *  never. A link at a subtree's name is no folder, so it is never listed. */
 export function listOrgSegments(accountRoot: string): string[] {
+  const orgs = path.join(accountRoot, ORGS_DIR);
   try {
+    if (isAnotherAccountsLink(orgs)) return [];
     return fs
-      .readdirSync(path.join(accountRoot, ORGS_DIR), { withFileTypes: true })
+      .readdirSync(orgs, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name);
   } catch {
