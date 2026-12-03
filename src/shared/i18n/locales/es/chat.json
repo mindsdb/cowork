@@ -127,7 +127,9 @@
       "windowPausedUntil": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
       "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
       "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
-      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve."
+      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
+      "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
+      "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
     },
     "usageAlert": {
       "freeLow": "Queda {percent} del cupo gratuito",
@@ -278,6 +280,11 @@
       "fixed": "El modelo es fijo para esta tarea",
       "model": "Modelo",
       "connectProvider": "Conecta un proveedor en Configuración para elegir un modelo",
+      "loading": "Cargando modelos",
+      "loadingTitle": "Cargando modelos… Haz clic para volver a intentarlo.",
+      "unavailable": "No se pudieron cargar los modelos",
+      "unavailableTitle": "Haz clic para volver a intentarlo o revisa tu proveedor en Configuración.",
+      "loaded": "Modelos cargados",
       "choose": "Elegir modelo",
       "select": "Seleccionar modelo",
       "effort": "Esfuerzo de razonamiento"
@@ -657,7 +664,8 @@
     "delete": "Eliminar",
     "scheduledTask": "Tarea programada",
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
-    "openLatestRun": "Abrir la última ejecución"
+    "openLatestRun": "Abrir la última ejecución",
+    "select": "Seleccionar {title}"
   },
   "taskList": {
     "title": "Tareas",
@@ -809,7 +817,10 @@
     "allowMicrophone": "Permite el micrófono en tu navegador para iniciar una llamada de voz.",
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
-    "endedReason": "La llamada terminó ({reason})."
+    "endedReason": "La llamada terminó ({reason}).",
+    "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
+    "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
+    "addCredits": "Agregar créditos"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

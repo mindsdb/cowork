@@ -169,9 +169,11 @@
     "newVersion": "New version available{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "The last restart attempt failed. The update is still downloaded. Try again to restart.",
     "abortedHintReason": "Last restart attempt failed: {reason}. The update is still downloaded. Try again to restart.",
+    "abortedHintAuthDeclined": "macOS asked for an administrator to replace the app, and the request was declined. The update is still downloaded. Try again and approve the prompt to restart.",
     "debInstallStep": "run {command} from the directory you downloaded it to",
     "otaHint": "Reloads the app to finish updating{hasVersion, select, yes { to {version}} other {}}. It also applies on its own the next time you open the app.",
-    "otaFailed": "Update failed{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Update failed{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "The server couldn’t start after the update. Restart the app to recover."
   },
   "shellSupport": {
     "tooOld": {
@@ -275,5 +277,9 @@
   "notion": {
     "connectTitle": "Connect Notion?",
     "connectMessage": "You need to connect your Notion workspace to add pages from Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Delete # task?} other {Delete # tasks?}}",
+    "message": "Their conversation history and any per-task scratchpad cells will be removed. This can't be undone."
   }
 }

@@ -60,6 +60,7 @@ import {
 import {
   SIDE_LABELS,
   VERDICT_ORDER,
+  allCallsIncluded,
   combinedCost,
   comparisonCostProps,
   historyCost,
@@ -264,14 +265,15 @@ const STATUS_DOT = {
   muted: 'bg-ink-4',
 };
 
-export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings }) {
+export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings, modeSwitch = null, opensNew = false }) {
   const { t } = useTranslation('artifacts');
   useEffect(() => { trackCompareViewOpened(); }, []);
   const [comparisons, setComparisons] = useState(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [mode, setMode] = useState('list');
+  // Reached from the Cowork | Compare | Code switch: straight to a new comparison.
+  const [mode, setMode] = useState(opensNew ? 'new' : 'list');
   const [openId, setOpenId] = useState(null);
   // The new-comparison form's prompt, sent by the detail screen once both
   // sides have loaded.
@@ -331,6 +333,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
   if (mode === 'new' || firstVisit) {
     return (
       <NewComparison
+        modeSwitch={modeSwitch}
         models={models}
         modelMeta={modelMeta}
         projects={projects}
@@ -509,6 +512,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 const names = namesFor(models, a, b);
                 const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
                 const cost = historyCost(c.sides || []);
+                const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
                 const title = (extra = '') => <span className={`truncate text-[14px] text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
                 /* One model per line, so each name is shown whole. */
                 const modelTags = (
@@ -520,11 +524,11 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
                 const turnCount = <span className="text-ink-3 font-mono text-xs" title={turns.title}>{turns.text}</span>;
                 const costCell = offersBilling() && (
                   <span
-                    className="text-ink-3 font-mono text-xs tabular-nums"
-                    title={cost ? t('compare.costTitle') : undefined}
-                    aria-label={cost ? t('compare.costAria', { cost }) : t('compare.costUnread')}
+                    className={`text-ink-3 text-xs ${cost?.included ? 'leading-tight' : 'font-mono tabular-nums'}`}
+                    title={cost?.text ? t('compare.costTitle') : undefined}
+                    aria-label={cost?.text ? t('compare.costAria', { cost: cost.text }) : (costText ?? t('compare.costUnread'))}
                   >
-                    {cost ?? '—'}
+                    {costText ?? '—'}
                   </span>
                 );
                 const winner = <span className="min-w-0"><WinnerChip verdict={c.verdict} names={names} /></span>;
@@ -666,7 +670,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
   );
 }
 
-function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
+function NewComparison({ models, modelMeta, projects, onCancel, onStarted, modeSwitch = null }) {
   const { t } = useTranslation('artifacts');
   const [prompt, setPrompt] = useState('');
   const [sides, setSides] = useState({ a: { model: '', reasoningEffort: '' }, b: { model: '', reasoningEffort: '' } });
@@ -708,7 +712,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col mode-enter">
       {onCancel && <PageHeader onBack={onCancel} backLabel={t('compare.historyTitle')} current={t('compare.newComparison')} />}
       <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-7 pb-12">
         <div className="w-full max-w-[640px] flex flex-col items-center gap-5">
@@ -772,6 +776,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
               </Tooltip>
             </div>
           </ComposerFrame>
+          {modeSwitch && <div className="w-full flex justify-end -mt-1">{modeSwitch}</div>}
 
           <div className="w-full flex items-center gap-2 max-sm:flex-col">
             <SidePicker label="a" value={sides.a} onChange={(next) => setSides((prev) => ({ ...prev, a: next }))} models={models} modelMeta={modelMeta} />
@@ -1441,6 +1446,8 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
   const silent = busy ? silentFor(lastEventAt, now) : null;
   const project = task ? { id: side?.projectId, name: task.projectName, path: task.projectPath } : null;
   const cost = offersBilling() && sideCost(usage);
+  // A side the plan covered whole has no figure and no table, so its header names the plan instead.
+  const included = offersBilling() && !!usage?.available && allCallsIncluded(usage);
   const lastTurnMs = last ? turnDurationMs(last) : null;
   return (
     <section
@@ -1500,6 +1507,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               />
             </button>
           )}
+          {included && <span className="flex-shrink-0 text-[12.5px] text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>
       </header>
       {cost && usageOpen && <UsageTable label={label} usage={usage} turns={turns} notes={cost.notes} />}
@@ -1577,9 +1585,15 @@ function UsageTable({ label, usage, turns, notes = [] }) {
             <tr key={row.label} className={row.total ? 'border-0 border-t border-solid border-line font-semibold text-ink' : undefined}>
               <th scope="row" className="py-1.5 text-left font-[inherit]">{row.total ? t('compare.columns.total') : row.label.replace('Turn ', '')}</th>
               <td className={num}>{row.time ?? '–'}</td>
-              <td className={num} title={row.inputDetail}>{row.input}</td>
-              <td className={num}>{row.output}</td>
-              <td className={num}>{row.cost}</td>
+              {row.included ? (
+                <td colSpan={3} className={`${num} text-ink-3`}>{t('compare.includedInPlan')}</td>
+              ) : (
+                <>
+                  <td className={num} title={row.inputDetail}>{row.input}</td>
+                  <td className={num}>{row.output}</td>
+                  <td className={num}>{row.cost}</td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>

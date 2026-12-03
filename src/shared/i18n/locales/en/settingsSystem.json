@@ -60,12 +60,15 @@
         "availableHint": "The update is ready to download.",
         "workingHint": "You can continue working while {product} prepares the update.",
         "download": "Download update",
-        "retry": "Retry"
+        "retry": "Retry",
+        "readyHintWith": "Restart {product} to finish installing the downloaded update ({changes}).",
+        "checkFailedPassive": "The last app update check failed{hasMessage, select, yes { ({message})} other {}}. It will try again on its own."
       },
       "newAppVersion": "New app version {version}",
       "downloadAgain": "Download again",
       "downloadInstaller": "Download installer",
-      "applyFailed": "Couldn't apply the update. Please try again."
+      "applyFailed": "Couldn't apply the update. Please try again.",
+      "applyFailedRetry": "Couldn't apply the update. Try again to restart."
     }
   },
   "backend": {

@@ -127,7 +127,9 @@
       "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until {time}. Add funds to keep going.",
       "windowPaused": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until it resets. Add funds to keep going.",
       "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}.",
-      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets."
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets.",
+      "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
+      "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
     "usageAlert": {
       "freeLow": "Free allowance {percent} left",
@@ -278,6 +280,11 @@
       "fixed": "Model is fixed for this task",
       "model": "Model",
       "connectProvider": "Connect a provider in Settings to choose a model",
+      "loading": "Loading models",
+      "loadingTitle": "Loading models… Click to try again.",
+      "unavailable": "Couldn't load models",
+      "unavailableTitle": "Click to try again, or check your provider in Settings.",
+      "loaded": "Models loaded",
       "choose": "Choose model",
       "select": "Select model",
       "effort": "Reasoning effort"
@@ -657,7 +664,8 @@
     "delete": "Delete",
     "scheduledTask": "Scheduled task",
     "runs": "{count, plural, one {# run} other {# runs}}",
-    "openLatestRun": "Open latest run"
+    "openLatestRun": "Open latest run",
+    "select": "Select {title}"
   },
   "taskList": {
     "title": "Tasks",
@@ -809,7 +817,10 @@
     "allowMicrophone": "Allow the microphone in your browser to start a voice call.",
     "noMicrophone": "No microphone found.",
     "couldNotStart": "Couldn't start the voice call.",
-    "endedReason": "The call ended ({reason})."
+    "endedReason": "The call ended ({reason}).",
+    "needsCredits": "You need to add credits to your account to use voice mode.",
+    "needsCreditsMobile": "Voice mode needs credits on your account.",
+    "addCredits": "Add credits"
   },
   "connectorDraft": {
     "notSaved": "Connector template · not saved",

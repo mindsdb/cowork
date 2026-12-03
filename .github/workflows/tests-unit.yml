@@ -19,6 +19,23 @@ permissions:
   contents: read
 
 jobs:
+  windows-signing-contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc src/shared/shell-update-feed.ts --outDir dist/main/shared --module commonjs --target ES2022 --resolveJsonModule --esModuleInterop --skipLibCheck
+      - run: node --experimental-strip-types --test scripts/windows-installer-name.test.mjs scripts/windows-signing-package.test.mjs
+      - run: node --test --test-name-pattern="signature inventory" scripts/windows-setup-contract.test.mjs
+      - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
+
   locked-server-install:
     runs-on: ubuntu-latest
     timeout-minutes: 5

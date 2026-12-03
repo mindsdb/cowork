@@ -11,6 +11,7 @@ import * as os from 'os';
 import * as https from 'https';
 import * as http from 'http';
 import * as inspector from 'node:inspector';
+import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
 import { IPC } from '../shared/ipc-channels';
 import { checkInstallStatus, runInstaller } from './installer';
@@ -19,12 +20,13 @@ import { markStoresForSignOut, storesToClearAtSignOut } from './pending-credenti
 import { setUpdateNotifier, recreateVenvIfUnsupportedPython, repairServerInstall } from './server-updater';
 import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journal';
 import { registerKeepAwakeHandlers } from './keep-awake';
-import { initUpdater, registerUpdateHandlers } from './updater';
+import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
-import { oauthConnect, cancelCurrentOAuth } from './oauth-service';
+import { oauthConnect, cancelCurrentOAuth, relayRedirectUri } from './oauth-service';
 import { filterExtraFields } from './oauth-extra-fields';
+import { signInMethodForSpec } from './oauth-sign-in-method';
 import { hasRequiredTokens } from './oauth-connect-result';
 import { setRefreshToken, deleteRefreshToken, getRefreshToken as getOAuthRefreshToken } from './keychain-service';
 import { serverMayReceiveTokens, serverTrust } from './app-secret';
@@ -43,7 +45,7 @@ import { getPickedFiles, savePickedFiles, verifyPickedFiles, type PickedFile } f
 import { saveTokens, getAccessToken, getRefreshToken, clearTokens, initTokenStore } from './token-store';
 import { holdQuitWriters, runQuitFlushes } from './quit-flush';
 import { signedInAccountId, refreshTokensOnly, refreshMindsCredentialAfterResume, handOffMindsCredentialToStartedSidecar, beginMindsCredentialSignOut, endMindsCredentialSignOut, commitMindsSignIn, selectEntitledOrg, scheduleRefresh, cancelScheduledRefresh, revokeDeviceKeyAndEndSession, getRevokeToken, freshAccessToken, listMindsOrgs, switchMindsOrg, KEYCLOAK_AUTH_URL, KEYCLOAK_REGISTRATION_URL, KEYCLOAK_TOKEN_URL, SIGNUP_CALLBACK_TIMEOUT_MS } from './minds-auth';
-import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
+import { clearUserSuppliedMindsKey, establishMindsCredential, forgetMindsCredential, hasUserSuppliedMindsCredential, setUserSuppliedMindsKey } from './minds-credential';
 import { isMindsResumeCredentialGateActive, resetMindsResumeCredentialGate, settleMindsResumeCredentialGate, waitForMindsResumeCredential } from './minds-resume-gate';
 import {
   gateMindsResponseCreationRequest,
@@ -60,7 +62,8 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
-import { MINDS_API_HOST } from './minds-urls';
+import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
+import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
   validateAnthropic,
   validateMinds,
@@ -70,6 +73,7 @@ import { sendEvent } from './analytics';
 import { resolveRendererLoad, resolveBundledRendererLoad, checkForUIUpdate, applyUIUpdate, hasInternet, getCachedVersion, rollbackUI } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { registerUiFileProtocol } from './ui-file-protocol';
+import { loadRendererUrl, reloadFocusedPage } from './renderer-reload';
 import { isPackagedRun } from './launch-guard';
 import { trustSystemCertificates } from './system-trust';
 import {
@@ -91,6 +95,7 @@ import { loadDesktopBrandImages, loadOrgIconDataUris } from './org-branding';
 import { resolveChannelIconPath } from './app-icon';
 import { applyChannelUvIsolation, primeLoginShellPath } from './uv-paths';
 import { shellAutoUpdateEnabledFor } from './shell-auto-update-rollout';
+import { getShellAutoUpdateSnapshot } from './shell-auto-update-runtime';
 import { getServerAuthToken, getWindowProof, authHeader, envForRenderer } from './server-auth';
 import { getAppDisplayVersion } from './server-source';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../shared/version';
@@ -115,6 +120,38 @@ import { installMainErrorDialog } from './main-error-dialog';
 import { InAppBrowserHost } from './browser-host';
 import { composeStartedHook } from './browser-register';
 import { markDownloaded } from './download-quarantine';
+import { secondLaunchHandler, whyLockRefused } from './single-instance';
+
+/* One Cowork per build kind. A second launch hands over to the first window and
+   exits before it is ready, so it never starts a server of its own or stops the
+   first one's. Electron keys the lock on the userData folder, which
+   ./app-identity sets per build kind, so a release build and a development
+   build still run side by side. index.ts sends the headless HTML lint run
+   elsewhere before this module loads, so an artifact check never takes it.
+   Electron also refuses the lock when it can't write the userData folder,
+   and that launch says so instead of exiting as if Cowork were open. */
+if (!app.requestSingleInstanceLock()) {
+  const userData = app.getPath('userData');
+  if (whyLockRefused(userData) === 'unwritable') {
+    diagnostic("main.app", "ERROR", "boot_user_data_unwritable", `[boot] Cowork can't write its data folder ${userData}`);
+    dialog.showErrorBox(
+      "MindsHub Cowork can't start",
+      `Cowork can't write to its data folder:\n${userData}\n\nMake sure this folder belongs to you and is writable, then open Cowork again.`,
+    );
+    app.exit(1);
+  } else {
+    diagnostic("main.app", "INFO", "boot_second_instance_handed_over", '[boot] Cowork is already open; focusing its window');
+    app.exit(0);
+  }
+}
+app.on('second-instance', secondLaunchHandler({
+  quitting: () => _quitDrained,
+  shellUpdateStaged: () => ['ready-to-install', 'installing'].includes(getShellAutoUpdateSnapshot().phase),
+  relaunch: () => app.relaunch(),
+  window: () => mainWindow,
+  reopenHidden: () => reopenMainWindow?.() ?? false,
+  focus: () => focusMainWindow(),
+}));
 
 installMainErrorDialog();
 
@@ -330,20 +367,6 @@ async function runtimeMindsCredentialRequirement(): Promise<boolean | null> {
   return configured?.mindsRuntimeCredentialRequired ?? null;
 }
 
-// Map a server-updater notification onto the UI update-status shape the renderer
-// already consumes, so a server download shows progress on the loading screen and
-// the in-app overlay (ENG-749). Only "busy" phases are forwarded — errors keep
-// their own channel and must never leave the UI stuck in a spinner.
-function serverPhaseToUiStatus(
-  payload: Record<string, unknown>,
-): { phase: string; version?: string } | null {
-  const phase = typeof payload.phase === 'string' ? payload.phase : '';
-  const version = typeof payload.to === 'string' ? payload.to : undefined;
-  if (phase === 'downloading') return { phase: 'downloading', ...(version ? { version } : {}) };
-  if (phase === 'restarting') return { phase: 'reloading' };
-  return null;
-}
-
 function httpRequest(
   url: string,
   options: { method: string; headers: Record<string, string>; body?: string }
@@ -557,12 +580,12 @@ function beforeLoopbackRouteCheck(gate: RequestGate): RequestGate {
    since the last load sends the window to the bundled renderer. The renderer
    routes in memory in Electron (CoworkRouter.jsx), so its URL carries no
    query or fragment that a reload has to keep. */
-function loadMainRenderer(win: BrowserWindow): void {
+function loadMainRenderer(win: BrowserWindow, ignoreCache = false): void {
   if (win.isDestroyed()) return;
   disarmOtaSelfHeal();
   const source = mainRendererSource;
   if (source.kind === 'dev-server') {
-    win.loadURL(source.url);
+    loadRendererUrl(win.webContents, source.url, ignoreCache);
     return;
   }
   // One decision per load: for a release load, the folder check runs here, right before the load.
@@ -572,21 +595,7 @@ function loadMainRenderer(win: BrowserWindow): void {
   // serving an activated OTA bundle. A bad hot-update rolls back to the
   // app-bundled renderer instead of re-loading the broken bundle every launch.
   if (renderer.kind === 'ota') armOtaSelfHeal(win);
-  win.loadFile(renderer.path);
-}
-
-/* View > Reload and Force Reload. The main window loads again through
-   loadMainRenderer, so the reload runs the folder check; any other window
-   reloads the way the menu's reload roles do. */
-function reloadFocusedWindow(focused: Electron.BaseWindow | undefined, ignoreCache: boolean): void {
-  if (!(focused instanceof BrowserWindow) || focused.isDestroyed()) return;
-  if (focused === mainWindow) {
-    loadMainRenderer(focused);
-  } else if (ignoreCache) {
-    focused.webContents.reloadIgnoringCache();
-  } else {
-    focused.webContents.reload();
-  }
+  loadRendererUrl(win.webContents, pathToFileURL(renderer.path).href, ignoreCache);
 }
 
 function createWindow() {
@@ -598,6 +607,8 @@ function createWindow() {
   // headers to /api/ calls on it, and will-navigate lets the window reload
   // from it.
   const viteDevPort = source.kind === 'dev-server' ? source.port : null;
+  // The port Vite's /api proxy forwards to, as src/renderer/vite.config.ts reads it.
+  const viteProxyPort = viteDevPort !== null ? Number(process.env.COWORK_SERVER_PORT || 26866) : null;
 
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -662,6 +673,7 @@ function createWindow() {
       windowProof: getWindowProof,
       mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),
       viteDevPort,
+      viteProxyPort,
       gate: beforeLoopbackRouteCheck(gatesInOrder(
         holdWhileServerStarts(getServerPort, untilServerStartSettles),
         (details, settle) => gateMindsResponseCreationRequest(
@@ -934,10 +946,10 @@ function setupIPC() {
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
   ipcMain.handle('server:start', async () => {
-    // startServer is also the health-aware ensure path. Do not short-circuit on
-    // isServerRunning(): an adopted sidecar can disappear without an exit
-    // event, leaving that synchronous flag stale until startServer re-probes
-    // it. If a start is already in progress, startServer awaits it.
+    // Call startServer even when the server runs: a start that finds it
+    // running still runs the post-start hook, which hands the server the
+    // MindsHub credential and the in-app browser's key again. If a start is
+    // already in progress, startServer awaits it.
     const result = await startServer();
     return { running: !!result.ok, port: result.port ?? getServerPort(), error: result.reason };
   });
@@ -1020,11 +1032,9 @@ function setupIPC() {
         // hardcoded 'browser_oauth_builtin' checks (methodHero.js,
         // DataVaultFormPanel.jsx) during code review — this is main-process
         // code, not renderer, so that pass never looked here.
-        const builtinMethod = spec?.form?.methods?.find(
-          (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
-        );
-        oauthBlock = builtinMethod?.oauth;
-        oauthMethodId = builtinMethod?.id;
+        const builtinMethod = signInMethodForSpec(spec);
+        oauthBlock = builtinMethod?.oauth ?? {};
+        oauthMethodId = builtinMethod?.id ?? '';
         if (!oauthBlock?.auth_url || !oauthBlock?.token_url || !Array.isArray(oauthBlock?.scopes)) {
           return { ok: false, reason: `Connector spec for "${engine}" is missing OAuth configuration.` };
         }
@@ -1048,6 +1058,11 @@ function setupIPC() {
       // default) when a spec doesn't declare it explicitly.
       const supportsRefresh = oauthBlock.supports_refresh !== false;
 
+      const redirectUri = relayRedirectUri(MINDS_AUTH_HOST, oauthBlock.redirect_relay_path);
+      if (redirectUri === null) {
+        return { ok: false, reason: `Connector spec for "${engine}" has an invalid redirect relay.` };
+      }
+
       const pkceResult = await oauthConnect({
         authUrl: oauthBlock.auth_url,
         tokenUrl: oauthBlock.token_url,
@@ -1058,6 +1073,7 @@ function setupIPC() {
         extraAuthParams: oauthBlock.extra_auth_params,
         redirectPort: oauthBlock.redirect_port,
         redirectHost: oauthBlock.redirect_host,
+        redirectUri,
         tokenAuthStyle: oauthBlock.token_auth_style,
       });
       if (!hasRequiredTokens(pkceResult, oauthBlock) || !pkceResult.access_token) {
@@ -1473,6 +1489,16 @@ function setupIPC() {
   // renderer cannot reach Keycloak: auth's ingress names console origins in
   // its CORS allowlist and no Cowork host is among them.
   ipcMain.handle(IPC.MINDSHUB_LIST_ORGS, () => listMindsOrgs());
+  // Whether the active organization lets this person share an artifact with
+  // everyone in it, for the Share panel. Read here for the same CORS reason
+  // as the organization list.
+  const artifactSharePermission = createArtifactSharePermissionReader({
+    userSuppliedCredential: hasUserSuppliedMindsCredential,
+    accessToken: freshAccessToken,
+    fetch: (url, init) => fetch(url, { signal: AbortSignal.timeout(10_000), ...init }),
+    authServiceUrl: MINDS_AUTH_SERVICE_URL,
+  });
+  ipcMain.handle(IPC.MINDSHUB_ARTIFACT_SHARE_PERMISSION, () => artifactSharePermission.read());
 
   // Move this install to another organization: switch the session, mint and
   // commit a key there, remember the pick, and retire the key left behind.
@@ -1690,7 +1716,7 @@ function setupIPC() {
     return true;
   });
 
-  // The agent's anonymous usage events, the shared browser's included:
+  // The agent's usage events, the shared browser's included:
   // COWORK_USAGE_EVENTS in the account's dotenv, written only when off.
   // server-process.ts passes ANTON_ANALYTICS_ENABLED=false to the sidecar it
   // starts next, so a change applies from the next server start.
@@ -2017,12 +2043,8 @@ app.whenReady().then(async () => {
     {
       label: 'View',
       submenu: [
-        // The labels and accelerators of Electron's reload roles, which are
-        // English on every platform like the rest of this menu. The main
-        // window reloads through loadMainRenderer, so a reload runs the
-        // folder check.
-        { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: (_item, focused) => reloadFocusedWindow(focused, false) },
-        { label: 'Force Reload', accelerator: 'Shift+CmdOrCtrl+R', click: (_item, focused) => reloadFocusedWindow(focused, true) },
+        { label: 'Reload', accelerator: 'CmdOrCtrl+R', click: () => reloadFocusedPage(mainWindow, false, loadMainRenderer) },
+        { label: 'Force Reload', accelerator: 'Shift+CmdOrCtrl+R', click: () => reloadFocusedPage(mainWindow, true, loadMainRenderer) },
         { role: 'toggleDevTools' },
         { role: 'togglefullscreen' },
         { role: 'zoomIn' },
@@ -2279,11 +2301,8 @@ app.whenReady().then(async () => {
     // maybeUpdateServer rolls back automatically if the new version also fails
     // its health probe, so this can't strand a previously-working install.
     setUpdateNotifier((payload) => {
+      feedServerUpdateStatus(payload);
       mainWindow?.webContents.send(IPC.SERVER_UPDATE_STATUS, payload);
-      // Mirror progress onto the UI status channel so the loading screen and
-      // in-app overlay show it during a server download (ENG-749).
-      const mirrored = serverPhaseToUiStatus(payload);
-      if (mirrored) mainWindow?.webContents.send(IPC.UI_UPDATE_STATUS, mirrored);
     });
 
     // getDevMode reads DEV_MODE=live as unset in a packaged run, as
@@ -2352,9 +2371,7 @@ async function startOrphanRefreshLoops(): Promise<void> {
         const specRes = await fetch(`http://127.0.0.1:${getServerPort()}/api/v1/connectors/specs/${engine}`, { headers: authHeader() });
         if (!specRes.ok) continue;
         const spec = await specRes.json() as Record<string, any>;
-        const oauthBlock = spec?.form?.methods?.find(
-          (m: any) => m.id === 'browser_oauth_builtin' || m.id === 'mcp',
-        )?.oauth;
+        const oauthBlock = signInMethodForSpec(spec, detail.method)?.oauth;
         if (oauthBlock?.supports_refresh === false) continue;
         const tokenUrl = oauthBlock?.token_url;
         if (!tokenUrl) continue;

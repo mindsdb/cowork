@@ -160,10 +160,10 @@ export function removesLoopbackExemption(bypassList: string): boolean {
  * those carry the bearer token and the window proof (authHeader in
  * server-auth.ts). Node sets the proxy up during its bootstrap, before the
  * main script runs, so deleting the variable here comes too late, and a
- * packaged build refuses the launch instead. The guard reads an unset value,
- * an empty value and `0` as off, and every other value as on. */
+ * packaged build refuses the launch instead. Node enables this option only
+ * when the environment variable is exactly `1`. */
 export function nodeEnvProxyOn(value: string | undefined): boolean {
-  return value !== undefined && value !== '' && value !== '0';
+  return value === '1';
 }
 
 /* Environment variables a packaged build deletes from its own environment at

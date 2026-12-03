@@ -44,6 +44,7 @@ interface RequestCase {
   window?: 'open' | 'gone' | 'unreadable';
   bringsProof?: string;
   viteDevPort?: string;
+  viteProxyPort?: number;
   serverToken?: boolean;
   authorized: boolean;
   proved: boolean;
@@ -66,6 +67,7 @@ function isRequestCase(value: unknown): value is RequestCase {
     && optional(entry.window, oneOf('open', 'gone', 'unreadable'))
     && optional(entry.bringsProof, isString)
     && optional(entry.viteDevPort, isString)
+    && optional(entry.viteProxyPort, (v) => Number.isInteger(v))
     && optional(entry.serverToken, isBoolean)
     && isBoolean(entry.authorized)
     && isBoolean(entry.proved)
@@ -133,6 +135,7 @@ function listenerWith(overrides: Partial<ServerTokenListenerDeps> & Pick<ServerT
     windowProof: () => PROOF,
     mainWindow: () => MAIN_WINDOW,
     viteDevPort: null,
+    viteProxyPort: null,
     gate: () => false,
     ...overrides,
   });
@@ -172,6 +175,7 @@ describe('the server token listener', () => {
     const listener = listenerWith({
       guard: frames.guard,
       viteDevPort: request.viteDevPort ?? null,
+      viteProxyPort: request.viteProxyPort ?? (request.viteDevPort ? SERVER_PORT : null),
       token: () => (request.serverToken === false ? null : TOKEN),
       windowProof: () => (request.serverToken === false ? null : PROOF),
       mainWindow: () => ({ open: MAIN_WINDOW, gone: null, unreadable: UNREADABLE_WINDOW }[request.window ?? 'open']),
@@ -329,6 +333,7 @@ describe('a request a pending server start holds', () => {
     const listener = listenerWith({
       guard,
       viteDevPort: '5173',
+      viteProxyPort: SERVER_PORT,
       gate: holdWhileServerStarts(() => SERVER_PORT, () => pendingStart().settled),
     });
 

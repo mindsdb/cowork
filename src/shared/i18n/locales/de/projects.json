@@ -596,6 +596,7 @@
     "autoPaused": "Automatisch pausiert",
     "paused": "Pausiert",
     "missed": "Verpasst",
+    "disabled": "Nicht ausführbar",
     "lastFailed": "Zuletzt fehlgeschlagen",
     "lastRunFailed": "Letzte Ausführung fehlgeschlagen",
     "stoppedAtLimit": "An Limit gestoppt",
@@ -625,6 +626,8 @@
     "finishingTitle": "Pausiert – die aktuelle Ausführung wird beendet",
     "finishingNote": "Solange pausiert ist, startet nichts Neues. „Ausführung stoppen“ beendet sie sofort; bereits Erledigtes bleibt erledigt.",
     "missedNote": "Die Aufgabe war mehr als eine Stunde verspätet und wurde daher nicht automatisch ausgeführt. Führen Sie sie jetzt aus oder bearbeiten Sie sie, um eine neue Zeit festzulegen.",
+    "disabledTitle": "Diese Aufgabe kann nicht ausgeführt werden",
+    "disabledNote": "Das Konto, zu dem sie gehört, wurde nicht gefunden. Löschen Sie sie und erstellen Sie sie neu.",
     "autoPausedTitleCount": "Pausiert nach {count} fehlgeschlagenen Ausführungen in Folge",
     "autoPausedTitle": "Pausiert nach wiederholt fehlgeschlagenen Ausführungen",
     "autoPausedNote": "„Fortsetzen“ aktiviert den Zeitplan wieder und holt eventuell eine ausstehende Ausführung nach. „Jetzt ausführen“ führt sie sofort einmal aus.",
@@ -710,6 +713,10 @@
     "project": "Projekt",
     "model": "Modell",
     "connections": "Verbindungen",
+    "connectionsAll": "{count, plural, one {# Verbindung} other {Alle # Verbindungen}}",
+    "connectionsSome": "{used} von {total, plural, one {# Verbindung} other {# Verbindungen}}",
+    "connectionsChange": "Ändern",
+    "connectionsDone": "Fertig",
     "accountDefault": "Kontostandard",
     "cancel": "Abbrechen",
     "saveAndRunOnce": "Speichern und einmal ausführen",
@@ -918,7 +925,9 @@
     "cancel": "Abbrechen",
     "moving": "Wird verschoben…",
     "moveTo": "Nach {name} verschieben",
-    "move": "Verschieben"
+    "move": "Verschieben",
+    "subtitleMany": "{count, plural, one {# Aufgabe samt Arbeit verschieben} other {# Aufgaben samt Arbeit verschieben}}",
+    "alreadyInMany": "Diese Aufgaben sind bereits in „{name}“."
   },
   "projectsView": {
     "newProject": "Neues Projekt",
@@ -963,6 +972,54 @@
       "title": "Noch keine Projekte",
       "description": "Erstellen Sie Ihr erstes Projekt, um Unterhaltungen und Ergebnisse zu bündeln.",
       "action": "Erstes Projekt erstellen"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Mit einer Idee beginnen",
+    "competitiveIntel": {
+      "title": "Wettbewerbs- und Preisbeobachtung",
+      "description": "Websites, Preisseiten, Stellenanzeigen und Product-Hunt-Launches der Konkurrenz prüfen, mit dem letzten Lauf vergleichen und nur wesentliche Änderungen melden.",
+      "prompt": "Prüfe die Websites, Preisseiten, Stellenanzeigen und neuen Product-Hunt-Launches meiner Wettbewerber. Vergleiche die Ergebnisse mit dem letzten Lauf dieser Aufgabe und melde nur wesentliche Änderungen: neue oder geänderte Preise und Tarife, neue Produkte oder Funktionen, auffällige Neueinstellungen oder Stellen sowie Launches. Nenne zu jeder Änderung, was sich wann geändert hat und warum es wichtig ist. Hat sich nichts Wesentliches geändert, sag das in einer Zeile. Wenn du meine Wettbewerber noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "morningBriefing": {
+      "title": "Persönliches Morgenbriefing",
+      "description": "Ein täglicher Überblick zur gewählten Uhrzeit: Branchennews, Marktbewegungen, SEC-Meldungen, Wetter und Sportergebnisse.",
+      "prompt": "Erstelle mein Morgenbriefing. Nimm die wichtigsten Branchennews auf, die Kursbewegungen der Unternehmen und Indizes, die ich verfolge, neue SEC-Meldungen, die man kennen sollte, das heutige Wetter an meinem Ort und die Ergebnisse meiner Teams von gestern Abend. Pro Abschnitt nur wenige Stichpunkte, das Wichtigste zuerst, mit Links zu den Quellen. Wenn du meine Branche, meine Aktien, meinen Ort oder meine Teams noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "pipelineWatchdog": {
+      "title": "Pipeline- und SLA-Wächter",
+      "description": "Salesforce, Linear oder GitHub auf festgefahrene Deals prüfen und das Team warnen, wenn ein Deployment oder eine Frist verpasst wird.",
+      "prompt": "Prüfe meine verbundenen Tools (Salesforce, Linear, GitHub) auf alles, was feststeckt oder gefährdet ist: Deals ohne Aktivität seit über einer Woche, überfällige oder blockierte Issues, Pull Requests, die seit mehr als zwei Tagen auf ein Review warten, und geplante Deployments oder Fristen, die verpasst wurden. Liste jeden Punkt mit Verantwortlichem, wie lange er schon feststeckt, und einem vorgeschlagenen nächsten Schritt. Das Dringendste zuerst."
+    },
+    "priceTracking": {
+      "title": "Dynamische Preis- und Versorgerbeobachtung",
+      "description": "Preise im Blick behalten, die sich im Tagesverlauf ändern, etwa lokale Strompreise fürs nächtliche Laden des E-Autos, und per E-Mail oder Slack benachrichtigen.",
+      "prompt": "Prüfe die heutigen Strompreise in meiner Region und nenne mir das günstigste Zeitfenster heute Nacht, um mein E-Auto zu laden, mit dem erwarteten Preis im Vergleich zum üblichen Tarif. Benachrichtige mich per E-Mail oder Slack, wenn die Preise ungewöhnlich hoch oder niedrig sind. Wenn du meine Region oder meinen Versorger noch nicht kennst, frag mich einmal und merk sie dir."
+    },
+    "inboxBrief": {
+      "title": "Morgendlicher Kalender- und Posteingangsüberblick",
+      "description": "Eine Zusammenfassung um 8:00 Uhr, die deinen Kalender abgleicht, wichtige E-Mails markiert und auflistet, was heute fällig ist.",
+      "prompt": "Erstelle meinen Morgenüberblick. Geh den heutigen Kalender und meine ungelesenen E-Mails durch. Liste die heutigen Termine mit je einer Zeile Kontext, markiere die E-Mails, die heute meine Aufmerksamkeit brauchen, und warum, und liste die heute fälligen Aufgaben. So kurz, dass man es in zwei Minuten liest."
+    },
+    "fileOrganization": {
+      "title": "Lokale Dateien und Ordner aufräumen",
+      "description": "Eine wöchentliche Aufräumrunde, die deinen Downloads-Ordner sortiert, Belege umbenennt und lose Notizen in Ordner ablegt.",
+      "prompt": "Räum meinen Downloads-Ordner auf. Sortiere die Dateien nach Art und Zweck in Ordner, benenne Belege und Rechnungen nach Datum, Anbieter und Betrag um und verschiebe lose Notizen nach Thema in einen Ordner „Notizen“. Lösche nichts. Liste danach auf, was du verschoben hast und wo du dir nicht sicher warst."
+    },
+    "crmHygiene": {
+      "title": "CRM- und Vertriebspipeline-Pflege",
+      "description": "Neue Leads täglich sichten, Follow-ups für liegengebliebene Leads oder fehlgeschlagene Zahlungen entwerfen und montags einen Pipeline-Überblick schicken.",
+      "prompt": "Sichte die gestern eingegangenen Leads in meinem CRM: bewerte sie, markiere die besten und notiere fehlende Angaben. Entwirf Follow-up-E-Mails für Leads ohne Antwort seit über einer Woche und für Kunden mit fehlgeschlagenen Zahlungen, die ich vor dem Versand prüfe. Montags füge einen Überblick über die Pipeline nach Phase mit den Änderungen zur Vorwoche hinzu."
+    },
+    "financialRollup": {
+      "title": "Wöchentlicher Geschäfts- und Finanzbericht",
+      "description": "Ein Freitagsbericht, der Transaktionen aus Stripe oder Kontoauszügen in deine Tabellen und Buchhaltungsblätter überträgt.",
+      "prompt": "Erstelle meinen wöchentlichen Finanzbericht. Hol die Transaktionen dieser Woche aus Stripe und meinem verbundenen Bankkonto oder den Kontoauszügen und aktualisiere meine Umsatztabelle, das Abo-Protokoll und das monatliche Buchhaltungsblatt. Fasse Umsatz, Erstattungen, neue und gekündigte Abos sowie auffällige Ausgaben im Vergleich zur Vorwoche zusammen und markiere alles Ungewöhnliche."
+    },
+    "teamStatus": {
+      "title": "Teamstatus und Meeting-Vorbereitung",
+      "description": "Ein Statusbericht am Montag aus Slack und deinen Projekttools, dazu die Aufgaben aus den Meeting-Transkripten.",
+      "prompt": "Schreib den Teamstatusbericht für diese Woche. Sammle Updates aus Slack und meinen Projekttools: was letzte Woche ausgeliefert wurde, was in Arbeit ist, was blockiert ist und wer verantwortlich ist. Ergänze die offenen Aufgaben aus den Meeting-Transkripten der letzten Woche mit Verantwortlichen und Fälligkeiten. Formatiere ihn so, dass ich ihn in Slack einfügen kann."
     }
   }
 }

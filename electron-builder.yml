@@ -151,8 +151,8 @@ deb:
   # Overriding depends replaces electron-builder's defaults, so the default
   # runtime libs are repeated here. curl bootstraps uv on first run; git is for
   # coding mode's per-task worktrees, NOT the server install (every packaged
-  # kind resolves the pypi channel). lsof backs killProcessOnPort()'s orphan
-  # reaping (server-process.ts) — none are guaranteed on a minimal Debian.
+  # kind resolves the pypi channel). Neither is guaranteed on a minimal Debian.
+  # The server start reads its listeners from /proc, so lsof is not needed.
   depends:
     - libgtk-3-0
     - libnotify4
@@ -163,7 +163,6 @@ deb:
     - libatspi2.0-0
     - libuuid1
     - libsecret-1-0
-    - lsof
     - git
     - curl
 

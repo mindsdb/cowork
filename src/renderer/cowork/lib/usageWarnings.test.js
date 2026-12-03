@@ -24,6 +24,7 @@ import {
   USAGE_ACTIONS,
   BALANCE_WARN_USD,
   upgradeAction,
+  walletCanPay,
 } from './usageWarnings';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL } from '../../lib/mindsUrls';
 import { compareCreditNotice } from './compareSides';
@@ -919,7 +920,7 @@ describe('upgrade actions', () => {
 });
 
 describe('deriveComposerWarning on a plan', () => {
-  it('reads exactly as before with no plan or a Free plan', () => {
+  it('reads exactly as before with no plan or a Free plan while nothing is used up', () => {
     for (const over of [{}, EMPTY_WALLET, { freeTokens: at(10) }]) {
       const before = deriveComposerWarning(usage(over), { model: null });
       expect(deriveComposerWarning(usage({ ...over, plan: null }), { model: null })).toEqual(before);
@@ -990,6 +991,55 @@ describe('deriveComposerWarning on a plan', () => {
     const half = planRead('plus', [{ window: '5h', percentUsed: 50, resetsAt: IN_2H }], EMPTY_WALLET);
     expect(deriveComposerWarning(full, { providerType: 'anthropic' })).toBeNull();
     expect(usageTransitions(half, full, { providerType: 'openai-compatible' })).toEqual([]);
+  });
+});
+
+describe('deriveComposerWarning: a plan for a Free organization out of allowance or funds', () => {
+  const upgrades = (w) => w.actions.filter((x) => x.key === 'upgrade').map((x) => x.tier);
+
+  it('offers Plus first on an empty wallet, next to Add funds, with or without a saved card', () => {
+    for (const hasToppedUp of [true, false]) {
+      const read = planRead('free', [], { freeTokens: at(0), balance: { usd: 0, canConsume: false, hasToppedUp, alert: 'depleted' } });
+      const w = deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+      expect(w.kind).toBe('balance_empty');
+      expect(labels(w)).toEqual(['Get Plus', 'Add funds', 'Set up auto top up']);
+    }
+  });
+
+  it('offers Plus first beside Add funds with auto top up on', () => {
+    const read = planRead('free', [], {
+      freeTokens: at(0),
+      balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' },
+    });
+    const w = deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+    expect(w.kind).toBe('balance_empty');
+    expect(labels(w)).toEqual(['Get Plus', 'Add funds']);
+  });
+
+  it('offers Pro for a pick only Pro covers, and Plus for the router or an unknown coverage', () => {
+    const read = planRead('free', [], { freeTokens: at(0), ...EMPTY_WALLET });
+    expect(upgrades(deriveComposerWarning(read, { model: 'claude-opus-5-5', coveredByTier: 'pro' }))).toEqual(['pro']);
+    expect(upgrades(deriveComposerWarning(read, { model: null }))).toEqual(['plus']);
+    expect(upgrades(deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: null }))).toEqual(['plus']);
+  });
+
+  it('offers Plus when the free allowance is nearly gone or used up with no wallet figure', () => {
+    expect(upgrades(deriveComposerWarning(planRead('free', [], { balance: null, freeTokens: at(5) }), { model: null }))).toEqual(['plus']);
+    expect(upgrades(deriveComposerWarning(planRead('free', [], { balance: null, freeTokens: at(0) }), { model: null }))).toEqual(['plus']);
+  });
+
+  it('offers nothing new with no plan on the read, or on Plus and Pro', () => {
+    const over = { freeTokens: at(0), ...EMPTY_WALLET };
+    expect(upgrades(deriveComposerWarning(usage({ ...over, plan: null }), { model: 'glm-5.3', coveredByTier: 'plus' }))).toEqual([]);
+    for (const tier of ['plus', 'pro']) {
+      const w = deriveComposerWarning(planRead(tier, [], over), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+      expect(w ? w.actions.filter((x) => x.key === 'upgrade' && x.tier === 'plus') : []).toEqual([]);
+    }
+  });
+
+  it('says nothing while a healthy wallet carries the next task', () => {
+    expect(deriveComposerWarning(planRead('free', [], { freeTokens: at(0) }), { model: null })).toBeNull();
   });
 });
 
@@ -1257,3 +1307,19 @@ describe('modelAccessSignature on a plan', () => {
     expect(modelAccessSignature(planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }]))).not.toBe(plus);
   });
 });
+
+describe('walletCanPay (ENG-4923)', () => {
+  it('is yes with money in the wallet, or auth\'s yes without a balance read', () => {
+    expect(walletCanPay({ reachable: true, balance: { usd: 5 } })).toBe(true);
+    expect(walletCanPay({ reachable: true, walletCanConsume: true })).toBe(true);
+  });
+
+  it('is no for an empty wallet, an unread one, or auth\'s no', () => {
+    expect(walletCanPay({ reachable: true, balance: { usd: 0 } })).toBe(false);
+    expect(walletCanPay({ reachable: true, balance: { usd: 5, alert: 'depleted' } })).toBe(false);
+    expect(walletCanPay({ reachable: true, walletCanConsume: false, balance: { usd: 5 } })).toBe(false);
+    expect(walletCanPay({ reachable: false })).toBe(false);
+    expect(walletCanPay(null)).toBe(false);
+  });
+});
+

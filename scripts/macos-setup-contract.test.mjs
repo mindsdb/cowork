@@ -317,9 +317,13 @@ test('a refused launch ends with status 1 and the guard\'s line on stderr', () =
 });
 
 test('under ELECTRON_RUN_AS_NODE the app never prints the Node answer', () => {
+  const control = spawnSync(process.execPath, RUN_AS_NODE.args, { encoding: 'utf8' });
+  assert.equal(control.status, 0, control.stderr);
+  assert.equal(control.stdout.trim(), RUN_AS_NODE.marker);
   assert.deepEqual(runAsNodeProblems({ stdout: '[main] other output\n', stderr: '' }), []);
   assert.match(runAsNodeProblems({ stdout: `${RUN_AS_NODE.marker}\n`, stderr: '' }).join(' '), /ran the app as Node: it printed node-ran\./);
   assert.match(runAsNodeProblems({ stdout: '', stderr: `${RUN_AS_NODE.marker}\r\n` }).join(' '), /ran the app as Node/);
+  assert.match(runAsNodeProblems({ stdout: '', stderr: '', exit: { code: 9, signal: null } }).join(' '), /probe ended with status 9/);
   // The launch's own arguments in a log line are not the answer.
   assert.deepEqual(runAsNodeProblems({ stdout: '', stderr: `argv: ${RUN_AS_NODE.args.join(' ')}\n` }), []);
 });
@@ -352,13 +356,12 @@ test('the smoke launches the installed app before it makes the inspectable copy'
    process ids beside its Chromium profile folder, so a test can check that
    the step killed both. */
 const FAKE_APP = `
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const { writeFileSync } = require('node:fs');
 const defect = process.env.FAKE_DEFECT || '';
 const args = process.argv.slice(2);
 if (process.env.ELECTRON_RUN_AS_NODE === '1' && defect === 'runs-as-node') {
-  console.log('node-ran');
-  process.exit(0);
+  process.exit(spawnSync(process.execPath, args, { stdio: 'inherit' }).status ?? 1);
 }
 if (args.some((arg) => arg.startsWith('--host-rules'))) {
   if (defect === 'ignores-guard') process.exit(0);
@@ -366,8 +369,7 @@ if (args.some((arg) => arg.startsWith('--host-rules'))) {
   process.exit(1);
 }
 const helper = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
-const profile = args.find((arg) => arg.startsWith('--user-data-dir=')).slice('--user-data-dir='.length);
-writeFileSync(profile + '.pids', JSON.stringify([process.pid, helper.pid]));
+writeFileSync(process.env.FAKE_PROFILE + '.pids', JSON.stringify([process.pid, helper.pid]));
 if (defect === 'quits') process.exit(0);
 setInterval(() => {}, 1000);
 `;
@@ -385,7 +387,10 @@ function fakeInstalledApp(defect = '') {
   const saved = new Map();
   const app = {
     executable,
-    profile: async (purpose) => ({ env: { FAKE_DEFECT: defect }, userDataDir: join(mkdtempSync(join(folder, `${purpose}-`)), 'chromium') }),
+    profile: async (purpose) => {
+      const userDataDir = join(mkdtempSync(join(folder, `${purpose}-`)), 'chromium');
+      return { env: { FAKE_DEFECT: defect, FAKE_PROFILE: userDataDir }, userDataDir };
+    },
     save: (name, value) => saved.set(name, value),
   };
   const pids = () => readdirSync(folder).map((name) => join(folder, name, 'chromium.pids')).filter((file) => existsSync(file)).flatMap((file) => JSON.parse(readFileSync(file, 'utf8')));
@@ -411,7 +416,7 @@ test('the launch step passes a release build, and kills each app it starts and t
   await checkLaunches(app, TEST_RUN_MS);
   assert.deepEqual([...saved.keys()], ['launch-denied-switch.log', 'launch-run-as-node.log', 'launch-plain.log']);
   assert.match(saved.get('launch-denied-switch.log'), /--user-data-dir=\S+ --host-rules=MAP \* 127\.0\.0\.1\nexit: status 1/);
-  assert.match(saved.get('launch-run-as-node.log'), /^\$ ELECTRON_RUN_AS_NODE=1 .*fake-app --user-data-dir=\S+ -e console\.log\("node-ran"\)\nexit: signal SIGKILL \(stopped\)\n/);
+  assert.match(saved.get('launch-run-as-node.log'), /^\$ ELECTRON_RUN_AS_NODE=1 .*fake-app -e console\.log\("node-ran"\)\nexit: signal SIGKILL \(stopped\)\n/);
   // The plain launch still ran when the step stopped it.
   assert.match(saved.get('launch-plain.log'), /\nexit: signal SIGKILL \(stopped\)\n/);
   // The run-as-node and plain launches each start the app and one child.

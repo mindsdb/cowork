@@ -35,6 +35,7 @@ function Row({ entry, onOpen, highlighted = false }) {
   return (
     <button
       type="button"
+      data-entry-id={entry.id}
       onClick={onOpen}
       className={`w-full flex items-center gap-3 p-2 rounded-lg border-0 text-left cursor-pointer font-[inherit] ${highlighted ? 'bg-[var(--surface-raised)]' : 'bg-transparent'} hover:bg-[var(--surface-raised)]`}
     >
@@ -120,9 +121,9 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
           {Ico.chevLeft(14)} {query ? t('gallery.backToResults', { query }) : t('gallery.backToAll')}
         </Button>
         <div className="flex items-center gap-1.5">
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} disabled={position <= 1} onClick={() => onStep(-1)}>{Ico.chevLeft(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.previous')} data-step={-1} disabled={position <= 1} onClick={() => onStep(-1)}>{Ico.chevLeft(14)}</Button>
           <span className="text-[12px] text-ink-3 min-w-[44px] text-center" aria-live="polite">{t('gallery.position', { current: position, total })}</span>
-          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} disabled={position >= total} onClick={() => onStep(1)}>{Ico.chevRight(14)}</Button>
+          <Button icon size="sm" variant="subtle" aria-label={t('gallery.next')} data-step={1} disabled={position >= total} onClick={() => onStep(1)}>{Ico.chevRight(14)}</Button>
           <Button icon size="sm" variant="subtle" className="ml-1" aria-label={t('gallery.hide')} onClick={onHide}>{Ico.close(14)}</Button>
         </div>
       </div>
@@ -182,7 +183,7 @@ export default function GalleryColumn({
   reserveCorner = false,
 }) {
   const { t } = useTranslation('shell');
-  const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null });
+  const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null, openedFrom: null });
   const place = placeProp ?? ownPlace;
   const placeRef = useRef(place);
   placeRef.current = place;
@@ -194,13 +195,59 @@ export default function GalleryColumn({
   const { query, category, openId } = place;
   const setQuery = (value) => update({ query: value });
   const setCategory = (value) => update({ category: value });
-  const setOpenId = (value) => update({ openId: value });
   const [focusDetail, setFocusDetail] = useState(0);
+  const [focusList, setFocusList] = useState(null);
   const searchRef = useRef(null);
+  const asideRef = useRef(null);
+  const listRef = useRef(null);
+  const statusRef = useRef(null);
+  const focusOnLoadRef = useRef(false);
 
+  // When the gallery opens, move the cursor into it so Escape and the arrows work.
+  // If an example is open, it covers the search box, so use the example's title.
+  // This only runs on open, because picking an example already moves the cursor.
+  // Before the list has loaded there is neither; the loading message holds focus
+  // until the list arrives.
   useEffect(() => {
-    if (focusSearch) searchRef.current?.focus();
+    if (!focusSearch) return;
+    if (!manifest) {
+      focusOnLoadRef.current = true;
+      statusRef.current?.focus();
+    } else if (openId) setFocusDetail((n) => n + 1);
+    else searchRef.current?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSearch]);
+
+  // Leaving an example removes the control that had focus. Put focus back on the
+  // row of the example the person left, or the search box when that row is not
+  // in the list now, so Escape and Tab keep working inside the column. A Start
+  // here example is listed twice; return to the copy the person opened, which
+  // is kept with the opened example so it survives a fold.
+  useEffect(() => {
+    if (!focusList || openId) return;
+    const rows = [...(listRef.current?.querySelectorAll('[data-entry-id]') ?? [])]
+      .filter((el) => el.dataset.entryId === focusList.id);
+    const row = focusList.startHere ? rows[0] : rows[rows.length - 1];
+    (row ?? searchRef.current)?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusList]);
+
+  // The list replaces the loading message (and Try again, which hides itself
+  // while the list loads); focus follows to the search box, or the opened
+  // example's title, unless the person has since moved focus out of the column.
+  useEffect(() => {
+    if (!manifest || !focusOnLoadRef.current) return;
+    focusOnLoadRef.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body && !asideRef.current?.contains(active)) return;
+    if (placeRef.current.openId) setFocusDetail((n) => n + 1);
+    else searchRef.current?.focus();
+  }, [manifest]);
+  const retry = () => {
+    focusOnLoadRef.current = true;
+    statusRef.current?.focus();
+    onRetry();
+  };
 
   const view = useMemo(
     () => (manifest ? filterGallery(manifest, { query, category }) : null),
@@ -223,13 +270,26 @@ export default function GalleryColumn({
   const index = opened ? list.findIndex((entry) => entry.id === opened.id) : -1;
 
   const open = (entry, from) => {
-    setOpenId(entry.id);
+    update({ openId: entry.id, openedFrom: from });
     if (from !== 'step') setFocusDetail((n) => n + 1);
     trackGalleryExampleOpened(entry.id, from);
   };
+  const leave = (patch = {}) => {
+    const { openId: from, openedFrom } = placeRef.current;
+    update({ ...patch, openId: null, openedFrom: null });
+    setFocusList({ id: from, startHere: openedFrom === 'start_here' });
+  };
+  // Landing on the first or last example disables the step button that was
+  // pressed or focused, which drops focus to the page; the heading takes it.
+  // Safari doesn't focus a clicked button, so focus on the page counts too.
   const step = (delta) => {
-    const next = list[index + delta];
-    if (next) open(next, 'step');
+    const landing = index + delta;
+    const next = list[landing];
+    if (!next) return;
+    const active = document.activeElement;
+    const losesFocus = !active || active === document.body || Number(active.dataset?.step) === delta;
+    open(next, 'step');
+    if (losesFocus && (landing === 0 || landing === list.length - 1)) setFocusDetail((n) => n + 1);
   };
 
   const onKeyDown = (event) => {
@@ -248,6 +308,7 @@ export default function GalleryColumn({
 
   return (
     <aside
+      ref={asideRef}
       aria-labelledby="home-gallery-title"
       onKeyDown={onKeyDown}
       className={`home-gallery flex flex-col min-h-0 h-full overflow-hidden bg-[var(--sidebar-bg,var(--surface))] ${variant === 'panel' ? 'border border-solid border-line rounded-[14px] shadow-sh-2' : ''} ${className}`}
@@ -258,9 +319,9 @@ export default function GalleryColumn({
           position={index + 1}
           total={list.length}
           query={view?.searching ? query.trim() : ''}
-          onBack={() => setOpenId(null)}
+          onBack={() => leave()}
           onStep={step}
-          onCategory={(next) => update({ category: next, query: '', openId: null })}
+          onCategory={(next) => leave({ category: next, query: '' })}
           onStart={onStart}
           homeState={{ filesAttached, setupNeeded }}
           onOwnWork={onOwnWork}
@@ -315,11 +376,11 @@ export default function GalleryColumn({
             </>
           )}
         </div>
-        <div className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+        <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
           {!manifest && (
-            <div role="status" className="px-2 flex flex-col items-start gap-2">
+            <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
               <p className="m-0 text-[13px] text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>
-              {failure && onRetry && <Button variant="subtle" size="sm" onClick={onRetry}>{t('gallery.retry')}</Button>}
+              {failure && onRetry && <Button variant="subtle" size="sm" onClick={retry}>{t('gallery.retry')}</Button>}
             </div>
           )}
           {manifest && view.searching && (

@@ -268,6 +268,7 @@ describe('index: the launch guard runs before either branch', () => {
 
   it.each([
     { name: '0', value: '0' },
+    { name: 'false', value: 'false' },
     { name: 'empty', value: '' },
   ])('lets a packaged launch with NODE_USE_ENV_PROXY $name through to the app', async ({ value }) => {
     launch.switches = [];

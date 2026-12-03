@@ -254,6 +254,8 @@ function ActiveList({ tasks, onSelect, onClear }) {
 export default function HomeView({
   greeting, showDots, onComposeTask,
   activeTasks, onSelectTask, onClearActive,
+  // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
+  modeSwitch = null,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
   attachments, connectors, onAttachFiles, onRemoveAttachment,
   onAddGoogleDriveFiles,
@@ -297,6 +299,10 @@ export default function HomeView({
   active = true,
   // Opens the Use Case Gallery column; null while it is open or not offered.
   onOpenGallery = null,
+  // The Continue card for the person's last task (components/ContinueCard),
+  // or null. It shows only on a plain Home in view: not behind another
+  // workspace, no task mode picked, no own-work start, nothing blocking a send.
+  continueCard = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -725,7 +731,7 @@ export default function HomeView({
   return (
     <div
       ref={homeRef}
-      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent"
+      className="relative flex-1 overflow-auto flex flex-col items-center justify-center pt-0 px-10 pb-[60px] bg-transparent mode-enter"
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
@@ -892,6 +898,7 @@ export default function HomeView({
             </div>
           ) : (
             <Composer
+              metaEnd={modeSwitch}
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
@@ -939,6 +946,7 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
+            {continueCard && active && !blocked && !codingModeEnabled && !ownWork && !taskMode && continueCard}
             {galleryHint && taskMode && (
               <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}

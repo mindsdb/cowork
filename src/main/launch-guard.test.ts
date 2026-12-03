@@ -125,7 +125,7 @@ const NODE_ENV_PROXY_REFUSAL: LaunchRefusal = { reason: 'node-env-proxy' };
 
 const nodeEnvProxyCases: GuardCase[] = [
   ...refusedOnlyWhenPackaged('NODE_USE_ENV_PROXY=1', {}, NODE_ENV_PROXY_REFUSAL, '1'),
-  { name: 'packaged, NODE_USE_ENV_PROXY=true: refused', packaged: true, switches: {}, inspectorActive: false, nodeUseEnvProxy: 'true', expected: NODE_ENV_PROXY_REFUSAL },
+  { name: 'packaged, NODE_USE_ENV_PROXY=true: allowed', packaged: true, switches: {}, inspectorActive: false, nodeUseEnvProxy: 'true', expected: null },
   { name: 'packaged, NODE_USE_ENV_PROXY=0: allowed', packaged: true, switches: {}, inspectorActive: false, nodeUseEnvProxy: '0', expected: null },
   { name: 'packaged, NODE_USE_ENV_PROXY empty: allowed', packaged: true, switches: {}, inspectorActive: false, nodeUseEnvProxy: '', expected: null },
   /* Corporate networks need a proxy, and Chromium's proxy switches keep the loopback exemption. */
@@ -217,8 +217,9 @@ describe('nodeEnvProxyOn', () => {
     { value: '', expected: false },
     { value: '0', expected: false },
     { value: '1', expected: true },
-    { value: 'true', expected: true },
-    { value: '00', expected: true },
+    { value: 'true', expected: false },
+    { value: 'false', expected: false },
+    { value: '00', expected: false },
   ])('$value: $expected', ({ value, expected }) => {
     expect(nodeEnvProxyOn(value)).toBe(expected);
   });

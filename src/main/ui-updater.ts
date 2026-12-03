@@ -461,11 +461,15 @@ export async function extractTarGz(buf: Buffer, targetDir: string): Promise<void
   fs.mkdirSync(targetDir, { recursive: true });
   const tmpFile = path.join(getCacheDir(), 'download.tar.gz');
   fs.writeFileSync(tmpFile, buf);
-  const { execFileSync } = require('child_process');
+  // Async: a synchronous tar blocks the main process, freezing IPC and
+  // repaints for as long as a slow disk or a virus scanner holds it.
+  const { execFile } = require('child_process');
   try {
-    execFileSync('tar', ['xzf', tmpFile, '-C', targetDir], {
-      timeout: TAR_EXTRACT_TIMEOUT_MS,
-      killSignal: 'SIGKILL',
+    await new Promise<void>((resolve, reject) => {
+      execFile('tar', ['xzf', tmpFile, '-C', targetDir], {
+        timeout: TAR_EXTRACT_TIMEOUT_MS,
+        killSignal: 'SIGKILL',
+      }, (error: Error | null) => (error ? reject(error) : resolve()));
     });
   } finally {
     try { fs.unlinkSync(tmpFile); } catch { /* best-effort cleanup */ }
@@ -620,7 +624,8 @@ export async function checkForUIUpdate(): Promise<UpdateCheckResult> {
 
 /**
  * Download, verify, stage, and activate a UI update in one shot.
- * Returns true if the update was applied successfully.
+ * Returns true for an applied update, false for a completed decision or attempt,
+ * and null when the release manifest could not be read.
  *
  * Single-flighted: both the manual apply (UI_UPDATE_APPLY) and the boot/poll
  * reach here, and downloadAndStage's `rmDir(staging)` + extract runs outside the
@@ -628,7 +633,7 @@ export async function checkForUIUpdate(): Promise<UpdateCheckResult> {
  * extracting while the other renames staging→current). Concurrent callers share
  * the one in-flight run.
  */
-let _applyInFlight: Promise<boolean> | null = null;
+let _applyInFlight: Promise<boolean | null> | null = null;
 // The manifest version the last apply downloaded, or null when it stopped
 // before downloading (no manifest, quarantined, not newer, held for server
 // compat). Read-only observability: the orchestrator credits a failed apply
@@ -642,18 +647,18 @@ export function lastUiApplyAttempt(): string | null {
   return _lastAttemptedVersion;
 }
 
-export function applyUIUpdate(): Promise<boolean> {
+export function applyUIUpdate(): Promise<boolean | null> {
   if (_applyInFlight) return _applyInFlight;
   _applyInFlight = runApplyUIUpdate().finally(() => { _applyInFlight = null; });
   return _applyInFlight;
 }
 
-async function runApplyUIUpdate(): Promise<boolean> {
+async function runApplyUIUpdate(): Promise<boolean | null> {
   _lastAttemptedVersion = null;
   if (!otaEnabled()) return false;
   warnIfBundledVersionNotCalVer();
   const fetched = await fetchVerifiedRelease();
-  if (!fetched.ok) return false;
+  if (!fetched.ok) return fetched.reason === 'unreachable' ? null : false;
   const { release } = fetched;
 
   const rejected = getRejectedVersion();

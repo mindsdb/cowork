@@ -57,6 +57,16 @@ export const SHELL_DOWNLOAD_PAGE = 'https://mindshub.ai/download';
  */
 export const MIN_MACOS_FOR_LATEST_SHELL = 13;
 
+/** True on a macOS the newest shell no longer runs on, where the feed and the
+ *  installer both refuse the update, so a shell offer would be a dead end.
+ *  `systemVersion` is Electron's `process.getSystemVersion()` ("12.7.4"). An
+ *  unreadable version never blocks. */
+export function macosBlocksShellOffers(platform: string, systemVersion: string | undefined): boolean {
+  if (platform !== 'darwin') return false;
+  const major = Number.parseInt(String(systemVersion ?? '').split('.')[0], 10);
+  return Number.isFinite(major) && major > 0 && major < MIN_MACOS_FOR_LATEST_SHELL;
+}
+
 export type ShellBuildKind = 'dev' | 'preview' | 'stable' | 'prod';
 export type ShellVersionSource = 'bundled' | 'ota' | 'web';
 

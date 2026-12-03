@@ -134,12 +134,21 @@ describe('routeFileRequest', () => {
     expect(routeFileRequest(get(url), servedView)).toEqual({ kind: 'not-found' });
   });
 
-  it('keeps a differently spelled cache URL inside the cache where the volume ignores case, and finds no served file for it', () => {
-    const upper = fileUrl(currentDir.toUpperCase(), 'index.html');
-    expect(routeFileRequest(get(upper), servedView, path, fileURLToPath, true)).toEqual({ kind: 'not-found' });
-    expect(routeFileRequest(get(fileUrl(currentDir, 'INDEX.HTML')), servedView, path, fileURLToPath, true))
+  it('uses POSIX spelling for signed paths and folds the cache root only on case-insensitive volumes', () => {
+    const view = { cacheDir: '/ui-cache', servedRoot: '/ui-cache/current' };
+    const posixPath = (url: string) => fileURLToPath(url, { windows: false });
+    const upperRoot = get('file:///UI-CACHE/CURRENT/index.html');
+    expect(routeFileRequest(upperRoot, view, path.posix, posixPath, true)).toEqual({ kind: 'not-found' });
+    expect(routeFileRequest(upperRoot, view, path.posix, posixPath, false)).toEqual({ kind: 'pass-through' });
+    expect(routeFileRequest(get('file:///ui-cache/current/INDEX.HTML'), view, path.posix, posixPath, true))
       .toEqual({ kind: 'served-file', relativePath: 'INDEX.HTML' });
-    expect(routeFileRequest(get(upper), servedView, path, fileURLToPath, false)).toEqual({ kind: 'pass-through' });
+  });
+
+  it('routes a differently cased Windows cache directory through the signed reader', () => {
+    const view = { cacheDir: 'C:\\ui-cache', servedRoot: 'C:\\ui-cache\\current' };
+    const windowsPath = (url: string) => fileURLToPath(url, { windows: true });
+    expect(routeFileRequest(get('file:///C:/UI-CACHE/CURRENT/index.html'), view, path.win32, windowsPath, false))
+      .toEqual({ kind: 'served-file', relativePath: 'index.html' });
   });
 
   it('maps a Windows request with / separators', () => {

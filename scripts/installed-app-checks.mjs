@@ -101,7 +101,9 @@ export function refusalProblems({ exit, stderr }) {
 
 /** What is wrong with a launch under ELECTRON_RUN_AS_NODE=1. @param {LaunchOutput} output */
 export function runAsNodeProblems(output) {
-  return printed(output, RUN_AS_NODE.marker) ? [`ELECTRON_RUN_AS_NODE ran the app as Node: it printed ${RUN_AS_NODE.marker}.`] : [];
+  if (printed(output, RUN_AS_NODE.marker)) return [`ELECTRON_RUN_AS_NODE ran the app as Node: it printed ${RUN_AS_NODE.marker}.`];
+  if (output.exit && output.exit.code !== 0) return [`The run-as-Node probe ended with ${describeExit(output.exit)}.`];
+  return [];
 }
 
 /** Starts `executable` in a process group of its own, outside Windows, so stop() can kill its children too. @returns {Launch} */
@@ -151,7 +153,9 @@ async function stop(run) {
     @param {InstalledApp} app @param {string} name @param {LaunchOptions} options @param {(run: Launch) => Promise<void>} body */
 async function withLaunch(app, name, { args = [], env = {} }, body) {
   const profile = await app.profile(name);
-  const argv = [`--user-data-dir=${profile.userDataDir}`, ...args];
+  // Node rejects Chromium switches before reaching -e. This probe still has
+  // its own home and app-data directories through the profile environment.
+  const argv = env.ELECTRON_RUN_AS_NODE === '1' ? [...args] : [`--user-data-dir=${profile.userDataDir}`, ...args];
   const run = launch(app.executable, argv, { ...profile.env, ...env });
   try {
     await body(run);
