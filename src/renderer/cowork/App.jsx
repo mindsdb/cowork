@@ -82,7 +82,7 @@ import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
@@ -119,6 +119,7 @@ import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, server
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
 import { useOrgBranding } from './hooks/useOrgBranding';
+import { OrgBrandingNameContext } from './hooks/useOrgBrandingName';
 import { windowTitleFor, withBrandingDraft } from '../lib/orgBranding';
 import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
@@ -3333,8 +3334,9 @@ function AppCore() {
     // The prefill starts Home's draft over.
     clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const targetName = projectName || 'general';
-    const proj = projects.find((p) => p.name === targetName);
+    const proj = projectName && projectName !== 'general'
+      ? projects.find((p) => p.name === projectName)
+      : findDefaultProject(projects);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -4315,7 +4317,7 @@ function AppCore() {
   // errors here surface through the composer's existing inline error UI
   // (same as any other send failure) — no separate toast plumbing needed.
   const launchCodingModeTask = async (text, meta) => {
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const effectiveProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null) || generalProject;
     if (!canRunProject(effectiveProject)) throw new Error(tApp('tasks.ownerOnly'));
     if (!effectiveProject?.path) {
@@ -4366,7 +4368,7 @@ function AppCore() {
   // place. Returns null rather than throwing so a caller can surface an
   // actionable error instead of sending against a project that isn't there.
   const ensureGeneralProject = async () => {
-    const existing = runnableProjects.find((p) => p.name === 'general');
+    const existing = findDefaultProject(runnableProjects);
     if (existing) return existing;
     try {
       await createProject('general');
@@ -4374,7 +4376,7 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
-      return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
+      return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
       // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
@@ -4436,9 +4438,9 @@ function AppCore() {
       // A caller that keeps something beside this chat (a doc) names the
       // placeholder's id ahead, so it finds the chat this makes.
       const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
-      const generalFallback = runnableProjects.find((p) => p.name === 'general');
+      const generalFallback = findDefaultProject(runnableProjects);
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
-      const effectiveProjectName = requestedProject?.name || 'general';
+      const effectiveProjectName = requestedProject?.name || generalFallback?.name || 'general';
       const effectiveProjectId = (requestedProject ? requestedProject.id : generalFallback?.id) || null;
       const effectiveProjectPath = requestedProject?.path
         || generalFallback?.path
@@ -4472,12 +4474,12 @@ function AppCore() {
     // task into "general" (server provisions it on startup). If for
     // any reason it isn't in the projects list yet (e.g. an upgrade
     // from a build that didn't auto-create it), bootstrap it now.
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
     if (!requestedProject && !generalProject) {
       generalProject = await ensureGeneralProject();
     }
-    const effectiveProjectName = requestedProject?.name || 'general';
+    const effectiveProjectName = requestedProject?.name || generalProject?.name || 'general';
     const effectiveProjectId = (requestedProject ? requestedProject.id : generalProject?.id) || null;
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
@@ -8671,9 +8673,11 @@ function AppCore() {
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
-          <CoworkProvider value={coworkValue}>
-            <CoworkRouterProvider router={routerRef.current} />
-          </CoworkProvider>
+          <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
+            <CoworkProvider value={coworkValue}>
+              <CoworkRouterProvider router={routerRef.current} />
+            </CoworkProvider>
+          </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>

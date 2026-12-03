@@ -17,7 +17,7 @@ import { relativeAge } from '../../lib/formatTime';
 import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
-import { isReservedProjectName } from '../../lib/sharedResourceAccess';
+import { isReservedProject } from '../../lib/sharedResourceAccess';
 import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
@@ -142,7 +142,7 @@ function useProjectSlots({
   const running = tasksFor(project, tasks).filter((t) => t.status === 'active').length;
   const triggerRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
 
   // When entering edit mode, focus + select the entire name on the
   // next paint so the user can type immediately to replace it (or

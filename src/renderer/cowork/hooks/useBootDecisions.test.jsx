@@ -85,6 +85,16 @@ describe('useBootDecisions', () => {
     expect(apiMock.createProject).not.toHaveBeenCalled();
   });
 
+  /* ENG-4943: in MindsHub mode the person's own General is `_general-<id>`,
+     flagged is_default. Looking for `general` by name created a second one. */
+  it('selects the own General by is_default and creates nothing', () => {
+    const own = { id: 'o', name: '_general-abc', display_name: 'General', is_default: true };
+    const orgGeneral = { id: 'g', name: 'general', is_default: false };
+    const { d } = render({ serverOnline: true, projects: [orgGeneral, own] });
+    expect(d.setSelectedProject).toHaveBeenCalledWith(own);
+    expect(apiMock.createProject).not.toHaveBeenCalled();
+  });
+
   it('bootstraps general when missing, then selects it', async () => {
     let hook;
     await act(async () => {

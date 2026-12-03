@@ -41,7 +41,7 @@ import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canUseSharedResource,
-  isReservedProjectName,
+  isReservedProject,
   ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
@@ -49,7 +49,7 @@ import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrg
 import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
-import { ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
+import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
 import { ProjectAccessTag, ProjectOwnerTag } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
@@ -333,7 +333,7 @@ function ProjectDetail({
   const [actionFocused, setActionFocused] = useState(false);
   const kebabRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
   const { revealed, hoverProps } = useRevealOnHover(!!menuRect);
   /* Reveal state only, never the reserved check. A reserved project's kebab is
      withheld by not rendering it at all, so no stylesheet can hand a coarse
@@ -454,10 +454,11 @@ function ProjectDetail({
             </div>
           </div>
           {/* Share / Shared (ENG-4943): the owner's dropdown, or the read-only
-              "Shared with" for anyone it's shared with. */}
+              "Shared with" for anyone it's shared with. The caller's own
+              General can't be shared, and says so. */}
           {access && !editing && (
             <div className="flex items-center shrink-0 ml-3 [-webkit-app-region:no-drag]">
-              {access.isOwner ? (
+              {project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
                 <ProjectShareMenu
                   project={project}
                   capabilities={sharing.capabilities}
@@ -476,7 +477,7 @@ function ProjectDetail({
           anchorRect={menuRect}
           project={project}
           isReserved={isReserved}
-          undeletable={project.name === 'general'}
+          undeletable={isReserved}
           hideOpen
           hidePin
           onClose={() => setMenuRect(null)}
@@ -1059,7 +1060,7 @@ export default function ProjectsView({
         anchorRect={menuFor?.rect}
         project={menuFor?.project}
         pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
-        isReserved={isReservedProjectName(menuFor?.project?.name)}
+        isReserved={isReservedProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
         onOpen={handleOpen}
         onRename={handleRenameStart}

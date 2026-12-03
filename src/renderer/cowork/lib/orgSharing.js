@@ -59,13 +59,29 @@ export function isOrgAudienceOn(capabilities) {
  * a personal one, whose label ("Personal") names nobody to share with, and
  * for a claim whose Keycloak name is an id (isIdOrganizationName: an
  * organization MindsHub's staff created, `staff-org-<uuid>`, or someone's
- * personal organization, `personal_<uuid>`): the copy then says "the
- * organization".
+ * personal organization, `personal_<uuid>`) when the branding read hasn't
+ * named it (claimOrgName): the copy then says "the organization".
  */
-export function sharingOrgName(activeOrg, accountUser = null) {
+export function sharingOrgName(activeOrg, accountUser = null, brandingOrgName = null) {
   if (activeOrg) return activeOrg.isPersonal ? null : organizationLabel(activeOrg);
-  if (!accountUser || accountUser.orgIsPersonal || isIdOrganizationName(accountUser.org)) return null;
-  return accountUser.org || null;
+  if (!accountUser || accountUser.orgIsPersonal) return null;
+  return claimOrgName(accountUser, brandingOrgName);
+}
+
+/**
+ * The organization the token claim names, as a person reads it. The claim
+ * carries Keycloak's name, which is an id for someone else's personal
+ * organization (`personal_<uuid>`) or a staff-created one
+ * (isIdOrganizationName); its display name then comes from the branding read
+ * (useOrgBrandingName), the same name the sidebar title uses. Null when
+ * neither names it. The caller's own personal organization reads `Personal`
+ * already (accountUser).
+ */
+export function claimOrgName(accountUser, brandingOrgName = null) {
+  const org = accountUser?.org || null;
+  if (!org) return null;
+  if (!isIdOrganizationName(org)) return org;
+  return (typeof brandingOrgName === 'string' && brandingOrgName.trim()) || null;
 }
 
 /** Whether cowork-server couldn't ask MindsHub for the caller's permissions,

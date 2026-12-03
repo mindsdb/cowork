@@ -34,6 +34,7 @@ vi.mock('../hooks/useMindsOrgs', () => ({
 }));
 
 import UserMenu from './UserMenu';
+import { OrgBrandingNameContext } from '../hooks/useOrgBrandingName';
 import { PERSONAL_ORG_LABEL as PERSONAL_LABEL } from '../../../shared/minds-orgs';
 import ToastProvider from './ui/Toast';
 import { AUTH_IMAGE_HOST } from '../../lib/orgBranding';
@@ -561,6 +562,29 @@ describe('UserMenu — organization picker', () => {
     for (const label of ['Settings', 'Billing & Usage', 'Members', 'Help & Feedback', 'Logout']) {
       expect(screen.getByRole('menuitem', { name: new RegExp(label) })).toBeInTheDocument();
     }
+  });
+
+  /* Someone else's personal organization: the claim names it by its
+     Keycloak id, so the row takes the branding read's name (the console's),
+     the one the sidebar title uses, and never prints the id. */
+  it('names an organization the claim calls by an id from the branding read', () => {
+    withOrgs([], null);
+    const idName = 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb';
+    renderMenu(
+      <OrgBrandingNameContext.Provider value="Acme">
+        <UserMenu user={{ ...user, org: idName }} />
+      </OrgBrandingNameContext.Provider>,
+    );
+    openMenu();
+    expect(screen.getByRole('menuitem', { name: /Acme/ })).toHaveAttribute('data-disabled');
+    expect(screen.queryByText(idName)).toBeNull();
+  });
+
+  it('hides an id-named organization rather than print the id before branding lands', () => {
+    withOrgs([], null);
+    renderMenu(<UserMenu user={{ ...user, org: 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb' }} />);
+    openMenu();
+    expect(screen.queryByText(/personal_/)).toBeNull();
   });
 
   it('drops the organization section only when nothing can name one', () => {
