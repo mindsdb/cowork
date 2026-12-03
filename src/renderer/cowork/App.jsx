@@ -4321,7 +4321,7 @@ function AppCore() {
       authToken = await revealInferenceKey();
     } catch (err) {
       // Signed in, but the organization's turn key isn't minted yet.
-      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'));
+      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'), { cause: err });
       throw err;
     }
     if (!authToken) {
