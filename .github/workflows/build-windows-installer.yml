@@ -51,7 +51,7 @@ on:
         description: Final exe file name (uploaded as the artifact name)
         value: ${{ jobs.build.outputs.artifact_name }}
     secrets:
-      # Provision these four names only in the protected windows-signing environment.
+      # Provision these four names only in the signing environments.
       WINDOWS_EV_USERNAME:
         required: false
       WINDOWS_EV_PASSWORD:
@@ -59,6 +59,18 @@ on:
       WINDOWS_EV_CREDENTIAL_ID:
         required: false
       WINDOWS_EV_TOTP_SECRET:
+        required: false
+      # The current eSigner account's repository secrets, read while an
+      # environment lacks its own values.
+      # Delete them, and the fallback in the signing step, once both
+      # environments hold the four WINDOWS_EV_* values.
+      SSL_USERNAME:
+        required: false
+      SSL_PASSWORD:
+        required: false
+      SSL_CREDENTIAL_ID:
+        required: false
+      SSL_TOTP_SECRET:
         required: false
       GOOGLE_DRIVE_CLIENT_ID:
         required: false
@@ -273,7 +285,9 @@ jobs:
       || (inputs.build_kind == 'stable' && github.event_name == 'push' && github.ref == 'refs/heads/staging')
       || (inputs.build_kind == 'prod' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
     runs-on: windows-latest
-    environment: windows-signing
+    # windows-signing admits only the staging and main branches, so a PR preview
+    # signs in windows-signing-preview, whose reviewer approves each run.
+    environment: ${{ inputs.build_kind == 'preview' && 'windows-signing-preview' || 'windows-signing' }}
     permissions:
       contents: read
     outputs:
@@ -284,7 +298,7 @@ jobs:
         env:
           SIGNER_REVISION: ${{ vars.WINDOWS_SIGNER_REVISION }}
         run: |
-          if ($env:SIGNER_REVISION -cnotmatch '^[0-9a-f]{40}$') { throw 'Set WINDOWS_SIGNER_REVISION to the reviewed signer commit in the windows-signing environment.' }
+          if ($env:SIGNER_REVISION -cnotmatch '^[0-9a-f]{40}$') { throw 'Set WINDOWS_SIGNER_REVISION to the reviewed signer commit in the signing environment this job runs in (windows-signing or windows-signing-preview).' }
 
       - name: Check out the trusted signing tools
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -384,10 +398,10 @@ jobs:
         env:
           UPDATER_VERSION: ${{ needs.prepare.outputs.updater_version }}
           WINDOWS_SERVER_CREDENTIALS_FILE: ${{ runner.temp }}/windows-server-credentials.json
-          SSL_USERNAME: ${{ secrets.WINDOWS_EV_USERNAME }}
-          SSL_PASSWORD: ${{ secrets.WINDOWS_EV_PASSWORD }}
-          SSL_CREDENTIAL_ID: ${{ secrets.WINDOWS_EV_CREDENTIAL_ID }}
-          SSL_TOTP_SECRET: ${{ secrets.WINDOWS_EV_TOTP_SECRET }}
+          SSL_USERNAME: ${{ secrets.WINDOWS_EV_USERNAME || secrets.SSL_USERNAME }}
+          SSL_PASSWORD: ${{ secrets.WINDOWS_EV_PASSWORD || secrets.SSL_PASSWORD }}
+          SSL_CREDENTIAL_ID: ${{ secrets.WINDOWS_EV_CREDENTIAL_ID || secrets.SSL_CREDENTIAL_ID }}
+          SSL_TOTP_SECRET: ${{ secrets.WINDOWS_EV_TOTP_SECRET || secrets.SSL_TOTP_SECRET }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
           COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
