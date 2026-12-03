@@ -176,10 +176,10 @@ export class PrivateFolderError extends Error {
  *  `others-fuse-mount`: the top of a FUSE mount another account made sits at,
  *  above or inside `folder`, one of the folders the gate guards.
  *  `mount-table-unread`: the Linux mount table could not be read, so the gate
- *  could not tell. `folder-unresolved`: a name on the way to `folder` could
- *  not be read, for a reason other than nothing being there or a folder the
- *  user may not search, or the path has more links than the kernel follows,
- *  so the gate could not tell where the folder is. */
+ *  could not tell. `folder-unresolved`: a name on the way to `folder`, or
+ *  the listing of `folder` (`rootsIn`), failed for a reason the next lookup
+ *  may not meet, as EIO, rather than one that ends every lookup there
+ *  (`GATE_WALK_ENDS`), so the gate could not tell where the folder is. */
 export type StartGateRefusal =
   | { kind: 'others-fuse-mount'; top: string; folder: string }
   | { kind: 'mount-table-unread' }
@@ -4402,12 +4402,16 @@ interface FuseMountsSync {
 const NO_WALK_ENDS: ReadonlySet<string> = new Set();
 
 /* The errors that end the start gate's walk of a path where it stands, as an
- * end the kernel's own lookup can't pass either: nothing at the name (ENOENT,
- * ENOTDIR), or a folder on the way the user may not search (EACCES, EPERM).
- * The rest of the path is then judged by its names
- * (`othersFuseStartRefusal`). Too many links (ELOOP) is no such end, and
- * refuses. */
-const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);
+ * end every lookup of the user's meets there too, Cowork's own included:
+ * nothing at the name (ENOENT, ENOTDIR), a folder on the way the user may
+ * not search (EACCES, EPERM), more links on the way than the kernel follows
+ * (ELOOP), or a FUSE mount there whose program is gone (ENOTCONN). That
+ * mount is the user's, root's or an administrator's, since the gate judges
+ * another account's FUSE mount by the table before it reads its name. The
+ * rest of the path is then judged by its names (`othersFuseStartRefusal`).
+ * An error the next lookup may not meet, as EIO, or ESTALE on a network
+ * share, is no such end, and refuses. */
+const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ELOOP', 'ENOTCONN']);
 
 /* `FuseMountsSync` from the table read now, or null off Linux and while the
  * table lists no FUSE mount another account could have made. Throws where
@@ -4459,7 +4463,10 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
       at = next;
       continue;
     }
-    if (++followed > MAX_LINKS_FOLLOWED) throw Object.assign(new Error(`ELOOP: too many links, ${entry}`), { code: 'ELOOP' });
+    if (++followed > MAX_LINKS_FOLLOWED) {
+      if (walkEnds.has('ELOOP')) return { real: path.join(next, ...names) };
+      throw Object.assign(new Error(`ELOOP: too many links, ${entry}`), { code: 'ELOOP' });
+    }
     const link = linkSteps(target, at);
     at = link.at;
     names = [...link.names, ...names];
@@ -4564,13 +4571,14 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * resolves each folder's path one name at a time as the kernel does,
  * following each link, and checks each name against the table before it reads
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
- * top. It fails closed: a table it can't
- * read, ENOENT included, refuses the start. A name that isn't there or isn't
- * a folder, or one in a folder the user may not search (`GATE_WALK_ENDS`),
- * ends the walk, as it ends the kernel's own lookup, and the rest of the path
- * is judged by its names: such a top at, above or inside the path it gives
- * refuses the start. Any other name on the way it can't read, and a path
- * with more links than the kernel follows (ELOOP), refuses the start too.
+ * top. It fails closed: a table it can't read, ENOENT included, refuses the
+ * start. A name that isn't there or isn't a folder, one in a folder the user
+ * may not search, a path with more links than the kernel follows, and the
+ * user's own FUSE mount whose program is gone (`GATE_WALK_ENDS`) each end the
+ * walk, as they end every lookup of the user's there, and the rest of the
+ * path is judged by its names: such a top at, above or inside the path it
+ * gives refuses the start. Any other name on the way it can't read, as on
+ * EIO, refuses the start too, since the next lookup may pass it.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a

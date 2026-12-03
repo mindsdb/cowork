@@ -143,6 +143,10 @@ const control = vi.hoisted(() => ({
   syncLookups: [] as string[],
   /* The path of each readlinkSync, in order. */
   readlinks: [] as string[],
+  /* Entries whose readlinkSync fails with this errno, as a security module
+   * denies one (EPERM), or the user's own FUSE mount whose program is gone
+   * fails one (ENOTCONN). */
+  readlinkFails: new Map<string, string>(),
 }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
@@ -340,6 +344,8 @@ vi.mock('fs', async (importOriginal) => {
   const readlinkSync = ((...args: Parameters<typeof actual.readlinkSync>) => {
     failSyncLookup('readlink', args[0], false);
     control.readlinks.push(String(args[0]));
+    const failure = control.readlinkFails.get(String(args[0]));
+    if (failure !== undefined) throw Object.assign(new Error(`${failure}: forced by test, readlink '${String(args[0])}'`), { code: failure });
     return actual.readlinkSync(...args);
   }) as typeof actual.readlinkSync;
   const EXLOCK = 0x10000000;
@@ -686,6 +692,7 @@ beforeEach(() => {
     syncLookupsFail: new Set<string>(),
     syncLookups: [],
     readlinks: [],
+    readlinkFails: new Map<string, string>(),
   });
   namespacedPaths.asOnWindows = false;
   accountDatabase.noUserEntry = false;
@@ -1111,19 +1118,60 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(readlinksInside()).toEqual([]);
   });
 
-  /* A loop of links, or more links than the kernel follows, leaves the gate
-   * no folder to judge, as it leaves Cowork none to use. */
-  it('refuses the start where ~/.anton is a loop of links', () => {
+  /* A loop of links, or more links than the kernel follows, ends every
+   * lookup of the path, Cowork's own included, as boot's list of the homes
+   * finds no home there. So it ends the gate's walk, and the rest of the
+   * path is judged by its names, as at a folder the user may not search. */
+  it('passes where ~/.anton is a loop of links, and refuses for a top among the rest of the path’s names', () => {
     folder(home, 0o700);
     fs.symlinkSync(path.join(root, '.anton-loop'), anton);
     fs.symlinkSync(anton, path.join(root, '.anton-loop'));
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+
+    fs.rmSync(anton);
+    const loop = path.join(root, 'loop');
+    fs.symlinkSync(loop, loop);
+    fs.symlinkSync(path.join(loop, 'x', 'anton'), anton);
+    const top = path.join(loop, 'x', 'anton', 'cowork');
+    control.mountInfo = fuseLine(top, theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+  });
+
+  /* A name on the way that fails as every lookup of the user's fails there
+   * ends the walk, as the folder the user may not search above shows for
+   * EACCES: one a security module denies (EPERM), or the user's own FUSE
+   * mount whose program is gone (ENOTCONN). One the next lookup may pass,
+   * as on ESTALE or EIO, refuses, and the message names the folder. */
+  it.each(['EPERM', 'ENOTCONN'])('ends the walk to ~/.anton at a name on the way that fails with %s, passing, and refusing for a top inside the rest of the path', (code) => {
+    folder(home, 0o700);
+    const stuck = folder(path.join(root, 'stuck'), 0o700);
+    fs.symlinkSync(path.join(stuck, 'x', 'anton'), anton);
+    control.readlinkFails.set(stuck, code);
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+
+    const top = path.join(stuck, 'x', 'anton', 'cowork');
+    control.mountInfo = fuseLine(top, theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+  });
+
+  it.each(['ESTALE', 'EIO'])('refuses the start at a name on the way to ~/.anton that fails with %s, which the next lookup may pass', (code) => {
+    folder(home, 0o700);
+    const stuck = folder(path.join(root, 'stuck'), 0o700);
+    fs.symlinkSync(path.join(stuck, 'x', 'anton'), anton);
+    control.readlinkFails.set(stuck, code);
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
 
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
     expect(refused?.message).toBe(`Cowork won't start, because it could not follow the path of '${anton}' to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`);
-    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('ELOOP');
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
   });
 
   it('refuses the start where a name on the way to a folder fails to read for a reason the kernel’s own lookup would not share', () => {
