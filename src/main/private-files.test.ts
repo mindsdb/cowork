@@ -4639,7 +4639,16 @@ describe('tightenHomeOnce', () => {
         expect(await tightenHomeOnce(home, LINUX)).toEqual(refusedFor([link]));
       });
 
-      it('removes the tool environment where root’s link there leads to that folder', async () => {
+      /* The sidecar runs what `uv` holds, so a case variant of that mount's
+       * top, which a filesystem that folds case finds at `drop`, is exposure
+       * of `uv` too. */
+      it.each([
+        ['that mount’s top', () => undefined],
+        ['a case variant of that mount’s top', () => {
+          control.mountInfo = theirMountAt(path.join(outside, 'DROP'));
+        }],
+      ])('removes the tool environment where root’s link there leads to that folder, while the table names %s', async (_case, arrange) => {
+        arrange();
         fs.unlinkSync(link);
         write(path.join(home, 'uv', 'tools', 'cowork-server', 'bin', 'cowork-server'), 0o700);
         const inTools = path.join(home, 'uv', 'tools', 'lib');
