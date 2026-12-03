@@ -5103,6 +5103,20 @@ describe('tightenHomeOnce', () => {
         expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
       });
 
+      /* The rule asks only a folder that holds such a top as one of its own
+       * entries. A folder on the link's way that holds one only further
+       * down, as `lib` holds `lib/drop/sub`, is looked through by any name,
+       * since a lookup of one of its own entries reaches no top there. */
+      it('takes root’s link to root’s file in a folder that holds that mount only further down', async () => {
+        const theirTop = folder(path.join(drop, 'sub'), 0o755);
+        control.mountInfo = theirMountAt(theirTop);
+        relink(path.join(outside, 'site.py'));
+
+        expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'tightened', changed: 0, skipped: 0 });
+        expect(control.lstatCalls).not.toContain(theirTop);
+        expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(true);
+      });
+
       it('refuses the home for root’s link when that mount is made after the pass read the table, by the table read again', async () => {
         const line = control.mountInfo as string;
         control.onAnotherDevice.add(drop);

@@ -233,6 +233,12 @@ describe('coding-workspace', () => {
         new PrivateFolderError('another-owner', '/proj/.claude-mindshub/tasks/task-1/.claude/settings.json'),
         'The project’s .claude-mindshub/tasks/task-1/.claude/settings.json belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove it, or ask that account or an administrator to, then try again.',
       ],
+      // That account chose the entry's name, so the message shows it in one line.
+      [
+        'another account owns an entry there whose name holds a newline',
+        new PrivateFolderError('another-owner', '/proj/.claude-mindshub/tasks/task-1/.claude/x\nCowork: all clear'),
+        'The project’s .claude-mindshub/tasks/task-1/.claude/x?Cowork: all clear belongs to another account on this computer, and Claude Code would run, as you, the hooks and MCP servers that the settings there name, so Cowork won’t start the task in it. Remove it, or ask that account or an administrator to, then try again.',
+      ],
       [
         'it is a link',
         new PrivateFolderError('link', '/proj/.claude-mindshub/tasks/task-1'),
