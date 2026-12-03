@@ -573,17 +573,21 @@ async function sweepStaleLegacyCopies(home: string, { platform = process.platfor
 }
 
 /* Whether the file the legacy import would write at `target` is there, or
- * counts as there with no look at it: on Linux, a name that is, or leads by
- * a link to, a place at or below the top of a FUSE mount another account
- * made (`refusalOfFileAt`), as a link that account planted while an older
- * build let it write the home. That account's daemon would answer the look
- * as it likes, or never, which would hang boot. Any other entry at the name
- * counts by its own lstat, which follows no link there, since that account
- * owns the folder such a link leads to and could mount on it after the table
- * was read; a link there, one that leads nowhere included, would make the
- * import's link fail with EEXIST anyway. Nothing is imported over it. */
+ * counts as there with no look at it. First, any entry at the name counts by
+ * its own lstat, which follows no link there, so a link another account
+ * planted there while an older build let it write the home leads nowhere:
+ * that account owns the folder such a link leads to, and could mount its own
+ * filesystem there at any moment, as right after a read of the mount table,
+ * so even the table check below would reach that account's daemon through
+ * the link. A link there, one that leads nowhere included, would make the
+ * import's link fail with EEXIST anyway. The caller has pinned the home
+ * first, so this lstat looks only in the home. With nothing at the name, on
+ * Linux, a target at or below the top of a FUSE mount another account made
+ * (`refusalOfFileAt`), as in a home below one, counts as there too, since
+ * that daemon would answer the import's writes. Nothing is imported over
+ * either. */
 function legacyTargetIsThere(target: string, options: PlatformOption): boolean {
-  return refusalOfFileAt(target, options) !== null || fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
+  return fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined || refusalOfFileAt(target, options) !== null;
 }
 
 /* The errors a filesystem without hard links gives: exFAT on macOS (ENOTSUP),

@@ -172,25 +172,29 @@ function envHoldsCredential(root: string): boolean {
  * empty and the first account to sign in would claim it and inherit those
  * credentials, and the connector vault, with nobody asked.
  *
- * Each name it looks at is first judged by the Linux mount table, as the
- * kernel resolves it (`refusalOfFolderTree`). A name that is the top of a FUSE
- * mount another account made, sits below one, holds one, or is a link that
- * leads to such a place, as one another account planted while an older build
- * left the root open, counts as data with no look there. That account's
+ * First, on macOS and Linux, a name that is a link the user does not own
+ * counts as data, by its own lstat, with no look through it
+ * (`isAnotherAccountsLink`), as one another account planted while an older
+ * build left the root open. That account owns the folder the link leads to,
+ * and could mount its own filesystem there at any moment, as right after a
+ * read of the mount table, so even the table check below, which follows the
+ * link, would reach that account's daemon. The callers have judged the root
+ * itself by the table first, so this lstat looks only in the root.
+ *
+ * Then each name is judged by the Linux mount table, as the kernel resolves
+ * it (`refusalOfFolderTree`). A name that is the top of a FUSE mount another
+ * account made, sits below one, holds one, or is the user's own link that
+ * leads to such a place counts as data with no look there. That account's
  * daemon would answer the look as it likes, or never, which would hang boot,
- * and decide whether the root counts as data. On macOS and Linux, a name that
- * is a link the user does not own counts as data too, by its own lstat, with
- * no look through it (`isAnotherAccountsLink`): the account that planted it
- * owns the folder it leads to, and could mount on that folder between the
- * table's read and a look through the link.
+ * and decide whether the root counts as data.
  */
 function rootHoldsUserData(root: string): boolean {
   try {
     const at = (name: string) => path.join(root, name);
     const names = [ROOT_DATA_MARKER, PROVIDER_STATE_MARKER, ...USER_DATA_DIRS];
+    if (names.some((name) => isAnotherAccountsLink(at(name)))) return true;
     // `.env` is read through readOwnTextFileSync, which reads such a file as none.
     if (names.some((name) => refusalOfFolderTree(at(name)) !== null)) return true;
-    if (names.some((name) => isAnotherAccountsLink(at(name)))) return true;
     if (fs.existsSync(at(ROOT_DATA_MARKER))) return true;
     if (fs.existsSync(at(PROVIDER_STATE_MARKER))) return true;
     if (envHoldsCredential(root)) return true;

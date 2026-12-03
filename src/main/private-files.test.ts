@@ -2456,14 +2456,22 @@ describe('tightenHomeOnce', () => {
     /* The account that planted a link owns the folder it leads to, and can
      * mount on it at any moment, as between the table's read and a look
      * through the link. Here the table never lists the mount, as one made
-     * right after that read, so only a look that follows no link stays out. */
-    it.each(linkedIntoTheirMount)('records that a home had data where another account’s link at %s leads to a folder it mounts on after the table was read, with no look through it', async (_case, name, servedAt) => {
+     * right after that read, so only a look that follows no link stays out.
+     * The table lists no FUSE mount, or only that account's desktop mount
+     * elsewhere, as its gvfs, which makes a check by the table resolve each
+     * name it judges, and so read through the link. */
+    const tablesWithoutTheMount: [string, () => string][] = [
+      ['no FUSE mount', () => ''],
+      ['only that account’s gvfs mount elsewhere', () => fuseLine('/run/user/4242/gvfs', theirs())],
+    ];
+
+    it.each(tablesWithoutTheMount.flatMap(([listing, table]) => linkedIntoTheirMount.map(([where, name, servedAt]) => [where, listing, name, servedAt, table] as const)))('records that a home had data where another account’s link at %s leads to a folder it mounts on after the table was read, while the table lists %s, with no look through it', async (_case, _listing, name, servedAt, table) => {
       const mounted = folder(path.join(root, 'theirs'), 0o700);
       folder(home, 0o700);
       const link = path.join(home, name);
       fs.symlinkSync(servedAt(mounted), link);
       control.linkOfAnotherAccount.add(link);
-      control.mountInfo = '';
+      control.mountInfo = table();
       control.syncLookupsFail = new Set([mounted]);
 
       await asLinuxProcess(() => observePreExistingData(home));
@@ -2473,7 +2481,7 @@ describe('tightenHomeOnce', () => {
       expect(JSON.parse(fs.readFileSync(path.join(home, '.pre-existing-data'), 'utf8'))).toEqual({ hadData: true, incumbent: null });
     });
 
-    it('imports nothing over another account’s link at the home’s .env that leads to a folder it mounts on after the table was read, with no look through it', async () => {
+    it.each(tablesWithoutTheMount)('imports nothing over another account’s link at the home’s .env that leads to a folder it mounts on after the table was read, while the table lists %s, with no look through it', async (_listing, table) => {
       const legacy = folder(path.join(root, '.anton'), 0o700);
       write(path.join(legacy, '.env'), 0o600, 'ANTON_API_KEY=legacy\n');
       const mounted = folder(path.join(root, 'theirs'), 0o700);
@@ -2482,7 +2490,7 @@ describe('tightenHomeOnce', () => {
       const link = path.join(home, '.env');
       fs.symlinkSync(served, link);
       control.linkOfAnotherAccount.add(link);
-      control.mountInfo = '';
+      control.mountInfo = table();
       control.syncLookupsFail = new Set([mounted]);
 
       await migrateLegacyHomeInto('prod', home, legacy, LINUX);
