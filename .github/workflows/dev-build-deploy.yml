@@ -29,13 +29,9 @@ jobs:
   # One gate answering "should the cluster-side pipeline run at all", for two
   # reasons that were previously handled in different places or not at all.
   #
-  # FORK PRs. This repo is PUBLIC and `mdb-dev` is a pod inside the newdev cluster
-  # with IRSA into the build/ECR account, so without a guard a pull request from
-  # any GitHub account executes its own code there. Fork PRs get no secrets and a
-  # read-only token, but the runner itself is the prize: cloud credentials, a
-  # network position inside the cluster, and a tool cache later internal jobs
-  # reuse. GitHub's first-time-contributor approval does not cover anyone with a
-  # merged PR.
+  # FORK PRs. This repo is PUBLIC. The image and installer builds need
+  # credentials a pull request from a fork is never given, so they are skipped
+  # for one.
   #
   # PROMOTION PRs. A `staging` -> `main` PR promotes commits the staging pipeline
   # already built. This cannot be a trigger filter: for `pull_request`, GitHub's
@@ -61,9 +57,8 @@ jobs:
             {
               echo "### Build skipped: fork pull request"
               echo
-              echo "The image and installer builds run on self-hosted runners inside our"
-              echo "infrastructure, so they do not execute code from a fork. The unit tests"
-              echo "below still run."
+              echo "The image and installer builds need credentials a pull request from a"
+              echo "fork is not given. The unit tests below still run."
             } >> "$GITHUB_STEP_SUMMARY"
           elif [ "$HEAD_REF" = "staging" ] || [ "$HEAD_REF" = "main" ]; then
             echo "run=false" >> "$GITHUB_OUTPUT"
