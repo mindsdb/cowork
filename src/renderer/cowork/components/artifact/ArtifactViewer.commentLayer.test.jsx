@@ -9,7 +9,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-const publishMock = vi.hoisted(() => ({ key: '' }));
+const publishMock = vi.hoisted(() => ({ key: '', url: '', accessMode: 'public' }));
+const workspaceMock = vi.hoisted(() => ({ capabilities: null, commentsReady: true }));
 const bodyMock = vi.hoisted(() => ({ urls: [] }));
 
 vi.mock('../../api', () => ({
@@ -39,7 +40,9 @@ vi.mock('../../../platform/host', () => ({
   },
 }));
 vi.mock('./publish/usePublish', () => ({
-  usePublish: () => ({ publishedUrl: '', accessMode: 'public', artifactKey: publishMock.key, busy: false }),
+  usePublish: () => ({
+    publishedUrl: publishMock.url, accessMode: publishMock.accessMode, artifactKey: publishMock.key, busy: false,
+  }),
 }));
 const commentsMock = vi.hoisted(() => ({ threads: [], enterMode: null }));
 vi.mock('./comments', () => ({
@@ -54,7 +57,8 @@ vi.mock('./comments', () => ({
 vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => ({
     supported: false, mode: 'preview', setMode: vi.fn(), revisions: [],
-    capabilities: null, commentsReady: true, status: 'idle', repair: null,
+    capabilities: workspaceMock.capabilities, commentsReady: workspaceMock.commentsReady,
+    status: 'idle', repair: null,
     refreshRepair: vi.fn(), releaseRepairsForComment: vi.fn(),
   }),
 }));
@@ -93,6 +97,10 @@ function renderViewer() {
 describe('ArtifactViewer comment layer', () => {
   beforeEach(() => {
     publishMock.key = '';
+    publishMock.url = '';
+    publishMock.accessMode = 'public';
+    workspaceMock.capabilities = null;
+    workspaceMock.commentsReady = true;
     commentsMock.threads = [];
     commentsMock.enterMode = vi.fn();
     bodyMock.urls = [];
@@ -129,6 +137,21 @@ describe('ArtifactViewer comment layer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Comments' }));
     await settle();
     expect(bodyMock.urls).toHaveLength(2);
+  });
+
+  // A viewer who reached the draft through a public link or legacy key can't
+  // comment: no Comments tab, even on a restricted shared link, and no banner.
+  it('offers no comments to a viewer the server says cannot comment', async () => {
+    publishMock.key = KEY;
+    publishMock.url = 'https://example.test/p/c';
+    publishMock.accessMode = 'restricted';
+    workspaceMock.capabilities = { role: 'reviewer', canEdit: false, canComment: false };
+    workspaceMock.commentsReady = false;
+    renderViewer();
+    await settle();
+
+    expect(screen.queryByRole('button', { name: 'Comments' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   // The Comments tab counts what is still to review, as an inbox does.

@@ -373,7 +373,9 @@ export function ArtifactViewer({
   const artifactKey = artifact?.artifactKey
     || pub.artifactKey
     || artifactCommentsKey(artifactIdentity(artifact));
-  const commentsEnabled = !documentType && !!artifactKey && (
+  // A viewer the server says can't comment gets none, even on a restricted link.
+  const commentsEnabled = !documentType && !!artifactKey
+    && workspace.capabilities?.canComment !== false && (
     workspace.commentsReady
     || (!!pub.publishedUrl && pub.accessMode === 'restricted')
   );

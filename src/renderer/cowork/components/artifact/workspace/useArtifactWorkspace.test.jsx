@@ -174,7 +174,7 @@ describe('useArtifactWorkspace collaboration transport', () => {
     expect(api.loadArtifactRevisions).not.toHaveBeenCalled();
   });
 
-  it('provisions authenticated draft review in the web SaaS', async () => {
+  it('switches the owner\'s own comments on in the web SaaS', async () => {
     platform.isWeb = true;
     api.enableDraftComments.mockResolvedValue({
       enabled: true,
@@ -211,11 +211,9 @@ describe('useArtifactWorkspace collaboration transport', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'));
   });
 
-  // Provisioning mints an auth rule, so the server refuses it to anyone but the
-  // owner. The client therefore has to learn its role from the read-only entry
-  // BEFORE asking — a reviewer who provisions gets 403, which used to land as an
-  // error banner with comments switched off.
-  it('lets a reviewer in without asking to provision draft review', async () => {
+  // comments-access is owner-only, so the client learns its role from the
+  // read-only entry first: a co-member who asked would get 403 and a banner.
+  it('lets a co-member the sharing rule includes in without calling comments-access', async () => {
     platform.isWeb = true;
     api.loadArtifactReview.mockResolvedValue({
       artifactKey: 'artifact/11111111-1111-4111-8111-111111111111',
@@ -230,7 +228,7 @@ describe('useArtifactWorkspace collaboration transport', () => {
 
     await waitFor(() => expect(result.current.status).toBe('ready'));
     expect(api.enableDraftComments).not.toHaveBeenCalled();
-    // The GET having succeeded IS the grant: nothing left to provision.
+    // The sharing rule let the GET through, and it covers comments too.
     expect(result.current.commentsReady).toBe(true);
     expect(result.current.source).toBeNull();
     expect(result.current.capabilities.canEdit).toBe(false);
@@ -239,12 +237,48 @@ describe('useArtifactWorkspace collaboration transport', () => {
     expect(result.current.error).toBe('');
   });
 
-  it('provisions on the owner\'s mount only, and once', async () => {
+  // comments-access no longer opens the draft to the org: in org mode too it
+  // answers scope 'owner', and the owner's comments stay on.
+  // A public link or legacy key opens the draft but not its comments: the
+  // server says canComment false and comments stay off, without a banner.
+  it('keeps comments off for a reviewer the server says cannot comment', async () => {
+    platform.isWeb = true;
+    api.loadArtifactReview.mockResolvedValue({
+      artifactKey: 'artifact/11111111-1111-4111-8111-111111111111',
+      capabilities: { ...reviewerCapabilities, canComment: false },
+      currentRevision: { id: 'rev-7' },
+    });
+    api.loadArtifactSource.mockRejectedValue(httpError(403, 'Only the owner'));
+
+    const { result } = renderHook(() => useArtifactWorkspace(artifact, { open: true }));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(api.enableDraftComments).not.toHaveBeenCalled();
+    expect(result.current.commentsReady).toBe(false);
+    expect(result.current.capabilities.canComment).toBe(false);
+    expect(result.current.error).toBe('');
+    expect(result.current.commentsOffReason).toBe('');
+  });
+
+  // An older server sends no canComment: a reviewer's comments stay on.
+  it('keeps a reviewer\'s comments on when the server sends no canComment', async () => {
+    platform.isWeb = true;
+    const { canComment: _omit, ...legacy } = reviewerCapabilities;
+    api.loadArtifactReview.mockResolvedValue({ capabilities: legacy, currentRevision: { id: 'rev-7' } });
+    api.loadArtifactSource.mockRejectedValue(httpError(403, 'Only the owner'));
+
+    const { result } = renderHook(() => useArtifactWorkspace(artifact, { open: true }));
+
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+    expect(result.current.commentsReady).toBe(true);
+  });
+
+  it('switches comments on on the owner\'s mount only, and once', async () => {
     platform.isWeb = true;
     api.enableDraftComments.mockResolvedValue({
       enabled: true,
       artifactKey: 'artifact/11111111-1111-4111-8111-111111111111',
-      scope: 'organization',
+      scope: 'owner',
       currentRevision: source.revision,
       capabilities: source.capabilities,
     });
@@ -258,8 +292,8 @@ describe('useArtifactWorkspace collaboration transport', () => {
     expect(result.current.source).toEqual(source);
   });
 
-  // A draft nobody shared answers 404 on every review route on purpose: a
-  // private artifact must not be distinguishable from a missing one.
+  // An artifact whose sharing rule leaves the caller out answers 404 on every
+  // review route on purpose: private must not be told apart from missing.
   it('reads a 404 from the review entry as no access, not as a failure', async () => {
     platform.isWeb = true;
     api.loadArtifactReview.mockRejectedValue(httpError(404, 'Not Found'));
@@ -286,8 +320,8 @@ describe('useArtifactWorkspace collaboration transport', () => {
       .toBe('This artifact was created before editing was available');
   });
 
-  // Draft review needs auth's internal API; without it the owner still edits
-  // and previews, just without collaborator comments. Not an error banner.
+  // The owner's comments need auth's internal API; without it the owner still
+  // edits and previews, just without comments. Not an error banner.
   it('stays quiet when provisioning is unavailable', async () => {
     platform.isWeb = true;
     api.enableDraftComments.mockRejectedValue(
@@ -305,8 +339,8 @@ describe('useArtifactWorkspace collaboration transport', () => {
     expect(result.current.source).toEqual(source);
   });
 
-  // A comparison side's draft is never opened to the org; the owner still
-  // previews and edits it, with Review off for the reason the server gives.
+  // A comparison side's draft gets no comments; the owner still previews and
+  // edits it, with Review off for the reason the server gives.
   it('turns comments off with the reason when the server refuses to share a draft', async () => {
     platform.isWeb = true;
     const reason = 'Sharing is off while models are being compared. Continue with this side to share it.';

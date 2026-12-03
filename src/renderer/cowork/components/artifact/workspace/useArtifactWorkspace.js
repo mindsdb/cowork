@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { host } from '../../../../platform/host';
 import i18n from '../../../../lib/i18n';
 import { productName } from '../../../../lib/deploymentBrand';
-import { draftCommentsNeedProvision } from '../../../lib/draftComments';
+import { draftCommentsNeedProvision, reviewerCanComment } from '../../../lib/draftComments';
 import {
   cancelAgentRepair,
   canUseArtifactWorkspace,
@@ -162,14 +162,13 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       (requestError) => ({ value: null, error: requestError }),
     );
 
-    // Cloud draft comments need an isolated auth rule before the inference
-    // comments API can authorize collaborators. Desktop uses its local journal;
-    // published links keep their independently configured access policy.
+    // On the web the owner's own comments are switched on by comments-access;
+    // who else sees the draft is the artifact's sharing rule. Desktop uses its
+    // local journal.
     if (host.isWeb) {
       // The read-only entry goes FIRST because the role is not known until the
-      // server answers, and provisioning is owner-only: a reviewer asking for
-      // it is refused, which used to read as an error banner with comments
-      // switched off — the exact state draft review exists to avoid.
+      // server answers, and comments-access is owner-only: a co-member asking
+      // for it is refused, which would read as an error banner.
       let review = null;
       try {
         review = await loadArtifactReview(artifact);
@@ -177,9 +176,8 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
         if (!isCurrent()) return;
         setCommentsReady(false);
         if (reviewError?.status === 404) {
-          // A draft nobody granted us is indistinguishable from one that never
-          // existed, deliberately (ENG-1910). Nothing more to try: the source
-          // request in flight is answering 404 for the same reason.
+          // An artifact whose sharing rule leaves us out reads as missing,
+          // deliberately (ENG-1910); the source request answers 404 too.
           setCapabilities(null);
           setUnsupportedReason(NO_DRAFT_ACCESS());
           setStatus('unsupported');
@@ -214,10 +212,9 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
           else setError(accessError.message);
         }
       } else {
-        // The GET having succeeded IS the grant — the owner minted the auth
-        // rule when they turned draft review on, so the comments API already
-        // authorizes this reviewer and there is nothing to provision.
-        setCommentsReady(true);
+        // The sharing rule let this co-member in; it lets them comment too
+        // unless the server says otherwise (comments then stay off, quietly).
+        setCommentsReady(reviewerCanComment(review));
       }
     } else {
       // Desktop uses the local atomic comment journal keyed by the same stable
