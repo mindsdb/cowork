@@ -471,7 +471,7 @@ describe('a request the route check holds', () => {
     const { guard, main } = guardedFrames();
     const start = pendingStart();
     let proxySetting = 'DIRECT';
-    const resolveProxy = vi.fn(async (_url: string) => proxySetting);
+    const resolveProxy = vi.fn(async () => proxySetting);
     const token = vi.fn(() => TOKEN);
     const windowProof = vi.fn(() => PROOF);
     const onFirstRefusal = vi.fn();
