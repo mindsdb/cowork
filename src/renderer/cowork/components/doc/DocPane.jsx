@@ -127,6 +127,8 @@ export default function DocPane({
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
   railActions = [],
+  // A Share asked for outside the pane: its Share panel opens once (PublishMenu).
+  shareRequest = null,
 }) {
   const {
     doc, status, error, capabilities, card, apply: applyOps, undo, redo, flash, agentActive, saving, writeError,
@@ -324,7 +326,7 @@ export default function DocPane({
     const files = await threadImageFiles(thread, loadCommentImage);
     askAgent({
       blockIds: where?.blockIds || [],
-      request: commentFixMessage(thread),
+      request: commentFixMessage(thread, { doc: true }),
       tabId: where?.tabId || viewedTabId,
       attachments: files.map(imageAttachment),
     });
@@ -557,7 +559,7 @@ export default function DocPane({
           </Tooltip>
         )}
         {doc && editable && <VersionMenu history={history} />}
-        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits />}
+        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits openRequest={shareRequest} />}
         {/* Worn like the artifact viewer's Export (ArtifactExportMenu). */}
         {doc && (
           <Menu

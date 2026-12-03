@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Selection",
+      "select": "Select",
+      "done": "Done",
+      "clear": "Clear",
+      "selectAll": "Select all",
+      "clearAll": "Clear selection",
+      "count": "{count, plural, one {# selected} other {# selected}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Workspace: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Cowork Mode: Assign tasks",
+    "codeHint": "Code Mode: Code with AI",
+    "compareHint": "Compare Mode: Compare how models perform on a task"
   },
   "search": {
     "label": "Search {product}",
@@ -337,7 +349,9 @@
     "help": "Help & Feedback",
     "manageOrg": "Manage organization",
     "logout": "Logout",
-    "signingOut": "Signing out…"
+    "signingOut": "Signing out…",
+    "appearance": "Appearance",
+    "installApp": "Get the Desktop app"
   },
   "sidebar": {
     "soon": "Soon",
@@ -349,6 +363,7 @@
     "scheduledTask": "Scheduled task",
     "expand": "Expand sidebar",
     "collapse": "Collapse sidebar",
+    "rail": "Navigation",
     "newTask": "New task",
     "newCodeTask": "New code task",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Pinned",
-    "viewAllTasks": "View all tasks",
+    "viewAllTasks": "View all tasks and conversations",
     "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
@@ -386,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Settings",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "more": "More"
   },
   "mobile": {
     "tasks": "Tasks",
@@ -404,8 +420,8 @@
     "newProject": "New project",
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
-    "chat": "Chat",
-    "chatSubtitle": "Start or continue a conversation",
+    "chat": "New Chat",
+    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
@@ -454,7 +470,7 @@
     "connectProvider": {
       "title": "Connect a provider to start chatting",
       "operatorTitle": "Provider setup is required",
-      "body": "Start with MindsHub and get a free allowance on MindsHub Air, then pay as you go. Or add your own API key (Anthropic, OpenAI, or any OpenAI-compatible endpoint) in Settings.",
+      "body": "Start with MindsHub and get a free allowance, then pay as you go. Or add your own API key (Anthropic, OpenAI, or any OpenAI-compatible endpoint) in Settings.",
       "operatorBody": "Ask your operator to configure the model provider before starting a task.",
       "startFree": "Start for free",
       "bodyMobile": "Connect your own provider in Settings."
@@ -465,7 +481,27 @@
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
-    "galleryHint": "From the example {title}. Change anything, then press Send."
+    "galleryHint": "From the example {title}. Change anything, then press Send.",
+    "continue": {
+      "label": "Pick up where you left off",
+      "dismiss": "Dismiss",
+      "open": "Open task",
+      "allTasks": "All tasks ({count})",
+      "waiting": "Waiting for your answer",
+      "stopped": "You stopped this task before it finished.",
+      "failed": "This task didn’t finish.",
+      "noAllowance": "Your free allowance is used up, so there’s no next step to run for now. Your task is still here.",
+      "step": {
+        "ownData": "Do this with my own data",
+        "anotherFile": "Do the same to another file",
+        "makePage": "Turn it into a page",
+        "share": "Share it",
+        "keepGoing": "Keep going",
+        "answer": "Answer",
+        "resume": "Pick up where it stopped",
+        "retry": "Try again"
+      }
+    }
   },
   "logout": {
     "title": "Sign out of {product}?",
@@ -477,6 +513,15 @@
     "confirm": "Sign out",
     "failed": "Could not finish signing out. Please try again.",
     "waitNote": "Still signing you out. You can close this — it finishes on its own."
+  },
+  "notices": {
+    "title": "Notifications",
+    "ariaLabel": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
+    "unread": "Unread:",
+    "markAllRead": "Mark all read",
+    "emptyTitle": "No notifications",
+    "emptyDescription": "Scheduled runs that need your attention show up here.",
+    "loadFailed": "Couldn’t load notifications."
   },
   "shortcuts": {
     "showBrowser": "Show browser"
@@ -516,6 +561,7 @@
     "tryIt": "Try this example",
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
-    "ownFile": "Use my own file"
+    "ownFile": "Use my own file",
+    "makeSomethingNew": "Make something new"
   }
 }

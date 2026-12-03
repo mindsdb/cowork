@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "作成者：{name}",
-    "lastModifiedBy": "最終更新者：{name}"
+    "lastModifiedBy": "最終更新者：{name}",
+    "createdByYou": "作成者：あなた",
+    "lastModifiedByYou": "最終更新者：あなた"
   },
   "share": {
     "shared": "共有中",

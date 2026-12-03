@@ -30,7 +30,9 @@ vi.mock('../lib/analytics', async (orig) => ({
   trackBillingOpened: vi.fn(),
 }));
 
-import ChatView, { ModelUnavailableCard, WindowAllowanceExhaustedCard } from './ChatView';
+import ChatView, {
+  BalanceEmptyCard, BudgetExceededCard, ModelUnavailableCard, WindowAllowanceExhaustedCard,
+} from './ChatView';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { trackUpgradeClicked, trackBillingOpened } from '../lib/analytics';
@@ -112,6 +114,203 @@ describe('AllowanceExhaustedCard: Get Plus for a Free plan', () => {
     render(withUsage(usageWith(FREE), <ChatView task={taskWith(failedTurn('included_allowance_exhausted'))} />));
     expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+});
+
+describe('BalanceEmptyCard: the plan for a Free organization with a saved card', () => {
+  // A saved card turns the spent allowance into a 402 instead of the 429.
+  const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
+  const saved = (plan, over = {}) => usageWith(plan, { balance: CARD_ON_FILE, ...over });
+
+  it('leads with Get Plus on the stop, says a plan is an option, and records the card as its start', async () => {
+    render(withUsage(saved(FREE), <ChatView task={taskWith(failedTurn('token_limit'))} />));
+    const stop = card('Task stopped');
+    expect(stop.getByText(/Or get Plus for a larger allowance instead of paying as you go\./)).toBeInTheDocument();
+    // The plan is the primary way on; Add funds stays beside it.
+    expect(stop.getByRole('button', { name: 'Get Plus' }).className).toMatch(/\bprimary\b/);
+    expect(stop.getByRole('button', { name: 'Add funds' }).className).not.toMatch(/\bprimary\b/);
+    await userEvent.click(stop.getByRole('button', { name: 'Get Plus' }));
+    const url = new URL(vi.mocked(host.openExternal).mock.calls.at(-1)[0]);
+    expect(url.searchParams.get('upgrade')).toBe('plus');
+    expect(url.searchParams.get('start_surface')).toBe('cowork_balance_card');
+    expect(trackUpgradeClicked).toHaveBeenCalledWith('balance_card', 'plus', 'free');
+  });
+
+  it('offers Pro for a model only Pro covers', async () => {
+    const usage = saved(FREE);
+    render(withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="pro" isBillingOwner />));
+    expect(screen.getByText(/Or get Pro, which includes this model/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
+    expect(trackUpgradeClicked).toHaveBeenCalledWith('balance_card', 'pro', 'free');
+  });
+
+  it.each([
+    ['no plan on the read', saved(null), true],
+    ['a team organization', saved(FREE), false],
+    ['a wallet that can pay again', saved(FREE, { balance: { usd: 20, canConsume: true, hasToppedUp: true, alert: '' } }), true],
+  ])('offers no plan with %s', (_label, usage, personal) => {
+    account.current = { ...account.current, orgIsPersonal: personal };
+    render(withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" isBillingOwner />));
+    expect(screen.queryByRole('button', { name: /Get Plus|Upgrade to Pro/ })).toBeNull();
+    expect(screen.queryByText(/Or get/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+
+  it('offers no Plus on Plus, and nothing to buy inside the mobile app', () => {
+    const plus = saved(PLUS);
+    const { unmount } = render(withUsage(plus, <BalanceEmptyCard usage={plus} coveredByTier="plus" isBillingOwner />));
+    expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    unmount();
+    mobile.current = true;
+    const free = saved(FREE);
+    render(withUsage(free, <BalanceEmptyCard usage={free} coveredByTier="plus" isBillingOwner />));
+    expect(screen.queryByRole('button', { name: /Get Plus|Add funds/ })).toBeNull();
+  });
+});
+
+describe('a member who cannot pay for the organization', () => {
+  it('is offered no plan on the drained-wallet card, only the way that reaches billing', () => {
+    const usage = usageWith(FREE, {
+      isBillingOwner: false,
+      balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+    });
+    render(withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" isBillingOwner={false} />));
+    expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    expect(screen.queryByText(/Or get Plus/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+});
+
+describe('a stop the person subscribed from', () => {
+  const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
+
+  it('says the plan is on and offers to send the task again, once Free turns into Plus on screen', async () => {
+    const onTryAgain = vi.fn();
+    const free = usageWith(FREE, { balance: CARD_ON_FILE });
+    const ui = (usage) => withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" onTryAgain={onTryAgain} isBillingOwner />);
+    const { rerender } = render(ui(free));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+    rerender(ui(usageWith(PLUS, { balance: CARD_ON_FILE })));
+    expect(screen.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the ways to pay when the plan bought does not cover the model', () => {
+    const ui = (usage) => withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="pro" onTryAgain={() => {}} isBillingOwner />);
+    const { rerender } = render(ui(usageWith(FREE, { balance: CARD_ON_FILE })));
+    rerender(ui(usageWith(PLUS, { balance: CARD_ON_FILE })));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+  });
+
+  it('says nothing about the plan inside the mobile app', () => {
+    mobile.current = true;
+    const ui = (usage) => withUsage(usage, <BalanceEmptyCard usage={usage} coveredByTier="plus" onTryAgain={() => {}} isBillingOwner />);
+    const { rerender } = render(ui(usageWith(FREE, { balance: CARD_ON_FILE })));
+    rerender(ui(usageWith(PLUS, { balance: CARD_ON_FILE })));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+  });
+
+  it('says nothing new on a card first painted on a paid plan', () => {
+    const plus = usageWith(PLUS, { balance: CARD_ON_FILE });
+    render(withUsage(plus, <BalanceEmptyCard usage={plus} coveredByTier="plus" onTryAgain={() => {}} isBillingOwner />));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('turns the spent-allowance card into Try again after subscribing from it', async () => {
+    const onSend = vi.fn();
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(failedTurn('included_allowance_exhausted'))} onSend={onSend} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    expect(card('Task stopped').getByRole('button', { name: 'Get Plus' })).toBeEnabled();
+    rerender(ui(usageWith(PLUS)));
+    const stop = card('Task stopped');
+    expect(stop.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(stop.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    expect(stop.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+});
+
+describe('a plan bought with more than one stop in the task', () => {
+  it('turns only the latest stop into Try again, so an older one never resends an old message', () => {
+    const messages = [
+      { role: 'user', content: 'old question from last week' },
+      { role: 'error', content: 'server text', code: 'included_allowance_exhausted' },
+      { role: 'user', content: 'a newer question' },
+      { role: 'assistant', content: 'an answer' },
+      { role: 'user', content: 'draw me a chart' },
+      { role: 'error', content: 'server text', code: 'included_allowance_exhausted' },
+    ];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.getAllByText("You're on Plus now. Send the task again to keep going.")).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  });
+
+  it('holds Try again back while a turn is still running', () => {
+    const messages = [...failedTurn('included_allowance_exhausted'), { role: '_streaming', content: '' }];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
+
+describe('the drained-wallet card (402) after a plan is bought in the task', () => {
+  const CARD_ON_FILE = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
+  const free = usageWith(FREE, { balance: CARD_ON_FILE });
+  const plus = usageWith(PLUS, { balance: CARD_ON_FILE });
+
+  it('turns only the latest stop into Try again', () => {
+    const messages = [
+      { role: 'user', content: 'old question from last week' },
+      { role: 'error', content: 'server text', code: 'token_limit' },
+      { role: 'user', content: 'draw me a chart' },
+      { role: 'error', content: 'server text', code: 'token_limit' },
+    ];
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(messages)} onSend={vi.fn()} />);
+    const { rerender } = render(ui(free));
+    rerender(ui(plus));
+    expect(screen.getAllByText("You're on Plus now. Send the task again to keep going.")).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+  });
+
+  it('holds Try again back while the server still runs the task', () => {
+    const ui = (usage) => withUsage(usage, (
+      <ChatView task={taskWith(failedTurn('token_limit'))} onSend={vi.fn()} inFlightSet={new Set(['conv-a'])} />
+    ));
+    const { rerender } = render(ui(free));
+    rerender(ui(plus));
+    expect(screen.getByText("You're on Plus now. Send the task again to keep going.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('offers no plan, and no plan-bought swap, on an own-key provider out of quota', () => {
+    const ui = (usage) => (
+      <HubUsageContext.Provider value={{ usage, providerType: 'openai', refresh: () => {} }}>
+        <BalanceEmptyCard usage={usage} coveredByTier="plus" onTryAgain={() => {}} isBillingOwner />
+      </HubUsageContext.Provider>
+    );
+    const { rerender } = render(ui(free));
+    expect(screen.queryByRole('button', { name: 'Get Plus' })).toBeNull();
+    expect(screen.queryByText(/Or get Plus/)).toBeNull();
+    rerender(ui(plus));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+  });
+});
+
+describe('the spent-allowance card (429) inside the mobile app', () => {
+  it('stays as it was when the plan turns from Free into Plus', () => {
+    mobile.current = true;
+    const ui = (usage) => withUsage(usage, <ChatView task={taskWith(failedTurn('included_allowance_exhausted'))} onSend={vi.fn()} />);
+    const { rerender } = render(ui(usageWith(FREE)));
+    rerender(ui(usageWith(PLUS)));
+    expect(screen.queryByText(/You're on Plus now/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
 });
 
@@ -206,8 +405,118 @@ describe('ModelUnavailableCard: model_not_in_tier', () => {
       />
     )));
     expect(screen.getByText(/is included with Plus/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Get Plus' })).toBeEnabled();
+    // The composer bar offers it as well, so look in the card.
+    const stop = card(screen.getByText(/isn't in your plan/).textContent);
+    expect(stop.getByRole('button', { name: 'Get Plus' })).toBeEnabled();
     // A third action goes in the card's overflow menu.
     expect(card(screen.getByText(/isn't in your plan/).textContent).getByRole('button', { name: 'More actions' })).toBeEnabled();
+  });
+});
+
+describe('stopped-task cards on Plus or Pro', () => {
+  /* On a paid plan, auth's /me serves the plan's own windows in the flat
+     allowance fields that cowork-server relays as freeTokens. That figure is
+     no free allowance, so each card renders exactly as it does for a read
+     with no allowance figure at all. Render against render, so the check
+     holds whatever the copy says. PLUS and PRO have the 5-hour window used
+     up, so Air, which runs on the plan's windows there, has no room either. */
+  const SPENT = { limit: 100, used: 100, remaining: 0, resetsAt: inHours(2) };
+  const ROOM = { limit: 100, used: 20, remaining: 80, resetsAt: inHours(2) };
+  const textOf = (ui) => {
+    const { container, unmount } = render(ui);
+    const text = container.textContent;
+    unmount();
+    return text;
+  };
+  const balanceCard = (usage) => textOf(withUsage(usage, (
+    <BalanceEmptyCard usage={usage} onSwitchToAir={() => {}} isBillingOwner />
+  )));
+  const budgetCard = (usage) => textOf(withUsage(usage, (
+    <BudgetExceededCard usage={usage} onSwitchToAir={() => {}} />
+  )));
+
+  it.each([
+    ['on desktop', false],
+    ['inside the mobile app', true],
+  ])('the drained-wallet card reads a Plus or Pro figure as no figure, %s', (_label, isMobile) => {
+    mobile.current = isMobile;
+    for (const plan of [PLUS, PRO]) {
+      const noFigure = balanceCard(usageWith(plan, { freeTokens: null }));
+      // usageWith's own figure is spent at 0, with an empty wallet.
+      expect(balanceCard(usageWith(plan))).toBe(noFigure);
+      expect(balanceCard(usageWith(plan, { freeTokens: ROOM }))).toBe(noFigure);
+    }
+    // On a Free plan the figure is the free allowance, and the card speaks from it.
+    const freeNoFigure = balanceCard(usageWith(FREE, { freeTokens: null }));
+    expect(balanceCard(usageWith(FREE, { freeTokens: SPENT }))).not.toBe(freeNoFigure);
+    expect(balanceCard(usageWith(FREE, { freeTokens: ROOM }))).not.toBe(freeNoFigure);
+  });
+
+  it.each([
+    ['on desktop', false],
+    ['inside the mobile app', true],
+  ])('the budget card reads a Plus or Pro figure with room as no figure, %s', (_label, isMobile) => {
+    mobile.current = isMobile;
+    for (const plan of [PLUS, PRO]) {
+      expect(budgetCard(usageWith(plan, { freeTokens: ROOM }))).toBe(budgetCard(usageWith(plan, { freeTokens: null })));
+    }
+    expect(budgetCard(usageWith(FREE, { freeTokens: ROOM }))).not.toBe(budgetCard(usageWith(FREE, { freeTokens: null })));
+  });
+
+  /* With no window used up, Air runs on the plan's windows, so both cards
+     offer the switch, and the drained-wallet card names the plan's allowance
+     rather than a free one. The spent allowance figure must not hide it. */
+  const open = (plan) => ({
+    ...plan,
+    windows: [
+      { window: '5h', percentUsed: 60, resetsAt: inHours(2) },
+      { window: '7d', percentUsed: 40, resetsAt: inHours(48) },
+    ],
+  });
+
+  it('the drained-wallet card offers Air on the plan while no window is used up', async () => {
+    for (const plan of [PLUS, PRO]) {
+      const onSwitchToAir = vi.fn();
+      const usage = usageWith(open(plan), { freeTokens: SPENT });
+      const { unmount } = render(withUsage(usage, (
+        <BalanceEmptyCard usage={usage} onSwitchToAir={onSwitchToAir} isBillingOwner />
+      )));
+      expect(screen.getByText("Your balance is empty, so this model can't run. Your plan's allowance still covers MindsHub Air."))
+        .toBeInTheDocument();
+      expect(screen.queryByText(/free allowance/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Switch to MindsHub Air' }));
+      expect(onSwitchToAir).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it('the budget card offers Air on the plan while no window is used up', async () => {
+    for (const plan of [PLUS, PRO]) {
+      const onSwitchToAir = vi.fn();
+      const usage = usageWith(open(plan), { freeTokens: SPENT });
+      const { unmount } = render(withUsage(usage, (
+        <BudgetExceededCard usage={usage} onSwitchToAir={onSwitchToAir} />
+      )));
+      expect(screen.getByText(/MindsHub Air still works while your plan's allowance lasts\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Switch to MindsHub Air' }));
+      expect(onSwitchToAir).toHaveBeenCalledTimes(1);
+      unmount();
+    }
+  });
+
+  it('both cards offer Air on the plan inside the mobile app too', () => {
+    mobile.current = true;
+    for (const plan of [PLUS, PRO]) {
+      const usage = usageWith(open(plan), { freeTokens: SPENT });
+      const { unmount } = render(withUsage(usage, (
+        <>
+          <BalanceEmptyCard usage={usage} onSwitchToAir={() => {}} isBillingOwner />
+          <BudgetExceededCard usage={usage} onSwitchToAir={() => {}} />
+        </>
+      )));
+      expect(screen.getAllByRole('button', { name: 'Switch to MindsHub Air' })).toHaveLength(2);
+      unmount();
+    }
   });
 });

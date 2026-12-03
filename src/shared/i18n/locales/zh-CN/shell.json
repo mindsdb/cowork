@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（可选）"
+    },
+    "selection": {
+      "toolbar": "选择",
+      "select": "选择",
+      "done": "完成",
+      "clear": "清除",
+      "selectAll": "全选",
+      "clearAll": "取消选择",
+      "count": "{count, plural, other {已选择 # 项}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "工作区：{name}"
   },
   "workspaceMode": {
-    "code": "代码"
+    "code": "代码",
+    "coworkHint": "Cowork 模式：分配任务",
+    "codeHint": "Code 模式：用 AI 编程",
+    "compareHint": "对比模式：比较模型在任务上的表现"
   },
   "search": {
     "label": "搜索 {product}",
@@ -337,7 +349,9 @@
     "help": "帮助与反馈",
     "manageOrg": "管理组织",
     "logout": "退出登录",
-    "signingOut": "正在退出登录…"
+    "signingOut": "正在退出登录…",
+    "appearance": "外观",
+    "installApp": "获取桌面应用"
   },
   "sidebar": {
     "soon": "即将推出",
@@ -349,6 +363,7 @@
     "scheduledTask": "定时任务",
     "expand": "展开边栏",
     "collapse": "收起边栏",
+    "rail": "导航",
     "newTask": "新建任务",
     "newCodeTask": "新建代码任务",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "智能体",
     "pinned": "已置顶",
-    "viewAllTasks": "查看所有任务",
+    "viewAllTasks": "查看所有任务和对话",
     "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
@@ -386,7 +401,8 @@
       "offline": "离线"
     },
     "settings": "设置",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "more": "更多"
   },
   "mobile": {
     "tasks": "任务",
@@ -404,8 +420,8 @@
     "newProject": "新建项目",
     "closeCreateMenu": "关闭新建菜单",
     "createNew": "新建",
-    "chat": "对话",
-    "chatSubtitle": "开始或继续对话",
+    "chat": "新聊天",
+    "chatSubtitle": "开始新对话",
     "noProjects": "暂无项目。",
     "tapToStart": "轻点即可开始对话",
     "taskCount": "{count, plural, other {# 个任务}}",
@@ -454,7 +470,7 @@
     "connectProvider": {
       "title": "连接提供商，开始对话",
       "operatorTitle": "需要设置提供商",
-      "body": "从 MindsHub 开始，即可获得 MindsHub Air 的免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥（Anthropic、OpenAI 或任何兼容 OpenAI 的端点）。",
+      "body": "从 MindsHub 开始，即可获得免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥（Anthropic、OpenAI 或任何兼容 OpenAI 的端点）。",
       "operatorBody": "开始任务前，请让运营方配置模型提供商。",
       "startFree": "免费开始",
       "bodyMobile": "在“设置”中连接你自己的提供商。"
@@ -465,7 +481,27 @@
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
-    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。"
+    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。",
+    "continue": {
+      "label": "从上次中断的地方继续",
+      "dismiss": "关闭",
+      "open": "打开任务",
+      "allTasks": "全部任务（{count}）",
+      "waiting": "正在等待你的回答",
+      "stopped": "你在这个任务完成前停止了它。",
+      "failed": "这个任务没有完成。",
+      "noAllowance": "你的免费额度已用完，所以暂时无法运行下一步。你的任务仍在这里。",
+      "step": {
+        "ownData": "用我自己的数据做同样的事",
+        "anotherFile": "对另一个文件做同样的事",
+        "makePage": "做成一个页面",
+        "share": "分享",
+        "keepGoing": "继续",
+        "answer": "回答",
+        "resume": "从停止的地方继续",
+        "retry": "重试"
+      }
+    }
   },
   "logout": {
     "title": "退出 {product} 登录？",
@@ -477,6 +513,15 @@
     "confirm": "退出登录",
     "failed": "无法完成退出登录。请重试。",
     "waitNote": "仍在退出登录。你可以关闭此窗口，退出会自动完成。"
+  },
+  "notices": {
+    "title": "通知",
+    "ariaLabel": "{count, plural, =0 {通知} other {通知，# 条未读}}",
+    "unread": "未读：",
+    "markAllRead": "全部标为已读",
+    "emptyTitle": "没有通知",
+    "emptyDescription": "需要你关注的计划运行会显示在这里。",
+    "loadFailed": "无法加载通知。"
   },
   "shortcuts": {
     "showBrowser": "显示浏览器"
@@ -516,6 +561,7 @@
     "tryIt": "试试这个示例",
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
-    "ownFile": "使用我自己的文件"
+    "ownFile": "使用我自己的文件",
+    "makeSomethingNew": "创建新内容"
   }
 }

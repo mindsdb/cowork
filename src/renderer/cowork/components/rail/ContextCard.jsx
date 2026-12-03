@@ -33,6 +33,7 @@ import { RailShowMore } from './RailShowMore';
 import * as host from '../../../platform/host';
 import { useFileDrop, FileDropOverlay } from '../../lib/useFileDrop';
 import { openAuthenticatedResource } from '../../lib/authenticatedResource';
+import { notUploadedSentence } from '../../lib/projectUploads';
 import { canUseSharedResource } from '../../lib/sharedResourceAccess';
 import { useOrgMode } from '../../../lib/orgMode';
 import { ChatFoldersSection } from './ChatFoldersSection';
@@ -689,8 +690,9 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
     setUploadError('');
     setUploadBusy(true);
     try {
-      await uploadProjectFiles(project.name, files);
+      const uploaded = await uploadProjectFiles(project.name, files);
       reloadFiles();
+      setUploadError(notUploadedSentence(uploaded));
     } catch (err) {
       setUploadError(err?.message || t('rail.context.uploadFailed'));
     } finally {
@@ -793,8 +795,9 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               setUploadBusy(true);
               setUploadError('');
               try {
-                await uploadProjectFiles(project.name, files);
+                const uploaded = await uploadProjectFiles(project.name, files);
                 reloadFiles();
+                setUploadError(notUploadedSentence(uploaded));
               } catch (err) {
                 setUploadError(err?.message || t('rail.context.uploadFailed'));
               } finally {
@@ -1200,7 +1203,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             // so refresh its cleared content, attribution, and capabilities.
             if (isInstructions) reloadFiles({ forceFresh: true });
           } catch (err) {
-            // eslint-disable-next-line no-console
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_delete_file_failed", '[context] delete file failed', err);
             setUploadError(err?.message || t('rail.context.deleteFileFailed'));
             // Restore by refetching the canonical list from server.
@@ -1230,7 +1232,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             const res = await onRemoveGoogleDriveFile(target.id, target._connectionName, project?.name);
             if (!res?.ok) throw new Error(res?.reason || t('rail.context.removeFileFailed'));
           } catch (err) {
-            // eslint-disable-next-line no-console
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_remove_drive_file_failed", '[context] remove drive file failed', err);
             setUploadError(err?.message || t('rail.context.removeFileFailed'));
             reloadDriveFiles();
@@ -1255,7 +1256,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
             const res = await onRemoveNotionPage(target.id, target._connectionName, project?.name);
             if (!res?.ok) throw new Error(res?.reason || 'Could not remove the page.');
           } catch (err) {
-            // eslint-disable-next-line no-console
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_remove_notion_page_failed", '[context] remove notion page failed', err);
             setUploadError(err?.message || 'Could not remove the page.');
             reloadNotionPages();
@@ -1287,7 +1287,6 @@ export function ContextCard({ project, conversationId, refreshKey = 0, onAddGoog
               sessionId: conversationId,
             });
           } catch (err) {
-            // eslint-disable-next-line no-console
             diagnostic("renderer.cowork.components.rail.ContextCard", "ERROR", "context_delete_attachment_failed", '[context] delete attachment failed', err);
             setTaskUploadError(err?.message || t('rail.context.deleteAttachmentFailed'));
             bumpAttachments();

@@ -99,15 +99,16 @@
       "taskStopped": "Attività interrotta",
       "providerLimitBody": "È stato raggiunto il limite di utilizzo del provider. Contatta l’amministratore prima di avviare un’altra attività.",
       "addFunds": "Aggiungi fondi",
+      "balanceEmptyAirOnPlan": "Il saldo è esaurito, quindi questo modello non può essere eseguito. La quota del tuo piano copre ancora MindsHub Air.",
       "switchToAir": "Passa a MindsHub Air",
       "balanceRanOut": "Il saldo si è esaurito prima del completamento dell’attività. Aggiungi fondi prima di avviarne un’altra.",
-      "balanceEmptyAirLeft": "Il saldo è esaurito, quindi questo modello non può essere eseguito. Su MindsHub Air hai ancora quota gratuita disponibile.",
+      "balanceEmptyAirLeft": "Il saldo è esaurito, quindi questo modello non può essere eseguito. MindsHub Air può ancora funzionare con la tua quota gratuita.",
       "providerUnavailableTitle": "Il provider è temporaneamente non disponibile",
       "providerPausedBody": "Il provider ha sospeso le richieste. Riprova più tardi o contatta l’amministratore.",
-      "freeAirPausedTitle": "MindsHub Air gratuito è sospeso",
+      "freeAirPausedTitle": "I modelli gratuiti sono sospesi",
       "connectProviderTitle": "Connetti un provider per iniziare a chattare",
       "providerSetupRequiredTitle": "È necessario configurare un provider",
-      "connectProviderBody": "Inizia con MindsHub e ottieni una quota gratuita su MindsHub Air, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API in Impostazioni.",
+      "connectProviderBody": "Inizia con MindsHub e ottieni una quota gratuita, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API in Impostazioni.",
       "providerSetupRequiredBody": "Chiedi all’operatore di configurare il provider del modello prima di avviare un’attività.",
       "startForFree": "Inizia gratis",
       "openSettings": "Apri Impostazioni",
@@ -126,13 +127,15 @@
       "windowPausedUntil": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}} e il tuo saldo è a zero. In pausa fino alle {time}. Aggiungi fondi per continuare.",
       "windowPaused": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}} e il tuo saldo è a zero. In pausa fino al rinnovo. Aggiungi fondi per continuare.",
       "windowPausedUntilMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino alle {time}.",
-      "windowPausedMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino al rinnovo."
+      "windowPausedMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino al rinnovo.",
+      "planOffer": "{tier, select, pro {Oppure passa a Pro, che include questo modello, per una quota più ampia invece di pagare a consumo.} other {Oppure passa a Plus per una quota più ampia invece di pagare a consumo.}}",
+      "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare."
     },
     "usageAlert": {
-      "freeLow": "Quota gratuita di Air rimanente: {percent}",
-      "freeLowRefills": "Quota gratuita di Air rimanente: {percent} · si ricarica alle {time}",
-      "freeUsed": "Quota gratuita di Air esaurita · ora usi il tuo saldo",
-      "freeUsedUntil": "Quota gratuita di Air esaurita · usi il tuo saldo fino alle {time}",
+      "freeLow": "Quota gratuita rimanente: {percent}",
+      "freeLowRefills": "Quota gratuita rimanente: {percent} · si rinnova alle {time}",
+      "freeUsed": "Quota gratuita esaurita · ora usi il tuo saldo",
+      "freeUsedUntil": "Quota gratuita esaurita · usi il tuo saldo fino alle {time}",
       "windowLow": "Hai usato il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
       "windowLowResets": "Hai usato il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}} · si rinnova alle {time}",
       "windowUsed": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
@@ -277,6 +280,11 @@
       "fixed": "Il modello è fisso per questa attività",
       "model": "Modello",
       "connectProvider": "Connetti un provider in Impostazioni per scegliere un modello",
+      "loading": "Caricamento dei modelli",
+      "loadingTitle": "Caricamento dei modelli… Fai clic per riprovare.",
+      "unavailable": "Impossibile caricare i modelli",
+      "unavailableTitle": "Fai clic per riprovare oppure controlla il provider in Impostazioni.",
+      "loaded": "Modelli caricati",
       "choose": "Scegli modello",
       "select": "Seleziona modello",
       "effort": "Livello di ragionamento"
@@ -656,7 +664,8 @@
     "delete": "Elimina",
     "scheduledTask": "Attività pianificata",
     "runs": "{count, plural, one {# esecuzione} other {# esecuzioni}}",
-    "openLatestRun": "Apri l’ultima esecuzione"
+    "openLatestRun": "Apri l’ultima esecuzione",
+    "select": "Seleziona {title}"
   },
   "taskList": {
     "title": "Attività",
@@ -808,7 +817,10 @@
     "allowMicrophone": "Consenti il microfono nel browser per avviare una chiamata vocale.",
     "noMicrophone": "Nessun microfono trovato.",
     "couldNotStart": "Impossibile avviare la chiamata vocale.",
-    "endedReason": "La chiamata è terminata ({reason})."
+    "endedReason": "La chiamata è terminata ({reason}).",
+    "needsCredits": "Devi aggiungere crediti al tuo account per usare la modalità vocale.",
+    "needsCreditsMobile": "La modalità vocale richiede crediti sul tuo account.",
+    "addCredits": "Aggiungi crediti"
   },
   "connectorDraft": {
     "notSaved": "Modello di connettore · non salvato",

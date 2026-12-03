@@ -35,14 +35,17 @@ import {
   parseEmailList,
 } from './AccessChooser';
 import { SharedWithList, useRecipientItems } from '../../RecipientRows';
-import { AUDIENCE_CHOICE, mindsHubUnreachablePermissions, recipientSummary } from '../../../lib/orgSharing';
+import { AUDIENCE_CHOICE, hasViewerAnalytics, mindsHubUnreachablePermissions, offersViewerAnalytics, recipientSummary } from '../../../lib/orgSharing';
 import { LOAD_STATUS } from '../../../lib/sharingContract';
 import { LoadStatus, RetryAlert } from '../../LoadStatus';
 import { useArtifactShareState } from './useArtifactShareState';
+import OrgAlsoHasAccessNote from './OrgAlsoHasAccessNote';
 import { shareStateIcon } from '../../ShareStateLabel';
 import { UpToDateTag, useSaveStatus } from '../../UpToDateTag';
 import { useArtifactStats } from '../stats/useArtifactStats';
 import { ViewerAnalyticsSettings } from './ViewerAnalyticsSettings';
+import { isBackendArtifact } from '../../../lib/artifactKinds';
+import { useArtifactWebsites } from '../../../../lib/artifactWebsites';
 import { DatasourceApprovalNotice } from './DatasourceApprovalNotice';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
@@ -54,7 +57,7 @@ const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
 function draftDiffers(draft, current) {
   if (draft.mode !== current.mode) return true;
   // Nothing else to compare: the mode IS the whole selection.
-  if (draft.mode === AUDIENCE_CHOICE.PRIVATE) return false;
+  if (draft.mode === AUDIENCE_CHOICE.PRIVATE || draft.mode === AUDIENCE_CHOICE.WEBSITE) return false;
   if (draft.mode === AUDIENCE_CHOICE.PASSWORD) return (draft.password || '') !== (current.password || '');
   if (draft.mode === AUDIENCE_CHOICE.SPECIFIC) {
     const a = parseEmailList(draft.emailsText).valid.join(',');
@@ -150,16 +153,16 @@ function UrlField({ url, onCopied }) {
 // ENG-4455), so its words are about the owner's choice, not the reader's:
 // "Only its owner" for an owner-only link, and, when the lists are withheld
 // (the reader is outside the org), what kind of list it is without one.
-export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOnly = false }) {
+export function AccessSummaryCard({ pub, sharing, orgAudience = null, orgName, picker = null, readOnly = false }) {
   const { t } = useTranslation('artifacts');
   const orgSharing = !!sharing;
-  const summary = accessSummaryLabel(pub, { orgSharing, orgName });
+  const summary = accessSummaryLabel(pub, { orgSharing, orgAudience: !!orgAudience, orgName });
   const m = readOnly && pub?.accessMode === 'restricted' && pub?.ownerOnly
     ? { icon: Ico.lock, title: t('publish.sharedWith.ownerOnlyTitle'), desc: t('publish.sharedWith.ownerOnlyDesc') }
     : readOnly && (summary === ACCESS_LABELS.specific || summary === ACCESS_LABELS.specificPeople)
       ? { icon: summary.icon, title: summary.title, desc: t('publish.sharedWith.listWithheld') }
       : summary;
-  const draft = accessDraftFromArtifact(pub, { orgSharing, teams: sharing?.teams?.teams || [] });
+  const draft = accessDraftFromArtifact(pub, { orgSharing, orgAudience: !!orgAudience, teams: sharing?.teams?.teams || [] });
   const listed = draft.mode === AUDIENCE_CHOICE.SPECIFIC;
   const emails = listed ? parseEmailList(draft.emailsText).valid : [];
   const teamIds = listed && orgSharing ? draft.teamIds : [];
@@ -178,11 +181,13 @@ export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOn
       emailsOnly={!orgSharing}
     />
   );
+  const orgNote = !readOnly && draft.keepOrgAllowed && <OrgAlsoHasAccessNote />;
   if (picker) {
     return (
       <div className="flex flex-col gap-2" data-testid="access-summary">
         {picker(desc)}
         {list && <div className="rounded-card border border-solid border-line bg-surface-2 py-1 px-1">{list}</div>}
+        {orgNote}
       </div>
     );
   }
@@ -208,6 +213,7 @@ export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOn
           />
         </div>
       )}
+      {orgNote && <div className="px-3 pb-2.5">{orgNote}</div>}
     </div>
   );
 }
@@ -353,15 +359,24 @@ export function PublishMenu({
   const [view, setView] = useState('summary');
   // Viewer analytics settings (ENG-4455), read with the stats while the panel
   // is open on a published artifact.
-  const analytics = useArtifactStats(pub.artifact, { enabled: open && isPublished && !!pub.artifact });
+  // Not for a public website: its stats routes answer 404.
+  const analytics = useArtifactStats(pub.artifact, {
+    enabled: open && isPublished && !!pub.artifact && hasViewerAnalytics(pub.accessMode),
+  });
   // The analytics switches save as they flip; the footer says so.
   const analyticsSave = useSaveStatus(!!analytics.trackingBusy, !!analytics.error);
   // Which reads the panel waits on, and whether it may claim "Shared"
   // (useArtifactShareState).
   const {
-    orgMode, sharing, orgName, sharingStatus, sharingReady, accessStatus, shareState, isSharedWithSomeone,
+    orgMode, sharing, orgAudience, chooserSharing, orgName, sharingStatus, sharingReady, accessStatus, shareState, isSharedWithSomeone,
     permissionsUnreachable,
   } = useArtifactShareState(pub);
+  // "Public website": MindsHub mode, a deployment that allows it (/health's
+  // artifact_websites) and a static artifact; the publisher refuses it for a
+  // fullstack app, live apps included.
+  const artifactWebsites = useArtifactWebsites();
+  const offerWebsite = orgMode && artifactWebsites && !!pub.artifact && !isBackendArtifact(pub.artifact);
+  const isWebsite = pub.accessMode === AUDIENCE_CHOICE.WEBSITE;
   const sharingSettingsStatus = !sharingReady && (
     <LoadStatus status={sharingStatus} what={t('publish.load.sharingSettings')} onRetry={pub.orgSharing.retry} />
   );
@@ -371,7 +386,7 @@ export function PublishMenu({
   const accessLoadStatus = accessStatus !== LOAD_STATUS.READY && (
     <LoadStatus status={accessStatus} what={t('publish.load.currentAccess')} onRetry={pub.refresh} />
   );
-  const draftOptions = { orgSharing: !!sharing, teams: sharing?.teams?.teams || [] };
+  const draftOptions = { orgSharing: !!sharing, orgAudience: !!orgAudience, teams: sharing?.teams?.teams || [] };
   // The draft the live access reads as.
   const seedDraft = () => accessDraftFromArtifact(pub, draftOptions);
   // Editable access draft for the publish + change-access flows.
@@ -415,11 +430,21 @@ export function PublishMenu({
     if (!open || view !== 'access' || draftDirty) return;
     setDraft(seedDraft());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status]);
+  }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status, !!orgAudience]);
+
+  // On Desktop, an Everyone draft whose card went away (the organization
+  // changed, or the audience turned off) is rebuilt as the panel would open,
+  // and follows the saved access again.
+  useEffect(() => {
+    if (!open || orgMode || sharing || orgAudience || draft.mode !== AUDIENCE_CHOICE.ORG) return;
+    setDraft(isPublished ? seedDraft() : firstShareDraft());
+    setDraftDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, orgMode, !!sharing, !!orgAudience]);
 
   const current = seedDraft();
   const draftValid = (d) => isAccessDraftValid(d, { orgSharing: !!sharing });
-  const accessPayload = (d, notify) => buildAccessPayload(d, { orgMode, notify });
+  const accessPayload = (d, notify) => buildAccessPayload(d, { orgMode, orgAudience: !!orgAudience, notify });
 
   // Saves `d`, first asking whether to email the individuals it adds over
   // `saved` (none added: saved without asking, nobody notified).
@@ -599,7 +624,7 @@ export function PublishMenu({
                     {sharingSettingsStatus || (
                       <>
                         {permissionsNotice}
-                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={sharing} ariaLabel={whoCanAccess} />
+                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={chooserSharing} ariaLabel={whoCanAccess} website={offerWebsite} />
                       </>
                     )}
                   </div>
@@ -627,7 +652,7 @@ export function PublishMenu({
   
                   <div className={SCROLL_BODY} data-testid="publish-menu-body">
                     <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
-                      <SectionLabel>{t('publish.websiteUrl')}</SectionLabel>
+                      <SectionLabel>{isWebsite ? t('publish.websiteAddress') : t('publish.websiteUrl')}</SectionLabel>
                       <UrlField url={pub.publishedUrl} onCopied={() => reportLinkCopied(pub.artifact, { entry })} />
                     </div>
 
@@ -647,6 +672,7 @@ export function PublishMenu({
                             <AccessSummaryCard
                               pub={pub}
                               sharing={sharing}
+                              orgAudience={orgAudience}
                               orgName={orgName}
                               // Not before the real list is in: a pick drafts
                               // over it, and would not be re-seeded (ENG-931).
@@ -656,7 +682,8 @@ export function PublishMenu({
                                   chosenDesc={desc}
                                   ariaLabel={whoCanAccess}
                                   value={current}
-                                  sharing={sharing}
+                                  sharing={chooserSharing}
+                                  website={offerWebsite}
                                   onChange={(d) => {
                                     if (d.mode === current.mode) return;
                                     editDraft(d);
@@ -688,7 +715,10 @@ export function PublishMenu({
                           {sharingSettingsStatus || accessLoadStatus || (
                             <>
                               {permissionsNotice}
-                              <AccessChooser value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={sharing} ariaLabel={whoCanAccess} />
+                              <AccessChooser value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={chooserSharing} ariaLabel={whoCanAccess} website={offerWebsite} />
+                              {draft.mode === AUDIENCE_CHOICE.WEBSITE && analytics.data?.require_email === true && (
+                                <Alert variant="info" className="mt-2">{t('publish.websiteEmailGateNotice')}</Alert>
+                              )}
                             </>
                           )}
                         </>
@@ -737,10 +767,10 @@ export function PublishMenu({
                     </div>
 
                     {/* Whatever access is picked or being changed: analytics
-                        is its own setting, saved as it flips. Not for Only
-                        me, which nobody else opens. */}
+                        is its own setting, saved as it flips
+                        (offersViewerAnalytics says where it is not offered). */}
                     {pub.artifact && view !== 'versions'
-                      && (view === 'access' ? draft.mode : current.mode) !== AUDIENCE_CHOICE.PRIVATE && (
+                      && offersViewerAnalytics(view === 'access' ? draft.mode : current.mode) && (
                       <div className="py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
                         <SectionLabel>{t('analytics.title')}</SectionLabel>
                         <ViewerAnalyticsSettings controller={analytics} />

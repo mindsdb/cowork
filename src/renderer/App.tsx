@@ -9,7 +9,8 @@ import RestartConfirmHost from './RestartConfirmHost';
 import OrbitMorph from './cowork/components/ui/OrbitMorph';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
 import { Tooltip } from './cowork/components/ui/Tooltip';
-import { host, type AccountOwnershipQuestion, type ShellAutoUpdateSnapshot } from './platform/host';
+import { host, type AccountOwnershipQuestion } from './platform/host';
+import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { ShellTooOldNotice } from './ShellTooOldNotice';
 import { ShellOsCappedNotice } from './ShellOsCappedNotice';
 import type { ShellSupportVerdict } from '../shared/shell-support';
@@ -19,6 +20,7 @@ import { resolveBootTarget, resolveRegistrationConsent } from './lib/bootTarget'
 import { setOrgMode } from './lib/orgMode';
 import { setLiveApps } from './lib/liveApps';
 import { setDraftLinks } from './lib/draftLinks';
+import { setArtifactWebsites } from './lib/artifactWebsites';
 import { resolveDocsEnabled, setDocsEnabled } from './lib/docsEnabled';
 import { trackBootScreenResolved, trackShellUpdatePhase, drainUpdateJournal } from './cowork/lib/analytics';
 import { hasBootedBefore, rememberBooted, welcomeFloorMs } from './lib/bootWelcome';
@@ -96,6 +98,7 @@ export default function App() {
       setOrgMode(orgMode);
       setLiveApps(result.liveApps);
       setDraftLinks(result.draftLinks);
+      setArtifactWebsites(result.artifactWebsites);
       setDocsEnabled(resolveDocsEnabled(result.docsEnabled, orgMode));
       setServiceUnconfigured(result.state === 'unconfigured');
       setPage(result.state === 'ready' ? 'terminal' : 'auth');
@@ -103,12 +106,11 @@ export default function App() {
       setRetrying(false);
     }
   }, []);
+  const [updateState, setUpdateState] = useState<UpdateCoordinatorState | null>(null);
   // ENG-749: progress line under the welcome orb while the loading screen is
   // held open through a boot-time update: an OTA, or the boot install of a
   // stranded shell update.
-  const [otaPhase, setOtaPhase] = useState<string | null>(null);
-  const [shellAuto, setShellAuto] = useState<ShellAutoUpdateSnapshot | null>(null);
-  const bootStatus = deriveBootStatus({ ota: { phase: otaPhase }, shell: { phase: shellAuto?.phase ?? null } }, sharedTranslator('app'));
+  const bootStatus = deriveBootStatus(updateState, sharedTranslator('app'));
   // ENG-1047: is the installed shell inside the supported desktop window? The
   // UI hot-updates while the shell waits for a relaunch, so a newer UI on a
   // shell weeks old is routine — and until now silent. Resolved once per
@@ -156,30 +158,13 @@ export default function App() {
     applyArcadePreset(skin);
   }, [theme, skin]);
 
-  // Reflect boot-time OTA progress on the loading screen (ENG-749). Mounted for
-  // the app's lifetime so the message is live while init() holds on the gate.
-  // `shell-available` is the manual reinstall notice (ENG-849), which the
-  // sidebar banner owns.
+  // Mounted for the app's lifetime so shell milestones reach PostHog from the
+  // first screen, onboarding included.
   useEffect(() => {
-    return host.onUpdateStatus((status) => {
-      if (status?.phase === 'shell-available') return;
-      setOtaPhase(status?.phase ?? null);
+    return host.watchUpdateState((state) => {
+      setUpdateState(state);
+      trackShellUpdatePhase(state.shell.snapshot);
     });
-  }, []);
-
-  // Report shell auto-update milestones to PostHog, and feed the boot line.
-  // Pull once for reload recovery, then subscribe. No-ops in web.
-  // Tracked here, not in CoworkApp, so onboarding screens are covered.
-  useEffect(() => {
-    let cancelled = false;
-    const receive = (snapshot: ShellAutoUpdateSnapshot) => {
-      if (cancelled) return;
-      setShellAuto(snapshot ?? null);
-      trackShellUpdatePhase(snapshot);
-    };
-    host.getShellAutoUpdate().then(receive).catch(() => {});
-    const unsubscribe = host.onShellAutoUpdate(receive);
-    return () => { cancelled = true; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -222,6 +207,7 @@ export default function App() {
       setOrgMode(orgMode);
       setLiveApps(decision.liveApps);
       setDraftLinks(decision.draftLinks);
+      setArtifactWebsites(decision.artifactWebsites);
       // After the fail-safe above: an unreadable /health hides doc entries in
       // the web build and keeps them on desktop.
       setDocsEnabled(resolveDocsEnabled(decision.docsEnabled, orgMode));
@@ -384,7 +370,7 @@ export default function App() {
       {page !== 'loading' && shellSupport?.status === 'too-old' && !tooOldDismissed && (
         <ShellTooOldNotice
           verdict={shellSupport}
-          shellAuto={shellAuto}
+          shellAuto={updateState?.shell.snapshot ?? null}
           onDismiss={() => setTooOldDismissed(true)}
           topOffset={isMac ? 40 : 12}
         />

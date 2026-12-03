@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(opcional)"
+    },
+    "selection": {
+      "toolbar": "Selección",
+      "select": "Seleccionar",
+      "done": "Listo",
+      "clear": "Borrar selección",
+      "selectAll": "Seleccionar todo",
+      "clearAll": "Borrar selección",
+      "count": "{count, plural, one {# seleccionado} other {# seleccionados}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Espacio de trabajo: {name}"
   },
   "workspaceMode": {
-    "code": "Código"
+    "code": "Código",
+    "coworkHint": "Modo Cowork: asigna tareas",
+    "codeHint": "Modo Code: programa con IA",
+    "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea"
   },
   "search": {
     "label": "Buscar en {product}",
@@ -337,7 +349,9 @@
     "help": "Ayuda y comentarios",
     "manageOrg": "Administrar organización",
     "logout": "Cerrar sesión",
-    "signingOut": "Cerrando sesión…"
+    "signingOut": "Cerrando sesión…",
+    "appearance": "Apariencia",
+    "installApp": "Obtener la app de escritorio"
   },
   "sidebar": {
     "soon": "Pronto",
@@ -349,6 +363,7 @@
     "scheduledTask": "Tarea programada",
     "expand": "Expandir barra lateral",
     "collapse": "Contraer barra lateral",
+    "rail": "Navegación",
     "newTask": "Nueva tarea",
     "newCodeTask": "Nueva tarea de código",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agente",
     "pinned": "Fijadas",
-    "viewAllTasks": "Ver todas las tareas",
+    "viewAllTasks": "Ver todas las tareas y conversaciones",
     "viewAll": "Ver todo →",
     "loadingTasks": "Cargando tareas",
     "loadFailed": "No se pudieron cargar tus tareas.",
@@ -386,7 +401,8 @@
       "offline": "sin conexión"
     },
     "settings": "Configuración",
-    "openSettings": "Abrir configuración"
+    "openSettings": "Abrir configuración",
+    "more": "Más"
   },
   "mobile": {
     "tasks": "Tareas",
@@ -404,8 +420,8 @@
     "newProject": "Nuevo proyecto",
     "closeCreateMenu": "Cerrar menú de creación",
     "createNew": "Crear nuevo",
-    "chat": "Chat",
-    "chatSubtitle": "Inicia o continúa una conversación",
+    "chat": "Nuevo chat",
+    "chatSubtitle": "Inicia una nueva conversación",
     "noProjects": "Aún no hay proyectos.",
     "tapToStart": "Toca para empezar a chatear",
     "taskCount": "{count, plural, one {# tarea} other {# tareas}}",
@@ -454,7 +470,7 @@
     "connectProvider": {
       "title": "Conecta un proveedor para empezar a chatear",
       "operatorTitle": "Se requiere configurar un proveedor",
-      "body": "Empieza con MindsHub y obtén una asignación gratuita en MindsHub Air; luego paga según lo que uses. O agrega tu propia clave de API (Anthropic, OpenAI o cualquier endpoint compatible con OpenAI) en Configuración.",
+      "body": "Empieza con MindsHub y obtén un cupo gratuito; luego paga según lo que uses. O agrega tu propia clave de API (Anthropic, OpenAI o cualquier endpoint compatible con OpenAI) en Configuración.",
       "operatorBody": "Pide a tu operador que configure el proveedor de modelos antes de iniciar una tarea.",
       "startFree": "Empezar gratis",
       "bodyMobile": "Conecta tu propio proveedor en Configuración."
@@ -465,7 +481,27 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar."
+    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar.",
+    "continue": {
+      "label": "Retoma donde lo dejaste",
+      "dismiss": "Descartar",
+      "open": "Abrir tarea",
+      "allTasks": "Todas las tareas ({count})",
+      "waiting": "Esperando tu respuesta",
+      "stopped": "Detuviste esta tarea antes de que terminara.",
+      "failed": "Esta tarea no terminó.",
+      "noAllowance": "Tu cupo gratuito se agotó, así que por ahora no hay un siguiente paso que ejecutar. Tu tarea sigue aquí.",
+      "step": {
+        "ownData": "Hacer esto con mis propios datos",
+        "anotherFile": "Hacer lo mismo con otro archivo",
+        "makePage": "Convertirlo en una página",
+        "share": "Compartirlo",
+        "keepGoing": "Continuar",
+        "answer": "Responder",
+        "resume": "Retomar donde se detuvo",
+        "retry": "Intentar de nuevo"
+      }
+    }
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",
@@ -477,6 +513,15 @@
     "confirm": "Cerrar sesión",
     "failed": "No se pudo terminar de cerrar sesión. Vuelve a intentarlo.",
     "waitNote": "Todavía estamos cerrando tu sesión. Puedes cerrar esto: termina por sí solo."
+  },
+  "notices": {
+    "title": "Notificaciones",
+    "ariaLabel": "{count, plural, =0 {Notificaciones} one {Notificaciones, # sin leer} other {Notificaciones, # sin leer}}",
+    "unread": "Sin leer:",
+    "markAllRead": "Marcar todo como leído",
+    "emptyTitle": "No hay notificaciones",
+    "emptyDescription": "Aquí aparecen las ejecuciones programadas que requieren tu atención.",
+    "loadFailed": "No se pudieron cargar las notificaciones."
   },
   "shortcuts": {
     "showBrowser": "Mostrar navegador"
@@ -516,6 +561,7 @@
     "tryIt": "Probar este ejemplo",
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
-    "ownFile": "Usar mi propio archivo"
+    "ownFile": "Usar mi propio archivo",
+    "makeSomethingNew": "Crea algo nuevo"
   }
 }

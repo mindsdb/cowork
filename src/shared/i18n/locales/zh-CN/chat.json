@@ -99,15 +99,16 @@
       "taskStopped": "任务已停止",
       "providerLimitBody": "已达到提供商的用量上限。开始其他任务前，请联系管理员。",
       "addFunds": "充值",
+      "balanceEmptyAirOnPlan": "你的余额为零，因此无法运行此模型。你的套餐额度仍可用于 MindsHub Air。",
       "switchToAir": "切换到 MindsHub Air",
       "balanceRanOut": "任务完成前你的余额已用完。开始其他任务前，请先充值。",
-      "balanceEmptyAirLeft": "你的余额为零，因此无法运行此模型。MindsHub Air 仍有免费额度可用。",
+      "balanceEmptyAirLeft": "你的余额为零，因此无法运行此模型。MindsHub Air 仍可使用你的免费额度运行。",
       "providerUnavailableTitle": "提供商暂时不可用",
       "providerPausedBody": "提供商已暂停处理请求。请稍后重试，或联系管理员。",
-      "freeAirPausedTitle": "免费的 MindsHub Air 已暂停",
+      "freeAirPausedTitle": "免费模型已暂停",
       "connectProviderTitle": "连接提供商，开始对话",
       "providerSetupRequiredTitle": "需要设置提供商",
-      "connectProviderBody": "从 MindsHub 开始，即可获得 MindsHub Air 的免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥。",
+      "connectProviderBody": "从 MindsHub 开始，即可获得免费额度，之后按用量付费。你也可以在“设置”中添加自己的 API 密钥。",
       "providerSetupRequiredBody": "开始任务前，请让运营方配置模型提供商。",
       "startForFree": "免费开始",
       "openSettings": "打开设置",
@@ -126,13 +127,15 @@
       "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
       "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
       "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。"
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
+      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
     "usageAlert": {
-      "freeLow": "Air 免费额度剩余 {percent}",
-      "freeLowRefills": "Air 免费额度剩余 {percent} · {time} 恢复",
-      "freeUsed": "Air 免费额度已用完 · 正在使用你的余额",
-      "freeUsedUntil": "Air 免费额度已用完 · {time} 前将使用你的余额",
+      "freeLow": "免费额度剩余 {percent}",
+      "freeLowRefills": "免费额度剩余 {percent} · {time} 重置",
+      "freeUsed": "免费额度已用完 · 正在使用你的余额",
+      "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
       "windowLow": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
       "windowLowResets": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度 · {time} 重置",
       "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
@@ -277,6 +280,11 @@
       "fixed": "此任务的模型已固定",
       "model": "模型",
       "connectProvider": "在“设置”中连接提供商后即可选择模型",
+      "loading": "正在加载模型",
+      "loadingTitle": "正在加载模型… 点击重试",
+      "unavailable": "无法加载模型",
+      "unavailableTitle": "点击重试，或在“设置”中检查提供商",
+      "loaded": "模型已加载",
       "choose": "选择模型",
       "select": "选择模型",
       "effort": "推理强度"
@@ -656,7 +664,8 @@
     "delete": "删除",
     "scheduledTask": "定时任务",
     "runs": "{count, plural, other {# 次运行}}",
-    "openLatestRun": "打开最近一次运行"
+    "openLatestRun": "打开最近一次运行",
+    "select": "选择 {title}"
   },
   "taskList": {
     "title": "任务",
@@ -808,7 +817,10 @@
     "allowMicrophone": "请在浏览器中允许使用麦克风，以开始语音通话。",
     "noMicrophone": "未找到麦克风。",
     "couldNotStart": "无法开始语音通话。",
-    "endedReason": "通话已结束（{reason}）。"
+    "endedReason": "通话已结束（{reason}）。",
+    "needsCredits": "你需要为账户添加额度才能使用语音模式。",
+    "needsCreditsMobile": "语音模式需要账户中有额度。",
+    "addCredits": "添加额度"
   },
   "connectorDraft": {
     "notSaved": "连接器模板 · 未保存",

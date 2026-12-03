@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, act, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Composer from './Composer';
+import { ToastProvider } from './ui/Toast';
 import { MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
 import { setDocsEnabled } from '../../lib/docsEnabled';
 
@@ -63,7 +64,10 @@ const renderComposer = (overrides = {}) => {
     models: [],
     ...overrides,
   };
-  render(<Composer {...props} />);
+  /* The "+ New project" modal calls useToastManager(), which throws outside a
+     provider. The real tree always has one (App wraps AppCore), so the
+     composer renders inside one here too. */
+  render(<Composer {...props} />, { wrapper: ToastProvider });
   return props;
 };
 
@@ -646,6 +650,144 @@ describe('Composer — no provider configured (ENG-1656 follow-up)', () => {
 
     expect(screen.getByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+  });
+});
+
+/* With MindsHub configured, an empty catalog is a list App is still fetching
+   (useModelListRetry), not a missing provider: the pill says it is loading,
+   or that the models couldn't load once App's retries have run out, and a
+   click retries the MindsHub listing instead of sending the person to
+   Settings. */
+describe('Composer: MindsHub models still loading', () => {
+  const pendingProps = (meta) => ({
+    onSend: vi.fn(),
+    project: { name: 'general' },
+    projects: [{ name: 'general' }],
+    onProjectChange: vi.fn(),
+    models: [],
+    model: null,
+    onOpenSettings: vi.fn(),
+    modelMeta: { ...MODEL_META, onRefresh: vi.fn(), onRetryModels: vi.fn(), ...meta },
+  });
+
+  it('shows a busy loading pill whose click retries only the MindsHub listing, not the Settings shortcut', async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn().mockResolvedValue(undefined);
+    const onRetryModels = vi.fn().mockResolvedValue(undefined);
+    const props = renderComposer({
+      models: [], modelMeta: { ...MODEL_META, modelsLoading: true, onRefresh, onRetryModels }, model: null, onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+    const pill = screen.getByRole('button', { name: 'Loading models' });
+    expect(pill).toHaveAttribute('aria-busy', 'true');
+    await user.hover(pill);
+    expect(await screen.findByText('Loading models… Click to try again.')).toBeInTheDocument();
+
+    await user.click(pill);
+    expect(onRetryModels).toHaveBeenCalledTimes(1);
+    // onRefresh forces every listing, a custom endpoint's included.
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(props.onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it('settles to "Couldn\'t load models" with no spinner, and a click still retries', async () => {
+    const user = userEvent.setup();
+    const onRetryModels = vi.fn().mockResolvedValue(undefined);
+    const props = renderComposer({
+      models: [], modelMeta: { ...MODEL_META, modelsUnavailable: true, onRefresh: vi.fn(), onRetryModels }, model: null, onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Model Router' })).toBeNull();
+    const pill = screen.getByRole('button', { name: "Couldn't load models" });
+    // The loading pill's text is the label plus a spinner frame; a settled pill shows the label alone.
+    expect(pill).toHaveTextContent(/^Couldn't load models$/);
+    expect(pill).not.toHaveAttribute('aria-busy');
+    await user.hover(pill);
+    expect(await screen.findByText('Click to try again, or check your provider in Settings.')).toBeInTheDocument();
+
+    await user.click(pill);
+    expect(onRetryModels).toHaveBeenCalledTimes(1);
+    expect(props.onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps focus on the pill as it settles', () => {
+    const props = pendingProps({ modelsLoading: true });
+    const { rerender } = render(<Composer {...props} />, { wrapper: ToastProvider });
+    const pill = screen.getByRole('button', { name: 'Loading models' });
+    act(() => pill.focus());
+
+    rerender(<Composer {...props} modelMeta={{ ...props.modelMeta, modelsLoading: false, modelsUnavailable: true }} />);
+    expect(screen.getByRole('button', { name: "Couldn't load models" })).toHaveFocus();
+  });
+
+  it('keeps the "Connect a provider" button when no provider is configured', async () => {
+    const user = userEvent.setup();
+    const onRefresh = vi.fn();
+    const onRetryModels = vi.fn();
+    const props = renderComposer({
+      models: [], modelMeta: { ...MODEL_META, modelsLoading: false, onRefresh, onRetryModels }, model: null, onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+    const button = screen.getByRole('button', { name: 'Model Router' });
+    await user.hover(button);
+    expect(await screen.findByText('Connect a provider in Settings to choose a model')).toBeInTheDocument();
+
+    await user.click(button);
+    expect(props.onOpenSettings).toHaveBeenCalledWith('agent');
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(onRetryModels).not.toHaveBeenCalled();
+  });
+
+  it('shows the picker as soon as the models arrive', () => {
+    renderComposer({
+      models: MODELS, modelMeta: { ...MODEL_META, modelsLoading: true, onRefresh: vi.fn() }, model: MODELS[0], onOpenSettings: vi.fn(),
+    });
+
+    expect(screen.getByRole('combobox', { name: 'Choose model' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Loading models' })).toBeNull();
+  });
+
+  it('announces the arrival in a live region that was there, empty, while loading', () => {
+    const props = pendingProps({ modelsLoading: true });
+    const { rerender } = render(<Composer {...props} />, { wrapper: ToastProvider });
+    // aria-live reads changes only, so the region must be mounted and empty before the text lands.
+    const textWhileLoading = new Map(screen.getAllByRole('status').map((el) => [el, el.textContent]));
+
+    rerender(<Composer {...props} models={MODELS} model={MODELS[0]} modelMeta={{ ...props.modelMeta, modelsLoading: false }} />);
+    const announced = screen.getByText('Models loaded');
+    expect(announced).toHaveAttribute('role', 'status');
+    expect(announced).toHaveClass('sr-only');
+    expect(textWhileLoading.get(announced)).toBe('');
+  });
+
+  it('announces nothing when the models were there from the start', () => {
+    const props = pendingProps({});
+    render(<Composer {...props} models={MODELS} model={MODELS[0]} />, { wrapper: ToastProvider });
+    expect(screen.queryByText('Models loaded')).toBeNull();
+  });
+
+  it('moves focus from the pill to the model picker that replaces it', () => {
+    const props = pendingProps({ modelsUnavailable: true });
+    const { rerender } = render(<Composer {...props} />, { wrapper: ToastProvider });
+    act(() => screen.getByRole('button', { name: "Couldn't load models" }).focus());
+
+    rerender(<Composer {...props} models={MODELS} model={MODELS[0]} modelMeta={{ ...props.modelMeta, modelsUnavailable: false }} />);
+    expect(screen.getByRole('combobox', { name: 'Choose model' })).toHaveFocus();
+  });
+
+  it('leaves focus alone when the pill did not have it', () => {
+    const props = pendingProps({ modelsLoading: true });
+    const { rerender } = render(<Composer {...props} />, { wrapper: ToastProvider });
+    const textbox = screen.getByRole('textbox');
+    act(() => textbox.focus());
+
+    rerender(<Composer {...props} models={MODELS} model={MODELS[0]} modelMeta={{ ...props.modelMeta, modelsLoading: false }} />);
+    expect(screen.getByRole('combobox', { name: 'Choose model' })).not.toHaveFocus();
+    expect(textbox).toHaveFocus();
   });
 });
 

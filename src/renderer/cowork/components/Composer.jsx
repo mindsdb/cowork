@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, u
 import { projectLabel } from '../lib/projectLabel';
 import Ico from './Icons';
 import { ComposerFrame } from './chat/ComposerFrame';
-import { Tooltip } from './ui';
+import { Spinner, Tooltip } from './ui';
 import { ToggleGroup } from './ui/ToggleGroup';
 import ProjectPicker from './ProjectPicker';
 import {
@@ -36,8 +36,11 @@ import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
 import { connectionMuteKey } from '../lib/connectionMutes';
+import { listedConnectionIdentity } from '../lib/connectionIdentity';
+import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
+import { useFitTextarea } from './chat/useFitTextarea';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -84,7 +87,45 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
+
+/* The model pill while App re-fetches an empty MindsHub list
+   (useModelListRetry): "Loading models" with a spinner and `aria-busy`, then,
+   once App's retries have run out, "Couldn't load models" with neither. A
+   click retries in both states. One component for both, so a pill that
+   settles keeps its focus. */
+function ModelsPendingPill({ unavailable, onRetry, onFocusLost }) {
+  const { t } = useTranslation('chat');
+  const buttonRef = useRef(null);
+  useLayoutEffect(() => {
+    const button = buttonRef.current;
+    /* React runs a layout cleanup before it removes the component's DOM, so
+       the button still holds focus here when it had it. */
+    return () => {
+      if (button && button === document.activeElement) onFocusLost();
+    };
+  }, [onFocusLost]);
+  return (
+    <Tooltip content={t(unavailable ? 'composer.model.unavailableTitle' : 'composer.model.loadingTitle')}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className="meta-pill"
+        aria-busy={unavailable ? undefined : 'true'}
+        onClick={() => onRetry?.()}
+      >
+        <span className="flex items-center gap-[8px] min-w-0">
+          <ProviderIcon maker="mindshub" className="text-ink-2" />
+          <span className="truncate">{t(unavailable ? 'composer.model.unavailable' : 'composer.model.loading')}</span>
+        </span>
+        {unavailable ? null : <Spinner className="shrink-0 text-ink-3" />}
+      </button>
+    </Tooltip>
+  );
+}
+
 export default function Composer({
+  // Drawn at the end of the row under the box, opposite the project picker.
+  metaEnd = null,
   onSend,
   project,
   onProjectChange,
@@ -106,6 +147,9 @@ export default function Composer({
    * a BYOK provider gets: `modelProviders` is keyed by model id and only ever
    * covers MindsHub's own catalog, so it says nothing about the ids a BYOK role
    * lists even when a MindsHub key is configured.
+   * `modelsLoading` true with an empty `models` shows a loading pill in place
+   * of the Settings shortcut, and `modelsUnavailable` true shows it settled as
+   * "Couldn't load models". A click on either calls `onRetryModels`.
    */
   modelMeta,
   attachments = [],
@@ -147,6 +191,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  // Quiet text beside the fixed project pill, such as the project page's
+  // "· Created by you · <date>". Only the read-only pill takes it.
+  metaTrailing = null,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -445,6 +492,36 @@ export default function Composer({
   // provider) empty. Claude Code still needs its own real model regardless,
   // so this only applies to the Anton-routed picker.
   const noRealModels = !isClaudeCode && (models?.length || 0) === 0 && !!onOpenSettings;
+  /* Where MindsHub is configured, the empty catalog is one App is still
+     fetching (useModelListRetry), so the pill says so, or says the models
+     couldn't load once App's retries have run out, and a click retries. */
+  const modelsUnavailable = noRealModels && Boolean(modelMeta?.modelsUnavailable);
+  const modelsPending = modelsUnavailable || (noRealModels && Boolean(modelMeta?.modelsLoading));
+
+  /* When the models arrive, a screen reader hears it through a live region
+     that stays mounted, since aria-live announces changes and the region has
+     to be there and empty first. A keyboard user whose focus was on the
+     pending pill lands on the picker that replaces it (ModelSelect and
+     Combobox spread their other props, `ref` included, onto the trigger),
+     not on the page body. */
+  const [modelsAnnouncement, setModelsAnnouncement] = useState('');
+  const modelsWerePendingRef = useRef(false);
+  const modelsPillHadFocusRef = useRef(false);
+  const modelPickerRef = useRef(null);
+  const onModelsPillFocusLost = useCallback(() => { modelsPillHadFocusRef.current = true; }, []);
+  useEffect(() => {
+    const arrived = modelsWerePendingRef.current && !modelsPending && (models?.length || 0) > 0;
+    modelsWerePendingRef.current = modelsPending;
+    if (modelsPending) {
+      setModelsAnnouncement('');
+      return;
+    }
+    if (arrived) {
+      setModelsAnnouncement(t('composer.model.loaded'));
+      if (modelsPillHadFocusRef.current) modelPickerRef.current?.focus();
+    }
+    modelsPillHadFocusRef.current = false;
+  }, [modelsPending, models, t]);
 
   // With platform UI off, the operator's picker (lib/modelPicker) shows only
   // the models the operator offers. With none offered it shows nothing at
@@ -541,15 +618,9 @@ export default function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsClaudeCodeModel, codingModelDefault, modelPickerOptions]);
 
-  // Auto-resize the textarea up to a max height; past that it scrolls.
   // The overlay is absolutely positioned with `inset: 0`, so it follows
-  // the shell (which sizes to the textarea) automatically — no separate
-  // height bookkeeping needed here.
-  useEffect(() => {
-    if (!taRef.current) return;
-    taRef.current.style.height = 'auto';
-    taRef.current.style.height = Math.min(220, taRef.current.scrollHeight) + 'px';
-  }, [value]);
+  // the shell (which sizes to the textarea) with no height bookkeeping here.
+  useFitTextarea(taRef, value);
 
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
@@ -975,7 +1046,7 @@ export default function Composer({
   }, []);
 
   // Which usage warning, if any, to tuck above the input. App provides the
-  // polled usage; the pick decides whether free Air tokens or the paid
+  // polled usage; the pick decides whether the free allowance or the paid
   // balance is what the next turn spends.
   const hubUsage = useContext(HubUsageContext);
   // On Plus or Pro, a pick the plan does not cover runs on the wallet, so its
@@ -1003,6 +1074,15 @@ export default function Composer({
 
   return (
     <div ref={wrapRef} {...fileDropHandlers} className="relative w-full max-w-[var(--composer-max-width,_640px)]">
+      {/* The model list's live region (above) sits here, at the root, not
+          beside the model pill. An open modal hides the page behind it
+          through Base UI's markOthers, which keeps every `[aria-live]`
+          element and its ancestors exposed and hides their siblings instead.
+          Beside the pill, that set aria-hidden on the Stop button itself and
+          emptied its name; here it hides whole containers, as before. */}
+      {showModelControl && !modelReadOnly && (
+        <span className="sr-only" role="status" aria-live="polite">{modelsAnnouncement}</span>
+      )}
       <FileDropOverlay active={filesDragging} label={t('composer.dropFiles')} />
       <input
         ref={fileRef}
@@ -1425,6 +1505,8 @@ export default function Composer({
                         ) : (
                           connectors.map((c) => {
                             const muted = isConnectionDisabled(c);
+                            const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                            const named = subtitle ? `${title} · ${subtitle}` : title;
                             return (
                               <div
                                 key={`${c.engine}:${c.name}`}
@@ -1440,17 +1522,15 @@ export default function Composer({
                                 }}
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
-                                <span className="inline-flex text-ink-2 shrink-0">{Ico.link(14)}</span>
-                                <span className="flex-[1_1_120px] min-w-0 flex flex-col items-start gap-0.5">
-                                  <span className="font-medium">{c.name}</span>
-                                  <span className="text-xs text-ink-3">{c.display_name || c.engine}</span>
+                                <span className="flex-[1_1_120px] min-w-0">
+                                  <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                                 </span>
                                 {canMuteConnectors ? (
                                   <button
                                     type="button"
                                     role="switch"
                                     aria-checked={!muted}
-                                    aria-label={muted ? t('composer.menu.enableConnector', { name: c.name }) : t('composer.menu.disableConnector', { name: c.name })}
+                                    aria-label={t(muted ? 'composer.menu.enableConnector' : 'composer.menu.disableConnector', { name: named })}
                                     className={`toggle shrink-0${!muted ? ' on' : ''}`}
                                     disabled={busy}
                                     onClick={(e) => {
@@ -1490,6 +1570,16 @@ export default function Composer({
               <span className="meta-pill" title={t('composer.model.fixed')}>
                 <span>{model?.name ?? t('composer.model.model')}</span>
               </span>
+            ) : modelsPending ? (
+              /* MindsHub is configured but its list has not arrived: App
+                 retries on a backoff, and a click retries the MindsHub
+                 listing rather than sending a configured person to
+                 Settings. */
+              <ModelsPendingPill
+                unavailable={modelsUnavailable}
+                onRetry={modelMeta.onRetryModels}
+                onFocusLost={onModelsPillFocusLost}
+              />
             ) : noRealModels ? (
               // No provider connected (MindsHub or BYOK) — `models` (the
               // real catalog, before Model Router gets pinned on) is empty,
@@ -1520,6 +1610,7 @@ export default function Composer({
               </Tooltip>
             ) : (
               <ModelSelect
+                ref={modelPickerRef}
                 // Falls back to unselected (rather than a synthesized
                 // "model-router" row) if the current pick isn't a valid
                 // option right now — e.g. Model Router was picked, then the
@@ -1649,9 +1740,12 @@ export default function Composer({
         <div className="meta-row">
           {metaReadOnly ? (
             <>
-              <span className="meta-pill" title={t('composer.project.fixed')}>
-                {Ico.folder(14)}
-                <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1">
+                <span className="meta-pill" title={t('composer.project.fixed')}>
+                  {Ico.folder(14)}
+                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                </span>
+                {metaTrailing}
               </span>
             </>
           ) : (
@@ -1696,6 +1790,9 @@ export default function Composer({
               options={harnessPickerOptions}
             />
           )}
+          {/* Opposite the project picker: Home's Cowork | Compare | Code
+              switch while the sidebar is folded (ENG-4923). */}
+          {metaEnd && <span className="ml-auto inline-flex">{metaEnd}</span>}
         </div>
       )}
 

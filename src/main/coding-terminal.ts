@@ -16,17 +16,12 @@ import * as path from 'path';
 import { utilityProcess } from 'electron';
 import type { UtilityProcess, WebContents } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { mindsApiRoot } from '../shared/minds-endpoint';
-import { detectClaudeCode, revealMindsApiKey, revealMindsBaseUrl } from './coding-mode';
+import { MINDS_API_HOST } from './minds-urls';
+import { detectClaudeCode, revealMindsApiKey } from './coding-mode';
 import { ensureTaskWorktree, removeTaskWorktree } from './coding-workspace';
 import { getEnvPath } from './uv-paths';
 import { sanitizedParentEnv } from './agent-env';
 
-// Last-resort fallback only — real requests use revealMindsBaseUrl(), the
-// actual host the stored key was minted against (dev/preview/stable builds
-// mint against staging, not this). See coding-mode.ts for why hardcoding
-// this unconditionally 401s on every non-prod build despite a valid key.
-const MINDSHUB_INFERENCE_FALLBACK_URL = 'https://api.mindshub.ai';
 const START_TIMEOUT_MS = 15_000;
 
 function readJsonFile(filePath: string): Record<string, unknown> {
@@ -136,8 +131,6 @@ export async function startCodingTerminal(
   if (!authToken) {
     return { ok: false, reason: 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
   }
-  // Claude Code appends /v1/messages itself, so the stored URL goes in as the API root.
-  const inferenceBaseUrl = mindsApiRoot(await revealMindsBaseUrl()) || MINDSHUB_INFERENCE_FALLBACK_URL;
 
   // Each task runs in its own git worktree so concurrent Claude Code tasks
   // in the same project can never step on each other's uncommitted edits.
@@ -154,7 +147,6 @@ export async function startCodingTerminal(
     cwd = worktree.path;
     isNewSession = worktree.isNew;
   } catch (err: any) {
-    // eslint-disable-next-line no-console
     diagnostic("main.coding-terminal", "ERROR", "coding_terminal_failed_to_set_up_task_worktree_falling_back_to_project_dir", '[coding-terminal] failed to set up task worktree, falling back to project dir', err?.message || err);
   }
 
@@ -198,7 +190,6 @@ export async function startCodingTerminal(
           sender.send(IPC.CODING_TERMINAL_EXIT, taskId, msg.exitCode);
           break;
         case 'error':
-          // eslint-disable-next-line no-console
           diagnostic("main.coding-terminal", "ERROR", "coding_terminal_host_process_error", '[coding-terminal] host process error', msg.where, msg.reason, msg.stack);
           finish({ ok: false, reason: msg.reason });
           break;
@@ -227,7 +218,7 @@ export async function startCodingTerminal(
         PATH: getEnvPath(),
         TERM: 'xterm-256color',
         COLORTERM: 'truecolor',
-        ANTHROPIC_BASE_URL: inferenceBaseUrl,
+        ANTHROPIC_BASE_URL: MINDS_API_HOST,
         ANTHROPIC_AUTH_TOKEN: authToken,
         CLAUDE_CONFIG_DIR: claudeConfigDir,
         // The model alias/id (e.g. "mindshub_air") isn't one Claude Code's
@@ -252,7 +243,6 @@ export async function startCodingTerminal(
       if (typeof v !== 'string') badFields.push(`env.${k}=${JSON.stringify(v)} (${typeof v})`);
     }
     if (badFields.length) {
-      // eslint-disable-next-line no-console
       diagnostic("main.coding-terminal", "ERROR", "coding_terminal_non_string_field_s_about_to_be_sent_to_pty_host", '[coding-terminal] non-string field(s) about to be sent to pty host:', badFields);
     }
 

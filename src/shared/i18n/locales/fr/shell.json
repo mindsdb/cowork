@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facultatif)"
+    },
+    "selection": {
+      "toolbar": "Sélection",
+      "select": "Sélectionner",
+      "done": "Terminé",
+      "clear": "Effacer",
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Effacer la sélection",
+      "count": "{count, plural, one {# sélectionné} other {# sélectionnés}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Espace de travail : {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Mode Cowork : confiez des tâches",
+    "codeHint": "Mode Code : codez avec l’IA",
+    "compareHint": "Mode Comparer : comparez les modèles sur une tâche"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -337,7 +349,9 @@
     "help": "Aide et commentaires",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
-    "signingOut": "Déconnexion…"
+    "signingOut": "Déconnexion…",
+    "appearance": "Apparence",
+    "installApp": "Obtenir l’application de bureau"
   },
   "sidebar": {
     "soon": "Bientôt",
@@ -349,6 +363,7 @@
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
     "collapse": "Réduire la barre latérale",
+    "rail": "Navigation",
     "newTask": "Nouvelle tâche",
     "newCodeTask": "Nouvelle tâche de code",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Épinglées",
-    "viewAllTasks": "Voir toutes les tâches",
+    "viewAllTasks": "Voir toutes les tâches et conversations",
     "viewAll": "Tout voir →",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
@@ -386,7 +401,8 @@
       "offline": "hors ligne"
     },
     "settings": "Paramètres",
-    "openSettings": "Ouvrir les paramètres"
+    "openSettings": "Ouvrir les paramètres",
+    "more": "Plus"
   },
   "mobile": {
     "tasks": "Tâches",
@@ -404,8 +420,8 @@
     "newProject": "Nouveau projet",
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
-    "chat": "Discussion",
-    "chatSubtitle": "Démarrer ou reprendre une conversation",
+    "chat": "Nouveau chat",
+    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -454,7 +470,7 @@
     "connectProvider": {
       "title": "Connectez un fournisseur pour commencer à discuter",
       "operatorTitle": "Un fournisseur doit être configuré",
-      "body": "Commencez avec MindsHub et profitez d’un quota gratuit sur MindsHub Air, puis payez à l’usage. Ou ajoutez votre propre clé API (Anthropic, OpenAI ou tout point de terminaison compatible OpenAI) dans les paramètres.",
+      "body": "Commencez avec MindsHub et profitez d’un quota gratuit, puis payez à l’usage. Ou ajoutez votre propre clé API (Anthropic, OpenAI ou tout point de terminaison compatible OpenAI) dans les paramètres.",
       "operatorBody": "Demandez à votre opérateur de configurer le fournisseur de modèles avant de lancer une tâche.",
       "startFree": "Commencer gratuitement",
       "bodyMobile": "Connectez votre propre fournisseur dans les paramètres."
@@ -465,7 +481,27 @@
       "dismiss": "Fermer"
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
-    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer."
+    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
+    "continue": {
+      "label": "Reprendre là où vous en étiez",
+      "dismiss": "Fermer",
+      "open": "Ouvrir la tâche",
+      "allTasks": "Toutes les tâches ({count})",
+      "waiting": "En attente de votre réponse",
+      "stopped": "Vous avez arrêté cette tâche avant la fin.",
+      "failed": "Cette tâche ne s’est pas terminée.",
+      "noAllowance": "Votre quota gratuit est épuisé : aucune étape suivante ne peut être lancée pour l’instant. Votre tâche est toujours là.",
+      "step": {
+        "ownData": "Le faire avec mes propres données",
+        "anotherFile": "Faire de même avec un autre fichier",
+        "makePage": "En faire une page",
+        "share": "Le partager",
+        "keepGoing": "Continuer",
+        "answer": "Répondre",
+        "resume": "Reprendre là où elle s’est arrêtée",
+        "retry": "Réessayer"
+      }
+    }
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",
@@ -477,6 +513,15 @@
     "confirm": "Se déconnecter",
     "failed": "Impossible de terminer la déconnexion. Veuillez réessayer.",
     "waitNote": "Déconnexion en cours. Vous pouvez fermer cette fenêtre, l’opération se terminera d’elle-même."
+  },
+  "notices": {
+    "title": "Notifications",
+    "ariaLabel": "{count, plural, =0 {Notifications} one {Notifications, # non lue} other {Notifications, # non lues}}",
+    "unread": "Non lue :",
+    "markAllRead": "Tout marquer comme lu",
+    "emptyTitle": "Aucune notification",
+    "emptyDescription": "Les exécutions planifiées qui demandent votre attention apparaissent ici.",
+    "loadFailed": "Impossible de charger les notifications."
   },
   "shortcuts": {
     "showBrowser": "Afficher le navigateur"
@@ -516,6 +561,7 @@
     "tryIt": "Essayer cet exemple",
     "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
-    "ownFile": "Utiliser mon propre fichier"
+    "ownFile": "Utiliser mon propre fichier",
+    "makeSomethingNew": "Créer quelque chose de nouveau"
   }
 }

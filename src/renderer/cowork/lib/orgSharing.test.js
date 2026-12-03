@@ -44,6 +44,7 @@ import {
   mindsHubRetryHelps,
   sharingOrgName,
   MINDSHUB_THROTTLED,
+  isOrgAudienceOn,
 } from './orgSharing';
 import { firstMindsHubFailure, readArtifactAudience, readMindsHubFailure } from './sharingContract';
 
@@ -494,6 +495,24 @@ describe('artifactSection and groupArtifactsBySection (ENG-4647)', () => {
   });
 });
 
+
+describe('a public website', () => {
+  const site = {
+    publishedUrl: 'https://k3x9-staging.mindshub.co/', accessMode: 'website', accessProtected: false,
+    accessEmails: [], orgAllowed: false, ownerOnly: false, allowedTeamIds: [], allowedUserIds: [],
+  };
+
+  it('reads as shared publicly, whatever its empty audience says', () => {
+    expect(artifactShareState(site)).toEqual({
+      shared: true, kind: 'public', hint: 'Public link: anyone with the URL can open it',
+    });
+  });
+
+  it('needs no audience read to say so', () => {
+    expect(artifactShareState(site, { orgSharing: true, audienceKnown: false })).toMatchObject({ shared: true, kind: 'public' });
+  });
+});
+
 describe('artifactAudienceChoice (ENG-4647)', () => {
   const TEAMS = [{ id: 't-all', display_name: 'All members', is_default: true }, { id: 't-1', display_name: 'Platform' }];
   const live = { publishedUrl: 'https://x.test/a' };
@@ -512,6 +531,8 @@ describe('artifactAudienceChoice (ENG-4647)', () => {
     expect(artifactAudienceChoice(mine({ ...live, accessMode: 'public' }))).toBe(AUDIENCE_CHOICE.PUBLIC);
     expect(artifactAudienceChoice(mine({ ...live, accessMode: 'password' }))).toBe(AUDIENCE_CHOICE.PASSWORD);
     expect(artifactAudienceChoice(mine({ ...live, accessProtected: true }))).toBe(AUDIENCE_CHOICE.PASSWORD);
+    expect(artifactAudienceChoice(mine({ ...live, accessMode: 'website' }))).toBe(AUDIENCE_CHOICE.WEBSITE);
+    expect(artifactAudienceChoice(theirs({ ...live, accessMode: 'website' }), { orgMode: true })).toBe(AUDIENCE_CHOICE.WEBSITE);
   });
 
   it('tells a restricted link apart by who it reaches', () => {
@@ -543,6 +564,34 @@ describe('artifactAudienceChoice (ENG-4647)', () => {
   });
 
   it('lists the levels narrowest first', () => {
-    expect(ARTIFACT_AUDIENCE_ORDER).toEqual(['private', 'specific', 'org', 'password', 'public']);
+    expect(ARTIFACT_AUDIENCE_ORDER).toEqual(['private', 'specific', 'org', 'password', 'public', 'website']);
+  });
+});
+
+describe('isOrgAudienceOn', () => {
+  it('is on with sharing in MindsHub mode', () => {
+    expect(isOrgAudienceOn({ enabled: true })).toBe(true);
+  });
+  it('is on for a desktop organization audience without org sharing', () => {
+    expect(isOrgAudienceOn({ enabled: false, orgAudience: true })).toBe(true);
+  });
+  it('is off otherwise', () => {
+    expect(isOrgAudienceOn({ enabled: false })).toBe(false);
+    expect(isOrgAudienceOn(null)).toBe(false);
+  });
+});
+
+describe('artifactShareState with a desktop organization audience', () => {
+  const ORG_ONLY = {
+    publishedUrl: 'https://share/abc', accessMode: 'restricted',
+    accessEmails: [], orgAllowed: true, ownerOnly: false,
+  };
+  it('names everyone at the organization', () => {
+    expect(artifactShareState(ORG_ONLY, { orgAudience: true, orgName: 'Acme' })).toMatchObject({
+      shared: true, kind: 'org',
+    });
+  });
+  it('stays a list without the audience, as before', () => {
+    expect(artifactShareState(ORG_ONLY, {})).toMatchObject({ shared: true, kind: 'specific' });
   });
 });

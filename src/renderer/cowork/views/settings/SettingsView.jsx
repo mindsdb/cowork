@@ -857,15 +857,8 @@ export default function SettingsView({
   // from the section list (the top-bar back control drills out to it first).
   mobile = false,
   onClose,
-  // Shell (installer) update notice (ENG-849): { version, currentVersion,
-  // downloadUrl } or null. Shown in Updates regardless of banner dismissal —
-  // Settings is a deliberate visit, so it always reflects the true state.
-  shellUpdate = null,
-  onDownloadShellUpdate,
-  shellAutoUpdate = null,
-  onDownloadShellAutoUpdate,
-  onInstallShellAutoUpdate,
-  onRetryShellAutoUpdate,
+  updateState = null,
+  onUpdateAction,
   // Company branding: the org-branding read (lib/orgBranding.ts),
   // what to call with an admin's saved answer, and the resolved look, whose
   // `lockedByOrg` turns off the member's own controls the org has set.
@@ -976,28 +969,11 @@ export default function SettingsView({
       setModelRefreshing((m) => ({ ...m, [role]: false }));
     });
   };
-  // Whether the refresh token lives in the macOS keychain (vs a file under
-  // ~/.cowork). Mac-only; read from main on mount.
-  const [keychainPref, setKeychainPref] = useState(false);
   // Mobile master-detail (ENG-990/ENG-991): the open section is the shared
   // `section` prop, not a separate local state — so a deep-link
   // (onOpenSettings('backend')) lands on that section AND the section-keyed
   // load effects below fire on mobile too. `section == null` is the list; a
   // row tap calls onSectionChange(id), the back control onSectionChange(null).
-
-  useEffect(() => { if (host.isElectron && host.isMac()) host.getKeychainPref().then(setKeychainPref).catch(() => { }); }, []);
-
-  // Optimistically flip the keychain toggle, then persist via main. Revert
-  // the local state if the migration/write fails.
-  const handleKeychainToggle = async (next) => {
-    setKeychainPref(next);
-    try {
-      const ok = await host.setKeychainPref(next);
-      if (!ok) setKeychainPref(!next);
-    } catch {
-      setKeychainPref(!next);
-    }
-  };
 
   // Tracks whether any LLM-affecting setting changed since the last
   // successful Save. Used to skip provider tests on a no-op Save so a
@@ -2158,6 +2134,13 @@ export default function SettingsView({
               aria-label={t('memory.actFirst.title')}
             />
           </Section>
+          <Section title={t('memory.inlineVisuals.title')} subtitle={t('memory.inlineVisuals.subtitle')}>
+            <Switch
+              checked={settings.inlineVisuals ?? true}
+              onCheckedChange={(v) => setSetting('inlineVisuals', v)}
+              aria-label={t('memory.inlineVisuals.title')}
+            />
+          </Section>
         </SettingsGroup>
 
         <BrowserSettingsSection settings={settings} setSetting={setSetting} agentLabel={agentLabel || 'Anton'} signedInToMindsHub={PLATFORM_UI && isSsoConnected} />
@@ -2879,12 +2862,8 @@ export default function SettingsView({
     <UpdatesSection
       footer={renderSaveFooter()}
       serverOnline={serverOnline}
-      shellUpdate={shellUpdate}
-      onDownloadShellUpdate={onDownloadShellUpdate}
-      shellAutoUpdate={shellAutoUpdate}
-      onDownloadShellAutoUpdate={onDownloadShellAutoUpdate}
-      onInstallShellAutoUpdate={onInstallShellAutoUpdate}
-      onRetryShellAutoUpdate={onRetryShellAutoUpdate}
+      updateState={updateState}
+      onUpdateAction={onUpdateAction}
     />
   );
 
@@ -2906,7 +2885,7 @@ export default function SettingsView({
     />
   );
 
-  /* Usage (ENG-1782): the free MindsHub Air allowance, balance, auto top up.
+  /* Usage (ENG-1782): the free allowance, balance, auto top up.
      Reads the usage App polls (HubUsageContext); every action deep-links to
      the console. */
   const renderUsageSection = () => (

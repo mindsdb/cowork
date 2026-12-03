@@ -23,7 +23,9 @@
   },
   "attribution": {
     "createdBy": "Created by {name}",
-    "lastModifiedBy": "Last modified by {name}"
+    "lastModifiedBy": "Last modified by {name}",
+    "createdByYou": "Created by you",
+    "lastModifiedByYou": "Last modified by you"
   },
   "share": {
     "shared": "Shared",

@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Auswahl",
+      "select": "Auswählen",
+      "done": "Fertig",
+      "clear": "Aufheben",
+      "selectAll": "Alle auswählen",
+      "clearAll": "Auswahl aufheben",
+      "count": "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Arbeitsbereich: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
+    "codeHint": "Code-Modus: Mit KI programmieren",
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -337,7 +349,9 @@
     "help": "Hilfe und Feedback",
     "manageOrg": "Organisation verwalten",
     "logout": "Abmelden",
-    "signingOut": "Abmeldung läuft…"
+    "signingOut": "Abmeldung läuft…",
+    "appearance": "Darstellung",
+    "installApp": "Desktop-App holen"
   },
   "sidebar": {
     "soon": "Bald",
@@ -349,6 +363,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
     "nav": {
@@ -366,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Angeheftet",
-    "viewAllTasks": "Alle Aufgaben anzeigen",
+    "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
     "viewAll": "Alle anzeigen →",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
@@ -386,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Einstellungen",
-    "openSettings": "Einstellungen öffnen"
+    "openSettings": "Einstellungen öffnen",
+    "more": "Mehr"
   },
   "mobile": {
     "tasks": "Aufgaben",
@@ -404,8 +420,8 @@
     "newProject": "Neues Projekt",
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
-    "chat": "Chat",
-    "chatSubtitle": "Unterhaltung beginnen oder fortsetzen",
+    "chat": "Neuer Chat",
+    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
@@ -454,7 +470,7 @@
     "connectProvider": {
       "title": "Verbinden Sie einen Anbieter, um zu chatten",
       "operatorTitle": "Anbieter muss eingerichtet werden",
-      "body": "Starten Sie mit MindsHub und erhalten Sie ein Gratiskontingent für MindsHub Air, danach zahlen Sie nach Nutzung. Oder fügen Sie in den Einstellungen Ihren eigenen API-Schlüssel hinzu (Anthropic, OpenAI oder ein beliebiger OpenAI-kompatibler Endpunkt).",
+      "body": "Starten Sie mit MindsHub und erhalten Sie ein Gratiskontingent, danach zahlen Sie nach Nutzung. Oder fügen Sie in den Einstellungen Ihren eigenen API-Schlüssel hinzu (Anthropic, OpenAI oder ein beliebiger OpenAI-kompatibler Endpunkt).",
       "operatorBody": "Bitten Sie Ihren Betreiber, den Modellanbieter zu konfigurieren, bevor Sie eine Aufgabe starten.",
       "startFree": "Kostenlos starten",
       "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
@@ -465,7 +481,27 @@
       "dismiss": "Schließen"
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
-    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden."
+    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden.",
+    "continue": {
+      "label": "Dort weitermachen, wo Sie aufgehört haben",
+      "dismiss": "Schließen",
+      "open": "Aufgabe öffnen",
+      "allTasks": "Alle Aufgaben ({count})",
+      "waiting": "Wartet auf Ihre Antwort",
+      "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen.",
+      "noAllowance": "Ihr Gratiskontingent ist aufgebraucht, daher gibt es vorerst keinen nächsten Schritt. Ihre Aufgabe bleibt erhalten.",
+      "step": {
+        "ownData": "Mit meinen eigenen Daten machen",
+        "anotherFile": "Dasselbe mit einer anderen Datei",
+        "makePage": "Eine Seite daraus machen",
+        "share": "Teilen",
+        "keepGoing": "Weitermachen",
+        "answer": "Antworten",
+        "resume": "Dort weitermachen, wo sie gestoppt hat",
+        "retry": "Erneut versuchen"
+      }
+    }
   },
   "logout": {
     "title": "Von {product} abmelden?",
@@ -477,6 +513,15 @@
     "confirm": "Abmelden",
     "failed": "Die Abmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
     "waitNote": "Die Abmeldung läuft noch. Sie können dieses Fenster schließen, der Vorgang wird automatisch abgeschlossen."
+  },
+  "notices": {
+    "title": "Benachrichtigungen",
+    "ariaLabel": "{count, plural, =0 {Benachrichtigungen} one {Benachrichtigungen, # ungelesen} other {Benachrichtigungen, # ungelesen}}",
+    "unread": "Ungelesen:",
+    "markAllRead": "Alle als gelesen markieren",
+    "emptyTitle": "Keine Benachrichtigungen",
+    "emptyDescription": "Geplante Ausführungen, die deine Aufmerksamkeit brauchen, erscheinen hier.",
+    "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
   },
   "shortcuts": {
     "showBrowser": "Browser anzeigen"
@@ -516,6 +561,7 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
-    "ownFile": "Eigene Datei verwenden"
+    "ownFile": "Eigene Datei verwenden",
+    "makeSomethingNew": "Etwas Neues erstellen"
   }
 }

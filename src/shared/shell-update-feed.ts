@@ -1,3 +1,5 @@
+import defaultWindowsPublisher from './windows-publisher.json';
+
 export type ShellUpdateBuildKind = 'prod' | 'stable' | 'preview';
 export type ShellUpdatePlatform = 'darwin' | 'win32';
 
@@ -69,7 +71,7 @@ export function withAppUpdateChannel(
 /** Authenticode publisher CN of our Windows installers (SSL.com EV cert). This
  *  is PUBLIC data — embedded in every signed binary — so it lives in source,
  *  not a secret. Override at build time with COWORK_WIN_PUBLISHER_CN. */
-export const WINDOWS_PUBLISHER_CN = 'Mindsdb, Inc.';
+export const WINDOWS_PUBLISHER_CN = defaultWindowsPublisher;
 
 /**
  * `publisherName` for the Windows app-update.yml. electron-updater's NsisUpdater
