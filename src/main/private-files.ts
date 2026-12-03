@@ -466,14 +466,15 @@ export function refusalOfName(entry: string, { platform = process.platform }: Pl
  * and the file's own name, not followed, are judged by the table first
  * (`othersFuseAtName`), so the lstat of its name looks up nothing at or below
  * such a mount, a top at that very name included, and the link is judged
- * before the table's check of the file, which would follow it. That account decides where its link
- * leads, as into a folder of its own, where it can mount its own filesystem
- * at any moment, as right after the table was read, and its daemon would
- * then answer the look as it likes, or never. A walk that fails for any
- * reason but a missing name while the table lists such a mount, or that meets
- * a link whose text is no valid UTF-8 or a case variant in a folder the case
- * rule can't list, counts as one (`walkLeavesOthersFuseOpen`). A table that
- * can't be read finds no such mount, as `othersFuseHolding` takes it. */
+ * before the table's check of the file, which would follow it. That account
+ * decides where its link leads, as into a folder of its own, where it can
+ * mount its own filesystem at any moment, as right after the table was
+ * read, and its daemon would then answer the look as it likes, or never. A
+ * walk that fails for any reason but a missing name while the table lists
+ * such a mount, or that meets a link whose text is no valid UTF-8 or a case
+ * variant in a folder the case rule can't list, counts as one
+ * (`walkLeavesOthersFuseOpen`). A table that can't be read finds no such
+ * mount, as `othersFuseHolding` takes it. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
   let fuse: FuseMountsSync | null;
   try {
@@ -507,10 +508,11 @@ function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: b
  * folder the case rule can't list (`topInPlaceOf`), or any failure but a
  * name that isn't there (ENOENT, ENOTDIR) while the table lists such a
  * mount anywhere. Another account that planted a link while an older build
- * left a folder open decides where it leads, as into a folder of its own. It can make that folder unsearchable while the walk looks and
- * searchable again before the open, which then reaches its mount. Apart from
- * that race, the open meets the same failure, or one that passes, as EIO, so
- * a reader loses little it could read. */
+ * left a folder open decides where it leads, as into a folder of its own. It
+ * can make that folder unsearchable while the walk looks and searchable
+ * again before the open, which then reaches its mount. Apart from that race,
+ * the open meets the same failure, or one that passes, as EIO, so a reader
+ * loses little it could read. */
 function walkLeavesOthersFuseOpen(err: unknown, fuse: FuseMountsSync): boolean {
   if (topInPlaceOf(err) !== null) return true;
   if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return false;
