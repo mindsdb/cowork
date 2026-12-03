@@ -236,7 +236,8 @@ function GaugeError({ Title = 'div' }) {
             variant="default"
             onClick={() => {
               trackUsagePanelAction('retry', null);
-              ctx.refresh();
+              // Past the sidecar's cache, which keeps a failed read for 15s.
+              ctx.refresh({ fresh: true });
             }}
           >
             {t('usageGauge.error.tryAgain')}

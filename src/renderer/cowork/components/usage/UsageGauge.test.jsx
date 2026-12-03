@@ -133,7 +133,8 @@ describe('UsageGaugeRail: what it says when the figures are partial or missing',
     renderRail({ reachable: false }, { refresh });
     await userEvent.click(screen.getByRole('button', { name: /Couldn't load usage/ }));
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // Fresh, or the sidecar answers with the failure it cached.
+    expect(refresh.mock.calls).toEqual([[{ fresh: true }]]);
   });
 
   it('ignores a click while usage is loading, instead of opening on its own later', async () => {
