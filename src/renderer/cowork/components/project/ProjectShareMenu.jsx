@@ -55,26 +55,42 @@ function savedAudience(access) {
 }
 
 /* Reads the project's sharing each time `open` turns on. */
+const SHARING_LOADING = { status: LOAD_STATUS.LOADING, access: null, canShare: false };
+
 function useProjectSharing(projectId, open) {
-  const [state, setState] = useState({ status: LOAD_STATUS.IDLE, access: null, canShare: false });
   const [attempt, setAttempt] = useState(0);
+  // One read per opening (and per retry): a closed menu has no key, so the
+  // next opening is a new one. Each answer carries the key it is for, and
+  // one for an earlier key reads as still loading.
+  const [opening, setOpening] = useState(0);
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setOpening((n) => n + 1);
+  }
+  const key = open && projectId ? `${projectId}:${opening}:${attempt}` : null;
+  const [answer, setAnswer] = useState({ key: null, state: SHARING_LOADING });
   useEffect(() => {
-    if (!open || !projectId) return undefined;
+    if (!key) return undefined;
     let live = true;
-    setState({ status: LOAD_STATUS.LOADING, access: null, canShare: false });
     fetchProjectSharing(projectId).then(
-      (answer) => {
+      (body) => {
         if (!live) return;
-        setState({
-          status: LOAD_STATUS.READY,
-          access: readProjectAccess(answer),
-          canShare: answer?.capabilities?.canShare !== false,
+        setAnswer({
+          key,
+          state: {
+            status: LOAD_STATUS.READY,
+            access: readProjectAccess(body),
+            canShare: body?.capabilities?.canShare !== false,
+          },
         });
       },
-      () => { if (live) setState({ status: LOAD_STATUS.ERROR, access: null, canShare: false }); },
+      () => { if (live) setAnswer({ key, state: { status: LOAD_STATUS.ERROR, access: null, canShare: false } }); },
     );
     return () => { live = false; };
-  }, [projectId, open, attempt]);
+  }, [key, projectId]);
+  const state = !key ? { status: LOAD_STATUS.IDLE, access: null, canShare: false }
+    : answer.key === key ? answer.state : SHARING_LOADING;
   return { ...state, retry: () => setAttempt((n) => n + 1) };
 }
 
@@ -113,18 +129,26 @@ export function ProjectShareMenu({ project, capabilities, orgName = null, onSave
   // Bumped on each fresh read, so the fields re-seed from it.
   const [generation, setGeneration] = useState(0);
 
-  useEffect(() => {
-    if (!open) return;
-    setDraft(null);
-    setBusy(false);
-    setError('');
-    setNotifyPrompt(null);
-  }, [open]);
-  useEffect(() => {
-    if (sharing.status !== LOAD_STATUS.READY) return;
-    setDraft(null);
-    setGeneration((g) => g + 1);
-  }, [sharing.status]);
+  // Opening starts over, and each fresh read re-seeds the fields: both
+  // adjusted while rendering, on the change, rather than in an effect.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setDraft(null);
+      setBusy(false);
+      setError('');
+      setNotifyPrompt(null);
+    }
+  }
+  const [seenStatus, setSeenStatus] = useState(sharing.status);
+  if (sharing.status !== seenStatus) {
+    setSeenStatus(sharing.status);
+    if (sharing.status === LOAD_STATUS.READY) {
+      setDraft(null);
+      setGeneration((g) => g + 1);
+    }
+  }
 
   const next = draft || saved;
   const changed = !!draft && !sameSkillAudience(projectAccessRequest(draft), projectAccessRequest(saved));

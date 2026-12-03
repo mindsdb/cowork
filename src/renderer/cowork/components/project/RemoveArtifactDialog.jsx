@@ -6,7 +6,7 @@
 //
 //   <RemoveArtifactDialog artifact={a} project={p} onClose={close} onRemoved={(action) => …} />
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Modal, ModalBody, ModalFooter, ModalHeader } from '../ui/Modal';
 import { Alert, Button, Spinner } from '../ui';
 import { removeProjectArtifact } from '../../api';
@@ -32,10 +32,11 @@ export function RemoveArtifactDialog({ artifact, project, onClose, onRemoved }) 
   const authorship = useArtifactAuthorship(artifact?.capabilities || null);
   const owner = authorship?.label || '';
   const [busy, setBusy] = useState(null);
-  const [error, setError] = useState('');
-  const open = !!artifact;
   // A failed remove's reason belongs to that artifact, not the next one.
-  useEffect(() => { setError(''); }, [artifact]);
+  const [failure, setFailure] = useState(null);
+  const error = failure && failure.artifact === artifact ? failure.message : '';
+  const setError = (message) => setFailure(message ? { artifact, message } : null);
+  const open = !!artifact;
 
   const remove = async (action) => {
     const ref = removeArtifactRef(artifact);

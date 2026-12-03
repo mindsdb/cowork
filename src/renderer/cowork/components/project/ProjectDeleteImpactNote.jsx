@@ -37,20 +37,20 @@ export function asksDeleteImpact(project) {
 }
 
 export function useProjectDeleteImpact(project) {
-  const [members, setMembers] = useState(NONE);
-  const id = project?.id;
-  const asks = asksDeleteImpact(project);
+  // Each answer carries the project it is for, so one for another project
+  // (or from before the dialog closed) is never shown.
+  const [answer, setAnswer] = useState({ id: null, members: NONE });
+  const id = asksDeleteImpact(project) ? project.id : null;
   useEffect(() => {
-    setMembers(NONE);
-    if (!asks) return undefined;
+    if (!id) return undefined;
     let live = true;
     fetchProjectDeleteImpact(id).then(
-      (answer) => { if (live) setMembers(returnedMembers(answer)); },
+      (body) => { if (live) setAnswer({ id, members: returnedMembers(body) }); },
       () => {},
     );
     return () => { live = false; };
-  }, [id, asks]);
-  return members;
+  }, [id]);
+  return id && answer.id === id ? answer.members : NONE;
 }
 
 /** `members` is what useProjectDeleteImpact read: the dialog reads it once,
