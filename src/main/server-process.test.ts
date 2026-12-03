@@ -1592,8 +1592,16 @@ describe('the home’s one-time pass', () => {
 describe('a store with a pending credential clear', () => {
   const MARKER = path.join('/tmp/cowork-test-home', '.pending-credential-clear');
 
+  /* The pending-clear checks look at each name by its own lstat, so on this
+   * fake fs a name a test makes exist reads as a regular file there too. */
+  beforeEach(() => {
+    vi.mocked(fs.lstatSync).mockImplementation(((p: fs.PathLike) =>
+      fs.existsSync(p) ? { isFile: () => true, isDirectory: () => false, isSymbolicLink: () => false } : undefined) as never);
+  });
+
   afterEach(async () => {
     if (isServerRunning()) await stopServer();
+    vi.mocked(fs.lstatSync).mockReset();
   });
 
   /** Spawns a sidecar that hands off and exits, then answers /health as the
