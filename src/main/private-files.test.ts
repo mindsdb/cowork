@@ -1194,6 +1194,30 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.mountInfoReads).toBe(1);
   });
 
+  /* A home whose walk ended early, as one that isn't there, and a link in
+   * `accounts` whose walk did, hold no root, so the gate walks no folder
+   * below them, which would read again each name on the way to where that
+   * walk ended. Each case makes the folders and returns the name the walk
+   * ends at. */
+  it.each([
+    ['a home that isn’t there', () => {
+      fs.rmSync(home, { recursive: true });
+      return home;
+    }],
+    ['a link in the home’s accounts to a name that isn’t there', () => {
+      fs.symlinkSync(path.join(root, 'gone', 'a'), path.join(folder(path.join(home, 'accounts'), 0o700), 'a'));
+      return path.join(root, 'gone');
+    }],
+  ])('reads the name where the walk to %s ended only once, and walks nothing below it', (_case, makeEnd) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const end = makeEnd();
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.readlinks.filter((link) => link === end)).toHaveLength(1);
+  });
+
   /* The kernel follows at most 40 links in one path, but Node's
    * `fs.realpathSync`, which Cowork runs on a home and on a folder it
    * judges, resolves one name at a time, so it follows links spread over a
@@ -1409,6 +1433,44 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(readOwnTextFileSync(file, LINUX)).toBeNull();
     expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(opened).toEqual([]);
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Of two case variants the table lists, the one that is a top itself is
+   * taken, as anton's gate takes it, so the gate reads no name that a
+   * filesystem that ignores case takes to that top. */
+  it('takes, of two case variants, the one that is another account’s FUSE mount top, before any lookup', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const theirFolder = folder(path.join(root, 'b'), 0o755);
+    const top = folder(path.join(theirFolder, 'Theirs'), 0o700);
+    folder(path.join(top, 'a'), 0o700);
+    fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
+    control.mountInfo = fuseLine(top, theirs()) + fuseLine(path.join(theirFolder, 'THEIRS', 'sub'), theirs()).replace('36 25', '37 25');
+    control.syncLookupsFail = new Set([top, path.join(theirFolder, 'THEIRS'), path.join(theirFolder, 'theirs')]);
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: path.join(home, 'accounts') });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Python's case fold, which anton's gate uses, keeps the dotless `ı` as it
+   * is, so a name that holds it is no case variant of one that holds `i`,
+   * and the gate neither lists the folder nor takes the other name. */
+  it('takes a name with a dotless ı as no case variant of one with i, so it passes the user’s own folder there with no listing', () => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const theirFolder = folder(path.join(root, 'b'), 0o711);
+    const top = folder(path.join(theirFolder, 'theırs'), 0o700);
+    const mine = folder(path.join(theirFolder, 'theirs', 'a'), 0o700);
+    fs.symlinkSync(path.dirname(mine), path.join(home, 'accounts'));
+    mountAt(top);
+    control.readdirFails.set(theirFolder, 'EACCES');
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(refusalOfFileAt(path.join(home, 'accounts', 'a', 'active-org.json'), LINUX)).toBeNull();
+    expect(control.readdirs).not.toContain(theirFolder);
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -3452,9 +3514,16 @@ describe('tightenHomeOnce', () => {
       expect(warnings(SKIPPED)).toHaveLength(1);
     });
 
-    it('reads the user’s own file where the walk to it fails while the table lists only root’s FUSE mount', async () => {
+    /* Root's mount is no candidate at all (`fuseMountMaker`), while an
+     * administrator's is one the reader must judge against the table, and
+     * finds no other account's. */
+    it.each([
+      ['root’s', () => 0],
+      ['an administrator’s', () => process.getuid!() + 2],
+    ])('reads the user’s own file where the walk to it fails while the table lists only %s FUSE mount', async (_maker, maker) => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
       const file = write(path.join(folder(path.join(home, 'accounts', 'a'), 0o700), 'active-org.json'), 0o600, '{"org":"mine"}');
-      control.mountInfo = fuseLine(folder(path.join(root, 'elsewhere'), 0o755), 0);
+      control.mountInfo = fuseLine(folder(path.join(root, 'elsewhere'), 0o755), maker());
       control.readlinkFails.set(path.join(home, 'accounts'), 'EACCES');
 
       expect(readOwnTextFileSync(file, LINUX)).toBe('{"org":"mine"}');
