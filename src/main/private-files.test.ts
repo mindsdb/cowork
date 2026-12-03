@@ -1285,10 +1285,37 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* A folder that holds the name itself keeps it apart from a case variant,
-   * as a filesystem that keeps case does, so another account's mount on its
-   * own `THEIRS` changes nothing for the user's `theirs` beside it. Only a
-   * filesystem that keeps case can hold both. */
+  /* A filesystem that folds case lists one spelling for one entry, the name
+   * it was made with, while the table may name a mount there by the
+   * spelling of the lookup that made it. So the gate takes a case variant
+   * the table lists as that top unless the folder lists both spellings. */
+  it.each([
+    ['the name as the path spells it', 'THEIRS'],
+    ['neither spelling', 'Theirs'],
+  ])('refuses the start, and reads no file, where the folder lists %s beside the table’s case variant of another account’s FUSE mount top', async (_case, made) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    folder(path.join(root, made, 'a'), 0o700);
+    const top = path.join(root, 'theirs');
+    const spelled = path.join(root, 'THEIRS');
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(spelled, accounts);
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, spelled, path.join(root, made)]);
+    const file = path.join(accounts, 'a', 'active-org.json');
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: accounts });
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Only a folder that lists both spellings keeps them apart, as only a
+   * filesystem that keeps case can hold both, so another account's mount on
+   * its own `THEIRS` changes nothing for the user's `theirs` beside it. */
   it.skipIf(FOLDS_CASE)('passes the user’s own folder beside another account’s FUSE mount whose top differs from it only in case', () => {
     folder(home, 0o700);
     folder(anton, 0o700);

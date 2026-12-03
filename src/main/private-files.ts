@@ -4650,11 +4650,16 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
  * a folder could mount its filesystem on `THEIRS` and plant a link whose
  * text says `theirs`, and a comparison of names with the table would pass
  * it. So where the table holds such a top, the folder is listed, which
- * reads its names and asks nothing of a mount on one of them. A folder that
- * holds `name` itself keeps the two apart, as a filesystem that keeps case
- * does. Otherwise a lookup of `name` finds that other entry, or nothing
- * where the filesystem keeps case, so the walk takes that entry's name, and
- * the table judges it. Throws where the listing fails, as for a folder the
+ * reads its names and asks nothing of a mount on one of them. Only a folder
+ * that lists `name` and each such other name keeps them apart, since only a
+ * filesystem that keeps case can hold both, so another account's mount on
+ * its own `THEIRS` changes nothing for the user's `theirs` beside it.
+ * Otherwise the walk takes that other name, one that is such a top itself
+ * first, and the table judges it. A filesystem that ignores case lists one
+ * spelling for one entry, the name it was made with, while the table may
+ * name a mount there by the spelling of the lookup that made it, so a
+ * listing that holds `name` alone may name that mount, and one that holds
+ * neither name may too. Throws where the listing fails, as for a folder the
  * user may search but not list: that leaves the question open. */
 function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync): string {
   const prefix = folder.endsWith(path.sep) ? folder : folder + path.sep;
@@ -4666,8 +4671,8 @@ function nameTheFolderKeeps(folder: string, name: string, fuse: FuseMountsSync):
     .sort();
   if (variants.length === 0) return name;
   const held = new Set(fs.readdirSync(folder));
-  if (held.has(name)) return name;
-  return variants.find((variant) => held.has(variant)) ?? name;
+  if (held.has(name) && variants.every((variant) => held.has(variant))) return name;
+  return variants.find((variant) => isOthersFuseSync(fuse, prefix + variant)) ?? variants[0];
 }
 
 /* `name` as a filesystem that ignores case compares it, as anton's gate
@@ -4829,9 +4834,9 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
  * following each link, and checks each name against the table before it reads
  * it (`resolveBesideOthersFuse`), so it looks no name up at or below such a
  * top. A name that differs from such a top's only in case is taken as that
- * top where the folder holds no entry by the name itself, as a filesystem
- * that ignores case finds it, and as anton's gate takes it
- * (`nameTheFolderKeeps`). It fails closed: a table it can't read, ENOENT
+ * top unless the folder lists both names, as a filesystem that ignores case
+ * finds it, and as anton's gate takes it (`nameTheFolderKeeps`). It fails
+ * closed: a table it can't read, ENOENT
  * included, refuses the start. A name that isn't there or isn't a folder,
  * one in a folder the user may not search, a path with more links than the
  * kernel follows, and a FUSE mount whose program is gone, which the table
