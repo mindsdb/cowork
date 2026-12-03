@@ -109,7 +109,7 @@ describe('resolveApiHost (main-process MindsHub host resolution)', () => {
 
   it('uses staging for a standard preview and the supplied API for a custom PR build', () => {
     expect(resolveApiHost('', '', 'preview')).toBe('https://api.staging.mindshub.ai');
-    expect(resolveApiHost('', 'https://api-pr-42.dev.mindshub.ai/v1', 'preview')).toBe('https://api-pr-42.dev.mindshub.ai');
+    expect(resolveApiHost('', 'https://api-pr-cowork-42.dev.mindshub.ai', 'preview')).toBe('https://api-pr-cowork-42.dev.mindshub.ai');
   });
 
   it('normalizes a host carrying a path / trailing slash to a bare origin', () => {

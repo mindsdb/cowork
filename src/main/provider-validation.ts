@@ -22,8 +22,7 @@
  *
  * Every function takes its request function as a required argument. That is what
  * makes the model on the wire assertable without a network, and it keeps the
- * socket (and the certificate-validation escape hatch that comes with it) in
- * index.ts rather than moving a security-relevant line into a new file.
+ * Node HTTP transport in http-request.ts independently testable.
  */
 import { extractProviderError, classifyOpenAICompatibleResult } from './provider-error';
 import {
@@ -93,7 +92,7 @@ export async function validateMinds(
     // refuse a 1-token budget and fail the probe for a good key, which the
     // sidecar's _chat_probe documents. Mirrors minds_chat_base_url in
     // cowork-server: mdb.ai needs /api/v1, others need /v1.
-    const host = new URL(MINDS_API_HOST).hostname;
+    const host = new URL(MINDS_API_HOST).hostname.replace(/\.+$/, '');
     const apiPath = host === 'mdb.ai' || host.endsWith('.mdb.ai') ? '/api/v1' : '/v1';
     const chatBase = MINDS_API_HOST + apiPath;
     const res = await request(`${chatBase}/chat/completions`, {

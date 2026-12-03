@@ -8,8 +8,7 @@ import { app, autoUpdater, BrowserWindow, dialog, ipcMain, Menu, nativeImage, ne
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
-import * as https from 'https';
-import * as http from 'http';
+import { httpRequest } from './http-request';
 import * as inspector from 'node:inspector';
 import { pathToFileURL } from 'node:url';
 import { installHideOnClose, shouldQuitWhenAllWindowsClosed } from './window-close';
@@ -62,7 +61,7 @@ import {
 } from './sign-out';
 import { awaitSignOutSidecarFlush, startSignOutSidecarFlush } from './sign-out-restart';
 import { SERVER_START_CAP_MS } from '../shared/server-status';
-import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
+import { BUILD_PREVIEW_API_ORIGIN, MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_AUTH_SERVICE_URL } from './minds-urls';
 import { createArtifactSharePermissionReader } from './artifact-share-permission';
 import {
   validateAnthropic,
@@ -365,34 +364,6 @@ async function runtimeMindsCredentialRequirement(): Promise<boolean | null> {
   // A missing field identifies an older or unreachable sidecar. The request
   // gate treats that as unknown and preserves the conservative wait.
   return configured?.mindsRuntimeCredentialRequired ?? null;
-}
-
-function httpRequest(
-  url: string,
-  options: { method: string; headers: Record<string, string>; body?: string }
-): Promise<{ status: number; body: string }> {
-  return new Promise((resolve, reject) => {
-    const parsed = new URL(url);
-    const mod = parsed.protocol === 'https:' ? https : http;
-    const reqOptions: any = {
-      hostname: parsed.hostname,
-      port: parsed.port || undefined,
-      path: parsed.pathname + parsed.search,
-      method: options.method,
-      headers: options.headers,
-    };
-    const req = mod.request(
-      reqOptions,
-      (res) => {
-        let data = '';
-        res.on('data', (chunk) => (data += chunk));
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: data }));
-      }
-    );
-    req.on('error', reject);
-    if (options.body) req.write(options.body);
-    req.end();
-  });
 }
 
 // ─── Projects ────────────────────────────────────────────────
@@ -1945,7 +1916,7 @@ app.whenReady().then(async () => {
   // backend (e.g. a preview build pointed at the prod API) — log it loudly
   // rather than let it write to the wrong environment unnoticed.
   {
-    const c = checkChannelConsistency(buildKind(), MINDS_API_HOST);
+    const c = checkChannelConsistency(buildKind(), MINDS_API_HOST, BUILD_PREVIEW_API_ORIGIN);
     if (!c.ok) {
       diagnostic("main.app", "WARNING", "channels_build_env_mismatch_build_kind_expects_the_backend_but_this_build_points_at_check_the_ci_min",
         `[channels] BUILD/ENV MISMATCH: build kind "${c.kind}" expects the ` +

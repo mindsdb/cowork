@@ -51,11 +51,17 @@ describe('validateMinds', () => {
     const { calls, request } = recorder();
     await probe('mdb_x', 'https://api.mindshub.ai', request);
     await probe('mdb_x', 'https://mdb.ai', request);
+    await probe('mdb_x', 'https://mdb.ai.', request);
+    await probe('mdb_x', 'https://inference.mdb.ai.', request);
+    await probe('mdb_x', 'https://mdb.ai.gateway.example.test', request);
     await probe('mdb_x', 'https://api.mindshub.ai/v1', request);
     await probe('mdb_x', 'http://gateway.example.test:8800', request);
     expect(calls.map((c) => c.url)).toEqual([
       'https://api.mindshub.ai/v1/chat/completions',
       'https://mdb.ai/api/v1/chat/completions',
+      'https://mdb.ai./api/v1/chat/completions',
+      'https://inference.mdb.ai./api/v1/chat/completions',
+      'https://mdb.ai.gateway.example.test/v1/chat/completions',
       'https://api.mindshub.ai/v1/chat/completions',
       'http://gateway.example.test:8800/v1/chat/completions',
     ]);
