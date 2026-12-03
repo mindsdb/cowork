@@ -134,6 +134,9 @@ const control = vi.hoisted(() => ({
   /* Entries whose accessSync is denied, as a macOS access-list deny entry
    * denies it though the mode bits allow it. */
   accessSyncDenied: new Set<string>(),
+  /* Entries whose accessSync fails with this errno, as a flaky network share
+   * fails one (EIO). */
+  accessSyncFails: new Map<string, string>(),
   /* Runs once before the next copyFileSync, by the path it copies, as another
    * account swaps a name between a check and a copy. */
   beforeCopyFile: null as ((source: string) => void) | null,
@@ -149,6 +152,8 @@ const control = vi.hoisted(() => ({
   syncLookups: [] as string[],
   /* The path of each readlinkSync, in order. */
   readlinks: [] as string[],
+  /* The path of each readdirSync, in order. */
+  readdirs: [] as string[],
   /* Entries whose readlinkSync fails with this errno, as a security module
    * denies one (EPERM), or the user's own FUSE mount whose program is gone
    * fails one (ENOTCONN). */
@@ -413,6 +418,7 @@ vi.mock('fs', async (importOriginal) => {
   }) as typeof actual.promises.readdir;
   const readdirSync = ((...args: Parameters<typeof actual.readdirSync>) => {
     failSyncLookup('readdir', args[0]);
+    control.readdirs.push(String(args[0]));
     const code = control.readdirFails.get(String(args[0]));
     if (code !== undefined) throw Object.assign(new Error(`${code}: forced by test, scandir '${String(args[0])}'`), { code, syscall: 'scandir', path: String(args[0]) });
     const entryCode = control.readdirEntryFails.get(String(args[0]));
@@ -459,6 +465,8 @@ vi.mock('fs', async (importOriginal) => {
   }) as typeof actual.copyFileSync;
   const accessSync = ((entry: fs.PathLike, mode?: number) => {
     if (control.accessSyncDenied.has(String(entry))) throw Object.assign(new Error(`EACCES: forced by test, access '${String(entry)}'`), { code: 'EACCES' });
+    const failure = control.accessSyncFails.get(String(entry));
+    if (failure !== undefined) throw Object.assign(new Error(`${failure}: forced by test, access '${String(entry)}'`), { code: failure });
     return actual.accessSync(entry, mode);
   }) as typeof actual.accessSync;
   const fstatSync = ((fd: number, options?: fs.StatOptions) => {
@@ -707,10 +715,12 @@ beforeEach(() => {
     nsswitch: null,
     onOpenSync: null,
     accessSyncDenied: new Set<string>(),
+    accessSyncFails: new Map<string, string>(),
     beforeCopyFile: null,
     syncLookupsFail: new Set<string>(),
     syncLookups: [],
     readlinks: [],
+    readdirs: [],
     readlinkFails: new Map<string, string>(),
   });
   namespacedPaths.asOnWindows = false;
@@ -1061,18 +1071,20 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * the user may neither list nor search, so the gate finds no root there.
    * One the user may search but not list lets a lookup by name through, as
    * Cowork's lookup of each account root is, so the gate refuses it, as it
-   * refuses a listing that fails for a reason the next one may not meet. */
+   * refuses a listing that fails for a reason the next one may not meet. A
+   * search check that fails for such a reason can't tell, and refuses too. */
   it.each([
-    ['fails to list (EIO)', 'EIO', false, true],
-    ['may search but not list (EACCES)', 'EACCES', false, true],
-    ['may search but not list (EPERM)', 'EPERM', false, true],
-    ['may neither list nor search (EACCES)', 'EACCES', true, false],
-    ['may neither list nor search (EPERM)', 'EPERM', true, false],
-  ])('judges the home’s accounts it %s', (_case, code, searchDenied, refuses) => {
+    ['fails to list (EIO)', 'EIO', null, true],
+    ['may search but not list (EACCES)', 'EACCES', null, true],
+    ['may search but not list (EPERM)', 'EPERM', null, true],
+    ['may neither list nor search (EACCES)', 'EACCES', 'EACCES', false],
+    ['may neither list nor search (EPERM)', 'EPERM', 'EACCES', false],
+    ['may not list (EACCES), where the search check fails (EIO)', 'EACCES', 'EIO', true],
+  ])('judges the home’s accounts it %s', (_case, code, searchFails, refuses) => {
     const accounts = folder(path.join(home, 'accounts'), 0o700);
     control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
     control.readdirFails.set(accounts, code);
-    if (searchDenied) control.accessSyncDenied.add(accounts);
+    if (searchFails !== null) control.accessSyncFails.set(accounts, searchFails);
 
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
@@ -1317,6 +1329,43 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(opened).toEqual([]);
     expect(warnings('private_files_skipped_a_file_another_account_owns_in_a_home')).toHaveLength(1);
+    // The sweep's and boot's data record's checks of a root and of a name in it, and the sweep itself.
+    expect(refusalOfFolderTree(path.join(accounts, 'a'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: accounts });
+    expect(refusalOfName(path.join(accounts, 'a', 'orgs'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: accounts });
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform')!;
+    Object.defineProperty(process, 'platform', { value: 'linux' });
+    try {
+      sweepStaleQuarantineRoots(home);
+    } finally {
+      Object.defineProperty(process, 'platform', platform);
+    }
+    expect(control.readdirs.filter((listed) => listed.startsWith(accounts))).toEqual([]);
+  });
+
+  /* The sidecar's start asks the table again for a home it reaches through
+   * such a link (`startRefusalOfHome`), and a reader whose file's own name
+   * is such a link, on a filesystem that records no owner, where it takes a
+   * link at that name as the user's, meets it when it follows that name. */
+  it('refuses the sidecar’s start from a home, and reads no file, behind a link whose text is no valid UTF-8', async () => {
+    const notUtf8 = Buffer.concat([Buffer.from(path.join(root, 'b') + path.sep), Buffer.from([0xff])]);
+    const linked = path.join(root, 'linked');
+    fs.symlinkSync(notUtf8, linked);
+    folder(home, 0o700);
+    const env = path.join(home, '.env');
+    fs.symlinkSync(notUtf8, env);
+    control.linkOfAnotherAccount.add(env);
+    control.ownershipNotRecorded = true;
+    control.mountInfo = fuseLine('/run/user/4242/gvfs', theirs());
+    const opened: string[] = [];
+    control.onOpenSync = (entry, phase) => {
+      if (phase === 'before') opened.push(entry);
+    };
+
+    expect(startRefusalOfHome(path.join(linked, '.cowork'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: linked });
+    expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+    expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+    // Only the check of whether the home records owners opens anything (`folderRecordsOwners`).
+    expect(opened).not.toContain(env);
   });
 
   /* The same, with a folder whose name holds that byte, which only Linux
@@ -3173,6 +3222,19 @@ describe('tightenHomeOnce', () => {
       expect(storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'a' }, account, true)).toEqual([account]);
       expect(readOwnTextFileSync(env, LINUX)).toBe('A=1\n');
       expect(warnings(SKIPPED)).toEqual([]);
+
+      // Boot's look for data takes the user's own link at a data name to an empty folder as no data.
+      const vault = path.join(home, 'data-vault');
+      fs.symlinkSync(folder(path.join(root, 'vault-folder'), 0o700), vault);
+      control.linkOfAnotherAccount.add(vault);
+      observePreExistingData(home);
+      expect(hadPreExistingData(home)).toBe(false);
+      // Boot's sweep lists the roots and organizations through those links, and reaps the empty quarantine roots there.
+      const quarantinedRoot = folder(path.join(elsewhere, `${QUARANTINE_PREFIX}x`), 0o700);
+      const quarantinedOrg = folder(path.join(orgFolder, `${QUARANTINE_PREFIX}y`), 0o700);
+      sweepStaleQuarantineRoots(home);
+      expect(fs.existsSync(quarantinedRoot)).toBe(false);
+      expect(fs.existsSync(quarantinedOrg)).toBe(false);
     });
 
     it.each(tablesWithoutTheMount)('marks no store through another account’s link at an account root’s own name, while the table lists %s, with no look through it', async (_listing, table) => {
@@ -3407,6 +3469,21 @@ describe('tightenHomeOnce', () => {
       expect(started?.message).toBe(`Another account mounted its own files at ${home}/m?rm -rf ~? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
 
       expect(refusalOfHome(top, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top, message: `Another account owns ${home}/m?rm -rf ~?` });
+    });
+
+    /* The second line reads the table as the gate does (`mountTableText`), so
+     * a byte of a top that is in no valid UTF-8 sequence names that top, and
+     * shows as `?`, as at the gate. */
+    it('names a top that holds a byte in no valid UTF-8 sequence, and shows that byte as ?, in the pass, the start and a pin', async () => {
+      folder(home, 0o700);
+      const top = `${home}/x\udcff`;
+      control.mountInfo = Buffer.concat([Buffer.from(`36 25 0:50 / ${home}/x`), Buffer.from([0xff]), Buffer.from(` rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${theirs()},group_id=0,allow_other\n`)]);
+
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(mountsRefusedFor([top]));
+      const started = startRefusalOfHome(home, LINUX);
+      expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top });
+      expect(started?.message).toBe(`Another account mounted its own files at ${home}/x? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
+      expect(refusalOfHome(top, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top, message: `Another account owns ${home}/x?` });
     });
 
     /* The walk enters the checkouts folders last, so such a mount made there
