@@ -1861,6 +1861,25 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* The gate keeps its look at the user's own entry where the ways part for
+   * the whole start too, as it keeps its look at the entry the table's path
+   * names there, however many folders it guards below that entry and
+   * however many of another account's FUSE mounts it compares it with. */
+  it('looks at the user’s own home in a /home it can’t list once per start, however many folders it guards there and mounts it compares it with', () => {
+    const homeFolder = folder(path.join(root, 'home'), 0o711);
+    const mine = folder(path.join(homeFolder, 'me'), 0o700);
+    const them = folder(path.join(homeFolder, 'them'), 0o700);
+    homes = [folder(path.join(mine, '.cowork'), 0o700)];
+    others = [folder(path.join(mine, '.anton'), 0o700)];
+    const tops = [folder(path.join(them, 'one'), 0o700), folder(path.join(them, 'two'), 0o700)];
+    control.readdirFails.set(homeFolder, 'EACCES');
+    control.mountInfo = fuseLine(tops[0], theirs()) + fuseLine(tops[1], theirs()).replace(/^36 25/, '37 25');
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.lstatSyncCalls.filter((entry) => entry === mine)).toHaveLength(1);
+    expect(control.lstatSyncCalls.filter((entry) => entry === them)).toHaveLength(1);
+  });
+
   /* Of two tops, one inside the other, the outer one is the one to unmount:
    * the inner one sits on that account's own filesystem, and the folder
    * that holds it is the outer top itself, which the gate never looks up. */

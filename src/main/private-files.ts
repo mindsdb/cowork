@@ -3245,13 +3245,14 @@ function othersFuseIn(lines: readonly MountInfoLine[], directory: DirectoryOnce)
   };
   let placed: readonly PlacedTop[] | undefined;
   const seen = new Map<string, string | null>();
+  const walked = new Map<string, string>();
   const entriesOf = async (folder: string, listings: Listings): Promise<string[]> => {
     if (placed === undefined) {
       // The account directory is read only for a top that holds another one.
       const outers = new Set(await where((outer) => [...candidates.keys()].some((top) => isBelowFolder(top, outer))));
       placed = placedTops(candidates.keys(), (outer) => outers.has(outer));
     }
-    const tops: GateTops = { placed: () => placed!, seen };
+    const tops: GateTops = { placed: () => placed!, seen, walked };
     const entries: string[] = [];
     for (const top of topsHeld(folder, tops, listings, { entriesOnly: true })) {
       if (await has(top)) entries.push(top);
@@ -4681,20 +4682,23 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * its folders with (`placedTops`), placed at its first call and kept. `seen`
  * keeps, by its path as the table spells it, the device and inode of each
  * folder that holds such a top that the check looked at, or null where that
- * look ended as a lookup of the user's ends there (`sameEntry`). The start
- * gate builds one for its whole start (`othersFuseStartRefusal`), and each
- * check after it builds its own (`fuseMountsSync`), so what a look found
- * lasts no longer than that start or that check. */
+ * look ended as a lookup of the user's ends there (`sameEntry`). `walked`
+ * keeps, by its path as the walk spells it, the device and inode of each
+ * entry on a walk's way that the check compared with such a folder. The
+ * start gate builds one for its whole start (`othersFuseStartRefusal`), and
+ * each check after it builds its own (`fuseMountsSync`), so what a look
+ * found lasts no longer than that start or that check. */
 interface FuseMountsSync {
   candidates: ReadonlyMap<string, readonly MountInfoLine[]>;
   directory: () => AccountDirectory | null;
   placed: () => readonly PlacedTop[];
   seen: Map<string, string | null>;
+  walked: Map<string, string>;
 }
 
 /* What `topsHeld` needs of `FuseMountsSync`, which the root links' look
  * (`OthersFuse.entriesOf`) keeps too. */
-type GateTops = Pick<FuseMountsSync, 'placed' | 'seen'>;
+type GateTops = Pick<FuseMountsSync, 'placed' | 'seen' | 'walked'>;
 
 /* No error ends `resolveBesideOthersFuse`'s walk: each one throws. */
 const NO_WALK_ENDS: ReadonlySet<string> = new Set();
@@ -4738,6 +4742,7 @@ function fuseMountsOf(candidates: ReadonlyMap<string, readonly MountInfoLine[]>,
     directory: directoryOnceSync(platform),
     placed: () => (placed ??= placedTops(candidates.keys(), (outer) => isOthersFuseSync(fuse, outer))),
     seen: new Map(),
+    walked: new Map(),
   };
   return fuse;
 }
@@ -4894,8 +4899,10 @@ function holds(at: readonly string[], top: PlacedTop, fuse: GateTops, listings: 
  * holds the start or the check. A look that ends as every lookup of the
  * user's ends there (`GATE_WALK_ENDS`), as at a folder removed since the
  * table was read, finds no entry the walk can stand in, and any other error,
- * as EIO, throws `HolderUnseen`, which names that folder. cowork-server's
- * `StartGate.same_entry` and anton's look the same way. */
+ * as EIO, throws `HolderUnseen`, which names that folder. The walk's own
+ * entry there is looked at by an lstat of its path, at most once per start
+ * or check too (`FuseMountsSync.walked`), however many tops it is compared
+ * for. cowork-server's `StartGate.same_entry` looks the same way. */
 function sameEntry(mine: readonly string[], theirs: readonly string[], top: string, fuse: GateTops, listings: Listings): boolean {
   const names = listed(path.join(...mine.slice(0, -1)), listings);
   const myName = mine[mine.length - 1];
@@ -4905,8 +4912,12 @@ function sameEntry(mine: readonly string[], theirs: readonly string[], top: stri
   if (!fuse.seen.has(holder)) fuse.seen.set(holder, holderId(holder, top));
   const id = fuse.seen.get(holder);
   if (id === null || id === undefined) return false;
-  const own = fs.lstatSync(path.join(...mine), { bigint: true });
-  return id === `${own.dev}:${own.ino}`;
+  const own = path.join(...mine);
+  if (!fuse.walked.has(own)) {
+    const walked = fs.lstatSync(own, { bigint: true });
+    fuse.walked.set(own, `${walked.dev}:${walked.ino}`);
+  }
+  return id === fuse.walked.get(own);
 }
 
 /* The device and inode of the folder at `holder`, which holds the top `top`,
