@@ -31,28 +31,47 @@ describe('detectClaudeCode', () => {
   });
 });
 
+const fetchMock = () => globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+
 describe('revealMindsApiKey', () => {
   beforeEach(() => {
     globalThis.fetch = vi.fn() as unknown as typeof fetch;
   });
 
-  it('returns the key when the server has one set', async () => {
-    (globalThis.fetch as any).mockResolvedValue({ ok: true, json: async () => ({ value: 'mdb_test_token' }) });
-    await expect(revealMindsApiKey()).resolves.toBe('mdb_test_token');
+  it('returns the turn key pinned to the mounted organization, not the login token', async () => {
+    fetchMock().mockResolvedValue({ ok: true, status: 200, json: async () => ({ value: 'mdb_turn' }) });
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: 'mdb_turn', reason: null });
+    expect(fetchMock().mock.calls).toHaveLength(1);
+    expect(fetchMock().mock.calls[0][0]).toBe('http://127.0.0.1:26866/api/v1/runtime-credential/minds/inference-key');
+  });
+
+  it('reads reveal-key only from an older server without the turn-key route', async () => {
+    fetchMock()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ value: 'mdb_test_token' }) });
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: 'mdb_test_token', reason: null });
+    expect(fetchMock().mock.calls[1][0]).toBe('http://127.0.0.1:26866/api/v1/settings/reveal-key/minds');
+  });
+
+  it('passes on the server reason when the organization has no turn key yet', async () => {
+    const detail = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
+    fetchMock().mockResolvedValue({ ok: false, status: 409, json: async () => ({ detail: { code: 'turn_key_unavailable', message: detail } }) });
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: detail });
+    expect(fetchMock().mock.calls).toHaveLength(1);
   });
 
   it('returns null when the server has no key set', async () => {
-    (globalThis.fetch as any).mockResolvedValue({ ok: true, json: async () => ({ value: '' }) });
-    await expect(revealMindsApiKey()).resolves.toBeNull();
+    fetchMock().mockResolvedValue({ ok: true, json: async () => ({ value: '' }) });
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
   });
 
   it('returns null when the request fails', async () => {
-    (globalThis.fetch as any).mockResolvedValue({ ok: false });
-    await expect(revealMindsApiKey()).resolves.toBeNull();
+    fetchMock().mockResolvedValue({ ok: false });
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
   });
 
   it('returns null when the request throws (server unreachable)', async () => {
-    (globalThis.fetch as any).mockRejectedValue(new Error('ECONNREFUSED'));
-    await expect(revealMindsApiKey()).resolves.toBeNull();
+    fetchMock().mockRejectedValue(new Error('ECONNREFUSED'));
+    await expect(revealMindsApiKey()).resolves.toEqual({ key: null, reason: null });
   });
 });

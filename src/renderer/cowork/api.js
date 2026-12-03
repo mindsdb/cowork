@@ -2248,6 +2248,21 @@ export async function revealSettingKey(name) {
   }
 }
 
+// The key Code mode's Claude Code terminal bills with: the turn key pinned to the
+// mounted organization, never the login token. Throws a `turn_key_unavailable` refusal
+// when signed in with no key yet; only an older server without the route (404) reads reveal-key.
+export async function revealInferenceKey() {
+  if (host.isWeb) return '';
+  try {
+    const res = await req('/runtime-credential/minds/inference-key');
+    return res?.value || '';
+  } catch (err) {
+    if (err?.status === 404) return revealSettingKey('minds');
+    if (err?.status === 409) throw err;
+    return '';
+  }
+}
+
 export { labelCategory, countNonEmptyMemory, findMemoryEntry } from './lib/memoryTransform';
 
 // ─── Anton Utilities ────────────────────────────────────────────────────────

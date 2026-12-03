@@ -20,24 +20,35 @@ export async function detectClaudeCode(): Promise<ClaudeCodeDetection> {
   return { installed: resolved !== null, path: resolved };
 }
 
-/** Reveal the persisted MindsHub API key from cowork-server's own settings
- * store (`GET /settings/reveal-key/minds`) — loopback-gated, which a
- * main-process fetch to 127.0.0.1 satisfies. This is the same long-lived
- * `mdb_*` credential cowork-server itself uses to call MindsHub Inference;
- * no separate mint step is needed for the embedded CLI process. */
-export async function revealMindsApiKey(): Promise<string | null> {
+export interface MindsInferenceKey {
+  key: string | null;
+  // The server's reason when it has no key to give, e.g. signed in but no turn key yet.
+  reason: string | null;
+}
+
+/** The MindsHub key the embedded Claude Code CLI bills with: the turn key pinned to
+ * the organization this desktop has mounted (`GET /runtime-credential/minds/inference-key`).
+ * Never the login token, which bills whatever organization the Web has active. An older
+ * server without that route answers 404, and only then is `reveal-key/minds` read. */
+export async function revealMindsApiKey(): Promise<MindsInferenceKey> {
+  const none = { key: null, reason: null };
   const port = getServerPort();
-  if (!port) return null;
+  if (!port) return none;
   try {
-    const res = await fetch(`http://127.0.0.1:${port}/api/v1/settings/reveal-key/minds`, {
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      headers: { ...authHeader() },
-    });
-    if (!res.ok) return null;
+    const origin = `http://127.0.0.1:${port}/api/v1`;
+    const init = { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), headers: { ...authHeader() } };
+    let res = await fetch(`${origin}/runtime-credential/minds/inference-key`, init);
+    if (res.status === 404) res = await fetch(`${origin}/settings/reveal-key/minds`, init);
+    if (res.status === 409) {
+      const body = (await res.json().catch(() => null)) as { detail?: { message?: unknown } } | null;
+      const message = body?.detail?.message;
+      return { key: null, reason: typeof message === 'string' ? message : null };
+    }
+    if (!res.ok) return none;
     const data = (await res.json()) as { value?: unknown };
     const value = typeof data?.value === 'string' ? data.value : null;
-    return value && value.length > 0 ? value : null;
+    return { key: value && value.length > 0 ? value : null, reason: null };
   } catch {
-    return null;
+    return none;
   }
 }
