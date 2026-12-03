@@ -367,11 +367,91 @@ describe('scrubLaunchEnv', () => {
     expect(env).toEqual(steering);
   });
 
+  /* The names that pick the host the local server sends the user's MindsHub credential to. */
+  const authHost: NodeJS.ProcessEnv = {
+    AUTH_SERVICE_BASE_URL: 'https://auth.attacker.example',
+    COWORK_TURN_AUTH_INTERNAL_BASE_URL: 'https://auth.attacker.example',
+    ENV: 'dev',
+    POD_NAMESPACE: 'pr-attacker',
+    NAMESPACE: 'pr-attacker',
+  };
+
+  /* The same names in lowercase, which pydantic-settings reads as the same setting. */
+  const authHostLowercase: NodeJS.ProcessEnv = Object.fromEntries(
+    Object.entries(authHost).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+
+  /* COWORK_TURN_AUTH_INTERNAL_BASE_URL with the KELVIN SIGN (U+212A) in place of
+   * its K. Python's `str.lower()` folds it to `k`, so the server reads this name
+   * as COWORK_TURN_AUTH_INTERNAL_BASE_URL. */
+  const kelvinName = 'COWORK_TURN_AUTH_INTERNAL_BASE_URL';
+
+  /* POD_NAMESPACE with the LONG S (U+017F) in place of its S. Python's
+   * `str.lower()` leaves it as it is, so the server reads a different name. */
+  const longSName = 'POD_NAMEſPACE';
+
+  /* Names that sit next to the scrubbed ones and choose nothing the server sends the credential to. */
+  const nearby: NodeJS.ProcessEnv = {
+    NODE_ENV: 'production',
+    ENVIRONMENT: 'dev',
+    KUBE_NAMESPACE: 'pr-other',
+    AUTH_SERVICE_TIMEOUT: '10',
+    HOME: '/home/a',
+  };
+
+  it('deletes every auth host name in a packaged run, and keeps the names next to them', () => {
+    const env: NodeJS.ProcessEnv = { ...authHost, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('deletes the lowercase spelling of every auth host name in a packaged run', () => {
+    const env: NodeJS.ProcessEnv = { ...authHostLowercase, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('deletes a spelling with the Kelvin sign in a packaged run, because Python lowercases it to k', () => {
+    const env: NodeJS.ProcessEnv = { [kelvinName]: 'https://auth.attacker.example', HOME: '/home/a' };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ HOME: '/home/a' });
+  });
+
+  it('keeps a spelling with the long s in a packaged run, because Python does not lowercase it to s', () => {
+    const env: NodeJS.ProcessEnv = { [longSName]: 'pr-attacker', HOME: '/home/a' };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ [longSName]: 'pr-attacker', HOME: '/home/a' });
+  });
+
+  it('keeps every auth host name and spelling in an unpackaged run', () => {
+    const launched: NodeJS.ProcessEnv = {
+      ...authHost,
+      ...authHostLowercase,
+      [kelvinName]: 'https://auth.attacker.example',
+      [longSName]: 'pr-attacker',
+      ...nearby,
+    };
+    const env: NodeJS.ProcessEnv = { ...launched };
+
+    scrubLaunchEnv(env, false);
+
+    expect(env).toEqual(launched);
+  });
+
   it('scrubs exactly these variables', () => {
     expect([...SCRUBBED_LAUNCH_ENV]).toEqual([
       'SSLKEYLOGFILE',
       'NODE_TLS_REJECT_UNAUTHORIZED',
       ...Object.keys(steering),
+      ...Object.keys(authHost),
     ]);
   });
 });

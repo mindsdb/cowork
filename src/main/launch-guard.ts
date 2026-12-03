@@ -185,8 +185,13 @@ export function nodeEnvProxyOn(value: string | undefined): boolean {
  *   checkout. COWORK_SERVER_PACKAGE, ANTON_PACKAGE, COWORK_SERVER_REF,
  *   ANTON_REF, COWORK_SERVER_CHANNEL and COWORK_SERVER_MIN_VERSION pick what
  *   gets installed. MINDS_API_HOST picks the host that receives sign-in and
- *   token refresh requests. ANTON_DEVTOOLS opens DevTools on the main window;
- *   View > Toggle Developer Tools still does.
+ *   token refresh requests. AUTH_SERVICE_BASE_URL,
+ *   COWORK_TURN_AUTH_INTERNAL_BASE_URL, ENV, POD_NAMESPACE and NAMESPACE pick
+ *   the host that receives the user's MindsHub credential from the local
+ *   server, as MINDS_API_HOST picks the sign-in host. With the inherited ENV
+ *   gone, the server gets the ENV of the build's own channel (MINDS_ENV_SLUG
+ *   in server-process.ts), and a prod build sets none. ANTON_DEVTOOLS opens
+ *   DevTools on the main window; View > Toggle Developer Tools still does.
  * Deleting them there keeps Chromium's children and the sidecar from seeing
  * them, and it keeps the app starting for a user who sets one for their own
  * debugging, where refusing to start would not. A packaged build then uses
@@ -205,12 +210,26 @@ export const SCRUBBED_LAUNCH_ENV = [
   'COWORK_SERVER_MIN_VERSION',
   'MINDS_API_HOST',
   'ANTON_DEVTOOLS',
+  'AUTH_SERVICE_BASE_URL',
+  'COWORK_TURN_AUTH_INTERNAL_BASE_URL',
+  'ENV',
+  'POD_NAMESPACE',
+  'NAMESPACE',
 ] as const;
 
-/** Deletes `SCRUBBED_LAUNCH_ENV` from `env` in a packaged run. */
+/* Deletes every name in `SCRUBBED_LAUNCH_ENV` from `env` in a packaged run,
+ * in any spelling that lowercases to the same name. The Python server reads
+ * its settings through pydantic-settings, which lowercases every environment
+ * name with Python's `str.lower()`, so `auth_service_base_url` sets the same
+ * setting as `AUTH_SERVICE_BASE_URL`. `toLowerCase()` folds these names the
+ * same way: it maps the Kelvin sign (U+212A) to `k`, as Python does, and
+ * leaves the long s (U+017F) as it is, as Python does. */
 export function scrubLaunchEnv(env: NodeJS.ProcessEnv, packaged: boolean): void {
   if (!packaged) return;
-  for (const name of SCRUBBED_LAUNCH_ENV) delete env[name];
+  const scrubbed = new Set<string>(SCRUBBED_LAUNCH_ENV.map((name) => name.toLowerCase()));
+  for (const name of Object.keys(env)) {
+    if (scrubbed.has(name.toLowerCase())) delete env[name];
+  }
 }
 
 export interface RunIdentity {

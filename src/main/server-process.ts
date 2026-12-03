@@ -1178,10 +1178,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          variables and no .env line decides them. The environment the app
          inherits is trusted here, as it already is for PYTHONPATH. */
       ...serverSecuritySwitches({ serverPort, env: inheritedEnv }),
-      // Propagate the client's environment (staging/dev) to the server so its
-      // own env-aware MindsHub defaults resolve to the same host the desktop
-      // build points at. Only set when the build is baked for a non-prod env
-      // and the caller hasn't already pinned ENV explicitly.
+      /* Propagate the client's environment (staging/dev) to the server so its
+         own env-aware MindsHub defaults resolve to the same host the desktop
+         build points at. Only set when the build is baked for a non-prod env
+         and the caller hasn't already pinned ENV explicitly. Only an
+         unpackaged run can pin it: a packaged build deletes an inherited ENV
+         at start (SCRUBBED_LAUNCH_ENV in launch-guard.ts). */
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
       // SLACK_CONNECTOR_ENABLED (Slack's In-Browser Connect through its MCP
       // server) is left to cowork-server's default for every build: Slack's
