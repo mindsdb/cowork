@@ -74,7 +74,7 @@ export function toneFor(value) {
 function chipHtml(kind, value) {
   const raw = `${kind}:${value}`;
   let label = value;
-  let cls = `doc-chip doc-chip--${kind}`;
+  let cls = `doc-chip doc-chip--${escapeHtml(kind)}`;
   if (kind === 'date') label = formatDate(value);
   if (kind === 'user') label = value === 'me' ? tr('chip.me') : value;
   if (kind === 'status') cls += ` doc-tone--${toneFor(value)}`;
@@ -276,7 +276,7 @@ function readInline(s) {
         items.push(run);
       }
     } else if (c === '\\') {
-      items.push({ kind: 'atom', start: i, end: pos, html: s[i + 1] }); // no escapable mark is special to HTML
+      items.push({ kind: 'atom', start: i, end: pos, html: escapeHtml(s[i + 1]) });
     } else if (c === '`') {
       const k = backtick(pos); // the code runs to the next backtick
       if (k > pos && k < s.length) {

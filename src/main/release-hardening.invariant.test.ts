@@ -45,11 +45,12 @@ function mapping(value: unknown, name: string): Record<string, unknown> {
   return value;
 }
 
-/* The keys of an entitlements plist. XML comments are removed first, so a key
-   named only in a comment never counts; a key counts whatever its value. */
+/* The keys of an entitlements plist. One scan from the left reads each XML
+   comment whole, so a key named only in a comment never counts; a key counts
+   whatever its value. */
 function entitlementKeys(file: string): string[] {
-  const xml = readFileSync(path.join(REPO, file), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
-  return [...xml.matchAll(/<key>([^<]+)<\/key>/g)].map((match) => match[1]);
+  const xml = readFileSync(path.join(REPO, file), 'utf8');
+  return [...xml.matchAll(/<!--[\s\S]*?-->|<key>([^<]+)<\/key>/g)].flatMap((match) => (match[1] ? [match[1]] : []));
 }
 
 const ROOT = mapping(CONFIG, 'the document');
