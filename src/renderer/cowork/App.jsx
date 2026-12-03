@@ -4117,7 +4117,7 @@ function AppCore() {
   }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
   const prevInFlightSize = useRef(inFlightSet.size);
   useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
+    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage({ fresh: true });
     prevInFlightSize.current = inFlightSet.size;
   }, [inFlightSet.size, refreshHubUsage]);
   // A Code turn spends the same allowance and balance, so its end refreshes
@@ -4125,7 +4125,7 @@ function AppCore() {
   const runningCodingCount = codingSessions.filter((s) => isActiveStatus(s.status)).length;
   const prevRunningCodingCount = useRef(runningCodingCount);
   useEffect(() => {
-    if (runningCodingCount < prevRunningCodingCount.current) refreshHubUsage();
+    if (runningCodingCount < prevRunningCodingCount.current) refreshHubUsage({ fresh: true });
     prevRunningCodingCount.current = runningCodingCount;
   }, [runningCodingCount, refreshHubUsage]);
   // A usage change DURING a task lands in that task's timeline: free tokens

@@ -31,13 +31,17 @@ export function useHubUsage(accountUser, { pollMs = HUB_USAGE_POLL_MS } = {}) {
   const generation = useRef(0);
   const sub = accountUser?.sub ?? null;
 
-  const refresh = useCallback(async () => {
+  // `{ fresh: true }` asks past the sidecar's cache: a turn that just ended
+  // spent allowance a cached read doesn't show yet. Polls and focus don't,
+  // so they stay free. Context consumers may pass an event; only a literal
+  // `fresh: true` counts.
+  const refresh = useCallback(async (opts) => {
     const mine = generation.current;
     if (!PLATFORM_UI || !sub) {
       setUsage(PLATFORM_UI ? NO_ACCOUNT : DARK);
       return;
     }
-    const payload = await fetchHubUsage();
+    const payload = await fetchHubUsage({ refresh: opts?.fresh === true });
     if (generation.current !== mine) return;
     setUsage((prev) => {
       // Keep the last good read through a blip, so a warning doesn't flicker
