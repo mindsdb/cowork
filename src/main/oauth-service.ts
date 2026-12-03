@@ -457,6 +457,12 @@ async function exchangeCode(
     if (data.ok === false) {
       return { ok: false, reason: `Token exchange failed: ${typeof data.error === 'string' ? data.error : 'unknown error'}` };
     }
+    // GitHub reports a failed exchange (e.g. a wrong client secret) as HTTP 200
+    // with a standard OAuth {"error", "error_description"} body.
+    if (typeof data.error === 'string' && data.error) {
+      const detail = typeof data.error_description === 'string' && data.error_description ? data.error_description : data.error;
+      return { ok: false, reason: `Token exchange failed: ${detail}` };
+    }
     if (typeof data.access_token !== 'string' || !data.access_token) {
       return { ok: false, reason: 'Token exchange response did not include an access token.' };
     }
