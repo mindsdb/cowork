@@ -127,9 +127,9 @@ export async function startCodingTerminal(
     return { ok: false, reason: 'Claude Code CLI not found on PATH.' };
   }
 
-  const authToken = await revealMindsApiKey();
+  const { key: authToken, reason: missingKeyReason } = await revealMindsApiKey();
   if (!authToken) {
-    return { ok: false, reason: 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
+    return { ok: false, reason: missingKeyReason || 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
   }
 
   // Each task runs in its own git worktree so concurrent Claude Code tasks

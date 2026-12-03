@@ -141,7 +141,7 @@ import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatu
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          fetchSavedConnection, deleteDatasource, deletePickedFile,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
-         fetchRecommendedModels, createConversation, revealSettingKey,
+         fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
@@ -4316,7 +4316,14 @@ function AppCore() {
     if (!meta.model || meta.model === MODEL_ROUTER_ID) {
       throw new Error(tApp('codeMode.needModel'));
     }
-    const authToken = await revealSettingKey('minds');
+    let authToken;
+    try {
+      authToken = await revealInferenceKey();
+    } catch (err) {
+      // Signed in, but the organization's turn key isn't minted yet.
+      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'));
+      throw err;
+    }
     if (!authToken) {
       throw new Error(tApp('codeMode.noKey'));
     }
