@@ -10,7 +10,7 @@ import yaml from 'js-yaml';
 //
 // The upload jobs in build-installers.yml carry no `if:` of their own — they
 // only `needs:` their build — so a platform's label gate is what stops the
-// upload too. `upload-installer-to-s3.yml` runs on `mdb-prod` and writes a
+// upload too. `upload-installer-to-s3.yml` writes a
 // preview build into `previews/` in the production installer bucket, then the
 // PR comment posts its public CloudFront URL. Leaving linux ungated therefore
 // published two downloadable debs from the prod bucket on every internal push,

@@ -46,6 +46,7 @@ jobs:
     permissions:
       contents: read
       actions: read # nested setup-failure notification
+      id-token: write # the installer upload's AWS role, assumed over OIDC
     uses: ./.github/workflows/build-installers.yml
     with:
       # stable -> the PyPI rc stream, following cowork-server's publish-staging
