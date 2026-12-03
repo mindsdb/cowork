@@ -65,7 +65,7 @@ vi.mock('./account-data', async (importOriginal) => ({
   orgStoreRoot: (accountRoot: string) => accountState.orgStoreRoot ?? accountRoot,
   orgStoreEnv: () => accountState.orgEnv,
 }));
-vi.mock('./minds-urls', () => ({ MINDS_ENV_SLUG: '' }));
+vi.mock('./minds-urls', () => ({ MINDS_API_HOST: 'https://gateway.example.test:8443', MINDS_ENV_SLUG: '' }));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
 vi.mock('./uv-paths', () => ({
@@ -209,7 +209,13 @@ function makeStdin(): FakeStdin {
 
 /** The hand-off a spawned child read on stdin: the last line written, since a
  *  test that hands the same fake child to two spawns sees both lines. */
-interface WrittenHandoff { app_secret: string; auth_token: string; window_proof: string; stdin_held_open: boolean }
+interface WrittenHandoff {
+  app_secret: string;
+  auth_token: string;
+  window_proof: string;
+  stdin_held_open: boolean;
+  minds_api_origin: string;
+}
 function handoffOf(child: { stdin: { written: string } }): WrittenHandoff {
   return JSON.parse(child.stdin.written.trimEnd().split('\n').at(-1) ?? '') as WrittenHandoff;
 }
@@ -1465,6 +1471,8 @@ describe('the sidecar account root', () => {
     const moved = spawnHealthy();
     await ensureSidecarOnCurrentAccountRoot();
 
+    expect(handoffOf(first).minds_api_origin).toBe('https://gateway.example.test:8443');
+    expect(handoffOf(moved).minds_api_origin).toBe(handoffOf(first).minds_api_origin);
     expect(getServerAuthToken()).toBe(handoffOf(moved).auth_token);
     expect(getServerAuthToken()).not.toBe(handoffOf(first).auth_token);
     expect(sidecarIsOnCurrentStores()).toBe(true);
@@ -2037,7 +2045,8 @@ describe('app secret handoff', () => {
     const lines = child.stdin.written.split('\n');
     expect(lines).toHaveLength(2);
     expect(lines[1]).toBe('');
-    const { stdin_held_open: heldOpen, ...handoff } = JSON.parse(lines[0]) as Record<string, unknown>;
+    const { stdin_held_open: heldOpen, minds_api_origin: origin, ...handoff } = handoffOf(child);
+    expect(origin).toBe('https://gateway.example.test:8443');
     expect(heldOpen).toBe(true);
     expect(Object.keys(handoff).sort()).toEqual(['app_secret', 'auth_token', 'window_proof']);
     const values = Object.values(handoff).map(String);

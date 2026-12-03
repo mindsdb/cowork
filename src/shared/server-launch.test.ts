@@ -16,7 +16,12 @@ import {
  * value is pinned literally.
  */
 
-const HANDOFF = { appSecret: 'a1'.repeat(32), authToken: 'b2'.repeat(32), windowProof: 'c3'.repeat(32) };
+const HANDOFF = {
+  appSecret: 'a1'.repeat(32),
+  authToken: 'b2'.repeat(32),
+  windowProof: 'c3'.repeat(32),
+  mindsApiOrigin: 'https://api-pr-42.dev.mindshub.ai',
+};
 
 /* Launch environments for the security settings: no renderer port, the name
    cowork-server reads first beside the second, and the second alone. */
@@ -37,12 +42,18 @@ describe('the server launch contract', () => {
   it('writes the hand-off as one JSON line with exactly the keys the server reads, and says the pipe stays open', () => {
     const line = launchStdinLine(HANDOFF);
 
-    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}","stdin_held_open":true}\n`);
+    expect(line).toBe(`{"app_secret":"${'a1'.repeat(32)}","auth_token":"${'b2'.repeat(32)}","window_proof":"${'c3'.repeat(32)}","minds_api_origin":"https://api-pr-42.dev.mindshub.ai","stdin_held_open":true}\n`);
     expect(line.indexOf('\n')).toBe(line.length - 1);
   });
 
-  it("stays well under the 4096 bytes cowork-server's readline reads, even at the longest values it accepts", () => {
-    const longest = { appSecret: 'a'.repeat(128), authToken: 'b'.repeat(128), windowProof: 'c'.repeat(128) };
+  it("fits the server's 4096-byte line with maximum-length secrets and a full-length DNS name", () => {
+    const hostname = ['a'.repeat(63), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(61)].join('.');
+    const longest = {
+      appSecret: 'a'.repeat(128),
+      authToken: 'b'.repeat(128),
+      windowProof: 'c'.repeat(128),
+      mindsApiOrigin: `https://${hostname}:65535`,
+    };
 
     expect(Buffer.byteLength(launchStdinLine(longest))).toBeLessThan(4096);
   });

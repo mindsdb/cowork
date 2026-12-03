@@ -48,9 +48,6 @@ try {
 //     packaged by electron-builder.
 //   - web (BUILD_TARGET=web): outputs to dist/renderer-web/, entry index-web.html
 //     → web-main.tsx, served by the FastAPI host when ANTON_SERVE_SPA=1.
-//
-// Default behavior is unchanged when BUILD_TARGET is unset, so existing
-// `npm run build` and `npm run dev` paths are byte-identical to before.
 const IS_WEB = process.env.BUILD_TARGET === 'web';
 const WEB_ENTRY = 'index-web.html';
 
@@ -155,7 +152,9 @@ function platformUiFor(mode: string): boolean {
   );
 }
 
-export default defineConfig(({ mode }) => ({
+const desktopDevApiHost = process.env.MINDS_API_HOST?.trim();
+
+export default defineConfig(({ mode, command }) => ({
   plugins: [
     // React Compiler (React 19) — auto-memoizes components and handlers at
     // build time, cutting cascade re-renders (e.g. one Sidebar state change
@@ -171,6 +170,11 @@ export default defineConfig(({ mode }) => ({
   ],
   customLogger: logger,
   define: {
+    // In `npm run dev`, Vite and Electron main start separately in the same shell.
+    // Show the renderer the API origin main selects for its sidecar.
+    ...(command === 'serve' && !IS_WEB && desktopDevApiHost
+      ? { 'import.meta.env.VITE_MINDS_API_URL': JSON.stringify(new URL(desktopDevApiHost).origin) }
+      : {}),
     __PLATFORM_UI__: JSON.stringify(platformUiFor(mode)),
     __WEB_BUILD__: JSON.stringify(IS_WEB),
     __APP_VERSION__: JSON.stringify(appVersion),

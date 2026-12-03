@@ -1,7 +1,7 @@
 {
   "src/main/app.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 11
+      "count": 10
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 8
@@ -25,12 +25,7 @@
   },
   "src/main/coding-mode.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 9
-    }
-  },
-  "src/main/coding-mode.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 4
     }
   },
   "src/main/coding-pty-host.test.ts": {

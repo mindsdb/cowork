@@ -122,6 +122,8 @@ afterEach(() => {
 describe('the dev server launch', () => {
   it('writes the hand-off on stdin, keeps the pipe open, sets the flag to 2, and keeps the values out of the env', async () => {
     vi.stubEnv('COWORK_AUTH_TOKEN', 'ab'.repeat(32));
+    vi.stubEnv('MINDS_API_HOST', 'http://gateway.example.test:8800/v1/');
+    vi.stubEnv('VITE_MINDS_API_URL', 'https://api.staging.mindshub.ai');
     const child = prepare();
     health.body = { app_secret_protocol: 2 };
     const { start, stop } = await loadScript();
@@ -136,14 +138,21 @@ describe('the dev server launch', () => {
     // The server exits when the pipe closes, so the script keeps it open.
     expect(child.stdin.ended).toBe(false);
     expect(child.stdin.written.endsWith('\n')).toBe(true);
-    const { stdin_held_open: heldOpen, ...handoff } = JSON.parse(child.stdin.written) as Record<string, string>;
+    const { stdin_held_open: heldOpen, minds_api_origin: origin, ...handoff } = JSON.parse(child.stdin.written) as {
+      stdin_held_open: boolean;
+      minds_api_origin: string;
+      app_secret: string;
+      auth_token: string;
+      window_proof: string;
+    };
+    expect(origin).toBe('http://gateway.example.test:8800');
     expect(heldOpen).toBe(true);
     expect(Object.keys(handoff).sort()).toEqual(['app_secret', 'auth_token', 'window_proof']);
     for (const value of Object.values(handoff)) {
       expect(value).toMatch(/^[0-9a-f]{64}$/);
       expect(Object.values(options.env).some((v) => String(v).includes(value))).toBe(false);
     }
-    expect(launch).toEqual({ port: 26866, authToken: handoff.auth_token, windowProof: handoff.window_proof });
+    expect(launch).toEqual({ port: 26866, authToken: handoff.auth_token, windowProof: handoff.window_proof, mindsApiOrigin: origin });
   });
 
   it('sets auth on, local tenancy, no identity headers and the loopback origins over inherited values', async () => {
@@ -172,6 +181,16 @@ describe('the dev server launch', () => {
     ]);
   });
 
+  it.each([
+    [undefined, 'https://api.staging.mindshub.ai'],
+    ['https://api-pr-42.dev.mindshub.ai/v1', 'https://api-pr-42.dev.mindshub.ai'],
+  ])('pins the dev renderer launch origin for VITE_MINDS_API_URL=%s', async (viteUrl, origin) => {
+    vi.stubEnv('MINDS_API_HOST', undefined);
+    vi.stubEnv('VITE_MINDS_API_URL', viteUrl);
+    const { newLaunchHandoff } = await loadScript();
+    expect(newLaunchHandoff().mindsApiOrigin).toBe(origin);
+  });
+
   it('makes fresh values for every launch', async () => {
     const { newLaunchHandoff } = await loadScript();
     const first = newLaunchHandoff();
@@ -180,7 +199,7 @@ describe('the dev server launch', () => {
     for (const key of ['appSecret', 'authToken', 'windowProof'] as const) {
       expect(second[key]).not.toBe(first[key]);
     }
-    expect(new Set(Object.values(first)).size).toBe(3);
+    expect(new Set([first.appSecret, first.authToken, first.windowProof]).size).toBe(3);
   });
 
   it('sends a fresh challenge with every /health probe', async () => {
