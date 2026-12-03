@@ -468,28 +468,52 @@ export function refusalOfName(entry: string, { platform = process.platform }: Pl
  * before the table's check of the file, which would follow it. That account decides where its link
  * leads, as into a folder of its own, where it can mount its own filesystem
  * at any moment, as right after the table was read, and its daemon would
- * then answer the look as it likes, or never. A link on the way whose text
- * is no valid UTF-8 counts as such a mount (`LinkTextNotUtf8`). A table, or a
- * name on the way, that can't be read finds no such mount, as
- * `othersFuseHolding` takes it. */
+ * then answer the look as it likes, or never. A walk that fails for any
+ * reason but a missing name while the table lists such a mount, or that meets
+ * a link whose text is no valid UTF-8, counts as one
+ * (`walkLeavesOthersFuseOpen`). A table that can't be read finds no such
+ * mount, as `othersFuseHolding` takes it. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
-  let fuse: FuseMountsSync | null = null;
+  let fuse: FuseMountsSync | null;
   try {
     fuse = fuseMountsSync(platform);
-    if (fuse !== null && othersFuseAtName(file, fuse) !== null) return 'another-owner';
-  } catch (err) {
-    if (err instanceof LinkTextNotUtf8) return 'another-owner';
+  } catch {
     fuse = null;
+  }
+  if (fuse !== null) {
+    try {
+      if (othersFuseAtName(file, fuse) !== null) return 'another-owner';
+    } catch (err) {
+      if (walkLeavesOthersFuseOpen(err, fuse)) return 'another-owner';
+      fuse = null;
+    }
   }
   if (isOthersLinkForReader(file, inAntonHome, platform)) return 'others-link';
   if (fuse !== null) {
     try {
       if ('top' in resolveBesideOthersFuse(file, fuse)) return 'another-owner';
     } catch (err) {
-      if (err instanceof LinkTextNotUtf8) return 'another-owner';
+      if (walkLeavesOthersFuseOpen(err, fuse)) return 'another-owner';
     }
   }
   return recordedRefusalHolding(path.dirname(file)) === null ? null : 'another-owner';
+}
+
+/* Whether a reader's walk beside the Linux mount table `fuse`, which failed
+ * with `err`, leaves open whether the file sits at or below the top of a
+ * FUSE mount another account made, so the reader reads nothing there: a
+ * link on the way whose text is no valid UTF-8 (`LinkTextNotUtf8`), or any
+ * failure but a name that isn't there (ENOENT, ENOTDIR) while the table
+ * lists such a mount anywhere. Another account that planted a link while an
+ * older build left a folder open decides where it leads, as into a folder
+ * of its own. It can make that folder unsearchable while the walk looks and
+ * searchable again before the open, which then reaches its mount. Apart from
+ * that race, the open meets the same failure, or one that passes, as EIO, so
+ * a reader loses little it could read. */
+function walkLeavesOthersFuseOpen(err: unknown, fuse: FuseMountsSync): boolean {
+  if (err instanceof LinkTextNotUtf8) return true;
+  if (['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return false;
+  return [...fuse.candidates.keys()].some((mountPoint) => isOthersFuseSync(fuse, mountPoint));
 }
 
 /* Whether the name `file` is a link another account owns, by its own lstat,

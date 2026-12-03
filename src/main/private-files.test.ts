@@ -3253,6 +3253,50 @@ describe('tightenHomeOnce', () => {
       expect(warnings(SKIPPED)).toHaveLength(1);
     });
 
+    /* That account decides the mode of its own folder behind its link, and
+     * can make the walk fail there and the open, right after, pass into its
+     * mount. A name that isn't there ends both the same, and the table's
+     * check of the file is then moot. */
+    it.each(['EACCES', 'EPERM', 'ELOOP', 'EIO'])('reads no file, and looks nothing up, where the walk through another account’s link at the home’s accounts fails with %s while the table lists that account’s FUSE mount', async (code) => {
+      const theirFolder = folder(path.join(root, 'b', 'g', 'x'), 0o755);
+      const mounted = folder(path.join(theirFolder, 'a'), 0o755);
+      write(path.join(mounted, 'active-org.json'), 0o600, '{"org":"theirs"}');
+      folder(home, 0o700);
+      const accounts = path.join(home, 'accounts');
+      fs.symlinkSync(theirFolder, accounts);
+      control.linkOfAnotherAccount.add(accounts);
+      control.readlinkFails.set(theirFolder, code);
+      control.mountInfo = fuseLine(mounted, theirs());
+      control.syncLookupsFail = new Set([mounted]);
+      const file = path.join(accounts, 'a', 'active-org.json');
+
+      expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+      expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
+
+      expect(control.syncLookups).toEqual([]);
+      expect(warnings(SKIPPED)).toHaveLength(1);
+    });
+
+    it('reads the user’s own file where the walk to it fails while the table lists only root’s FUSE mount', async () => {
+      const file = write(path.join(folder(path.join(home, 'accounts', 'a'), 0o700), 'active-org.json'), 0o600, '{"org":"mine"}');
+      control.mountInfo = fuseLine(folder(path.join(root, 'elsewhere'), 0o755), 0);
+      control.readlinkFails.set(path.join(home, 'accounts'), 'EACCES');
+
+      expect(readOwnTextFileSync(file, LINUX)).toBe('{"org":"mine"}');
+      expect(await readOwnFile(file, LINUX)).toMatchObject({ kind: 'read' });
+      expect(warnings(SKIPPED)).toHaveLength(0);
+    });
+
+    it('finds no file where a folder on the way isn’t there, while the table lists another account’s FUSE mount', async () => {
+      folder(home, 0o700);
+      const file = path.join(home, 'accounts', 'a', 'active-org.json');
+      control.mountInfo = fuseLine(folder(path.join(root, 'elsewhere'), 0o755), theirs());
+
+      expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+      expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'absent' });
+      expect(warnings(SKIPPED)).toHaveLength(0);
+    });
+
     /* The main window reads the home's `.env` for `DEV_MODE` each time it
      * opens one (`readEnvFileAt`), and the legacy import reads a file of
      * `~/.anton` (`readOwnFile`). Each takes another account's link at the
