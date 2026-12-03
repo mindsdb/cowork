@@ -48,7 +48,7 @@ describe('useDocComments', () => {
   it('switches the owner\'s draft comments on, on the web', async () => {
     host.isWeb = true;
     vi.mocked(loadArtifactReview).mockResolvedValue({ capabilities: { canEdit: true } });
-    vi.mocked(enableDraftComments).mockResolvedValue({ enabled: true });
+    vi.mocked(enableDraftComments).mockResolvedValue({ enabled: true, scope: 'owner' });
     const { result } = open();
     await waitFor(() => expect(result.current.enabled).toBe(true));
     expect(enableDraftComments).toHaveBeenCalledWith({ id: ID, projectId: 'p1' });
@@ -59,6 +59,15 @@ describe('useDocComments', () => {
     vi.mocked(loadArtifactReview).mockResolvedValue({ capabilities: { canEdit: false } });
     const { result } = open();
     await waitFor(() => expect(result.current.enabled).toBe(true));
+    expect(enableDraftComments).not.toHaveBeenCalled();
+  });
+
+  it('has no comments for a reviewer the server says cannot comment', async () => {
+    host.isWeb = true;
+    vi.mocked(loadArtifactReview).mockResolvedValue({ capabilities: { canEdit: false, canComment: false } });
+    const { result } = open();
+    await waitFor(() => expect(loadArtifactReview).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.enabled).toBe(false));
     expect(enableDraftComments).not.toHaveBeenCalled();
   });
 
