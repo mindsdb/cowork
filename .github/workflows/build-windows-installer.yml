@@ -236,6 +236,16 @@ jobs:
           COWORK_BUILD_KIND: ${{ inputs.build_kind }}
           COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
 
+      - name: Check release fuses
+        shell: pwsh
+        env:
+          COWORK_BUILD_KIND: ${{ inputs.build_kind }}
+        run: |
+          $product = node scripts/channel-identity.mjs value productName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $product) { $product = (Get-Content -Raw package.json | ConvertFrom-Json).productName }
+          node scripts/release-app-check.mjs "release/win-unpacked/$product.exe"
+
       - name: Read the packaged versions
         id: version
         shell: pwsh

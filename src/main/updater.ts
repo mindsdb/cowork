@@ -9,7 +9,7 @@ import { diagnostic } from '../shared/diagnostics';
 
 import { app, BrowserWindow } from 'electron';
 import { IPC } from '../shared/ipc-channels';
-import { checkForUIUpdate, applyUIUpdate, getRendererPath, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, lastUiApplyAttempt } from './ui-updater';
+import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
 import { checkForServerUpdate, maybeUpdateServer, type ServerUpdateCheckResult } from './server-updater';
 import { isServerRunning } from './server-process';
@@ -290,15 +290,22 @@ function loadAndVerify(win: BrowserWindow, filePath: string): Promise<boolean> {
 // roll the bundle back and reload whatever we fall back to (previous cache or
 // the app-bundled renderer) — a bad hot-update must never brick the window.
 // Returns what happened, for the journal.
-async function reloadWithUiHealthCheck(getWindow: GetWindow): Promise<UiReloadOutcome> {
+async function reloadWithUiHealthCheck(getWindow: GetWindow, target: string | null): Promise<UiReloadOutcome> {
   const win = liveWindow(getWindow);
   // The bundle is already activated and serves at the next boot; there is just
   // nothing to load it into now.
   if (!win) return 'unverified';
-  const version = getCachedVersion() ?? undefined;
+  const version = target ?? undefined;
   sendApply(getWindow, { phase: 'reloading', version });
   settleWhenNavigated(win);
-  if (await loadAndVerify(win, getRendererPath())) return 'applied';
+  const renderer = resolveRendererLoad();
+  if (await loadAndVerify(win, renderer.path)) {
+    // A healthy bundled page can be the fallback for a refused slot. Credit
+    // the update only while the window still serves the verified target.
+    if (renderer.kind === 'ota' && renderer.version === target && getCachedVersion() === target) return 'applied';
+    sendApply(getWindow, { phase: 'error', version });
+    return 'renderer-refused';
+  }
 
   diagnostic("main.updater", "ERROR", "updater_new_ui_bundle_failed_to_load_rolling_back", '[updater] new UI bundle failed to load — rolling back');
   // Don't let an exhausted-retry rollback error skip the fallback reload below —
@@ -330,13 +337,13 @@ function servedUiVersion(): string {
 async function activateUiAndJournal(
   getWindow: GetWindow,
   from: string,
+  to: string | null,
   trigger: UpdateJournalTrigger,
   startedAt: number,
-): Promise<{ outcome: UiReloadOutcome; to: string | null }> {
-  const to = getCachedVersion();
-  const outcome = await reloadWithUiHealthCheck(getWindow);
+): Promise<UiReloadOutcome> {
+  const outcome = await reloadWithUiHealthCheck(getWindow, to);
   recordUpdatePhase(uiOutcomeRecord(outcome, { from, to }, trigger, Date.now() - startedAt));
-  return { outcome, to };
+  return outcome;
 }
 
 // Apply server (if requested) then UI, and reload if either landed. Shared by
@@ -397,9 +404,16 @@ async function applyUpdatesUnlocked(
   if (applyUi && serverOk) lastUiOffer = null;
   if (uiApplied) {
     // A UI bundle was swapped — verify it loads and roll back if not (R4).
-    const { outcome: reloaded, to } = await activateUiAndJournal(getWindow, uiFrom, trigger, uiStartedAt);
-    const rolledBack = reloaded === 'rolled-back' || reloaded === 'rollback-failed';
-    outcome.ui = { result: rolledBack ? 'rolled-back' : 'landed', version: to ?? undefined };
+    const to = lastUiApplyAttempt() ?? activatedUiVersion();
+    const reloaded = await activateUiAndJournal(getWindow, uiFrom, to, trigger, uiStartedAt);
+    const result = {
+      applied: 'landed',
+      unverified: 'landed',
+      'renderer-refused': 'failed',
+      'rolled-back': 'rolled-back',
+      'rollback-failed': 'rolled-back',
+    } as const;
+    outcome.ui = { result: result[reloaded], version: to ?? undefined };
   } else if (applyServer && serverOk) {
     // Server-only update: reload the same (unchanged) renderer, no rollback.
     reload(getWindow);
@@ -621,7 +635,7 @@ async function settleConstrainedCache(getWindow: GetWindow): Promise<void> {
   const outcome = await verifyServedUiCompat();
   if (outcome === 'verified' && isServingOta()) {
     diagnostic("main.updater", "INFO", "updater_constrained_ota_cache_verified_against_server_activating_with_health_check", '[updater] constrained OTA cache verified against server — activating with health check');
-    await activateUiAndJournal(getWindow, from, 'boot', startedAt);
+    await activateUiAndJournal(getWindow, from, activatedUiVersion(), 'boot', startedAt);
   }
 }
 
