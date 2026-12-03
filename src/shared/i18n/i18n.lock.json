@@ -577,6 +577,40 @@
       "text": "4dd4fa2067dc"
     }
   },
+  "app:codeMode.noTurnKey": {
+    "de": {
+      "from": "51d22a78259b",
+      "text": "a83bf8284337"
+    },
+    "es": {
+      "from": "51d22a78259b",
+      "text": "28fe31fd033b"
+    },
+    "fr": {
+      "from": "51d22a78259b",
+      "text": "e5339e45051b"
+    },
+    "it": {
+      "from": "51d22a78259b",
+      "text": "9b86bebdb3f1"
+    },
+    "ja": {
+      "from": "51d22a78259b",
+      "text": "e6831404d152"
+    },
+    "ko": {
+      "from": "51d22a78259b",
+      "text": "cd3c90b35c36"
+    },
+    "pt-BR": {
+      "from": "51d22a78259b",
+      "text": "84297b314982"
+    },
+    "zh-CN": {
+      "from": "51d22a78259b",
+      "text": "043442d8c0cc"
+    }
+  },
   "app:codeMode.stopFailed": {
     "de": {
       "from": "6dd7bba85aea",
