@@ -132,9 +132,9 @@ export async function startCodingTerminal(
     return { ok: false, reason: 'Claude Code CLI not found on PATH.' };
   }
 
-  const authToken = await revealMindsApiKey();
+  const { key: authToken, reason: missingKeyReason } = await revealMindsApiKey();
   if (!authToken) {
-    return { ok: false, reason: 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
+    return { ok: false, reason: missingKeyReason || 'No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.' };
   }
   // Claude Code appends /v1/messages itself, so the stored URL goes in as the API root.
   const inferenceBaseUrl = mindsApiRoot(await revealMindsBaseUrl()) || MINDSHUB_INFERENCE_FALLBACK_URL;

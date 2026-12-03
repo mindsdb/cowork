@@ -70,6 +70,7 @@
     "needFolder": "启动 Claude Code 前，请先选择一个带文件夹的项目。",
     "needModel": "启动 Claude Code 前，请先选择一个模型。",
     "noKey": "未配置 MindsHub API 密钥。使用代码模式前，请先通过 MindsHub 登录，或在“设置”中添加密钥。",
+    "noTurnKey": "此组织的 MindsHub 密钥尚不可用。请重新连接后重试。",
     "createFailed": "无法创建 Claude Code 任务。"
   },
   "deleteTask": {
