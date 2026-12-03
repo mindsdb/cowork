@@ -99,6 +99,16 @@ describe('the org name sharing copy uses', () => {
     expect(sharingOrgName(org({ isPersonal: true, name: 'personal_u1' }), claim)).toBeNull();
   });
 
+  /* Someone else's personal organization: its claim name is an id, so the
+     branding read's name stands in, and nothing does without it. */
+  it('names an id-named claim from the branding read', () => {
+    const claim = { org: 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb', orgId: 'o3', orgIsPersonal: false };
+    expect(sharingOrgName(null, claim, 'Acme')).toBe('Acme');
+    expect(sharingOrgName(null, claim)).toBeNull();
+    expect(sharingOrgName(null, claim, '  ')).toBeNull();
+    expect(sharingOrgName(null, { org: 'acme', orgId: 'o1', orgIsPersonal: false }, 'Branded')).toBe('acme');
+  });
+
   /* The claim's personal rule is its own flag, not the label: a company
      organization can be named Personal. */
   it('names a company organization the claim calls Personal', () => {

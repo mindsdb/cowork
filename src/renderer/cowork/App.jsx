@@ -26,6 +26,7 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
@@ -82,7 +83,7 @@ import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
@@ -121,6 +122,7 @@ import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, server
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
 import { useOrgBranding } from './hooks/useOrgBranding';
+import { OrgBrandingNameContext } from './hooks/useOrgBrandingName';
 import { windowTitleFor, withBrandingDraft } from '../lib/orgBranding';
 import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
@@ -1085,6 +1087,9 @@ function AppCore() {
   const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
+  // What deleting it does with other people's work in it (ENG-4943).
+  const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
+  const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -3361,8 +3366,9 @@ function AppCore() {
     // The prefill starts Home's draft over.
     clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const targetName = projectName || 'general';
-    const proj = projects.find((p) => p.name === targetName);
+    const proj = projectName && projectName !== 'general'
+      ? projects.find((p) => p.name === projectName)
+      : findDefaultProject(projects);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -4365,7 +4371,7 @@ function AppCore() {
   // errors here surface through the composer's existing inline error UI
   // (same as any other send failure) — no separate toast plumbing needed.
   const launchCodingModeTask = async (text, meta) => {
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const effectiveProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null) || generalProject;
     if (!canRunProject(effectiveProject)) throw new Error(tApp('tasks.ownerOnly'));
     if (!effectiveProject?.path) {
@@ -4423,7 +4429,7 @@ function AppCore() {
   // place. Returns null rather than throwing so a caller can surface an
   // actionable error instead of sending against a project that isn't there.
   const ensureGeneralProject = async () => {
-    const existing = runnableProjects.find((p) => p.name === 'general');
+    const existing = findDefaultProject(runnableProjects);
     if (existing) return existing;
     try {
       await createProject('general');
@@ -4431,7 +4437,7 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
-      return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
+      return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
       return null;
@@ -4492,9 +4498,9 @@ function AppCore() {
       // A caller that keeps something beside this chat (a doc) names the
       // placeholder's id ahead, so it finds the chat this makes.
       const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
-      const generalFallback = runnableProjects.find((p) => p.name === 'general');
+      const generalFallback = findDefaultProject(runnableProjects);
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
-      const effectiveProjectName = requestedProject?.name || 'general';
+      const effectiveProjectName = requestedProject?.name || generalFallback?.name || 'general';
       const effectiveProjectId = (requestedProject ? requestedProject.id : generalFallback?.id) || null;
       const effectiveProjectPath = requestedProject?.path
         || generalFallback?.path
@@ -4528,12 +4534,12 @@ function AppCore() {
     // task into "general" (server provisions it on startup). If for
     // any reason it isn't in the projects list yet (e.g. an upgrade
     // from a build that didn't auto-create it), bootstrap it now.
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
     if (!requestedProject && !generalProject) {
       generalProject = await ensureGeneralProject();
     }
-    const effectiveProjectName = requestedProject?.name || 'general';
+    const effectiveProjectName = requestedProject?.name || generalProject?.name || 'general';
     const effectiveProjectId = (requestedProject ? requestedProject.id : generalProject?.id) || null;
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
@@ -6999,26 +7005,27 @@ function AppCore() {
     // Re-confirming a delete that is already on the wire would fire a duplicate
     // DELETE; the project shows its waiting state until the server answers.
     if (deletingProjectKeys.includes(project.id || project.name)) return;
+    setDeleteOthersWork(OTHERS_WORK.RETURN);
     setPendingDeleteProject(project);
   };
-  const performDeleteProject = async (project) => {
+  const performDeleteProject = async (project, options = {}) => {
     if (!project?.name) return;
     const deletingKey = project.id || project.name;
     setDeletingProjectKeys((prev) => (
       prev.includes(deletingKey) ? prev : [...prev, deletingKey]
     ));
     try {
-      await runDeleteProject(project);
+      await runDeleteProject(project, options);
     } finally {
       setDeletingProjectKeys((prev) => prev.filter((key) => key !== deletingKey));
     }
   };
-  const runDeleteProject = async (project) => {
+  const runDeleteProject = async (project, options = {}) => {
     // Authorization is server-owned. Do not remove the project, its tasks, or
     // their drafts until DELETE succeeds: a member's 403 must leave the UI in
     // the exact pre-confirmation state instead of briefly looking successful.
     try {
-      await deleteProject(project);
+      await deleteProject(project, options);
     } catch (e) {
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
       toastManager.add({
@@ -8557,8 +8564,19 @@ function AppCore() {
         message={
           pendingDeleteProject?.capabilities?.directoryIsExternal
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
-            : tApp('deleteProject.message')
+            : deleteImpactMembers.length > 0
+              ? tApp('deleteProject.messageShared')
+              : tApp('deleteProject.message')
         }
+        // Other members' work in it is given back to them unless the owner
+        // chooses to delete it too (ENG-4943).
+        note={pendingDeleteProject ? (
+          <ProjectDeleteImpactNote
+            members={deleteImpactMembers}
+            choice={deleteOthersWork}
+            onChoiceChange={setDeleteOthersWork}
+          />
+        ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}
         destructive
@@ -8566,7 +8584,7 @@ function AppCore() {
         onConfirm={async () => {
           const p = pendingDeleteProject;
           setPendingDeleteProject(null);
-          await performDeleteProject(p);
+          await performDeleteProject(p, { othersWork: deleteOthersWork });
         }}
       />
 
@@ -8705,9 +8723,11 @@ function AppCore() {
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
-          <CoworkProvider value={coworkValue}>
-            <CoworkRouterProvider router={routerRef.current} />
-          </CoworkProvider>
+          <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
+            <CoworkProvider value={coworkValue}>
+              <CoworkRouterProvider router={routerRef.current} />
+            </CoworkProvider>
+          </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>

@@ -1021,5 +1021,38 @@
       "description": "Ein Statusbericht am Montag aus Slack und deinen Projekttools, dazu die Aufgaben aus den Meeting-Transkripten.",
       "prompt": "Schreib den Teamstatusbericht für diese Woche. Sammle Updates aus Slack und meinen Projekttools: was letzte Woche ausgeliefert wurde, was in Arbeit ist, was blockiert ist und wer verantwortlich ist. Ergänze die offenen Aufgaben aus den Meeting-Transkripten der letzten Woche mit Verantwortlichen und Fälligkeiten. Formatiere ihn so, dass ich ihn in Slack einfügen kann."
     }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Wer dieses Projekt öffnen kann",
+    "sharedBy": "Geteilt von {name}",
+    "restrictedHint": "Mit ausgewählten Teams und Personen geteilt",
+    "ownerOnly": "Nur der Eigentümer kann ändern, mit wem es geteilt ist.",
+    "changeFailed": "Konnte nicht ändern, wer dieses Projekt öffnen kann.",
+    "notice": {
+      "message": "Nach einem Update ist dieses Projekt mit allen bei {org} geteilt.",
+      "change": "Ändern",
+      "keep": "Beibehalten",
+      "keepFailed": "Konnte das nicht speichern. Versuche es erneut."
+    },
+    "remove": {
+      "menuItem": "Aus Projekt entfernen",
+      "title": "\"{name}\" aus diesem Projekt entfernen?",
+      "message": "{owner} hat das erstellt. Lösche es oder gib es in das eigene private Projekt dieser Person zurück.",
+      "delete": "Löschen",
+      "giveBack": "An {owner} zurückgeben",
+      "failed": "Konnte es nicht entfernen. Versuche es erneut.",
+      "deleted": "Gelöscht",
+      "givenBack": "Zurückgegeben"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} und # weitere Person} other {{names} und # weitere Personen}} haben hier ebenfalls gearbeitet. Was soll mit ihren Unterhaltungen und Artefakten geschehen?",
+    "deleteOthers": {
+      "label": "Ihre Unterhaltungen und Artefakte",
+      "giveBack": "Ihnen zurückgeben, in ihr eigenes privates Projekt",
+      "delete": "Mit dem Projekt löschen"
+    },
+    "notShareable": {
+      "label": "Nicht teilbar",
+      "hint": "General ist dein privater Bereich und kann nicht geteilt werden. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
+    }
   }
 }

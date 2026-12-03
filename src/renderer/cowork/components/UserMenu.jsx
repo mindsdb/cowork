@@ -50,6 +50,8 @@ import { useOrgIcons } from '../lib/orgIcons';
 import { trustedOrgIcon } from './OrgIcon';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
+import { useOrgBrandingName } from '../hooks/useOrgBrandingName';
+import { claimOrgName } from '../lib/orgSharing';
 import { rememberLastOrg, useOrgLanding } from '../lib/orgLanding';
 import { noteOrgSwitchIntent, useOrgChangeTracking } from '../lib/orgChangeTracking';
 import { organizationLabel, orgDisplayName } from '../../../shared/minds-orgs';
@@ -155,6 +157,9 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   const iconFor = (org) => (org ? orgIcons[org.id] ?? org.iconUrl : undefined);
 
   const displayName = user.name || user.username || user.email;
+  // The org's display name from the branding read, for a claim that names
+  // the org by an id (claimOrgName): someone else's personal organization.
+  const brandingOrgName = useOrgBrandingName();
   // The listing wins over the token claim, because the claim carries no display
   // name: a personal organization's claim name is the raw `personal_<userId>`,
   // while Keycloak holds the label auth generated for it. `user.org` is the
@@ -165,7 +170,7 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
   // `Personal` whether or not the listing has landed. Reading `displayName`
   // directly here is what made the row paint `Personal` and then swap to auth's
   // long `<email>'s organization` (ENG-2109).
-  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(user.org, sharedTranslator('app')) : null;
+  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(claimOrgName(user, brandingOrgName), sharedTranslator('app')) : null;
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the

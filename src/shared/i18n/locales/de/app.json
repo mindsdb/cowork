@@ -94,6 +94,7 @@
     "title": "Projekt „{name}“ löschen?",
     "messageExternal": "Das Projekt und seine Unterhaltungen werden entfernt. Ihr Ordner {path} bleibt, wo er ist, und Ihre eigenen Dateien darin bleiben unberührt; die Cowork-Ordner skills/ und .anton/ verbleiben jedoch darin. Dies kann nicht rückgängig gemacht werden.",
     "message": "Alle Unterhaltungen, Scratchpad-Ausgaben, Gedächtnisinhalte und Artefakte dieses Projekts werden vom Datenträger entfernt. Dies kann nicht rückgängig gemacht werden.",
+    "messageShared": "Deine Unterhaltungen, Scratchpad-Ausgaben, Erinnerungen und Artefakte in diesem Projekt werden von der Festplatte entfernt. Das kann nicht rückgängig gemacht werden.",
     "confirm": "Projekt löschen",
     "failed": "Dieses Projekt konnte nicht gelöscht werden. Es wurde nichts entfernt; versuchen Sie es erneut."
   },

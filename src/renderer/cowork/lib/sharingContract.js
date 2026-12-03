@@ -6,6 +6,7 @@
  * below.
  *
  * Requests take snake_case: `PUT /skills/{slug}/sharing`,
+ * `PUT /projects/{id}/sharing`,
  * `PUT /artifacts/workspace/{project}/{id}/access` (MindsHub mode) and
  * `POST /publish` (desktop). Answers come back camelCase only: a skill's
  * `access`, an artifact's access and its card, and
@@ -288,6 +289,20 @@ function orgAudienceFields({ orgAllowed = false, teamIds = NO_IDS, userIds = NO_
  */
 export function skillAccessRequest(audience, { alwaysOn }) {
   return { ...orgAudienceFields(audience), [AUDIENCE_FIELD.ALWAYS_ON]: alwaysOn === true };
+}
+
+/**
+ * `PUT /projects/{id}/sharing`'s body (ENG-4943): who can see the project,
+ * and, when the save adds people, whether MindsHub emails them (`notify`, a
+ * plain flag on this route, left out unless asked).
+ *
+ * @param {Pick<import('./sharingContract').Audience, 'orgAllowed' | 'teamIds' | 'userIds'>} audience
+ * @param {{ notify?: boolean | null }} [options]
+ * @returns {import('./sharingContract').ProjectAccessPayload}
+ */
+export function projectAccessRequest(audience, { notify = null } = {}) {
+  const body = orgAudienceFields(audience);
+  return typeof notify === 'boolean' ? { ...body, [AUDIENCE_FIELD.NOTIFY]: notify } : body;
 }
 
 /**
