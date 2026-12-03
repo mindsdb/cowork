@@ -4850,20 +4850,26 @@ function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string 
 }
 
 /* The first top, in order, of a FUSE mount another account made at or below
- * one of the entries `names` of the folder at `dir`, by the Linux mount table
+ * one of the entries `names` of the folder at `dir`, or at or below the entry
+ * a lookup of such a name finds where its name differs only in case
+ * (`nameTheFolderKeeps`), by the Linux mount table
  * (`isFuseMountOfAnotherAccount`), named under `dir`, or null. It looks
- * nothing up below `dir`. Null off Linux, and where `dir` or the table can't
- * be read, as `othersFuseHolding` takes it. */
+ * nothing up below `dir`. Where the case rule can't list `dir`, the case
+ * variant counts as such a top (`topInPlaceOf`). Null off Linux, and where
+ * `dir` or the table can't be read, as `othersFuseHolding` takes it. */
 function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): string | null {
+  let real = dir;
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
-    const real = fs.realpathSync.native(dir);
-    const atOrBelow = (mountPoint: string) => names.some((name) => mountPoint === path.join(real, name) || mountPoint.startsWith(path.join(real, name) + path.sep));
+    real = fs.realpathSync.native(dir);
+    const kept = names.flatMap((name) => [name, nameTheFolderKeeps(real, name, fuse)]);
+    const atOrBelow = (mountPoint: string) => kept.some((name) => mountPoint === path.join(real, name) || mountPoint.startsWith(path.join(real, name) + path.sep));
     const [mounted] = [...fuse.candidates.keys()].filter((mountPoint) => atOrBelow(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     return mounted === undefined ? null : path.join(dir, path.relative(real, mounted));
-  } catch {
-    return null;
+  } catch (err) {
+    const top = topInPlaceOf(err);
+    return top === null ? null : path.join(dir, path.relative(real, top));
   }
 }
 
@@ -5456,11 +5462,12 @@ async function rewriteAsSingleNameAsync(entry: string, seen: fs.BigIntStats, mod
  *   (`isOwnHardLink`).
  *
  * - On Linux, the top of a FUSE mount another account made at or below an
- *   entry, as an older build's group-writable `tasks` let one make, is
- *   refused as that account's (`othersFuseBelow`), before any lookup there,
- *   whatever its daemon would answer: a task's checkout written there would
- *   go to that daemon, which could then serve settings whose hooks Claude
- *   Code runs as the user.
+ *   entry, as an older build's group-writable `tasks` let one make, or at or
+ *   below a name that differs from the entry's only in case, as the start
+ *   gate takes it, is refused as that account's (`othersFuseBelow`), before
+ *   any lookup there, whatever its daemon would answer: a task's checkout
+ *   written there would go to that daemon, which could then serve settings
+ *   whose hooks Claude Code runs as the user.
  *
  * Where the folder's filesystem records no owner (`ownershipRecorded` false),
  * every entry reports the same foreign owner, so the owner comparisons are

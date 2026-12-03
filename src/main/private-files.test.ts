@@ -7269,6 +7269,38 @@ describe('checkPrivateEntries', () => {
     expect(refusal).toMatchObject({ refusal: 'another-owner', entry: mounted });
   });
 
+  /* On a filesystem that ignores case, a lookup of `tasks` finds `TASKS`, so
+   * another account that mounts there through that spelling, while an older
+   * build leaves `tasks` open to it, has the table name its top `TASKS`. The
+   * check takes that name as `tasks` unless the folder lists both spellings,
+   * as the start gate takes it, and where it can't list the folder. */
+  it.each([
+    ['lists only that spelling', null],
+    ['can’t be listed', 'EACCES'],
+  ])('refuses the top of a FUSE mount another account made at a name that differs from tasks only in case, where the folder %s, before any lookup there', async (_case, listingFails) => {
+    const top = folder(path.join(dir, 'TASKS'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([top, path.join(dir, 'tasks')]);
+    if (listingFails !== null) control.readdirFails.set(dir, listingFails);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Only a folder that lists both spellings keeps them apart, as only a
+   * filesystem that keeps case can hold both. */
+  it.skipIf(FOLDS_CASE)('passes the user’s own tasks beside another account’s FUSE mount whose top differs from it only in case', async () => {
+    folder(path.join(dir, 'tasks'), 0o700);
+    const top = folder(path.join(dir, 'TASKS'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([top]);
+
+    await expect(checkPrivateEntries(dir, ['config', 'tasks'], LINUX)).resolves.toBeUndefined();
+    expect(control.syncLookups).toEqual([]);
+  });
+
   it('passes the top of a FUSE mount the user made below tasks', async () => {
     const mounted = folder(path.join(dir, 'tasks', 't1'), 0o700);
     control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs me@host:/ rw,user_id=${process.getuid!()},group_id=0,allow_other\n`;
