@@ -33,8 +33,8 @@ describe('passStartGate', () => {
     gate.refused = new StartRefused({ kind: 'others-fuse-mount', top: '/home/a/.cowork/accounts/x', folder: '/home/a/.cowork' });
 
     expect(passStartGate({ showErrorBox, exit })).toBe(false);
-    expect(showErrorBox).toHaveBeenCalledWith('Cowork can’t start', expect.stringContaining('another account\'s FUSE mount at \'/home/a/.cowork/accounts/x\' sits at, above or inside \'/home/a/.cowork\''));
-    expect(showErrorBox.mock.calls[0][1]).toContain('Unmount it (sudo umount \'/home/a/.cowork/accounts/x\'), or ask an administrator to, then start Cowork again');
+    expect(showErrorBox).toHaveBeenCalledWith('Cowork can’t start', expect.stringContaining('another account\'s FUSE mount at /home/a/.cowork/accounts/x sits at, above or inside /home/a/.cowork'));
+    expect(showErrorBox.mock.calls[0][1]).toContain('Unmount it (sudo umount /home/a/.cowork/accounts/x), or ask an administrator to, then start Cowork again');
     expect(exit).toHaveBeenCalledWith(1);
     expect(diagnostics.diagnostic).toHaveBeenCalledWith('main.start-gate', 'WARNING', 'start_gate_refused_the_start', '[start-gate] refused the start (others-fuse-mount)', gate.refused);
   });

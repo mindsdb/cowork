@@ -185,26 +185,43 @@ export type StartGateRefusal =
   | { kind: 'mount-table-unread' }
   | { kind: 'folder-unresolved'; folder: string };
 
-/* `text` quoted for a POSIX shell: in single quotes, with each single quote
- * in it closed, escaped and opened again. A mount point another account
- * named, and a root's name under a home, can hold any character but a slash
- * and a NUL, a `;`, a `$(` and a newline included, and the gate's message
- * puts each in a command the user may copy into a terminal. Quoted, each one
- * stays one argument, and the shell runs nothing it holds. */
-function shellQuoted(text: string): string {
-  return `'${text.replaceAll("'", "'\\''")}'`;
+/* `path` with each character that isn't printable, such as a newline, a tab
+ * or another control character, shown as `?`, as cowork-server's start gate
+ * shows it (`_shown_in_one_line`): printable is anything but Unicode's
+ * "Other" and "Separator" characters, the space excepted, as Python's
+ * `str.isprintable` takes it. The refusal is one message, and a mount point
+ * another account named, or a root's name under a home, can hold any
+ * character but a slash and a NUL, a newline included. The command the
+ * message gives names the top as shown, as cowork-server's does, so for a
+ * top that holds such a character it unmounts nothing, and runs nothing
+ * either. */
+function shownInOneLine(path: string): string {
+  return Array.from(path, (character) => (character !== ' ' && /[\p{C}\p{Z}]/u.test(character) ? '?' : character)).join('');
+}
+
+/* `text` as one word for a POSIX shell, as Python's `shlex.quote` writes it,
+ * and so as cowork-server's start gate gives it: as it is when it holds only
+ * ASCII letters and digits and `_@%+=:,./-`, otherwise in single quotes, with
+ * each single quote in it written as `'"'"'`. A mount point another account
+ * named can hold a `;`, a `$(` or a quote, and the gate's message puts it in
+ * a command the user may copy into a terminal. As one word, it stays one
+ * argument to that command, and the shell runs nothing it holds. */
+function shellWord(text: string): string {
+  if (text === '') return "''";
+  if (!/[^\w@%+=:,./-]/.test(text)) return text;
+  return `'${text.replaceAll("'", `'"'"'`)}'`;
 }
 
 function startGateMessage(refusal: StartGateRefusal): string {
   switch (refusal.kind) {
     case 'others-fuse-mount': {
-      const top = shellQuoted(refusal.top);
-      return `Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${shellQuoted(refusal.folder)}, which Cowork keeps private to you. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again`;
+      const top = shownInOneLine(refusal.top);
+      return `Cowork won't start, because another account's FUSE mount at ${top} sits at, above or inside ${shownInOneLine(refusal.folder)}, which Cowork keeps private to you. Unmount it (sudo umount ${shellWord(top)}), or ask an administrator to, then start Cowork again`;
     }
     case 'mount-table-unread':
       return `Cowork won't start, because it could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside the folders Cowork keeps private to you. Start Cowork again`;
     case 'folder-unresolved':
-      return `Cowork won't start, because it could not follow the path of ${shellQuoted(refusal.folder)} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`;
+      return `Cowork won't start, because it could not follow the path of ${shownInOneLine(refusal.folder)} to check that no other account's FUSE mount sits at, above or inside it. Start Cowork again`;
   }
 }
 
