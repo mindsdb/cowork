@@ -1714,6 +1714,20 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: home, folder: home });
   });
 
+  /* The kernel writes a `user_id` for every FUSE mount, so a FUSE line that
+   * names none is one the table's reading lost, and a gap in the reading
+   * never reads as the user's own mount, as cowork-server takes it. */
+  it('refuses the start, and reads no file, for a FUSE mount whose table line names no user_id, as another account’s', () => {
+    folder(anton, 0o700);
+    const env = write(path.join(anton, '.env'), 0o600, 'A=1\n');
+    control.mountInfo = `36 25 0:50 / ${anton} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,group_id=0,allow_other\n`;
+    control.syncLookupsFail = new Set([anton]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: anton, folder: anton });
+    expect(readOwnTextFileSync(env, LINUX)).toBeNull();
+    expect(control.syncLookups).toEqual([]);
+  });
+
   /* Another person's desktop mounts, such as `/run/user/<uid>/gvfs`, sit
    * outside every folder the gate guards, and so does a folder whose name
    * only starts as the home's does. */

@@ -3325,10 +3325,10 @@ function mountsOnTop(lines: readonly MountInfoLine[]): Map<string, MountInfoLine
  * what that account serves, with whatever owner and mode its daemon reports,
  * as sshfs's `-o uid=` sets them. Root's mount, an administrator's, who can
  * already act as root (`countsLikeRoot`), and the user's own are no other
- * account's; a `user_id` that is no number is. The account directory is read,
- * through `directory`, only for a `user_id` that is neither the user's nor
- * root's. Any other filesystem only root, or the user through an fstab entry
- * an administrator wrote, can mount. */
+ * account's; a `user_id` that is no number, or none (`fuseMountMaker`), is.
+ * The account directory is read, through `directory`, only for a `user_id`
+ * that is neither the user's nor root's. Any other filesystem only root, or
+ * the user through an fstab entry an administrator wrote, can mount. */
 async function isFuseMountOfAnotherAccount(mount: MountInfoLine, directory: DirectoryOnce): Promise<boolean> {
   const maker = fuseMountMaker(mount);
   return maker !== null && (!/^\d+$/.test(maker) || !countsLikeRoot(BigInt(maker), await directory()));
@@ -3363,11 +3363,15 @@ function fuseMountCandidates(tops: ReadonlyMap<string, MountInfoLine>): Map<stri
 
 /* The account that made `mount`, a line of the Linux mount table, by the
  * `user_id` the kernel records for it, when it is a FUSE mount that neither
- * the user nor root made, or null. */
+ * the user nor root made, or null. The kernel takes no FUSE mount without a
+ * `user_id` and writes it for every one, so a FUSE line that names none is
+ * one the table's reading lost, and its maker is the empty text, which is
+ * no number and so another account's, as cowork-server takes it: a gap in
+ * the reading never reads as the user's own mount. */
 function fuseMountMaker(mount: MountInfoLine): string | null {
   if (!(mount.fsType === 'fuse' || mount.fsType === 'fuseblk' || mount.fsType.startsWith('fuse.'))) return null;
-  const maker = mount.superOptions.find((option) => option.startsWith('user_id='))?.slice('user_id='.length);
-  return maker === undefined || maker === String(currentUid()) || maker === '0' ? null : maker;
+  const maker = mount.superOptions.find((option) => option.startsWith('user_id='))?.slice('user_id='.length) ?? '';
+  return maker === String(currentUid()) || maker === '0' ? null : maker;
 }
 
 /* Unlike recursive rm, this removes only entries on the open home's mount.
