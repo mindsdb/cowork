@@ -1863,6 +1863,100 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.readdirs).toEqual([]);
   });
 
+  /* The gate finds each folder on another account's way to its own mount by
+   * an lstat of the path the table gives. Where that lstat fails, as for a
+   * path past PATH_MAX after that account renamed the folders above its
+   * mount to long names, or on EIO or ESTALE at a folder of its own, the
+   * gate knows that folder by the table's path alone, where no walk to a
+   * folder it guards stands. So the start goes on, and the checks after it
+   * read and write as before. Each case makes the mount's folder and
+   * returns its top. */
+  const farMounts: [string, () => string][] = [
+    ['a path past PATH_MAX', () => path.join(desktopMountElsewhere(4243), ...Array.from({ length: 20 }, (_, at) => String(at).padStart(250, '0')), 'mnt')],
+    ['a folder whose lstat fails with EIO', () => {
+      const top = desktopMountElsewhere(4242);
+      control.lstatFails.set(path.dirname(top), 'EIO');
+      return top;
+    }],
+    ['a folder below one whose lstat fails with ESTALE', () => {
+      const top = desktopMountElsewhere(4242);
+      control.lstatFails.set(path.dirname(path.dirname(top)), 'ESTALE');
+      return top;
+    }],
+  ];
+  it.each(farMounts)('passes, and reads and writes as before, while another account’s FUSE mount far from every folder it guards sits at %s', (_case, makeTop) => {
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const env = write(path.join(home, '.env'), 0o600, 'A=1\n');
+    control.mountInfo = fuseLine(makeTop(), theirs());
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(refusalOfFileAt(env, LINUX)).toBeNull();
+    expect(refusalOfFolderTree(home, LINUX)).toBeNull();
+    expect(startRefusalOfHome(home, LINUX)).toBeNull();
+    expect(readOwnTextFileSync(env, LINUX)).toBe('A=1\n');
+  });
+
+  /* A mount made after the gate ran is the second line's, which judges each
+   * name by the table's path first, so the failed lstat on another account's
+   * way to a mount elsewhere takes nothing from it: a file at or below the
+   * mount is neither read nor written, and a pin there looks nothing up. */
+  it.each(farMounts)('refuses a file, its read and a pin at the top of another account’s FUSE mount at an account root, with no lookup there, while another such mount sits at %s', (_case, makeTop) => {
+    folder(home, 0o700);
+    const account = folder(path.join(home, 'accounts', 'a'), 0o700);
+    const file = write(path.join(account, 'state.json'), 0o600, '{}');
+    control.mountInfo = fuseLine(account, theirs()) + fuseLine(makeTop(), theirs()).replace(/^36 25/, '37 25');
+    control.syncLookupsFail = new Set([account]);
+
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: account });
+    expect(readOwnTextFileSync(file, LINUX)).toBeNull();
+    expect(() => pinPrivateDir(account, LINUX)).toThrow(`Another account owns ${account}`);
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A walk that stands at the very path the table gives a folder whose
+   * lstat failed, as on a share that fails each lstat for a while, judges
+   * that folder by its path, so the listing rule holds there all the same. */
+  it('refuses the start where ~/.anton links to a name a shared folder doesn’t list beside another account’s FUSE mount, though no lstat of the table’s path to that folder passes', () => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const top = folder(path.join(shared, 'theirs'), 0o700);
+    fs.symlinkSync(path.join(shared, 'theirs.'), anton);
+    for (let at = shared; ; at = path.dirname(at)) {
+      control.lstatFails.set(at, 'EIO');
+      if (path.dirname(at) === at) break;
+    }
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, path.join(shared, 'theirs.')]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* A walk that ends early, as at a folder another account keeps the user
+   * from searching, judges the rest of the path by its names, and a top that
+   * the last folder it stood in holds there, by its device and inode, too.
+   * So a mount inside the guarded folder counts though the user's path
+   * spells a folder above it another way than the table does, as `share`
+   * for `SHARE` on a filesystem that ignores case. The fs fake finds `share`
+   * as `SHARE`. */
+  it('refuses the start where the walk to ~/.anton ends at a folder the user may not search, and the table spells a folder above another account’s FUSE mount inside ~/.anton another way', () => {
+    folder(home, 0o700);
+    const made = folder(path.join(root, 'b', 'SHARE'), 0o777);
+    const top = folder(path.join(made, 'locked', 'anton', 'sub'), 0o700);
+    const share = path.join(root, 'b', 'share');
+    control.respelled.set(share, made);
+    fs.symlinkSync(path.join(share, 'locked', 'anton'), anton);
+    // The user may not search `locked`, so the lookup of `anton` in it fails.
+    control.readlinkFails.set(path.join(share, 'locked', 'anton'), 'EACCES');
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
+    expect(control.syncLookups).toEqual([]);
+  });
+
   /* A folder whose name only starts as the home's does is another entry,
    * which the folder that holds both lists apart from the home and
    * `~/.anton`. */
@@ -1922,7 +2016,10 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
   /* A loop of links passes the 40 links the kernel follows in one path, so
    * the gate refuses it, as it refuses any path past 40 links, and the
-   * message names the folder. */
+   * message names the folder. The table's line for a mount on the far side
+   * of the loop names a path whose lstat fails with ELOOP too, which knows
+   * that mount's folders by the table's path alone and names no other
+   * folder the gate guards in its place. */
   it('refuses the start where ~/.anton is a loop of links, or leads through one', () => {
     folder(home, 0o700);
     fs.symlinkSync(path.join(root, '.anton-loop'), anton);
@@ -1937,6 +2034,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const loop = path.join(root, 'loop');
     fs.symlinkSync(loop, loop);
     fs.symlinkSync(path.join(loop, 'x', 'anton'), anton);
+    control.mountInfo = fuseLine(path.join(loop, 'x', 'anton', 'cowork'), theirs());
 
     const through = othersFuseStartRefusal(gateFolders(), LINUX);
     expect(through?.refusal).toEqual({ kind: 'folder-unresolved', folder: anton });
@@ -7789,21 +7887,23 @@ describe('checkPrivateEntries', () => {
     expect(refusal).toMatchObject({ refusal: 'another-owner', entry: mounted });
   });
 
-  /* On a filesystem that ignores case, a lookup of `tasks` finds `TASKS`, so
-   * another account that mounts there through that spelling, while an older
-   * build leaves `tasks` open to it, has the table name its top `TASKS`. By
-   * the start gate's listing rule, a folder that holds such a top as one of
-   * its entries passes a name only where its listing shows that name and the
-   * top's own name byte for byte, so the check refuses where the folder
-   * lists only `TASKS`, and where it can't list the folder. */
+  /* The check finds such a mount at `tasks` by the table's path first, so a
+   * failed lstat on another account's way to a mount elsewhere, as for a
+   * path past PATH_MAX after that account renamed the folders above its
+   * mount, takes nothing from it. Each case makes that mount's folder and
+   * returns its top. */
   it.each([
-    ['lists only that spelling', null],
-    ['can’t be listed', 'EACCES'],
-  ])('refuses the top of a FUSE mount another account made at a name that differs from tasks only in case, where the folder %s, before any lookup there', async (_case, listingFails) => {
-    const top = folder(path.join(dir, 'TASKS'), 0o700);
-    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
-    control.syncLookupsFail = new Set([top, path.join(dir, 'tasks')]);
-    if (listingFails !== null) control.readdirFails.set(dir, listingFails);
+    ['a path past PATH_MAX', () => path.join(desktopMountElsewhere(4243), ...Array.from({ length: 20 }, (_, at) => String(at).padStart(250, '0')), 'mnt')],
+    ['a folder whose lstat fails with EIO', () => {
+      const top = desktopMountElsewhere(4242);
+      control.lstatFails.set(path.dirname(top), 'EIO');
+      return top;
+    }],
+  ])('refuses the top of a FUSE mount another account made at tasks, before any lookup of it, while another such mount sits at %s', async (_case, makeTop) => {
+    const top = folder(path.join(dir, 'tasks'), 0o700);
+    const line = (mountPoint: string, id: number) => `${id} 25 0:50 / ${mountPoint} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.mountInfo = line(top, 36) + line(makeTop(), 37);
+    control.syncLookupsFail = new Set([top]);
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
@@ -7811,37 +7911,18 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
-  /* vfat and exFAT drop the dots at a name's end, so a lookup of `tasks`
-   * finds the entry another account mounted on through `tasks.`, which the
-   * table names so, while the folder lists that entry as `tasks` alone: a
-   * top whose own name the listing doesn't show may sit on any entry there. */
-  it('refuses the top of a FUSE mount another account made at tasks with a dot at its end, which the folder doesn’t list, before any lookup there', async () => {
-    const tasks = folder(path.join(dir, 'tasks'), 0o700);
-    const top = path.join(dir, 'tasks.');
+  /* The look by the listing rule stands in the folder by an lstat of it,
+   * which can fail, as on a share that fails one for a while. A mount the
+   * table names at `tasks` by its path still refuses the task then. */
+  it('refuses the top of a FUSE mount another account made at tasks, by the table’s path, where the lstat of the folder that holds it fails', async () => {
+    const top = folder(path.join(dir, 'tasks'), 0o700);
     control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
-    control.syncLookupsFail = new Set([top, tasks]);
+    control.lstatFails.set(dir, 'EIO');
+    control.syncLookupsFail = new Set([top]);
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(control.syncLookups).toEqual([]);
-  });
-
-  /* A folder lists each entry once, by the name it was made with, and on a
-   * filesystem that finds an entry by other names too, as vfat, a lookup of
-   * a name the folder doesn't list may find any entry there. So where the
-   * folder doesn't list `tasks`, as before Cowork makes it, another account's
-   * mount on an entry it lists may answer that lookup, and the check refuses
-   * the task, naming that top, by the start gate's listing rule. */
-  it('refuses a FUSE mount another account made on another entry the folder lists, where the folder doesn’t list tasks, before any lookup there', async () => {
-    folder(path.join(dir, 'config'), 0o700);
-    const top = folder(path.join(dir, 'notes'), 0o700);
-    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
-    control.syncLookupsFail = new Set([top, path.join(dir, 'tasks')]);
-
-    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
-
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, named: { mounts: { entries: [top], count: 1 } } });
     expect(control.syncLookups).toEqual([]);
   });
 

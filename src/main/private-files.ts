@@ -3179,8 +3179,9 @@ interface OthersFuse {
   /* The mount points `pick` takes that are another account's, in order. */
   where(pick: (mountPoint: string) => boolean): Promise<string[]>;
   /* The tops of such mounts at entries of the folder at `folder`, by its
-   * device and inode (`foldersHoldingTops`), in order. Throws where the
-   * lstat of `folder` fails. */
+   * device and inode, or by its path where the lstat of the table's path
+   * failed (`foldersHoldingTops`), in order. Throws where the lstat of
+   * `folder` fails. */
   entriesOf(folder: string): Promise<string[]>;
 }
 
@@ -4631,11 +4632,8 @@ const NO_WALK_ENDS: ReadonlySet<string> = new Set();
  * Cowork runs on a home and on a folder it judges, resolves one name at a
  * time with no such limit, so it follows a path whose links are spread over
  * its names past the 40th onto whatever mount they lead to, as Python's
- * `os.path.realpath` does in anton, whose gate takes the same ends. The
- * same errors at the lstat of a folder that holds a top show that no walk
- * of the user's stands in that folder by the table's path
- * (`foldersHoldingTops`). anton's `_GATE_WALK_ENDS` and cowork-server's
- * hold the same errors. */
+ * `os.path.realpath` does in anton, whose gate takes the same ends.
+ * anton's `_GATE_WALK_ENDS` and cowork-server's hold the same errors. */
 const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ENOTCONN']);
 
 /* `FuseMountsSync` from the table read now, or null off Linux and while the
@@ -4676,9 +4674,14 @@ interface HeldTop {
   folder: string;
 }
 
-/* The folders that hold the tops of FUSE mounts, each by its device and
- * inode (`${dev}:${ino}`), with the tops it holds, in order. */
-type FoldersHoldingTops = ReadonlyMap<string, readonly HeldTop[]>;
+/* The folders that hold the tops of FUSE mounts (`foldersHoldingTops`), with
+ * the tops each holds, in order: `byId`, each by its device and inode
+ * (`${dev}:${ino}`), and `byPath`, each whose lstat failed by its path as
+ * the table spells it. */
+interface FoldersHoldingTops {
+  byId: ReadonlyMap<string, readonly HeldTop[]>;
+  byPath: ReadonlyMap<string, readonly HeldTop[]>;
+}
 
 /* Of the mount tops `tops`, those whose folders `foldersHoldingTops` may
  * look at: each but `/`, which no folder holds, and but one inside another
@@ -4696,38 +4699,54 @@ function isBelowFolder(entry: string, folder: string): boolean {
   return entry !== folder && (folder === path.sep || entry.startsWith(folder + path.sep));
 }
 
-/* Each folder that holds one of the mount tops `tops`, by its device and
- * inode, with the tops it holds, in order. The folder at a top's parent path
- * holds the top as an entry, and each folder above that holds it further
- * down. Each folder is found by an lstat of its path as the table spells it.
- * The table's paths are the kernel's own, and `tops` holds no top inside
- * another account's (`placedTops`), so no name on such a path sits at or
- * below another account's top, and the lstat asks no such account's
- * program. A device and an inode name a folder whatever spelling of its
- * path a walk took to it, as a case variant or vfat's 8.3 short name, so a
- * walk judges the folder it stands in by them (`heldBy`). An lstat that
- * ends as every lookup of the user's ends there (`GATE_WALK_ENDS`), as one
- * of a folder in another account's home that the user may not search, shows
- * that no walk of the user's stands in that folder by the table's path, so
- * that folder holds nothing for the walk; the kernel gives a mount it shows
- * at another path, as through a bind mount, a line of its own in the table.
- * Throws on any other error, as EIO. cowork-server's and anton's
- * `_folders_holding_tops` find them the same way. */
+/* Each folder that holds one of the mount tops `tops`, with the tops it
+ * holds, in order. The folder at a top's parent path holds the top as an
+ * entry, and each folder above that holds it further down. Each folder is
+ * found by an lstat of its path as the table spells it, and known by its
+ * device and inode (`byId`). The table's paths are the kernel's own, and
+ * `tops` holds no top inside another account's (`placedTops`), so no name on
+ * such a path sits at or below another account's top, and the lstat asks no
+ * such account's program. A device and an inode name a folder whatever
+ * spelling of its path a walk took to it, as a case variant or vfat's 8.3
+ * short name, so a walk judges the folder it stands in by them (`heldBy`).
+ *
+ * Where that lstat fails, for any reason, the folder is known by the table's
+ * path alone (`byPath`), and a walk judges a folder it stands in at that very
+ * path by it too, so the failure throws nothing and refuses nothing by
+ * itself. Such a folder sits on another account's way to its own mount, as
+ * in its own home, mostly far from every folder a check guards, and a
+ * refusal there would stop the user's start and checks for a mount near none
+ * of them. A walk of the user's stands at that path only where its own
+ * lookups there pass: an lstat that fails as every lookup of the user's
+ * fails there (`GATE_WALK_ENDS`), as in another account's home the user may
+ * not search, or for a path past PATH_MAX (ENAMETOOLONG), as after that
+ * account renamed the folders above its mount to long names, or through a
+ * loop of links (ELOOP), as after it put a link where one of those folders
+ * was, shows that none stands there by that path, and one that fails for
+ * another reason, as EIO or ESTALE, may pass by the time a walk stands
+ * there, which then judges the folder by its path. A walk that stands in
+ * such a folder by another spelling of its path, which a lookup there finds
+ * too, judges it by neither, and goes on there by any name. The kernel gives
+ * a mount it shows at another path, as through a bind mount, a line of its
+ * own in the table. */
 function foldersHoldingTops(tops: readonly string[]): FoldersHoldingTops {
-  const holding = new Map<string, HeldTop[]>();
+  const byId = new Map<string, HeldTop[]>();
+  const byPath = new Map<string, HeldTop[]>();
+  const hold = (holding: Map<string, HeldTop[]>, key: string, held: HeldTop) => holding.set(key, [...(holding.get(key) ?? []), held]);
   for (const top of tops) {
     for (let folder = path.dirname(top); ; folder = path.dirname(folder)) {
+      let seen: fs.BigIntStats | undefined;
       try {
-        const seen = fs.lstatSync(folder, { bigint: true });
-        const id = `${seen.dev}:${seen.ino}`;
-        holding.set(id, [...(holding.get(id) ?? []), { top, folder }]);
-      } catch (err) {
-        if (!GATE_WALK_ENDS.has(errorCode(err) ?? '')) throw err;
+        seen = fs.lstatSync(folder, { bigint: true });
+      } catch {
+        // Known by the table's path alone, as the docstring says.
       }
+      if (seen === undefined) hold(byPath, folder, { top, folder });
+      else hold(byId, `${seen.dev}:${seen.ino}`, { top, folder });
       if (path.dirname(folder) === folder) break;
     }
   }
-  return holding;
+  return { byId, byPath };
 }
 
 /* Whether the folder `held.folder` holds `held.top` as one of its own entries. */
@@ -4735,13 +4754,15 @@ function isEntryTop(held: HeldTop): boolean {
   return path.dirname(held.top) === held.folder;
 }
 
-/* The tops the folder at the path `folder` holds (`foldersHoldingTops`), by
- * its device and inode, as an lstat of that path reads them; none, with no
- * lstat, while no folder holds one. Throws where the lstat fails. */
+/* The tops the folder at the path `folder` holds (`foldersHoldingTops`): by
+ * its device and inode, as an lstat of that path reads them, with no lstat
+ * while no folder is known so, and by that path itself. Throws where the
+ * lstat fails. */
 function heldBy(folder: string, holding: FoldersHoldingTops): readonly HeldTop[] {
-  if (holding.size === 0) return [];
+  const byPath = holding.byPath.get(folder) ?? [];
+  if (holding.byId.size === 0) return byPath;
   const seen = fs.lstatSync(folder, { bigint: true });
-  return holding.get(`${seen.dev}:${seen.ino}`) ?? [];
+  return [...(holding.byId.get(`${seen.dev}:${seen.ino}`) ?? []), ...byPath];
 }
 
 /* The tops of FUSE mounts another account made at entries of the folder at
@@ -4817,8 +4838,10 @@ function topNameMayReach(folder: string, name: string, fuse: FuseMountsSync): { 
  * else `real`, its real path. `ended` is true where an error in the walk's
  * ends stopped the walk early: `real` is then the name it stopped at with
  * the rest of the path joined on by name, unresolved, which a later lookup
- * would resolve again from the start. */
-type BesideOthersFuse = { top: string; beside: boolean } | { real: string; ended: boolean };
+ * would resolve again from the start. `stoodIn` is the last folder the walk
+ * stood in, by the real path it gave: `real` itself for a walk that went
+ * all the way, or else the folder that holds the name it stopped at. */
+type BesideOthersFuse = { top: string; beside: boolean } | { real: string; ended: boolean; stoodIn: string };
 
 /* Where the path `entry` leads, as the kernel resolves it: one name at a time
  * from `/`, or from the working folder for a relative path, following each
@@ -4865,7 +4888,7 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
       target = linkTextAt(next);
     } catch (err) {
       if (err instanceof LinkTextNotUtf8) throw err;
-      if (walkEnds.has(errorCode(err) ?? '') && !names.includes('..')) return { real: path.join(next, ...names), ended: true };
+      if (walkEnds.has(errorCode(err) ?? '') && !names.includes('..')) return { real: path.join(next, ...names), ended: true, stoodIn: at };
       // Not a link, as a folder is not.
       if (errorCode(err) !== 'EINVAL') throw err;
       at = next;
@@ -4876,7 +4899,7 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
     at = link.at;
     names = [...link.names, ...names];
   }
-  return { real: at, ended: false };
+  return { real: at, ended: false, stoodIn: at };
 }
 
 /* Whether the mount point `mountPoint` sits at or below one of the entries
@@ -5035,16 +5058,19 @@ function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string 
  * lookup of such a name may reach where `dir` holds such a top as one of its
  * entries (`topNameMayReach`), by the Linux mount table
  * (`isFuseMountOfAnotherAccount`), named under `dir`, as `OthersFuseFound`,
- * or null. It looks a name up only once that rule passed it. Null off Linux,
- * and where `dir`, a name or the table can't be read, as `othersFuseHolding`
- * takes it: the caller's own lstat of each name meets the same failure. */
+ * or null. It looks a name up only once that rule passed it. A top found by
+ * its path counts even where the look by the rule then fails. Null off
+ * Linux, and where `dir`, a name or the table can't be read and no top was
+ * found by its path, as `othersFuseHolding` takes it: the caller's own lstat
+ * of each name meets the same failure. */
 function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): OthersFuseFound | null {
   let real = dir;
+  let atOrBelow: string[] = [];
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
     real = fs.realpathSync.native(dir);
-    const atOrBelow = [...fuse.candidates.keys()].filter((mountPoint) => isAtOrBelowAny(real, names, mountPoint) && isOthersFuseSync(fuse, mountPoint));
+    atOrBelow = [...fuse.candidates.keys()].filter((mountPoint) => isAtOrBelowAny(real, names, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     const reached: string[] = [];
     for (const name of names) {
       const top = topNameMayReach(real, name, fuse)?.top ?? topsBelowName(path.join(real, name), fuse)[0];
@@ -5053,6 +5079,7 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
     const [mounted] = [...atOrBelow, ...reached].sort();
     return mounted === undefined ? null : { top: namedUnder(dir, real, mounted), mount: true };
   } catch (err) {
+    if (atOrBelow.length > 0) return { top: namedUnder(dir, real, atOrBelow[0]), mount: true };
     const top = topInPlaceOf(err);
     return top === null ? null : { top: namedUnder(dir, real, top), mount: false };
   }
@@ -5100,18 +5127,22 @@ function topsBelowName(entry: string, fuse: FuseMountsSync): string[] {
  * own name byte for byte too (`topTheListingLeavesOpen`). Any other name, a
  * name not made yet included, or a listing that fails, refuses the start,
  * naming that top (`others-fuse-beside`). A folder that holds no such top as
- * an entry is walked by any name and is not listed. It fails closed: a table
- * it can't read, ENOENT included, refuses the start. A name that isn't there
+ * an entry is walked by any name and is not listed. A folder on the way to
+ * such a top whose lstat by the table's path fails is known by that path
+ * alone, so the failure refuses nothing by itself, as for another account's
+ * mount in its own home at a path past PATH_MAX. It fails closed: a table it
+ * can't read, ENOENT included, refuses the start. A name that isn't there
  * or isn't a folder, one in a folder the user may not search, and a FUSE
  * mount whose program is gone, which the table lists as no other account's
  * (`GATE_WALK_ENDS`), each end the walk, as they end every lookup of the
  * user's there, and the rest of the path is judged by its names: such a top
- * at, above or inside the path it gives refuses the start, and a `..` among
- * those names refuses it too, since where it leads depends on where the
- * name the walk ended at leads. Any other name on the way it can't read, as
- * on EIO, refuses the start too, since the next lookup may pass it, and so
- * does a path with more links than the kernel follows, which
- * `fs.realpathSync` follows on.
+ * at, above or inside the path it gives refuses the start, as does one the
+ * folder the walk stood in last holds at that path by its device and inode,
+ * and a `..` among those names refuses it too, since where it leads depends
+ * on where the name the walk ended at leads. Any other name on the way it
+ * can't read, as on EIO, refuses the start too, since the next lookup may
+ * pass it, and so does a path with more links than the kernel follows,
+ * which `fs.realpathSync` follows on.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a
@@ -5180,16 +5211,19 @@ interface GateRoot {
  * the table before it reads it (`resolveBesideOthersFuse`), and refuses for
  * the top of a FUSE mount another account made at, above or inside the path
  * that gives, or in a folder on the way whose listing left the way open
- * (`others-fuse-beside`). Where the walk went all the way, a top the folder
- * holds at any depth, by its device and inode (`topsHeldBelow`), is inside
- * it too, so a mount inside a folder whose path the walk spelled another
- * way, as a case variant, counts. */
+ * (`others-fuse-beside`). A top that the last folder the walk stood in holds
+ * at any depth, by its device and inode (`topsHeldBelow`), counts by its path
+ * below that folder as the walk spelled it, so a mount inside a folder whose
+ * path the walk spelled another way, as a case variant, counts: where the
+ * walk went all the way, it stood last in the folder itself, and where it
+ * ended early, as at a folder the user may not search, in the folder that
+ * holds the name it stopped at. */
 function gateVerdict({ named, at }: GateRoot, fuse: FuseMountsSync): StartRefused | { real: string; ended: boolean } {
   let resolved: BesideOthersFuse;
-  let held: string | undefined;
+  let held: { top: string; under: string }[] = [];
   try {
     resolved = resolveBesideOthersFuse(at, fuse, GATE_WALK_ENDS);
-    if (!('top' in resolved) && !resolved.ended) held = topsHeldBelow(resolved.real, fuse)[0]?.top;
+    if (!('top' in resolved)) held = topsHeldBelow(resolved.stoodIn, fuse);
   } catch (err) {
     return new StartRefused({ kind: 'folder-unresolved', folder: named }, { cause: err });
   }
@@ -5199,7 +5233,7 @@ function gateVerdict({ named, at }: GateRoot, fuse: FuseMountsSync): StartRefuse
    * went all the way stopped at any such top on it. */
   const meets = (mountPoint: string) => mountPoint === real || real.startsWith(mountPoint + path.sep) || mountPoint.startsWith(real + path.sep);
   const [met] = [...fuse.candidates.keys()].filter((mountPoint) => meets(mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
-  const top = met ?? held;
+  const top = met ?? held.find(({ under }) => meets(under))?.top;
   return top === undefined ? { real, ended } : new StartRefused({ kind: 'others-fuse-mount', top, folder: named });
 }
 
