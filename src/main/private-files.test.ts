@@ -1389,29 +1389,33 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * there needs only the search bit, and on a filesystem that ignores case
    * reaches the mount. So the gate refuses the start, naming the folder it
    * judged, and the second line takes the variant as that top: each reader,
-   * writer, pin and folder step. Each case makes the top and returns it, the
-   * folder that can't be listed, the name the user's path gives, the folder
-   * the gate names and a file there. */
+   * writer, pin and folder step. A listing that fails with ENOENT, as for a
+   * folder removed while the walk looks, counts the same way, since the
+   * kernel's lookup there may still pass. Each case makes the top and
+   * returns it, the folder that can't be listed, the name the user's path
+   * gives, the folder the gate names and a file there. */
+  const linkAtAccounts = () => {
+    const theirFolder = folder(path.join(root, 'b'), 0o711);
+    const top = folder(path.join(theirFolder, 'THEIRS'), 0o700);
+    folder(path.join(top, 'a'), 0o700);
+    fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
+    return { top, unlisted: theirFolder, spelled: path.join(theirFolder, 'theirs'), named: path.join(home, 'accounts'), file: path.join(home, 'accounts', 'a', 'active-org.json') };
+  };
   it.each([
-    ['the link at the home’s accounts', () => {
-      const theirFolder = folder(path.join(root, 'b'), 0o711);
-      const top = folder(path.join(theirFolder, 'THEIRS'), 0o700);
-      folder(path.join(top, 'a'), 0o700);
-      fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
-      return { top, unlisted: theirFolder, spelled: path.join(theirFolder, 'theirs'), named: path.join(home, 'accounts'), file: path.join(home, 'accounts', 'a', 'active-org.json') };
-    }],
-    ['a Cowork home’s own path', () => {
+    ['the link at the home’s accounts', 'EACCES', linkAtAccounts],
+    ['a Cowork home’s own path', 'EACCES', () => {
       fs.rmSync(home, { recursive: true });
       const top = folder(path.join(root, '.COWORK-TEST'), 0o700);
       return { top, unlisted: root, spelled: home, named: home, file: path.join(home, '.env') };
     }],
-  ])('refuses the start, and reads, writes and pins nothing, where %s names, in a folder the user may search but not list, a case variant of another account’s FUSE mount top', async (_case, makeTop) => {
+    ['the link at the home’s accounts', 'ENOENT', linkAtAccounts],
+  ])('refuses the start, and reads, writes and pins nothing, where %s names a case variant of another account’s FUSE mount top in a folder whose listing fails with %s', async (_case, code, makeTop) => {
     folder(home, 0o700);
     folder(anton, 0o700);
     const { top, unlisted, spelled, named, file } = makeTop();
     control.mountInfo = fuseLine(top, theirs());
     control.syncLookupsFail = new Set([top, spelled]);
-    control.readdirFails.set(unlisted, 'EACCES');
+    control.readdirFails.set(unlisted, code);
     const opened: string[] = [];
     control.onOpenSync = (entry, phase) => {
       if (phase === 'before') opened.push(entry);
@@ -1420,7 +1424,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: named });
-    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EACCES');
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe(code);
     expect(control.mountInfoReads).toBe(1);
     expect(control.syncLookups).toEqual([]);
     const takenAsTop = { refusal: 'another-owner', entry: top };
@@ -1438,20 +1442,28 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
   /* Of two case variants the table lists, the one that is a top itself is
    * taken, as anton's gate takes it, so the gate reads no name that a
-   * filesystem that ignores case takes to that top. */
-  it('takes, of two case variants, the one that is another account’s FUSE mount top, before any lookup', () => {
+   * filesystem that ignores case takes to that top. Where the folder can't
+   * be listed, the gate refuses the start, naming the folder it judged, and
+   * the second line names that top, not the other variant. */
+  it.each([
+    ['a folder it lists', false],
+    ['a folder it can’t list', true],
+  ])('takes, of two case variants in %s, the one that is another account’s FUSE mount top, before any lookup', (_case, unlisted) => {
     folder(home, 0o700);
     folder(anton, 0o700);
     const theirFolder = folder(path.join(root, 'b'), 0o755);
     const top = folder(path.join(theirFolder, 'Theirs'), 0o700);
     folder(path.join(top, 'a'), 0o700);
-    fs.symlinkSync(path.join(theirFolder, 'theirs'), path.join(home, 'accounts'));
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(path.join(theirFolder, 'theirs'), accounts);
     control.mountInfo = fuseLine(top, theirs()) + fuseLine(path.join(theirFolder, 'THEIRS', 'sub'), theirs()).replace('36 25', '37 25');
     control.syncLookupsFail = new Set([top, path.join(theirFolder, 'THEIRS'), path.join(theirFolder, 'theirs')]);
+    if (unlisted) control.readdirFails.set(theirFolder, 'EACCES');
 
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
-    expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: path.join(home, 'accounts') });
+    expect(refused?.refusal).toEqual(unlisted ? { kind: 'folder-unresolved', folder: accounts } : { kind: 'others-fuse-mount', top, folder: accounts });
+    expect(refusalOfFileAt(path.join(accounts, 'a', 'active-org.json'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
