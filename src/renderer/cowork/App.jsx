@@ -135,7 +135,7 @@ import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
 import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -798,6 +798,9 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
+  // The conversations that warm-up reads, so the Continue card doesn't read
+  // one of them a second time.
+  const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   // The voice call with Anton (ENG-4138): GPT-Live through MindsHub
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
@@ -2712,6 +2715,7 @@ function AppCore() {
         onboardingFreshnessResolvedRef.current = true;
         if (data.length > 0) dismissIfUntouched();
       }
+      if (warming) warmingIdsRef.current = new Set(data.slice(0, WARMED_CONVERSATIONS).map((t) => t.id));
       setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
     });
     fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).finally(() => setProjectsLoaded(true));
@@ -3978,7 +3982,7 @@ function AppCore() {
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
   // Home's Continue card (lib/continueCard): the last task, read from the list
-  // and the transcripts the app already warms.
+  // and its transcript.
   const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
   const continueTask = useMemo(
     () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
@@ -3989,6 +3993,27 @@ function AppCore() {
     () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
     [continueTask, continueCanRun],
   );
+  // The startup warm-up reads only the newest conversations, and scheduled
+  // runs count among them, so the card's task can sit past it and never load.
+  // Read that one transcript here, merged like the warm-up's.
+  const continueTaskId = continueTask?.id ?? null;
+  const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
+  useEffect(() => {
+    if (!continueTaskId || continueTaskLoaded || warmingIdsRef.current.has(continueTaskId)) return;
+    fetchSession(continueTaskId).then((fresh) => {
+      if (!fresh || !Array.isArray(fresh.messages)) return;
+      setTasks((prev) => prev.map((t) => {
+        if (t.id !== continueTaskId || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
+        return {
+          ...t,
+          messages: fresh.messages,
+          messagesStatus: 'loaded',
+          hasMoreMessages: fresh.hasMoreMessages ?? false,
+          messagesCursor: fresh.messagesCursor ?? null,
+        };
+      }));
+    }).catch(() => {});
+  }, [continueTaskId, continueTaskLoaded]);
   // A Share step opens the task with its artifact's share dialog, which the
   // task's own view owns (ChatView consumes this for the task on screen).
   const [shareRequest, setShareRequest] = useState(null);
