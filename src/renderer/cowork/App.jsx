@@ -111,6 +111,7 @@ import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
+import { useOnAnyFinished } from './hooks/useOnAnyFinished';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
@@ -4115,19 +4116,12 @@ function AppCore() {
     // per-organization dismissals never fall back to the shared key on mount.
     organizationId: codeAccountUser?.orgId ?? null,
   }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
-  const prevInFlightSize = useRef(inFlightSet.size);
-  useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage({ fresh: true });
-    prevInFlightSize.current = inFlightSet.size;
-  }, [inFlightSet.size, refreshHubUsage]);
-  // A Code turn spends the same allowance and balance, so its end refreshes
-  // usage too: the count of running Code tasks dropping is a turn ending.
-  const runningCodingCount = codingSessions.filter((s) => isActiveStatus(s.status)).length;
-  const prevRunningCodingCount = useRef(runningCodingCount);
-  useEffect(() => {
-    if (runningCodingCount < prevRunningCodingCount.current) refreshHubUsage({ fresh: true });
-    prevRunningCodingCount.current = runningCodingCount;
-  }, [runningCodingCount, refreshHubUsage]);
+  // A finished turn spent allowance the cached usage predates, so it reads
+  // past the sidecar's cache. A Code turn spends the same allowance and balance.
+  const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
+  useOnAnyFinished(inFlightSet, refreshUsageAfterTurn);
+  const runningCodingIds = codingSessions.filter((s) => isActiveStatus(s.status)).map((s) => s.id);
+  useOnAnyFinished(runningCodingIds, refreshUsageAfterTurn);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
