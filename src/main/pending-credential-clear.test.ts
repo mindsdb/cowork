@@ -99,6 +99,18 @@ describe('storesToClearAtSignOut', () => {
     expect(stores).toEqual([own]);
   });
 
+  /* By its own lstat, so a link there, one that leads nowhere included, is
+   * never followed, and the store is marked, the direction that clears more. */
+  it('takes a store with a link at its database’s name', () => {
+    defaultRootOwnedByAnother();
+    const own = store(ACCOUNTS_DIR, 'acct-b');
+    const linked = path.join(own, ORGS_DIR, 'org-linked');
+    fs.mkdirSync(linked, { recursive: true });
+    fs.symlinkSync(path.join(home, 'gone'), path.join(linked, 'cowork.db'));
+
+    expect(storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'acct-b' }, null, true).sort()).toEqual([own, linked].sort());
+  });
+
   it('keeps the store a sidecar is starting on even before its database exists', () => {
     defaultRootOwnedByAnother();
     store(ACCOUNTS_DIR, 'acct-b');
@@ -174,6 +186,19 @@ describe('marking only for a server that reads the marker', () => {
     expect(storesToClearAtSignOut(home, { kind: 'signed-in', accountId: 'acct-b' }, null, null)).toEqual([root]);
   });
 
+  /* A link another account planted at a record's name, while an older
+   * build left the home open, is never followed, so it can't make a sign-out
+   * mark nothing. */
+  it('reads a link at either record’s name as unknown, so a sign-out still marks the stores', () => {
+    const elsewhere = path.join(home, 'elsewhere');
+    fs.writeFileSync(elsewhere, '');
+    fs.symlinkSync(elsewhere, path.join(home, '.server-ignores-pending-credentials'));
+    expect(installedServerClearsPendingCredentials(home)).toBeNull();
+
+    fs.symlinkSync(elsewhere, path.join(home, '.server-clears-pending-credentials'));
+    expect(installedServerClearsPendingCredentials(home)).toBeNull();
+  });
+
   it('remembers across runs what the installed server can do', () => {
     expect(installedServerClearsPendingCredentials(home)).toBeNull();
 
@@ -186,6 +211,15 @@ describe('marking only for a server that reads the marker', () => {
 });
 
 describe('markStoresForCredentialClear', () => {
+  /* A link at the marker's name, one that leads nowhere included, is never
+   * followed, and counts as a clear pending, so no running sidecar is adopted. */
+  it('counts a link at a store’s marker name as a clear pending', () => {
+    const a = store('a');
+    fs.symlinkSync(path.join(home, 'gone'), path.join(a, PENDING_CLEAR_MARKER));
+
+    expect(hasPendingCredentialClear(a)).toBe(true);
+  });
+
   it('drops a marker in each store', () => {
     const a = store('a');
     const b = store('b');

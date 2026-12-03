@@ -601,7 +601,7 @@ import {
   writeActiveOrgSync,
 } from './account-data';
 import { BrowserStore } from './browser-store';
-import { markStoresForCredentialClear } from './pending-credential-clear';
+import { hasPendingCredentialClear, installedServerClearsPendingCredentials, markStoresForCredentialClear, settleUnconfirmedClears } from './pending-credential-clear';
 import { readOrCreateServerOwnerSecret } from './server-owner-secret';
 
 const LINUX = { platform: 'linux' as const };
@@ -2451,6 +2451,83 @@ describe('tightenHomeOnce', () => {
       expect(fs.readlinkSync(path.join(home, linked))).toBe(served);
       expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
       expect(fs.readFileSync(path.join(home, imported), 'utf8')).toBe(imported === '.env' ? 'ANTON_API_KEY=legacy\n' : '{"legacy":true}');
+    });
+
+    /* The account that planted a link owns the folder it leads to, and can
+     * mount on it at any moment, as between the table's read and a look
+     * through the link. Here the table never lists the mount, as one made
+     * right after that read, so only a look that follows no link stays out. */
+    it.each(linkedIntoTheirMount)('records that a home had data where another account’s link at %s leads to a folder it mounts on after the table was read, with no look through it', async (_case, name, servedAt) => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      folder(home, 0o700);
+      const link = path.join(home, name);
+      fs.symlinkSync(servedAt(mounted), link);
+      control.linkOfAnotherAccount.add(link);
+      control.mountInfo = '';
+      control.syncLookupsFail = new Set([mounted]);
+
+      await asLinuxProcess(() => observePreExistingData(home));
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(JSON.parse(fs.readFileSync(path.join(home, '.pre-existing-data'), 'utf8'))).toEqual({ hadData: true, incumbent: null });
+    });
+
+    it('imports nothing over another account’s link at the home’s .env that leads to a folder it mounts on after the table was read, with no look through it', async () => {
+      const legacy = folder(path.join(root, '.anton'), 0o700);
+      write(path.join(legacy, '.env'), 0o600, 'ANTON_API_KEY=legacy\n');
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'served'), 0o600, 'served by their daemon\n');
+      folder(home, 0o700);
+      const link = path.join(home, '.env');
+      fs.symlinkSync(served, link);
+      control.linkOfAnotherAccount.add(link);
+      control.mountInfo = '';
+      control.syncLookupsFail = new Set([mounted]);
+
+      await migrateLegacyHomeInto('prod', home, legacy, LINUX);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readlinkSync(link)).toBe(served);
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
+    });
+
+    /* A link another account planted at a name these writers and checks use
+     * leads where it decides, as into its own FUSE mount outside the home,
+     * which no check of the home's own tree finds. Each looks at such a name
+     * by its own lstat, and follows no link there. */
+    it('sweeps no stale temp of the dotenv writer that is a link, and looks nothing up through it', async () => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'x'), 0o600, 'served by their daemon\n');
+      folder(home, 0o700);
+      const planted = path.join(home, '.env.tmp-1-planted');
+      fs.symlinkSync(served, planted);
+      control.syncLookupsFail = new Set([mounted]);
+
+      await writeEnvFileAtomic(path.join(home, '.env'), 'ANTON_API_KEY=mine\n');
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readlinkSync(planted)).toBe(served);
+      expect(fs.readFileSync(path.join(home, '.env'), 'utf8')).toBe('ANTON_API_KEY=mine\n');
+    });
+
+    it('asks whether a pending-clear record, marker or list is there with no look through a link at its name', () => {
+      const mounted = folder(path.join(root, 'theirs'), 0o700);
+      const served = write(path.join(mounted, 'x'), 0o600, 'served by their daemon\n');
+      const store = folder(path.join(home, 'accounts', 'a'), 0o700);
+      for (const name of ['.server-clears-pending-credentials', '.server-ignores-pending-credentials', '.pending-credential-clear-unconfirmed']) fs.symlinkSync(served, path.join(home, name));
+      fs.symlinkSync(served, path.join(store, '.pending-credential-clear'));
+      control.syncLookupsFail = new Set([mounted]);
+
+      expect(installedServerClearsPendingCredentials(home)).toBeNull();
+      expect(hasPendingCredentialClear(store)).toBe(true);
+      settleUnconfirmedClears(home, true);
+
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readFileSync(served, 'utf8')).toBe('served by their daemon\n');
     });
 
     /* A stale legacy copy is a folder another account could have made under

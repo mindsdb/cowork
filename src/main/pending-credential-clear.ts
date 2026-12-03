@@ -46,6 +46,20 @@ const SERVER_IGNORES_FILE = '.server-ignores-pending-credentials';
 // them, one store root per line, kept until the next server answers.
 const UNCONFIRMED_CLEARS_FILE = '.pending-credential-clear-unconfirmed';
 
+/* What is at `entry`, by its own lstat, which follows no link at that name,
+ * or undefined where nothing is there or it can't be looked at, as existsSync
+ * answers false then. A link another account planted at one of these names,
+ * while an older build left the home open, leads where that account decides,
+ * as into its FUSE mount, whose daemon would answer a look through the link as
+ * it likes, or never, and so hang the main process at sign-out. */
+function entryAt(entry: string): fs.Stats | undefined {
+  try {
+    return fs.lstatSync(entry, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
+  }
+}
+
 /** An account root and every organization store under it. */
 function accountStores(accountRoot: string): string[] {
   return [
@@ -79,7 +93,9 @@ function incumbentOwnsDefaultRoot(home: string): boolean {
  * An unknown server is marked anyway, through `markStoresForSignOut`, which
  * keeps the list so the first answer can take the markers back.
  * A store with no database is left out, as it holds no keys, except the
- * active one, whose sidecar may not have created it yet.
+ * active one, whose sidecar may not have created it yet. Any entry at the
+ * database's name counts, by its own lstat (`entryAt`), a link included, which
+ * is never followed: such a store is marked, the direction that clears more.
  */
 export function storesToClearAtSignOut(
   home: string,
@@ -98,7 +114,7 @@ export function storesToClearAtSignOut(
     candidates = [orgStoreRoot(accountRoot, readActiveOrg(accountRoot))];
   }
 
-  const stores = candidates.filter((root) => fs.existsSync(path.join(root, STORE_DATABASE)));
+  const stores = candidates.filter((root) => entryAt(path.join(root, STORE_DATABASE)) !== undefined);
   const activeIsCandidate = activeStore !== null
     && (activeStore === accountRoot || path.dirname(activeStore) === path.join(accountRoot, ORGS_DIR));
   if (activeIsCandidate && !stores.includes(activeStore)) stores.push(activeStore);
@@ -130,9 +146,11 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
   }
 }
 
-/** Whether a store still has a clear pending. */
+/** Whether a store still has a clear pending: any entry at the marker's
+ *  name, by its own lstat (`entryAt`), a link included, which is never
+ *  followed, so no running sidecar is adopted for such a store. */
 export function hasPendingCredentialClear(storeRoot: string): boolean {
-  return fs.existsSync(path.join(storeRoot, PENDING_CLEAR_MARKER));
+  return entryAt(path.join(storeRoot, PENDING_CLEAR_MARKER)) !== undefined;
 }
 
 /**
@@ -155,10 +173,13 @@ export function recordServerClearsPendingCredentials(home: string, clears: boole
 }
 
 /** Whether the server this install last started reads markers, as recorded on
- *  disk, or null when no server has ever answered. */
+ *  disk, or null when no server has ever answered. A record counts only as a
+ *  regular file, by its own lstat (`entryAt`), as `recordServerClearsPendingCredentials`
+ *  writes it: a link at either name is never followed, and reads as unknown,
+ *  so a sign-out still marks the stores and keeps their list. */
 export function installedServerClearsPendingCredentials(home: string): boolean | null {
-  if (fs.existsSync(path.join(home, SERVER_CLEARS_FILE))) return true;
-  if (fs.existsSync(path.join(home, SERVER_IGNORES_FILE))) return false;
+  if (entryAt(path.join(home, SERVER_CLEARS_FILE))?.isFile()) return true;
+  if (entryAt(path.join(home, SERVER_IGNORES_FILE))?.isFile()) return false;
   return null;
 }
 
@@ -239,7 +260,8 @@ export function forgetServerClearsPendingCredentials(home: string): void {
  */
 export function settleUnconfirmedClears(home: string, clears: boolean): void {
   const file = path.join(home, UNCONFIRMED_CLEARS_FILE);
-  if (!fs.existsSync(file)) return;
+  // By its own lstat, which never follows a link at that name (`entryAt`).
+  if (entryAt(file) === undefined) return;
   try {
     if (!clears) {
       /* A list another account wrote while an older build left the home open

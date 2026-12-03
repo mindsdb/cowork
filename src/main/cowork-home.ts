@@ -577,9 +577,13 @@ async function sweepStaleLegacyCopies(home: string, { platform = process.platfor
  * a link to, a place at or below the top of a FUSE mount another account
  * made (`refusalOfFileAt`), as a link that account planted while an older
  * build let it write the home. That account's daemon would answer the look
- * as it likes, or never, which would hang boot. Nothing is imported over it. */
+ * as it likes, or never, which would hang boot. Any other entry at the name
+ * counts by its own lstat, which follows no link there, since that account
+ * owns the folder such a link leads to and could mount on it after the table
+ * was read; a link there, one that leads nowhere included, would make the
+ * import's link fail with EEXIST anyway. Nothing is imported over it. */
 function legacyTargetIsThere(target: string, options: PlatformOption): boolean {
-  return refusalOfFileAt(target, options) !== null || fs.existsSync(target);
+  return refusalOfFileAt(target, options) !== null || fs.lstatSync(target, { throwIfNoEntry: false }) !== undefined;
 }
 
 /* The errors a filesystem without hard links gives: exFAT on macOS (ENOTSUP),

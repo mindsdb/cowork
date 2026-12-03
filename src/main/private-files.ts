@@ -7128,7 +7128,13 @@ export async function writeEnvFileAtomic(
       if (!name.startsWith(`${base}.tmp-`)) continue;
       const p = path.join(dir, name);
       try {
-        if (now - fs.statSync(p).mtimeMs > STALE_TMP_MS) fs.rmSync(p, { force: true });
+        /* By its own lstat, which follows no link: a temp of this writer's is
+         * always a plain file, and a link another account planted at such a
+         * name, while an older build left the folder open, leads where that
+         * account decides, as into its FUSE mount, whose daemon would answer
+         * a look through it as it likes, or never. Such a link stays. */
+        const seen = fs.lstatSync(p);
+        if (seen.isFile() && now - seen.mtimeMs > STALE_TMP_MS) fs.rmSync(p, { force: true });
       } catch { /* best-effort: gone already or unreadable */ }
     }
   } catch { /* dir unreadable: nothing to sweep */ }

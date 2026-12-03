@@ -121,6 +121,15 @@ function assertUsableAsPathSegment(accountId: string): void {
   }
 }
 
+/* Whether `entry` is a link the user does not own, by its own lstat, which
+ * follows no link at that name. Off Windows only: there the walk of a home
+ * outside the profile judges a link's own owner, and lstat reports none. */
+function isAnotherAccountsLink(entry: string): boolean {
+  if (process.platform === 'win32') return false;
+  const seen = fs.lstatSync(entry, { throwIfNoEntry: false });
+  return seen !== undefined && seen.isSymbolicLink() && seen.uid !== process.getuid!();
+}
+
 function dirHoldsEntries(dir: string): boolean {
   try {
     return fs.readdirSync(dir).length > 0;
@@ -169,13 +178,19 @@ function envHoldsCredential(root: string): boolean {
  * leads to such a place, as one another account planted while an older build
  * left the root open, counts as data with no look there. That account's
  * daemon would answer the look as it likes, or never, which would hang boot,
- * and decide whether the root counts as data.
+ * and decide whether the root counts as data. On macOS and Linux, a name that
+ * is a link the user does not own counts as data too, by its own lstat, with
+ * no look through it (`isAnotherAccountsLink`): the account that planted it
+ * owns the folder it leads to, and could mount on that folder between the
+ * table's read and a look through the link.
  */
 function rootHoldsUserData(root: string): boolean {
   try {
     const at = (name: string) => path.join(root, name);
+    const names = [ROOT_DATA_MARKER, PROVIDER_STATE_MARKER, ...USER_DATA_DIRS];
     // `.env` is read through readOwnTextFileSync, which reads such a file as none.
-    if ([ROOT_DATA_MARKER, PROVIDER_STATE_MARKER, ...USER_DATA_DIRS].some((name) => refusalOfFolderTree(at(name)) !== null)) return true;
+    if (names.some((name) => refusalOfFolderTree(at(name)) !== null)) return true;
+    if (names.some((name) => isAnotherAccountsLink(at(name)))) return true;
     if (fs.existsSync(at(ROOT_DATA_MARKER))) return true;
     if (fs.existsSync(at(PROVIDER_STATE_MARKER))) return true;
     if (envHoldsCredential(root)) return true;
