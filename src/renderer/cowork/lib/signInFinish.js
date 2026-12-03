@@ -26,16 +26,16 @@ export function signInFinishPage(path, storageKey) {
     if (!isPage(loc) || !loc.hash) return;
     const id = loc.hash.slice(1);
     if (!COMPLETION_ID.test(id)) return;
-    try { storage?.setItem(storageKey, JSON.stringify({ id, at: Date.now() })); } catch {}
+    try { storage?.setItem(storageKey, JSON.stringify({ id, at: Date.now() })); } catch { /* storage refused; the page answers expired */ }
     try {
       window.history.replaceState(window.history.state, '', `${loc.pathname}${loc.search || ''}`);
-    } catch {}
+    } catch { /* the id is already stashed; the address keeps it until the page leaves */ }
   }
 
   /** The stashed completion id, forgotten as it is read; null when there is
       none or it is older than auth keeps it. */
   function take(storage = sessionStore(), now = Date.now()) {
-    let raw = null;
+    let raw;
     try {
       raw = storage?.getItem(storageKey) ?? null;
       storage?.removeItem(storageKey);
