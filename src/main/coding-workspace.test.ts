@@ -166,6 +166,25 @@ describe('coding-workspace', () => {
       expect(execFileMock).not.toHaveBeenCalled();
     });
 
+    /* On Linux, a pin or a check of the folder's entries that can't read the
+     * mount table can't tell whether such a mount sits there, so it refuses,
+     * and the message says to try again, since no unmount or removal is
+     * asked of the user. */
+    it.each([
+      ['the pin', () => vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
+        throw new PrivateFolderError('mount-table-unread', '/proj/.claude-mindshub');
+      })],
+      ['the check of the folder’s entries', () => vi.mocked(checkPrivateEntries).mockRejectedValueOnce(new PrivateFolderError('mount-table-unread', '/proj/.claude-mindshub'))],
+    ])('says to try again where %s can’t read the mount table', async (_case, refuse) => {
+      refuse();
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-table-unread')).rejects.toThrow(
+        new PrivateWorkspaceError('Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account’s FUSE mount sits at, above or inside the project’s .claude-mindshub, so it won’t start the task. Try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
     /* The account that made the mount named its top, and Linux lets a name
      * hold a newline or another control character, so the message shows the
      * top in one line, as the start gate's message shows it, and no line of

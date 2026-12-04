@@ -2800,6 +2800,52 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.mountInfoReads).toBe(1);
   });
 
+  /* A check after the gate that can't read the table can't tell whether
+   * another account mounted its own filesystem on what it guards since the
+   * gate ran, so it refuses, as the gate refuses the start, and as anton's
+   * and cowork-server's checks after their gates refuse. A reader throws
+   * rather than read the file as none, so a caller that merges a change into
+   * the file and writes it back writes nothing. Before, each check took such
+   * a table as one that lists no such mount: a reader opened the file through
+   * whatever answered there, and the legacy pass changed `~/.anton`'s mode.
+   * Where there is no /proc at all, there is no table to read, as anton and
+   * cowork-server take it too. */
+  it.each([
+    ['EACCES', true],
+    ['EMFILE', true],
+    ['ENOENT', false],
+  ])('refuses, in each check after the gate, where the mount table read fails with %s: %s, and then reads, writes and changes nothing', async (code, refuses) => {
+    folder(home, 0o755);
+    const env = write(path.join(home, '.env'), 0o600, 'ANTON_MINDS_URL=prod');
+    folder(anton, 0o755);
+    const mindshub = folder(path.join(root, 'repo', '.claude-mindshub'), 0o700);
+    control.mountInfoFails = code;
+    const unread = (entry: string) => (refuses ? { refusal: 'mount-table-unread', entry } : null);
+    const thrownBy = (run: () => unknown) => {
+      try {
+        run();
+      } catch (err) {
+        return err;
+      }
+      return null;
+    };
+    const rejectionOf = (run: () => Promise<unknown>) => run().then(() => null, (err: unknown) => err);
+
+    for (const check of [refusalOfFileAt, refusalOfName]) expect(check(env, LINUX)).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
+    for (const check of [refusalOfHome, refusalOfFolderTree, startRefusalOfHome]) expect(check(home, LINUX)).toEqual(refuses ? expect.objectContaining(unread(home)) : null);
+    expect(thrownBy(() => readOwnTextFileSync(env, LINUX))).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
+    expect(await rejectionOf(() => readOwnFile(env, LINUX))).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
+    expect(await rejectionOf(() => checkPrivateEntries(mindshub, ['config', 'tasks'], LINUX))).toEqual(refuses ? expect.objectContaining(unread(mindshub)) : null);
+    expect(thrownBy(() => pinPrivateDir(home, LINUX))).toEqual(refuses ? expect.objectContaining(unread(home)) : null);
+    expect(thrownBy(() => tightenLegacyHome(anton, LINUX))).toEqual(refuses ? expect.objectContaining(unread(anton)) : null);
+
+    expect([modeOf(home), modeOf(anton)]).toEqual(refuses ? [0o755, 0o755] : [0o700, 0o700]);
+    if (refuses) {
+      expect(refusalOfFileAt(env, LINUX)?.message).toBe(`Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside ${env}. Start Cowork again`);
+      expect((refusalOfFileAt(env, LINUX)?.cause as NodeJS.ErrnoException).code).toBe(code);
+    }
+  });
+
   /* A folder on the way that the user may not search ends the kernel's own
    * lookup there, as it ends the gate's walk, but the account that owns that
    * folder can open it at any moment. So the rest of the path is judged by

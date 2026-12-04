@@ -245,6 +245,9 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
     // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
     case 'others-fuse-mount':
       return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount ${shellWord(shownInOneLine(err.entry))}), or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
+    // On Linux, a check could not read the mount table, so it can't tell whether such a mount sits there (`MountTableUnread`).
+    case 'mount-table-unread':
+      return `Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account’s FUSE mount sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, so it won’t start the task. Try again.`;
     case 'another-owner':
       return `The project’s ${entry} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
     case 'owner-unreadable':

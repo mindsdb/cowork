@@ -88,7 +88,11 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  it where a folder's listing leaves the way open (`refusalOfFileAt`,
  *  `refusalOfFolderTree`), which only an unmount ends; `missing`, where it is
  *  set, is the name not made yet whose making lets the check go on, in the
- *  start gate's words. */
+ *  start gate's words.
+ *  `mount-table-unread`: on Linux, a check after the start gate could not
+ *  read the mount table, so it can't tell whether another account's FUSE
+ *  mount sits at, above or inside `entry`, and it refuses, as the gate
+ *  refuses the start, in the gate's words (`MountTableUnread`). */
 export type PrivateFolderRefusal =
   | 'link'
   | 'foreign-link'
@@ -104,7 +108,8 @@ export type PrivateFolderRefusal =
   | 'writable-outside-checkout'
   | 'cannot-remove-shared-folder'
   | 'tool-environment-unchecked'
-  | 'others-fuse-mount';
+  | 'others-fuse-mount'
+  | 'mount-table-unread';
 
 /** Entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and how
  *  many it found in all. */
@@ -171,6 +176,8 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
     const unmount = `Another account's FUSE mount at ${entry} sits at, above or inside what Cowork keeps for you, or beside it in a folder whose listing doesn't show Cowork that the way there doesn't lead onto it, so that account's program would answer each look there. Neither a delete nor a chown changes a mount. Unmount it (sudo umount ${shellWord(entry)}), or ask an administrator to, then start Cowork again`;
     return missing === undefined ? unmount : `${unmount}. If ${missing} isn't there yet, make it (mkdir ${shellWord(missing)}) and start Cowork again instead`;
   },
+  // The start gate's words for a table it can't read, for the one entry a check after it guards (`startGateMessage`).
+  'mount-table-unread': (entry) => `Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside ${entry}. Start Cowork again`,
 };
 
 /** A refusal, with the entry it names, so the caller can tell the user which
@@ -452,10 +459,10 @@ export function recordRefusedHome(home: string, refusal: PrivateFolderError): vo
 /** Why the home at `home`, or a folder of one such as an account root, is
  *  refused, or null: on Linux, it is the top of a FUSE mount another account
  *  made, or sits below one, or is a link to such a place, which the mount
- *  table shows at every call, before any lookup there (`othersFuseHolding`),
- *  whatever that account's daemon answers and whether or not a pass has run;
- *  otherwise, it is a home refused in this process, or sits in one
- *  (`recordRefusedHome`). */
+ *  table shows at every call, before any lookup there (`othersFuseFound`),
+ *  whatever that account's daemon answers and whether or not a pass has run,
+ *  or the table can't be read (`mount-table-unread`); otherwise, it is a home
+ *  refused in this process, or sits in one (`recordRefusedHome`). */
 export function refusalOfHome(home: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   return othersFuseRefusal(home, platform) ?? recordedRefusalHolding(home);
 }
@@ -466,7 +473,8 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  *  folder, above it or anywhere below it (`othersFuseAtOrBelow`), whose
  *  daemon would answer each look there for what the folder holds, and get
  *  each removal, since a recursive removal goes into every folder below,
- *  a mount's top included; otherwise, the folder sits in a home refused in
+ *  a mount's top included, or the table can't be read
+ *  (`mount-table-unread`); otherwise, the folder sits in a home refused in
  *  this process (`recordRefusedHome`). For boot's sweep of empty quarantine
  *  roots and its record of whether the install had data, at the root and at
  *  each name their look for data looks at, a link there included
@@ -474,7 +482,13 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  *  (cowork-home.ts), and the browser's cleanup of its staged downloads
  *  (browser-host.ts). */
 export function refusalOfFolderTree(folder: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  const found = othersFuseAtOrBelow(folder, platform);
+  let found: OthersFuseFound | null;
+  try {
+    found = othersFuseAtOrBelow(folder, platform);
+  } catch (err) {
+    if (err instanceof MountTableUnread) return err.refusalOf(folder);
+    throw err;
+  }
   return found === null ? recordedRefusalHolding(folder) : othersFuseTopRefusal(found);
 }
 
@@ -482,14 +496,15 @@ export function refusalOfFolderTree(folder: string, { platform = process.platfor
  *  a home, an account root or the legacy `~/.anton`, or null: on Linux, the
  *  file, or a folder above it, is the top of a FUSE mount another account
  *  made, as the kernel resolves its path, a link at its name included
- *  (`othersFuseHolding`), whose daemon would answer each read there with
- *  whatever it serves, under whatever owner it reports, and get each write;
- *  or the folder that holds the file sits in a home refused in this process,
- *  on Windows one outside the profile that another account owns
- *  (`recordRefusedHome`), that folder still to be made included. Asked before
- *  any lookup of the file (`readOwnFileSync`, `readOwnFile`,
- *  `writePrivateFileSync`, `writeEnvFileAtomic`), and by the legacy import
- *  before it asks whether a file it would write is there. */
+ *  (`othersFuseFound`), whose daemon would answer each read there with
+ *  whatever it serves, under whatever owner it reports, and get each write,
+ *  or the table can't be read (`mount-table-unread`); or the folder that
+ *  holds the file sits in a home refused in this process, on Windows one
+ *  outside the profile that another account owns (`recordRefusedHome`),
+ *  that folder still to be made included. Asked before any lookup of the
+ *  file (`readOwnFileSync`, `readOwnFile`, `writePrivateFileSync`,
+ *  `writeEnvFileAtomic`), and by the legacy import before it asks whether a
+ *  file it would write is there. */
 export function refusalOfFileAt(file: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   return othersFuseRefusal(file, platform) ?? recordedRefusalHolding(path.dirname(file));
 }
@@ -507,19 +522,26 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  *  walk fails, as where a look at a folder off the way fails
  *  (`HolderUnseen`) or a name on the way can't be read, a top the table
  *  names at or above `entry` as given still counts (`foundPastFailure`).
- *  Null where the table can't be read, or a name on the way can't be read
- *  and no top sits on that path as given, as `othersFuseHolding` takes it.
- *  For boot's sweep of quarantine roots, which looks at each folder it lists
- *  by its own lstat first (account-data.ts). */
+ *  Null where a name on the way can't be read and no top sits on that path
+ *  as given. A table that can't be read refuses (`mount-table-unread`). For
+ *  boot's sweep of quarantine roots, which looks at each folder it lists by
+ *  its own lstat first (account-data.ts). */
 export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  let found: OthersFuseFound | null;
-  let fuse: FuseMountsSync | null = null;
+  let fuse: FuseMountsSync | null;
   try {
     fuse = fuseMountsSync(platform);
-    const top = fuse === null ? null : othersFuseAtName(entry, fuse);
-    found = top === null ? null : { top, mount: true };
   } catch (err) {
-    found = foundPastFailure(err, entry, fuse, { inside: false });
+    if (err instanceof MountTableUnread) return err.refusalOf(entry);
+    throw err;
+  }
+  let found: OthersFuseFound | null = null;
+  if (fuse !== null) {
+    try {
+      const top = othersFuseAtName(entry, fuse);
+      found = top === null ? null : { top, mount: true };
+    } catch (err) {
+      found = foundPastFailure(err, entry, fuse, { inside: false });
+    }
   }
   return found === null ? recordedRefusalHolding(path.dirname(entry)) : othersFuseTopRefusal(found);
 }
@@ -538,14 +560,17 @@ export function refusalOfName(entry: string, { platform = process.platform }: Pl
  * read, and its daemon would then answer the look as it likes, or never. A
  * walk that fails for any reason but a missing name while the table lists
  * such a mount, or that meets a link whose text is no valid UTF-8, counts as
- * one (`walkLeavesOthersFuseOpen`). A table that can't be read finds no such
- * mount, as `othersFuseHolding` takes it. */
+ * one (`walkLeavesOthersFuseOpen`). Throws `mount-table-unread` where the
+ * table can't be read, so the reader neither reads the file nor takes it as
+ * none: a caller that merges a change into the file and writes it back, as
+ * `updateEnvFile` does, then writes nothing, rather than replace the user's
+ * file once the table reads again. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
   let fuse: FuseMountsSync | null;
   try {
     fuse = fuseMountsSync(platform);
-  } catch {
-    fuse = null;
+  } catch (err) {
+    throw err instanceof MountTableUnread ? err.refusalOf(file) : err;
   }
   if (fuse !== null) {
     try {
@@ -654,10 +679,17 @@ export function throwIfHomeRefused(home: string): void {
 /* `others-fuse-mount`, naming the top, for the entry at `entry` when it, or
  * a folder above it, is the top of a FUSE mount another account made, by
  * the Linux mount table, as the kernel resolves its path
- * (`othersFuseFound`), or null: a home, a file Cowork keeps, or Code mode's
- * `.claude-mindshub`. */
+ * (`othersFuseFound`), `mount-table-unread` where that table can't be read,
+ * or null: a home, a file Cowork keeps, Code mode's `.claude-mindshub`, or
+ * the legacy `~/.anton` before its pass (`tightenLegacyHome`). */
 function othersFuseRefusal(entry: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  const found = othersFuseFound(entry, platform);
+  let found: OthersFuseFound | null;
+  try {
+    found = othersFuseFound(entry, platform);
+  } catch (err) {
+    if (err instanceof MountTableUnread) return err.refusalOf(entry);
+    throw err;
+  }
   return found === null ? null : othersFuseTopRefusal(found);
 }
 
@@ -765,8 +797,8 @@ export function recordForeignEntries(home: string, refusal: PrivateFolderError):
 
 /** The refusal of the sidecar's start from the home at `home`, or null: on
  *  Linux, a home at or below the top of a FUSE mount another account made,
- *  by the mount table read now, before any lookup of the home
- *  (`othersFuseInHomeRefusal`); the entries another account owns there that
+ *  by the mount table read now, before any lookup of the home, or a table it
+ *  can't read (`othersFuseInHomeRefusal`, `mount-table-unread`); the entries another account owns there that
  *  the pass or the Windows walk recorded in this process
  *  (`recordForeignEntries`); on Linux, the top of each FUSE mount another
  *  account made in the home, at or below `uv` included, by the mount table
@@ -1065,10 +1097,12 @@ export function createPrivateAccountRoot(home: string, name: string): void {
  * tightened. A link to another account's folder, or a folder another account
  * owns, is left alone with a warning, and so is one at or below the top of a
  * FUSE mount another account made, found from the Linux mount table before
- * any lookup there (`othersFuseHolding`), whose daemon would answer each
- * lookup and get each change. Runs before the migration copies that `.env`,
- * so a copy of a 0644 file never starts out readable by others. Nothing on
- * Windows.
+ * any lookup there (`othersFuseRefusal`), whose daemon would answer each
+ * lookup and get each change. Where that table can't be read, it throws
+ * `mount-table-unread` and changes nothing, and the migration goes on
+ * without it (`migrateLegacyHomeInto`). Runs before the migration copies
+ * that `.env`, so a copy of a 0644 file never starts out readable by others.
+ * Nothing on Windows.
  *
  * Returns the folder it tightened, which gets the one-time hard-link cut. A
  * `.env` another account owns is left as it is too, with a warning, and the
@@ -1092,7 +1126,9 @@ export function tightenLegacyHome(legacyHome: string, { platform = process.platf
     diagnostic(LOGGER, 'WARNING', 'private_files_left_a_legacy_home_another_account_owns', '[private-files] left a legacy home another account owns as it is');
     return nothing;
   };
-  if (othersFuseHolding(legacyHome, platform) !== null) return leaveForeign();
+  const othersFuse = othersFuseRefusal(legacyHome, platform);
+  if (othersFuse?.refusal === 'mount-table-unread') throw othersFuse;
+  if (othersFuse !== null) return leaveForeign();
   let folder = legacyHome;
   let link: fs.Stats;
   try {
@@ -1200,6 +1236,8 @@ export type OwnFileRead =
  * this process refused, on Windows one outside the profile that another
  * account owns, is `another-owner` (`refusalOfFileAt`): that account's
  * daemon would serve what it likes there, under whatever owner it reports.
+ * Where the mount table can't be read, it rejects with `mount-table-unread`
+ * and reads nothing (`readerRefusalAt`).
  *
  * On Windows, where Node's open follows a link, the name must lstat as a
  * regular file. Inside the profile, whose list admits only the user, SYSTEM
@@ -1549,7 +1587,10 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  * on Windows one outside the profile that another account owns, reads as
  * none, with the warning for another account's file (`refusalOfFileAt`):
  * that account's daemon would serve what it likes there, under whatever
- * owner it reports, and no write goes there either.
+ * owner it reports, and no write goes there either. Where the mount table
+ * can't be read, it throws `mount-table-unread` and reads nothing, so a
+ * caller that would write back a change merged into the file writes
+ * nothing (`readerRefusalAt`).
  *
  * On Windows the profile's list keeps other accounts out of a home inside it,
  * so a file there is read as it is. A home outside it gets the owner-only list
@@ -3773,7 +3814,7 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * mount. A refused verdict refuses the start, for this launch only: it never
  * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
  * itself goes on. A home at or below the top of a FUSE mount another account
- * made (`othersFuseFound`) is refused with `others-fuse-mount` first, at
+ * made (`othersFuseHolding`) is refused with `others-fuse-mount` first, at
  * every start, before any lookup there, since that account's daemon
  * serves `uv` and answers such a lookup as it likes, with an error included,
  * as long as the mount table can be read; where it can't, the marker decides
@@ -3790,7 +3831,7 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
   if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
-  const othersFuseHome = othersFuseFound(home, platform);
+  const othersFuseHome = othersFuseHolding(home, platform);
   if (othersFuseHome !== null) return othersFuseTopRefusal(othersFuseHome);
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
@@ -4677,7 +4718,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
   // Before any lookup of the home, the removal's included, which that daemon may never answer.
-  const othersFuseTop = othersFuseFound(home, platform);
+  const othersFuseTop = othersFuseHolding(home, platform);
   if (othersFuseTop !== null) return refuseHomeOnOthersFuse(othersFuseTop);
   await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
@@ -4778,12 +4819,37 @@ const NO_WALK_ENDS: ReadonlySet<string> = new Set();
  * and cowork-server's hold the same errors. */
 const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM', 'ENOTCONN']);
 
-/* `FuseMountsSync` from the table read now, or null off Linux and while the
- * table lists no FUSE mount another account could have made. Throws where
- * the table can't be read. */
+/* A check after the start gate could not read the Linux mount table
+ * (`fuseMountsSync`), so it can't tell whether another account's FUSE mount
+ * sits at, above or inside what it guards. It fails closed, as the gate
+ * does, which refuses the start where it can't read the table, and as
+ * anton's and cowork-server's checks after their gates do: each check that
+ * meets this refuses what it guards (`refusalOf`, `mount-table-unread`). */
+class MountTableUnread extends Error {
+  constructor(options: { cause: unknown }) {
+    super('Could not read the mount table (/proc/self/mountinfo)', options);
+    this.name = 'MountTableUnread';
+  }
+
+  /* The refusal of `entry`, the path a check was given. */
+  refusalOf(entry: string): PrivateFolderError {
+    return new PrivateFolderError('mount-table-unread', entry, { cause: this.cause });
+  }
+}
+
+/* `FuseMountsSync` from the table read now, or null off Linux, where there
+ * is no /proc (`linuxMountTableSync`), and while the table lists no FUSE
+ * mount another account could have made. Throws `MountTableUnread` where the
+ * table can't be read. */
 function fuseMountsSync(platform: NodeJS.Platform): FuseMountsSync | null {
   if (platform !== 'linux') return null;
-  const candidates = fuseMountCandidates(linuxMountTableSync(platform));
+  let lines: MountInfoLine[];
+  try {
+    lines = linuxMountTableSync(platform);
+  } catch (err) {
+    throw new MountTableUnread({ cause: err });
+  }
+  const candidates = fuseMountCandidates(lines);
   return candidates.size === 0 ? null : fuseMountsOf(candidates, platform);
 }
 
@@ -5387,27 +5453,6 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
   return topNameMayReach(resolved.real, name, fuse, listings, null)?.top ?? null;
 }
 
-/* The top of a FUSE mount another account made at the entry at `entry`, or at
- * a folder above it, as the kernel resolves its path
- * (`resolveBesideOthersFuse`), by the Linux mount table, found before any
- * lookup of it, or null. That account's daemon answers every read there and
- * gets every write, whatever owner it reports. Synchronous, so a pin, a
- * reader or a writer, which must answer at once, asks it before anything else
- * (`refusalOfHome`, `refusalOfFileAt`). A top in a folder on the way whose
- * listing leaves the way open counts too, and so does a link on the way
- * whose text is no valid UTF-8, since the kernel follows its bytes wherever
- * they lead, named in the top's place (`topInPlaceOf`). Where the walk
- * fails, as where a look at a folder off the way fails (`HolderUnseen`) or a
- * name on the way can't be read, a top the table names at or above `entry`
- * as given still counts (`foundPastFailure`). Null off Linux, at once while
- * the table lists no FUSE mount another account could have made, and where
- * the table can't be read, or a name on the way can't be read and no top
- * sits on that path as given: the verdict on `uv` then reads the table
- * itself (`judgeToolEnvironment`). */
-function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
-  return othersFuseFound(entry, platform)?.top ?? null;
-}
-
 /* What a check after the start gate names, as the top of a FUSE mount
  * another account made: `top`, with `mount` false for a link named in a
  * top's place (`topInPlaceOf`), and `missing` where the top sits beside a
@@ -5419,12 +5464,27 @@ interface OthersFuseFound {
   missing?: string;
 }
 
-/* `othersFuseHolding`'s top, as `OthersFuseFound`, or null. */
+/* The top of a FUSE mount another account made at the entry at `entry`, or at
+ * a folder above it, as the kernel resolves its path
+ * (`resolveBesideOthersFuse`), by the Linux mount table, found before any
+ * lookup of it, as `OthersFuseFound`, or null. That account's daemon answers
+ * every read there and gets every write, whatever owner it reports.
+ * Synchronous, so a pin, a reader or a writer, which must answer at once,
+ * asks it before anything else (`refusalOfHome`, `refusalOfFileAt`). A top in
+ * a folder on the way whose listing leaves the way open counts too, and so
+ * does a link on the way whose text is no valid UTF-8, since the kernel
+ * follows its bytes wherever they lead, named in the top's place
+ * (`topInPlaceOf`). Where the walk fails, as where a look at a folder off the
+ * way fails (`HolderUnseen`) or a name on the way can't be read, a top the
+ * table names at or above `entry` as given still counts
+ * (`foundPastFailure`). Null off Linux, at once while the table lists no
+ * FUSE mount another account could have made, and where a name on the way
+ * can't be read and no top sits on that path as given. Throws
+ * `MountTableUnread` where the table can't be read. */
 function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFound | null {
-  let fuse: FuseMountsSync | null = null;
+  const fuse = fuseMountsSync(platform);
+  if (fuse === null) return null;
   try {
-    fuse = fuseMountsSync(platform);
-    if (fuse === null) return null;
     const resolved = resolveBesideOthersFuse(entry, fuse);
     if (!('top' in resolved)) return null;
     return resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing };
@@ -5433,19 +5493,35 @@ function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFo
   }
 }
 
+/* `othersFuseFound`, or null where the table can't be read, for the steps
+ * that read it again, or let the marker decide, rather than refuse there:
+ * the home pass, which reads the table itself and can't finish without it
+ * (`runOncePass`), the start's verdict on `uv`, which reads it too
+ * (`judgeToolEnvironment`), and the look for the pass's marker
+ * (`homePassIsDone`). The sidecar's start is refused where it can't be read
+ * all the same (`refusalOfHome`, `startRefusalOfHome`). */
+function othersFuseHolding(entry: string, platform: NodeJS.Platform): OthersFuseFound | null {
+  try {
+    return othersFuseFound(entry, platform);
+  } catch (err) {
+    if (err instanceof MountTableUnread) return null;
+    throw err;
+  }
+}
+
 /* What a check after the start gate still names for the path `entry` where
  * its walk there failed with `err`: the link whose text is no valid UTF-8
- * (`topInPlaceOf`), in a top's place; otherwise, where the table `fuse` was
- * read, the first top of a FUSE mount another account made that it names at
- * or above `entry` as the check was given it, or inside it too with
- * `inside` (`topOnThePathAsSpelled`), with no look, whatever failed: a look
- * at a folder off the walk's way (`HolderUnseen`), as the start gate refuses
- * by such a top in place of that look, or a name on the way, as on EIO,
- * which the next lookup may pass; otherwise null. */
-function foundPastFailure(err: unknown, entry: string, fuse: FuseMountsSync | null, { inside }: { inside: boolean }): OthersFuseFound | null {
+ * (`topInPlaceOf`), in a top's place; otherwise the first top of a FUSE
+ * mount another account made that the table `fuse` names at or above
+ * `entry` as the check was given it, or inside it too with `inside`
+ * (`topOnThePathAsSpelled`), with no look, whatever failed: a look at a
+ * folder off the walk's way (`HolderUnseen`), as the start gate refuses by
+ * such a top in place of that look, or a name on the way, as on EIO, which
+ * the next lookup may pass; otherwise null. */
+function foundPastFailure(err: unknown, entry: string, fuse: FuseMountsSync, { inside }: { inside: boolean }): OthersFuseFound | null {
   const link = topInPlaceOf(err);
   if (link !== null) return { top: link, mount: false };
-  const top = fuse !== null ? topOnThePathAsSpelled(entry, fuse, { inside }) : null;
+  const top = topOnThePathAsSpelled(entry, fuse, { inside });
   return top === null ? null : { top, mount: true };
 }
 
@@ -5463,18 +5539,24 @@ function foundPastFailure(err: unknown, entry: string, fuse: FuseMountsSync | nu
  * that comparison then fails, as where a look at a folder off the home's
  * way fails (`HolderUnseen`), and where the walk to the home fails, as where
  * such a look or a name on the way fails, a mount the table names at, above
- * or inside the home's path as given counts (`topOnThePathAsSpelled`). A link on the way to the home whose text
- * is no valid UTF-8 counts as such a top, as `othersFuseHolding` takes it.
- * Null off Linux, at once while the table lists no FUSE mount another
- * account could have made, and where the table or the home can't be read and
- * no top was found by its path. */
+ * or inside the home's path as given counts (`topOnThePathAsSpelled`). A
+ * link on the way to the home whose text is no valid UTF-8 counts as such a
+ * top, as `othersFuseFound` takes it. `mount-table-unread` where the table
+ * can't be read. Null off Linux, at once while the table lists no FUSE mount
+ * another account could have made, and where the home can't be read and no
+ * top was found by its path. */
 function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): PrivateFolderError | null {
-  let fuse: FuseMountsSync | null = null;
+  let fuse: FuseMountsSync | null;
+  try {
+    fuse = fuseMountsSync(platform);
+  } catch (err) {
+    if (err instanceof MountTableUnread) return err.refusalOf(home);
+    throw err;
+  }
+  if (fuse === null) return null;
   let byPath: string[] = [];
   const refusalFor = (mounted: string[]) => foreignEntriesRefusal(mounted, { mounts: new Set(mounted) });
   try {
-    fuse = fuseMountsSync(platform);
-    if (fuse === null) return null;
     const listings: Listings = new Map();
     const resolved = resolveBesideOthersFuse(home, fuse, NO_WALK_ENDS, listings);
     if ('top' in resolved) return othersFuseTopRefusal(resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing });
@@ -5486,7 +5568,6 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     const top = topInPlaceOf(err);
     if (top !== null) return new PrivateFolderError('another-owner', top);
     if (byPath.length > 0) return refusalFor(byPath);
-    if (fuse === null) return null;
     // The walk failed before a top was found by the home's real path: the table's tops on its path as given still count.
     const above = topOnThePathAsSpelled(home, fuse, { inside: false });
     if (above !== null) return othersFuseTopRefusal({ top: above, mount: true });
@@ -5516,16 +5597,16 @@ function othersFuseInHomeByPath(home: string, fuse: FuseMountsSync): string[] {
  * such a look or a name on the way fails, a top the table names at, above
  * or inside the folder's path as given counts (`foundPastFailure`). A link
  * on the way whose text is no valid UTF-8 counts as such a top, as
- * `othersFuseHolding` takes it. Null off Linux, at once while the table
- * lists no FUSE mount another account could have made, and where the table
- * or a name on the way can't be read and no top was found by its path, a
- * folder that is not there included, as `othersFuseHolding` takes it. */
+ * `othersFuseFound` takes it. Null off Linux, at once while the table lists
+ * no FUSE mount another account could have made, and where a name on the
+ * way can't be read and no top was found by its path, a folder that is not
+ * there included, as `othersFuseFound` takes it. Throws `MountTableUnread`
+ * where the table can't be read. */
 function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): OthersFuseFound | null {
-  let fuse: FuseMountsSync | null = null;
+  const fuse = fuseMountsSync(platform);
+  if (fuse === null) return null;
   let byPath: string[] = [];
   try {
-    fuse = fuseMountsSync(platform);
-    if (fuse === null) return null;
     const listings: Listings = new Map();
     const resolved = resolveBesideOthersFuse(folder, fuse, NO_WALK_ENDS, listings);
     if ('top' in resolved) return resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing };
@@ -5555,15 +5636,15 @@ function othersTopsBelowByPath(folder: string, fuse: FuseMountsSync): string[] {
  * `OthersFuseFound`, with `missing` where making that name lets the check go
  * on, or null. It looks a name up only once that rule passed it. A top found
  * by its path counts even where the look by the rule then fails. Null off
- * Linux, and where the table, `dir` or a name can't be read, or a look at a
- * folder off the way fails (`HolderUnseen`), and no top was found by its
- * path. */
+ * Linux, and where `dir` or a name can't be read, or a look at a folder off
+ * the way fails (`HolderUnseen`), and no top was found by its path. Throws
+ * `MountTableUnread` where the table can't be read. */
 function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS.Platform): OthersFuseFound | null {
+  const fuse = fuseMountsSync(platform);
+  if (fuse === null) return null;
   let real = dir;
   let atOrBelow: string[] = [];
   try {
-    const fuse = fuseMountsSync(platform);
-    if (fuse === null) return null;
     real = fs.realpathSync.native(dir);
     atOrBelow = [...fuse.candidates.keys()].filter((mountPoint) => isAtOrBelowAny(real, names, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     const listings: Listings = new Map();
@@ -6314,6 +6395,8 @@ async function rewriteAsSingleNameAsync(entry: string, seen: fs.BigIntStats, mod
  *   (`topNameMayReach`): where the folder's listing doesn't show the entry's
  *   name or the top's own name byte for byte, as for `tasks.` or a case
  *   variant, or before Cowork makes the entry, or where it can't be listed.
+ *   A mount table that can't be read refuses the folder too
+ *   (`mount-table-unread`).
  *
  * Where the folder's filesystem records no owner (`ownershipRecorded` false),
  * every entry reports the same foreign owner, so the owner comparisons are
@@ -6325,7 +6408,12 @@ export async function checkPrivateEntries(
   names: readonly string[],
   { platform = process.platform, ownershipRecorded = true }: PlatformOption & { ownershipRecorded?: boolean } = {},
 ): Promise<void> {
-  const mounted = othersFuseBelow(dir, names, platform);
+  let mounted: OthersFuseFound | null;
+  try {
+    mounted = othersFuseBelow(dir, names, platform);
+  } catch (err) {
+    throw err instanceof MountTableUnread ? err.refusalOf(dir) : err;
+  }
   if (mounted !== null) throw othersFuseTopRefusal(mounted);
   const compareOwners = platform !== 'win32' && ownershipRecorded;
   const uid = compareOwners ? BigInt(currentUid()) : 0n;
