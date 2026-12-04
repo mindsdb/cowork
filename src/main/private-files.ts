@@ -4819,17 +4819,27 @@ function listed(folder: string, listings: Listings): ReadonlySet<string> | null 
   return listings.get(folder) ?? null;
 }
 
-/* Whether the names `one` and `other` are one name once NFC-normalized and
- * case-folded, as a disk that ignores case and Unicode's form compares
- * names, by both their lower and their upper case, since JavaScript has no
- * case fold of its own. A name that holds a byte in no valid UTF-8 sequence,
- * which the table's and a listing's reader keep as a lone surrogate
- * (`mountTableText`), is compared as it is. cowork-server's and anton's
- * `_fold_to_one_name` fold names the same way. */
-function foldToOneName(one: string, other: string): boolean {
+/** Whether the names `one` and `other` are one name once folded
+ *  (`foldedName`), as a disk that ignores case and Unicode's form may find
+ *  one entry by either. A name that holds a byte in no valid UTF-8 sequence,
+ *  which the table's and a listing's reader keep as a lone surrogate
+ *  (`mountTableText`), is compared as it is, byte for byte. cowork-server's
+ *  and anton's `_fold_to_one_name` compare names the same way. */
+export function foldToOneName(one: string, other: string): boolean {
   if (/\p{Cs}/u.test(one) || /\p{Cs}/u.test(other)) return one === other;
-  const [a, b] = [one.normalize('NFC'), other.normalize('NFC')];
-  return a.toLowerCase() === b.toLowerCase() || a.toUpperCase() === b.toUpperCase();
+  return foldedName(one) === foldedName(other);
+}
+
+/** `name` folded as the start gate folds a name: NFC, then lower case, then
+ *  upper case, then lower case again, then NFC, with no locale. That joins
+ *  every pair of names Python's `str.casefold` joins, and more, as the
+ *  dotless `ı` with `i`, the long `ſ` with `s`, and the capital sharp `ẞ`
+ *  with `ss`, so it refuses more, never less, and JavaScript and Python both
+ *  have it built in, with no table: anton's and cowork-server's fold a name
+ *  the same way, and tests/fixtures/name-fold.json, which Python wrote,
+ *  holds what it gives for each code point. */
+export function foldedName(name: string): string {
+  return name.normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 }
 
 /** The look at `holder`, a folder that holds another account's FUSE mount

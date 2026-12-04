@@ -1652,6 +1652,28 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(looksAtSpelled()).toEqual([]);
   });
 
+  /* The gate's fold joins names that Python's str.casefold keeps apart, as
+   * the dotless ı with i, or the capital sharp ẞ with ss (`foldedName`),
+   * and refuses more, never less: a disk that ignores case may find one
+   * entry by either, as anton's and cowork-server's gates take it. The fs
+   * fake lists both names. */
+  it.each([
+    ['a dotless ı', 'theırs', 'theirs'],
+    ['a capital sharp ẞ', 'STRAẞE', 'strasse'],
+  ])('refuses the start, and looks nothing up there, where the way passes a listed name with %s that folds to the own name of another account’s FUSE mount top', (_case, spelledName, topName) => {
+    folder(home, 0o700);
+    const share = folder(path.join(root, 'share'), 0o777);
+    const spelled = folder(path.join(share, spelledName), 0o700);
+    const guarded = folder(path.join(spelled, '.anton'), 0o700);
+    others = [guarded];
+    const top = path.join(share, topName);
+    control.mountInfo = fuseLine(top, theirs());
+    control.listedNames.set(share, [spelledName, topName]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toStrictEqual({ kind: 'others-fuse-beside', top, folder: guarded });
+    expect([...control.lstatSyncCalls, ...control.readlinks].filter((entry) => entry === spelled || entry.startsWith(`${spelled}${path.sep}`))).toEqual([]);
+  });
+
   /* The table's last line at a mount point is not always the mount on top:
    * root's `mount --move` of an older mount onto a point keeps that mount's
    * earlier place in the table. So every line counts, and another account's
