@@ -26,6 +26,23 @@ import { shareStateIcon } from '../../ShareStateLabel';
 import { AccessSummaryCard, PanelHeader, SectionLabel } from './PublishMenu';
 
 const NONE = Object.freeze([]);
+
+// The "Shared" trigger and its read-only panel, as the artifact viewer draws
+// them; a project's Shared button (ProjectSharedWithMenu) uses the same.
+export const SHARED_TRIGGER_STYLE = Object.freeze({
+  cursor: 'pointer',
+  fontFamily: "'Inter', system-ui, sans-serif", fontWeight: 600, fontSize: 13, lineHeight: 1,
+  display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
+  background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 8px 7px 10px',
+});
+export const SHARED_POPUP_STYLE = Object.freeze({
+  width: 'min(380px, 92vw)',
+  background: 'var(--surface)', borderRadius: 14,
+  boxShadow: 'var(--sh-popup)', overflow: 'hidden',
+  fontFamily: "'Inter', system-ui, sans-serif", outline: 'none',
+  maxHeight: 'var(--available-height, 80vh)',
+  display: 'flex', flexDirection: 'column',
+});
 const KNOWN_KINDS = new Set(['public', 'password', 'org', 'specific']);
 
 /**
@@ -100,12 +117,7 @@ export function SharedWithMenu({ artifact }) {
         <Popover.Trigger
           aria-label={t('publish.sharedWith.triggerLabel')}
           data-testid="shared-with-trigger"
-          style={{
-            cursor: 'pointer',
-            fontFamily: "'Inter', system-ui, sans-serif", fontWeight: 600, fontSize: 13, lineHeight: 1,
-            display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
-            background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 8px 7px 10px',
-          }}
+          style={SHARED_TRIGGER_STYLE}
           render={(props) => (
             <Tooltip content={open ? null : hint}>
               <button type="button" {...props} />
@@ -120,14 +132,7 @@ export function SharedWithMenu({ artifact }) {
           <Popover.Positioner side="bottom" align="end" sideOffset={8} style={{ zIndex: 90 }}>
             <Popover.Popup
               data-testid="shared-with-panel"
-              style={{
-                width: 'min(380px, 92vw)',
-                background: 'var(--surface)', borderRadius: 14,
-                boxShadow: 'var(--sh-popup)', overflow: 'hidden',
-                fontFamily: "'Inter', system-ui, sans-serif", outline: 'none',
-                maxHeight: 'var(--available-height, 80vh)',
-                display: 'flex', flexDirection: 'column',
-              }}
+              style={SHARED_POPUP_STYLE}
             >
               <PanelHeader title={t('publish.sharedWith.title')} />
               <div className="min-h-0 overflow-y-auto overscroll-contain py-3 px-4">

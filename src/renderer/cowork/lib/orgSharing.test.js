@@ -44,6 +44,7 @@ import {
   mindsHubRetryHelps,
   sharingOrgName,
   MINDSHUB_THROTTLED,
+  isOrgAudienceOn,
 } from './orgSharing';
 import { firstMindsHubFailure, readArtifactAudience, readMindsHubFailure } from './sharingContract';
 
@@ -96,6 +97,16 @@ describe('the org name sharing copy uses', () => {
     expect(sharingOrgName(null, { org: null, orgId: null, orgIsPersonal: false })).toBeNull();
     // A personal organization on the list names none, whatever the claim says.
     expect(sharingOrgName(org({ isPersonal: true, name: 'personal_u1' }), claim)).toBeNull();
+  });
+
+  /* Someone else's personal organization: its claim name is an id, so the
+     branding read's name stands in, and nothing does without it. */
+  it('names an id-named claim from the branding read', () => {
+    const claim = { org: 'personal_d9d4f981-d02a-453e-81e6-3a52e3f1d7eb', orgId: 'o3', orgIsPersonal: false };
+    expect(sharingOrgName(null, claim, 'Acme')).toBe('Acme');
+    expect(sharingOrgName(null, claim)).toBeNull();
+    expect(sharingOrgName(null, claim, '  ')).toBeNull();
+    expect(sharingOrgName(null, { org: 'acme', orgId: 'o1', orgIsPersonal: false }, 'Branded')).toBe('acme');
   });
 
   /* The claim's personal rule is its own flag, not the label: a company
@@ -564,5 +575,33 @@ describe('artifactAudienceChoice (ENG-4647)', () => {
 
   it('lists the levels narrowest first', () => {
     expect(ARTIFACT_AUDIENCE_ORDER).toEqual(['private', 'specific', 'org', 'password', 'public', 'website']);
+  });
+});
+
+describe('isOrgAudienceOn', () => {
+  it('is on with sharing in MindsHub mode', () => {
+    expect(isOrgAudienceOn({ enabled: true })).toBe(true);
+  });
+  it('is on for a desktop organization audience without org sharing', () => {
+    expect(isOrgAudienceOn({ enabled: false, orgAudience: true })).toBe(true);
+  });
+  it('is off otherwise', () => {
+    expect(isOrgAudienceOn({ enabled: false })).toBe(false);
+    expect(isOrgAudienceOn(null)).toBe(false);
+  });
+});
+
+describe('artifactShareState with a desktop organization audience', () => {
+  const ORG_ONLY = {
+    publishedUrl: 'https://share/abc', accessMode: 'restricted',
+    accessEmails: [], orgAllowed: true, ownerOnly: false,
+  };
+  it('names everyone at the organization', () => {
+    expect(artifactShareState(ORG_ONLY, { orgAudience: true, orgName: 'Acme' })).toMatchObject({
+      shared: true, kind: 'org',
+    });
+  });
+  it('stays a list without the audience, as before', () => {
+    expect(artifactShareState(ORG_ONLY, {})).toMatchObject({ shared: true, kind: 'specific' });
   });
 });

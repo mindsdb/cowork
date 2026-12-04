@@ -145,7 +145,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       usage={hubUsage({ limit: 100, used: 100, remaining: 0, resetsAt: refill })}
     />);
 
-    const copy = `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(refill)}.`;
+    const copy = `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(refill)}.`;
     await waitFor(() => expect(screen.getAllByText(copy).length).toBeGreaterThan(0));
 
     await user.click(screen.getAllByRole('button', { name: /Add funds/ })[0]);
@@ -163,7 +163,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     />);
 
     await waitFor(() => expect(screen.getAllByText(`${NO_FREE_GRANT_SENTENCE} Your balance is empty, so add funds to continue.`).length).toBeGreaterThan(0));
-    expect(screen.queryByText(/reset/i)).toBeNull();
+    expect(screen.queryByText(/reset|available at/i)).toBeNull();
   });
 
   it('a spent budget links to Budgets, never asks for funds, and names Air while it has room', async () => {

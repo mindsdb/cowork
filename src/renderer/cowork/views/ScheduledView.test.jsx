@@ -221,6 +221,39 @@ describe('ScheduledView — create and empty', () => {
   });
 });
 
+// ENG-4937: with no schedules yet, the page offers ideas to start from, as the
+// empty Artifacts page offers the gallery's examples.
+describe('ScheduledView — ideas to start from', () => {
+  it('offers the ideas while there are no schedules, and not once there are', () => {
+    const { unmount } = setup({ scheduled: [] });
+    const row = screen.getByRole('region', { name: 'Start from an idea' });
+    expect(within(row).getByRole('button', { name: 'Competitive & price intelligence' })).toHaveAccessibleDescription(/Product Hunt/);
+    expect(within(row).getByRole('button', { name: 'Personalized morning briefing' })).toBeInTheDocument();
+    expect(within(row).getByText('Every weekday at 9:00 AM')).toBeInTheDocument();
+    unmount();
+    setup();
+    expect(screen.queryByRole('region', { name: 'Start from an idea' })).not.toBeInTheDocument();
+  });
+
+  it('opens New schedule filled in from the idea picked', async () => {
+    const { user } = setup({ scheduled: [] });
+    await user.click(screen.getByRole('button', { name: 'Morning executive & inbox brief' }));
+    expect(await screen.findByText('Schedule a task')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Morning executive & inbox brief');
+    expect(screen.getByLabelText(/What should Anton do/).value).toMatch(/^Prepare my morning brief\./);
+    expect(screen.getByLabelText('Time')).toHaveValue('08:00');
+  });
+
+  it('opens a blank form from the empty card after an idea was picked', async () => {
+    const { user } = setup({ scheduled: [] });
+    await user.click(screen.getByRole('button', { name: 'Pipeline & SLA watchdog' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Schedule your first task' }));
+    await screen.findByText('Schedule a task');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('');
+  });
+});
+
 describe('ScheduledView — unseen auto-pauses', () => {
   const autoPaused = { ...SCHEDULED[2], state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z' };
 

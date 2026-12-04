@@ -1420,7 +1420,9 @@
     "moreOptions": "Weitere Optionen",
     "dismiss": "Ausblenden",
     "viewBudgets": "Budgets anzeigen",
-    "allowWrites": "Bearbeitungen erlauben"
+    "allowWrites": "Bearbeitungen erlauben",
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+    "viewUsage": "Nutzung anzeigen"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",

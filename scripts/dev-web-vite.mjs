@@ -26,6 +26,10 @@ export function createDevWebServer(launch, options = {}) {
   process.env.BUILD_TARGET = 'web';
   return createServer({
     ...options,
+    define: {
+      ...options.define,
+      'import.meta.env.VITE_MINDS_API_URL': JSON.stringify(launch.mindsApiOrigin),
+    },
     root: RENDERER_ROOT,
     configFile: path.join(RENDERER_ROOT, 'vite.config.ts'),
     plugins: [{ name: DEV_PROXY_PLUGIN, api: { authToken: launch.authToken, windowProof: launch.windowProof } }],

@@ -37,3 +37,6 @@ export interface MenuProps {
 
 declare const Menu: ComponentType<MenuProps>;
 export default Menu;
+
+/** Whether an anchored menu's fly-out stays open through this close reason. */
+export function submenuFocusOutIgnored(reason?: string): boolean;

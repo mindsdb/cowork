@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import { NsisUpdater } from 'electron-updater/out/NsisUpdater';
+import { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CHECK_STALL_MS,
@@ -15,12 +18,14 @@ import {
 // This is what makes the default-import interop form resolve `.default` to
 // undefined and throw in the packaged app (see createDefaultElectronUpdaterAdapter).
 const fakeAutoUpdater = vi.hoisted(() => ({
+  httpExecutor: { request: vi.fn() },
   autoDownload: true,
   autoInstallOnAppQuit: false,
   allowDowngrade: true,
   on: vi.fn(),
 }));
-vi.mock('electron-updater', () => ({
+vi.mock('electron-updater', async () => ({
+  CancellationToken: (await vi.importActual<typeof import('electron-updater')>('electron-updater')).CancellationToken,
   __esModule: true,
   autoUpdater: fakeAutoUpdater,
 }));
@@ -697,6 +702,7 @@ describe('createDefaultElectronUpdaterAdapter', () => {
 // in-flight promise and only a cancelled token settles it (CancellationError),
 // which frees the slot (AppUpdater.downloadUpdate).
 class FakeElectronUpdater extends EventEmitter {
+  httpExecutor = { request: vi.fn() };
   version = '2.1.0';
   downloads: Array<{ token: { cancelled: boolean } }> = [];
   private downloadPromise: Promise<unknown> | null = null;
@@ -1120,5 +1126,67 @@ describe('createShellAutoUpdater — a stalled check or download must not starve
     expect(updater.getSnapshot()).toMatchObject({ phase: 'ready-to-install', targetVersion: '2.1.0' });
     expect(updater.getSnapshot().refreshing).toBeUndefined();
     expect(failures).toEqual([]);
+  });
+});
+
+describe('adaptElectronUpdater — a feed check that never answers', () => {
+  it('aborts the stalled request and ignores its late response during a retry', async () => {
+    // Exercise the installed AppUpdater and GenericProvider. Only the Electron
+    // transport is simulated so a response can be delivered even after abort.
+    const executor = new ElectronHttpExecutor();
+    const requests: Array<{ abort: ReturnType<typeof vi.fn>; respond(version: string): void }> = [];
+    vi.spyOn(executor, 'createRequest').mockImplementation((_options, onResponse) => {
+      const req = Object.assign(new EventEmitter(), { abort: vi.fn(), end: vi.fn() });
+      requests.push({
+        abort: req.abort,
+        respond(version) {
+          const body = Readable.from([JSON.stringify({ version, files: [{ url: 'app.exe' }] })]);
+          onResponse(Object.assign(body, { statusCode: 200, headers: {} }));
+        },
+      });
+      return req as unknown as Electron.ClientRequest;
+    });
+
+    const library = new NsisUpdater(null, {
+      version: '2.0.7', name: 'test', isPackaged: true, whenReady: async () => {},
+      userDataPath: '', baseCachePath: '', appUpdateConfigPath: '',
+      quit() {}, relaunch() {}, onQuit() {},
+    });
+    Object.assign(library, { httpExecutor: executor, getOrCreateStagingUserId: async () => 'test' });
+    library.logger = null;
+    library.autoDownload = false;
+    library.setFeedURL('https://example.invalid/updates/');
+    const download = vi.spyOn(library, 'downloadUpdate').mockResolvedValue([]);
+    const failures: ShellUpdateFailureReport[] = [];
+    const updater = createShellAutoUpdater({
+      adapter: adaptElectronUpdater(library, fakeToken, null, 60_000),
+      initialSnapshot: { phase: 'idle', mode: 'auto', channel: 'stable', currentVersion: '2.0.7' },
+      onFailure: report => failures.push(report),
+    });
+
+    vi.useFakeTimers();
+    try {
+      const first = updater.check('periodic');
+      await vi.advanceTimersByTimeAsync(60_000);
+      await first;
+      expect(requests[0].abort).toHaveBeenCalledOnce();
+      expect(failures).toMatchObject([{ code: 'update-request-failed', recoverable: true }]);
+      expect(updater.getSnapshot().phase).toBe('failed');
+
+      const retry = updater.check('manual');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests).toHaveLength(2);
+      requests[0].respond('2.0.7');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updater.getSnapshot().phase).toBe('checking');
+      requests[1].respond('2.1.0');
+      await retry;
+      expect(updater.getSnapshot()).toMatchObject({ phase: 'downloading', targetVersion: '2.1.0' });
+      expect(download).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(requests[1].abort).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

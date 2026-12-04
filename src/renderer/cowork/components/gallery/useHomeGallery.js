@@ -13,7 +13,7 @@ const OFFERED = galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isM
 const SURFACE = host.isWeb ? 'web' : 'desktop';
 // Where the person is in the column: kept here, not in the column, so folding
 // it (which unmounts it) and reopening it returns to the same place.
-const START_PLACE = { query: '', category: ALL_CATEGORIES, openId: null };
+const START_PLACE = { query: '', category: ALL_CATEGORIES, openId: null, openedFrom: null };
 // Read when the app loads; kept for the tab across the sign-in redirect.
 const PREVIEW = typeof window !== 'undefined'
   && takeFirstRunPreview({ search: window.location.search, apiBase: MINDS_API_BASE });
@@ -43,7 +43,10 @@ export function useHomeGallery({
   const [needed, setNeeded] = useState(false);
   const reportedAttemptRef = useRef(0);
   const [open, setOpen] = useState(false);
-  const [focusSearch, setFocusSearch] = useState(false);
+  // Counts requests to move focus into the column: 0 when it opened by itself,
+  // and a new value each time the person asks for it, so a request while it is
+  // already open moves focus too.
+  const [focusSearch, setFocusSearch] = useState(0);
   // How it was last opened: 'auto' is the first run, which greets the person.
   const [openedBy, setOpenedBy] = useState(null);
   const [pick, setPick] = useState(null);
@@ -97,7 +100,7 @@ export function useHomeGallery({
     if (offered && preview && list.manifest) {
       setOpen(true);
       setOpenedBy('auto');
-      setFocusSearch(false);
+      setFocusSearch(0);
       trackGalleryShown('preview');
       clearFirstRunPreview();
       return;
@@ -105,7 +108,7 @@ export function useHomeGallery({
     if (opensByItself(decide)) {
       setOpen(true);
       setOpenedBy('auto');
-      setFocusSearch(false);
+      setFocusSearch(0);
       trackGalleryShown('auto');
     }
   }, [onHome, offered, preview, list, tasksStatus, tasks.length]);
@@ -114,13 +117,13 @@ export function useHomeGallery({
     if (!offered) return;
     // Already open (the checklist row clicked beside it): nothing new was shown.
     if (openRef.current) {
-      setFocusSearch(true);
+      setFocusSearch((n) => n + 1);
       return;
     }
     setNeeded(true);
     setOpen(true);
     setOpenedBy(how);
-    setFocusSearch(true);
+    setFocusSearch((n) => n + 1);
     trackGalleryShown(how);
     if (!list.manifest && list.failure) load();
   }, [offered, list, load]);

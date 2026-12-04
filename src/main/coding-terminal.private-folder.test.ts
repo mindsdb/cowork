@@ -16,10 +16,10 @@ class FakeUtilityProcess extends EventEmitter {
 }
 const forkMock = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ utilityProcess: { fork: forkMock } }));
+vi.mock('./minds-urls', () => ({ MINDS_API_HOST: 'https://api.staging.mindshub.ai' }));
 vi.mock('./coding-mode', () => ({
   detectClaudeCode: async () => ({ installed: true, path: '/usr/local/bin/claude' }),
-  revealMindsApiKey: async () => 'mdb_test_token',
-  revealMindsBaseUrl: async () => 'https://api.staging.mindshub.ai',
+  revealMindsApiKey: async () => ({ key: 'mdb_test_token', reason: null }),
 }));
 vi.mock('./uv-paths', () => ({ getEnvPath: () => '/fake/path' }));
 

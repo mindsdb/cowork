@@ -16,6 +16,8 @@ import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
 import { Alert, Button, Checkbox, Field, Select, Input, Textarea, Tooltip } from '../ui';
 import { connectionMuteKey } from '../../lib/connectionMutes';
+import { listedConnectionIdentity } from '../../lib/connectionIdentity';
+import { ConnectionLabel, ConnectionLogo } from '../connector/ConnectionCard';
 import { matchesScheduleExclusion, scheduleConnectionExclusions, toggleScheduleExclusion } from '../../lib/scheduleConnectionExclusions';
 import { missedRunLabel, missedRunText } from '../../lib/scheduleCopy';
 import {
@@ -83,7 +85,7 @@ const fieldSelectStyle = {
 export default function ScheduleTaskModal({
   open, onClose, onSubmit,
   task,                    // when set → edit mode
-  initial = null,          // new schedule only: { prompt } to start from
+  initial = null,          // new schedule only: what to start from (startingForm)
   projects = [],
   models = [],
   modelMeta = {},
@@ -107,6 +109,9 @@ export default function ScheduleTaskModal({
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
   const [error, setError] = useState('');
+  // Most tasks keep every connection, so the list stays behind a summary
+  // until someone asks to change it.
+  const [pickingConnections, setPickingConnections] = useState(false);
 
   // Whenever the modal opens (or the editing target changes), reset
   // form state so reopening doesn't show stale fields from a previous
@@ -114,6 +119,7 @@ export default function ScheduleTaskModal({
   useEffect(() => {
     if (!open) return;
     setError('');
+    setPickingConnections(false);
     if (task) {
       // The server keys the project association by `projectId` (a UUID) and
       // the form's Project select uses the project PATH as its value. Hydrate
@@ -133,10 +139,9 @@ export default function ScheduleTaskModal({
         ...at,
       });
     } else {
-      const blank = emptyForm({ defaultProjectPath });
-      setForm(initial?.prompt ? { ...blank, prompt: initial.prompt } : blank);
+      setForm(startingForm(emptyForm({ defaultProjectPath }), initial));
     }
-  }, [open, task?.id, defaultProjectPath, projects, initial?.prompt]);
+  }, [open, task?.id, defaultProjectPath, projects, initial]);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
   // Switching zone keeps the clock time and day the user picked, so "9:00"
@@ -400,32 +405,60 @@ export default function ScheduleTaskModal({
             )}
           </div>
 
-          {connectors.length > 0 && (
-            // A group, not a Field: Field names its one control after its
-            // label, and each box here needs its own name.
-            <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
-              <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
-                {t('scheduleTaskModal.connections')}
-              </span>
-              <div className="flex flex-col gap-1.5">
-                {connectors.map((c) => {
-                  const key = c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name);
-                  const used = !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors));
-                  return (
-                    <label key={key} className="flex items-center gap-2 text-[13px] cursor-pointer">
-                      <Checkbox
-                        size="sm"
-                        checked={used}
-                        onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
-                      />
-                      <span className="text-ink">{c.name}</span>
-                      <span className="text-ink-3">{c.display_name || c.engine}</span>
-                    </label>
-                  );
-                })}
+          {connectors.length > 0 && (() => {
+            const used = connectors.filter((c) => !form.disabledConnections.some((d) => matchesScheduleExclusion(d, c, connectors)));
+            const summary = used.length === connectors.length
+              ? t('scheduleTaskModal.connectionsAll', { count: connectors.length })
+              : t('scheduleTaskModal.connectionsSome', { used: used.length, total: connectors.length });
+            const keyOf = (c) => (c.datasourceId != null ? `datasource:${c.datasourceId}` : connectionMuteKey(c.engine, c.name));
+            return (
+              // A group, not a Field: Field names its one control after its
+              // label, and each box here needs its own name.
+              <div role="group" aria-labelledby="schedule-connections-label" className="flex flex-col">
+                <span id="schedule-connections-label" className="mb-1.5 text-sm font-medium text-ink-2">
+                  {t('scheduleTaskModal.connections')}
+                </span>
+                {pickingConnections ? (
+                  <div className="flex flex-col rounded-lg border border-solid border-line">
+                    <div className="flex items-center gap-2 border-0 border-b border-solid border-line py-1 pl-2.5 pr-1">
+                      <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                      <Button size="sm" variant="subtle" onClick={() => setPickingConnections(false)}>
+                        {t('scheduleTaskModal.connectionsDone')}
+                      </Button>
+                    </div>
+                    <div className="flex flex-col gap-1.5 p-2.5">
+                      {connectors.map((c) => {
+                        const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                        return (
+                          <label key={keyOf(c)} className="flex items-center gap-2 text-[13px] cursor-pointer">
+                            <Checkbox
+                              size="sm"
+                              checked={used.includes(c)}
+                              onCheckedChange={(on) => update('disabledConnections', toggleScheduleExclusion(form.disabledConnections, c, on, connectors))}
+                            />
+                            <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-10 items-center gap-2.5 rounded-md border border-solid border-line pl-2.5 pr-1">
+                    <span aria-hidden="true" className="flex items-center gap-1">
+                      {used.slice(0, 5).map((c) => {
+                        const { title } = listedConnectionIdentity(c, connectors);
+                        return <ConnectionLogo key={keyOf(c)} engine={c.engine || 'unknown'} label={title} custom={c.custom} logoColor={c.logo_color} size={16} />;
+                      })}
+                    </span>
+                    <span className="flex-1 text-[13px] text-ink-2">{summary}</span>
+                    <Button size="sm" variant="subtle" onClick={() => setPickingConnections(true)}>
+                      {t('scheduleTaskModal.connectionsChange')}
+                    </Button>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {error && (
             <Alert variant="danger">{error}</Alert>
@@ -513,6 +546,20 @@ function WeekdayToggles({ days, onChange, label }) {
       })}
     </div>
   );
+}
+
+// A new schedule's form, from what the caller started it with: a prompt (a
+// chat's "schedule this"), or a whole idea (the empty Scheduled Tasks page's
+// starters, ENG-4937) with a title, cadence, time and weekly days. Anything
+// not given keeps the blank form's value.
+export function startingForm(blank, initial) {
+  if (!initial) return blank;
+  const picked = {};
+  for (const key of ['title', 'prompt', 'cadence', 'time', 'weekday']) {
+    if (initial[key] != null && initial[key] !== '') picked[key] = initial[key];
+  }
+  if (Array.isArray(initial.days) && initial.days.length) picked.days = initial.days;
+  return { ...blank, ...picked };
 }
 
 function emptyForm({ defaultProjectPath }) {

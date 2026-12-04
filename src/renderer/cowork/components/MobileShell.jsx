@@ -9,6 +9,7 @@ import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useTranslation } from '../../lib/i18n';
 import DesktopOfferModal from './DesktopOfferModal';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
+import { UsageGaugeBar } from './usage/UsageGauge';
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -564,6 +565,7 @@ export default function MobileShell({
           </div>
         </nav>
 
+        {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}
         {/* Footer: who is signed in, and Log out, confirmed like the
             desktop account menu's (useLogout). */}
         {accountUser && (

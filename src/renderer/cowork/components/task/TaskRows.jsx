@@ -79,6 +79,10 @@ function ProjectMeta({ label, onOpen }) {
 export function TaskRow({
   title, subtitle, project, status, updatedAt, onOpen,
   menuItems, leading = Ico.chats(16), badges, actions, className,
+  // Select mode (ENG-4937): `select` adds the row's checkbox; the caller
+  // points `onOpen` at the toggle. The ⋯ menu steps aside meanwhile, since the
+  // selection bar holds the actions.
+  select, selected = false,
 }) {
   const { t } = useTranslation('chat');
   const stamp = ts(updatedAt);
@@ -90,6 +94,8 @@ export function TaskRow({
       badges={badges}
       description={subtitle || undefined}
       onActivate={onOpen}
+      select={select}
+      selected={selected}
       className={className}
       meta={(
         // Wraps onto a second line when a narrow phone can't fit it all.
@@ -101,7 +107,7 @@ export function TaskRow({
             : <span>—</span>}
         </span>
       )}
-      actions={actions ?? (menuItems?.length
+      actions={select ? undefined : actions ?? (menuItems?.length
         ? <OverflowMenu size="sm" label={title ? t('taskRows.actionsFor', { title }) : t('taskRows.actionsForUntitled')} items={menuItems} />
         : undefined)}
     />

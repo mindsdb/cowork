@@ -176,11 +176,16 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // in-form indicator in the future.
   const showStatusToast = false;
 
-  const startBrowserOAuthPoll = (state, successTitle, formId) => {
+  const startBrowserOAuthPoll = (state, successTitle, formId, engine) => {
     const deadline = Date.now() + BROWSER_OAUTH_TIMEOUT_MS;
+    // A check can outlast the interval, so a later tick may already be in
+    // flight when one settles; only the first settled outcome counts.
+    let settled = false;
     oauthPollRef.current = setInterval(async () => {
       try {
+        if (settled) return;
         if (Date.now() > deadline) {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -192,7 +197,9 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           return;
         }
         const outcome = await pollConnectorOAuth(state);
+        if (settled) return;
         if (outcome?.status === 'success') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           // Bring this tab back to the foreground now that sign-in
@@ -211,7 +218,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             title: successTitle,
             subtitle: t('dataVault.saved.now', { product: productName('Cowork') }),
           });
+          // Same source_type as the desktop branches that start this flow.
+          trackDataSourceConnected(engine);
         } else if (outcome?.status === 'error') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -417,7 +427,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
         window.open(result.authUrl, '_blank');
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-        startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+        startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
       } catch (e) {
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
         setBusy(false);
@@ -1149,7 +1159,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                   if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
                   window.open(result.authUrl, '_blank');
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
                 } catch (e) {
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
                   setBusy(false);

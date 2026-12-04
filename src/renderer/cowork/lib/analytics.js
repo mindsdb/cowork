@@ -78,6 +78,14 @@ const EVENTS = {
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
+  // The Continue card on Home (lib/continueCard): the person's last task, with
+  // one next step. `state` is how that task ended; `step` the step offered
+  // (null when none can run); `age_days` whole days since the task's last
+  // activity; `conversation_id` the card's task, the key a turn sent after a
+  // click joins on. Never the task's title or text.
+  HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', step: 'own_data'|'another_file'|'make_page'|'share'|'keep_going'|'answer'|'resume'|'retry'|null, result_kind, age_days } — once per task per app run
+  HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'step'|'open'|'all_tasks', state, step } — 'step' opens the task with the step ready to send, 'open' just opens it
+  HOME_CONTINUE_DISMISSED:  'home_continue_dismissed',  // { conversation_id, state, step } — hidden for that task on this device
   NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed? } — the first message of a new task; never carries its text
   FIRST_QUERY:              'first_query',              // {}  once per user (ENG-501)
   FIRST_RESPONSE:           'first_response',           // { outcome: 'success'|'error', reason } once per user (ENG-736)
@@ -153,7 +161,9 @@ const EVENTS = {
   // the plan with an empty wallet (`model_not_in_tier`). The series steps up
   // again where a build carrying them meets an org on a plan.
   TOKEN_CAP_HIT:            'token_cap_hit',            // { reason: 'token_limit'|'included_allowance_exhausted'|'model_access_denied'|'window_allowance_exhausted'|'model_not_in_tier' } credit-block impression (ENG-385, widened ENG-1533 + ENG-1537 + ENG-4186)
-  UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'compare'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
+  UPGRADE_CLICKED:          'upgrade_clicked',          // { placement: 'allowance_card'|'balance_card'|'window_card'|'model_card'|'model_picker'|'usage_bar'|'usage_settings'|'usage_panel'|'code_composer'|'compare'|'unknown' (UPGRADE_PLACEMENTS in lib/startSurface.ts, or 'unknown' when the caller named none), start_surface: 'cowork_<placement>' (absent for 'unknown' or a placement outside UPGRADE_PLACEMENTS), tier: 'plus'|'pro', from_tier: 'free'|'plus' } a plan upgrade was clicked. `placement` is the card or control that offered it; `surface` stays the client type, as on every event. Opens the console billing page with the same start_surface, but is NOT also a billing_opened: the two series stay disjoint, so the funnels add up
+  USAGE_PANEL_OPENED:       'usage_panel_opened',       // { mode: 'limits'|'balance'|'error', tier: 'free'|'plus'|'pro', tone: 'ok'|'warn'|'danger', balance_pays: bool, reason: 'outside_plan'|'limit_spent'|'no_allowance' (absent when the allowance pays), from: 'rail'|'sidebar' } the usage gauge's panel was opened. Once per open
+  USAGE_PANEL_ACTION:       'usage_panel_action',       // { action: 'manage_usage'|'upgrade'|'retry'|'view_usage', tier: 'free'|'plus'|'pro' (absent when unknown), from: 'panel'|'composer_banner' } a usage action was clicked: in the gauge's panel, or the composer banner's View usage, which opens Settings > Usage and no longer sends billing_opened. An upgrade also sends upgrade_clicked with placement 'usage_panel'
   BILLING_OPENED:           'billing_opened',           // { trigger: 'token_limit'|'included_allowance_exhausted'|'window_allowance_exhausted'|'model_not_in_tier'|'free_serving_paused'|'budget_exceeded'|'model_access_denied'|'model_disabled'|'key_provisioning_refused'|'connect_provider'|'no_credits_notice'|'allowance_used_notice'|'free_air_paused_notice'|'budget_notice'|'locked_model_hint'|'locked_model_row'|'voice_call'|'usage_notice'|'usage_alert'|'usage_settings'|'nav' } every route to the billing page; 'nav', 'usage_settings', 'budget_exceeded' and 'budget_notice' are NOT upgrade intent (credits do not lift a budget).
   KEY_PROVISIONING_REFUSED: 'key_provisioning_refused', // { outcome: 'byok_offered'|'billing_opened'|'unhandled' } (ENG-1533)
   ORGANIZATION_CHANGED:     'organization_changed',     // { from_kind: 'personal'|'company', to_kind: 'personal'|'company', cause: 'menu'|'landing'|'outside_app' } this device found the account in a different organization than it last saw. 'outside_app' = nothing in this app instance asked for it: another tab, window, app or the server moved it
@@ -223,6 +233,8 @@ const EVENTS = {
 const ORG_STAMPED_EVENTS = new Set([
   EVENTS.COMPOSER_READY,
   EVENTS.SIGNUP_LANDED,
+  EVENTS.USAGE_PANEL_OPENED,
+  EVENTS.USAGE_PANEL_ACTION,
   EVENTS.ARTIFACT_SHARE_OPENED,
   EVENTS.ARTIFACT_ACCESS_CHANGED,
   EVENTS.ARTIFACT_ACCESS_CHANGE_FAILED,
@@ -490,16 +502,9 @@ function personSet() {
 
 // anton's analytics install id, learned from the sidecar's /health (ENG-1689).
 //
-// This is the join key, and it is the ONLY reason this value exists here.
-// `turn_completed` — written by anton — carries `aid` on 100% of events and an
-// identified person on 0%. cowork's events are the mirror image: aid on 0%,
-// identified on ~85%. Neither side can reach the other, so per-user cost is
-// unanswerable today; we can name the 78 people who hit ENG-1286's spend
-// ceiling but not what a single one of their turns cost.
-//
-// Stamping the same id on an event that already knows the person turns the
-// existing cost rows into attributable ones — including rows already stored.
-// It adds no cost data of its own; it is a lookup table.
+// Signed-in desktop events carry both the account ID and this installation ID.
+// The installation ID lets queries link agent events to the account even when
+// those events carry only the installation ID, including older cost rows.
 //
 // The app cannot compute it: it is a truncated SHA-256 of the machine's MAC,
 // produced inside anton's Python process and never written to disk on desktop
@@ -986,6 +991,36 @@ export function trackOnboardingStepCompleted(stepId, via) {
   capture(EVENTS.ONBOARDING_STEP_COMPLETED, { step_id: stepId, via });
 }
 
+const continueShownFor = new Set();
+
+// The card's task id, the key its events join turns on. A client placeholder
+// (`tmp-…`, a task not yet saved) matches nothing on the server, so it is left out.
+const continueConversationId = (taskId) => (
+  typeof taskId === 'string' && taskId && !taskId.startsWith('tmp-') ? taskId : undefined
+);
+
+export function trackContinueShown(taskId, { state, step = null, resultKind = null, ageDays = null } = {}) {
+  if (!taskId || continueShownFor.has(taskId)) return;
+  continueShownFor.add(taskId);
+  capture(EVENTS.HOME_CONTINUE_SHOWN, {
+    conversation_id: continueConversationId(taskId),
+    state: state || 'unknown',
+    step: step || null,
+    result_kind: resultKind || null,
+    age_days: Number.isInteger(ageDays) ? ageDays : null,
+  });
+}
+
+export function trackContinueClicked(taskId, { action, state, step = null } = {}) {
+  capture(EVENTS.HOME_CONTINUE_CLICKED, {
+    conversation_id: continueConversationId(taskId), action: action || 'open', state: state || 'unknown', step: step || null,
+  });
+}
+
+export function trackContinueDismissed(taskId, { state, step = null } = {}) {
+  capture(EVENTS.HOME_CONTINUE_DISMISSED, { conversation_id: continueConversationId(taskId), state: state || 'unknown', step: step || null });
+}
+
 export function trackGalleryShown(how) {
   capture(EVENTS.HOME_GALLERY_SHOWN, { how });
 }
@@ -1192,6 +1227,24 @@ export function trackUpgradeClicked(placement, tier, fromTier) {
     tier: tier || undefined,
     from_tier: fromTier || undefined,
   });
+}
+
+// The usage gauge's panel: how often people open it, and what they do from
+// it. `from` says which gauge opened it: the collapsed rail's ring or the wide
+// sidebar's bar.
+export function trackUsagePanelOpened({ mode, tier, tone, balancePays, reason, from }) {
+  capture(EVENTS.USAGE_PANEL_OPENED, {
+    mode,
+    tier,
+    tone,
+    balance_pays: !!balancePays,
+    reason: reason || undefined,
+    from: from === 'sidebar' ? 'sidebar' : 'rail',
+  });
+}
+
+export function trackUsagePanelAction(action, tier, from = 'panel') {
+  capture(EVENTS.USAGE_PANEL_ACTION, { action, tier: tier || undefined, from: from === 'composer_banner' ? 'composer_banner' : 'panel' });
 }
 
 // The user menu's API keys and API docs links (ENG-4288). One event each

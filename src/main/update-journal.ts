@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { IPC } from '../shared/ipc-channels';
 import { buildKindStrict } from './cowork-home';
 import type { UpdateJournalTrigger, UpdatePhaseEntry, UpdatePhaseRecord } from '../shared/update-journal-types';
+import type { ServerUpdateResult } from './server-updater';
 
 export const UPDATE_JOURNAL_FILE = 'update-journal.json';
 /** How long a drained entry stays out of the next drain. A renderer that
@@ -96,7 +97,7 @@ export interface ServerApplyResult {
   previousVersion?: string;
   newVersion?: string;
   error?: string;
-  outcome?: 'rolled-back' | 'rollback-failed' | 'restore-failed';
+  outcome?: ServerUpdateResult['outcome'];
   repair?: boolean;
   component?: 'anton-agent';
 }
@@ -137,7 +138,7 @@ export function serverOutcomeRecord(
 
 /** `unverified`: the bundle was activated but there was no window to load
  *  it into, so the health check never ran. It serves at the next boot. */
-export type UiReloadOutcome = 'applied' | 'unverified' | 'rolled-back' | 'rollback-failed';
+export type UiReloadOutcome = 'applied' | 'unverified' | 'renderer-refused' | 'rolled-back' | 'rollback-failed';
 
 /** The journal entry for one UI bundle swap and its health-checked reload. */
 export function uiOutcomeRecord(
@@ -148,6 +149,7 @@ export function uiOutcomeRecord(
 ): UpdatePhaseRecord {
   if (outcome === 'applied') return { channel: 'ui', phase: 'applied', trigger, durationMs, ...versions };
   if (outcome === 'unverified') return { channel: 'ui', phase: 'applied', trigger, durationMs, errorCode: 'unverified-no-window', ...versions };
+  if (outcome === 'renderer-refused') return { channel: 'ui', phase: 'failed', trigger, durationMs, errorCode: 'renderer-refused', ...versions };
   if (outcome === 'rolled-back') {
     return { channel: 'ui', phase: 'rolled-back', trigger, durationMs, errorCode: 'renderer-load', ...versions };
   }

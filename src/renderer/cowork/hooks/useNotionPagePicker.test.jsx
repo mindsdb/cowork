@@ -21,6 +21,9 @@ const hostMock = vi.hoisted(() => ({
 }));
 vi.mock('../../platform/host', () => ({ host: hostMock }));
 
+const analytics = vi.hoisted(() => ({ trackDataSourceConnected: vi.fn() }));
+vi.mock('../lib/analytics', () => analytics);
+
 const NOT_CONNECTED = { connections: [] };
 const CONNECTED = {
   connections: [
@@ -77,6 +80,8 @@ describe('useNotionPagePicker', () => {
       notionPageId: 'p1', url: 'https://www.notion.so/p1', workspace: 'MindsDB', connectionName: 'mindsdb-ws',
     }]);
     expect(hostMock.oauthConnect).not.toHaveBeenCalled();
+    // Already connected: nothing new to record.
+    expect(analytics.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('does not add a page twice', async () => {
@@ -123,6 +128,9 @@ describe('useNotionPagePicker', () => {
 
     expect(hostMock.oauthConnect).toHaveBeenCalledWith({ engine: 'notion', name: '' });
     expect(result.current.attachments.map((a) => a.id)).toEqual(['notion-p1']);
+    // ENG-5097: desktop connects outside the connect form, so record it here.
+    expect(analytics.trackDataSourceConnected).toHaveBeenCalledTimes(1);
+    expect(analytics.trackDataSourceConnected).toHaveBeenCalledWith('notion');
   });
 
   it('declining to connect opens nothing', async () => {
@@ -137,6 +145,7 @@ describe('useNotionPagePicker', () => {
 
     expect(hostMock.oauthConnect).not.toHaveBeenCalled();
     expect(result.current.notionPicker).toBeNull();
+    expect(analytics.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('surfaces a failed connect as an error', async () => {
@@ -151,6 +160,7 @@ describe('useNotionPagePicker', () => {
 
     await expect(done).rejects.toThrow('OAuth timed out.');
     expect(result.current.notionPicker).toBeNull();
+    expect(analytics.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 });
 

@@ -32,3 +32,18 @@ export function stampUserMessageId(messages, userMessageId) {
   }
   return rows;
 }
+
+// A turn this window didn't send, such as a scheduled run opened before its
+// prompt was saved, has no row for its question. Puts the saved one in, above
+// the live rows, unless a row with its id is already there.
+const isLiveRow = (m) => m?.role === '_streaming' || (m?.role === 'activity' && m?.placeholder);
+
+export function withTurnQuestion(messages, question) {
+  if (!Array.isArray(messages) || !question?.id) return messages;
+  if (messages.some((m) => m?.id === question.id)) return messages;
+  // Completion may have replaced the live row while the prompt was loading.
+  const reply = messages.findIndex((m) => m?._replyToUserId === question.id);
+  const index = reply >= 0 ? reply : messages.findIndex(isLiveRow);
+  if (index < 0) return [...messages, question];
+  return [...messages.slice(0, index), question, ...messages.slice(index)];
+}

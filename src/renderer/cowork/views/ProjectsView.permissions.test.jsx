@@ -26,7 +26,8 @@ vi.mock('../components/rail', () => ({
 vi.mock('../components/Composer', () => ({ default: () => null }));
 vi.mock('../components/task', () => ({ TaskList: () => null }));
 vi.mock('../components/project/NewProjectModal', () => ({ default: () => null }));
-vi.mock('../../platform/host', () => ({ host: { isWeb: true } }));
+// The project page reads the signed-in account for "Created by you".
+vi.mock('../../platform/host', () => ({ host: { isWeb: true }, getAccessToken: async () => null }));
 
 import ProjectsView from './ProjectsView';
 

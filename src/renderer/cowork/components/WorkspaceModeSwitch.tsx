@@ -25,6 +25,12 @@ export function WorkspaceModeSwitch({
   withCompare?: boolean;
 }) {
   const { t } = useTranslation('shell');
+  // What each mode is for, on hover: the same whichever one is current.
+  const hints = {
+    cowork: t('workspaceMode.coworkHint'),
+    code: codeOffersDesktop ? t('desktopOffer.code.title') : t('workspaceMode.codeHint'),
+    compare: t('workspaceMode.compareHint'),
+  };
   return (
     <div className="workspace-mode-switcher">
       <ToggleGroup
@@ -38,35 +44,22 @@ export function WorkspaceModeSwitch({
         // fits on one line with tighter sides.
         itemPadding={iconOnly ? '5px 7px' : codeTag ? '5px 6px' : undefined}
         options={iconOnly ? [
-          {
-            value: 'cowork',
-            label: null,
-            icon: Ico.mindsdb(16),
-            'aria-label': 'Cowork',
-            tooltip: value === 'cowork' ? 'Cowork' : t('workspaceMode.switchToCowork'),
-          },
+          { value: 'cowork', label: null, icon: Ico.mindsdb(16), 'aria-label': 'Cowork', tooltip: hints.cowork },
           ...(withCompare ? [{
             value: 'compare',
             label: null,
             icon: Ico.columns(16),
             'aria-label': t('sidebar.nav.compare'),
-            tooltip: value === 'compare' ? t('sidebar.nav.compare') : t('workspaceMode.switchToCompare'),
+            tooltip: hints.compare,
           }] : []),
-          {
-            value: 'code',
-            label: null,
-            icon: Ico.code(16),
-            'aria-label': t('workspaceMode.code'),
-            tooltip: codeOffersDesktop
-              ? t('desktopOffer.code.title')
-              : value === 'code' ? t('workspaceMode.code') : t('workspaceMode.switchToCode'),
-          },
+          { value: 'code', label: null, icon: Ico.code(16), 'aria-label': t('workspaceMode.code'), tooltip: hints.code },
         ] : [
-          { value: 'cowork', label: 'Cowork', icon: Ico.mindsdb(14) },
+          { value: 'cowork', label: 'Cowork', icon: Ico.mindsdb(14), tooltip: hints.cowork },
           {
             value: 'code',
             label: codeTag ? <>{t('workspaceMode.code')}{codeTag}</> : t('workspaceMode.code'),
             icon: Ico.code(14),
+            tooltip: hints.code,
           },
         ]}
       />

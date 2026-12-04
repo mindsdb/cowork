@@ -8,9 +8,13 @@ import { diagnostic } from '../shared/diagnostics';
 // at startup, before it binds, whenever it finds one
 // (`cowork/services/pending_credential_clear.py`, same marker name).
 //
-// Main only writes markers. It reads them for one decision: never adopting a
-// running sidecar for a marked store, since an adopted process never re-runs
-// its startup.
+// Main only writes markers. It reads them for two things: the message when a
+// start can't stop the server an earlier launch left running, which says the
+// store's saved keys could not be cleared; and writing a store's marker again
+// when a database restore puts back a copy taken before the server consumed it
+// (migration-backup.ts). For the second it also counts, per store, the marks
+// this app run made, so a restore sees a sign-out that marked the store while
+// its server was starting.
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -26,6 +30,7 @@ import {
   recordedIncumbent,
   type ActiveAccount,
 } from './account-data';
+import { STORE_DATABASE_FILE, discardMigrationBackupAtSignOut, type CredentialClearState } from './migration-backup';
 
 export const PENDING_CLEAR_MARKER = '.pending-credential-clear';
 
@@ -35,8 +40,6 @@ export const PENDING_CLEAR_FAILURE_LOG = 'pending credential clear failed';
 
 /** The `/health` capability of a sidecar that consumes the marker. */
 export const PENDING_CLEAR_CAPABILITY = 'pending-credential-clear';
-
-const STORE_DATABASE = 'cowork.db';
 
 // Whether the last server to answer reads markers, kept for a run whose server
 // never comes up. Neither file means unknown: none has answered since install.
@@ -120,12 +123,16 @@ export function storesToClearAtSignOut(
     candidates = [orgStoreRoot(accountRoot, readActiveOrg(accountRoot))];
   }
 
-  const stores = candidates.filter((root) => entryAt(path.join(root, STORE_DATABASE)) !== undefined);
+  const stores = candidates.filter((root) => entryAt(path.join(root, STORE_DATABASE_FILE)) !== undefined);
   const activeIsCandidate = activeStore !== null
     && (activeStore === accountRoot || path.dirname(activeStore) === path.join(accountRoot, ORGS_DIR));
   if (activeIsCandidate && !stores.includes(activeStore)) stores.push(activeStore);
   return stores;
 }
+
+/* How many times this app run has marked each store, by resolved store root.
+   A count, not a time, so no clock can make a later mark read as earlier. */
+const markSequences = new Map<string, number>();
 
 /**
  * Drop a marker in each store. Best effort per store, so one that cannot be
@@ -134,13 +141,17 @@ export function storesToClearAtSignOut(
  * Args: `stores` from `storesToClearAtSignOut`; `activeStore` is the only one
  * whose directory may be created, because its sidecar is about to create it
  * anyway. Creating any other would read as a new partition.
- * Side effects: writes the marker files, each a new 0600 file renamed over its
- * name (`writePrivateFileSync`), so a link or a file another account planted
- * at that name, while an older build left the store open, is replaced rather
+ * Side effects: counts the mark, writes the marker files, and deletes the
+ * pre-migration backup beside each store's database, which holds the keys
+ * from before the clear. Each marker is a new 0600 file renamed over its name
+ * (`writePrivateFileSync`), so a link or a file another account planted at
+ * that name, while an older build left the store open, is replaced rather
  * than written through.
  */
 export function markStoresForCredentialClear(stores: string[], activeStore: string | null): void {
   for (const root of stores) {
+    const key = path.resolve(root);
+    markSequences.set(key, (markSequences.get(key) ?? 0) + 1);
     try {
       // Before the store is made, which would look it up in a refused home, as another account's FUSE mount.
       throwIfFileRefused(path.join(root, PENDING_CLEAR_MARKER));
@@ -149,6 +160,7 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
     } catch (err) {
       diagnostic("main.pending-credential-clear", "WARNING", "logout_could_not_mark_a_store_for_its_credential_clear_s", '[logout] could not mark a store for its credential clear: %s', root, err);
     }
+    discardMigrationBackupAtSignOut(root);
   }
 }
 
@@ -157,6 +169,17 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
  *  followed, so no running sidecar is adopted for such a store. */
 export function hasPendingCredentialClear(storeRoot: string): boolean {
   return entryAt(path.join(storeRoot, PENDING_CLEAR_MARKER)) !== undefined;
+}
+
+/** A store's marker, whether it exists, and how many times this app run has
+ *  marked the store. A database restore reads it at spawn and again when it
+ *  restores, to decide whether to write the marker again. */
+export function credentialClearState(storeRoot: string): CredentialClearState {
+  return {
+    markerPath: path.join(storeRoot, PENDING_CLEAR_MARKER),
+    marked: hasPendingCredentialClear(storeRoot),
+    markSequence: markSequences.get(path.resolve(storeRoot)) ?? 0,
+  };
 }
 
 /**

@@ -338,6 +338,8 @@
       "restrictedDesc": "リンクを開ける人はまだ確認できていません",
       "specificTitle": "特定のユーザー",
       "specificDesc": "指定したユーザーのみ",
+      "orgAlsoHasAccess": "組織のメンバーも開くことができます。",
+      "orgAlsoHasAccessHint": "これを止めるには、「自分のみ」「パスワード保護」「公開」のいずれかを選択してください。",
       "websiteTitle": "公開Webサイト",
       "websiteDesc": "独自のWebアドレスで、インターネット上の誰でも開けます"
     },
@@ -500,6 +502,13 @@
     "openFailed": "開けませんでした",
     "conflict": "この下書きは別の場所で変更されました。入力したテキストは残っています。保存する前に最新のリビジョンを再読み込みしてください。",
     "linkExpired": "このプレビューのリンクは有効期限が切れたため、今後開くページやファイルが読み込まれない可能性があります。再読み込みして新しいリンクを取得してください。",
+    "publishedSessionEnded": "このプレビューのセッションは終了しました。アプリを引き続き使うには再読み込みしてください。",
+    "publishedNoAccess": "このアプリの公開ページへのアクセス権がありません。",
+    "publishedPassword": "このアプリの公開ページはパスワードで保護されています。",
+    "publishedUpdateNeeded": "このアプリのプレビューには新しい公開リンクが必要です。リンクはアプリが次に変更されたときに作成されます。",
+    "publishedRetry": "アプリのプレビューを読み込めませんでした。しばらくしてからもう一度お試しください。",
+    "publishedUnavailable": "アプリのプレビューはここでは利用できません。",
+    "openPublishedPage": "公開ページを開く",
     "suggestionSuperseded": "最後の編集より前のエージェントの提案が、まだ保留中です。",
     "suggestionWaiting": "エージェントの提案があなたの判断を待っています。",
     "openSuggestionFailed": "その提案を開けませんでした。",
@@ -560,7 +569,12 @@
       "allAccess": "すべてのアクセスレベル"
     },
     "openComments": "{count, plural, other {未解決のコメント # 件}}",
-    "openCommentsHint": "コメントを表示してプレビューを開く"
+    "openCommentsHint": "コメントを表示してプレビューを開く",
+    "selectItem": "{title} を選択",
+    "bulkDeleteTitle": "{count, plural, other {#件のアーティファクトを削除しますか？}}",
+    "bulkDeleteMessage": "共有リンクが無効になった後、ファイルが削除されます。元に戻すことはできません。",
+    "bulkDeleted": "{count, plural, other {#件のアーティファクトを削除しました。}}",
+    "bulkDeleteFailed": "{total}件中{failed}件を削除できませんでした: {message}"
   },
   "compare": {
     "refused": "この側は前のターンをまだ処理中だったため、メッセージを受け取っていません。メッセージは下の入力欄に戻してあります。",

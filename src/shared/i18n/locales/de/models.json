@@ -8,7 +8,8 @@
     "addCreditsTooltip": "Laden Sie Guthaben auf, um dieses Modell zu nutzen",
     "upgrade": "Upgraden",
     "upgradeTooltip": "{tier, select, plus {Holen Sie Plus, um dieses Modell einzuschließen} pro {Upgraden Sie auf Pro, um dieses Modell einzuschließen} other {Upgraden Sie, um dieses Modell einzuschließen}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}",
+    "includedIn": "{tier, select, plus {In Plus enthalten} pro {In Pro enthalten} other {In einem Plan enthalten}}"
   },
   "groups": {
     "openWeight": "Open-Weight",

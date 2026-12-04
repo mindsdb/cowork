@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Tooltip } from '../ui';
+import StarterRow from '../StarterRow';
 import Ico from '../Icons';
 import { useTranslation } from '../../../lib/i18n';
 import { orderedEntries } from './galleryFilter';
@@ -16,18 +16,11 @@ export function starterEntries(manifest, count = SHOWN) {
   return [...picked, ...orderedEntries(manifest).filter((entry) => !seen.has(entry.id))].slice(0, count);
 }
 
-function Tile({ entry, onOpen }) {
+function Thumb({ entry }) {
   const [failed, setFailed] = useState(false);
-  return (
-    <button type="button" className="gallery-starters__tile" onClick={() => onOpen(entry)}>
-      <span className="gallery-starters__thumb" aria-hidden="true">
-        {entry.thumbnail && !failed
-          ? <img src={entry.thumbnail} alt="" loading="lazy" onError={() => setFailed(true)} />
-          : Ico.sparkle(32)}
-      </span>
-      <span className="gallery-starters__title">{entry.title}</span>
-    </button>
-  );
+  return entry.thumbnail && !failed
+    ? <img src={entry.thumbnail} alt="" loading="lazy" onError={() => setFailed(true)} />
+    : Ico.sparkle(32);
 }
 
 /**
@@ -38,18 +31,16 @@ function Tile({ entry, onOpen }) {
 export default function GalleryStarters({ manifest, onOpen, onOpenAll }) {
   const { t } = useTranslation('shell');
   const entries = starterEntries(manifest);
-  if (!entries.length) return null;
   return (
-    <section className="gallery-starters" aria-label={t('gallery.makeSomethingNew')}>
-      <h2 className="gallery-starters__heading">{t('gallery.makeSomethingNew')}</h2>
-      <div className="gallery-starters__row">
-        {entries.map((entry) => <Tile key={entry.id} entry={entry} onOpen={onOpen} />)}
-        <Tooltip content={t('gallery.allExamples')}>
-          <button type="button" className="gallery-starters__more" onClick={onOpenAll} aria-label={t('gallery.allExamples')}>
-            {Ico.plus(16)}
-          </button>
-        </Tooltip>
-      </div>
-    </section>
+    <StarterRow
+      heading={t('gallery.makeSomethingNew')}
+      items={entries.map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        thumb: <Thumb entry={entry} />,
+        onOpen: () => onOpen(entry),
+      }))}
+      more={{ label: t('gallery.allExamples'), onClick: onOpenAll }}
+    />
   );
 }

@@ -69,6 +69,19 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('DocPane sharing', () => {
+  it('hands a Share asked for outside the pane to its menu, which opens it once', async () => {
+    const request = {};
+    render(<DocPane projectRef="p1" artifactId="a1" shareRequest={request} />);
+    await screen.findByRole('button', { name: 'Share' });
+    expect(state.menuProps.openRequest).toBe(request);
+  });
+
+  it('asks the menu to open nothing by itself otherwise', async () => {
+    render(<DocPane projectRef="p1" artifactId="a1" />);
+    await screen.findByRole('button', { name: 'Share' });
+    expect(state.menuProps.openRequest).toBeNull();
+  });
+
   it('shares the rendered page, not the doc file', async () => {
     render(<DocPane projectRef="p1" artifactId="a1" />);
     expect(await screen.findByRole('button', { name: 'Share' })).toBeInTheDocument();

@@ -84,6 +84,17 @@ export function tierCovers(tier, coveredByTier) {
   return tierRank(tier) >= tierRank(coveredByTier);
 }
 
+/** The plan to offer a Free organization that is out of a way to run a model
+ *  whose cheapest covering tier is `coveredByTier`: Pro for a model only Pro
+ *  covers, otherwise Plus. A model the Free tier covers gets Plus too, whose
+ *  windows outlast the free allowance, and so does an unknown coverage (the
+ *  router, an older server), as the spent-allowance card offers. Null on any
+ *  plan but Free, and with no plan. */
+export function freePlanOfferTier(planTier, coveredByTier) {
+  if (planTier !== 'free') return null;
+  return coveredByTier === 'pro' ? 'pro' : 'plus';
+}
+
 /** The tier a `model_not_in_tier` stop names, cleaned: 'plus', 'pro' or null. */
 export function cleanRequiredTier(value) {
   return PAID_PLAN_TIERS.includes(value) ? value : null;

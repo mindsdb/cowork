@@ -14,7 +14,8 @@ const hostMock = vi.hoisted(() => ({
 const deployment = vi.hoisted(() => ({ PLATFORM_UI: true }));
 vi.mock('../../lib/deployment', () => deployment);
 
-vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => ({ orgId: 'org-1', sub: 'u1' }) }));
+const accountUser = vi.hoisted(() => ({ current: { orgId: 'org-1', sub: 'u1' } }));
+vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountUser.current }));
 vi.mock('../../platform/host', () => ({
   host: hostMock,
   getAccessToken: vi.fn(async () => null),
@@ -338,6 +339,30 @@ describe('CompareView', () => {
     // The notice names the session's organization, so the console tops up this one (ENG-4333).
     fireEvent.click(screen.getAllByRole('button', { name: /Add funds/ })[0]);
     expect(new URL(hostMock.openExternal.mock.calls[0][0]).searchParams.get('organization')).toBe('org-1');
+  });
+
+  it('offers a Free personal-org owner the plan that covers the picks, beside Add funds, when a side cannot pay', async () => {
+    mockHistory([]);
+    accountUser.current = { orgId: 'org-1', sub: 'u1', orgIsPersonal: true };
+    try {
+      const value = usage(EMPTY);
+      const spentFree = {
+        ...value,
+        usage: {
+          ...value.usage,
+          freeTokens: { percentRemaining: 0, limit: 100, used: 100, remaining: 0, resetsAt: '2099-09-11T12:00:00Z' },
+          plan: { tier: 'free', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [] },
+        },
+      };
+      render(withUsage(spentFree, <CompareView models={models} modelMeta={PLUS_COVERS_BOTH} projects={projects} />));
+      const [modelA, modelB] = await screen.findAllByLabelText('model');
+      fireEvent.change(modelA, { target: { value: 'kimi' } });
+      fireEvent.change(modelB, { target: { value: 'qwen' } });
+      expect(screen.getAllByRole('button', { name: 'Get Plus' }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole('button', { name: /Add funds/ }).length).toBeGreaterThan(0);
+    } finally {
+      accountUser.current = { orgId: 'org-1', sub: 'u1' };
+    }
   });
 
   it('starts two picks the Free tier covers on an empty wallet while the allowance has room', async () => {

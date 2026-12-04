@@ -74,7 +74,7 @@ export interface CodeComputer {
     has_git: boolean;
     has_terminal: boolean;
     supports_local_folders: boolean;
-    max_concurrent_runs: number;
+    max_concurrent_runs: number | null;
   };
 }
 

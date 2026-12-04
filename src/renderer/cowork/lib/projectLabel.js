@@ -4,7 +4,11 @@
  * `name` is the slug: the on-disk directory, the URL segment and the lookup
  * key. It comes out of an ASCII allowlist, so a Cyrillic or CJK name sanitized
  * to nothing and the project was created as `untitled-project` (ENG-1676).
- * `display_name` holds what the user actually typed.
+ * `display_name` holds what the user actually typed. In MindsHub mode the
+ * server also sends `display_label` (ENG-4943): `org-<name>` for a project
+ * shared with the whole org (the org's own General reads `org-general`), the
+ * display name otherwise. It wins, so two people's same-named projects can't
+ * be confused.
  *
  * NULL on every row created before that column existed, which is why the
  * fallback is not optional — without it every pre-existing project would
@@ -16,6 +20,17 @@
  * to share a display label only because nothing resolves by it.
  */
 export function projectLabel(project) {
+  if (!project) return null;
+  return project.display_label || project.displayLabel || project.display_name || project.name || null;
+}
+
+/**
+ * The name the owner edits when renaming: what they typed, never the
+ * server's `display_label` (ENG-4943), which prefixes a project shared with
+ * the whole org as `org-<name>`. Seeding a rename with the label would save
+ * the prefix into the name.
+ */
+export function projectEditableName(project) {
   if (!project) return null;
   return project.display_name || project.name || null;
 }

@@ -36,8 +36,11 @@ import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { deriveComposerWarning } from '../lib/usageWarnings';
 import { connectionMuteKey } from '../lib/connectionMutes';
+import { listedConnectionIdentity } from '../lib/connectionIdentity';
+import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
+import { useFitTextarea } from './chat/useFitTextarea';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -84,14 +87,6 @@ function TaskModeChip({ mode, onClear }) {
   );
 }
 
-
-// Auto-resize the textarea up to a max height; past that it scrolls.
-export const COMPOSER_MAX_HEIGHT = 220;
-export function fitTextarea(ta) {
-  if (!ta) return;
-  ta.style.height = 'auto';
-  ta.style.height = Math.min(COMPOSER_MAX_HEIGHT, ta.scrollHeight) + 'px';
-}
 
 /* The model pill while App re-fetches an empty MindsHub list
    (useModelListRetry): "Loading models" with a spinner and `aria-busy`, then,
@@ -196,6 +191,9 @@ export default function Composer({
   // is only about locking the project, not the model.
   modelReadOnly = metaReadOnly,
   hideMeta = false,
+  // Quiet text beside the fixed project pill, such as the project page's
+  // "· Created by you · <date>". Only the read-only pill takes it.
+  metaTrailing = null,
   // When true, the send button is replaced with a stop button that
   // calls onStop (cancel the in-flight stream + scratchpad).
   streaming = false,
@@ -620,27 +618,9 @@ export default function Composer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [needsClaudeCodeModel, codingModelDefault, modelPickerOptions]);
 
-  // Auto-resize the textarea up to a max height; past that it scrolls.
   // The overlay is absolutely positioned with `inset: 0`, so it follows
-  // the shell (which sizes to the textarea) automatically — no separate
-  // height bookkeeping needed here.
-  useEffect(() => { fitTextarea(taRef.current); }, [value]);
-  // Measured again when its width changes. Measured once at mount, a box
-  // that first laid out narrow (a phone while the page settles) wrapped the
-  // placeholder onto many lines and kept that height, up to the cap, until
-  // something was typed (ENG-4923).
-  useEffect(() => {
-    const ta = taRef.current;
-    if (!ta || typeof ResizeObserver === 'undefined') return undefined;
-    let width = ta.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (ta.clientWidth === width) return;
-      width = ta.clientWidth;
-      fitTextarea(ta);
-    });
-    observer.observe(ta);
-    return () => observer.disconnect();
-  }, []);
+  // the shell (which sizes to the textarea) with no height bookkeeping here.
+  useFitTextarea(taRef, value);
 
   // After every commit: apply any pending caret position from the
   // setValue fallback path, then re-derive `inFence` from the current
@@ -1120,6 +1100,7 @@ export default function Composer({
           warning={usageWarning}
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
+          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
         />
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
@@ -1525,6 +1506,8 @@ export default function Composer({
                         ) : (
                           connectors.map((c) => {
                             const muted = isConnectionDisabled(c);
+                            const { title, subtitle } = listedConnectionIdentity(c, connectors);
+                            const named = subtitle ? `${title} · ${subtitle}` : title;
                             return (
                               <div
                                 key={`${c.engine}:${c.name}`}
@@ -1540,17 +1523,15 @@ export default function Composer({
                                 }}
                                 onMouseDown={(e) => e.stopPropagation()}
                               >
-                                <span className="inline-flex text-ink-2 shrink-0">{Ico.link(14)}</span>
-                                <span className="flex-[1_1_120px] min-w-0 flex flex-col items-start gap-0.5">
-                                  <span className="font-medium">{c.name}</span>
-                                  <span className="text-xs text-ink-3">{c.display_name || c.engine}</span>
+                                <span className="flex-[1_1_120px] min-w-0">
+                                  <ConnectionLabel connection={c} title={title} subtitle={subtitle} />
                                 </span>
                                 {canMuteConnectors ? (
                                   <button
                                     type="button"
                                     role="switch"
                                     aria-checked={!muted}
-                                    aria-label={muted ? t('composer.menu.enableConnector', { name: c.name }) : t('composer.menu.disableConnector', { name: c.name })}
+                                    aria-label={t(muted ? 'composer.menu.enableConnector' : 'composer.menu.disableConnector', { name: named })}
                                     className={`toggle shrink-0${!muted ? ' on' : ''}`}
                                     disabled={busy}
                                     onClick={(e) => {
@@ -1760,9 +1741,12 @@ export default function Composer({
         <div className="meta-row">
           {metaReadOnly ? (
             <>
-              <span className="meta-pill" title={t('composer.project.fixed')}>
-                {Ico.folder(14)}
-                <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+              <span className="flex min-w-0 flex-wrap items-center gap-x-1">
+                <span className="meta-pill" title={t('composer.project.fixed')}>
+                  {Ico.folder(14)}
+                  <span>{project ? projectLabel(project) : t('composer.project.none')}</span>
+                </span>
+                {metaTrailing}
               </span>
             </>
           ) : (

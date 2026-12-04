@@ -66,11 +66,11 @@ describe('DeliveryAutomationMonitor', () => {
   });
 
   it('continues opted-in delivery without requiring the review panel to be open', async () => {
-    const onSessionsChange = vi.fn();
+    const loadSessions = vi.fn(async (): Promise<CodingSession[]> => []);
     render(
       <DeliveryAutomationMonitor
         sessions={[session('task-1')]}
-        onSessionsChange={onSessionsChange}
+        loadSessions={loadSessions}
         onError={vi.fn()}
       />,
     );
@@ -80,14 +80,17 @@ describe('DeliveryAutomationMonitor', () => {
       'https://github.com/mindsdb/frontend/pull/42:2026-08-25T09:00:00Z:check-1',
     ));
     expect(mocks.turn).toHaveBeenCalledWith('task-1', expect.stringContaining('One test failed'));
-    await waitFor(() => expect(onSessionsChange).toHaveBeenCalledWith([]));
+    /* The task list's own loader publishes the refreshed list, so a pending
+       poll cannot overwrite it with an older answer. */
+    await waitFor(() => expect(loadSessions).toHaveBeenCalledOnce());
+    expect(mocks.sessions).not.toHaveBeenCalled();
   });
 
   it('does not interrupt an agent that is already working', async () => {
     render(
       <DeliveryAutomationMonitor
         sessions={[session('task-1', 'running')]}
-        onSessionsChange={vi.fn()}
+        loadSessions={vi.fn(async (): Promise<CodingSession[]> => [])}
         onError={vi.fn()}
       />,
     );
@@ -97,7 +100,7 @@ describe('DeliveryAutomationMonitor', () => {
   });
 
   it('forgets executed actions for tasks that leave the list', async () => {
-    const props = { onSessionsChange: vi.fn(), onError: vi.fn() };
+    const props = { loadSessions: vi.fn(async (): Promise<CodingSession[]> => []), onError: vi.fn() };
     const view = render(<DeliveryAutomationMonitor sessions={[session('task-1')]} {...props} />);
     await waitFor(() => expect(mocks.claimDeliveryAutomation).toHaveBeenCalledTimes(1));
 
@@ -116,7 +119,7 @@ describe('DeliveryAutomationMonitor', () => {
     render(
       <DeliveryAutomationMonitor
         sessions={[legacy]}
-        onSessionsChange={vi.fn()}
+        loadSessions={vi.fn(async (): Promise<CodingSession[]> => [])}
         onError={vi.fn()}
       />,
     );

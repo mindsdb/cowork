@@ -9,7 +9,10 @@ const fsStore = vi.hoisted(() => new Map<string, string>());
 const existsPaths = vi.hoisted(() => new Set<string>());
 const lstatPaths = vi.hoisted(() => new Set<string>());
 const symlinkSyncMock = vi.hoisted(() => vi.fn());
-vi.mock('fs', () => ({
+/* The real constants, which modules private-files imports read as they load
+ * (migration-backup.ts reads O_NOFOLLOW). */
+vi.mock('fs', async (importOriginal) => ({
+  constants: (await importOriginal<typeof import('fs')>()).constants,
   existsSync: (p: string) => existsPaths.has(p),
   mkdirSync: vi.fn(),
   readFileSync: (p: string) => {

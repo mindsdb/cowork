@@ -16,6 +16,7 @@ import { iconSize } from '../components/ui/Icon';
 import { Badge, Button, Field, Tooltip } from '../components/ui';
 import ChannelBindings from './ChannelBindings';
 import { useTranslation } from '../../lib/i18n';
+import { publicAsset } from '../../lib/publicAsset';
 import {
   fetchChannelPlugins,
   fetchChannelStatus,
@@ -94,7 +95,7 @@ function ChannelLogo({ type, size = 26 }) {
     <span className="channels-logo" style={{ width: size, height: size }} aria-hidden="true">
       {failed ? Ico.chats(iconSize(size * 0.6)) : (
         <img
-          src={`logos/${type}.svg`}
+          src={publicAsset(`logos/${type}.svg`)}
           alt=""
           width={Math.round(size * 0.62)}
           height={Math.round(size * 0.62)}

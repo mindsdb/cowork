@@ -37,6 +37,7 @@ on:
           absent main falls back on build_kind while the renderer, which cannot see
           the build kind, falls back to prod. The app then runs Keycloak against one
           environment and the session against the other, and login can never succeed.
+          Preview builds may also specify the HTTPS API origin of the calling Cowork PR.
         type: string
         required: true
       server_ref:
@@ -107,6 +108,9 @@ jobs:
 
   upload-macos:
     needs: build-macos
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: mac
@@ -141,6 +145,9 @@ jobs:
 
   upload-windows:
     needs: build-windows
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: windows
@@ -176,6 +183,9 @@ jobs:
 
   upload-linux-amd64:
     needs: build-linux-amd64
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: linux-amd64
@@ -198,6 +208,9 @@ jobs:
 
   upload-linux-arm64:
     needs: build-linux-arm64
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: linux-arm64

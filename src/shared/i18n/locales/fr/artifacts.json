@@ -338,6 +338,8 @@
       "restrictedDesc": "On ne sait pas encore qui peut ouvrir le lien",
       "specificTitle": "Personnes spécifiques",
       "specificDesc": "Uniquement les personnes de votre liste",
+      "orgAlsoHasAccess": "L’organisation peut aussi l’ouvrir.",
+      "orgAlsoHasAccessHint": "Pour l’en empêcher, choisissez Moi uniquement, Protégé par mot de passe ou Public.",
       "websiteTitle": "Site web public",
       "websiteDesc": "Sa propre adresse web, ouverte à tous sur Internet"
     },
@@ -500,6 +502,13 @@
     "openFailed": "Échec de l’ouverture",
     "conflict": "Ce brouillon a été modifié ailleurs. Votre texte est toujours là ; rechargez la dernière révision avant d’enregistrer.",
     "linkExpired": "Le lien de cet aperçu a expiré : les pages et fichiers qu’il ouvrira désormais risquent de ne pas se charger. Rechargez pour obtenir un nouveau lien.",
+    "publishedSessionEnded": "La session de cet aperçu est terminée. Rechargez pour continuer à utiliser l’app.",
+    "publishedNoAccess": "Vous n’avez pas accès à la page publiée de cette app.",
+    "publishedPassword": "La page publiée de cette app est protégée par un mot de passe.",
+    "publishedUpdateNeeded": "L’aperçu de cette app a besoin d’un lien publié plus récent. Il est créé lors de la prochaine modification de l’app.",
+    "publishedRetry": "Impossible de charger l’aperçu de l’app. Réessayez dans un instant.",
+    "publishedUnavailable": "L’aperçu de l’app n’est pas disponible ici.",
+    "openPublishedPage": "Ouvrir la page publiée",
     "suggestionSuperseded": "Une suggestion de l’agent antérieure à votre dernière modification est toujours ouverte.",
     "suggestionWaiting": "Une suggestion de l’agent attend votre décision.",
     "openSuggestionFailed": "Impossible d’ouvrir cette suggestion.",
@@ -560,7 +569,12 @@
       "allAccess": "Tous les niveaux d’accès"
     },
     "openComments": "{count, plural, one {# commentaire ouvert} other {# commentaires ouverts}}",
-    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires"
+    "openCommentsHint": "Ouvrir l’aperçu sur ses commentaires",
+    "selectItem": "Sélectionner {title}",
+    "bulkDeleteTitle": "{count, plural, one {Supprimer # artefact ?} other {Supprimer # artefacts ?}}",
+    "bulkDeleteMessage": "Les liens partagés cessent d’abord de fonctionner, puis les fichiers sont supprimés. Cette action est irréversible.",
+    "bulkDeleted": "{count, plural, one {# artefact supprimé.} other {# artefacts supprimés.}}",
+    "bulkDeleteFailed": "Impossible de supprimer {failed} sur {total} : {message}"
   },
   "compare": {
     "refused": "Ce côté n’avait pas terminé son dernier tour : il n’a donc pas reçu votre message. Celui-ci a été remis dans la zone ci-dessous.",

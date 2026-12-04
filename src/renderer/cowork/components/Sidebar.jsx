@@ -22,6 +22,7 @@ import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import DesktopOfferModal from './DesktopOfferModal';
 import VoiceLauncher from './VoiceLauncher';
+import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
@@ -84,13 +85,15 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
 
 // One destination on the collapsed sidebar's icon rail (ENG-4923): the same
 // place its NavItem goes, with the label as tooltip and accessible name.
-function RailButton({ icon, label, tooltip, active = false, onClick, elementRef, disabled = false }) {
+// `primary`: the rail's New task, tinted like the full sidebar's New task
+// button so the main action reads the same collapsed or expanded.
+function RailButton({ icon, label, tooltip, active = false, primary = false, onClick, elementRef, disabled = false }) {
   return (
     <Tooltip content={tooltip || label} side="right">
       <button
         ref={elementRef}
         type="button"
-        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}`}
+        className={`icon-btn sidebar-rail__btn [-webkit-app-region:no-drag]${active ? ' active' : ''}${primary ? ' sidebar-rail__btn--primary' : ''}`}
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
@@ -631,6 +634,7 @@ export default function Sidebar({
         label={codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}
         tooltip={`${codeRoute ? t('sidebar.newCodeTask') : t('sidebar.newTask')}  (${shortcut('N')})`}
         onClick={codeRoute ? onNewCodingTask : onNewTask}
+        primary
       />
       {codeRoute ? (
         <>
@@ -651,7 +655,7 @@ export default function Sidebar({
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
           <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
           <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
-          <RailButton icon={Ico.plug(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
+          <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
           <RailMoreMenu
             notices={notices}
             active={['memory', 'skills', 'compare'].includes(activeRoute)}
@@ -684,6 +688,7 @@ export default function Sidebar({
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
       <VoiceLauncher rail call={railCall} />
+      {showsUserMenu && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
       ) : (
@@ -874,7 +879,7 @@ export default function Sidebar({
                 data source is connected; the badge then reads as a
                 live "you have N connections" indicator. */}
             <NavItem
-              icon={Ico.plug(16)}
+              icon={Ico.connectApps(16)}
               label={connectorsLabel}
               onClick={() => onNavigate('customize')}
               active={activeRoute === 'customize'}
@@ -1171,6 +1176,11 @@ export default function Sidebar({
             task from, and the top of the rail is where the first task begins.
             Renders nothing until the org has a second workspace to move to.
             Hidden for now behind WORKSPACE_SELECTOR_ENABLED. */}
+        {/* What is left of the allowance, or that the balance is paying, one
+            click from the detail. Signed in only: there is no usage otherwise.
+            Above the workspace control, which stays docked with the account row. */}
+        {showsUserMenu && <UsageGaugeBar onManage={() => onNavigate('settings:usage')} />}
+
         {WORKSPACE_SELECTOR_ENABLED && PLATFORM_UI && accountUser && <WorkspaceSelector user={accountUser} returnFocusRef={workspaceReturnFocusRef} />}
 
         {/* Footer — the settings / backend-status controls stay

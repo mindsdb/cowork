@@ -338,6 +338,8 @@
       "restrictedDesc": "尚不清楚谁能打开此链接",
       "specificTitle": "特定人员",
       "specificDesc": "仅限你列出的人",
+      "orgAlsoHasAccess": "组织成员也可以打开。",
+      "orgAlsoHasAccessHint": "如需停止，请选择“仅自己”“密码保护”或“公开”。",
       "websiteTitle": "公开网站",
       "websiteDesc": "拥有独立网址，互联网上的任何人都能打开"
     },
@@ -500,6 +502,13 @@
     "openFailed": "打开失败",
     "conflict": "此草稿已在其他地方被更改。你的文本仍保留在这里；保存前请重新加载最新的修订版本。",
     "linkExpired": "此预览的链接已过期，之后打开的页面和文件可能无法加载。请重新加载以获取新链接。",
+    "publishedSessionEnded": "此预览的会话已结束。请重新加载以继续使用该应用。",
+    "publishedNoAccess": "你无权访问此应用的发布页面。",
+    "publishedPassword": "此应用的发布页面受密码保护。",
+    "publishedUpdateNeeded": "此应用的预览需要更新的发布链接。该链接会在应用下次更改时创建。",
+    "publishedRetry": "无法加载应用预览。请稍后重试。",
+    "publishedUnavailable": "此处无法使用应用预览。",
+    "openPublishedPage": "打开发布页面",
     "suggestionSuperseded": "你上次编辑之前的一条智能体建议仍待处理。",
     "suggestionWaiting": "一条智能体建议正在等待你的决定。",
     "openSuggestionFailed": "无法打开该建议。",
@@ -560,7 +569,12 @@
       "allAccess": "所有访问级别"
     },
     "openComments": "{count, plural, other {# 条未解决评论}}",
-    "openCommentsHint": "打开预览并查看评论"
+    "openCommentsHint": "打开预览并查看评论",
+    "selectItem": "选择 {title}",
+    "bulkDeleteTitle": "{count, plural, other {删除 # 个产出物？}}",
+    "bulkDeleteMessage": "先停用共享链接，再删除文件。此操作无法撤销。",
+    "bulkDeleted": "{count, plural, other {已删除 # 个产出物。}}",
+    "bulkDeleteFailed": "{total} 个中有 {failed} 个无法删除：{message}"
   },
   "compare": {
     "refused": "这一侧仍在处理上一轮，因此没有收到你的消息。消息已放回下方的输入框中。",

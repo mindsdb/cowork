@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { runInNewContext } from 'node:vm';
+import yaml from 'js-yaml';
 import { assertWindowsSignature, readWindowsSignatures } from './windows-signatures.mjs';
 import { assertSetupPassed, inspectableCopy, packageIdentity, validateManifest } from './macos-setup-contract.mjs';
 import { appEnvironment, assertRemoved, assertTrimmed, installedExecutable, removalPlan, rootsToRemove, ROOT_AUTO_UPDATE_BACKUP, ROOT_BACKUP } from './windows-setup-contract.mjs';
@@ -66,6 +67,39 @@ test('the harness checks the emptied AuthRoot before it turns root downloads bac
   const removed = smoke.indexOf('assertRemoved(await rootStores(');
   const downloadsOn = smoke.indexOf('Remove-ItemProperty');
   assert.ok(removed > 0 && removed < downloadsOn && downloadsOn < smoke.indexOf('assertTrimmed(await rootStores('));
+});
+
+test('the harness launches the installed exe before it copies it, and stops what is left from the install folder', () => {
+  const smoke = readFileSync(resolve('scripts/windows-setup-smoke.mjs'), 'utf8');
+  const at = (text) => {
+    const index = smoke.indexOf(text);
+    assert.ok(index > 0, text);
+    return index;
+  };
+  assert.ok(at("result.failingStep = 'Verify installed signatures'") < at("result.failingStep = 'Check release fuses'"));
+  assert.ok(at("result.failingStep = 'Check release fuses'") < at('await checkLaunches(installedApp)'));
+  assert.ok(at('await checkLaunches(installedApp)') < at("await stopInstalledApp(installed.installLocation, 'stopped-after-launch-checks.txt')"));
+  assert.ok(at("await stopInstalledApp(installed.installLocation, 'stopped-after-launch-checks.txt')") < at("result.failingStep = 'Open signed app'"));
+  assert.ok(at("result.failingStep = 'Open signed app'") < at("result.failingStep = 'Prepare inspectable copy'"));
+  assert.ok(at("result.failingStep = 'Prepare inspectable copy'") < at("result.failingStep = 'Trim root store'"));
+  assert.match(smoke, /const installedApp = \{ executable: installed\.executable,/);
+  // The install-folder sweep runs whether the checks pass or throw.
+  assert.match(smoke, /\} finally \{\n\s+await stopInstalledApp\(installed\.installLocation, 'stopped-after-launch-checks\.txt'\);\n\s+\}/);
+});
+
+test('Windows preparation checks the unpacked app fuses before handing it to the signer', () => {
+  const { jobs } = yaml.load(readFileSync(resolve('.github/workflows/build-windows-installer.yml'), 'utf8'));
+  const steps = jobs.prepare.steps;
+  const build = steps.findIndex(step => step.name === 'Prepare the unpacked Windows app');
+  const check = steps.findIndex(step => step.name === 'Check release fuses');
+  const upload = steps.findIndex(step => step.name === 'Upload the unpacked app for the signing job');
+  assert.ok(build >= 0 && build < check && check < upload);
+  assert.equal(steps[check].if, undefined);
+  assert.equal(steps[check].env.COWORK_BUILD_KIND, '${{ inputs.build_kind }}');
+  assert.match(steps[check].run, /node scripts\/channel-identity\.mjs value productName/);
+  assert.match(steps[check].run, /node scripts\/release-app-check\.mjs "release\/win-unpacked\/\$product\.exe"/);
+  assert.equal(steps[upload].with.path, 'release/win-unpacked/');
+  assert.equal(jobs.build.needs, 'prepare');
 });
 
 test('the app gets a fresh profile and system folders only, never CI tokens or runner tools', () => {

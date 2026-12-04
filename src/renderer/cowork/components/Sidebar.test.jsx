@@ -170,12 +170,20 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} activeRoute="scheduled" collapsed onToggleCollapsed={vi.fn()} onNavigate={onNavigate} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    for (const name of ['New task', 'Projects', 'Scheduled Tasks', 'More', 'View all tasks', 'Settings']) {
+    for (const name of ['New task', 'Projects', 'Scheduled Tasks', 'More', 'View all tasks and conversations', 'Settings']) {
       expect(within(rail).getByRole('button', { name })).toBeInTheDocument();
     }
     expect(within(rail).getByRole('button', { name: 'Scheduled Tasks' })).toHaveAttribute('aria-current', 'page');
     fireEvent.click(within(rail).getByRole('button', { name: 'Projects' }));
     expect(onNavigate).toHaveBeenCalledWith('projects');
+  });
+
+  it('tints the rail\'s New task like the full sidebar\'s, and only that button', () => {
+    hostMock.isWeb = false;
+    render(<Sidebar {...baseProps} collapsed onToggleCollapsed={vi.fn()} onNavigate={vi.fn()} />);
+    const rail = screen.getByRole('navigation', { name: 'Navigation' });
+    expect(within(rail).getByRole('button', { name: 'New task' })).toHaveClass('sidebar-rail__btn--primary');
+    expect(rail.querySelectorAll('.sidebar-rail__btn--primary')).toHaveLength(1);
   });
 
   it('keeps search, memories, skills and compare behind the rail\'s More, before all tasks (ENG-4923)', () => {
@@ -188,7 +196,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
       expect(within(rail).queryByRole('button', { name })).toBeNull();
     }
     const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-    expect(names.indexOf('View all tasks')).toBe(names.indexOf('More') + 1);
+    expect(names.indexOf('View all tasks and conversations')).toBe(names.indexOf('More') + 1);
 
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
     expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills library', 'Compare Models']);

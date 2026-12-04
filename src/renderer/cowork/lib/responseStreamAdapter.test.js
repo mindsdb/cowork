@@ -216,6 +216,16 @@ describe('currentThought (ENG-1108 — live train of thought, not a step)', () =
     expect(liveTurnEndedAt(null, 83000)).toBe(83000);
   });
 
+  it('ends a turn at its server stamp when the stream dropped and the end arrived minutes late', () => {
+    // A deploy cut a scheduled run at 2m 37s; this screen reconnected and
+    // heard the end at 5m 50s. The server's stamp is the turn's end.
+    const started = 0;
+    const ended = started + 157_000;
+    expect(liveTurnEndedAt(ended, started + 350_000)).toBe(ended);
+    // Ten seconds late is still a slow event, not an outage.
+    expect(liveTurnEndedAt(ended, ended + 10_000)).toBe(ended + 10_000);
+  });
+
   it('records when the turn ended, off the terminal event', () => {
     const done = reduceAll([
       { type: 'response.created', response: { id: 'r1' }, at_ms: 1000 },

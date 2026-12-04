@@ -5,6 +5,7 @@ import {
   type ProgressInfo,
   type UpdateInfo,
 } from 'electron-updater';
+import type { ElectronHttpExecutor } from 'electron-updater/out/electronHttpExecutor';
 import {
   transitionShellUpdate,
   type ShellInstallSource,
@@ -17,13 +18,19 @@ import {
 import { compareUpdaterSemVer } from '../shared/version';
 
 /** A check that has not answered in this long is abandoned so the next
- *  scheduled check can run. electron-updater's feed request carries a 60s
- *  socket idle timeout (builder-util-runtime httpExecutor), so a check cannot
- *  hang forever: it settles with an `error`. What this guards is a check that
- *  settled WITHOUT emitting the event that moves the phase on, which would
- *  otherwise block every later CHECK_REQUESTED for the rest of the process.
- *  The limit sits well above the library's own timeout so the two never race. */
+ *  scheduled check can run. The adapter bounds the feed request itself
+ *  (CHECK_TIMEOUT_MS); what this guards is a check that settled WITHOUT
+ *  emitting the event that moves the phase on, which would otherwise block
+ *  every later CHECK_REQUESTED for the rest of the process. The limit sits well
+ *  above the adapter's timeout so the two never race. */
 export const CHECK_STALL_MS = 10 * 60 * 1000;
+/** How long the adapter waits on electron-updater's feed check. The library
+ *  arms its 60s request timeout on the request's `socket` event, which
+ *  Electron's `net` requests never emit, so a request that stalls (across a
+ *  sleep or a network change, say) never settles. The library then hands that
+ *  same pending promise to every later check, so without this bound the shell
+ *  stops checking until relaunch. */
+export const CHECK_TIMEOUT_MS = 60 * 1000;
 /** A download with no progress event in this long is abandoned the same way,
  *  and the in-flight download is cancelled in the updater (see
  *  `ShellUpdaterAdapter.cancelDownload`). The next check finds the update again
@@ -353,8 +360,8 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
   //
   // A check still genuinely in flight is not duplicated: electron-updater
   // returns its one pending check promise to every caller until it settles, so
-  // the fresh check() below simply adopts that promise, and the library's own
-  // request timeout settles it (CHECK_STALL_MS sits far above that timeout).
+  // the fresh check() below simply adopts that promise, and the adapter's
+  // CHECK_TIMEOUT_MS settles it (CHECK_STALL_MS sits far above that timeout).
   // An `installing` phase has its own way out: launchInstall's window re-arms
   // it and lets the runtime restore the sidecar, so it is not handled here.
   const releaseStalled = () => {
@@ -474,7 +481,7 @@ export function createShellAutoUpdater(options: ShellAutoUpdaterOptions): ShellA
       // untyped `error` could be its fault or the installer's. The check's
       // own promise tells them apart: a failed check also rejects it (and
       // fail() reports that), while an installer fault leaves it to resolve.
-      // So decide when the check settles, which its socket timeout bounds
+      // So decide when the check settles, which the feed request timeout bounds
       // well inside the launch window: a refresh fault keeps the install
       // frozen for the quit signal, an installer fault aborts at once.
       const flight = checkToken;
@@ -598,7 +605,33 @@ export function adaptElectronUpdater(
   updater: AppUpdater,
   createToken: () => DownloadCancellation = () => new CancellationToken(),
   native: NativeMacUpdater | null = defaultNativeMacUpdater(),
+  checkTimeoutMs: number = CHECK_TIMEOUT_MS,
 ): ShellUpdaterAdapter {
+  // GenericProvider reads feed metadata with request(); artifact downloads use
+  // separate executor methods. Cancelling here aborts the request (including
+  // redirects) and lets AppUpdater settle its own check before callers retry.
+  // The executor is an instance property omitted from AppUpdater's public types.
+  const { httpExecutor } = updater as unknown as { httpExecutor: ElectronHttpExecutor };
+  const request = httpExecutor.request.bind(httpExecutor);
+  httpExecutor.request = async (options, parent, data) => {
+    const token = new CancellationToken(parent);
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      token.cancel();
+    }, checkTimeoutMs);
+    timer.unref?.();
+    try {
+      return await request(options, token, data);
+    } catch (error) {
+      if (timedOut) throw new Error(`shell update check timed out after ${checkTimeoutMs}ms`);
+      throw error;
+    } finally {
+      clearTimeout(timer);
+      token.dispose();
+    }
+  };
+
   // On macOS electron-updater only downloads the zip; Squirrel.Mac then
   // fetches it over a loopback proxy and stages it, and only a staged update
   // can be installed. In auto mode that staging starts right after the

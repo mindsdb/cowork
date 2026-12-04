@@ -73,7 +73,7 @@ describe('UsageBar on a plan inside the mobile app', () => {
 
   it.each([
     ['a used-up window, empty wallet', plus(100), 'window_exhausted', /5-hour allowance used up.*Tasks on your plan are paused until/],
-    ['a window past 90%, empty wallet', plus(92), 'window_low', /92% of your 5-hour allowance used.*After that, tasks pause until/],
+    ['a window past 90%, empty wallet', plus(92), 'window_low', /8% of your 5-hour allowance left.*After that, tasks pause until/],
   ])('%s says how full the window is, with no wallet and no buttons', (_name, usage, kind, text) => {
     hostMock.host.isMobileShell = true;
     try {

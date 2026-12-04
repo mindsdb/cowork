@@ -93,8 +93,9 @@ export function buildModelPickerOptions(
     return {
       value: model.id,
       label: model.name,
-      /* Availability is the only row tag: "Needs credits" for the
-         wallet or the allowance, "Restricted" for an admin's model rule,
+      /* Availability is the only row tag built here: "Needs credits" for the
+         wallet or the allowance (ModelSelect swaps it for the plan that
+         includes the model on Free, and adds the plan tag on Plus and Pro), "Restricted" for an admin's model rule,
          "Budget reached" for the org's spent budget, from
          the helper the Settings builder shares. Version state is a muted note,
          not a pill: pills on most rows pushed long names into an ellipsis. */

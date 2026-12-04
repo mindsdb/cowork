@@ -242,7 +242,6 @@ function mountGuardedDocument(bodyHtml) {
   iframe.contentDocument.open();
   iframe.contentDocument.write(`<!doctype html><html><body>${bodyHtml}</body></html>`);
   iframe.contentDocument.close();
-  // eslint-disable-next-line no-new-func
   new iframe.contentWindow.Function(DRAFT_FRAGMENT_GUARD_SCRIPT)();
   return iframe;
 }

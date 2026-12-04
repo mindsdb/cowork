@@ -29,9 +29,30 @@ export function isReservedProjectName(name, isWeb = host.isWeb) {
   return name === 'general' || (!isWeb && name === 'default');
 }
 
+/**
+ * The caller's default project. In MindsHub mode that is their own General,
+ * which the server flags `is_default` and names `_general-<id>`; the org's
+ * shared `general` is not it. Elsewhere it is the `general` row.
+ */
+export function findDefaultProject(projects) {
+  const list = Array.isArray(projects) ? projects : [];
+  return list.find((p) => p?.is_default) || list.find((p) => p?.name === 'general') || null;
+}
+
+/** Whether a project is a General (the caller's own or the org's): never renamed, deleted or shared. */
+export function isReservedProject(project) {
+  return Boolean(project && (project.is_default || isReservedProjectName(project.name)));
+}
+
 /** Stands in for an actor the server identified but deliberately did not name. */
 export const OTHER_ACTOR_LABEL = 'Another member';
 export const otherActorLabel = () => tr('otherActor');
+
+/** A MindsHub person's name (or email) once known, else `fallback`
+    ("Another member" unless given): the owner on a "Shared by …" line. */
+export function ownerDisplayName(person, fallback = otherActorLabel()) {
+  return (person && !person.pending && !person.failed && (person.name || person.email)) || fallback;
+}
 
 /** Stands in for an actor the server could not identify at all. */
 export const UNKNOWN_ACTOR_LABEL = 'Unknown';

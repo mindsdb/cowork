@@ -168,7 +168,7 @@ describe('deriveComposerWarning', () => {
   it('says what happens next even with no reset date to quote', () => {
     const w = deriveComposerWarning(unpaid({ freeTokens: { ...at(8), resetsAt: null } }));
     expect(w.kind).toBe('free_low');
-    expect(w.body).toBe('After that, free models use your balance until your allowance resets.');
+    expect(w.body).toBe('After that, free models use your balance until more is available.');
   });
 
   it('a free warning closes to nothing, with no standing figure behind it', () => {
@@ -205,7 +205,7 @@ describe('deriveComposerWarning', () => {
     }));
     expect(w.kind).toBe('free_low');
     expect(w.title).toBe('8% of your free allowance left');
-    expect(w.body).toMatch(/^After that, free models use your balance until your allowance resets at Sep 1[12], 12:00 PM\.$/);
+    expect(w.body).toMatch(/^After that, free models use your balance until more is available at Sep 1[12], 12:00 PM\.$/);
     expect(labels(w)).toEqual(['View usage']);
   });
 
@@ -269,7 +269,7 @@ describe('deriveComposerWarning', () => {
       const w = deriveComposerWarning(usage({ freeTokens: spent, balance: null }), { model: 'mindshub_air' });
       expect(w.kind).toBe('free_used');
       expect(w.tone).toBe('info');
-      expect(w.body).toMatch(/^Free models now use your balance until your allowance resets at Sep 1[12], 12:00 PM\.$/);
+      expect(w.body).toMatch(/^Free models now use your balance until more of your allowance is available at Sep 1[12], 12:00 PM\.$/);
     });
   });
 
@@ -392,7 +392,7 @@ describe('deriveComposerWarning', () => {
       autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' },
     }));
     expect(w.kind).toBe('balance_empty');
-    expect(w.body).toMatch(/^Your free allowance is used up too\. Add funds, or wait for it to reset at Sep 1[12], 12:00 PM\.$/);
+    expect(w.body).toMatch(/^Your free allowance is used up too\. Add funds, or wait until more is available at Sep 1[12], 12:00 PM\.$/);
     expect(labels(w)).toEqual(['Add funds']);
   });
 
@@ -402,7 +402,7 @@ describe('deriveComposerWarning', () => {
       balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
     }), { model: 'mindshub_air' });
     expect(w.kind).toBe('balance_empty');
-    expect(w.body).toBe('Your free allowance is used up too. Add funds, or wait for it to reset.');
+    expect(w.body).toBe('Your free allowance is used up too. Add funds, or wait until more is available.');
   });
 
   it('auto top up failed wins over everything else', () => {
@@ -707,23 +707,23 @@ describe('allowanceStopCopy', () => {
   it('tells a no-grant org so, with no reset clause, even when the gate sent a time', () => {
     const copy = allowanceStopCopy({ resetAt: SOON, usage: usage({ freeTokens: { limit: 0, used: 0, remaining: 0 } }) });
     expect(copy).toBe(`${NO_FREE_GRANT_SENTENCE} Your balance is empty, so add funds to continue.`);
-    expect(copy).not.toMatch(/reset/i);
+    expect(copy).not.toMatch(/reset|available at/i);
     expect(copy).not.toContain(formatResetTime(SOON));
   });
 
   it("names the gate's reset time for an org with a grant", () => {
     expect(allowanceStopCopy({ resetAt: SOON, usage: usage({ freeTokens: { ...at(0), resetsAt: LATER } }) }))
-      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(SOON)}.`);
+      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(SOON)}.`);
   });
 
   it('falls back to the hub usage reset time when the gate sent none', () => {
     expect(allowanceStopCopy({ resetAt: null, usage: usage({ freeTokens: { ...at(0), resetsAt: LATER } }) }))
-      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(LATER)}.`);
+      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(LATER)}.`);
   });
 
   it("keeps the gate's time when hub usage is unknown", () => {
     expect(allowanceStopCopy({ resetAt: SOON, usage: null }))
-      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(SOON)}.`);
+      .toBe(`Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(SOON)}.`);
   });
 
   it.each([
@@ -920,7 +920,7 @@ describe('upgrade actions', () => {
 });
 
 describe('deriveComposerWarning on a plan', () => {
-  it('reads exactly as before with no plan or a Free plan', () => {
+  it('reads exactly as before with no plan or a Free plan while nothing is used up', () => {
     for (const over of [{}, EMPTY_WALLET, { freeTokens: at(10) }]) {
       const before = deriveComposerWarning(usage(over), { model: null });
       expect(deriveComposerWarning(usage({ ...over, plan: null }), { model: null })).toEqual(before);
@@ -941,7 +941,7 @@ describe('deriveComposerWarning on a plan', () => {
   it('warns at 90% of a window with a wallet that cannot carry it, stepped for dismissal, with Pro on offer', () => {
     const w = deriveComposerWarning(planRead('plus', [{ window: '5h', percentUsed: 91, resetsAt: IN_2H }], EMPTY_WALLET));
     expect(w.kind).toBe('window_low');
-    expect(w.title).toBe('91% of your 5-hour allowance used');
+    expect(w.title).toBe('9% of your 5-hour allowance left');
     expect(w.body).toMatch(/^After that, tasks pause until .+\.$/);
     expect(w.dismissKey).toBe('window_low:5h:2');
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage', 'upgrade']);
@@ -968,7 +968,7 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
     expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Continuing from your wallet at API rates until it resets at/);
+    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -991,6 +991,55 @@ describe('deriveComposerWarning on a plan', () => {
     const half = planRead('plus', [{ window: '5h', percentUsed: 50, resetsAt: IN_2H }], EMPTY_WALLET);
     expect(deriveComposerWarning(full, { providerType: 'anthropic' })).toBeNull();
     expect(usageTransitions(half, full, { providerType: 'openai-compatible' })).toEqual([]);
+  });
+});
+
+describe('deriveComposerWarning: a plan for a Free organization out of allowance or funds', () => {
+  const upgrades = (w) => w.actions.filter((x) => x.key === 'upgrade').map((x) => x.tier);
+
+  it('offers Plus first on an empty wallet, next to Add funds, with or without a saved card', () => {
+    for (const hasToppedUp of [true, false]) {
+      const read = planRead('free', [], { freeTokens: at(0), balance: { usd: 0, canConsume: false, hasToppedUp, alert: 'depleted' } });
+      const w = deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+      expect(w.kind).toBe('balance_empty');
+      expect(labels(w)).toEqual(['Get Plus', 'Add funds', 'Set up auto top up']);
+    }
+  });
+
+  it('offers Plus first beside Add funds with auto top up on', () => {
+    const read = planRead('free', [], {
+      freeTokens: at(0),
+      balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' },
+    });
+    const w = deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+    expect(w.kind).toBe('balance_empty');
+    expect(labels(w)).toEqual(['Get Plus', 'Add funds']);
+  });
+
+  it('offers Pro for a pick only Pro covers, and Plus for the router or an unknown coverage', () => {
+    const read = planRead('free', [], { freeTokens: at(0), ...EMPTY_WALLET });
+    expect(upgrades(deriveComposerWarning(read, { model: 'claude-opus-5-5', coveredByTier: 'pro' }))).toEqual(['pro']);
+    expect(upgrades(deriveComposerWarning(read, { model: null }))).toEqual(['plus']);
+    expect(upgrades(deriveComposerWarning(read, { model: 'glm-5.3', coveredByTier: null }))).toEqual(['plus']);
+  });
+
+  it('offers Plus when the free allowance is nearly gone or used up with no wallet figure', () => {
+    expect(upgrades(deriveComposerWarning(planRead('free', [], { balance: null, freeTokens: at(5) }), { model: null }))).toEqual(['plus']);
+    expect(upgrades(deriveComposerWarning(planRead('free', [], { balance: null, freeTokens: at(0) }), { model: null }))).toEqual(['plus']);
+  });
+
+  it('offers nothing new with no plan on the read, or on Plus and Pro', () => {
+    const over = { freeTokens: at(0), ...EMPTY_WALLET };
+    expect(upgrades(deriveComposerWarning(usage({ ...over, plan: null }), { model: 'glm-5.3', coveredByTier: 'plus' }))).toEqual([]);
+    for (const tier of ['plus', 'pro']) {
+      const w = deriveComposerWarning(planRead(tier, [], over), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+      expect(w ? w.actions.filter((x) => x.key === 'upgrade' && x.tier === 'plus') : []).toEqual([]);
+    }
+  });
+
+  it('says nothing while a healthy wallet carries the next task', () => {
+    expect(deriveComposerWarning(planRead('free', [], { freeTokens: at(0) }), { model: null })).toBeNull();
   });
 });
 
@@ -1213,9 +1262,9 @@ describe('a pick the Free tier covers', () => {
   it('hears allowance copy that names no single model', () => {
     const noTime = (percent) => ({ ...at(percent), resetsAt: null });
     expect(deriveComposerWarning(unpaid({ freeTokens: noTime(8) }), FREE_PICK).body)
-      .toBe('After that, free models use your balance until your allowance resets.');
+      .toBe('After that, free models use your balance until more is available.');
     expect(deriveComposerWarning(unpaid({ freeTokens: noTime(0) }), FREE_PICK).body)
-      .toBe('Free models now use your balance until your allowance resets.');
+      .toBe('Free models now use your balance until more of your allowance is available.');
   });
 
   it('a model only Plus covers still bills the wallet, so an empty one stops it', () => {

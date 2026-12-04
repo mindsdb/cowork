@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 
 import MobileShell from './MobileShell';
+import { HubUsageContext } from '../lib/hubUsageContext';
 
 // The mobile chrome has no room for the desktop floating-toggle-row
 // (bottom-right, over the FAB) — the theme toggle moves into the top bar,
@@ -78,6 +79,25 @@ describe('MobileShell — account footer', () => {
     expect(screen.getByText('jorge@mindsdb.com')).toBeInTheDocument();
     await act(async () => { screen.getByRole('button', { name: 'Log out' }).click(); });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows what is left of the plan above the account, and Manage usage opens Settings → Usage', async () => {
+    const onNavigate = vi.fn();
+    const usage = {
+      reachable: true,
+      balance: { usd: 4, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+      plan: { tier: 'plus', status: 'active', windows: [{ window: '5h', percentUsed: 30, resetsAt: null }, { window: '7d', percentUsed: 10, resetsAt: null }] },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <MobileShell {...baseProps} onNavigate={onNavigate} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>
+      </HubUsageContext.Provider>,
+    );
+    await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: 5-hour limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
+    expect(onNavigate).toHaveBeenCalledWith('settings:usage');
   });
 
   it('has no footer when nobody is signed in', () => {
