@@ -5793,6 +5793,9 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
+  // Counts the times the gallery's use case chip was cleared, so Home drops
+  // the use case from its box too (HomeView's useCaseClearRequest).
+  const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
   const galleryColumn = gallery.open && route === 'home' && (
     <GalleryColumn
       manifest={gallery.manifest}
@@ -5810,6 +5813,7 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
+      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -7849,6 +7853,8 @@ function AppCore() {
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
             onShowUseCase={gallery.available ? gallery.showFor : null}
+            onUseCaseCleared={gallery.clearMode}
+            useCaseClearRequest={useCaseClearRequest}
             codingModeEnabled={false}
           />
         ))}

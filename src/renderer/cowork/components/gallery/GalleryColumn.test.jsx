@@ -451,6 +451,14 @@ describe('GalleryColumn on a use case', () => {
   it('says which use case it shows, and lists its example then its samples', () => {
     render(<OnUseCase onStart={vi.fn()} />);
     expect(screen.getByTestId('gallery-mode-filter')).toHaveTextContent('Use case: Spreadsheet');
+    // A short line about the use case, not the gallery's general intro.
+    expect(screen.getByText('Ideas to get you started with Spreadsheet.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Running out of ideas\?/)).toBeNull();
+    // The list is already the use case: no category tabs.
+    expect(screen.queryByRole('tab')).toBeNull();
+    // Every card has a picture: a sample's is its use case's icon tile.
+    const sample = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
+    expect(sample.querySelector('svg')).not.toBeNull();
     const listed = Array.from(document.querySelectorAll('[data-entry-id]')).map((el) => el.dataset.entryId);
     expect(listed[0]).toBe('turn-a-bank-statement-into-a-spreadsheet');
     expect(listed.slice(1).every((id) => id.startsWith('sample:spreadsheet:'))).toBe(true);
@@ -466,10 +474,14 @@ describe('GalleryColumn on a use case', () => {
     expect(screen.queryByRole('button', { name: /Back to/ })).toBeNull();
   });
 
-  it('shows every use case again once the filter is cleared', async () => {
-    render(<OnUseCase onStart={vi.fn()} />);
+  it('shows every use case again once the filter is cleared, and tells Home', async () => {
+    const onClearMode = vi.fn();
+    render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Spreadsheet' }));
+    expect(onClearMode).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(screen.getAllByRole('tab').length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
     expect(document.querySelector('[data-entry-id^="sample:"]')).toBeNull();
     expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).not.toBeNull();
   });

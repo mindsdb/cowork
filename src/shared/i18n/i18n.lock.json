@@ -189651,6 +189651,40 @@
       "text": "9113d24105a7"
     }
   },
+  "shell:gallery.modeIntro": {
+    "de": {
+      "from": "dfe66634e1cf",
+      "text": "a591ef5cb4de"
+    },
+    "es": {
+      "from": "dfe66634e1cf",
+      "text": "58c7962917cd"
+    },
+    "fr": {
+      "from": "dfe66634e1cf",
+      "text": "dc5c883731cd"
+    },
+    "it": {
+      "from": "dfe66634e1cf",
+      "text": "0acaf4a7fd18"
+    },
+    "ja": {
+      "from": "dfe66634e1cf",
+      "text": "a7147e7b10b2"
+    },
+    "ko": {
+      "from": "dfe66634e1cf",
+      "text": "f37cc7c95ccf"
+    },
+    "pt-BR": {
+      "from": "dfe66634e1cf",
+      "text": "d1a5b6fcf913"
+    },
+    "zh-CN": {
+      "from": "dfe66634e1cf",
+      "text": "8bc1e47cccbb"
+    }
+  },
   "shell:gallery.needs": {
     "de": {
       "from": "9088e4ae9015",

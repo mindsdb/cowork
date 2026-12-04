@@ -6,7 +6,7 @@ import { MarkdownContent } from '../markdown/MarkdownContent';
 import { answerMarkdown } from './galleryAnswer';
 import { useTranslation } from '../../../lib/i18n';
 import { productName } from '../../../lib/deploymentBrand';
-import { ALL_CATEGORIES, filterGallery } from './galleryFilter';
+import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
 import { TASK_MODES } from '../taskmodes/taskModes';
 import { runMinutes, startsNow, takesOwnFile } from './galleryRules';
 import { trackGalleryExampleOpened, trackGallerySearched } from '../../lib/analytics';
@@ -32,13 +32,18 @@ function Meta({ entry }) {
   return <span className="text-[12px] text-ink-3">{parts.join(' · ')}</span>;
 }
 
-/* A use case's sample prompt (galleryFilter.sampleEntries) has no picture:
-   its use case's name stands in, and the arrow says a click fills the box,
-   as the samples under Home's box did. */
+/* A use case's sample prompt (galleryFilter.sampleEntries) has no finished
+   example to picture: it gets the use case's icon on the accent-tinted tile
+   its chip in the box wears, the same size as an example's thumbnail. The
+   arrow says a click fills the box, as the samples under it did. */
 function SamplePicture({ entry }) {
+  const icon = Ico[entry.mode.icon] ?? Ico.sparkle;
   return (
-    <span aria-hidden="true" className="w-[104px] h-[64px] rounded-md shrink-0 bg-surface-3 grid place-items-center px-2 text-center text-[11px] font-semibold text-ink-3">
-      {entry.mode.chipLabel}
+    <span
+      aria-hidden="true"
+      className="w-[104px] h-[64px] rounded-md shrink-0 grid place-items-center border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface-2))] text-accent"
+    >
+      {icon(22)}
     </span>
   );
 }
@@ -192,6 +197,9 @@ export default function GalleryColumn({
   place: placeProp = null, onPlaceChange = null,
   // 'panel' beside Home, drawn like the sidebar; 'sheet' over Home on a phone.
   variant = 'panel',
+  // The person cleared the use case the column was opened on (its chip's ×),
+  // so Home drops it from the box too.
+  onClearMode = null,
   // Keeps the bottom-right corner clear for the app's Appearance button.
   reserveCorner = false,
 }) {
@@ -268,7 +276,7 @@ export default function GalleryColumn({
     [manifest, query, category, mode],
   );
   // The use case the column was opened on, when it was (useHomeGallery.showFor).
-  const modeLabel = mode ? TASK_MODES.find((m) => m.id === mode)?.chipLabel ?? null : null;
+  const modeLabel = mode ? nameOfUseCase(TASK_MODES.find((m) => m.id === mode)) || null : null;
 
   // One search is one event: keyed on the text alone, so a tab clicked while
   // searching does not record it again. The count is the one at settle time.
@@ -362,7 +370,7 @@ export default function GalleryColumn({
               <Button icon size="sm" variant="subtle" className="-mr-1.5" aria-label={t('gallery.hide')} onClick={() => onHide('button')}>{Ico.close(14)}</Button>
             </div>
             <p className="m-0 text-[13px] leading-snug text-ink-2">
-              {t('gallery.intro', { product: productName('Cowork') })}
+              {modeLabel ? t('gallery.modeIntro', { mode: modeLabel }) : t('gallery.intro', { product: productName('Cowork') })}
             </p>
           </div>
           {manifest && (
@@ -385,12 +393,17 @@ export default function GalleryColumn({
                     size="sm"
                     variant="subtle"
                     aria-label={t('gallery.clearMode', { mode: modeLabel })}
-                    onClick={() => update({ mode: null, category: ALL_CATEGORIES })}
+                    onClick={() => {
+                      update({ mode: null, category: ALL_CATEGORIES });
+                      onClearMode?.();
+                    }}
                   >
                     {Ico.close(12)}
                   </Button>
                 </div>
               )}
+              {/* On a use case the list is already that use case: no tabs. */}
+              {!modeLabel && (
               <Tabs value={category} onValueChange={setCategory}>
                 <TabList className="flex-wrap gap-[6px] border-b-0" aria-label={t('gallery.tabsLabel')}>
                   {tabs.map((tab) => {
@@ -403,6 +416,7 @@ export default function GalleryColumn({
                   })}
                 </TabList>
               </Tabs>
+              )}
             </>
           )}
         </div>

@@ -95,6 +95,11 @@ export function useHomeGallery({
     show('mode');
   }, [show]);
 
+  // The use case was taken out of Home's box: the column shows every one again.
+  const clearMode = useCallback(() => {
+    setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
+  }, []);
+
   // `send` is what the click decided (startsNow), carried with the pick so a
   // pick that waits (Home still loading) does what the button said.
   const start = useCallback((entry, send = sendsAtOnce(entry)) => {
@@ -131,6 +136,7 @@ export function useHomeGallery({
     retry: load,
     show,
     showFor,
+    clearMode,
     hide,
     start,
     pick,

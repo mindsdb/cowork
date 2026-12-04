@@ -363,6 +363,11 @@ export default function HomeView({
   // sample prompts it then lists; null where the gallery is not available,
   // and the samples show under the box instead.
   onShowUseCase = null,
+  // The box's use case and the gallery's stay one: taking it out of the box
+  // clears the gallery's (onUseCaseCleared), and clearing the gallery's
+  // (useCaseClearRequest, a count that changes) takes it out of the box.
+  onUseCaseCleared = null,
+  useCaseClearRequest = 0,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -375,6 +380,13 @@ export default function HomeView({
   // Selected task mode (ENG-1594). Null = default view (pill row visible).
   // Owns the composer placeholder, the toolbar chip, and the sample list.
   const [taskMode, setTaskMode] = useState(null);
+  // The gallery's use case chip was cleared: drop the use case from the box,
+  // adjusted while rendering when the request changes.
+  const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
+  if (useCaseClearRequest !== seenUseCaseClear) {
+    setSeenUseCaseClear(useCaseClearRequest);
+    if (isUseCase(taskMode)) setTaskMode(null);
+  }
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -961,7 +973,10 @@ export default function HomeView({
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
-              onClearTaskMode={() => setTaskMode(null)}
+              onClearTaskMode={() => {
+                if (isUseCase(taskMode)) onUseCaseCleared?.();
+                setTaskMode(null);
+              }}
               prefill={prefill}
               project={project}
               onProjectChange={onProjectChange}

@@ -6,6 +6,10 @@ import { sampleId } from '../../lib/consoleHandoff';
 
 export const ALL_CATEGORIES = 'all';
 
+/** What the gallery calls a use case: its noun ("Apps") where its chip
+    reads as an action ("Develop apps"), else its chip label ("Slides"). */
+export const nameOfUseCase = (mode) => mode?.chipNoun || mode?.chipLabel || '';
+
 // Plain words people use for what a mode makes, so "excel" or "deck" finds the
 // examples even when no title says it.
 const MODE_WORDS = {
@@ -64,8 +68,8 @@ export function sampleEntries(modeId, manifest) {
     sample,
     title: sampleLabel(sample),
     description: '',
-    badge: mode.chipLabel,
-    category: mode.chipLabel,
+    badge: nameOfUseCase(mode),
+    category: nameOfUseCase(mode),
     needs: '',
     start: null,
     thumbnail: null,

@@ -67,6 +67,15 @@ describe('useHomeGallery', () => {
     expect(trackGalleryShown).toHaveBeenCalledWith('mode');
   });
 
+  it('shows every use case again once the use case leaves the box', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    act(() => result.current.clearMode());
+    expect(result.current.place.mode).toBeNull();
+    expect(result.current.open).toBe(true);
+  });
+
   it('drops the flag the first-run opening kept', () => {
     window.localStorage.setItem('anton.gallery.settled', '1');
     mount();

@@ -539,7 +539,8 @@
     "ownFile": "Use my own file",
     "makeSomethingNew": "Make something new",
     "showingMode": "Use case: {mode}",
-    "clearMode": "Show every use case, not only {mode}"
+    "clearMode": "Show every use case, not only {mode}",
+    "modeIntro": "Ideas to get you started with {mode}."
   },
   "usageGauge": {
     "window": {

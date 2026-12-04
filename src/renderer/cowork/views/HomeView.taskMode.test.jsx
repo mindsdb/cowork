@@ -31,8 +31,8 @@ const renderHome = (overrides = {}) => {
     onPrefill: vi.fn(),
     ...overrides,
   };
-  render(<HomeView {...props} />);
-  return props;
+  const view = render(<HomeView {...props} />);
+  return { ...props, rerender: (next) => view.rerender(<HomeView {...props} {...next} />) };
 };
 
 const slides = TASK_MODES.find((m) => m.id === 'slides');
@@ -63,6 +63,21 @@ describe('HomeView task modes (ENG-1594)', () => {
     expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
     expect(screen.getByPlaceholderText(slides.placeholder)).toBeInTheDocument();
     expect(screen.queryByText('Sample prompts')).not.toBeInTheDocument();
+  });
+
+  /* ENG-5106: the box's use case and the gallery's stay one. */
+  it('takes the use case out of the box when the gallery clears it, and tells the gallery when the box drops it', async () => {
+    const user = userEvent.setup();
+    const onUseCaseCleared = vi.fn();
+    const props = renderHome({ onShowUseCase: vi.fn(), onUseCaseCleared, useCaseClearRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    await user.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(onUseCaseCleared).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    props.rerender({ useCaseClearRequest: 1 });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
   });
 
   it('sending with a mode appends the instruction line and clears the mode', async () => {
