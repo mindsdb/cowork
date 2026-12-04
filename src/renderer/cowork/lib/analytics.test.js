@@ -2723,13 +2723,13 @@ describe('finished tasks on Home', () => {
     analytics.trackContinueShown('conv-9', { state: 'answer', ageDays: 1 });
     analytics.trackContinueClicked('conv-9', { action: 'open', state: 'answer' });
     expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
-    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', step: null });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', state: 'answer' });
   });
 
   it('leaves out a client placeholder id, which matches nothing on the server', async () => {
     const fetchMock = mockFetch();
     const analytics = await importAnalytics();
-    analytics.trackContinueClicked('tmp-123', { action: 'open', state: 'answer' });
+    analytics.trackContinueClicked('tmp-123', { state: 'answer' });
     const event = await sentEvent(fetchMock, 'home_continue_clicked');
     expect(event.properties.conversation_id).toBeUndefined();
   });

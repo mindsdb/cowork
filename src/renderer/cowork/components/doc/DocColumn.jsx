@@ -75,7 +75,6 @@ export default function DocColumn({ side, narrow, areaRef }) {
         onClose={side.close}
         onAskAgent={side.askAgent}
         onViewChange={side.onViewChange}
-        shareRequest={doc.shareRequest ?? null}
       />
     </div>
   );

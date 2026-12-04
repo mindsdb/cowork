@@ -68,6 +68,24 @@ describe('Projects page', () => {
     expect(screen.queryByTestId('project-access-tag')).toBeNull();
   });
 
+  /* Share sits just left of the side panel's toggle: in the panel's top row
+     while it is open, and at the end of the header, before Expand, once it
+     is closed, never under the floating toggle. */
+  it('keeps Share just left of the panel toggle, open or closed', () => {
+    render(<ProjectsView projects={[mineOrg]} selectedProject={mineOrg} />);
+    const besideToggle = (label) => {
+      const toggle = screen.getByRole('button', { name: label });
+      const row = toggle.parentElement;
+      const items = Array.from(row.children);
+      const share = screen.getByTestId('project-share-trigger');
+      return row.contains(share) && items.indexOf(items.find((el) => el.contains(share))) < items.indexOf(toggle);
+    };
+    expect(besideToggle('Collapse panel')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse panel' }));
+    expect(besideToggle('Expand panel')).toBe(true);
+    expect(screen.getAllByTestId('project-share-trigger')).toHaveLength(1);
+  });
+
   it('gives the owner Share and the shared notice, and anyone else a read-only Shared', async () => {
     const { unmount } = render(<ProjectsView projects={[mineOrg]} selectedProject={mineOrg} />);
     expect(screen.getByTestId('project-share-trigger')).toHaveTextContent('Shared');

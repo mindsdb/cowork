@@ -4,11 +4,12 @@
  * gone once the person has seen them.
  *
  * Which tasks are read from the task list the app already holds and the seen
- * marks this device keeps (lib/taskSeen); what each row says comes from the
+ * marks this device keeps (hooks/useSeenMarks); what each row says comes from the
  * transcript the app already warms, never from the agent's own words.
  */
 
 import { turnHasArtifact } from './nextSteps';
+import { openQuestionOf } from './turnSegments';
 
 /** Where Home keeps when the person last had each task open. */
 export const FINISHED_SEEN_KEY = 'cowork:home-task-seen:v1';
@@ -78,18 +79,6 @@ function artifactTitleOf(answer) {
   return step?.data?.title || step?.label || '';
 }
 
-/* The question the person can still answer, by the chat's own rule
-   (lib/turnSegments): the turn's last question, an `ask:` one, unanswered or
-   timed out, since an `ask:` question keeps taking a reply after the turn
-   ends. Other question cards (a browser step, a limit) close with the turn. */
-function openQuestionOf(steps) {
-  const last = [...(steps || [])].reverse().find((s) => s?.badge === 'AskUser');
-  if (!last) return null;
-  const answer = last.data?.answer;
-  const isAsk = String(last.data?.question_id || '').startsWith('ask:');
-  return isAsk && (!answer || answer.status === 'timeout') ? last : null;
-}
-
 /**
  * How a finished task ended, for its row, or null while its transcript
  * hasn't loaded (the row then shows the task's own subtitle).
@@ -118,6 +107,19 @@ export function finishedSummary(task) {
   if (answer.incompleteReason === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
   if (turnHasArtifact(answer)) return { ...base, state: FINISHED_STATE.ARTIFACT, artifactTitle: artifactTitleOf(answer) };
   return { ...base, state: FINISHED_STATE.ANSWER, excerpt: answerExcerpt(answer.content) };
+}
+
+/* The Continue card this list replaced kept the task it was dismissed for
+   under this key; nothing reads it now. */
+const RETIRED_DISMISSED_KEY = 'anton.home.continueDismissed';
+
+/** Drops what the Continue card left in storage. Safe to call on every start. */
+export function forgetContinueCard() {
+  try {
+    window.localStorage.removeItem(RETIRED_DISMISSED_KEY);
+  } catch {
+    // Storage blocked: nothing was written there either.
+  }
 }
 
 /** Whole days between the task's last activity and now, for analytics. */

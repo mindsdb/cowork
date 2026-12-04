@@ -33,8 +33,8 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import { FINISHED_SEEN_KEY, finishedSummary, pickFinishedTasks } from './lib/finishedTasks';
-import { changedSinceSeen, useSeenMarks } from './lib/taskSeen';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
+import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -798,7 +798,7 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
-  // The conversations that warm-up reads, so the Continue card doesn't read
+  // The conversations that warm-up reads, so Home's finished tasks don't read
   // one of them a second time.
   const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
@@ -2656,6 +2656,25 @@ function AppCore() {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
 
+  // Merges a warmed transcript in without disturbing a live conversation:
+  // anything mid-stream, or already filled, keeps what it has.
+  // Shared by the startup warm-up and Home's finished tasks (ENG-5106).
+  const warmTranscript = useCallback((id, msgs, page) => setTasks((prev) => prev.map((t) => {
+    if (t.id !== id) return t;
+    const local = Array.isArray(t.messages) ? t.messages : [];
+    if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
+    // The warm-up fetches a page, not the whole history, so the boundary has
+    // to come from what it actually loaded. Hardcoding "nothing more to
+    // load" here is what hid "load earlier" on every recently-opened task.
+    return {
+      ...t,
+      messages: msgs,
+      messagesStatus: 'loaded',
+      hasMoreMessages: page?.hasMoreMessages ?? false,
+      messagesCursor: page?.messagesCursor ?? null,
+    };
+  })), []);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
@@ -2665,23 +2684,6 @@ function AppCore() {
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Merges a warmed transcript in without disturbing a live conversation:
-    // anything mid-stream, or already filled, keeps what it has.
-    const warmTranscript = (id, msgs, page) => setTasks((prev) => prev.map((t) => {
-      if (t.id !== id) return t;
-      const local = Array.isArray(t.messages) ? t.messages : [];
-      if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
-      // The warm-up fetches a page, not the whole history, so the boundary has
-      // to come from what it actually loaded. Hardcoding "nothing more to
-      // load" here is what hid "load earlier" on every recently-opened task.
-      return {
-        ...t,
-        messages: msgs,
-        messagesStatus: 'loaded',
-        hasMoreMessages: page?.hasMoreMessages ?? false,
-        messagesCursor: page?.messagesCursor ?? null,
-      };
-    }));
     // Claimed synchronously, not on resolve: refreshData re-enters on the
     // serverOnline false->true flip that its own fetchHealth above causes, and
     // /health beats a 200-conversation list every time — so latching in the
@@ -2734,7 +2736,7 @@ function AppCore() {
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
 
   useEffect(() => {
     refreshData();
@@ -3983,21 +3985,28 @@ function AppCore() {
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
   // Home's finished tasks (lib/finishedTasks, ENG-5106): tasks that finished
   // since the person last had them open, listed with the running ones. The
-  // task on screen is marked seen up to its last change (lib/taskSeen), so a
+  // task on screen is marked seen up to its last change (hooks/useSeenMarks), so a
   // task opened from anywhere leaves the list.
-  const selectedTaskUpdatedAt = tasks.find((t) => t.id === activeTaskId)?.updatedAt ?? null;
-  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, activeTaskId, selectedTaskUpdatedAt);
-  const finishedTasks = useMemo(
+  // On screen, not just selected: the selection survives going to Settings
+  // or Projects, and a task that finishes there hasn't been seen.
+  const taskOnScreen = route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
+  const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
+  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
+  // Every finished task the person hasn't seen; Home lists the newest few,
+  // and Clear marks them all, so clearing never pulls older ones in.
+  const unseenFinished = useMemo(
     () => pickFinishedTasks(tasks, {
       inFlight: inFlightSet,
-      isUnseen: (t) => t.id !== activeTaskId && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+      isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+      max: Infinity,
     }),
-    [tasks, inFlightSet, homeSeen, activeTaskId],
+    [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
+  const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
   // The startup warm-up reads only the newest conversations, and scheduled
   // runs count among them, so a listed task can sit past it and never load.
-  // Read those transcripts here, once each, merged like the warm-up's, so each
-  // row can say how its task ended.
+  // Read those transcripts here, once each, merged as the warm-up merges
+  // them, so each row can say how its task ended.
   const finishedFetchedRef = useRef(new Set());
   const unloadedFinishedIds = finishedTasks
     .filter((t) => t.messagesStatus !== 'loaded')
@@ -4009,20 +4018,11 @@ function AppCore() {
       if (finishedFetchedRef.current.has(id) || warmingIdsRef.current.has(id)) continue;
       finishedFetchedRef.current.add(id);
       fetchSession(id).then((fresh) => {
-        if (!fresh || !Array.isArray(fresh.messages)) return;
-        setTasks((prev) => prev.map((t) => {
-          if (String(t.id) !== id || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
-          return {
-            ...t,
-            messages: fresh.messages,
-            messagesStatus: 'loaded',
-            hasMoreMessages: fresh.hasMoreMessages ?? false,
-            messagesCursor: fresh.messagesCursor ?? null,
-          };
-        }));
+        if (fresh && Array.isArray(fresh.messages)) warmTranscript(id, fresh.messages, fresh);
       }).catch(() => {});
     }
-  }, [unloadedFinishedIds]);
+  }, [unloadedFinishedIds, warmTranscript]);
+  useEffect(() => { forgetContinueCard(); }, []);
   const homeFinished = useMemo(
     () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
     [finishedTasks],
@@ -4031,7 +4031,7 @@ function AppCore() {
   // finished ones are marked seen.
   const clearHomeTasks = () => {
     clearActive();
-    markHomeSeen(finishedTasks.map((t) => [String(t.id), t.updatedAt]));
+    markHomeSeen(unseenFinished.map((t) => [String(t.id), t.updatedAt]));
   };
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,

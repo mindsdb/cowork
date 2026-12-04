@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 
 import type { CodingSession } from './api';
-import { changedSinceSeen, useSeenMarks, type SeenState } from '../lib/taskSeen';
+import { changedSinceSeen, useSeenMarks, type SeenState } from '../hooks/useSeenMarks';
 
 
 const SEEN_KEY = 'cowork:code-task-seen:v1';

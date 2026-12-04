@@ -172,3 +172,17 @@ describe('a finished task the person opens', () => {
     await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
   });
 });
+
+/* Found in review: Clear marked only the rows on screen, so older unseen
+   tasks moved straight up into the list. */
+describe('Clear on Home', () => {
+  it('marks every unseen finished task, not only the ones listed', async () => {
+    const own = Array.from({ length: 5 }, (_, i) => row(`own-${i}`, (3 + i) * HOUR, { title: `Own task ${i}` }));
+    spies.fetchSessions.mockReset().mockResolvedValue(own);
+    spies.fetchSession.mockReset().mockResolvedValue(null);
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
+  });
+});

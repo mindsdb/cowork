@@ -230,6 +230,31 @@ function finishedLine(t, task, summary) {
   }
 }
 
+/* One task row on Home: a marker, the title and a second line, opening the
+   task. A running task's marker pulses; a finished one's is a check. */
+function HomeTaskRow({ marker, title, line, onClick, testId }) {
+  return (
+    <button
+      type="button"
+      // <button> (not <div>) so the global `button { -webkit-app-region:
+      // no-drag }` rule fires — otherwise the window-shell drag region
+      // swallows mousedown. The utilities below reset the button chrome so
+      // it matches the prior <div> layout; `.task-row` owns the rest.
+      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+      onClick={onClick}
+      aria-label={title}
+      data-testid={testId}
+    >
+      {marker}
+      <div className="flex-1 min-w-0">
+        <div className="text-base font-medium text-strong">{title}</div>
+        <div className="text-[12px] text-[var(--frost-600)] mt-[2px] truncate">{line}</div>
+      </div>
+      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
+    </button>
+  );
+}
+
 function FinishedRow({ task, summary, onSelect }) {
   const { t } = useTranslation('shell');
   const state = summary?.state ?? null;
@@ -237,23 +262,16 @@ function FinishedRow({ task, summary, onSelect }) {
     if (state) trackContinueShown(task.id, { state, ageDays: ageInDays(task) });
   }, [task, state]);
   return (
-    <button
-      type="button"
-      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+    <HomeTaskRow
+      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>}
+      title={task.title}
+      line={finishedLine(t, task, summary)}
       onClick={() => {
-        trackContinueClicked(task.id, { action: 'open', state });
+        trackContinueClicked(task.id, { state });
         onSelect(task.id);
       }}
-      aria-label={task.title}
-      data-testid="home-finished-task"
-    >
-      <span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>
-      <div className="flex-1 min-w-0">
-        <div className="text-base font-medium text-strong">{task.title}</div>
-        <div className="text-[12px] text-[var(--frost-600)] mt-[2px] truncate">{finishedLine(t, task, summary)}</div>
-      </div>
-      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
-    </button>
+      testId="home-finished-task"
+    />
   );
 }
 
@@ -271,25 +289,14 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
         <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
       </div>
       <div className="flex flex-col gap-[2px]">
-        {tasks.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            // <button> (not <div>) so the global `button { -webkit-app-region:
-            // no-drag }` rule fires — otherwise the window-shell drag region
-            // swallows mousedown. The utilities below reset the button chrome so
-            // it matches the prior <div> layout; `.task-row` owns the rest.
-            className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
-            onClick={() => onSelect(t.id)}
-            aria-label={t.title}
-          >
-            <span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-[7px]" />
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium text-strong">{t.title}</div>
-              <div className="text-[12px] text-[var(--frost-600)] mt-[2px]">{t.subtitle}</div>
-            </div>
-            <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
-          </button>
+        {tasks.map((task) => (
+          <HomeTaskRow
+            key={task.id}
+            marker={<span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-[7px]" />}
+            title={task.title}
+            line={task.subtitle}
+            onClick={() => onSelect(task.id)}
+          />
         ))}
         {finished.map(({ task, summary }) => (
           <FinishedRow key={task.id} task={task} summary={summary} onSelect={onSelect} />

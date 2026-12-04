@@ -64,7 +64,7 @@ describe('HomeView finished tasks', () => {
     renderHome({ finishedTasks: [MADE], onSelectTask });
     fireEvent.click(screen.getByRole('button', { name: 'CRM comparison' }));
     expect(onSelectTask).toHaveBeenCalledWith('f1');
-    expect(analytics.clicked).toHaveBeenCalledWith('f1', { action: 'open', state: 'artifact' });
+    expect(analytics.clicked).toHaveBeenCalledWith('f1', { state: 'artifact' });
   });
 
   it('says how a task ended when it made nothing to show', () => {

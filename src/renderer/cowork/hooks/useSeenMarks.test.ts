@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { changedSinceSeen, readSeen, useSeenMarks, withSeen } from './taskSeen';
+import { changedSinceSeen, readSeen, useSeenMarks, withSeen } from './useSeenMarks';
 
 
 const KEY = 'test:seen';

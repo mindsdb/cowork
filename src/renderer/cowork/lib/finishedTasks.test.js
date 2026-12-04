@@ -5,6 +5,7 @@ import {
   FINISHED_STATE,
   answerExcerpt,
   finishedSummary,
+  forgetContinueCard,
   pickFinishedTasks,
 } from './finishedTasks';
 
@@ -140,5 +141,15 @@ describe('answerExcerpt', () => {
   it('drops Markdown and code, and cuts long answers', () => {
     expect(answerExcerpt('See [the site](https://x.example) and `code`\n\n```js\nx\n```')).toBe('See the site and code');
     expect(answerExcerpt('a'.repeat(300)).endsWith('…')).toBe(true);
+  });
+});
+
+describe('forgetContinueCard', () => {
+  it('drops the key the Continue card left, and nothing else', () => {
+    window.localStorage.setItem('anton.home.continueDismissed', 't1');
+    window.localStorage.setItem('cowork:home-task-seen:v1', '{}');
+    forgetContinueCard();
+    expect(window.localStorage.getItem('anton.home.continueDismissed')).toBeNull();
+    expect(window.localStorage.getItem('cowork:home-task-seen:v1')).toBe('{}');
   });
 });
