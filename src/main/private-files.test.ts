@@ -1811,6 +1811,28 @@ describe('othersFuseStartRefusal, the start gate', () => {
       expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
     });
 
+    /* The same holds in each check after the gate past a failed look: a
+     * mount the table names on the path a check was given counts only where
+     * another account made it, so an administrator's mounts inside the
+     * guarded folder and at a home's `accounts` refuse no check, while
+     * another account's mount at `bob/mnt` still takes the look at `bob`,
+     * which fails. */
+    it('passes, in each check after the gate, an administrator’s FUSE mount on the path it was given, past a failed look at bob', () => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      const file = path.join(inside, 'x.env');
+      const cowork = folder(path.join(mine, '.cowork'), 0o700);
+      const accounts = folder(path.join(cowork, 'accounts'), 0o700);
+      const top = folder(path.join(bob, 'mnt'), 0o700);
+      control.mountInfo = [fuseLine(top, theirs()), fuseLine(inside, process.getuid!() + 2).replace(/^36 25/, '37 25'), fuseLine(accounts, process.getuid!() + 2).replace(/^36 25/, '38 25')].join('');
+
+      expect(refusalOfFolderTree(guarded, LINUX)).toBeNull();
+      expect(refusalOfFileAt(file, LINUX)).toBeNull();
+      expect(refusalOfName(file, LINUX)).toBeNull();
+      expect(startRefusalOfHome(cowork, LINUX)).toBeNull();
+      expect(looksAtBob()).toEqual([bob, bob, bob, bob]);
+    });
+
     /* Two mounts that only a look can tell: the look at `bob` for the first
      * fails, and the look at `mine.`, which the fs fake finds as `mine`,
      * shows that `.anton` holds the second. A held mount decides the verdict
