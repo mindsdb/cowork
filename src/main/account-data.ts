@@ -136,6 +136,7 @@ function dirHoldsEntries(dir: string): boolean {
  * and sidecars from before the launch hand-off wrote a generated
  * COWORK_AUTH_TOKEN there, so a plain launch produces a dotenv on an install
  * nobody has configured. A credential key with a value does prove it.
+ * Throws `OwnerUnread` for a `.env` whose owner Cowork could not check.
  */
 function envHoldsCredential(root: string): boolean {
   let text: string | null;
@@ -143,7 +144,12 @@ function envHoldsCredential(root: string): boolean {
     // One another account wrote while an older build left the home open holds
     // none of this user's credentials (readOwnTextFileSync).
     text = readOwnTextFileSync(path.join(root, ENV_FILE));
-  } catch {
+  } catch (err) {
+    /* One whose owner Cowork could not check, as where Windows could not
+     * report it or the Linux mount table could not be read, may hold the
+     * user's own credentials, so the root counts as holding data
+     * (`rootHoldsUserData`), rather than go to whoever signs in first. */
+    if (err instanceof OwnerUnread) throw err;
     return false; // unreadable
   }
   if (text === null) return false; // missing, or not the user's

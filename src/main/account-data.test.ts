@@ -154,6 +154,24 @@ describe('observing whether the install already had data', () => {
     expect(hadPreExistingData(home)).toBe(true);
   });
 
+  /* Read as no file, such a dotenv would let the record say this install
+   * had no data, and the first account to sign in would take its keys. */
+  it.each([
+    ['Windows could not report it', (env: string) => unread.add(env)],
+    ['the Linux mount table could not be read at its read', (env: string) => tableUnread.files.add(env)],
+  ])('records true for provider keys in a dotenv whose owner Cowork could not check, as where %s, and no database', (_case, uncheck) => {
+    const env = path.join(home, '.env');
+    fs.writeFileSync(env, 'ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n', 'utf-8');
+    uncheck(env);
+    try {
+      observePreExistingData(home);
+    } finally {
+      unread.clear();
+      tableUnread.files.clear();
+    }
+    expect(hadPreExistingData(home)).toBe(true);
+  });
+
   it('records true for a connector vault and no database', () => {
     fs.mkdirSync(path.join(home, 'data-vault'), { recursive: true });
     fs.writeFileSync(path.join(home, 'data-vault', 'postgres.json'), '{}', 'utf-8');
@@ -753,6 +771,25 @@ describe('stale quarantine roots', () => {
     fs.writeFileSync(path.join(accountRoot('_unresolved-deadbeef'), 'cowork.db'), 'x', 'utf-8');
     sweepStaleQuarantineRoots(home);
     expect(fs.existsSync(path.join(accountRoot('_unresolved-deadbeef'), 'cowork.db'))).toBe(true);
+  });
+
+  /* A sweep that took such a dotenv as none would remove the keys in it
+   * with the root. */
+  it.each([
+    ['Windows could not report it', (env: string) => unread.add(env)],
+    ['the Linux mount table could not be read at its read', (env: string) => tableUnread.files.add(env)],
+  ])('one whose dotenv holds provider keys is left where Cowork could not check who owns that dotenv, as where %s', (_case, uncheck) => {
+    makeAccountRoot('_unresolved-deadbeef');
+    const env = path.join(accountRoot('_unresolved-deadbeef'), '.env');
+    fs.writeFileSync(env, 'ANTON_ANTHROPIC_API_KEY=sk-not-a-real-key\n', 'utf-8');
+    uncheck(env);
+    try {
+      sweepStaleQuarantineRoots(home);
+    } finally {
+      unread.clear();
+      tableUnread.files.clear();
+    }
+    expect(fs.existsSync(env)).toBe(true);
   });
 
   it('a real account root is never swept', () => {
