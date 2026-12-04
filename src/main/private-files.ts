@@ -3302,9 +3302,9 @@ interface OthersFuse {
   /* The top of such a mount that a lookup of `name` in the folder at
    * `folder` may reach, where that folder holds such a top as one of its
    * entries, whatever spelling of its path the look took, by the start
-   * gate's rule (`reachAmong`), or null. Rejects with `HolderUnseen` where
-   * a look at a folder that holds such a top fails and no other such top
-   * decides (`firstHeld`). */
+   * gate's rule (`reachAtAnEntry`), or null. Rejects with `HolderUnseen`
+   * where a look at a folder that holds such a top fails and no other such
+   * top decides (`firstHeld`). */
   reachedAt(folder: string, name: string): Promise<TopReached | null>;
 }
 
@@ -3341,7 +3341,7 @@ function othersFuseIn(lines: readonly MountInfoLine[], directory: DirectoryOnce)
     for (const entry of entryTopsOf(folder, tops)) {
       if (mayHold(names, entry, listings) && (await has(entry.top))) entries.push(entry);
     }
-    return reachAmong(folder, name, entries, tops, listings, null);
+    return reachAtAnEntry(folder, name, entries, tops, listings, null);
   };
   return { has, where, reachedAt };
 }
@@ -5245,8 +5245,8 @@ function topAtAboveOrInside(real: string, fuse: FuseMountsSync): string | null {
  * worked, are `nameUnlisted`: each one's own name is listed and doesn't fold
  * to `name`, so a folder made at `name` is listed by it, and the walk goes
  * on. A top not given can't be reached by a lookup of `name` wherever it
- * sits, so no walk asks whether `folder` holds it (`reachAmong`). anton's
- * `_tops_the_listing_leaves_open` takes the tops the same way. */
+ * sits, so no walk asks whether `folder` holds it (`reachAtAnEntry`).
+ * anton's `_tops_the_listing_leaves_open` takes the tops the same way. */
 function topsTheListingLeavesOpen(folder: string, name: string, entries: readonly string[], listings: Listings): { top: string; nameUnlisted: boolean }[] {
   if (entries.length === 0) return [];
   const names = listed(folder, listings);
@@ -5286,9 +5286,9 @@ function entryTopsOf(at: string, tops: GateTops): PlacedTop[] {
  * of those tops needs a look and the start gate walks (`walking`), a top the
  * table names at, above or inside the path the walk is walking, as one
  * inside the folder a link of the user's led to, stops the walk first, with
- * no look, as a top it met (`beside` false). anton's `_reach_at_an_entry`
- * asks about the same tops. */
-function reachAmong(folder: string, name: string, entries: readonly PlacedTop[], tops: GateTops, listings: Listings, walking: Walking | null): TopReached | null {
+ * no look, as a top it met (`beside` false). anton's and cowork-server's
+ * `_reach_at_an_entry` ask about the same tops. */
+function reachAtAnEntry(folder: string, name: string, entries: readonly PlacedTop[], tops: GateTops, listings: Listings, walking: Walking | null): TopReached | null {
   if (entries.length === 0) return null;
   const onIt = entries.filter((placed) => placed.names[placed.names.length - 1] === name);
   const leftOpen = topsTheListingLeavesOpen(folder, name, entries.filter((placed) => !onIt.includes(placed)).map(({ top }) => top), listings);
@@ -5302,14 +5302,14 @@ function reachAmong(folder: string, name: string, entries: readonly PlacedTop[],
 
 /* The top of a FUSE mount another account made that a lookup of `name` in
  * the folder at the real path `folder` may reach, where that folder holds
- * such a top as one of its entries (`reachAmong`), by `fuse`, or null. A
+ * such a top as one of its entries (`reachAtAnEntry`), by `fuse`, or null. A
  * folder that may hold no such top as an entry is listed only where a walk's
  * way and a top's way part in a folder above it, and asked nothing for
  * it. `walking` is the path the start gate's walk is walking, or null for a
  * check after the gate (`firstHeld`). */
 function topNameMayReach(folder: string, name: string, fuse: FuseMountsSync, listings: Listings, walking: string | null): TopReached | null {
   const entries = othersAmong(folder, entryTopsOf(folder, fuse), listings, (top) => isOthersFuseSync(fuse, top));
-  return reachAmong(folder, name, entries, fuse, listings, walking === null ? null : { real: walking, fuse });
+  return reachAtAnEntry(folder, name, entries, fuse, listings, walking === null ? null : { real: walking, fuse });
 }
 
 /* Where `resolveBesideOthersFuse` found a path leads: a top it met
@@ -5350,10 +5350,10 @@ type GateReach = TopReached | { real: string; ended: boolean; stoodIn: string };
  * `HolderUnseen` where the look at a folder that holds such a top fails
  * (`sameEntry`) and no other such top decides (`firstHeld`). At each folder
  * of the way it asks only about a top whose own name is the next name, or
- * one the folder's listing leaves open (`reachAmong`), so a look off the way
- * that fails, as at another account's home folder beside the user's in a
- * `/home` the user may search but not list, refuses nothing where its answer
- * can't change the verdict. With `onTheWay`, as the start gate walks, it
+ * one the folder's listing leaves open (`reachAtAnEntry`), so a look off the
+ * way that fails, as at another account's home folder beside the user's in
+ * a `/home` the user may search but not list, refuses nothing where its
+ * answer can't change the verdict. With `onTheWay`, as the start gate walks, it
  * takes before any such look a top the table names at, above or inside the
  * path it is walking, the folders it resolved with the rest of the names
  * joined on, where no `..` is among them (`firstHeld`). anton's and
