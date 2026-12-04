@@ -1,9 +1,8 @@
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu } from './ui';
+import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
-import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
@@ -21,7 +20,6 @@ import FirstArtifactTip from './onboarding/FirstArtifactTip';
 import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import DesktopOfferModal from './DesktopOfferModal';
-import VoiceLauncher from './VoiceLauncher';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
@@ -82,6 +80,9 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
     </button>
   );
 }
+
+// The Agent group's pages: it opens on its own when one of them is showing.
+const AGENT_ROUTES = new Set(['memory', 'skills']);
 
 // One destination on the collapsed sidebar's icon rail (ENG-4923): the same
 // place its NavItem goes, with the label as tooltip and accessible name.
@@ -393,8 +394,6 @@ export default function Sidebar({
   collapsed = false,
   // The voice call's card, docked above the footer while a call runs.
   callCard = null,
-  // The voice call's button while folded to the icon rail (ENG-4923).
-  railCall = null,
   onToggleCollapsed,
   onPinTask,
   onUnpinTask,
@@ -576,18 +575,13 @@ export default function Sidebar({
   // list below; pinning this to onMouseEnter/onMouseLeave on the
   // heading div makes the hit area exactly the heading's bounding
   // box and nothing else.
-  const [recentsHeadingHover, setRecentsHeadingHover] = useState(false);
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
-  // tasks unreachable). Capped at 100 to match RecentsModal; the
-  // "View all →" link covers anything beyond that.
+  // tasks unreachable). Capped at 100; View all, beside the heading, covers
+  // anything beyond that.
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
-  // "Show more" hidden for now — kept the modal + state plumbing
-  // so we can flip this back on later without rewiring anything.
-  const hasMoreRecents = false;
 
-  const [recentsModalOpen, setRecentsModalOpen] = useState(false);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
 
   // Anchor for the first-artifact tip — the Live Artifacts nav row (the
@@ -654,7 +648,7 @@ export default function Sidebar({
         <>
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
           <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
-          <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+          <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
           <RailMoreMenu
             notices={notices}
@@ -662,7 +656,7 @@ export default function Sidebar({
             items={[
               railSearchItem,
               { icon: Ico.brain(14), label: t('sidebar.nav.memories'), onClick: () => onNavigate('memory') },
-              { icon: Ico.cube(14), label: t('sidebar.nav.skillsLibrary'), onClick: () => onNavigate('skills') },
+              { icon: Ico.cube(14), label: t('sidebar.nav.skills'), onClick: () => onNavigate('skills') },
               showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
             ].filter(Boolean)}
           />
@@ -687,7 +681,6 @@ export default function Sidebar({
       )}
       {/* Signed in, the account avatar ends the rail and its menu holds
           Settings (ENG-4923); otherwise the cog does. */}
-      <VoiceLauncher rail call={railCall} />
       {showsUserMenu && <UsageGaugeRail onManage={() => onNavigate('settings:usage')} />}
       {showsUserMenu ? (
         <UserMenu compact user={accountUser} onOpenSettings={() => onNavigate('settings')} onOpenAppearance={onOpenDisplaySettings} />
@@ -864,7 +857,7 @@ export default function Sidebar({
             <NavItem icon={Ico.folder(16)}  label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')}  active={activeRoute === 'projects'}  badge={showCounters ? (projectsCount  || null) : null} />
             <NavItem icon={Ico.clock(16)}   label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} badge={showCounters ? (scheduledCount || null) : null} />
             <NavItem
-              icon={Ico.sparkle(16)}
+              icon={Ico.fileStack(16)}
               label={t('sidebar.nav.artifacts')}
               elementRef={artifactsNavRef}
               onClick={openArtifacts}
@@ -940,14 +933,20 @@ export default function Sidebar({
             as a category alongside Pinned / Recent instead of a drawn
             box (fewer edges). Labels name what the user OWNS (plural
             collections) rather than the engine's abstract concepts. */}
-        <div className="section-label">{t('sidebar.agent')}</div>
-        <div className="nav-list px-2.5 flex flex-col gap-px">
-          <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
-          <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
-          {showCompare && (
-            <NavItem icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
-          )}
-        </div>
+        {/* Collapsed by default (ENG-5106), so the person's tasks get the
+            room; open already when one of its pages is the one showing. */}
+        <Collapsible
+          variant="compact"
+          title={t('sidebar.agent')}
+          defaultOpen={AGENT_ROUTES.has(activeRoute)}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
+        >
+          <div className="nav-list px-2.5 flex flex-col gap-px">
+            <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
+            <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skills')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
+          </div>
+        </Collapsible>
 
         {/* Pinned — only rendered when there are pinned tasks; an empty
             section just wastes rail space. */}
@@ -976,40 +975,32 @@ export default function Sidebar({
           </>
         )}
 
-        {/* Recents — heading row with a "View all →" link pinned
-            to the right end. Hidden at rest; appears on hover of
-            the *entire* row, including the empty space between
-            "Recents" and the link. CSS-driven hover (on the
-            `recents-heading` class) — using the parent's :hover
-            pseudo-class avoids the inline-mouseenter / pointer-
-            events gap that left the dead space between elements
-            non-receptive. The span flex-grows to fill the row so
-            the heading itself owns the empty space too. */}
-        <div
-          className="section-label recents-heading flex items-baseline gap-2 cursor-default w-full"
-          onMouseEnter={() => setRecentsHeadingHover(true)}
-          onMouseLeave={() => setRecentsHeadingHover(false)}
+        {/* Recents — open by default and collapsible from its heading
+            (ENG-5106), filling the rest of the sidebar while open. "View
+            all" sits at the end of the list, always shown. */}
+        <Collapsible
+          variant="compact"
+          fill
+          defaultOpen
+          title={t('search.recentTasks')}
+          // The task list, beside its heading: shown while the heading is
+          // hovered or the link has focus, as before ENG-5106.
+          aside={(
+            <Tooltip content={t('sidebar.viewAllTasks')}>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('tasks')}
+                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              >
+                {t('sidebar.viewAll')}
+              </button>
+            </Tooltip>
+          )}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
         >
-          <span className="flex-1">{t('search.recentTasks')}</span>
-          <Tooltip content={t('sidebar.viewAllTasks')}>
-            <button
-              type="button"
-              className="recents-viewall bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs tracking-[0.02em] normal-case"
-              onClick={() => onNavigate?.('tasks')}
-              style={{
-                // Dynamic: hover state (recentsHeadingHover), driven by the
-                // parent row's onMouseEnter/onMouseLeave above.
-                cursor: recentsHeadingHover ? 'pointer' : 'default',
-                opacity: recentsHeadingHover ? 1 : 0,
-                transform: recentsHeadingHover ? 'translateX(0)' : 'translateX(2px)',
-                pointerEvents: recentsHeadingHover ? 'auto' : 'none',
-              }}
-            >
-              {t('sidebar.viewAll')}
-            </button>
-          </Tooltip>
-        </div>
-        <div className="scroll-clean px-2.5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-px">
+        {/* As tall as its tasks, and scrolling once they outrun the sidebar. */}
+        <div className="scroll-clean px-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
               are all pinned that they have none — while their pinned tasks
@@ -1082,19 +1073,8 @@ export default function Sidebar({
               />
             );
           })}
-          {hasMoreRecents && (
-            <button
-              type="button"
-              onClick={() => setRecentsModalOpen(true)}
-              className="recents-show-more mt-1.5 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-between gap-2 hover:bg-surface-2 hover:border-line hover:text-ink [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
-            >
-              <span>{t('sidebar.showMore')}</span>
-              <span className="text-xs tabular-nums text-ink-4">
-                +{recentsAll.length - recents.length}
-              </span>
-            </button>
-          )}
         </div>
+        </Collapsible>
         </>
         )}
 
@@ -1305,16 +1285,6 @@ export default function Sidebar({
         feature={codeOfferOpen ? 'code_mode' : null}
         entry="sidebar_switch"
         onClose={() => setCodeOfferOpen(false)}
-      />
-      <RecentsModal
-        projects={projects}
-        open={recentsModalOpen}
-        onClose={() => setRecentsModalOpen(false)}
-        // Cap at 100 — beyond that the list is more usefully reached
-        // via global search (Cmd+K) than by scrolling.
-        tasks={recentsAll.slice(0, 100)}
-        onSelect={(id) => onSelectTask?.(id)}
-        onDelete={(id) => onDeleteTask?.(id)}
       />
     </aside>
   );

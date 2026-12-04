@@ -26,6 +26,7 @@ const ACCOUNT_KEYS = {
   'anton.composerDrafts:organization:abc': '{"v":1}',
   'anton.settingsCache:organization:abc': '{"v":1}',
   'anton:pinned-projects': '["p1"]',
+  'cowork:home-task-seen:v1': '{"baseline":"2026-12-01T00:00:00Z","seen":{}}',
   'mindshub-code:last-project': 'proj-9',
   'mindshub-code:last-folder': '/Users/me/app',
   'mindshub-code-terminal:session-1': 'term-a',

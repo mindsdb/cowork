@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readGalleryManifest, fetchGalleryManifest, galleryManifestUrl } from './galleryManifest';
-import { filterGallery, matchesQuery, ALL_CATEGORIES } from './galleryFilter';
-import { startsNow, galleryOffered, opensByItself, readGallerySettled, markGallerySettled, runMinutes, firstRunPreviewRequested, takeFirstRunPreview, clearFirstRunPreview } from './galleryRules';
+import { filterGallery, matchesQuery, sampleEntries, ALL_CATEGORIES } from './galleryFilter';
+import { TASK_MODES } from '../taskmodes/taskModes';
+import { startsNow, galleryOffered, forgetGallerySettled, runMinutes } from './galleryRules';
 
 const CONSOLE = 'https://console.example.test';
 const LIST_URL = `${CONSOLE}/gallery-examples/manifest.json`;
@@ -227,41 +228,6 @@ describe('galleryOffered', () => {
   });
 });
 
-describe('opensByItself', () => {
-  const base = { offered: true, hasManifest: true, tasksStatus: 'ready', taskCount: 0, settled: false };
-
-  it('opens for an account with no tasks yet', () => {
-    expect(opensByItself(base)).toBe(true);
-  });
-
-  it.each([
-    ['not offered here', { offered: false }],
-    ['no examples to show', { hasManifest: false }],
-    ['tasks still loading', { tasksStatus: 'loading' }],
-    ['the task list failed', { tasksStatus: 'failed' }],
-    ['the account has tasks', { taskCount: 2 }],
-    ['already folded or used', { settled: true }],
-  ])('stays shut when %s', (_name, over) => {
-    expect(opensByItself({ ...base, ...over })).toBe(false);
-  });
-});
-
-describe('gallery settled flag', () => {
-  it('is remembered', () => {
-    const store = new Map();
-    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    expect(readGallerySettled(storage)).toBe(false);
-    markGallerySettled(storage);
-    expect(readGallerySettled(storage)).toBe(true);
-  });
-
-  it('reads as not settled when storage throws, and never throws itself', () => {
-    const storage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(readGallerySettled(storage)).toBe(false);
-    expect(() => markGallerySettled(storage)).not.toThrow();
-  });
-});
-
 describe('runMinutes', () => {
   it('rounds to whole minutes, never below one', () => {
     expect(runMinutes(20)).toBe(1);
@@ -270,43 +236,54 @@ describe('runMinutes', () => {
   });
 });
 
-describe('firstRunPreviewRequested', () => {
-  it.each([
-    ['?gallery=first-run', 'https://api-pr-cowork-1568.dev.mindshub.ai', true],
-    ['?x=1&gallery=first-run', 'https://api.staging.mindshub.ai', true],
-    ['?gallery=first-run', 'https://api.mindshub.ai', false],
-    ['?gallery=first-run', 'https://api.mindshub.ai/', false],
-    ['?gallery=other', 'https://api.staging.mindshub.ai', false],
-    ['', 'https://api.staging.mindshub.ai', false],
-  ])('%s on %s → %s', (search, apiBase, expected) => {
-    expect(firstRunPreviewRequested({ search, apiBase })).toBe(expected);
+describe('forgetGallerySettled', () => {
+  it('drops the flag the first-run opening kept, and never throws', () => {
+    const storage = { removeItem: vi.fn() };
+    forgetGallerySettled(storage);
+    expect(storage.removeItem).toHaveBeenCalledWith('anton.gallery.settled');
+    expect(() => forgetGallerySettled({ removeItem: () => { throw new Error('blocked'); } })).not.toThrow();
   });
 });
 
-describe('takeFirstRunPreview', () => {
-  const memory = () => {
-    const store = new Map();
-    return { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
-  };
-  const STAGING = 'https://api.staging.mindshub.ai';
+/* ENG-5106: a use case picked under New task's box opens the gallery on it,
+   listing its finished examples and the sample prompts the box used to offer. */
+describe('a use case in the gallery', () => {
+  const manifest = read();
+  const slides = TASK_MODES.find((m) => m.id === 'slides');
+  const spreadsheet = TASK_MODES.find((m) => m.id === 'spreadsheet');
 
-  it('remembers the request across the sign-in redirect, which drops the query, until it is shown', () => {
-    const storage = memory();
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: STAGING, storage })).toBe(true);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(true);
-    clearFirstRunPreview(storage);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(false);
+  it("lists a use case's sample prompts as cards that fill the box, under its name", () => {
+    const cards = sampleEntries('slides', manifest);
+    expect(cards.map((c) => c.sample)).toEqual(slides.samples);
+    expect(cards[0]).toMatchObject({ isSample: true, mode: slides, category: slides.chipLabel, title: slides.samples[0].label, thumbnail: null });
+    expect(sampleEntries('no-such-mode', manifest)).toEqual([]);
   });
 
-  it('never honours it against production, even if a request was kept', () => {
-    const storage = memory();
-    storage.setItem('anton.gallery.firstRunPreview', '1');
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: 'https://api.mindshub.ai', storage })).toBe(false);
+  it('leaves out a sample the console already shows as a finished example', () => {
+    const shown = manifest.entries.find((e) => e.mode.id === 'spreadsheet').sample;
+    const cards = sampleEntries('spreadsheet', manifest);
+    expect(cards.map((c) => c.sample)).not.toContain(shown);
+    expect(cards).toHaveLength(spreadsheet.samples.length - 1);
   });
 
-  it('falls back to the address when storage throws', () => {
-    const storage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
-    expect(takeFirstRunPreview({ search: '?gallery=first-run', apiBase: STAGING, storage })).toBe(true);
-    expect(takeFirstRunPreview({ search: '', apiBase: STAGING, storage })).toBe(false);
+  it('narrows the list to the use case: its examples, then its samples, with no Start here', () => {
+    const view = filterGallery(manifest, { mode: 'spreadsheet' });
+    expect(view.list[0].id).toBe('turn-a-bank-statement-into-a-spreadsheet');
+    expect(view.list.slice(1).every((e) => e.isSample && e.mode.id === 'spreadsheet')).toBe(true);
+    expect(view.startHere).toEqual([]);
+    expect(view.categories).toContain(spreadsheet.chipLabel);
+    expect(view.counts[spreadsheet.chipLabel]).toBe(spreadsheet.samples.length - 1);
+  });
+
+  it('gives a use case the console has no example for its own samples to show', () => {
+    const view = filterGallery(manifest, { mode: 'slides' });
+    expect(view.list).toHaveLength(slides.samples.length);
+    expect(filterGallery(manifest, { mode: 'slides', category: slides.chipLabel }).list).toHaveLength(slides.samples.length);
+  });
+
+  it('lists no samples without a use case', () => {
+    expect(filterGallery(manifest).list.some((e) => e.isSample)).toBe(false);
+    expect(filterGallery(manifest).categories).toEqual(manifest.sections.map((s) => s.category));
   });
 });
+

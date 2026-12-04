@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useHomeGallery } from './useHomeGallery';
-import { readGallerySettled } from './galleryRules';
 
 const { trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable } = vi.hoisted(() => ({
   trackGalleryShown: vi.fn(),
@@ -30,6 +29,14 @@ const mount = (props) => renderHook((p) => useHomeGallery({
   onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true, ...p,
 }), { initialProps: props });
 
+// The column open, as the person opens it: it never opens by itself (ENG-5106).
+async function opened(props) {
+  const hook = mount(props);
+  await waitFor(() => expect(hook.result.current.manifest).not.toBeNull());
+  act(() => hook.result.current.show('button'));
+  return hook;
+}
+
 beforeEach(() => {
   window.localStorage.clear();
   vi.stubGlobal('fetch', respond(LIST));
@@ -38,42 +45,45 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useHomeGallery', () => {
-  it('opens by itself for an account with no tasks, once the list has loaded', async () => {
+  /* ENG-5106: the column starts closed for everyone, a brand-new account
+     included; it opens only when asked. */
+  it('stays closed for an account with no tasks, and opens only when asked', async () => {
     const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
-    expect(result.current.manifest.entries).toHaveLength(1);
-    expect(result.current.focusSearch).toBe(0);
-    expect(trackGalleryShown).toHaveBeenCalledWith('auto');
-    expect(result.current.welcome).toBe(true);
-  });
-
-  it('waits for the task list before deciding, and stays shut for an account with tasks', async () => {
-    const { result, rerender } = mount({ tasksStatus: 'loading' });
     await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    expect(result.current.open).toBe(false);
-    rerender({ tasksStatus: 'ready', tasks: [{ id: 't1' }] });
     await new Promise((r) => setTimeout(r, 20));
     expect(result.current.open).toBe(false);
     expect(trackGalleryShown).not.toHaveBeenCalled();
+    act(() => result.current.show('button'));
+    expect(result.current.open).toBe(true);
   });
 
-  it('never opens by itself again once folded, in this browser', async () => {
-    const first = mount();
-    await waitFor(() => expect(first.result.current.open).toBe(true));
-    act(() => first.result.current.hide('button'));
-    expect(first.result.current.open).toBe(false);
-    expect(trackGalleryClosed).toHaveBeenCalledWith('button');
-    expect(readGallerySettled()).toBe(true);
-    first.unmount();
+  it('opens on a use case picked under the box, starting from that use case', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.setPlace({ query: 'game', category: 'Games', mode: null, openId: 'celestial-merge-2048', openedFrom: 'list' }));
+    act(() => result.current.showFor('slides'));
+    expect(result.current.open).toBe(true);
+    expect(result.current.place).toEqual({ query: '', category: 'all', mode: 'slides', openId: null, openedFrom: null });
+    expect(trackGalleryShown).toHaveBeenCalledWith('mode');
+  });
 
-    const second = mount();
-    await waitFor(() => expect(second.result.current.manifest).not.toBeNull());
-    expect(second.result.current.open).toBe(false);
+  it('shows every use case again once the use case leaves the box', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    act(() => result.current.clearMode());
+    expect(result.current.place.mode).toBeNull();
+    expect(result.current.open).toBe(true);
+  });
+
+  it('drops the flag the first-run opening kept', () => {
+    window.localStorage.setItem('anton.gallery.settled', '1');
+    mount();
+    expect(window.localStorage.getItem('anton.gallery.settled')).toBeNull();
   });
 
   it('starting an example hands it over, folds the column and records both', async () => {
-    const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+    const { result } = await opened();
     const entry = result.current.manifest.entries[0];
     act(() => result.current.start(entry));
     expect(result.current.pick.entry).toBe(entry);
@@ -83,8 +93,7 @@ describe('useHomeGallery', () => {
   });
 
   it('hands over and records the send decision the click made', async () => {
-    const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+    const { result } = await opened();
     const entry = { ...result.current.manifest.entries[0], start: 'send' };
     act(() => result.current.start(entry, false));
     expect(result.current.pick.send).toBe(false);
@@ -95,8 +104,7 @@ describe('useHomeGallery', () => {
   });
 
   it('keeps a held pick but stops it sending by itself', async () => {
-    const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+    const { result } = await opened();
     const entry = result.current.manifest.entries[0];
     act(() => result.current.start(entry, true));
     act(() => result.current.holdPick());
@@ -104,21 +112,16 @@ describe('useHomeGallery', () => {
   });
 
   it('opens from the button with the search focused', async () => {
-    window.localStorage.setItem('anton.gallery.settled', '1');
-    const { result } = mount();
-    await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    act(() => result.current.show('button'));
+    const { result } = await opened();
     expect(result.current.open).toBe(true);
     expect(result.current.focusSearch).toBeTruthy();
     expect(trackGalleryShown).toHaveBeenCalledWith('button');
-    expect(result.current.welcome).toBe(false);
   });
 
-  it('records a list that cannot load, does not open by itself, and tries again when opened', async () => {
+  it('tries the list again when opened after it could not load', async () => {
     vi.stubGlobal('fetch', respond(LIST, false));
     const { result } = mount();
     await waitFor(() => expect(result.current.failure).toBe('http'));
-    expect(trackGalleryUnavailable).toHaveBeenCalledWith('http');
     expect(result.current.open).toBe(false);
 
     vi.stubGlobal('fetch', respond(LIST));
@@ -153,72 +156,17 @@ describe('useHomeGallery', () => {
     expect(trackGalleryUnavailable).toHaveBeenCalledWith('http');
   });
 
-  it('replays the first run with the welcome when asked, even for an account with tasks, and records it apart', async () => {
-    window.localStorage.setItem('anton.gallery.settled', '1');
-    const { result } = mount({ preview: true, tasks: [{ id: 't1' }] });
-    await waitFor(() => expect(result.current.open).toBe(true));
-    expect(result.current.welcome).toBe(true);
-    expect(trackGalleryShown).toHaveBeenCalledWith('preview');
-    expect(trackGalleryShown).not.toHaveBeenCalledWith('auto');
-  });
-
-  it('waits for the task list while it loads, then opens for an account that turns out to have none', async () => {
-    const { result, rerender } = mount({ tasksStatus: 'loading', tasks: [] });
-    await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(result.current.open).toBe(false);
-    rerender({ tasksStatus: 'ready', tasks: [] });
-    await waitFor(() => expect(result.current.open).toBe(true));
-    expect(trackGalleryShown).toHaveBeenCalledWith('auto');
-  });
-
-  it('holds even a replayed first run until the task list has answered', async () => {
-    const { result, rerender } = mount({ preview: true, tasksStatus: 'loading', tasks: [] });
-    await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(result.current.open).toBe(false);
-    rerender({ preview: true, tasksStatus: 'ready', tasks: [{ id: 't1' }] });
-    await waitFor(() => expect(result.current.open).toBe(true));
-    expect(trackGalleryShown).toHaveBeenCalledWith('preview');
-  });
-
-  it('decides again once a task list that failed to load comes back empty', async () => {
-    const { result, rerender } = mount({ tasksStatus: 'failed', tasks: [] });
-    await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(result.current.open).toBe(false);
-    rerender({ tasksStatus: 'ready', tasks: [] });
-    await waitFor(() => expect(result.current.open).toBe(true));
-    expect(trackGalleryShown).toHaveBeenCalledWith('auto');
-  });
-
-  it('starting an example settles it, so a later visit does not open it by itself', async () => {
-    const first = mount();
-    await waitFor(() => expect(first.result.current.open).toBe(true));
-    act(() => first.result.current.start(first.result.current.manifest.entries[0]));
-    expect(readGallerySettled()).toBe(true);
-    first.unmount();
-
-    const second = mount();
-    await waitFor(() => expect(second.result.current.manifest).not.toBeNull());
-    await new Promise((r) => setTimeout(r, 20));
-    expect(second.result.current.open).toBe(false);
-  });
-
-  it('folds and settles when the person starts a task of their own instead, and stays shut back on Home', async () => {
-    const { result, rerender } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+  it('folds when the person starts a task of their own instead, and stays shut back on Home', async () => {
+    const { result, rerender } = await opened();
     // Sending from Home's box moves them to the task, and the list gains it.
     rerender({ onHome: false, tasks: [{ id: 't1' }] });
     rerender({ onHome: true, tasks: [{ id: 't1' }] });
     expect(result.current.open).toBe(false);
     expect(trackGalleryClosed).toHaveBeenCalledWith('own_task');
-    expect(readGallerySettled()).toBe(true);
   });
 
   it('keeps where the person was across a fold and reopen', async () => {
-    const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+    const { result } = await opened();
     act(() => result.current.setPlace({ query: 'game', category: 'Games', openId: 'celestial-merge-2048' }));
     act(() => result.current.hide('button'));
     act(() => result.current.show('button'));
@@ -226,8 +174,7 @@ describe('useHomeGallery', () => {
   });
 
   it('records nothing new when asked to show a column that is already open', async () => {
-    const { result } = mount();
-    await waitFor(() => expect(result.current.open).toBe(true));
+    const { result } = await opened();
     trackGalleryShown.mockClear();
     act(() => result.current.show('checklist'));
     expect(result.current.open).toBe(true);
@@ -235,10 +182,7 @@ describe('useHomeGallery', () => {
   });
 
   it('asks for focus again each time the column is asked for while it is open', async () => {
-    window.localStorage.setItem('anton.gallery.settled', '1');
-    const { result } = mount();
-    await waitFor(() => expect(result.current.manifest).not.toBeNull());
-    act(() => result.current.show('button'));
+    const { result } = await opened();
     const first = result.current.focusSearch;
     act(() => result.current.show('checklist'));
     expect(result.current.focusSearch).toBeTruthy();

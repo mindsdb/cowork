@@ -350,8 +350,16 @@
       "busy": "Wird zurückgesetzt…"
     },
     "empty": "Keine Gedächtniseinträge gefunden.",
-    "selectHint": "Wählen Sie einen Gedächtniseintrag aus, um ihn anzusehen.",
-    "active": "· aktiv"
+    "selectHint": "Wähle links einen Eintrag aus, um ihn zu lesen.",
+    "active": "· aktiv",
+    "emptyHelp": {
+      "title": "Noch nichts gemerkt",
+      "body": "Während du arbeitest, macht sich {product} Notizen, die beim nächsten Mal helfen:",
+      "profile": "Profil: wer du bist und wie du gern arbeitest.",
+      "rules": "Regeln: was immer oder nie getan werden soll.",
+      "lessons": "Erfahrungen: was früher funktioniert hat und was nicht.",
+      "howTo": "Du musst nichts einrichten. Wenn du jetzt etwas beibringen möchtest, sag es einfach in einer beliebigen Aufgabe, zum Beispiel: „Merk dir, dass unsere Woche am Montag beginnt.“ Es erscheint dann hier."
+    }
   },
   "publish": {
     "title": "Teilen",

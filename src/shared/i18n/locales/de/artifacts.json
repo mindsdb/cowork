@@ -625,18 +625,9 @@
     "modelSide": "Modell {side}",
     "chooseModel": "Modell auswählen",
     "startFailed": "Der Vergleich konnte nicht gestartet werden.",
-    "vs": "VS",
     "newTitle": "Zwei Modelle vergleichen",
     "newSubtitle": "Geben Sie zwei Modellen dieselbe Aufgabe und vergleichen Sie Antworten und Geschwindigkeit direkt nebeneinander.",
-    "taskPlaceholder": "Was sollen beide Modelle tun?",
-    "taskAria": "Aufgabe für beide Modelle",
-    "addFiles": "Dateien hinzufügen",
-    "files": "{count, plural, one {# Datei} other {# Dateien}}",
-    "noProject": "Kein Projekt",
-    "start": "Vergleich starten",
     "swap": "Seiten tauschen",
-    "isolationNote": "Jedes Modell arbeitet mit einer eigenen Kopie der Dateien. Nichts wird veröffentlicht oder über Messaging-Apps gesendet, bis Sie mit einer Seite weitermachen.",
-    "examplesLabel": "Beispielvergleiche",
     "loadSideFailed": "Diese Seite konnte nicht geladen werden.",
     "loadOneFailed": "Dieser Vergleich konnte nicht geladen werden.",
     "attachFailed": "Die Dateien konnten nicht angehängt werden.",
@@ -687,49 +678,7 @@
     "continueBody": "Diese Seite wird zu einer normalen Aufgabe im ausgewählten Projekt, mit Verlauf und Artefakten. Dateien, die sie erstellt oder geändert hat, kommen dort in einen neuen Ordner, benannt nach diesem Vergleich und {name}, damit nichts im Projekt überschrieben wird. Der Vergleich behält, was verglichen wurde.",
     "projectToContinue": "Projekt zum Weitermachen",
     "openTask": "Aufgabe öffnen",
-    "continueFailed": "Mit diesem Modell konnte nicht weitergemacht werden.",
-    "examples": {
-      "website": {
-        "pillLabel": "Website erstellen",
-        "hint": "Vergleicht Designgespür und Feinschliff",
-        "prompt": "Erstellen Sie eine Landingpage für ein fiktives Kaffee-Abo namens Night Owl Roasters als einzelne HTML-Datei: ein Hero-Bereich mit klarem Call-to-Action, drei Tarife mit Preisen, Kundenstimmen und ein FAQ. Sie soll wie ein echtes Produkt aussehen, das dieses Jahr auf den Markt kam."
-      },
-      "games": {
-        "pillLabel": "Spiele erstellen",
-        "hint": "Vergleicht kreatives Programmieren – und ob es wirklich läuft",
-        "prompt": "Erstellen Sie ein kleines Browserspiel in einer einzelnen HTML-Datei: Der Spieler weicht herabfallenden Hindernissen aus, das Tempo steigt mit der Zeit, und es gibt einen Punktestand und eine Neustart-Schaltfläche. Halten Sie den Code fokussiert und stellen Sie sicher, dass es spielbar ist."
-      },
-      "visualization": {
-        "pillLabel": "Visualisierung",
-        "hint": "Vergleicht die Diagrammwahl und die Erkenntnisse aus den Daten",
-        "prompt": "Erfinden Sie ein realistisches Jahr monatlicher Verkaufsdaten für einen Onlineshop mit drei Regionen und vier Produktlinien und erstellen Sie dann ein einseitiges Dashboard mit den Diagrammen, die die Geschichte am besten erzählen. Schließe mit den drei wichtigsten Erkenntnissen."
-      },
-      "spreadsheet": {
-        "pillLabel": "Tabelle",
-        "hint": "Vergleicht rechnerische Korrektheit",
-        "prompt": "Erstellen Sie eine Tabelle mit einer Umsatzprognose über drei Jahre für ein SaaS-Produkt, das mit 200 Kunden zu 49 $ im Monat startet, mit Wachstum, Abwanderung und einer Preiserhöhung im zweiten Jahr als ausdrückliche Annahmen. Füge ein Blatt hinzu, das prüft, ob die Summen stimmen."
-      },
-      "research": {
-        "pillLabel": "Breite Recherche",
-        "hint": "Vergleicht Genauigkeit und Quellenarbeit",
-        "prompt": "Recherchieren Sie den aktuellen Stand von Festkörperbatterien für Elektroautos: Wer ist der Massenproduktion am nächsten, was ist noch ungelöst, und welche Zeitpläne sind realistisch? Nennen Sie Ihre Quellen und sagen Sie klar, was unsicher ist."
-      },
-      "slides": {
-        "pillLabel": "Folien erstellen",
-        "hint": "Vergleicht Aufbau und Storytelling",
-        "prompt": "Erstellen Sie ein Pitch-Deck mit sechs Folien für eine fiktive App, die kleinen Restaurants hilft, Lebensmittelverschwendung zu reduzieren: das Problem, die Lösung, die Funktionsweise, der Markt, das Geschäftsmodell und die Forderung an Investoren."
-      },
-      "reasoning": {
-        "pillLabel": "Logisches Denken",
-        "hint": "Vergleicht, wie ein Problem durchdacht wird",
-        "prompt": "Fünf Personen müssen zwischen 9:00 und 12:00 Uhr in zwei Räumen je einen 30-minütigen Vortrag halten. Ana und Ben dürfen sich nicht überschneiden, Carla muss vor Ben sprechen, Dev erst nach 10:30 Uhr, und Eli braucht denselben Raum wie Ana. Finden Sie einen Zeitplan, erläutern Sie Ihre Überlegungen und prüfen Sie ihn gegen jede Regel."
-      },
-      "writing": {
-        "pillLabel": "Schreiben",
-        "hint": "Vergleicht Tonfall und das Befolgen von Anweisungen",
-        "prompt": "Schreiben Sie eine Ankündigung für einen neuen Dunkelmodus in einer Notiz-App in drei Versionen: einen Tweet unter 280 Zeichen, eine freundliche E-Mail unter 120 Wörtern und einen Changelog-Eintrag unter 50 Wörtern. Jede Version soll zu ihrem Kanal passen."
-      }
-    }
+    "continueFailed": "Mit diesem Modell konnte nicht weitergemacht werden."
   },
   "quickEdit": {
     "ariaLabel": "Schnellbearbeitung",

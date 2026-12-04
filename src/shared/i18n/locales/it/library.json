@@ -350,8 +350,16 @@
       "busy": "Reimpostazione…"
     },
     "empty": "Nessuna voce di memoria trovata.",
-    "selectHint": "Seleziona una voce di memoria per esaminarla.",
-    "active": "· attiva"
+    "selectHint": "Scegli un elemento a sinistra per leggerlo.",
+    "active": "· attiva",
+    "emptyHelp": {
+      "title": "Ancora niente da ricordare",
+      "body": "Mentre lavori, {product} prende appunti che lo aiutano a fare meglio la prossima volta:",
+      "profile": "Profilo: chi sei e come ti piace lavorare.",
+      "rules": "Regole: cose da fare sempre, o mai.",
+      "lessons": "Lezioni: cosa ha funzionato e cosa no.",
+      "howTo": "Non devi configurare nulla. Per insegnargli qualcosa adesso, dillo in una qualsiasi attività, per esempio: «Ricorda che le nostre settimane iniziano di lunedì». Apparirà qui."
+    }
   },
   "publish": {
     "title": "Condividi",

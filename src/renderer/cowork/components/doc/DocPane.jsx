@@ -127,8 +127,6 @@ export default function DocPane({
   onToggleExpand, maximized = false, onToggleMaximized, onClose, onAskAgent, onViewChange,
   // The preview rail's actions below its tabs (DocModal's Open chat).
   railActions = [],
-  // A Share asked for outside the pane: its Share panel opens once (PublishMenu).
-  shareRequest = null,
 }) {
   const {
     doc, status, error, capabilities, card, apply: applyOps, undo, redo, flash, agentActive, saving, writeError,
@@ -559,7 +557,7 @@ export default function DocPane({
           </Tooltip>
         )}
         {doc && editable && <VersionMenu history={history} />}
-        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits openRequest={shareRequest} />}
+        {doc && canShare && <PublishMenu controller={pub} noun="doc" followsEdits />}
         {/* Worn like the artifact viewer's Export (ArtifactExportMenu). */}
         {doc && (
           <Menu

@@ -291,14 +291,7 @@
     "toClose": "para cerrar"
   },
   "recents": {
-    "untitled": "Sin título",
-    "deleteTask": "Eliminar esta tarea",
-    "searchPlaceholder": "Buscar tareas recientes…",
-    "searchAriaLabel": "Buscar tareas recientes",
-    "count": "{shown} de {total}",
-    "noMatch": "Ninguna tarea coincide.",
-    "empty": "Aún no hay tareas recientes.",
-    "noProject": "(sin proyecto)"
+    "untitled": "Sin título"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Conectores",
       "skills": "Habilidades",
       "memories": "Memorias",
-      "skillsLibrary": "Biblioteca de habilidades",
       "compare": "Comparar modelos"
     },
-    "agent": "Agente",
+    "agent": "Memoria y habilidades",
     "pinned": "Fijadas",
     "viewAllTasks": "Ver todas las tareas y conversaciones",
-    "viewAll": "Ver todo →",
     "loadingTasks": "Cargando tareas",
     "loadFailed": "No se pudieron cargar tus tareas.",
     "noTasks": "Aún no hay tareas",
-    "showMore": "Mostrar más",
     "update": {
       "manualTooltip": "Hay una nueva versión de {product} disponible: descarga el instalador, cierra la app y {step}",
       "manualTooltipVersion": "Hay una nueva versión de {product} disponible ({version}): descarga el instalador, cierra la app y {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
-    "more": "Más"
+    "more": "Más",
+    "viewAll": "Ver todo →"
   },
   "mobile": {
     "tasks": "Tareas",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Vamos a tachar algo de tu lista",
-    "active": "Activas",
-    "clearActive": "Borrar activas",
+    "active": "Tus tareas",
+    "clearActive": "Borrar",
     "connectProvider": {
       "title": "Conecta un proveedor para empezar a chatear",
       "operatorTitle": "Se requiere configurar un proveedor",
@@ -481,27 +472,15 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar.",
-    "continue": {
-      "label": "Retoma donde lo dejaste",
-      "dismiss": "Descartar",
-      "open": "Abrir tarea",
-      "allTasks": "Todas las tareas ({count})",
+    "galleryHint": "Basado en «{title}». Cambia lo que quieras y pulsa Enviar.",
+    "finished": {
+      "done": "Hecho",
+      "made": "Hecho · creó {title}",
       "waiting": "Esperando tu respuesta",
       "stopped": "Detuviste esta tarea antes de que terminara.",
-      "failed": "Esta tarea no terminó.",
-      "noAllowance": "Tu cupo gratuito se agotó, así que por ahora no hay un siguiente paso que ejecutar. Tu tarea sigue aquí.",
-      "step": {
-        "ownData": "Hacer esto con mis propios datos",
-        "anotherFile": "Hacer lo mismo con otro archivo",
-        "makePage": "Convertirlo en una página",
-        "share": "Compartirlo",
-        "keepGoing": "Continuar",
-        "answer": "Responder",
-        "resume": "Retomar donde se detuvo",
-        "retry": "Intentar de nuevo"
-      }
-    }
+      "failed": "Esta tarea no terminó."
+    },
+    "compareHelp": "Comparar da tu tarea a dos modelos a la vez. Cada uno trabaja en su propia copia de los archivos, uno junto al otro, para que veas cuál lo hace mejor. Elige los dos modelos y envía."
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "Galería de casos de uso",
     "title": "Galería de casos de uso",
-    "welcomeTitle": "Te damos la bienvenida a {product}",
-    "welcomeIntro": "¿No sabes por dónde empezar? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "intro": "¿Te faltan ideas? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "hide": "Ocultar la galería",
     "searchLabel": "Buscar ejemplos",
@@ -562,7 +539,10 @@
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
-    "makeSomethingNew": "Crea algo nuevo"
+    "makeSomethingNew": "Crea algo nuevo",
+    "showingMode": "Caso de uso: {mode}",
+    "clearMode": "Mostrar todos los casos de uso, no solo {mode}",
+    "modeIntro": "Ideas para empezar con {mode}."
   },
   "usageGauge": {
     "window": {
