@@ -5765,7 +5765,14 @@ function topsBelowName(entry: string, fuse: FuseMountsSync, listings: Listings):
  * on where the name the walk ended at leads. Any other name on the way it
  * can't read, as on EIO, refuses the start too, since the next lookup may
  * pass it, and so does a path with more links than the kernel follows,
- * which `fs.realpathSync` follows on.
+ * which `fs.realpathSync` follows on. It walks only where the table lists a
+ * FUSE mount that neither the user nor root made (`fuseMountCandidates`), an
+ * administrator's included, since it reads the account directory only for a
+ * mount its walk meets (`isOthersFuseSync`). So beside only an
+ * administrator's mount, a name that fails as on EIO, or a link whose text
+ * is no valid UTF-8, still refuses the start, where anton's and
+ * cowork-server's gates, which drop an administrator's mount before they
+ * walk, pass.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a

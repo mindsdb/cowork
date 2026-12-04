@@ -2521,6 +2521,30 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.readdirs.filter((listed) => listed.startsWith(accounts))).toEqual([]);
   });
 
+  /* The gate walks only where the table lists a FUSE mount that neither the
+   * user nor root made, and it reads the account directory only for a mount
+   * its walk meets. So beside only an administrator's mount elsewhere it
+   * walks, and such a link still refuses the start, where anton's and
+   * cowork-server's gates, which drop an administrator's mount before they
+   * walk, pass. Beside only root's mount it walks nothing. */
+  it('walks beside only an administrator’s FUSE mount elsewhere, so a link whose text is no valid UTF-8 refuses the start, and walks nothing beside only root’s', () => {
+    linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const accounts = path.join(home, 'accounts');
+    fs.symlinkSync(Buffer.concat([Buffer.from(path.join(root, 'b') + path.sep), Buffer.from([0xff])]), accounts);
+    const top = desktopMountElsewhere(4242);
+
+    control.mountInfo = fuseLine(top, process.getuid!() + 2);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
+    expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EILSEQ');
+
+    control.mountInfo = fuseLine(top, 0);
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+  });
+
   /* The sidecar's start asks the table again for a home it reaches through
    * such a link (`startRefusalOfHome`), and a reader whose file's own name
    * is such a link, on a filesystem that records no owner, where it takes a
