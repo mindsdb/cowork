@@ -3821,11 +3821,11 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * mount. A refused verdict refuses the start, for this launch only: it never
  * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
  * itself goes on. A home at or below the top of a FUSE mount another account
- * made (`othersFuseHolding`) is refused with `others-fuse-mount` first, at
- * every start, before any lookup there, since that account's daemon
- * serves `uv` and answers such a lookup as it likes, with an error included,
- * as long as the mount table can be read; where it can't, the marker decides
- * (`homePassIsDone`).
+ * made is refused with `others-fuse-mount` first, at every start, before any
+ * lookup there, since that account's daemon serves `uv` and answers such a
+ * lookup as it likes, with an error included; and where the mount table
+ * can't be read, with `mount-table-unread`, before any lookup there too
+ * (`othersFuseRefusal`).
  *
  * On Windows the home walk judges `uv` (`walkHomeOnWindows`), after the
  * home's list and a listing of the home, and an owner read of `uv` that can
@@ -3838,8 +3838,8 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
   if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
-  const othersFuseHome = othersFuseHolding(home, platform);
-  if (othersFuseHome !== null) return othersFuseTopRefusal(othersFuseHome);
+  const refusedHome = othersFuseRefusal(home, platform);
+  if (refusedHome !== null) return refusedHome;
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
@@ -4750,18 +4750,17 @@ export async function tightenHomeOnce(home: string, { platform = process.platfor
  * that is not there, and for one another account owns, which the pin refuses.
  * True too when the home can't be read to look, since the pass could not walk
  * it either, and a pass that can't finish never holds the start. False for a
- * home at or below the top of a FUSE mount another account made
- * (`othersFuseHolding`), found before any lookup there, so whatever
- * owner, marker or error that account's daemon gives there, the start waits
- * for the pass, which refuses the home (`refuseHomeOnOthersFuse`), and judges
- * `uv` itself, which refuses the start (`toolEnvironmentRefusal`). Where the
- * Linux mount table can't be read, the marker alone decides: without one, the
- * start judges `uv` itself, and that judgment, which reads the table too,
- * refuses the start (`judgeToolEnvironment`).
+ * home at or below the top of a FUSE mount another account made, and where
+ * the Linux mount table can't be read (`othersFuseRefusal`), found before
+ * any lookup there, so whatever owner, marker or error that account's daemon
+ * gives there, the start waits for the pass, which refuses the home
+ * (`refuseHomeOnOthersFuse`), or ends incomplete with no lookup where it
+ * can't read the table either, and the start's own verdict on `uv` refuses
+ * the start (`toolEnvironmentRefusal`).
  */
 export async function homePassIsDone(home: string, { platform = process.platform }: PlatformOption = {}): Promise<boolean> {
   if (platform === 'win32') return true;
-  if (othersFuseHolding(home, platform) !== null) return false;
+  if (othersFuseRefusal(home, platform) !== null) return false;
   let handle: fs.promises.FileHandle;
   let real: string;
   try {
@@ -5513,21 +5512,6 @@ function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFo
     return resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing };
   } catch (err) {
     return foundPastFailure(err, entry, fuse, { inside: false });
-  }
-}
-
-/* `othersFuseFound`, or null where the table can't be read, for the steps
- * that read it again, or let the marker decide, rather than refuse there:
- * the start's verdict on `uv`, which reads it too (`judgeToolEnvironment`),
- * and the look for the pass's marker (`homePassIsDone`). The sidecar's start
- * is refused where it can't be read all the same (`refusalOfHome`,
- * `startRefusalOfHome`). */
-function othersFuseHolding(entry: string, platform: NodeJS.Platform): OthersFuseFound | null {
-  try {
-    return othersFuseFound(entry, platform);
-  } catch (err) {
-    if (err instanceof MountTableUnread) return null;
-    throw err;
   }
 }
 

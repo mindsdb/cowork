@@ -6886,26 +6886,35 @@ describe('tightenHomeOnce', () => {
     });
 
     /* A pass that can't read the mount table can't finish, so it writes no
-     * marker, and only the start's own judgment of `uv` keeps the sidecar
-     * from running what another account wrote there. */
-    it.each(['EACCES', 'EMFILE'])('refuses the start from a uv in a home with no marker when the mount table read fails with %s, before the pass and after it', async (code) => {
+     * marker, and the start's verdict on `uv` refuses for the table itself
+     * before any lookup in the home, as for the marker: where the table
+     * can't say, another account's FUSE mount may sit at the home, and its
+     * daemon would answer that lookup, and may never answer. */
+    it.each(['EACCES', 'EMFILE'])('refuses the start from a uv in a home with no marker when the mount table read fails with %s, before the pass and after it, with no lookup in the home', async (code) => {
       control.ownedByAnotherAccount = new Set([site]);
       control.mountInfoFails = code;
-      const unchecked = new PrivateFolderError('tool-environment-unchecked', path.join(home, 'uv'));
+      const unread = { refusal: 'mount-table-unread', entry: home };
+      const realpaths = vi.spyOn(fs.promises, 'realpath');
+      const opens = vi.spyOn(fs.promises, 'open');
 
       expect(await homePassIsDone(home, LINUX)).toBe(false);
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(unchecked);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject(unread);
+      expect([...realpaths.mock.calls, ...opens.mock.calls]).toEqual([]);
       expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toEqual(unchecked);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject(unread);
 
       expect([fs.existsSync(site), fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))]).toEqual([true, false]);
     });
 
-    it('takes a home that holds the marker as done when the mount table read fails', async () => {
+    it('takes no home as done where the mount table read fails, one that holds the marker included, and looks nothing up there', async () => {
       fs.writeFileSync(path.join(home, PRIVATE_MODES_MARKER), MARKER_BODY, { mode: 0o600 });
       control.mountInfoFails = 'EACCES';
+      const realpaths = vi.spyOn(fs.promises, 'realpath');
+      const opens = vi.spyOn(fs.promises, 'open');
 
-      expect(await homePassIsDone(home, LINUX)).toBe(true);
+      expect(await homePassIsDone(home, LINUX)).toBe(false);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'mount-table-unread', entry: home });
+      expect([...realpaths.mock.calls, ...opens.mock.calls]).toEqual([]);
     });
 
     it('judges nothing for the start once the home pass has written its marker, or on Windows', async () => {
