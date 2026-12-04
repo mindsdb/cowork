@@ -27,7 +27,7 @@ import { observePreExistingData, settleOwnership } from './account-data';
 import { PrivateWorkspaceError, ensureTaskWorktree } from './coding-workspace';
 import { migrateLegacyHomeInto } from './cowork-home';
 import { holdUnconfirmedClears, markStoresForCredentialClear, recordServerClearsPendingCredentials } from './pending-credential-clear';
-import { readOrCreateServerOwnerSecret } from './server-owner-secret';
+import { readServerRecord, serverRecordFile, writeServerRecord } from './server-record';
 import {
   HARD_LINKS_CUT_MARKER,
   MOVED_ASIDE_DIR,
@@ -615,23 +615,26 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     );
   });
 
-  /* Another account that knows the owner secret can pass its own server off
-   * as the user's, and one that holds a second name to the file reads the
-   * new secret. */
-  it('replaces an owner secret another account planted, and writes the new one into no file of that account’s', () => {
+  /* The next launch stops the process a record names when it still runs the
+   * recorded command, so a record another account planted could name a
+   * process of the user's to stop, and one that holds a second name to the
+   * file reads where the user's server listens. */
+  it('reads a server record another account planted as none, and writes the user’s into no file of that account’s', () => {
     const home = folder(path.join(fixture, '.cowork'), 0o777);
     const theirs = folder(path.join(fixture, 'theirs'), 0o755);
     sudo('chown', 'nobody', theirs);
-    const planted = path.join(home, '.server_owner');
-    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf "planted-secret\n" > "$1" && ln "$1" "$2"', 'sh', planted, path.join(theirs, 'owner'));
+    const planted = serverRecordFile(home, '/tmp/cowork-xacct-user-data');
+    const plantedRecord = JSON.stringify({ pid: process.pid, command: process.execPath, args: [], port: 27903, startedAt: null });
+    sudo('-u', 'nobody', 'sh', '-c', 'umask 000 && printf "%s\n" "$3" > "$1" && ln "$1" "$2"', 'sh', planted, path.join(theirs, 'record'), plantedRecord);
 
-    const secret = readOrCreateServerOwnerSecret(home);
+    expect(readServerRecord(planted)).toBeNull();
+    const record = { pid: 4242, command: '/fake/bin/cowork-server', args: [], port: 27904, startedAt: null };
+    writeServerRecord(planted, record);
 
-    expect(secret).not.toBe('planted-secret');
     expect(fs.lstatSync(planted).uid).toBe(process.getuid!());
     expect(modeOf(planted)).toBe(0o600);
-    expect(fs.readFileSync(path.join(theirs, 'owner'), 'utf8')).toBe('planted-secret\n');
-    expect(readOrCreateServerOwnerSecret(home)).toBe(secret);
+    expect(fs.readFileSync(path.join(theirs, 'record'), 'utf8')).toBe(`${plantedRecord}\n`);
+    expect(readServerRecord(planted)).toEqual(record);
   });
 
   it('reads no secret from a keychain fallback another account owns, and writes the user’s into no file of that account’s', async () => {

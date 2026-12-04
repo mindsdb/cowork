@@ -131,9 +131,12 @@ vi.mock('./migration-backup', async (importOriginal) => ({
   cleanUpMigrationBackup: vi.fn(() => ({ status: 'discarded' })),
 }));
 vi.mock('fs');
-/* The owner secret is read through the owner check (private-files.test.ts
- * covers it on a real filesystem). On this fake fs the test home is the
- * user's, so the check reads what the fake fs holds. */
+/* The server's records and the owner file an older desktop left are read
+ * through the owner check (private-files.test.ts covers it on a real
+ * filesystem). On this fake fs the test home is the user's, so the check
+ * reads what the fake fs holds: a file existsSync names, and each record
+ * (`.server_process.*`), which the fake fs keeps in `recordText` and the
+ * tests' own readFileSync fakes. */
 /* On Windows, a home outside the profile another account owns, by home, as
  * the boot step records it (recordRefusedHome); the fake fs has no real paths
  * to key it by. */
@@ -150,12 +153,24 @@ const lateRefusal = vi.hoisted(() => ({ hook: null as (() => void) | null }));
 /* The verdict on each home's uv the start waits for (toolEnvironmentRefusal),
  * by home; private-files.test.ts covers it on a real filesystem. */
 const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
+/* Files the owner check reads as another account's (readOwnTextFileSync),
+ * which reads them as none. */
+const othersFiles = vi.hoisted(() => new Set<string>());
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const fakeFs = await import('fs');
   return {
     ...actual,
-    readOwnTextFileSync: (file: string) => (fakeFs.existsSync(file) ? String(fakeFs.readFileSync(file, 'utf-8')) : null),
+    readOwnTextFileSync: (file: string) => {
+      if (othersFiles.has(file)) return null;
+      if (!fakeFs.existsSync(file) && !/[\\/]\.server_process\.[^\\/]*$/.test(file)) return null;
+      try {
+        return String(fakeFs.readFileSync(file, 'utf-8'));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+        throw err;
+      }
+    },
     writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
     startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
@@ -1114,6 +1129,23 @@ describe('resolveServerPort', () => {
 
       expect(serverOs.stopProcessTree).toHaveBeenCalledWith(8080);
       expect(ownerFile).toBeNull();
+    });
+
+    /* Another account that wrote the file, while an older build left the
+     * home open, names the owner its own server echoes, and that server
+     * would be stopped as the user's. */
+    it('leaves the holder alone, and the file as it is, when another account owns the owner file', async () => {
+      healthExtra = { owner: 'older-desktops-owner-token' };
+      othersFiles.add(OWNER_FILE);
+
+      try {
+        await resolveServerPort();
+      } finally {
+        othersFiles.clear();
+      }
+
+      expect(serverOs.stopProcessTree).not.toHaveBeenCalled();
+      expect(ownerFile).toBe('older-desktops-owner-token\n');
     });
 
     it('leaves a holder alone whose /health names another owner', async () => {

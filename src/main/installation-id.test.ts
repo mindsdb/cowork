@@ -1,7 +1,7 @@
-/* The device id and the sidecar's owner secret, read or made in the Cowork
- * home. Each is replaced when it is another account's, and left as it is when
- * Cowork could not check who owns it, as where Windows could not report it or
- * the Linux mount table could not be read, since it may be the user's own. */
+/* The device id, read or made in the Cowork home. It is replaced when it is
+ * another account's, and left as it is when Cowork could not check who owns
+ * it, as where Windows could not report it or the Linux mount table could not
+ * be read, since it may be the user's own. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -128,46 +128,6 @@ describe('getInstallationId', () => {
     const id = await asLinuxProcess(async () => (await import('./installation-id')).getInstallationId());
 
     expect(id).toMatch(HEX);
-    expect(h.made).toEqual([]);
-    expect(fs.readdirSync(h.home)).toEqual([]);
-  });
-});
-
-describe('readOrCreateServerOwnerSecret', () => {
-  it('uses a secret of its own for the launch, and leaves the file as it is, where Windows could not report who owns it', async () => {
-    const secretPath = path.join(h.home, '.server_owner');
-    fs.writeFileSync(secretPath, 'the-users-secret\n');
-    const { readOrCreateServerOwnerSecret } = await import('./server-owner-secret');
-    expect(readOrCreateServerOwnerSecret(h.home)).toBe('the-users-secret');
-    h.unread = secretPath;
-
-    const secret = readOrCreateServerOwnerSecret(h.home);
-
-    expect(secret).not.toBe('the-users-secret');
-    expect(secret).toMatch(/^[0-9a-f]{32}$/);
-    expect(fs.readFileSync(secretPath, 'utf8')).toBe('the-users-secret\n');
-  });
-
-  it('uses a secret of its own for the launch, and leaves the file as it is, where its reader could not read the Linux mount table', async () => {
-    const secretPath = path.join(h.home, '.server_owner');
-    fs.writeFileSync(secretPath, 'the-users-secret\n');
-    const { readOrCreateServerOwnerSecret } = await import('./server-owner-secret');
-    h.tableUnread = secretPath;
-
-    const secret = readOrCreateServerOwnerSecret(h.home);
-
-    expect(secret).not.toBe('the-users-secret');
-    expect(secret).toMatch(/^[0-9a-f]{32}$/);
-    expect(fs.readFileSync(secretPath, 'utf8')).toBe('the-users-secret\n');
-  });
-
-  it.runIf(process.platform !== 'win32')('uses a secret of its own for the launch, and makes no folder, in a home that is the top of another account’s FUSE mount', async () => {
-    h.mountInfo = othersFuseAtHome();
-    const { readOrCreateServerOwnerSecret } = await import('./server-owner-secret');
-
-    const secret = await asLinuxProcess(() => readOrCreateServerOwnerSecret(h.home));
-
-    expect(secret).toMatch(/^[0-9a-f]{32}$/);
     expect(h.made).toEqual([]);
     expect(fs.readdirSync(h.home)).toEqual([]);
   });

@@ -27,7 +27,7 @@ import {
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { HOME_PASS_WAIT_LIMIT_MS, untilHomePassFinishes } from './home-pass-gate';
-import { type PrivateFolderError, refusalOfHome, setHomeRefusedHook, startRefusalOfHome, toolEnvironmentRefusal } from './private-files';
+import { type PrivateFolderError, readOwnTextFileSync, refusalOfHome, setHomeRefusedHook, startRefusalOfHome, throwIfFileRefused, toolEnvironmentRefusal } from './private-files';
 import { loadBundledServerCredentials } from './credential-provisioning';
 import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
@@ -711,7 +711,9 @@ export async function resolveServerPort(): Promise<number> {
   if (_portResolved || serverStarted) return serverPort;
   try {
     const expected = await expectedServerCommand();
-    const recorded = fs.existsSync(recordFile());
+    /* Read as the record is (readServerRecord), never by a lookup that
+       follows a link another account planted at its name. */
+    const recorded = readServerRecord(recordFile()) !== null;
     _recordedSurvivor = await stopRecordedServer(recordFile(), expected);
 
     // A dev/web/test override pins the port (and matches the Vite proxy).
@@ -755,13 +757,24 @@ async function checkResolvedPort(): Promise<void> {
  * which the server echoes at /health. Only when the launch found no record and
  * that file exists, main stops the preferred port's listener when /health
  * names that owner and the listener runs this build's server command. The file
- * goes either way, so this runs once.
+ * goes either way, so this runs once. Only the user's own file counts
+ * (`readOwnTextFileSync`): one another account wrote, or a link to one, while
+ * an older build left the home open, reads as none and stays, as does one at
+ * or below another account's FUSE mount, before any lookup there, and one
+ * whose owner Cowork could not check.
  */
 async function stopServerOfOlderDesktop(port: number, expected: ServerCommand): Promise<void> {
   const ownerFile = path.join(coworkHome(), '.server_owner');
-  if (!fs.existsSync(ownerFile)) return;
+  let text: string | null;
   try {
-    const owner = fs.readFileSync(ownerFile, 'utf-8').trim();
+    text = readOwnTextFileSync(ownerFile);
+  } catch (err) {
+    diagnostic("main.server-process", "WARNING", "server_older_desktops_owner_unread", err);
+    return;
+  }
+  if (text === null) return;
+  try {
+    const owner = text.trim();
     const health = owner ? await fetchHealthOn(port) : null;
     if (!health || health.owner !== owner) return;
     for (const pid of (await listenerPids(port)) ?? []) {
@@ -773,7 +786,10 @@ async function stopServerOfOlderDesktop(port: number, expected: ServerCommand): 
   } catch (err) {
     diagnostic("main.server-process", "WARNING", "server_older_desktops_server_stop_failed", err);
   } finally {
-    try { fs.rmSync(ownerFile, { force: true }); } catch { /* gone */ }
+    try {
+      throwIfFileRefused(ownerFile);
+      fs.rmSync(ownerFile, { force: true });
+    } catch { /* gone, or refused, where nothing is removed */ }
   }
 }
 

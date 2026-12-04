@@ -166,7 +166,7 @@ export function markStoresForCredentialClear(stores: string[], activeStore: stri
 
 /** Whether a store still has a clear pending: any entry at the marker's
  *  name, by its own lstat (`entryAt`), a link included, which is never
- *  followed, so no running sidecar is adopted for such a store. */
+ *  followed. */
 export function hasPendingCredentialClear(storeRoot: string): boolean {
   return entryAt(path.join(storeRoot, PENDING_CLEAR_MARKER)) !== undefined;
 }

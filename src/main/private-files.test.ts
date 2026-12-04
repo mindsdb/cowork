@@ -664,7 +664,8 @@ import {
 } from './account-data';
 import { BrowserStore } from './browser-store';
 import { hasPendingCredentialClear, installedServerClearsPendingCredentials, markStoresForCredentialClear, settleUnconfirmedClears, storesToClearAtSignOut } from './pending-credential-clear';
-import { readOrCreateServerOwnerSecret } from './server-owner-secret';
+import { cleanUpMigrationBackup, discardMigrationBackupAtSignOut, finishInterruptedRestore, migrationSpawnOf, restoreMigrationBackup } from './migration-backup';
+import { clearServerRecord, readServerRecord, serverRecordFile, writeServerRecord } from './server-record';
 
 const LINUX = { platform: 'linux' as const };
 const WINDOWS = { platform: 'win32' as const };
@@ -4347,7 +4348,6 @@ describe('tightenHomeOnce', () => {
         observePreExistingData(home, 'acct-1');
         expect(isOwnershipSettled(home)).toBe(true);
         settleOwnership(home);
-        expect(readOrCreateServerOwnerSecret(home)).toMatch(/^[0-9a-f]{32}$/);
         sweepStaleQuarantineRoots(home);
         markStoresForCredentialClear([home, account], home);
         expect(() => clearActiveAccountRecord(home)).toThrow(`Another account's FUSE mount at ${home}`);
@@ -4358,6 +4358,38 @@ describe('tightenHomeOnce', () => {
       expect(fs.readdirSync(home)).toEqual(['accounts']);
       expect(fs.readdirSync(path.join(home, 'accounts')).sort()).toEqual([`${QUARANTINE_PREFIX}x`, 'a']);
       expect(fs.existsSync(quarantined) && fs.existsSync(org)).toBe(true);
+    });
+
+    /* The record of the server main spawned decides which process the next
+     * launch stops, and a store's pre-migration backup holds the keys from
+     * before a sign-out. Each restore and cleanup of that backup runs after
+     * the start, at a sign-out too, whatever the start found. That account's
+     * daemon would answer each lookup there, and may never answer, which
+     * would hang the main process. */
+    it('reads, writes and removes no server record, and looks up no pre-migration backup, in a home that is itself its top', async () => {
+      const record = { pid: 4242, command: '/fake/bin/cowork-server', args: [], port: 27903, startedAt: null };
+      const recordFile = serverRecordFile(home, '/tmp/cowork-user-data');
+      write(recordFile, 0o600, JSON.stringify(record));
+      const database = path.join(home, 'cowork.db');
+      write(`${database}.pre-migration`, 0o600, 'backup');
+      const clear = { markerPath: path.join(home, '.pending-credential-clear'), marked: false, markSequence: 0 };
+      const spawn = { databasePath: database, credentialClearAtSpawn: clear, copyAtSpawn: null };
+      control.mountInfo = fuseLine(home, theirs());
+      control.syncLookupsFail = new Set([home]);
+
+      await asLinuxProcess(async () => {
+        expect(readServerRecord(recordFile)).toBeNull();
+        writeServerRecord(serverRecordFile(home, '/tmp/another-user-data'), record);
+        clearServerRecord(recordFile, record.pid);
+        expect(await finishInterruptedRestore(database, async () => true)).toMatchObject({ status: 'failed', reason: 'inspect' });
+        expect(migrationSpawnOf(spawn)).toBeNull();
+        expect(await restoreMigrationBackup(spawn, 'start-failed', true, () => clear)).toMatchObject({ status: 'failed', reason: 'inspect' });
+        expect(cleanUpMigrationBackup(database, { kind: 'update-accepted' })).toMatchObject({ status: 'failed' });
+        expect(discardMigrationBackupAtSignOut(home)).toMatchObject({ status: 'failed' });
+      });
+      expect(control.syncLookups).toEqual([]);
+      control.syncLookupsFail = new Set();
+      expect(fs.readdirSync(home).sort()).toEqual([path.basename(recordFile), 'cowork.db.pre-migration'].sort());
     });
 
     /* The pass refuses only the start for another account's FUSE mount at
@@ -11610,7 +11642,7 @@ describe('restrictToOwnerOnWindows', () => {
     });
 
     /* The writers that pin nothing first, as the active-account record and
-     * the owner secret, and every reader, stop there too. */
+     * the server record, and every reader, stop there too. */
     it('reads and writes no file in a home outside the profile once the boot step found another account owns it', async () => {
       const theirs = folder(path.join(root, 'other-drive', 'theirs'), 0o755);
       const state = write(path.join(theirs, 'state.json'), 0o644, '{"theirs":true}');
