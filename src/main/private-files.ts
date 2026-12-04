@@ -6503,9 +6503,8 @@ async function missingTargetInside(folder: string, link: string): Promise<boolea
     let target = path.resolve(await fs.promises.realpath(path.dirname(link)), await fs.promises.readlink(link));
     const missing: string[] = [];
     for (;;) {
-      let seen: fs.Stats;
       try {
-        seen = await fs.promises.lstat(target);
+        await fs.promises.lstat(target);
       } catch (err) {
         if (!['ENOENT', 'ENOTDIR'].includes(errorCode(err) ?? '')) return false;
         missing.unshift(path.basename(target));
@@ -7048,20 +7047,20 @@ function ownerReadPath(entry: string): string {
 /* The paths travel in a file, not in a variable, which Windows caps at 32,767
  * characters. The file sits in a folder only the user can write
  * (`scratchParent`). */
-async function withPathList<T>(paths: readonly string[], use: (file: string) => Promise<T>): Promise<T> {
+async function withPathList<T>(paths: readonly string[], run: (file: string) => Promise<T>): Promise<T> {
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-owners-'));
   try {
-    return await use(writePathList(folder, paths));
+    return await run(writePathList(folder, paths));
   } finally {
     removePathList(folder);
   }
 }
 
-/* `withPathList` for a `use` that answers at once. */
-function withPathListSync<T>(paths: readonly string[], use: (file: string) => T): T {
+/* `withPathList` for a `run` that answers at once. */
+function withPathListSync<T>(paths: readonly string[], run: (file: string) => T): T {
   const folder = fs.mkdtempSync(path.join(scratchParent(), 'cowork-owners-'));
   try {
-    return use(writePathList(folder, paths));
+    return run(writePathList(folder, paths));
   } finally {
     removePathList(folder);
   }
@@ -7330,7 +7329,7 @@ async function probeOwnerOnWindows(dir: string): Promise<OwnerProbe> {
     return 'no-probe';
   }
   let answer: OwnerProbe = 'no-probe';
-  let held = false;
+  let held: boolean;
   try {
     try {
       const [verdict] = verdictsOf(await readWindowsOwners([probe]));

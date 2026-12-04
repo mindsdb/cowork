@@ -31,8 +31,10 @@ const recorded = vi.hoisted(() => {
     return null;
   };
   const isGuarded = (entry: string) => {
-    const resolved = require('path').resolve(entry) as string;
-    return state.guarded.some((folder) => resolved === folder || resolved.startsWith(folder + require('path').sep));
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const nodePath = require('path') as typeof import('path');
+    const resolved = nodePath.resolve(entry);
+    return state.guarded.some((folder) => resolved === folder || resolved.startsWith(folder + nodePath.sep));
   };
   /* Each function of `module`, and of its `promises`, records the paths it is
    * given, its first two arguments, as rename and copy take two. */
@@ -64,6 +66,7 @@ const recorded = vi.hoisted(() => {
       if (prop === Symbol.toPrimitive) return () => name;
       if (prop === 'whenReady') return () => new Promise(() => {});
       if (prop === 'isPackaged') return false;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
       if (prop === 'getPath') return (which: string) => require('path').join(require('os').tmpdir(), 'electron-stub', which);
       if (prop === 'getVersion') return () => '0.0.0';
       if (prop === 'getName') return () => 'Cowork';

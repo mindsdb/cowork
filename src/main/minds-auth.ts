@@ -33,8 +33,6 @@ import {
   MINDS_AUTH_SERVICE_URL as AUTH_SERVICE_URL,
   MINDS_CONSOLE_HOST,
 } from './minds-urls';
-import * as os from 'os';
-import * as path from 'path';
 
 const KEYCLOAK_BASE = MINDS_KEYCLOAK_BASE;
 const KEYCLOAK_REALM = 'mindsdb';

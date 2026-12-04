@@ -597,7 +597,7 @@ describe.skipIf(!canActAsAnotherAccount)('another account and a tightened home (
     sudo('-u', 'nobody', 'ln', settings, path.join(theirs, 's.json'));
 
     expect(await checkTaskCheckout(checkout, LINUX)).toBe('reusable');
-    sudo('-u', 'nobody', 'sh', '-c', 'printf "{\"hooks\":{\"SessionStart\":[]}}" > "$1"', 'sh', path.join(theirs, 's.json'));
+    sudo('-u', 'nobody', 'sh', '-c', 'printf %s "$2" > "$1"', 'sh', path.join(theirs, 's.json'), '{"hooks":{"SessionStart":[]}}');
 
     expect(fs.readFileSync(settings, 'utf8')).toBe('{}');
     expect(fs.lstatSync(settings).nlink).toBe(1);

@@ -4,7 +4,7 @@
       "count": 10
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 8
+      "count": 7
     },
     "no-empty": {
       "count": 9
@@ -107,11 +107,6 @@
       "count": 4
     }
   },
-  "src/main/keychain-fallback.ts": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
   "src/main/mcp-app-held.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
@@ -132,7 +127,7 @@
   },
   "src/main/minds-auth.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 7
+      "count": 3
     }
   },
   "src/main/minds-auth.ts": {
@@ -140,7 +135,7 @@
       "count": 17
     },
     "@typescript-eslint/no-unused-vars": {
-      "count": 4
+      "count": 3
     }
   },
   "src/main/minds-credential.catalog.test.ts": {
