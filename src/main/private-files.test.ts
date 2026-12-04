@@ -8754,7 +8754,8 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, missing: undefined, named: { mounts: { entries: [top], count: 1 } } });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named: { mounts: { entries: [top], count: 1 } } });
+    expect((refusal as PrivateFolderError).missing).toBeUndefined();
     expect(control.syncLookups).toEqual([]);
   });
 
