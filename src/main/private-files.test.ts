@@ -1704,6 +1704,26 @@ describe('othersFuseStartRefusal, the start gate', () => {
       expect(looksAtBob()).toEqual([bob, bob, bob, bob]);
     });
 
+    /* Past such a failed look, each check takes a mount on the path as given
+     * only where it would take that mount with a working look: the pin of a
+     * home, and the check of a name, whose lstat asks nothing of what the
+     * name holds, go on beside a mount inside that home or name, which the
+     * pass and the start refuse; and the start refuses a home below a mount
+     * on its path by that mount, in the gate's words, rather than as one the
+     * home holds. */
+    it('takes, past a failed look at bob, a mount on the path a check was given only where a working look would take it', () => {
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      const below = folder(path.join(inside, 'cowork'), 0o700);
+      const cowork = folder(path.join(mine, '.cowork'), 0o700);
+      const accounts = folder(path.join(cowork, 'accounts'), 0o700);
+      mountsAt(folder(path.join(bob, 'mnt'), 0o700), inside, accounts);
+
+      expect(refusalOfHome(cowork, LINUX)).toBeNull();
+      expect(refusalOfName(guarded, LINUX)).toBeNull();
+      expect(startRefusalOfHome(below, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(looksAtBob()).toEqual([bob, bob, bob]);
+    });
+
     /* An administrator can already act as root, so an administrator's FUSE
      * mount is no other account's: the gate asks nothing about it and looks
      * at nothing on its way, as anton's and cowork-server's gates do, and a
