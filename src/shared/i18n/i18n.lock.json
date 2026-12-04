@@ -190911,36 +190911,36 @@
   },
   "shell:home.galleryHint": {
     "de": {
-      "from": "afe1a8340dde",
-      "text": "fb7c72dd8593"
+      "from": "53b6342a958f",
+      "text": "48d9089190f9"
     },
     "es": {
-      "from": "afe1a8340dde",
-      "text": "89d9ed02e70e"
+      "from": "53b6342a958f",
+      "text": "16ff5840fdcf"
     },
     "fr": {
-      "from": "afe1a8340dde",
-      "text": "3bbaf5f55275"
+      "from": "53b6342a958f",
+      "text": "1b325c6f568a"
     },
     "it": {
-      "from": "afe1a8340dde",
-      "text": "4b898f3440e3"
+      "from": "53b6342a958f",
+      "text": "ab60b7fa32db"
     },
     "ja": {
-      "from": "afe1a8340dde",
-      "text": "579b153a2ee4"
+      "from": "53b6342a958f",
+      "text": "7aa44a6cf688"
     },
     "ko": {
-      "from": "afe1a8340dde",
-      "text": "fd30be7275c1"
+      "from": "53b6342a958f",
+      "text": "72566ae137cf"
     },
     "pt-BR": {
-      "from": "afe1a8340dde",
-      "text": "dcd1df67ed5f"
+      "from": "53b6342a958f",
+      "text": "8402e5879e68"
     },
     "zh-CN": {
-      "from": "afe1a8340dde",
-      "text": "35a866f7726a"
+      "from": "53b6342a958f",
+      "text": "f79963ee06a6"
     }
   },
   "shell:home.greetingFallback": {

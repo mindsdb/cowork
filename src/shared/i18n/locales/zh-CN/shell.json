@@ -472,7 +472,7 @@
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
-    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。",
+    "galleryHint": "基于“{title}”。可随意修改，然后点击发送。",
     "finished": {
       "done": "已完成",
       "made": "已完成 · 创建了 {title}",

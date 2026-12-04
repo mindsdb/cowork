@@ -472,7 +472,7 @@
       "dismiss": "Fermer"
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
-    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
+    "galleryHint": "À partir de « {title} ». Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
     "finished": {
       "done": "Terminée",
       "made": "Terminée · a créé {title}",

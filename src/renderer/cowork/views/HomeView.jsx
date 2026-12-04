@@ -7,7 +7,7 @@ import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MOD
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
-import { OrbitMorph, Button } from '../components/ui';
+import { OrbitMorph, Button, Alert } from '../components/ui';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
@@ -1030,15 +1030,17 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
+            {/* What to do with an example placed in the box: a help card, as
+                the app gives other guidance, not loose text under the box. */}
             {galleryHint && taskMode && (
-              <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
-              </p>
+              </Alert>
             )}
             {handoffHint && taskMode && (
-              <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.handoffHint')}
-              </p>
+              </Alert>
             )}
             {/* Samples only render when onPrefill exists — a sample click's
                 whole job is prefilling the composer, so without the callback

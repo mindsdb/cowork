@@ -472,7 +472,7 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar.",
+    "galleryHint": "Basado en «{title}». Cambia lo que quieras y pulsa Enviar.",
     "finished": {
       "done": "Hecho",
       "made": "Hecho · creó {title}",

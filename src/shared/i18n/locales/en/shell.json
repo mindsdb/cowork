@@ -472,7 +472,7 @@
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
-    "galleryHint": "From the example {title}. Change anything, then press Send.",
+    "galleryHint": "Started from “{title}”. Change anything you like, then press Send.",
     "finished": {
       "done": "Done",
       "made": "Done · made {title}",

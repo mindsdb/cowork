@@ -108,7 +108,7 @@ describe('HomeView gallery start', () => {
 
     await screen.findByDisplayValue(found.sample.prompt);
     expect(screen.getByRole('button', { name: 'Remove Wide Research mode' })).toBeInTheDocument();
-    expect(screen.getByText('From the example Research a prospect and draft outreach. Change anything, then press Send.')).toBeInTheDocument();
+    expect(screen.getByText('Started from “Research a prospect and draft outreach”. Change anything you like, then press Send.').closest('[role="status"]')).toBeInTheDocument();
     expect(trackExamplePicked).toHaveBeenCalledWith('research-a-prospect-and-draft-outreach', 'gallery');
 
     await new Promise((r) => setTimeout(r, 50));

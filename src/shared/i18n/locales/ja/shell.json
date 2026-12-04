@@ -472,7 +472,7 @@
       "dismiss": "閉じる"
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
-    "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。",
+    "galleryHint": "「{title}」から始めます。自由に変更してから、送信を押してください。",
     "finished": {
       "done": "完了",
       "made": "完了 · {title} を作成",

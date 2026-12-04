@@ -472,7 +472,7 @@
       "dismiss": "Dispensar"
     },
     "ownWorkHeading": "No que o {product} deve trabalhar?",
-    "galleryHint": "Do exemplo {title}. Altere o que quiser e clique em Enviar.",
+    "galleryHint": "Baseado em “{title}”. Mude o que quiser e pressione Enviar.",
     "finished": {
       "done": "Concluída",
       "made": "Concluída · criou {title}",
