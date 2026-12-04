@@ -11,6 +11,7 @@ import {
 } from '../api';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
+import { trackDataSourceConnected } from '../lib/analytics';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { DataVaultForm } from '../components/datavault/DataVaultForm';
 import Ico from '../components/Icons';
@@ -173,6 +174,8 @@ export function CodeConnectorsView({
         return;
       }
       if (!result?.ok) throw new Error(result?.reason || t('connectors.errors.connect', { provider: providerLabel }));
+      // Recorded before the refresh, which can fail after the account is saved.
+      trackDataSourceConnected(provider);
       const next = await refresh();
       const connectedName = result.name || connectionName;
       const connected = next.find((item) => item.engine === provider && (!connectedName || item.name === connectedName));
