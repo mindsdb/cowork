@@ -148,7 +148,7 @@ export function coworkHome(): string {
  *
  * `coworkHome()` stays the SHARED root and keeps everything that answers "who is
  * signed in" — the refresh token, the account record, the ownership claim, the
- * server owner token — because those cannot be per-account without a bootstrap
+ * server process record — because those cannot be per-account without a bootstrap
  * cycle. Everything an account OWNS hangs off this instead.
  */
 export function accountDataRoot(): string {

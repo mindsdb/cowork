@@ -7,7 +7,7 @@
  * - The pane's UI sends browser:ready once it can show the in-app browser.
  *   Only then, and only while the app's window exists, does main register
  *   {url, token} with the local server: after ready, after every server start
- *   or adoption (the started hook), and after a key change. A UI that never
+ *   (the started hook), and after a key change. A UI that never
  *   sends ready (an older one) never gets the browser tool.
  * - On an account or organization switch (the server restarts on other
  *   stores) every task closes, the key changes, and the browser moves to the
@@ -519,7 +519,7 @@ export class InAppBrowserHost {
     this.token = newBridgeToken();
   }
 
-  /** The started hook's browser step: after every server start or adoption. */
+  /** The started hook's browser step: after every server start. */
   async serverStarted(): Promise<boolean> {
     this.syncAccount();
     return this.register();

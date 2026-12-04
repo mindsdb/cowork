@@ -12,6 +12,8 @@ import { downloadUnavailableMessage } from '../lib/browserDownload';
 
 import { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
+import { findDefaultProject, ownerDisplayName } from '../lib/sharedResourceAccess';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
 import Ico from '../components/Icons';
 import { Card } from '../components/ui/Card';
 import OverflowMenu from '../components/OverflowMenu';
@@ -29,7 +31,8 @@ import { projectNameOf } from '../lib/artifactProject';
 import {
   noPreviewDownloadedNote, artifactOpenTarget, isArtifactActionAvailable, needsClientUnpublishBeforeDelete,
 } from '../lib/artifactActions';
-import { deleteArtifactAndSync } from '../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactDeleted, revalidate } from '../lib/artifactsStore';
+import { RemoveArtifactDialog, REMOVE_ACTION } from '../components/project/RemoveArtifactDialog';
 import { useOrgMode } from '../../lib/orgMode';
 import { useLiveApps } from '../../lib/liveApps';
 import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../lib/liveAppSharing';
@@ -50,7 +53,7 @@ import { ArtifactViewer } from '../components/artifact';
 import DocModal from '../components/doc/DocModal';
 import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  ARTIFACT_AUDIENCE_ORDER, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn,
+  ARTIFACT_AUDIENCE_ORDER, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
@@ -116,20 +119,6 @@ const NO_TEAMS = Object.freeze([]);
 // With sharing in the org, artifacts are grouped by whose they are (ENG-4647):
 // Yours, and Shared by others. Who each reaches is its badge and the Access
 // filter, never its group.
-const SECTION_ICONS = {
-  mine: Ico.user,
-  shared_with_me: Ico.people,
-};
-
-function SectionTitle({ section }) {
-  return (
-    <h2 className="flex items-center gap-2">
-      <span className="inline-flex text-ink-4" aria-hidden="true">{SECTION_ICONS[section.id](14)}</span>
-      {section.title}
-    </h2>
-  );
-}
-
 // Sort options for the artifacts collection. Per-page (publishing
 // state isn't relevant to other collections).
 // Labels are artifactsView.sort.<id>, translated where the pill renders.
@@ -861,7 +850,7 @@ export default function ArtifactsView({
     ? launchLiveApp
     : undefined);
   // Where a copy made from "Shared with you" goes; boot creates it (hooks/useBootDecisions.js).
-  const generalProjectId = projects.find((p) => p.name === 'general')?.id || null;
+  const generalProjectId = findDefaultProject(projects)?.id || null;
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
   // By path, so the viewer always shows the current card and closes once the
@@ -904,6 +893,7 @@ export default function ArtifactsView({
   // descendant to the card itself instead of the viewport.
   const [menuFor, setMenuFor] = useState(null); // { artifact, rect }
   const { t } = useTranslation('artifacts');
+  const { t: tp } = useTranslation('projects');
   const sortOptions = SORT_IDS.map((id) => ({ id, label: t(`artifactsView.sort.${id}`) }));
   const isMacPlatform = host.isMac() || /Mac|iPhone|iPod|iPad/.test(typeof navigator !== 'undefined' ? navigator.userAgent : '');
   // Toast surfaces publish/unpublish results — primarily so failures
@@ -1063,6 +1053,9 @@ export default function ArtifactsView({
   // goes the way a single delete does, and one toast sums it up. A shared
   // link a delete left live still gets its own warning.
   const [pendingBulkDelete, setPendingBulkDelete] = useState([]);
+  // Someone else's artifact the caller is removing from their own project
+  // (ENG-4943): `{ artifact, project }`.
+  const [removeTarget, setRemoveTarget] = useState(null);
   const deleteSelected = async (paths) => {
     const chosen = paths.map((path) => (list || []).find((a) => a.path === path)).filter(Boolean);
     const outcomes = await Promise.all(chosen.map((a) => trashOne(a)));
@@ -1100,10 +1093,7 @@ export default function ArtifactsView({
     [ownerKeys],
   );
   const { people: owners } = useKnownPeople(colleagueIds);
-  const ownerName = (id) => {
-    const person = owners.find((p) => p.id === id);
-    return (person && !person.pending && !person.failed && (person.name || person.email)) || t('artifactsView.filter.anotherMember');
-  };
+  const ownerName = (id) => ownerDisplayName(owners.find((p) => p.id === id), t('artifactsView.filter.anotherMember'));
   // A filter on a value the list no longer has would hide everything.
   useEffect(() => { if (typeFilter !== 'all' && !kinds.includes(typeFilter)) setTypeFilter('all'); }, [kinds, typeFilter]);
   useEffect(() => { if (ownerFilter !== 'all' && !ownerKeys.includes(ownerFilter)) setOwnerFilter('all'); }, [ownerKeys, ownerFilter]);
@@ -1399,7 +1389,7 @@ export default function ArtifactsView({
               {sections.map((section) => (
                 <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
-                    <SectionTitle section={section} />
+                    <SharingSectionTitle section={section} />
                     <span className="font-normal text-ink-4" data-testid="section-count">{section.artifacts.length}</span>
                   </div>
                   <div className="artifacts-grid">
@@ -1423,7 +1413,7 @@ export default function ArtifactsView({
                 <ListGroup
                   key={section.id}
                   aria-label={section.title}
-                  title={<SectionTitle section={section} />}
+                  title={<SharingSectionTitle section={section} />}
                   description={<span data-testid="section-count">{section.artifacts.length}</span>}
                 >
                   {section.artifacts.map((a) => renderRow(a))}
@@ -1460,6 +1450,17 @@ export default function ArtifactsView({
           } : undefined}
         />
       )}
+      <RemoveArtifactDialog
+        artifact={removeTarget?.artifact || null}
+        project={removeTarget?.project || null}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(action) => {
+          const target = removeTarget?.artifact;
+          if (action === REMOVE_ACTION.DELETE && target) noteArtifactDeleted(target);
+          revalidate().catch(() => {});
+          showToast({ kind: 'ok', message: tp(action === REMOVE_ACTION.DELETE ? 'projectSharing.remove.deleted' : 'projectSharing.remove.givenBack') });
+        }}
+      />
       <ConfirmModal
         open={pendingBulkDelete.length > 0}
         title={t('artifactsView.bulkDeleteTitle', { count: pendingBulkDelete.length })}
@@ -1635,6 +1636,20 @@ export default function ArtifactsView({
               danger: true,
               disabled: busyA,
               onClick: () => handleTrash(a),
+            });
+          }
+          // Someone else's artifact in the caller's own project: delete it or
+          // give it back (ENG-4943).
+          const home = !canManage && a.projectId ? (projects || []).find((p) => p.id === a.projectId) : null;
+          if (home && canRemoveFromProject(a, home)) {
+            items.push({ separator: true });
+            items.push({
+              id: 'remove-from-project',
+              label: tp('projectSharing.remove.menuItem'),
+              icon: Ico.trash(14),
+              danger: true,
+              disabled: busyA,
+              onClick: () => setRemoveTarget({ artifact: a, project: home }),
             });
           }
           // Same mode gate the list view's menu applies — see lib/artifactActions.

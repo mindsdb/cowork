@@ -7,6 +7,9 @@ import path from 'node:path';
 // stands in for the server (page.route).
 export default defineConfig({
   root: __dirname,
+  // Its own dependency cache: npm run test:fixtures starts every fixture's server
+  // at once, and servers sharing node_modules/.vite delete each other's files.
+  cacheDir: path.resolve(__dirname, '../../node_modules/.vite', path.basename(__dirname)),
   publicDir: path.resolve(__dirname, '../../src/renderer/public'),
   plugins: [react()],
   define: { __PLATFORM_UI__: 'true', __WEB_BUILD__: 'true', __APP_VERSION__: '"0.0.0"', __GIT_HASH__: '"test"', __BUILD_TIME__: '"0"' },

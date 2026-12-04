@@ -1,4 +1,17 @@
 {
+  "src/main/server-os.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "src/main/server-process.real-listeners.test.ts": {
+    "@typescript-eslint/no-require-imports": {
+      "count": 3
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
+    }
+  },
   "src/renderer/MobileShellRoot.test.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -24,7 +37,7 @@
   },
   "src/renderer/cowork/code/CodeView.tsx": {
     "react-hooks/exhaustive-deps": {
-      "count": 1
+      "count": 2
     },
     "react-hooks/immutability": {
       "count": 1
@@ -189,9 +202,6 @@
   "src/renderer/cowork/code/useCodeTaskList.ts": {
     "react-hooks/refs": {
       "count": 5
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "src/renderer/cowork/code/useCodeWorkspace.ts": {
@@ -422,7 +432,12 @@
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.js": {
     "react-hooks/refs": {
-      "count": 5
+      "count": 6
+    }
+  },
+  "src/renderer/cowork/components/artifact/comments/useArtifactCommentLayer.postMessage.test.jsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
     }
   },
   "src/renderer/cowork/components/artifact/comments/useArtifactComments.js": {
@@ -963,6 +978,26 @@
       "count": 1
     }
   },
+  "src/renderer/cowork/hooks/useUpgradeOffer.js": {
+    "react-hooks/refs": {
+      "count": 5
+    }
+  },
+  "src/renderer/cowork/lib/customMcpFinish.keycloak.test.ts": {
+    "@typescript-eslint/no-unused-vars": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/lib/customMcpWebConnect.d.ts": {
+    "@typescript-eslint/no-explicit-any": {
+      "count": 3
+    }
+  },
+  "src/renderer/cowork/lib/customMcpWebConnect.js": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "src/renderer/cowork/lib/imageAttachments.js": {
     "react-hooks/refs": {
       "count": 1
@@ -972,11 +1007,6 @@
     "react-hooks/refs": {
       "count": 3
     },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/lib/usageBarDismiss.js": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -1051,7 +1081,7 @@
       "count": 13
     },
     "react-hooks/set-state-in-effect": {
-      "count": 10
+      "count": 11
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
@@ -1101,7 +1131,7 @@
   },
   "src/renderer/cowork/views/ProjectsView.jsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "src/renderer/cowork/views/ScheduleDetailView.jsx": {
@@ -1172,6 +1202,11 @@
       "count": 1
     }
   },
+  "src/renderer/lib/viewSession.ts": {
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
   "src/renderer/pages/arcade/OnboardingScreen.tsx": {
     "react-hooks/exhaustive-deps": {
       "count": 1
@@ -1196,6 +1231,9 @@
   "src/renderer/platform/host.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 2
+    },
+    "@typescript-eslint/no-unused-vars": {
+      "count": 1
     }
   }
 }

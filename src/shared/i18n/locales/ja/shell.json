@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "コード",
-    "switchToCowork": "Cowork に切り替え",
-    "switchToCode": "Code に切り替え",
-    "switchToCompare": "モデル比較に切り替え"
+    "coworkHint": "Cowork モード：タスクを任せる",
+    "codeHint": "Code モード：AI とコーディング",
+    "compareHint": "比較モード：タスクでのモデルの性能を比較"
   },
   "search": {
     "label": "{product}を検索",
@@ -481,7 +481,27 @@
       "dismiss": "閉じる"
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
-    "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。"
+    "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。",
+    "continue": {
+      "label": "前回の続きから",
+      "dismiss": "閉じる",
+      "open": "タスクを開く",
+      "allTasks": "すべてのタスク（{count}）",
+      "waiting": "あなたの回答を待っています",
+      "stopped": "このタスクは完了前に停止されました。",
+      "failed": "このタスクは完了しませんでした。",
+      "noAllowance": "無料枠を使い切ったため、今は次のステップを実行できません。タスクはそのまま残っています。",
+      "step": {
+        "ownData": "自分のデータで同じことをする",
+        "anotherFile": "別のファイルにも同じことをする",
+        "makePage": "ページにする",
+        "share": "共有する",
+        "keepGoing": "続ける",
+        "answer": "回答する",
+        "resume": "停止したところから再開",
+        "retry": "もう一度試す"
+      }
+    }
   },
   "logout": {
     "title": "{product}からサインアウトしますか？",
@@ -543,5 +563,51 @@
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5時間の上限",
+      "7d": "週間の上限",
+      "allowance": "無料枠"
+    },
+    "left": "残り{percent}",
+    "usedUp": "使い切りました",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time}にさらに利用可能",
+    "payingFromBalance": "残高から支払い中 · 残り{usd}",
+    "payingFromBalanceNoAmount": "残高から支払い中",
+    "payingFromOrgBalance": "組織の残高から支払い中",
+    "payingFromOrgBalanceAmount": "組織の残高から支払い中 · 残り{usd}",
+    "balanceShort": "残高 · {usd}",
+    "balanceShortPaying": "残高 · 支払い中",
+    "balanceEmpty": "残高がありません",
+    "noLimits": "利用上限なし",
+    "loading": "利用状況を読み込み中",
+    "ariaLabel": "利用状況: {summary}",
+    "reason": {
+      "noAllowance": "このアカウントには無料枠がありません",
+      "outsidePlan": "このモデルはプランに含まれていません",
+      "outsideFree": "このモデルは無料枠に含まれていません",
+      "limitSpent": "現在、利用枠を使い切っています",
+      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+    },
+    "pausedUntil": "{time}までタスクは一時停止します。",
+    "paused": "現在、タスクは一時停止しています。",
+    "source": {
+      "label": "利用元",
+      "plan": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+      "free": "無料枠",
+      "balance": "残高",
+      "orgBalance": "組織の残高"
+    },
+    "balance": "残高",
+    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
+    "manage": "利用状況を管理",
+    "upgrade": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
+    "error": {
+      "title": "利用状況を読み込めませんでした",
+      "body": "読み込めるようになると、利用状況が再び表示されます。",
+      "tryAgain": "再試行"
+    }
   }
 }

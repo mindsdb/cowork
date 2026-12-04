@@ -57,6 +57,8 @@ export interface OAuthConnectOpts {
   redirectPort?: number;
   /** Loopback hostname to advertise in the provider redirect URI. */
   redirectHost?: '127.0.0.1' | 'localhost' | '::1';
+  /** See BrowserAuthorizeOpts.redirectUri. */
+  redirectUri?: string;
   /**
    * How long the loopback server waits for the browser callback before
    * giving up. Defaults to CALLBACK_TIMEOUT_MS (3 min) — enough to type
@@ -124,6 +126,13 @@ export interface BrowserAuthorizeOpts {
   extraAuthParams?: Record<string, string>;
   redirectPort?: number;
   redirectHost?: '127.0.0.1' | 'localhost' | '::1';
+  /**
+   * An HTTPS redirect URI sent to the provider in place of the loopback one,
+   * for a provider that refuses http redirect URLs (Slack, on a distributed
+   * app). It is a relay page that forwards the browser to the loopback
+   * listener, so it needs `redirectPort`, the port the relay forwards to.
+   */
+  redirectUri?: string;
   callbackTimeoutMs?: number;
 }
 
@@ -181,6 +190,19 @@ function authorizeUrlProblem(value: string): string | null {
   return null;
 }
 
+/* Why the options cannot start a sign-in, or null: the authorize URL must be
+   one `authorizeUrlProblem` accepts, and a relay redirect URI must be https and
+   come with the fixed port it forwards to. */
+function signInProblem(opts: BrowserAuthorizeOpts): string | null {
+  const problem = authorizeUrlProblem(opts.authUrl);
+  if (problem || opts.redirectUri === undefined) return problem;
+  let relay: URL | null = null;
+  try { relay = new URL(opts.redirectUri); } catch {}
+  if (relay?.protocol !== 'https:') return 'OAuth relay redirect URI must use https.';
+  if (!opts.redirectPort) return 'OAuth relay redirect URI needs a fixed redirect port.';
+  return null;
+}
+
 /**
  * Opens the authorize URL in the user's browser and waits on a loopback
  * server for the redirect. Returns the authorization code, the PKCE verifier
@@ -190,7 +212,7 @@ function authorizeUrlProblem(value: string): string | null {
  */
 export async function authorizeInBrowser(opts: BrowserAuthorizeOpts): Promise<BrowserAuthorizeResult> {
   if (!opts?.authUrl || !opts?.clientId) return { ok: false, reason: 'OAuth opts missing authUrl or clientId.' };
-  const problem = authorizeUrlProblem(opts.authUrl);
+  const problem = signInProblem(opts);
   if (problem) return { ok: false, reason: problem };
   const attempt = beginAttempt();
   try {
@@ -208,7 +230,7 @@ export async function oauthConnect(opts: OAuthConnectOpts): Promise<OAuthConnect
   // The authorize URL goes to shell.openExternal, which hands any scheme to the
   // OS (file:, custom app handlers). Only an https provider page may open, and
   // the check runs before cancelling, so a refused call leaves a live flow alone.
-  const problem = authorizeUrlProblem(opts.authUrl);
+  const problem = signInProblem(opts);
   if (problem) return { ok: false, reason: problem };
 
   const attempt = beginAttempt();
@@ -257,7 +279,8 @@ async function browserStep(opts: BrowserAuthorizeOpts, attempt: Attempt): Promis
   if (attempt.cancelled) return { ok: false, reason: 'cancelled' };
 
   const redirectHost = opts.redirectHost || '127.0.0.1';
-  const redirectUri = `http://${redirectHost.includes(':') ? `[${redirectHost}]` : redirectHost}:${port}/callback`;
+  const redirectUri = opts.redirectUri
+    ?? `http://${redirectHost.includes(':') ? `[${redirectHost}]` : redirectHost}:${port}/callback`;
 
   // Build the authorize URL.
   const authParams = new URLSearchParams({
@@ -434,6 +457,12 @@ async function exchangeCode(
     if (data.ok === false) {
       return { ok: false, reason: `Token exchange failed: ${typeof data.error === 'string' ? data.error : 'unknown error'}` };
     }
+    // GitHub reports a failed exchange (e.g. a wrong client secret) as HTTP 200
+    // with a standard OAuth {"error", "error_description"} body.
+    if (typeof data.error === 'string' && data.error) {
+      const detail = typeof data.error_description === 'string' && data.error_description ? data.error_description : data.error;
+      return { ok: false, reason: `Token exchange failed: ${detail}` };
+    }
     if (typeof data.access_token !== 'string' || !data.access_token) {
       return { ok: false, reason: 'Token exchange response did not include an access token.' };
     }
@@ -593,4 +622,16 @@ function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string
   ));
+}
+
+/**
+ * The HTTPS relay redirect URI for a spec's `redirect_relay_path`, on the
+ * MindsHub auth host of this build's environment, or undefined when the spec
+ * names none. A path that is not an auth relay page gives null, so the caller
+ * can refuse rather than send the browser somewhere else.
+ */
+export function relayRedirectUri(authHost: string, relayPath: unknown): string | null | undefined {
+  if (relayPath === undefined || relayPath === null) return undefined;
+  if (typeof relayPath !== 'string' || !/^\/v1\/oauth\/[a-z0-9-]+\/desktop-callback$/.test(relayPath)) return null;
+  return new URL(relayPath, authHost).href;
 }

@@ -29,6 +29,7 @@ vi.mock('./keychain-service', () => ({
   deleteMindsApiKey: async () => { state.apiKey = null; },
 }));
 vi.mock('./server-process', () => ({
+  getRunningSidecarOrgId: () => null,
   getServerPort: () => 8765,
   isServerRunning: () => state.running,
   isServerStarting: () => false,

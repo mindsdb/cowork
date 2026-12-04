@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Código",
-    "switchToCowork": "Cambiar a Cowork",
-    "switchToCode": "Cambiar a Code",
-    "switchToCompare": "Cambiar a Comparar modelos"
+    "coworkHint": "Modo Cowork: asigna tareas",
+    "codeHint": "Modo Code: programa con IA",
+    "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea"
   },
   "search": {
     "label": "Buscar en {product}",
@@ -481,7 +481,27 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar."
+    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar.",
+    "continue": {
+      "label": "Retoma donde lo dejaste",
+      "dismiss": "Descartar",
+      "open": "Abrir tarea",
+      "allTasks": "Todas las tareas ({count})",
+      "waiting": "Esperando tu respuesta",
+      "stopped": "Detuviste esta tarea antes de que terminara.",
+      "failed": "Esta tarea no terminó.",
+      "noAllowance": "Tu cupo gratuito se agotó, así que por ahora no hay un siguiente paso que ejecutar. Tu tarea sigue aquí.",
+      "step": {
+        "ownData": "Hacer esto con mis propios datos",
+        "anotherFile": "Hacer lo mismo con otro archivo",
+        "makePage": "Convertirlo en una página",
+        "share": "Compartirlo",
+        "keepGoing": "Continuar",
+        "answer": "Responder",
+        "resume": "Retomar donde se detuvo",
+        "retry": "Intentar de nuevo"
+      }
+    }
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",
@@ -543,5 +563,51 @@
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
     "makeSomethingNew": "Crea algo nuevo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Límite de 5 horas",
+      "7d": "Límite semanal",
+      "allowance": "Cupo gratuito"
+    },
+    "left": "Queda {percent}",
+    "usedUp": "Agotado",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Más disponible a las {time}",
+    "payingFromBalance": "Pagando con tu saldo · quedan {usd}",
+    "payingFromBalanceNoAmount": "Pagando con tu saldo",
+    "payingFromOrgBalance": "Pagando con el saldo de tu organización",
+    "payingFromOrgBalanceAmount": "Pagando con el saldo de tu organización · quedan {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · pagando",
+    "balanceEmpty": "Saldo vacío",
+    "noLimits": "Sin límites de uso",
+    "loading": "Cargando el uso",
+    "ariaLabel": "Uso: {summary}",
+    "reason": {
+      "noAllowance": "Esta cuenta no tiene cupo gratuito",
+      "outsidePlan": "Este modelo no está en tu plan",
+      "outsideFree": "Este modelo no está en el cupo gratuito",
+      "limitSpent": "Tu cupo está agotado por ahora",
+      "limitSpentAt": "Tu cupo: más disponible a las {time}"
+    },
+    "pausedUntil": "Las tareas se pausan hasta las {time}.",
+    "paused": "Las tareas están en pausa por ahora.",
+    "source": {
+      "label": "Fuente de uso",
+      "plan": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}}",
+      "free": "Tu cupo gratuito",
+      "balance": "Tu saldo",
+      "orgBalance": "El saldo de tu organización"
+    },
+    "balance": "Saldo",
+    "askOwner": "Pide a un propietario de tu organización que añada fondos.",
+    "manage": "Gestionar el uso",
+    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar}}",
+    "error": {
+      "title": "No se pudo cargar el uso",
+      "body": "El uso volverá a mostrarse cuando se pueda leer.",
+      "tryAgain": "Reintentar"
+    }
   }
 }

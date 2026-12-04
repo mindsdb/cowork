@@ -44,6 +44,7 @@ import { connectorWebsite } from '../../lib/connectorWebsites';
 import { host } from '../../../platform/host';
 import { ANTON_VAULT_KEEP } from '../../api';
 import { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
 const FONT_BODY    = 'var(--font-body)';
 const FONT_MONO    = 'var(--font-mono)';
@@ -58,7 +59,7 @@ function FormLogo({ logo, logoUrl, color, connectorId }) {
   // fine. `failedSrc` (not a boolean) means a new connector's src is
   // retried rather than stuck on the previous one's failure.
   const [failedSrc, setFailedSrc] = useState(null);
-  const src = logoUrl || (connectorId ? `logos/${connectorId}.svg` : null);
+  const src = publicAsset(logoUrl || (connectorId ? `logos/${connectorId}.svg` : ''));
   if (src && src !== failedSrc) {
     return (
       <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row bg-surface-2">

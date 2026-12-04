@@ -11,6 +11,7 @@ import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
 const ACCESS_LABEL_KEYS = {
   read: 'skillCard.readOnly',
@@ -18,23 +19,39 @@ const ACCESS_LABEL_KEYS = {
   none: 'connections.toolAccess.none',
 };
 
-function ConnectionLogo({ engine, label, custom, logoColor }) {
+export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) {
   const [failed, setFailed] = useState(null);
+  const box = { width: size, height: size };
   if (custom) {
     return (
-      <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[13px] font-semibold" style={{ color: logoColor || 'var(--ink-2)' }}>
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-[13px] font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
         {connectorInitials(label)}
       </span>
     );
   }
   // Reuse public assets without emitting a second, hashed copy. Only safe
   // connector IDs can form a local path; missing logos fall back to an initial.
-  const src = /^[a-z0-9_]+$/.test(engine) ? `logos/${engine}.svg` : null;
+  const src = /^[a-z0-9_]+$/.test(engine) ? publicAsset(`logos/${engine}.svg`) : null;
   return (
-    <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-sm font-semibold text-ink-2">
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-sm font-semibold text-ink-2" style={box}>
       {src && failed !== src
-        ? <img src={src} alt="" className="h-6 w-6 object-contain dark:brightness-0 dark:invert" onError={() => setFailed(src)} />
+        ? <img src={src} alt="" className="object-contain dark:brightness-0 dark:invert" style={box} onError={() => setFailed(src)} />
         : label.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
+/* A connection named as its card names it, for lists that pick connections
+   rather than manage them. Callers pass the names so a control's own label
+   can reuse them. */
+export function ConnectionLabel({ connection, title, subtitle }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <ConnectionLogo engine={connection.engine || 'unknown'} label={title} custom={connection.custom} logoColor={connection.logo_color} size={18} />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-[13px] font-medium text-ink">{title}</span>
+        {subtitle && <span className="truncate text-xs text-ink-3">{subtitle}</span>}
+      </span>
     </span>
   );
 }

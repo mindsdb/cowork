@@ -105,8 +105,8 @@ import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { billingActions, billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
-import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
-import { cleanRequiredTier } from '../lib/subscriptionPlan';
+import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
+import { cleanRequiredTier, freePlanOfferTier, tierCovers } from '../lib/subscriptionPlan';
 import { trackBillingOpened, trackKeyProvisioningRefused } from '../lib/analytics';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { budgetPeriodOf, budgetScopeOf, budgetModelName } from '../lib/budgetScope';
@@ -1520,7 +1520,7 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 // users.
 
 export function AllowanceExhaustedCard({
-  time, agentLabel, resetAt, usage, isBillingOwner, deleting = false,
+  time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
@@ -1528,8 +1528,12 @@ export function AllowanceExhaustedCard({
      No plan (gate off, older server) or no right to buy: no button, and the
      card reads exactly as before. */
   const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
   const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && offersBilling()) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   /* A desktop or hosted turn carries the gate's reset_at. A hosted turn from a
      cowork-server that predates it arrives with none, and the hub usage read
      carries the same allowance's refill, so the free way forward still has a
@@ -1572,6 +1576,26 @@ export function AllowanceExhaustedCard({
           },
         }]),
       ])}
+    />
+  );
+}
+
+/*
+ * A stop the person bought a plan from while it was on screen:
+ * the plan now covers what stopped, so the card says so and offers to send
+ * the task again, in place of the ways to pay it no longer needs.
+ */
+function PlanBoughtCard({ time, agentLabel, tier, onTryAgain, deleting }) {
+  const { t } = useTranslation('chat');
+  return (
+    <ActionCard
+      deleting={deleting}
+      time={time}
+      agentLabel={agentLabel}
+      kind={t('chatView.kinds.billing')}
+      title={t('chatView.cards.taskStopped')}
+      body={t('chatView.cards.planNowActive', { tier })}
+      buttons={onTryAgain ? [{ label: t('chatView.cards.tryAgain'), onClick: onTryAgain, primary: true }] : []}
     />
   );
 }
@@ -1666,11 +1690,19 @@ function switchToAirButtons(onSwitchToAir) {
  * `usage` is the `/hub/usage/` view (null outside the provider).
  */
 export function BalanceEmptyCard({
-  time, agentLabel, usage, isBillingOwner, onSwitchToAir, deleting = false,
+  time, agentLabel, usage, isBillingOwner, onSwitchToAir, coveredByTier = null, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
+  const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
+  /* `token_limit` also carries an own-key provider's out-of-quota refusal,
+     which no MindsHub plan lifts: only a MindsHub turn is offered one. */
+  const onMindsHub = (useHubUsageContext()?.providerType ?? 'minds-cloud') === 'minds-cloud';
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && onMindsHub && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   const free = freeAllowanceState(usage);
   const room = airRoom(usage);
   if (!offersBilling()) {
@@ -1693,16 +1725,29 @@ export function BalanceEmptyCard({
     },
     primary: true,
   };
+  /* A Free organization is offered the plan that covers the model, whether
+     or not a card is saved. A saved card is what turns the spent allowance
+     into this 402 instead of the spent-allowance card, so without this a
+     person who once saved a card never saw a plan again. Not once the wallet
+     can pay: the stop no longer applies then. */
+  const offerTier = walletPaysNow || !onMindsHub ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
+  const plan = offerTier && upgrade.canOffer(offerTier) ? {
+    label: upgradeAction(offerTier).label,
+    onClick: () => upgrade.open(offerTier, 'balance_card'),
+    primary: true,
+  } : null;
+  const ways = plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
   // Fixed copy, not the server string: the
   // gateway's wording predates pay as you go.
   let body = t(billingCopyKey('chatView.cards.balanceRanOut'));
-  let buttons = billingActions([addFunds]);
+  let buttons = billingActions(ways);
   if (!walletPaysNow && room && onSwitchToAir) {
     body = t(room === 'plan' ? 'chatView.cards.balanceEmptyAirOnPlan' : 'chatView.cards.balanceEmptyAirLeft');
-    buttons = [...billingActions([addFunds]), ...switchToAirButtons(onSwitchToAir)];
+    buttons = [...billingActions(ways), ...switchToAirButtons(onSwitchToAir)];
   } else if (!walletPaysNow && free.status === 'spent' && refill) {
     body = allowanceStopCopy({ usage });
   }
+  if (plan) body = `${body} ${t('chatView.cards.planOffer', { tier: offerTier })}`;
   return (
     <ActionCard
       deleting={deleting}
@@ -1904,9 +1949,9 @@ function UsageAlertCard({
   // the router resolves per turn and can land on a paid model.
   // No usable reset time drops the clause rather than leaving a bare "resets at".
   const refillsAt = formatResetTime(resetsAt);
-  // A Plus or Pro window (ENG-4186): its share used, or that it filled up,
-  // and when it frees up. Never a dollar or token figure.
-  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.round(Number(percentUsed) || 0)}%` };
+  // A Plus or Pro window: its share left, or that it filled up, and when more
+  // is available. Never a dollar or token figure.
+  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.max(0, 100 - Math.round(Number(percentUsed) || 0))}%` };
   let text;
   if (kind === 'window_low') {
     text = refillsAt ? t('chatView.usageAlert.windowLowResets', windowVars) : t('chatView.usageAlert.windowLow', windowVars);
@@ -2327,6 +2372,13 @@ function ProviderOverloadedCard({
    own list, [] when it had none: a resend passes it to onSend so the files and
    Drive references go with the question again, and an empty list keeps the
    composer's staged files out of the resend. */
+/* Whether the stop at `i` is still the task's open one: nothing was sent after
+   it. A plan bought mid-chat turns only that card into "send it again", so an
+   older stop never offers to resend a message the person has moved on from. */
+function isLatestStop(visibleMessages, i) {
+  return !visibleMessages.slice(i + 1).some((m) => m?.role === 'user');
+}
+
 function lastUserMessageBefore(visibleMessages, i) {
   for (let j = i - 1; j >= 0; j--) {
     const m = visibleMessages[j];
@@ -2496,6 +2548,10 @@ export default function ChatView({
   // re-firing on a later remount.
   composerRedirects,
   onComposerRedirectConsumed,
+  // Home's Continue card asked to share this task's latest artifact
+  // ({ taskId, bump }); consumed once the transcript is here to find it in.
+  shareRequest = null,
+  onShareRequestConsumed,
   // Lets App.jsx release a dead question's grip on the composer (see
   // handleSendInTask's pendingQuestionFor check) as soon as the card
   // itself learns the question is gone.
@@ -2704,6 +2760,23 @@ export default function ChatView({
   }, [task?.status, task?.messages]);
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
+  useEffect(() => {
+    if (!shareRequest || shareRequest.taskId !== task?.id || task?.messagesStatus === 'loading') return;
+    onShareRequestConsumed?.();
+    for (let i = visibleMessages.length - 1; i >= 0; i -= 1) {
+      const m = visibleMessages[i];
+      if (m.role !== 'assistant') continue;
+      const step = [...(m.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
+      const card = step ? artifactStepToCard(step, artifactProjectPath)
+        : m.artifact ? normalizeArtifactRecord(m.artifact, artifactProjectPath) : null;
+      if (!card) continue;
+      // A doc shares from its own pane: open it with that pane's Share panel open.
+      if (isDocArtifact(card)) docSide.open(card, { share: true });
+      else handleArtifactShare(card);
+      return;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareRequest, task?.id, task?.messagesStatus]);
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
   // addresses its files route and is never shown. Memoised so the turn
@@ -3824,12 +3897,17 @@ export default function ChatView({
                   const balanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <BalanceEmptyCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
+                      coveredByTier={modelMeta?.modelCoveredByTier?.[taskModelId] ?? null}
+                      onTryAgain={balanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(balanceResend.text, balanceResend.attachments, balanceResend.docContext, balanceResend.output)
+                        : undefined}
                       /* The switch resends the failed message on Air, so it
                          needs one to resend, and a task already on Air has
                          nothing to switch to. */
@@ -4188,8 +4266,10 @@ export default function ChatView({
                 // names the refill time as a free alternative and says what
                 // credits actually unlock (ENG-1537).
                 if (m.code === 'included_allowance_exhausted') {
+                  const allowanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <AllowanceExhaustedCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
@@ -4197,6 +4277,9 @@ export default function ChatView({
                       resetAt={m.resetAt}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
+                      onTryAgain={allowanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(allowanceResend.text, allowanceResend.attachments, allowanceResend.docContext, allowanceResend.output)
+                        : undefined}
                     />
                   );
                 }

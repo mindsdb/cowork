@@ -4,7 +4,8 @@
 // itself; a skill reaches only people in the org, so it takes no outside
 // emails (the server refuses them). "Always include in every task" shows once
 // the org or a team is picked.
-// Shared by the Share dialog and the Add a Skill dialog.
+// Shared by the Share dialog and the Add a Skill dialog, and by a project's
+// Share panel (`kind` SHARED_KIND.PROJECT, `alwaysOnRow` off, ENG-4943).
 //
 // Controlled: `value` is the skill's access, `{ orgAllowed, allowedTeamIds,
 // allowedUserIds, alwaysOn }`, and `onChange` gets the next one. Which card
@@ -77,9 +78,15 @@ export function skillAudienceMode(access, teams = []) {
  *   orgName?: string | null,
  *   canEdit: boolean,
  *   onPendingChange?: (pending: boolean) => void,
+ *   kind?: string,
+ *   ariaLabel?: string,
+ *   alwaysOnRow?: boolean,
  * }} props
  */
-export function SkillAudienceFields({ value, onChange, capabilities, orgName = null, canEdit, onPendingChange = () => {} }) {
+export function SkillAudienceFields({
+  value, onChange, capabilities, orgName = null, canEdit, onPendingChange = () => {},
+  kind = SHARED_KIND.SKILL, ariaLabel, alwaysOnRow = true,
+}) {
   const { t } = useTranslation('library');
   const access = value;
   // Teams load only while the fields are shown.
@@ -130,18 +137,18 @@ export function SkillAudienceFields({ value, onChange, capabilities, orgName = n
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [empty]);
 
-  const showAlwaysOn = mode === AUDIENCE_CHOICE.ORG
-    || (mode === AUDIENCE_CHOICE.SPECIFIC && lists.teamIds.length > 0);
+  const showAlwaysOn = alwaysOnRow && (mode === AUDIENCE_CHOICE.ORG
+    || (mode === AUDIENCE_CHOICE.SPECIFIC && lists.teamIds.length > 0));
 
   const options = [
-    onlyMeOption(SHARED_KIND.SKILL),
-    everyoneOption({ orgName, lockReason: orgShareLockReason(capabilities, SHARED_KIND.SKILL) }),
-    specificOption(SHARED_KIND.SKILL),
+    onlyMeOption(kind),
+    everyoneOption({ orgName, lockReason: orgShareLockReason(capabilities, kind) }),
+    specificOption(kind),
   ];
 
   return (
     <AudiencePanel
-      ariaLabel={t('share.whoCanUseSkill')}
+      ariaLabel={ariaLabel || t('share.whoCanUseSkill')}
       value={mode}
       onValueChange={(next) => {
         setMode(next);

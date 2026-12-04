@@ -16,7 +16,7 @@ import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
   waitOrOnline, RECONNECT_DELAYS_MS,
 } from './lib/droppedTurn';
-import { stampUserMessageId } from './lib/stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
@@ -25,12 +25,15 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody } from './components/ui/Modal';
 import { EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
+import ContinueCard from './components/ContinueCard';
+import { CONTINUE_STEP, canRunNextStep, continueCardFor, continueTextToAdd, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -57,6 +60,7 @@ import CompareView from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
+import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
@@ -78,7 +82,7 @@ import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
@@ -86,7 +90,7 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, getDraft, moveDraft } from './lib/draftStore';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -107,14 +111,17 @@ import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
+import { useOnAnyFinished } from './hooks/useOnAnyFinished';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
 import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
+import { gaugeModelId } from './lib/usageGauge';
 import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
 import { useOrgBranding } from './hooks/useOrgBranding';
+import { OrgBrandingNameContext } from './hooks/useOrgBrandingName';
 import { windowTitleFor, withBrandingDraft } from '../lib/orgBranding';
 import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
@@ -127,7 +134,7 @@ import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
 import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -138,7 +145,7 @@ import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatu
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          deleteDatasource,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
-         fetchRecommendedModels, createConversation, revealSettingKey,
+         fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
@@ -788,6 +795,9 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
+  // The conversations that warm-up reads, so the Continue card doesn't read
+  // one of them a second time.
+  const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   // The voice call with Anton (ENG-4138): GPT-Live through MindsHub
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
@@ -1077,6 +1087,9 @@ function AppCore() {
   const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
+  // What deleting it does with other people's work in it (ENG-4943).
+  const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
+  const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -2118,6 +2131,10 @@ function AppCore() {
           id,
           role: 'assistant',
           streamStatus: 'error',
+          // History may still contain only the question. The failure frame
+          // already tells us when the server stopped the partial answer.
+          ...(event?.type === 'response.failed' && Number.isFinite(event.at_ms)
+            ? { endedAt: event.at_ms } : {}),
           ...(dropped && !id ? { _dropped: true, _userMessageId: event?.user_message_id ?? null } : {}),
         }];
       })));
@@ -2296,17 +2313,22 @@ function AppCore() {
       .then((rows) => setCustomConnectors(toCustomConnectionRows(rows)))
       .catch(() => setCustomConnectors([]));
   }, [orgMode]);
+  const refreshConnectors = useCallback(() => fetchDatasources()
+    .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+    .catch(() => {}), []);
   // Connecting or removing a database happens in two other places — the
   // connect form's panel and the connections page — and both already announce
   // it with this event, which is also what the project Context card listens
   // to. Without this the composer's toggles would keep the boot-time list for
   // the rest of the session: a connection made now would never appear, and a
-  // removed one would never leave.
+  // removed one would never leave. A custom MCP server that a sign-in saved
+  // after its form stopped waiting is announced the same way, and lives in
+  // the connections list.
   useEffect(() => {
-    const onChanged = () => { refreshDatasourceConnectors(); refreshCustomConnectors(); };
+    const onChanged = () => { refreshConnectors(); refreshDatasourceConnectors(); refreshCustomConnectors(); };
     window.addEventListener('anton:connections-changed', onChanged);
     return () => window.removeEventListener('anton:connections-changed', onChanged);
-  }, [refreshDatasourceConnectors, refreshCustomConnectors]);
+  }, [refreshConnectors, refreshDatasourceConnectors, refreshCustomConnectors]);
   // That one refresh lands while a fresh connection can still be pending, and
   // the composer offers verified connections only, so without this a database
   // that passes its check a moment later stays absent until a reload.
@@ -2690,6 +2712,7 @@ function AppCore() {
         onboardingFreshnessResolvedRef.current = true;
         if (data.length > 0) dismissIfUntouched();
       }
+      if (warming) warmingIdsRef.current = new Set(data.slice(0, WARMED_CONVERSATIONS).map((t) => t.id));
       setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
     });
     fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).finally(() => setProjectsLoaded(true));
@@ -2898,6 +2921,24 @@ function AppCore() {
     }
   }, [route]);
 
+  // A run opened before it saved its prompt, such as one just started with
+  // Run now, loads with no question; the stream names it but doesn't carry it.
+  const loadTurnQuestion = useCallback(async (taskId, userMessageId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    if (task?.messages?.some((m) => m?.id === userMessageId)) return true;
+    const fresh = await fetchSession(taskId).catch(() => null);
+    if (unmountedRef.current || !Array.isArray(fresh?.messages)) return false;
+    const question = applySessionMessages(taskId, fresh.messages)
+      .find((m) => m.role === 'user' && m.id === userMessageId);
+    if (!question) return false;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const messages = withTurnQuestion(t.messages, question);
+      return messages === t.messages ? t : { ...t, messages };
+    }));
+    return true;
+  }, []);
+
   // Phase 2 reconnect — when the user opens a conversation whose
   // turn is still running server-side (closed-tab-and-came-back, or
   // opened from another window), re-attach to the producer's buffer
@@ -2935,6 +2976,7 @@ function AppCore() {
     markInFlight(taskId);
 
     let streamState = initialStreamState();
+    let questionLoad;
 
     const flushStreaming = () => {
       if (!isCurrentStream(taskId, ctrl)) return;
@@ -2970,6 +3012,9 @@ function AppCore() {
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
         stampUserMessageIdOnTasks([taskId], streamState.userMessageId);
+        if (streamState.userMessageId && !questionLoad) {
+          questionLoad = loadTurnQuestion(taskId, streamState.userMessageId);
+        }
         updateLiveStepsAndDrainQueue([taskId], streamState.steps);
         const open = streamState.steps.find((s) => s.status === 'in_progress' && s._isScratchpad);
         if (open?._scratchpadTabId) {
@@ -2982,6 +3027,12 @@ function AppCore() {
         const superseded = !isCurrentStream(taskId, ctrl);
         releaseStream(taskId, ctrl);
         if (superseded) return;
+        // The first read can still be pending when a short run finishes.
+        // Retry once if it missed the prompt, without delaying the answer.
+        const questionId = streamState.userMessageId;
+        questionLoad?.then((loaded) => {
+          if (!loaded && !unmountedRef.current) return loadTurnQuestion(taskId, questionId);
+        });
         if (activeStreamCtrlRef.current === ctrl) activeStreamCtrlRef.current = null;
         releaseSlotClaim(taskId);
         markInFlightDone(taskId);
@@ -3015,11 +3066,12 @@ function AppCore() {
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
           if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
+            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
           return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
+                _replyToUserId: questionId,
                 content: finalContent,
                 // Client-only: lets its steps fold shut instead of vanishing
                 // when the live turn is swapped for this message (ENG-3554).
@@ -3074,7 +3126,7 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
@@ -3315,8 +3367,9 @@ function AppCore() {
     // The prefill starts Home's draft over.
     clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const targetName = projectName || 'general';
-    const proj = projects.find((p) => p.name === targetName);
+    const proj = projectName && projectName !== 'general'
+      ? projects.find((p) => p.name === projectName)
+      : findDefaultProject(projects);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -3711,6 +3764,81 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
+  // Home's Continue card (lib/continueCard): the last task, read from the list
+  // and its transcript.
+  const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
+  const continueTask = useMemo(
+    () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
+    [tasks, inFlightSet, continueDismissedId],
+  );
+  const continueCanRun = canRunNextStep(hubUsage);
+  const continueInfo = useMemo(
+    () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
+    [continueTask, continueCanRun],
+  );
+  // The startup warm-up reads only the newest conversations, and scheduled
+  // runs count among them, so the card's task can sit past it and never load.
+  // Read that one transcript here, merged like the warm-up's.
+  const continueTaskId = continueTask?.id ?? null;
+  const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
+  useEffect(() => {
+    if (!continueTaskId || continueTaskLoaded || warmingIdsRef.current.has(continueTaskId)) return;
+    fetchSession(continueTaskId).then((fresh) => {
+      if (!fresh || !Array.isArray(fresh.messages)) return;
+      setTasks((prev) => prev.map((t) => {
+        if (t.id !== continueTaskId || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
+        return {
+          ...t,
+          messages: fresh.messages,
+          messagesStatus: 'loaded',
+          hasMoreMessages: fresh.hasMoreMessages ?? false,
+          messagesCursor: fresh.messagesCursor ?? null,
+        };
+      }));
+    }).catch(() => {});
+  }, [continueTaskId, continueTaskLoaded]);
+  // A Share step opens the task with its artifact's share dialog, which the
+  // task's own view owns (ChatView consumes this for the task on screen).
+  const [shareRequest, setShareRequest] = useState(null);
+  const openContinueTask = (taskId) => {
+    selectTask(taskId);
+  };
+  // The step's text (and any files picked for it) wait in that task's
+  // composer for the person to send: nothing is sent from Home.
+  const runContinueStep = (taskId, step, attachments = []) => {
+    if (step === CONTINUE_STEP.SHARE) {
+      setShareRequest({ taskId, bump: Date.now() });
+    } else {
+      const text = continueTextToAdd(step, getDraft(taskId));
+      if (text || attachments.length) {
+        composerRedirectBumpRef.current += 1;
+        setComposerRedirects((prev) => ({
+          ...prev,
+          [taskId]: { text, attachments, bump: composerRedirectBumpRef.current },
+        }));
+      }
+    }
+    selectTask(taskId);
+  };
+  const dismissContinue = (taskId) => {
+    writeDismissedContinueId(taskId);
+    setContinueDismissedId(String(taskId));
+  };
+  const continueMoreCount = continueTask
+    ? tasks.filter((t) => t.id !== continueTask.id && !t.scheduledId && t.harness !== 'claude-code').length
+    : 0;
+  const continueCard = continueTask && continueInfo ? (
+    <ContinueCard
+      task={continueTask}
+      card={continueInfo}
+      canRun={continueCanRun}
+      moreCount={continueMoreCount}
+      onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
+      onOpen={openContinueTask}
+      onAllTasks={() => navigate('tasks')}
+      onDismiss={dismissContinue}
+    />
+  ) : null;
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -3772,16 +3900,42 @@ function AppCore() {
   // The composer's catalog and picker metadata for the artifact viewer's chat
   // bar (ENG-4227), the same ones the composer gets.
   const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  // In Code that is the open Code task's model, or the default on the new-task
+  // and management screens, which keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
+  const gaugeModel = gaugeModelId({
+    code: effectiveWorkspaceMode === 'code',
+    codeTaskOnScreen: gaugeCodeTaskOnScreen,
+    codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
+    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    route,
+    taskModel: currentTaskModel,
+    composerModel: selectedModel,
+  });
+  const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
-  const prevInFlightSize = useRef(inFlightSet.size);
-  useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
-    prevInFlightSize.current = inFlightSet.size;
-  }, [inFlightSet.size, refreshHubUsage]);
+    model: gaugeModel,
+    coveredByTier: gaugeCoveredByTier,
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  // A finished turn spent allowance the cached usage predates, so it reads
+  // past the sidecar's cache. A Code turn spends the same allowance and balance.
+  const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
+  useOnAnyFinished(inFlightSet, refreshUsageAfterTurn);
+  const runningCodingIds = codingSessions.filter((s) => isActiveStatus(s.status)).map((s) => s.id);
+  useOnAnyFinished(runningCodingIds, refreshUsageAfterTurn);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
@@ -4021,7 +4175,7 @@ function AppCore() {
   // errors here surface through the composer's existing inline error UI
   // (same as any other send failure) — no separate toast plumbing needed.
   const launchCodingModeTask = async (text, meta) => {
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const effectiveProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null) || generalProject;
     if (!canRunProject(effectiveProject)) throw new Error(tApp('tasks.ownerOnly'));
     if (!effectiveProject?.path) {
@@ -4030,7 +4184,14 @@ function AppCore() {
     if (!meta.model || meta.model === MODEL_ROUTER_ID) {
       throw new Error(tApp('codeMode.needModel'));
     }
-    const authToken = await revealSettingKey('minds');
+    let authToken;
+    try {
+      authToken = await revealInferenceKey();
+    } catch (err) {
+      // Signed in, but the organization's turn key isn't minted yet.
+      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'), { cause: err });
+      throw err;
+    }
     if (!authToken) {
       throw new Error(tApp('codeMode.noKey'));
     }
@@ -4072,7 +4233,7 @@ function AppCore() {
   // place. Returns null rather than throwing so a caller can surface an
   // actionable error instead of sending against a project that isn't there.
   const ensureGeneralProject = async () => {
-    const existing = runnableProjects.find((p) => p.name === 'general');
+    const existing = findDefaultProject(runnableProjects);
     if (existing) return existing;
     try {
       await createProject('general');
@@ -4080,7 +4241,7 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
-      return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
+      return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
       return null;
@@ -4141,9 +4302,9 @@ function AppCore() {
       // A caller that keeps something beside this chat (a doc) names the
       // placeholder's id ahead, so it finds the chat this makes.
       const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
-      const generalFallback = runnableProjects.find((p) => p.name === 'general');
+      const generalFallback = findDefaultProject(runnableProjects);
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
-      const effectiveProjectName = requestedProject?.name || 'general';
+      const effectiveProjectName = requestedProject?.name || generalFallback?.name || 'general';
       const effectiveProjectId = (requestedProject ? requestedProject.id : generalFallback?.id) || null;
       const effectiveProjectPath = requestedProject?.path
         || generalFallback?.path
@@ -4177,12 +4338,12 @@ function AppCore() {
     // task into "general" (server provisions it on startup). If for
     // any reason it isn't in the projects list yet (e.g. an upgrade
     // from a build that didn't auto-create it), bootstrap it now.
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
     if (!requestedProject && !generalProject) {
       generalProject = await ensureGeneralProject();
     }
-    const effectiveProjectName = requestedProject?.name || 'general';
+    const effectiveProjectName = requestedProject?.name || generalProject?.name || 'general';
     const effectiveProjectId = (requestedProject ? requestedProject.id : generalProject?.id) || null;
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
@@ -6648,26 +6809,27 @@ function AppCore() {
     // Re-confirming a delete that is already on the wire would fire a duplicate
     // DELETE; the project shows its waiting state until the server answers.
     if (deletingProjectKeys.includes(project.id || project.name)) return;
+    setDeleteOthersWork(OTHERS_WORK.RETURN);
     setPendingDeleteProject(project);
   };
-  const performDeleteProject = async (project) => {
+  const performDeleteProject = async (project, options = {}) => {
     if (!project?.name) return;
     const deletingKey = project.id || project.name;
     setDeletingProjectKeys((prev) => (
       prev.includes(deletingKey) ? prev : [...prev, deletingKey]
     ));
     try {
-      await runDeleteProject(project);
+      await runDeleteProject(project, options);
     } finally {
       setDeletingProjectKeys((prev) => prev.filter((key) => key !== deletingKey));
     }
   };
-  const runDeleteProject = async (project) => {
+  const runDeleteProject = async (project, options = {}) => {
     // Authorization is server-owned. Do not remove the project, its tasks, or
     // their drafts until DELETE succeeds: a member's 403 must leave the UI in
     // the exact pre-confirmation state instead of briefly looking successful.
     try {
-      await deleteProject(project);
+      await deleteProject(project, options);
     } catch (e) {
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
       toastManager.add({
@@ -7434,6 +7596,7 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            continueCard={continueCard}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
@@ -7597,6 +7760,8 @@ function AppCore() {
             agentLabel={agentLabel}
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
+            shareRequest={shareRequest}
+            onShareRequestConsumed={() => setShareRequest(null)}
             onComposerRedirectConsumed={(taskId, attachments) => {
               // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];
@@ -7912,6 +8077,7 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+              onOpenUsage={() => openSettings('usage')}
               models={mindsModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
@@ -8202,8 +8368,19 @@ function AppCore() {
         message={
           pendingDeleteProject?.capabilities?.directoryIsExternal
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
-            : tApp('deleteProject.message')
+            : deleteImpactMembers.length > 0
+              ? tApp('deleteProject.messageShared')
+              : tApp('deleteProject.message')
         }
+        // Other members' work in it is given back to them unless the owner
+        // chooses to delete it too (ENG-4943).
+        note={pendingDeleteProject ? (
+          <ProjectDeleteImpactNote
+            members={deleteImpactMembers}
+            choice={deleteOthersWork}
+            onChoiceChange={setDeleteOthersWork}
+          />
+        ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}
         destructive
@@ -8211,7 +8388,7 @@ function AppCore() {
         onConfirm={async () => {
           const p = pendingDeleteProject;
           setPendingDeleteProject(null);
-          await performDeleteProject(p);
+          await performDeleteProject(p, { othersWork: deleteOthersWork });
         }}
       />
 
@@ -8350,9 +8527,11 @@ function AppCore() {
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
-          <CoworkProvider value={coworkValue}>
-            <CoworkRouterProvider router={routerRef.current} />
-          </CoworkProvider>
+          <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
+            <CoworkProvider value={coworkValue}>
+              <CoworkRouterProvider router={routerRef.current} />
+            </CoworkProvider>
+          </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>

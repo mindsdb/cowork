@@ -27,6 +27,7 @@ type CodeComposerProps = {
   onModeSend?: (prompt: string, mode: TaskMode, attachments: InputReference[]) => Promise<void>;
   supportsPlanning?: boolean;
   planningLoading?: boolean;
+  canRecreateWorkspace?: boolean | null;
   onStop: () => Promise<void>;
   commands: EngineCommand[];
   onClientCommand: (command: EngineCommand) => void;
@@ -49,6 +50,8 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && left.session.id === right.session.id
     && left.session.status === right.session.status
     && left.session.run_status === right.session.run_status
+    && left.session.workspace_path === right.session.workspace_path
+    && left.session.computer_is_local === right.session.computer_is_local
     && left.session.engine_id === right.session.engine_id
     && left.session.project_id === right.session.project_id
     && left.session.permission_mode === right.session.permission_mode
@@ -58,6 +61,7 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && (!right.supportsPlanning || isActiveStatus(right.session.status) || left.session.event_count === right.session.event_count)
     && left.supportsPlanning === right.supportsPlanning
     && left.planningLoading === right.planningLoading
+    && left.canRecreateWorkspace === right.canRecreateWorkspace
     && left.referenceRequest?.id === right.referenceRequest?.id
     && sameStrings(left.history, right.history);
 }
@@ -69,6 +73,7 @@ export const CodeComposer = memo(function CodeComposer({
   onModeSend,
   supportsPlanning = false,
   planningLoading = false,
+  canRecreateWorkspace = false,
   onStop,
   commands,
   onClientCommand,
@@ -100,6 +105,8 @@ export const CodeComposer = memo(function CodeComposer({
   // With no workspace there is nothing for a follow-up to run in; the lip
   // already explains why, so no mode hint is needed.
   const notStarted = !active && taskNeverStarted(session);
+  const preparationHint = canRecreateWorkspace === null ? 'composer.inputAriaLabel'
+    : canRecreateWorkspace ? 'composer.placeholder.recoverable' : 'composer.placeholder.notStarted';
   const modeBlocked = !active && (planningLoading || (modeChange && !canPlan));
   const sendBlocked = notStarted || modeBlocked;
   const modeHint = notStarted ? ''
@@ -273,7 +280,7 @@ export const CodeComposer = memo(function CodeComposer({
           value={prompt}
           onChange={(value: string) => { setPrompt(value); setHistoryIndex(null); }}
           rows={2}
-          placeholder={active ? waiting ? t('composer.placeholder.queueWhileWaiting') : delivery === 'steer' ? t('composer.placeholder.steer') : t('composer.placeholder.followUp') : notStarted ? t('composer.placeholder.notStarted') : recoverable ? t('composer.placeholder.recoverable') : mode === 'plan' ? t('composer.placeholder.refinePlan') : t('composer.placeholder.anotherChange')}
+          placeholder={active ? waiting ? t('composer.placeholder.queueWhileWaiting') : delivery === 'steer' ? t('composer.placeholder.steer') : t('composer.placeholder.followUp') : notStarted ? t(preparationHint) : recoverable ? t('composer.placeholder.recoverable') : mode === 'plan' ? t('composer.placeholder.refinePlan') : t('composer.placeholder.anotherChange')}
           aria-label={t('composer.inputAriaLabel')}
           // Not disabled while a send is in flight: a disabled field drops
           // focus, so whatever the reader types next would be lost.
