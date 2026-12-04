@@ -323,6 +323,8 @@ export default function HomeView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // The browser and call icons, at the top right (TopShortcuts).
   topShortcuts = null,
@@ -1007,6 +1009,7 @@ export default function HomeView({
               disabledConnections={disabledConnections}
               onUpdateConnectorMute={onUpdateConnectorMute}
               onStartVoiceCall={onStartVoiceCall}
+              voiceCall={composerVoiceCall}
               dictationAvailable={dictationAvailable}
               browserSwitch={browserSwitch}
               onCreateProject={onCreateProject}

@@ -283,6 +283,8 @@ function ProjectDetail({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // The browser and call icons, in the header beside New project.
   topShortcuts = null,
@@ -517,6 +519,7 @@ function ProjectDetail({
                 disabledConnections={disabledConnections}
                 onUpdateConnectorMute={onUpdateConnectorMute}
                 onStartVoiceCall={onStartVoiceCall}
+                voiceCall={composerVoiceCall}
                 dictationAvailable={dictationAvailable}
                 browserSwitch={browserSwitch}
                 metaReadOnly
@@ -650,6 +653,8 @@ export default function ProjectsView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   topShortcuts = null,
   browserSwitch = null,
@@ -936,6 +941,7 @@ export default function ProjectsView({
         disabledConnections={disabledConnections}
         onUpdateConnectorMute={onUpdateConnectorMute}
         onStartVoiceCall={onStartVoiceCall}
+        composerVoiceCall={composerVoiceCall}
         dictationAvailable={dictationAvailable}
         topShortcuts={topShortcuts}
         browserSwitch={browserSwitch}

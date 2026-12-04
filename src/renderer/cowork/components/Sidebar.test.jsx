@@ -576,16 +576,14 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     expect(screen.queryByRole('button', { name: /Hazem Ahmed/ })).toBeNull();
   });
 
-  it('puts the voice call button in the collapsed rail, above the account avatar (ENG-4923)', async () => {
+  /* ENG-5106: the voice call starts from the composer, in Send's place,
+     not from the sidebar. */
+  it('keeps no voice call button in the collapsed rail', async () => {
     hostMock.isWeb = false;
-    const onClick = vi.fn();
-    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} railCall={{ label: 'Call Anton', onClick }} />);
+    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    const avatar = await within(rail).findByRole('button', { name: 'Account' });
-    const call = within(rail).getByRole('button', { name: 'Call Anton' });
-    expect(call.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(call);
-    expect(onClick).toHaveBeenCalledOnce();
+    await within(rail).findByRole('button', { name: 'Account' });
+    expect(within(rail).queryByRole('button', { name: /^Call / })).toBeNull();
   });
 
   it('ends the collapsed rail with the account avatar instead of the cog, its menu holding Settings and Appearance (ENG-4923)', async () => {

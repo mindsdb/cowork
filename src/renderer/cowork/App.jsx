@@ -201,7 +201,6 @@ import { rememberTaskBrowser } from './lib/taskBrowser';
 import { newTaskBrowserOff, showsBrowserSwitch, taskBrowserOn } from './lib/browserSwitch';
 import { useNativeOverlay } from './lib/nativeOverlay';
 import VoiceCallWindow from './components/VoiceCallWindow';
-import VoiceLauncher from './components/VoiceLauncher';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
@@ -5865,8 +5864,9 @@ function AppCore() {
       void voiceCall.start({ voice: getVoicePrefs().voice });
     }
     : null;
-  // The voice call's round button (VoiceLauncher): a click starts a voice
-  // call; while one runs it shows that, and the call's card ends it.
+  // The voice call's button: a click starts a voice call; while one runs it
+  // shows that, and the call's card ends it. On a desktop it takes Send's
+  // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
   let voiceCallShortcut = null;
   if (!voiceOffered && voiceCall.phase === 'idle') {
     voiceCallShortcut = null;
@@ -5887,6 +5887,7 @@ function AppCore() {
     };
   }
   // Where live voice isn't served (or not yet known), no call button shows.
+  const composerVoiceCall = isMobile ? null : voiceCallShortcut;
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -7716,13 +7717,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          railCall={railVoiceCall ? voiceCallShortcut : null}
-          callCard={dockVoiceCall ? (
-            <>
-              <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
-              <VoiceLauncher docked call={voiceCallShortcut} />
-            </>
-          ) : null}
+          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -7835,6 +7830,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -7933,6 +7929,7 @@ function AppCore() {
             onRemoveAttachment={handleRemoveAttachment}
             onUpdateConnectorMute={(connector, useInChat) => handleTaskConnectorMute(currentTask?.id, connector, useInChat)}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             browserRequest={browserRequest}
             projectTasks={projectTasksForBrowsers}
@@ -8069,6 +8066,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -8521,8 +8519,6 @@ function AppCore() {
       )}
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
-      {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !railVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

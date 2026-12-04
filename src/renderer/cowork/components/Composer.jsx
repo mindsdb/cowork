@@ -165,6 +165,11 @@ export default function Composer({
   onUpdateConnectorMute,
   /** Starts a voice call with the agent (prototype); null hides it from the + menu. */
   onStartVoiceCall = null,
+  /** The voice call's button ({label, onClick, live, disabled}, App's
+      voiceCallShortcut), drawn in Send's place while the box is empty
+      (ENG-5106); null where there is none (no live voice, or a phone, which
+      keeps it in the top bar). */
+  voiceCall = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -998,6 +1003,11 @@ export default function Composer({
   }
 
   const sendable = canSend ? canSend(value) : Boolean(value.trim());
+  // The voice call takes Send's place while nothing is written or attached,
+  // as ChatGPT's does; a call running with nothing to click shows no button
+  // (its card ends it), as the old launcher did.
+  const voiceCallShown = Boolean(voiceCall && !(voiceCall.live && !voiceCall.onClick));
+  const showsVoice = voiceCallShown && !value.trim() && !(attachments?.length);
   useEffect(() => {
     onValueChange?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1721,17 +1731,39 @@ export default function Composer({
               </button>
               </Tooltip>
             ) : (
-              <Tooltip content={t('composer.send')}>
-                <button
-                  className="send-btn"
-                  disabled={disabled || !sendable || busy}
-                  onClick={handleSend}
-                  aria-label={t('composer.send')}
-                  title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
-                >
-                  {Ico.send(16)}
-                </button>
-              </Tooltip>
+              /* Send, or with nothing written yet, the voice call: one slot,
+                 the two cross-fading as the box fills or empties (ENG-5106).
+                 The one not showing stays mounted for the fade, out of reach. */
+              <span className="send-slot">
+                <Tooltip content={t('composer.send')}>
+                  <button
+                    className={`send-btn${showsVoice ? ' is-swapped-out' : ''}`}
+                    disabled={disabled || !sendable || busy}
+                    onClick={handleSend}
+                    aria-label={t('composer.send')}
+                    aria-hidden={showsVoice || undefined}
+                    tabIndex={showsVoice ? -1 : undefined}
+                    title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
+                  >
+                    {Ico.send(16)}
+                  </button>
+                </Tooltip>
+                {voiceCallShown && (
+                  <Tooltip content={voiceCall.label}>
+                    <button
+                      type="button"
+                      className={`send-btn voice-send-btn${showsVoice ? '' : ' is-swapped-out'}${voiceCall.live ? ' is-live' : ''}`}
+                      onClick={voiceCall.onClick}
+                      disabled={!voiceCall.onClick}
+                      aria-label={voiceCall.label}
+                      aria-hidden={!showsVoice || undefined}
+                      tabIndex={showsVoice ? undefined : -1}
+                    >
+                      {Ico.voice(16)}
+                    </button>
+                  </Tooltip>
+                )}
+              </span>
             )}
           </div>
         </ComposerFrame>

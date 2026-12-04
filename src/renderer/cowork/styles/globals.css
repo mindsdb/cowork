@@ -1050,6 +1050,21 @@ button.meta-pill:active { background: var(--ghost-press); }
   box-shadow: none;
 }
 .send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+/* Send and the voice call share one slot (ENG-5106): the voice call while
+   nothing is written, Send once something is, cross-fading with a turn and
+   a scale so the swap reads as one button changing. */
+.send-slot { display: inline-grid; flex-shrink: 0; }
+.send-slot > *, .send-slot > * > .send-btn { grid-area: 1 / 1; }
+.send-slot .send-btn {
+  transition: background var(--dur-hover), opacity var(--dur-layout) var(--ease-out), transform var(--dur-layout) var(--ease-out);
+}
+.send-slot .send-btn.is-swapped-out { opacity: 0; transform: scale(0.6) rotate(-45deg); pointer-events: none; }
+.voice-send-btn.is-live { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.voice-send-btn:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .send-slot .send-btn { transition: background var(--dur-hover), opacity var(--dur-hover); }
+  .send-slot .send-btn.is-swapped-out { transform: none; }
+}
 /* Dictate (ENG-4630): the mic between the model picker and Send. Quiet at
    rest, like the toolbar's pills; accent while it listens. */
 .dictate-btn {
