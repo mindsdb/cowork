@@ -16,6 +16,9 @@ export interface SpecOAuthBlock {
   extra_auth_params?: Record<string, string>;
   redirect_port?: number;
   redirect_host?: '127.0.0.1' | 'localhost' | '::1';
+  // Checked at use (relayRedirectUri): the spec is server data, so it is
+  // typed as what may arrive, not as what is valid.
+  redirect_relay_path?: unknown;
   token_auth_style?: 'body' | 'basic';
   supports_refresh?: boolean;
   supports_revoke?: boolean;

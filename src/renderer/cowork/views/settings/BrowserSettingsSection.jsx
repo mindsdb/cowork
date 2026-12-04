@@ -59,7 +59,7 @@ import i18n, { useTranslation } from '../../../lib/i18n';
    needs no browser server, not to keep its pages from MindsHub. On the
    desktop it also says that the agent's code runs as the person.
 
-   Every desktop also gets a switch for the agent's anonymous usage events, in
+   Every desktop also gets a switch for the agent's usage events, in
    its own group whatever the browser's status, since it covers all of the
    agent's events, not only the browser's.
 

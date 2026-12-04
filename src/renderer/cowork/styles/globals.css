@@ -2101,6 +2101,61 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   box-shadow: var(--sh-1);
 }
+/* The usage gauge: a ring for the tighter limit, a "$" badge while
+   the balance pays, and the coin alone for an account with no limits. Colour
+   follows "the next task is likely to stop", never the share alone. */
+.usage-gauge__icon { position: relative; display: inline-flex; }
+.usage-gauge__ring.is-loading { animation: usage-gauge-pulse 1.4s ease-in-out infinite; }
+@keyframes usage-gauge-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .usage-gauge__ring.is-loading { animation: none; } }
+.usage-gauge__badge {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--sidebar-bg, var(--surface));
+  box-sizing: content-box;
+  font: 700 9.5px/15px var(--font-sans);
+  text-align: center;
+  color: var(--surface);
+  background: var(--ink-2);
+}
+.usage-gauge__badge.is-inline { position: static; border: 0; width: 16px; height: 16px; line-height: 16px; flex: none; }
+.usage-gauge__coin {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.8px solid var(--ink-2);
+  font: 700 11px/16.4px var(--font-sans);
+  text-align: center;
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+.usage-gauge__badge.is-warn { background: var(--warning); }
+.usage-gauge__badge.is-danger { background: var(--danger); }
+.usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
+.usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
+.usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
+.usage-gauge__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sidebar-rail__divider {
   width: 20px;
   height: 1px;

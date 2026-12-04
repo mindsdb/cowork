@@ -12,11 +12,11 @@
       "noFreeGrant": "This account does not include free tokens. Every model uses your balance.",
       "allowanceStop": {
         "noGrant": "{noGrant} Your balance is empty, so add funds to continue.",
-        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at {time}.",
+        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at {time}.",
         "noTime": "Your free allowance is used up and your balance is empty. Add funds to keep working.",
         "noTimeMobile": "Your free allowance is used up and your balance is empty.",
         "noGrantMobile": "{noGrant} Your balance is empty.",
-        "withTimeMobile": "Your free allowance is used up and your balance is empty. Resets at {time}."
+        "withTimeMobile": "Your free allowance is used up and your balance is empty. More available at {time}."
       },
       "freeServingPaused": {
         "until": "Free models are paused for everyone until {until}. This doesn't use your allowance. Add funds to keep working now.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Balance empty",
         "body": "Add funds to start another task.",
-        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait for it to reset.",
-        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait for it to reset at {time}.",
+        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait until more is available.",
+        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait until more is available at {time}.",
         "freeUsedTooMobile": "Your free allowance is used up too.",
-        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. Resets at {time}.",
+        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. More available at {time}.",
         "bodyMobile": "Your balance is empty. Paid models are unavailable."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Free allowance used up",
-        "body": "Free models now use your balance until your allowance resets.",
-        "bodyWithTime": "Free models now use your balance until your allowance resets at {time}."
+        "body": "Free models now use your balance until more of your allowance is available.",
+        "bodyWithTime": "Free models now use your balance until more of your allowance is available at {time}."
       },
       "freeLow": {
-        "body": "After that, free models use your balance until your allowance resets.",
-        "bodyWithTime": "After that, free models use your balance until your allowance resets at {time}.",
+        "body": "After that, free models use your balance until more is available.",
+        "bodyWithTime": "After that, free models use your balance until more is available at {time}.",
         "balanceLowToo": "Your balance is low too ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Weekly allowance used up} other {5-hour allowance used up}}",
-        "onWallet": "Continuing from your wallet at API rates until it resets.",
-        "onWalletWithTime": "Continuing from your wallet at API rates until it resets at {time}.",
-        "paused": "Tasks on your plan are paused until it resets. Add funds to keep going.",
+        "onWallet": "Continuing from your wallet at API rates until more is available.",
+        "onWalletWithTime": "Continuing from your wallet at API rates until more is available at {time}.",
+        "paused": "Tasks on your plan are paused until more is available. Add funds to keep going.",
         "pausedWithTime": "Tasks on your plan are paused until {time}. Add funds to keep going.",
-        "pausedMobile": "Tasks on your plan are paused until it resets.",
+        "pausedMobile": "Tasks on your plan are paused until more is available.",
         "pausedWithTimeMobile": "Tasks on your plan are paused until {time}.",
-        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance used",
-        "lowThenWallet": "After that, tasks continue from your wallet at API rates until it resets.",
-        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until it resets at {time}.",
-        "lowThenPause": "After that, tasks pause until it resets.",
+        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
+        "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
+        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until more is available at {time}.",
+        "lowThenPause": "After that, tasks pause until more is available.",
         "lowThenPauseWithTime": "After that, tasks pause until {time}."
       },
-      "resetsAt": "Resets at {time}."
+      "resetsAt": "More available at {time}."
     },
     "scheduleWhen": {
       "timeZone": "{city} time",
@@ -713,6 +713,10 @@
     "project": "Project",
     "model": "Model",
     "connections": "Connections",
+    "connectionsAll": "{count, plural, one {# connection} other {All # connections}}",
+    "connectionsSome": "{used} of {total, plural, one {# connection} other {# connections}}",
+    "connectionsChange": "Change",
+    "connectionsDone": "Done",
     "accountDefault": "Account default",
     "cancel": "Cancel",
     "saveAndRunOnce": "Save and run once",
@@ -1016,6 +1020,39 @@
       "title": "Team status & meeting prep",
       "description": "A Monday status report built from Slack and your project trackers, plus action items swept from meeting transcripts.",
       "prompt": "Write this week's team status report. Pull updates from Slack and my project trackers: what shipped last week, what's in progress, what's blocked and who owns it. Add the open action items from last week's meeting transcripts, with owners and due dates. Format it so I can paste it into Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Who can open this project",
+    "sharedBy": "Shared by {name}",
+    "restrictedHint": "Shared with chosen teams and people",
+    "ownerOnly": "Only its owner can change who it's shared with.",
+    "changeFailed": "Couldn't change who can open this project.",
+    "notice": {
+      "message": "After an update, this project is shared with everyone at {org}.",
+      "change": "Change",
+      "keep": "Keep",
+      "keepFailed": "Couldn't save that. Try again."
+    },
+    "remove": {
+      "menuItem": "Remove from project",
+      "title": "Remove \"{name}\" from this project?",
+      "message": "{owner} made this. Delete it, or give it back to them in their own private project.",
+      "delete": "Delete it",
+      "giveBack": "Give it back to {owner}",
+      "failed": "Couldn't remove it. Try again.",
+      "deleted": "Deleted",
+      "givenBack": "Given back"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} and # other} other {{names} and # others}} worked here too. What should happen to their conversations and artifacts?",
+    "deleteOthers": {
+      "label": "Their conversations and artifacts",
+      "giveBack": "Give them back to them, in their own private project",
+      "delete": "Delete them with the project"
+    },
+    "notShareable": {
+      "label": "Not shareable",
+      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }

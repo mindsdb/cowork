@@ -127,15 +127,17 @@
       "windowPausedUntil": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}} et votre solde est épuisé. En pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
       "windowPaused": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}} et votre solde est épuisé. En pause jusqu’à la réinitialisation. Ajoutez des fonds pour continuer.",
       "windowPausedUntilMobile": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}. En pause jusqu’à {time}.",
-      "windowPausedMobile": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}. En pause jusqu’à la réinitialisation."
+      "windowPausedMobile": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}. En pause jusqu’à la réinitialisation.",
+      "planOffer": "{tier, select, pro {Ou passez à Pro, qui inclut ce modèle, pour un quota plus important au lieu de payer à l'usage.} other {Ou passez à Plus pour un quota plus important au lieu de payer à l'usage.}}",
+      "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer."
     },
     "usageAlert": {
       "freeLow": "Quota gratuit restant : {percent}",
-      "freeLowRefills": "Quota gratuit restant : {percent} · réinitialisation à {time}",
+      "freeLowRefills": "Quota gratuit : {percent} restant · plus disponible à {time}",
       "freeUsed": "Quota gratuit épuisé · votre solde est désormais utilisé",
       "freeUsedUntil": "Quota gratuit épuisé · votre solde est utilisé jusqu’à {time}",
-      "windowLow": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {de 5 heures}} utilisé",
-      "windowLowResets": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {de 5 heures}} utilisé · réinitialisation à {time}",
+      "windowLow": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
+      "windowLowResets": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant · plus disponible à {time}",
       "windowUsed": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}}",
       "windowUsedUntil": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · en pause jusqu’à {time}",
       "windowOnWallet": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · votre solde est utilisé aux tarifs API"

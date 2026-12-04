@@ -1258,7 +1258,16 @@ describe('ArtifactViewer quick edit bar', () => {
       fromPreview({ type: 'document-start' });
       return post.mock.calls.map(([message]) => message).filter((m) => m?.source === 'anton-preview-parent');
     };
-    const previewShown = () => waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+    // The frame is in the DOM before the effects of the render that put it
+    // there have run, and the viewer starts listening to it in one of them.
+    // React queues that flush on setImmediate; under load, waitFor's own
+    // setTimeout drain can settle first, so a message fired straight after
+    // went unheard (a flake on slow CI runners). Immediates run in order, so
+    // one more turn means the viewer is listening.
+    const previewShown = async () => {
+      await waitFor(() => expect(document.querySelector('iframe[title="Launch brief"]')).not.toBeNull());
+      await new Promise((resolve) => { setImmediate(resolve); });
+    };
     afterEach(() => { vi.restoreAllMocks(); });
 
     // ENG-4684: Preview on a live inline card opens on the card's place.

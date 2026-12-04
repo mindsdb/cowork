@@ -548,8 +548,8 @@ describe('CodeComposer drafts', () => {
     expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('');
   });
 
-  it('blocks follow-ups on a local task whose workspace was never prepared', () => {
-    const view = renderComposer({ ...baseSession, status: 'failed', run_status: 'failed', workspace_path: '' });
+  it.each(['failed', 'interrupted'] as const)('blocks follow-ups when local workspace preparation ends as %s', (status) => {
+    const view = renderComposer({ ...baseSession, status, run_status: status, workspace_path: '' });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'Start a new task to continue');
@@ -558,8 +558,8 @@ describe('CodeComposer drafts', () => {
     expect(view.onSend).not.toHaveBeenCalled();
   });
 
-  it('keeps the reopen instruction for a failed task that has a workspace', () => {
-    renderComposer({ ...baseSession, status: 'failed', run_status: 'failed' });
+  it.each(['failed', 'interrupted'] as const)('keeps the reopen instruction when a task with a workspace is %s', (status) => {
+    renderComposer({ ...baseSession, status, run_status: status });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeEnabled();
     expect(input).toHaveAttribute('placeholder', 'Reopen the task, then say how to continue…');

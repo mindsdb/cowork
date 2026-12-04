@@ -222,7 +222,7 @@ export function AccessSummaryCard({ pub, sharing, orgAudience = null, orgName, p
 // email. Either answer saves; Escape goes back to editing.
 const NOTIFY_SHOWN = 3;
 
-function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide }) {
+export function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide }) {
   const { t } = useTranslation('artifacts');
   const items = useRecipientItems(
     { userIds: added.userIds, emails: added.emails },

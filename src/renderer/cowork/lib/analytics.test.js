@@ -1424,11 +1424,9 @@ describe('chat_turn_failed', () => {
 
 // ─── aid: the join key between anton's cost events and an identified user ────
 //
-// The defect is structural: `turn_completed` carries `aid` on 100% of events
-// and an identified person on 0%; these events are the mirror image. These pin
-// that the key lands, that it is a PROPERTY and never an identity (ENG-713 was
-// an over-merge incident, and `aid` is machine-grain so aliasing on it would be
-// unrecoverable), and that web never carries it.
+// Desktop events carry the installation ID as a property, so a query can
+// associate agent events with a signed-in account. Multiple accounts can share
+// an installation. The ID must never become a person alias or appear on web.
 describe('anton install id (aid) stamping', () => {
   beforeEach(() => {
     hostState.isElectron = true;
@@ -1509,9 +1507,8 @@ describe('anton install id (aid) stamping', () => {
   });
 
   it('stamps it on an IDENTIFIED event — the whole point of the join', async () => {
-    // The key is worthless unless it lands on an event that also knows who the
-    // person is. That pairing is what makes anton's anonymous cost rows
-    // attributable, so it is asserted directly rather than inferred.
+    // The account ID and installation ID on one desktop event let queries
+    // associate Anton's installation-keyed cost rows with the account.
     const event = await captureWith('a1b2c3d4e5f60718', { identified: true });
     expect(event).toBeDefined();
     expect(event.properties.aid).toBe('a1b2c3d4e5f60718');
@@ -2716,6 +2713,27 @@ describe('next steps under an answer', () => {
     analytics.trackNextStepClicked({ step: 'schedule', resultKind: 'research', position: 1 });
     const event = await sentEvent(fetchMock, 'next_step_clicked');
     expect(event.properties).toMatchObject({ step: 'schedule', result_kind: 'research', position: 1 });
+  });
+});
+
+describe('the Continue card on Home', () => {
+  it('names its task on every event, so a turn sent after a click joins it', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueShown('conv-9', { state: 'answer', step: 'make_page', resultKind: 'table', ageDays: 1 });
+    analytics.trackContinueClicked('conv-9', { action: 'step', state: 'answer', step: 'make_page' });
+    analytics.trackContinueDismissed('conv-9', { state: 'answer', step: 'make_page' });
+    expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'step', step: 'make_page' });
+    expect((await sentEvent(fetchMock, 'home_continue_dismissed')).properties).toMatchObject({ conversation_id: 'conv-9' });
+  });
+
+  it('leaves out a client placeholder id, which matches nothing on the server', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueClicked('tmp-123', { action: 'open', state: 'answer' });
+    const event = await sentEvent(fetchMock, 'home_continue_clicked');
+    expect(event.properties.conversation_id).toBeUndefined();
   });
 });
 

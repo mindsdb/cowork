@@ -75,20 +75,20 @@ export async function executeDeliveryAutomationAction(
  */
 export function DeliveryAutomationMonitor({
   sessions,
-  onSessionsChange,
+  loadSessions,
   onError,
 }: {
   sessions: CodingSession[];
-  onSessionsChange: (sessions: CodingSession[]) => void;
+  loadSessions: () => Promise<CodingSession[]>;
   onError: (sessionId: string, message: string) => void;
 }) {
   const sessionsRef = useRef(sessions);
-  const callbacksRef = useRef({ onSessionsChange, onError });
+  const callbacksRef = useRef({ loadSessions, onError });
   const running = useRef(new Set<string>());
   const executed = useRef(new Map<string, Set<string>>());
   useInsertionEffect(() => {
     sessionsRef.current = sessions;
-    callbacksRef.current = { onSessionsChange, onError };
+    callbacksRef.current = { loadSessions, onError };
   });
 
   const runSession = useCallback(async (session: CodingSession): Promise<boolean> => {
@@ -142,8 +142,7 @@ export function DeliveryAutomationMonitor({
     }
     if (!changed) return;
     try {
-      const page = await codingApi.sessions(true);
-      callbacksRef.current.onSessionsChange(page.items);
+      await callbacksRef.current.loadSessions();
     } catch {
       // The existing five-second task-list refresh is the recovery path.
     }

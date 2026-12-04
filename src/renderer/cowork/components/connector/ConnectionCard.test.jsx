@@ -15,7 +15,7 @@ async function answerConfirm(button) {
 describe('ConnectionCard', () => {
   it('uses a bundled app logo and a text-labelled healthy state', () => {
     const { container } = render(<ConnectionCard connection={connection} />);
-    expect(container.querySelector('img')).toHaveAttribute('src', 'logos/github.svg');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/logos/github.svg');
     expect(container.querySelector('img')).toHaveAttribute('alt', '');
     expect(screen.getByText('GitHub')).toBeInTheDocument();
     expect(screen.getByText('ianu82')).toBeInTheDocument();
@@ -70,7 +70,7 @@ describe('ConnectionCard', () => {
 
   it('falls back to an initial when a safe connector ID has no public logo', () => {
     const { container } = render(<ConnectionCard connection={{ engine: 'private_connector_2', label: 'Private connector', name: 'one' }} />);
-    expect(container.querySelector('img')).toHaveAttribute('src', 'logos/private_connector_2.svg');
+    expect(container.querySelector('img')).toHaveAttribute('src', '/logos/private_connector_2.svg');
     fireEvent.error(container.querySelector('img'));
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText('P')).toBeInTheDocument();

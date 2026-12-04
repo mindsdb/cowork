@@ -271,8 +271,9 @@ describe('HomeView gallery start', () => {
     // A job placed with nothing after it is cleared when the mode is left;
     // the example that replaces it must survive that.
     const job = 'Turn these bank statements or invoices into one spreadsheet.';
-    await userEvent.setup().click(await screen.findByRole('button', { name: new RegExp(job.replace(/[.]/g, '\\.')) }));
-    await screen.findByDisplayValue(new RegExp(job.replace(/[.]/g, '\\.')));
+    const holdsJob = (text) => text.includes(job);
+    await userEvent.setup().click(await screen.findByRole('button', { name: holdsJob }));
+    await screen.findByDisplayValue(holdsJob);
     pickFromGallery();
 
     await screen.findByDisplayValue(found.sample.prompt);

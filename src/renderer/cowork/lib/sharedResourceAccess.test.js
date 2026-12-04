@@ -5,6 +5,8 @@ import {
   UNKNOWN_ACTOR_LABEL,
   actorLabel,
   canUseSharedResource,
+  findDefaultProject,
+  isReservedProject,
   isReservedProjectName,
   sharedResourceAttribution,
 } from './sharedResourceAccess';
@@ -78,5 +80,21 @@ describe('shared resource access', () => {
       lastModifiedBy: 'editor@example.com',
       lastModifiedAt: '2026-08-29T10:00:00Z',
     });
+  });
+
+  it('finds the default project by is_default before the name general', () => {
+    const own = { name: '_general-abc', is_default: true };
+    const org = { name: 'general' };
+    expect(findDefaultProject([org, own])).toBe(own);
+    expect(findDefaultProject([org])).toBe(org);
+    expect(findDefaultProject([{ name: 'other' }])).toBeNull();
+    expect(findDefaultProject(null)).toBeNull();
+  });
+
+  it('treats the own General and the org General as reserved', () => {
+    expect(isReservedProject({ name: '_general-abc', is_default: true })).toBe(true);
+    expect(isReservedProject({ name: 'general' })).toBe(true);
+    expect(isReservedProject({ name: 'reports' })).toBe(false);
+    expect(isReservedProject(null)).toBe(false);
   });
 });

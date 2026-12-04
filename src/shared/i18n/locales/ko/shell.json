@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "코드",
-    "switchToCowork": "Cowork로 전환",
-    "switchToCode": "Code로 전환",
-    "switchToCompare": "모델 비교로 전환"
+    "coworkHint": "Cowork 모드: 작업 맡기기",
+    "codeHint": "Code 모드: AI와 코딩하기",
+    "compareHint": "비교 모드: 작업에서 모델 성능 비교하기"
   },
   "search": {
     "label": "{product} 검색",
@@ -481,7 +481,27 @@
       "dismiss": "닫기"
     },
     "ownWorkHeading": "{product}가 무엇을 작업할까요?",
-    "galleryHint": "예시 {title}에서 가져왔습니다. 원하는 대로 바꾼 뒤 보내기를 누르세요."
+    "galleryHint": "예시 {title}에서 가져왔습니다. 원하는 대로 바꾼 뒤 보내기를 누르세요.",
+    "continue": {
+      "label": "하던 작업 이어서 하기",
+      "dismiss": "닫기",
+      "open": "작업 열기",
+      "allTasks": "모든 작업 ({count})",
+      "waiting": "답변을 기다리고 있습니다",
+      "stopped": "이 작업은 끝나기 전에 중지했습니다.",
+      "failed": "이 작업이 완료되지 않았습니다.",
+      "noAllowance": "무료 제공량을 모두 사용해 지금은 다음 단계를 실행할 수 없습니다. 작업은 그대로 남아 있습니다.",
+      "step": {
+        "ownData": "내 데이터로 이렇게 하기",
+        "anotherFile": "다른 파일에도 똑같이 하기",
+        "makePage": "페이지로 만들기",
+        "share": "공유하기",
+        "keepGoing": "계속하기",
+        "answer": "답변하기",
+        "resume": "멈춘 곳부터 다시 시작",
+        "retry": "다시 시도"
+      }
+    }
   },
   "logout": {
     "title": "{product}에서 로그아웃할까요?",
@@ -543,5 +563,51 @@
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
     "ownFile": "내 파일 사용",
     "makeSomethingNew": "새로 만들기"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5시간 한도",
+      "7d": "주간 한도",
+      "allowance": "무료 제공량"
+    },
+    "left": "{percent} 남음",
+    "usedUp": "모두 사용함",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time}에 더 사용 가능",
+    "payingFromBalance": "잔액에서 결제 중 · {usd} 남음",
+    "payingFromBalanceNoAmount": "잔액에서 결제 중",
+    "payingFromOrgBalance": "조직 잔액에서 결제 중",
+    "payingFromOrgBalanceAmount": "조직 잔액에서 결제 중 · {usd} 남음",
+    "balanceShort": "잔액 · {usd}",
+    "balanceShortPaying": "잔액 · 결제 중",
+    "balanceEmpty": "잔액 없음",
+    "noLimits": "사용 한도 없음",
+    "loading": "사용량을 불러오는 중",
+    "ariaLabel": "사용량: {summary}",
+    "reason": {
+      "noAllowance": "이 계정에는 무료 제공량이 없습니다",
+      "outsidePlan": "이 모델은 플랜에 포함되어 있지 않습니다",
+      "outsideFree": "이 모델은 무료 제공량에 포함되어 있지 않습니다",
+      "limitSpent": "지금은 제공량을 모두 사용했습니다",
+      "limitSpentAt": "제공량: {time}에 더 사용 가능"
+    },
+    "pausedUntil": "{time}까지 작업이 일시 중지됩니다.",
+    "paused": "지금은 작업이 일시 중지되었습니다.",
+    "source": {
+      "label": "사용 출처",
+      "plan": "{tier, select, plus {Plus 플랜} pro {Pro 플랜} other {사용 중인 플랜}}",
+      "free": "무료 제공량",
+      "balance": "잔액",
+      "orgBalance": "조직 잔액"
+    },
+    "balance": "잔액",
+    "askOwner": "조직 소유자에게 자금 추가를 요청하세요.",
+    "manage": "사용량 관리",
+    "upgrade": "{tier, select, plus {Plus 시작하기} pro {Pro로 업그레이드} other {업그레이드}}",
+    "error": {
+      "title": "사용량을 불러오지 못했습니다",
+      "body": "사용량을 읽을 수 있게 되면 다시 표시됩니다.",
+      "tryAgain": "다시 시도"
+    }
   }
 }

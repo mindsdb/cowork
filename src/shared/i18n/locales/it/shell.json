@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Codice",
-    "switchToCowork": "Passa a Cowork",
-    "switchToCode": "Passa a Code",
-    "switchToCompare": "Passa a Confronta modelli"
+    "coworkHint": "Modalità Cowork: assegna attività",
+    "codeHint": "Modalità Code: programma con l’IA",
+    "compareHint": "Modalità Confronta: confronta i modelli su un’attività"
   },
   "search": {
     "label": "Cerca in {product}",
@@ -481,7 +481,27 @@
       "dismiss": "Chiudi"
     },
     "ownWorkHeading": "Su cosa deve lavorare {product}?",
-    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia."
+    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia.",
+    "continue": {
+      "label": "Riprendi da dove avevi lasciato",
+      "dismiss": "Chiudi",
+      "open": "Apri attività",
+      "allTasks": "Tutte le attività ({count})",
+      "waiting": "In attesa della tua risposta",
+      "stopped": "Hai interrotto questa attività prima che finisse.",
+      "failed": "Questa attività non è stata completata.",
+      "noAllowance": "Hai esaurito la quota gratuita, quindi per ora non c’è un passo successivo da eseguire. La tua attività è ancora qui.",
+      "step": {
+        "ownData": "Farlo con i miei dati",
+        "anotherFile": "Fare lo stesso con un altro file",
+        "makePage": "Trasformarlo in una pagina",
+        "share": "Condividilo",
+        "keepGoing": "Continua",
+        "answer": "Rispondi",
+        "resume": "Riprendi da dove si è interrotta",
+        "retry": "Riprova"
+      }
+    }
   },
   "logout": {
     "title": "Uscire da {product}?",
@@ -543,5 +563,51 @@
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
     "ownFile": "Usa il mio file",
     "makeSomethingNew": "Crea qualcosa di nuovo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite di 5 ore",
+      "7d": "Limite settimanale",
+      "allowance": "Quota gratuita"
+    },
+    "left": "{percent} rimanente",
+    "usedUp": "Esaurito",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Altro disponibile alle {time}",
+    "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
+    "payingFromOrgBalanceAmount": "Pagamento dal saldo della tua organizzazione · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
+    "noLimits": "Nessun limite di utilizzo",
+    "loading": "Caricamento dell'utilizzo",
+    "ariaLabel": "Utilizzo: {summary}",
+    "reason": {
+      "noAllowance": "Questo account non ha una quota gratuita",
+      "outsidePlan": "Questo modello non è incluso nel tuo piano",
+      "outsideFree": "Questo modello non è incluso nella quota gratuita",
+      "limitSpent": "La tua quota è esaurita per ora",
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+    },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
+    "source": {
+      "label": "Fonte di utilizzo",
+      "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
+      "free": "La tua quota gratuita",
+      "balance": "Il tuo saldo",
+      "orgBalance": "Il saldo della tua organizzazione"
+    },
+    "balance": "Saldo",
+    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "manage": "Gestisci l'utilizzo",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }
