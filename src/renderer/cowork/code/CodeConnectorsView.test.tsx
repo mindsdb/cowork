@@ -176,7 +176,7 @@ describe('CodeConnectorsView', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Connect GitHub' });
     expect(within(dialog).queryByText(/OAuth credentials not configured/i)).not.toBeInTheDocument();
-    // Falling back to the token form is not a connection yet.
+    // Falling back to the token form records nothing.
     expect(mocks.trackDataSourceConnected).not.toHaveBeenCalled();
     await user.type(within(dialog).getByLabelText('Label'), 'Work GitHub');
     await user.type(within(dialog).getByLabelText('Personal access token'), 'github_pat_secret');
@@ -190,9 +190,6 @@ describe('CodeConnectorsView', () => {
     }));
     expect(onConnectionsChange).toHaveBeenCalledWith([github]);
     expect(screen.queryByRole('dialog', { name: 'Connect GitHub' })).not.toBeInTheDocument();
-    // Saving the verified token is, once.
-    expect(mocks.trackDataSourceConnected).toHaveBeenCalledTimes(1);
-    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('github');
   });
 
   it('supports an older desktop shell that only returns the missing-credentials reason', async () => {

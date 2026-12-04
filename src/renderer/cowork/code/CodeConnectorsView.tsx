@@ -216,9 +216,6 @@ export function CodeConnectorsView({
       setCredentialBusy(false);
       return;
     }
-    // The only connect path on the web, and desktop's fallback when hosted
-    // OAuth isn't configured.
-    trackDataSourceConnected(provider);
 
     // The credential is now safely persisted. Unmount the form immediately so
     // its secret-bearing local state cannot survive a later refresh failure.
