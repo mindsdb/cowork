@@ -1,4 +1,5 @@
 import { offersBilling } from '../lib/billingLinks';
+import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -129,7 +130,8 @@ export function useNewTaskDraft({
 }: NewTaskDraftOptions) {
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
-  const [prompt, setPromptState] = useState('');
+  // Opens with what was typed in New task before switching to Code (ENG-5106).
+  const [prompt, setPromptState] = useState(takeCarriedToCode);
   const [catalogError, setCatalogError] = useState('');
   const [engineId, setEngineId] = useState(defaultEngineId);
   const [model, setModel] = useState(defaultModel);
@@ -255,6 +257,9 @@ export function useNewTaskDraft({
   const engineLoading = codingCatalog.enginesLoading;
   const engineModelIds = codingCatalog.modelIds(engineId);
   const modelsLoading = codingCatalog.modelsLoading(engineId);
+
+  // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
+  useEffect(() => { noteCodeDraft(prompt); }, [prompt]);
 
   const setPrompt = useCallback((value: string) => {
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;

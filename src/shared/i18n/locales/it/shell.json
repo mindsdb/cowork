@@ -371,7 +371,7 @@
       "memories": "Ricordi",
       "compare": "Confronta modelli"
     },
-    "agent": "Contesto",
+    "agent": "Memoria e competenze",
     "pinned": "Fissate",
     "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
     "loadingTasks": "Caricamento delle attività",
@@ -479,7 +479,8 @@
       "waiting": "In attesa della tua risposta",
       "stopped": "Hai interrotto questa attività prima che finisse.",
       "failed": "Questa attività non è stata completata."
-    }
+    },
+    "compareHelp": "Confronta affida la tua attività a due modelli contemporaneamente. Ognuno lavora sulla propria copia dei file, fianco a fianco, così vedi quale fa meglio. Scegli i due modelli, poi invia."
   },
   "logout": {
     "title": "Uscire da {product}?",

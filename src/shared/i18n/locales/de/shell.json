@@ -371,7 +371,7 @@
       "memories": "Erinnerungen",
       "compare": "Modelle vergleichen"
     },
-    "agent": "Kontext",
+    "agent": "Gedächtnis & Skills",
     "pinned": "Angeheftet",
     "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
     "loadingTasks": "Aufgaben werden geladen",
@@ -479,7 +479,8 @@
       "waiting": "Wartet auf Ihre Antwort",
       "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
       "failed": "Diese Aufgabe wurde nicht abgeschlossen."
-    }
+    },
+    "compareHelp": "Vergleichen gibt deine Aufgabe zwei Modellen gleichzeitig. Jedes arbeitet an seiner eigenen Kopie der Dateien, Seite an Seite, damit du siehst, welches es besser macht. Wähle die beiden Modelle und sende dann."
   },
   "logout": {
     "title": "Von {product} abmelden?",

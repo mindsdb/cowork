@@ -350,8 +350,16 @@
       "busy": "Redefinindo…"
     },
     "empty": "Nenhuma entrada de memória encontrada.",
-    "selectHint": "Selecione uma entrada de memória para inspecioná-la.",
-    "active": "· ativo"
+    "selectHint": "Escolha um item à esquerda para lê-lo.",
+    "active": "· ativo",
+    "emptyHelp": {
+      "title": "Nada guardado ainda",
+      "body": "Enquanto você trabalha, o {product} faz anotações que o ajudam a ir melhor da próxima vez:",
+      "profile": "Perfil: quem você é e como gosta de trabalhar.",
+      "rules": "Regras: coisas para fazer sempre, ou nunca.",
+      "lessons": "Lições: o que funcionou antes e o que não funcionou.",
+      "howTo": "Você não precisa configurar nada. Para ensinar algo agora, é só dizer em qualquer tarefa, por exemplo: “Lembre que nossas semanas começam na segunda-feira.” Vai aparecer aqui."
+    }
   },
   "publish": {
     "title": "Compartilhar",

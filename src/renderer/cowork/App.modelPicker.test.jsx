@@ -283,21 +283,38 @@ describe('a link to Compare Models where users choose no model', () => {
   });
 });
 
-// A comparison copies its source project's files, and Continue moves a side
-// into a project: both need a project the person can run tasks in, never one
-// shared with them read-only.
-describe('Compare Models offers only projects the person can run', () => {
-  it("leaves a project shared with them out of the start screen's picker", async () => {
+// Compare is New task with two models (ENG-5106): the box stays, with what
+// was typed in it, and only the model pills change.
+describe('Compare on New task', () => {
+  it('swaps the model pill for two pickers and a help card, keeping what was typed', async () => {
     setMode('open');
-    spies.fetchProjects.mockResolvedValue([
-      { id: 'p-own', name: 'reports', display_name: 'Reports', path: '/tmp/reports' },
-      { id: 'p-shared', name: 'finance', display_name: 'Finance', path: '/tmp/finance', shared: true },
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
     ]);
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByText('Alpha task'));
+    await goHome(user);
+    await user.click(document.querySelector('textarea'));
+    await user.keyboard('Rank the vendors');
+    await user.click(screen.getAllByRole('button', { name: 'Compare Models' })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
+    expect(screen.getByLabelText('Model A')).toBeTruthy();
+    expect(screen.getByLabelText('Model B')).toBeTruthy();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+
+    await user.click(screen.getAllByRole('button', { name: 'Cowork' })[0]);
+    await waitFor(() => expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull());
+    expect(screen.queryByLabelText('Model A')).toBeNull();
+    expect(document.querySelector('textarea').value).toBe('Rank the vendors');
+  });
+
+  it('sends an empty Compare page to New task in Compare', async () => {
+    setMode('open');
     window.history.replaceState(null, '', '/compare');
     render(<App />);
-    await screen.findByRole('heading', { name: 'Compare two models' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose project' }));
-    expect(await screen.findByRole('button', { name: /Reports/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Finance/ })).toBeNull();
+    await screen.findByText('Compare two models');
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /New comparison/ })[0]);
+    expect(await screen.findByText(/Compare gives your task to two models/)).toBeTruthy();
   });
 });

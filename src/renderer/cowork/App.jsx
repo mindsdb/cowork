@@ -57,7 +57,7 @@ import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
-import CompareView from './views/CompareView';
+import CompareView, { startComparison } from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
@@ -91,7 +91,8 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
+import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -2453,8 +2454,15 @@ function AppCore() {
     if (next === 'code' && !codeModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
+    // The words typed so far cross the switch (lib/modeSwitchDraft): into
+    // Code's box, or back into New task's when it holds none of its own.
+    if (next === 'code' && workspaceMode !== 'code') carryToCode(getDraft('new'));
+    if (next === 'cowork' && workspaceMode === 'code') {
+      const carried = codeDraftText();
+      if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
+    }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2535,10 +2543,13 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
-  // The mode switch's own state (ENG-4923): Compare reached from it opens a
-  // new comparison; Code chosen from it on the web offers the desktop app.
-  const [compareOpensNew, setCompareOpensNew] = useState(false);
-  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  // The mode switch's own state (ENG-4923): Compare reached from it is New
+  // task with two models (ENG-5106); Code chosen from it on the web offers
+  // the desktop app.
+  const [homeCompare, setHomeCompare] = useState(false);
+  // A comparison New task just started, for the Compare page to open (and
+  // send its first message) once; it says when it took it.
+  const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const gallery = useHomeGallery({
     onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
@@ -3386,9 +3397,16 @@ function AppCore() {
   // to a renderer-side DataVaultForm (no chat round-trip) is the
   // next step — for this round we keep the agent path so we can
   // validate the picker UX without rewriting the form flow.
-  const handleStartConnectChat = () => {
+  const handleStartConnectChat = ({ known = null } = {}) => {
+    connectKnownRef.current = known;
     setConnectorPickerOpen(true);
   };
+  // Connections the Connectors page had when its Connect opened the picker,
+  // so the one made stands out on the way back (ENG-5106).
+  const connectKnownRef = useRef(null);
+  // Back on Connectors from a connect: which card glows ({ known } or { name }).
+  const [connectorsHighlight, setConnectorsHighlight] = useState(null);
+  const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
   // Modify-existing-connection flow: same chat-task + form shape as
   // handleConnectorPicked, but skips the picker (engine is known)
   // and pre-fills every field the renderer is allowed to see —
@@ -3697,6 +3715,24 @@ function AppCore() {
     }
   };
 
+  // A connect started outside a chat goes back to Connectors when it
+  // succeeds (its spec's _return_to_connectors), without the picker.
+  useEffect(() => {
+    if (route !== 'task' || !activeTaskId) return undefined;
+    const taskId = activeTaskId;
+    const check = () => {
+      const spec = getDataVaultForm(taskId);
+      if (!spec?._is_success || !spec._return_to_connectors) return;
+      setConnectorsHighlight(spec._return_to_connectors);
+      clearDataVaultForm(taskId);
+      setRoute('customize');
+    };
+    // The success may have landed before this task's id settled.
+    const id = setTimeout(check, 0);
+    const stop = subscribeDataVaultForm(taskId, check);
+    return () => { clearTimeout(id); stop(); };
+  }, [route, activeTaskId]);
+
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
@@ -3809,7 +3845,16 @@ function AppCore() {
         logo: full.form.logo || full.logo,
         logo_color: full.form.logo_color || full.logo_color,
       };
-      const connectSpec = connectSpecFor({ full, baseSpec, label, orgMode, editingConnection });
+      const connectSpec = {
+        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
+        // Connected from outside a chat (ENG-5106): once it succeeds, back to
+        // Connectors, which shows the one made, rather than staying in the
+        // connect task. The spec moves with the task's id, so this does too.
+        ...(originRoute !== 'task' ? {
+          _return_to_connectors: existingName ? { name: existingName } : { known: connectKnownRef.current },
+        } : {}),
+      };
+      connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
       // Remember where to return if the user closes the connect modal
       // before actually connecting — the connect task above is throwaway
@@ -7525,15 +7570,35 @@ function AppCore() {
       return;
     }
     changeWorkspace('cowork');
-    if (next === 'compare') setCompareOpensNew(true);
-    navigate(next === 'compare' ? 'compare' : 'home');
+    // Compare is New task with two models, not a page of its own: the words
+    // in the box stay, and only the model pickers change.
+    setHomeCompare(next === 'compare');
+    navigate('home');
+  };
+  // New task in Compare starts a comparison and opens it, its local files
+  // going to both sides (Drive and Notion picks stay with New task).
+  const startComparisonFromHome = async ({ text, sides }) => {
+    try {
+      const files = composerAttachments.filter((a) => a.pendingFile).map((a) => a.pendingFile);
+      const opened = await startComparison({
+        text, files, sides,
+        projectId: canRunProject(selectedProject) ? selectedProject?.id ?? null : null,
+      });
+      setComposerAttachments([]);
+      setCompareOpen(opened);
+      navigate('compare');
+      return true;
+    } catch (err) {
+      toastManagerRef.current?.add({ type: 'danger', title: err?.message || tApp('compare.startFailed', { ns: 'artifacts' }) });
+      return false;
+    }
   };
   const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
     <WorkspaceModeSwitch
       iconOnly
       withCompare={showCompare}
       codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
       onChange={switchToMode}
     />
   ) : null;
@@ -7859,6 +7924,7 @@ function AppCore() {
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
             onShowUseCase={gallery.available ? gallery.showFor : null}
             onUseCaseCleared={gallery.clearMode}
+            compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}
             codingModeEnabled={false}
@@ -8226,7 +8292,9 @@ function AppCore() {
               setConnectors(Array.isArray(next) ? next : [])}
             onOpenSettings={openSettings}
             onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => handleConnectorPicked(spec, opts)}
+            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+            highlight={connectorsHighlight}
+            onHighlightDone={clearConnectorsHighlight}
             agentLabel={agentLabel}
           />
         )}
@@ -8252,8 +8320,9 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
-            modeSwitch={modeSwitch}
-            opensNew={compareOpensNew}
+            open={compareOpen}
+            onOpenTaken={() => setCompareOpen(null)}
+            onNewComparison={() => switchToMode('compare')}
           />
         )}
         {['memory', 'publish'].includes(route) && (

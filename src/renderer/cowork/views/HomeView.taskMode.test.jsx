@@ -100,13 +100,10 @@ describe('HomeView task modes (ENG-1594)', () => {
     expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
   });
 
-  it('hides the Cowork | Compare | Code switch while a use case is in the box', async () => {
+  it('keeps the Cowork | Compare | Code switch with a use case in the box', async () => {
     const user = userEvent.setup();
     renderHome({ onShowUseCase: vi.fn(), modeSwitch: <div data-testid="mode-switch" /> });
-    expect(screen.getByTestId('mode-switch')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Create slides' }));
-    expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
     expect(screen.getByTestId('mode-switch')).toBeInTheDocument();
   });
 

@@ -371,7 +371,7 @@
       "memories": "Memorias",
       "compare": "Comparar modelos"
     },
-    "agent": "Contexto",
+    "agent": "Memoria y habilidades",
     "pinned": "Fijadas",
     "viewAllTasks": "Ver todas las tareas y conversaciones",
     "loadingTasks": "Cargando tareas",
@@ -479,7 +479,8 @@
       "waiting": "Esperando tu respuesta",
       "stopped": "Detuviste esta tarea antes de que terminara.",
       "failed": "Esta tarea no terminó."
-    }
+    },
+    "compareHelp": "Comparar da tu tarea a dos modelos a la vez. Cada uno trabaja en su propia copia de los archivos, uno junto al otro, para que veas cuál lo hace mejor. Elige los dos modelos y envía."
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",

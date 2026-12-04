@@ -4774,3 +4774,21 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .gallery-starters__more:hover { color: var(--ink); background: var(--surface-3); }
 @media (prefers-reduced-motion: reduce) { .gallery-starters__thumb { transition: none; } .gallery-starters__tile:hover .gallery-starters__thumb { transform: none; } }
 body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery-starters__more { border-radius: 0; border-width: 2px; }
+
+/* A connection just made, back on Connect Apps and Data (ENG-5106): an
+   accent ring that breathes once and fades, 3.2s (JUST_CONNECTED_MS). */
+@keyframes just-connected {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  15% { box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  70% { box-shadow: 0 0 0 2px var(--accent), 0 0 10px 0 color-mix(in srgb, var(--accent) 20%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+[data-just-connected] {
+  animation: just-connected 3.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-just-connected] {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}

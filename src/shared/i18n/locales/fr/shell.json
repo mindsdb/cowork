@@ -371,7 +371,7 @@
       "memories": "Souvenirs",
       "compare": "Comparer les modèles"
     },
-    "agent": "Contexte",
+    "agent": "Mémoire et compétences",
     "pinned": "Épinglées",
     "viewAllTasks": "Voir toutes les tâches et conversations",
     "loadingTasks": "Chargement des tâches",
@@ -479,7 +479,8 @@
       "waiting": "En attente de votre réponse",
       "stopped": "Vous avez arrêté cette tâche avant la fin.",
       "failed": "Cette tâche ne s’est pas terminée."
-    }
+    },
+    "compareHelp": "Comparer confie votre tâche à deux modèles à la fois. Chacun travaille sur sa propre copie des fichiers, côte à côte, pour voir lequel s'en sort le mieux. Choisissez les deux modèles, puis envoyez."
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",

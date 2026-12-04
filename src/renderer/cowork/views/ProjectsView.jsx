@@ -978,12 +978,9 @@ export default function ProjectsView({
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
-        actions={(
-          <div className="flex items-center gap-2">
-            {topShortcuts}
-            <NewProjectButton onClick={handleNewProject} />
-          </div>
-        )}
+        // No browser shortcut on the list (ENG-5106): nothing here runs in it;
+        // a project's own page and its tasks keep it.
+        actions={<NewProjectButton onClick={handleNewProject} />}
         // Bake the breathing room into the header itself rather than a
         // sibling spacer. The previous 18px spacer div collapsed in
         // some grid-view layouts (the flex column let it disappear

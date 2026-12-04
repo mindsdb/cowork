@@ -856,14 +856,14 @@ describe('Sidebar — task row titles', () => {
   });
 });
 
-/* ENG-5106: the Context group (Memories, Skills) starts
+/* ENG-5106: the Memory & Skills group (Memories, Skills) starts
    closed, so the person's tasks get the room, and opens by itself when one
    of its pages is the one showing. Compare Models is not in it: it is an
    option of the switch under the new-task box. */
-describe('Sidebar — the Context group', () => {
+describe('Sidebar — the Memory & Skills group', () => {
   it('starts closed, and opens and closes from its heading', () => {
     render(<Sidebar {...baseProps} showCompare />);
-    const heading = screen.getByRole('button', { name: 'Context' });
+    const heading = screen.getByRole('button', { name: 'Memory & Skills' });
     expect(heading).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
     fireEvent.click(heading);
@@ -875,7 +875,7 @@ describe('Sidebar — the Context group', () => {
 
   it.each(['memory', 'skills'])('starts open on its own %s page', (route) => {
     render(<Sidebar {...baseProps} showCompare activeRoute={route} />);
-    expect(screen.getByRole('button', { name: 'Context' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Memory & Skills' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 

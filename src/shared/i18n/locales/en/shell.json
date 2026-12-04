@@ -371,7 +371,7 @@
       "memories": "Memories",
       "compare": "Compare Models"
     },
-    "agent": "Context",
+    "agent": "Memory & Skills",
     "pinned": "Pinned",
     "viewAllTasks": "View all tasks and conversations",
     "loadingTasks": "Loading tasks",
@@ -479,7 +479,8 @@
       "waiting": "Waiting for your answer",
       "stopped": "You stopped this task before it finished.",
       "failed": "This task didn’t finish."
-    }
+    },
+    "compareHelp": "Compare gives your task to two models at once. Each works on its own copy of the files, side by side, so you can see which does it better. Pick the two models, then send."
   },
   "logout": {
     "title": "Sign out of {product}?",

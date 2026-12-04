@@ -170,6 +170,9 @@ export default function Composer({
       (ENG-5106); null where there is none (no live voice, or a phone, which
       keeps it in the top bar). */
   voiceCall = null,
+  /** In the model picker's place: New task in Compare's two pickers
+      (ENG-5106). Null keeps the composer's own model and effort pills. */
+  modelControl = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -1577,7 +1580,8 @@ export default function Composer({
                 lives in one place. `modelReadOnly` (defaults to
                 `metaReadOnly`) keeps ChatView's existing "model is fixed
                 once a task starts" behavior. */}
-            {showModelControl && (modelReadOnly ? (
+            {modelControl}
+            {!modelControl && showModelControl && (modelReadOnly ? (
               <span className="meta-pill" title={t('composer.model.fixed')}>
                 <span>{model?.name ?? t('composer.model.model')}</span>
               </span>
@@ -1649,7 +1653,7 @@ export default function Composer({
                 once a task's model is read-only, and absent with no
                 provider connected, where the model pill is only a
                 shortcut to Settings. */}
-            {PLATFORM_UI && !modelReadOnly && !noRealModels && effortLevels && (
+            {!modelControl && PLATFORM_UI && !modelReadOnly && !noRealModels && effortLevels && (
               <Select
                 value={resolvedEffort}
                 onValueChange={onEffortChange}

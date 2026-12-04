@@ -8,6 +8,7 @@ import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
+import { useNewComparison } from './CompareView';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
@@ -369,6 +370,10 @@ export default function HomeView({
   // clears the gallery's (onUseCaseCleared), and clearing the gallery's
   // (useCaseClearRequest, a count that changes) takes it out of the box.
   onUseCaseCleared = null,
+  // Compare (ENG-5106): New task with two models instead of one. `onStart`
+  // ({ text, sides }) starts the comparison and answers whether it did; null
+  // outside Compare.
+  compare = null,
   useCaseClearRequest = 0,
   // The person closed the gallery on the use case (a count that changes): an
   // untouched use case, nothing typed or attached, leaves the box, and the
@@ -386,6 +391,8 @@ export default function HomeView({
   // Selected task mode (ENG-1594). Null = default view (pill row visible).
   // Owns the composer placeholder, the toolbar chip, and the sample list.
   const [taskMode, setTaskMode] = useState(null);
+  // Compare's two models, in the model pill's place.
+  const comparison = useNewComparison(Boolean(compare), { models, modelMeta });
   // The gallery's use case chip was cleared: drop the use case from the box,
   // adjusted while rendering when the request changes.
   const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
@@ -533,7 +540,9 @@ export default function HomeView({
       ...(ownWork && ownWorkFromConsoleRef.current ? { entryExampleId: OWN_WORK_START } : {}),
       ...(automatic ? { leaveBrowserPage: true } : {}),
     };
-    const result = await onSend(message, sendMeta);
+    const result = compare
+      ? await compare.onStart({ text: message, sides: comparison.sides })
+      : await onSend(message, sendMeta);
     if (result) {
       const done = stepsCompletedBySend(message);
       // An example the person picked and then edited still counts as tried.
@@ -980,8 +989,8 @@ export default function HomeView({
             </div>
           ) : (
             <Composer
-              // With a use case in the box the task is set: no Cowork | Compare | Code switch.
-              metaEnd={isUseCase(taskMode) ? null : modeSwitch}
+              metaEnd={modeSwitch}
+              modelControl={comparison.pickers}
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
@@ -1022,7 +1031,9 @@ export default function HomeView({
               codingModelDefault={codingModelDefault}
               harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
               sendsMeta
-              canSend={ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
+              canSend={compare
+                ? (value) => comparison.ready && Boolean(value.trim())
+                : ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
               onValueChange={ownWork ? (value) => setBareJobShown(awaitsMaterial(value)) : undefined}
             />
           )}
@@ -1035,6 +1046,16 @@ export default function HomeView({
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
             {/* What to do with an example placed in the box: a help card, as
                 the app gives other guidance, not loose text under the box. */}
+            {/* Compare: what it does, in a word, and anything about either
+                model's credits that would stop it. */}
+            {compare && (
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
+                {t('home.compareHelp')}
+              </Alert>
+            )}
+            {comparison.notice && (
+              <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
+            )}
             {galleryHint && taskMode && (
               <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
