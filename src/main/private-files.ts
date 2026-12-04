@@ -3185,7 +3185,7 @@ async function runOncePass(
  * and says to unmount (`others-fuse-mount`), as every pin and the sidecar's
  * start name it; a link on the way named in a top's place (`topInPlaceOf`)
  * is no mount, and refuses as `another-owner`. The pass finds such a home
- * before any lookup of it (`othersFuseHolding`), so whatever owner, mode,
+ * before any lookup of it (`othersFuseFound`), so whatever owner, mode,
  * marker or error that account's daemon gives there: everything Cowork
  * reads or writes in the home goes to that daemon. So the
  * home counts as that account's folder, as the pin refuses one another
@@ -4701,7 +4701,11 @@ const PRIVATE_TREE_CHECK: OncePass = {
  * such a mount is refused as that account's folder before any lookup there,
  * the removal of a moved `uv` included, whatever owner, marker or error its
  * daemon gives, and so is every pin of it, from boot's first on, by the same
- * reading of the table (`refuseHomeOnOthersFuse`, `refusalOfHome`). The home's
+ * reading of the table (`refuseHomeOnOthersFuse`, `refusalOfHome`). Where
+ * that table can't be read, the pass looks nothing up in the home, that
+ * removal included, and ends as one that could not finish, so it runs again
+ * at the next launch, as it ends where its own later read of the table
+ * fails. The home's
  * `.moved-aside`, where an earlier build moved such entries, is never entered
  * (`MOVED_ASIDE_DIR`). The home's `uv` is judged before anything in it
  * changes, and removed on proven exposure, so the installer builds it again;
@@ -4725,7 +4729,15 @@ const PRIVATE_TREE_CHECK: OncePass = {
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
   // Before any lookup of the home, the removal's included, which that daemon may never answer.
-  const othersFuseTop = othersFuseHolding(home, platform);
+  let othersFuseTop: OthersFuseFound | null;
+  try {
+    othersFuseTop = othersFuseFound(home, platform);
+  } catch (err) {
+    if (!(err instanceof MountTableUnread)) throw err;
+    // As the pass's own read of the table ends it (`runOncePass`), here with no lookup of the home.
+    diagnostic(LOGGER, 'WARNING', HOME_PASS.incompleteEvent, '[private-files] could not finish a one-time pass; it runs again next launch', { count: 1 }, err);
+    return { kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: home, code: errorCode(err.cause) ?? null } };
+  }
   if (othersFuseTop !== null) return refuseHomeOnOthersFuse(othersFuseTop);
   await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
@@ -4832,7 +4844,9 @@ const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCE
  * does, which refuses the start where it can't read the table, and as
  * anton's and cowork-server's checks after their gates do: each check that
  * meets this refuses what it guards (`refusalOf`, `mount-table-unread`), and
- * a reader throws `OwnerUnread` with that refusal (`readerRefusalAt`). */
+ * a reader throws `OwnerUnread` with that refusal (`readerRefusalAt`). The
+ * home pass ends, with no lookup of the home, and runs again at the next
+ * launch (`tightenHomeOnce`). */
 class MountTableUnread extends Error {
   constructor(options: { cause: unknown }) {
     super('Could not read the mount table (/proc/self/mountinfo)', options);
@@ -5503,11 +5517,10 @@ function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFo
 
 /* `othersFuseFound`, or null where the table can't be read, for the steps
  * that read it again, or let the marker decide, rather than refuse there:
- * the home pass, which reads the table itself and can't finish without it
- * (`runOncePass`), the start's verdict on `uv`, which reads it too
- * (`judgeToolEnvironment`), and the look for the pass's marker
- * (`homePassIsDone`). The sidecar's start is refused where it can't be read
- * all the same (`refusalOfHome`, `startRefusalOfHome`). */
+ * the start's verdict on `uv`, which reads it too (`judgeToolEnvironment`),
+ * and the look for the pass's marker (`homePassIsDone`). The sidecar's start
+ * is refused where it can't be read all the same (`refusalOfHome`,
+ * `startRefusalOfHome`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): OthersFuseFound | null {
   try {
     return othersFuseFound(entry, platform);

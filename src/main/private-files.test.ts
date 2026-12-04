@@ -4185,12 +4185,23 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
     });
 
-    it('refuses a home that is itself its top when the pass’s first read of the table fails and its next one reads it', async () => {
+    /* The pass looks nothing up in the home until the table says whose
+     * program answers there, the removal of a `uv` it moved aside included,
+     * so a read of the table that fails ends the pass, which runs again at
+     * the next launch, and the next check that reads the table refuses the
+     * home. Before, the pass went on to that removal, and to the look for its
+     * marker, and refused the home only at its own later read of the table. */
+    it('ends the pass with no lookup of a home that is itself its top where the pass’s read of the table fails, and the next pin, which reads it, refuses the home', async () => {
       control.mountInfo = fuseLine(home, theirs());
       control.mountInfoFailures = ['EMFILE'];
+      const discarded = folder(path.join(home, '.cowork-discarded-uv-20261101T000000.000Z', 'tools'), 0o700);
+      const lookups = vi.spyOn(fs.promises, 'realpath');
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
-      expect(control.mountInfoReads).toBe(2);
+      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'incomplete', changed: 0, failures: 1, failure: { kind: 'entry', entry: home, code: 'EMFILE' } });
+      expect(lookups).not.toHaveBeenCalled();
+      expect([control.mountInfoReads, fs.existsSync(discarded)]).toEqual([1, true]);
+      expect(warnings('private_files_could_not_tighten_every_entry_in_a_home')).toHaveLength(1);
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
     });
 
     it('refuses a home the table lists twice, once as another account’s FUSE mount, whichever line comes last', async () => {
