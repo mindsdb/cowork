@@ -91,6 +91,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  FileStack,
   SquareCheckBig,
   Sun,
   Table,
@@ -176,6 +177,9 @@ const Ico = {
   phone:    ico(Smartphone),
   clock:    ico(Clock),
   sparkle:  ico(Sparkles),
+  // Live Artifacts as a place (nav, search type, its page); sparkle stays the
+  // agent's own actions.
+  fileStack: ico(FileStack),
   slider:   ico(SlidersHorizontal),
   settings: ico(Settings),
   pin:      ico(Pin),

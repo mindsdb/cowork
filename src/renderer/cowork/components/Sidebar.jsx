@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
 import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
-import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import { debInstallStep } from '../../../shared/update-banner';
@@ -581,15 +580,11 @@ export default function Sidebar({
   // box and nothing else.
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
-  // tasks unreachable). Capped at 100 to match RecentsModal; the
-  // "View all →" link covers anything beyond that.
+  // tasks unreachable). Capped at 100; the All tasks row under the list
+  // covers anything beyond that.
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
-  // "Show more" hidden for now — kept the modal + state plumbing
-  // so we can flip this back on later without rewiring anything.
-  const hasMoreRecents = false;
 
-  const [recentsModalOpen, setRecentsModalOpen] = useState(false);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
 
   // Anchor for the first-artifact tip — the Live Artifacts nav row (the
@@ -656,7 +651,7 @@ export default function Sidebar({
         <>
           <RailButton icon={Ico.folder(16)} label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')} active={activeRoute === 'projects'} />
           <RailButton icon={Ico.clock(16)} label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} />
-          <RailButton icon={Ico.sparkle(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
+          <RailButton icon={Ico.fileStack(16)} label={t('sidebar.nav.artifacts')} onClick={openArtifacts} active={activeRoute === 'artifacts'} />
           <RailButton icon={Ico.connectApps(16)} label={connectorsLabel} onClick={() => onNavigate('customize')} active={activeRoute === 'customize'} />
           <RailMoreMenu
             notices={notices}
@@ -664,7 +659,7 @@ export default function Sidebar({
             items={[
               railSearchItem,
               { icon: Ico.brain(14), label: t('sidebar.nav.memories'), onClick: () => onNavigate('memory') },
-              { icon: Ico.cube(14), label: t('sidebar.nav.skillsLibrary'), onClick: () => onNavigate('skills') },
+              { icon: Ico.cube(14), label: t('sidebar.nav.skills'), onClick: () => onNavigate('skills') },
               showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
             ].filter(Boolean)}
           />
@@ -866,7 +861,7 @@ export default function Sidebar({
             <NavItem icon={Ico.folder(16)}  label={t('sidebar.nav.projects')} onClick={() => onNavigate('projects')}  active={activeRoute === 'projects'}  badge={showCounters ? (projectsCount  || null) : null} />
             <NavItem icon={Ico.clock(16)}   label={t('sidebar.nav.scheduled')} onClick={() => onNavigate('scheduled')} active={activeRoute === 'scheduled'} badge={showCounters ? (scheduledCount || null) : null} />
             <NavItem
-              icon={Ico.sparkle(16)}
+              icon={Ico.fileStack(16)}
               label={t('sidebar.nav.artifacts')}
               elementRef={artifactsNavRef}
               onClick={openArtifacts}
@@ -953,7 +948,7 @@ export default function Sidebar({
         >
           <div className="nav-list px-2.5 flex flex-col gap-px">
             <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
-            <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
+            <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skills')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
           </div>
         </Collapsible>
 
@@ -1068,30 +1063,14 @@ export default function Sidebar({
               />
             );
           })}
-          {hasMoreRecents && (
-            <button
-              type="button"
-              onClick={() => setRecentsModalOpen(true)}
-              className="recents-show-more mt-1.5 mx-0 mb-1 py-[7px] px-2.5 bg-transparent border border-dashed border-line-2 rounded-[7px] text-ink-3 font-[family-name:var(--font-body)] text-[12px] cursor-pointer flex items-center justify-between gap-2 hover:bg-surface-2 hover:border-line hover:text-ink [transition:background_var(--dur-hover)_ease,color_var(--dur-hover)_ease,border-color_var(--dur-hover)_ease]"
-            >
-              <span>{t('sidebar.showMore')}</span>
-              <span className="text-xs tabular-nums text-ink-4">
-                +{recentsAll.length - recents.length}
-              </span>
-            </button>
-          )}
-          {tasksWithPin.length > 0 && (
-            <Tooltip content={t('sidebar.viewAllTasks')}>
-              <button
-                type="button"
-                onClick={() => onNavigate?.('tasks')}
-                className="self-start mt-1 mb-1 py-1 px-2.5 bg-transparent border-0 rounded-md text-ink-3 hover:text-accent font-[family-name:var(--font-body)] text-xs cursor-pointer [transition:color_var(--dur-hover)_ease]"
-              >
-                {t('sidebar.viewAll')}
-              </button>
-            </Tooltip>
-          )}
         </div>
+        {/* The whole list, beyond the hundred above: a row of the sidebar's own
+            kind, under the scroller so it shows however long the list runs. */}
+        {tasksWithPin.length > 0 && (
+          <div className="nav-list px-2.5 pt-1 pb-1 shrink-0 border-t border-solid border-x-0 border-b-0 border-line">
+            <NavItem icon={Ico.chats(16)} label={t('sidebar.nav.allTasks')} onClick={() => onNavigate?.('tasks')} active={activeRoute === 'tasks'} />
+          </div>
+        )}
         </Collapsible>
         </>
         )}
@@ -1303,16 +1282,6 @@ export default function Sidebar({
         feature={codeOfferOpen ? 'code_mode' : null}
         entry="sidebar_switch"
         onClose={() => setCodeOfferOpen(false)}
-      />
-      <RecentsModal
-        projects={projects}
-        open={recentsModalOpen}
-        onClose={() => setRecentsModalOpen(false)}
-        // Cap at 100 — beyond that the list is more usefully reached
-        // via global search (Cmd+K) than by scrolling.
-        tasks={recentsAll.slice(0, 100)}
-        onSelect={(id) => onSelectTask?.(id)}
-        onDelete={(id) => onDeleteTask?.(id)}
       />
     </aside>
   );

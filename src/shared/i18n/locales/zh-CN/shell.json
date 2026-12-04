@@ -291,14 +291,7 @@
     "toClose": "关闭"
   },
   "recents": {
-    "untitled": "未命名",
-    "deleteTask": "删除此任务",
-    "searchPlaceholder": "搜索最近任务…",
-    "searchAriaLabel": "搜索最近任务",
-    "count": "{shown}/{total}",
-    "noMatch": "没有匹配的任务。",
-    "empty": "暂无最近任务。",
-    "noProject": "（无项目）"
+    "untitled": "未命名"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "连接器",
       "skills": "技能",
       "memories": "记忆",
-      "skillsLibrary": "技能库",
       "compare": "对比模型"
     },
-    "agent": "智能体上下文",
+    "agent": "上下文",
     "pinned": "已置顶",
     "viewAllTasks": "查看所有任务和对话",
-    "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
     "noTasks": "暂无任务",
-    "showMore": "显示更多",
     "update": {
       "manualTooltip": "{product} 有新版本可用。请下载安装程序，退出应用后{step}",
       "manualTooltipVersion": "{product} 有新版本可用（{version}）。请下载安装程序，退出应用后{step}",

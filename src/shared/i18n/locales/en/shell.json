@@ -291,14 +291,7 @@
     "toClose": "to close"
   },
   "recents": {
-    "untitled": "Untitled",
-    "deleteTask": "Delete this task",
-    "searchPlaceholder": "Search recent tasks…",
-    "searchAriaLabel": "Search recent tasks",
-    "count": "{shown} of {total}",
-    "noMatch": "No tasks match.",
-    "empty": "No recent tasks yet.",
-    "noProject": "(no project)"
+    "untitled": "Untitled"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Memories",
-      "skillsLibrary": "Skills library",
       "compare": "Compare Models"
     },
-    "agent": "Agent Context",
+    "agent": "Context",
     "pinned": "Pinned",
     "viewAllTasks": "View all tasks and conversations",
-    "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
     "noTasks": "No tasks yet",
-    "showMore": "Show more",
     "update": {
       "manualTooltip": "A new version of {product} is available — download the installer, then quit the app and {step}",
       "manualTooltipVersion": "A new version of {product} is available ({version}) — download the installer, then quit the app and {step}",

@@ -192,14 +192,14 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onOpenSearch = vi.fn();
     render(<Sidebar {...baseProps} collapsed showCompare onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    for (const name of ['Search', 'Memories', 'Skills library', 'Compare Models']) {
+    for (const name of ['Search', 'Memories', 'Skills', 'Compare Models']) {
       expect(within(rail).queryByRole('button', { name })).toBeNull();
     }
     const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
     expect(names.indexOf('View all tasks and conversations')).toBe(names.indexOf('More') + 1);
 
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills library', 'Compare Models']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills', 'Compare Models']);
     fireEvent.click(screen.getByRole('menuitem', { name: /Memories/ }));
     expect(onNavigate).toHaveBeenCalledWith('memory');
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
@@ -858,26 +858,26 @@ describe('Sidebar — task row titles', () => {
   });
 });
 
-/* ENG-5106: the Agent Context group (Memories, Skills library) starts
+/* ENG-5106: the Context group (Memories, Skills) starts
    closed, so the person's tasks get the room, and opens by itself when one
    of its pages is the one showing. Compare Models is not in it: it is an
    option of the switch under the new-task box. */
-describe('Sidebar — the Agent Context group', () => {
+describe('Sidebar — the Context group', () => {
   it('starts closed, and opens and closes from its heading', () => {
     render(<Sidebar {...baseProps} showCompare />);
-    const heading = screen.getByRole('button', { name: 'Agent Context' });
+    const heading = screen.getByRole('button', { name: 'Context' });
     expect(heading).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
     fireEvent.click(heading);
     expect(heading).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('button', { name: 'Memories' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Skills library' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skills' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Compare Models' })).toBeNull();
   });
 
   it.each(['memory', 'skills'])('starts open on its own %s page', (route) => {
     render(<Sidebar {...baseProps} showCompare activeRoute={route} />);
-    expect(screen.getByRole('button', { name: 'Agent Context' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Context' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -906,8 +906,8 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
 });
 
 /* ENG-5106: Recent tasks is open by default and collapsible from its
-   heading; "View all" is always shown at the end of the list, not only on
-   hovering the heading. */
+   heading; All tasks is always shown under the list, not only on hovering
+   the heading. */
 describe('Sidebar — Recent tasks', () => {
   const task = { id: 't1', title: 'Quarterly review', messages: [], updatedAt: new Date().toISOString() };
 
@@ -923,19 +923,22 @@ describe('Sidebar — Recent tasks', () => {
     expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
   });
 
-  it('shows View all at the end of the list, and it opens the task list', () => {
+  /* All tasks sits under the scrolling list, as a row of the sidebar's own
+     kind, so it shows however long the list runs. */
+  it('shows All tasks under the list, and it opens the task list', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
-    const viewAll = screen.getByRole('button', { name: 'View all →' });
-    const list = viewAll.parentElement;
-    expect(list.lastElementChild).toBe(viewAll);
-    fireEvent.click(viewAll);
+    const allTasks = screen.getByRole('button', { name: 'All tasks' });
+    const scroller = screen.getByRole('button', { name: 'Quarterly review' }).closest('.scroll-clean');
+    expect(scroller.contains(allTasks)).toBe(false);
+    expect(allTasks).toHaveClass('nav-item');
+    fireEvent.click(allTasks);
     expect(onNavigate).toHaveBeenCalledWith('tasks');
   });
 
-  it('shows no View all while there are no tasks', () => {
+  it('shows no All tasks row while there are no tasks', () => {
     render(<Sidebar {...baseProps} tasks={[]} tasksStatus="ready" />);
-    expect(screen.queryByRole('button', { name: 'View all →' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'All tasks' })).toBeNull();
   });
 });
 

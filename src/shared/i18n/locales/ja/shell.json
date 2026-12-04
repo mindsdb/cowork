@@ -291,14 +291,7 @@
     "toClose": "で閉じる"
   },
   "recents": {
-    "untitled": "無題",
-    "deleteTask": "このタスクを削除",
-    "searchPlaceholder": "最近のタスクを検索…",
-    "searchAriaLabel": "最近のタスクを検索",
-    "count": "{shown}/{total}",
-    "noMatch": "一致するタスクはありません。",
-    "empty": "最近のタスクはまだありません。",
-    "noProject": "（プロジェクトなし）"
+    "untitled": "無題"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "コネクタ",
       "skills": "スキル",
       "memories": "メモリ",
-      "skillsLibrary": "スキルライブラリ",
       "compare": "モデルを比較"
     },
-    "agent": "エージェントのコンテキスト",
+    "agent": "コンテキスト",
     "pinned": "ピン留め",
     "viewAllTasks": "すべてのタスクと会話を表示",
-    "viewAll": "すべて表示 →",
     "loadingTasks": "タスクを読み込み中",
     "loadFailed": "タスクを読み込めませんでした。",
     "noTasks": "タスクはまだありません",
-    "showMore": "さらに表示",
     "update": {
       "manualTooltip": "{product}の新しいバージョンが利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",
       "manualTooltipVersion": "{product}の新しいバージョン（{version}）が利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",

@@ -291,14 +291,7 @@
     "toClose": "닫기"
   },
   "recents": {
-    "untitled": "제목 없음",
-    "deleteTask": "이 작업 삭제",
-    "searchPlaceholder": "최근 작업 검색…",
-    "searchAriaLabel": "최근 작업 검색",
-    "count": "{shown}/{total}",
-    "noMatch": "일치하는 작업이 없습니다.",
-    "empty": "아직 최근 작업이 없습니다.",
-    "noProject": "(프로젝트 없음)"
+    "untitled": "제목 없음"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "커넥터",
       "skills": "스킬",
       "memories": "메모리",
-      "skillsLibrary": "스킬 라이브러리",
       "compare": "모델 비교"
     },
-    "agent": "에이전트 컨텍스트",
+    "agent": "컨텍스트",
     "pinned": "고정됨",
     "viewAllTasks": "모든 작업 및 대화 보기",
-    "viewAll": "모두 보기 →",
     "loadingTasks": "작업을 불러오는 중",
     "loadFailed": "작업을 불러오지 못했습니다.",
     "noTasks": "아직 작업이 없습니다",
-    "showMore": "더 보기",
     "update": {
       "manualTooltip": "{product}의 새 버전을 사용할 수 있습니다. 설치 프로그램을 다운로드하고 앱을 종료한 다음 {step}",
       "manualTooltipVersion": "{product}의 새 버전({version})을 사용할 수 있습니다. 설치 프로그램을 다운로드하고 앱을 종료한 다음 {step}",

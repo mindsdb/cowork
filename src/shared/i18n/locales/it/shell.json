@@ -291,14 +291,7 @@
     "toClose": "per chiudere"
   },
   "recents": {
-    "untitled": "Senza titolo",
-    "deleteTask": "Elimina questa attività",
-    "searchPlaceholder": "Cerca attività recenti…",
-    "searchAriaLabel": "Cerca attività recenti",
-    "count": "{shown} di {total}",
-    "noMatch": "Nessuna attività corrispondente.",
-    "empty": "Ancora nessuna attività recente.",
-    "noProject": "(nessun progetto)"
+    "untitled": "Senza titolo"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connettori",
       "skills": "Competenze",
       "memories": "Ricordi",
-      "skillsLibrary": "Libreria di competenze",
       "compare": "Confronta modelli"
     },
-    "agent": "Contesto dell'agente",
+    "agent": "Contesto",
     "pinned": "Fissate",
     "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
-    "viewAll": "Visualizza tutto →",
     "loadingTasks": "Caricamento delle attività",
     "loadFailed": "Impossibile caricare le attività.",
     "noTasks": "Ancora nessuna attività",
-    "showMore": "Mostra altro",
     "update": {
       "manualTooltip": "È disponibile una nuova versione di {product}: scarica il programma di installazione, chiudi l’app e {step}",
       "manualTooltipVersion": "È disponibile una nuova versione di {product} ({version}): scarica il programma di installazione, chiudi l’app e {step}",

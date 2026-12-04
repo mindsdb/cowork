@@ -291,14 +291,7 @@
     "toClose": "pour fermer"
   },
   "recents": {
-    "untitled": "Sans titre",
-    "deleteTask": "Supprimer cette tâche",
-    "searchPlaceholder": "Rechercher dans les tâches récentes…",
-    "searchAriaLabel": "Rechercher dans les tâches récentes",
-    "count": "{shown} sur {total}",
-    "noMatch": "Aucune tâche ne correspond.",
-    "empty": "Aucune tâche récente.",
-    "noProject": "(aucun projet)"
+    "untitled": "Sans titre"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connecteurs",
       "skills": "Compétences",
       "memories": "Souvenirs",
-      "skillsLibrary": "Bibliothèque de compétences",
       "compare": "Comparer les modèles"
     },
-    "agent": "Contexte de l'agent",
+    "agent": "Contexte",
     "pinned": "Épinglées",
     "viewAllTasks": "Voir toutes les tâches et conversations",
-    "viewAll": "Tout voir →",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
     "noTasks": "Aucune tâche pour l’instant",
-    "showMore": "Afficher plus",
     "update": {
       "manualTooltip": "Une nouvelle version de {product} est disponible : téléchargez le programme d’installation, quittez l’app, puis {step}",
       "manualTooltipVersion": "Une nouvelle version de {product} est disponible ({version}) : téléchargez le programme d’installation, quittez l’app, puis {step}",

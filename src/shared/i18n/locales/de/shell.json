@@ -291,14 +291,7 @@
     "toClose": "zum Schließen"
   },
   "recents": {
-    "untitled": "Unbenannt",
-    "deleteTask": "Diese Aufgabe löschen",
-    "searchPlaceholder": "Letzte Aufgaben durchsuchen…",
-    "searchAriaLabel": "Letzte Aufgaben durchsuchen",
-    "count": "{shown} von {total}",
-    "noMatch": "Keine passenden Aufgaben.",
-    "empty": "Noch keine letzten Aufgaben.",
-    "noProject": "(kein Projekt)"
+    "untitled": "Unbenannt"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Erinnerungen",
-      "skillsLibrary": "Skill-Bibliothek",
       "compare": "Modelle vergleichen"
     },
-    "agent": "Agent-Kontext",
+    "agent": "Kontext",
     "pinned": "Angeheftet",
     "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
-    "viewAll": "Alle anzeigen →",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
     "noTasks": "Noch keine Aufgaben",
-    "showMore": "Mehr anzeigen",
     "update": {
       "manualTooltip": "Eine neue Version von {product} ist verfügbar. Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
       "manualTooltipVersion": "Eine neue Version von {product} ist verfügbar ({version}). Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",

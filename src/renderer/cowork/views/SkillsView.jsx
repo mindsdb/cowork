@@ -225,14 +225,16 @@ const SECTION_ICONS = {
 // does not shift the layout.
 const LIST_CLASS = 'mx-8 mb-[60px]';
 
-/* Whether the Built-in section is open. It starts folded; storage may be
-   missing or refuse (a private window), and then it simply stays folded. */
+/* Whether the person opened or folded the Built-in section: true, false, or
+   null when they never chose (the page then decides, see builtinOpen). Storage
+   may be missing or refuse (a private window); that reads as no choice. */
 const BUILTIN_OPEN_KEY = 'anton:skills-builtin-open';
 function readBuiltinOpen() {
   try {
-    return localStorage.getItem(BUILTIN_OPEN_KEY) === 'true';
+    const stored = localStorage.getItem(BUILTIN_OPEN_KEY);
+    return stored === 'true' ? true : stored === 'false' ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 function writeBuiltinOpen(open) {
@@ -450,12 +452,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const [forMePending, setForMePending] = useState(() => new Map());
   // Skill awaiting the "Disable for everyone" confirmation.
   const [disablingForEveryone, setDisablingForEveryone] = useState(null);
-  // The Built-in section starts folded; opening it is remembered.
-  const [builtinOpen, setBuiltinOpen] = useState(readBuiltinOpen);
-  const toggleBuiltin = () => setBuiltinOpen((open) => {
-    writeBuiltinOpen(!open);
-    return !open;
-  });
+  // The person's own choice for the Built-in section, remembered; null until
+  // they make one (see builtinOpen below).
+  const [builtinChoice, setBuiltinChoice] = useState(readBuiltinOpen);
 
   // type: 'success' | 'error' (mapped to the shared Toast's 'danger').
   const showToast = (msg, type = 'error') => toastManager.add({ title: msg, type: type === 'error' ? 'danger' : type });
@@ -762,6 +761,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   // at the end.
   const ownSkills = sorted.filter((skill) => !skill.isBuiltin);
   const builtinSkills = sorted.filter((skill) => skill.isBuiltin);
+  // Folded by default, so the person's own skills lead; open when the built-ins
+  // are all there is (ENG-5106), so the page isn't a lone folded header. The
+  // whole list decides, not a search. A choice the person made wins.
+  const onlyBuiltins = (skills ?? []).length > 0 && (skills ?? []).every((skill) => skill.isBuiltin);
+  const builtinOpen = builtinChoice ?? onlyBuiltins;
+  const toggleBuiltin = () => {
+    writeBuiltinOpen(!builtinOpen);
+    setBuiltinChoice(!builtinOpen);
+  };
   const skillRow = (skill) => (
     <SkillRow
       key={skill.label}
