@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facoltativo)"
+    },
+    "selection": {
+      "toolbar": "Selezione",
+      "select": "Seleziona",
+      "done": "Fine",
+      "clear": "Deseleziona",
+      "selectAll": "Seleziona tutto",
+      "clearAll": "Deseleziona tutto",
+      "count": "{count, plural, one {# selezionato} other {# selezionati}}"
     }
   },
   "rail": {
@@ -190,17 +199,47 @@
     }
   },
   "comingSoon": {
-    "cloudTitle": "Presto disponibile su Cloud",
+    "cloudTitle": "Funziona nell’app desktop",
+    "cloudTitleNamed": "{feature} funziona nell’app desktop",
     "unavailableTitle": "Funzione non disponibile",
-    "cloudBodyNamed": "{feature} non è ancora disponibile su Cloud. Nel frattempo puoi usarla nell’app desktop.",
-    "cloudBody": "Questa funzione non è ancora disponibile su Cloud. Nel frattempo puoi usarla nell’app desktop.",
-    "cloudBodyCustom": "{feature} non è ancora disponibile su Cloud. Puoi collegarlo subito come connettore personalizzato.",
+    "cloudBodyNamed": "Oggi {feature} funziona nell’app desktop. Scaricala per collegare {feature} lì.",
+    "cloudBody": "Oggi funziona nell’app desktop. Scaricala per usarla lì.",
+    "mobileBodyNamed": "{feature} funziona nell’app desktop, su un computer.",
+    "mobileBody": "Questa funzione è disponibile nell’app desktop, su un computer.",
+    "cloudBodyCustom": "Oggi {feature} funziona nell’app desktop. Qui puoi collegarlo subito come connettore personalizzato.",
     "unavailableBodyNamed": "{feature} non è disponibile in questa installazione.",
     "unavailableBody": "Questa funzione non è disponibile in questa installazione.",
     "notNow": "Non ora",
-    "download": "Scarica l’app",
+    "download": "Scarica l’app desktop",
     "connectCustom": "Collega il tuo connettore personalizzato {feature}",
     "buildCustom": "Crea un connettore personalizzato"
+  },
+  "desktopOffer": {
+    "tag": "Desktop",
+    "notNow": "Non ora",
+    "download": "Scarica l’app desktop",
+    "platforms": "Per Mac, Windows e Linux.",
+    "code": {
+      "title": "La modalità codice funziona nell’app desktop",
+      "body": "La modalità codice lavora sul codice del tuo computer, quindi serve l’app desktop. Lì Cowork può:",
+      "points": {
+        "files": "Leggere e modificare il codice nelle tue cartelle e nei tuoi repository",
+        "commands": "Eseguire comandi e test sul tuo computer",
+        "agents": "Affidare un’attività a Claude Code o Codex"
+      }
+    },
+    "folder": {
+      "projectTitle": "Usa una cartella del tuo computer nell’app desktop",
+      "chatTitle": "Le cartelle di lavoro sono nell’app desktop",
+      "projectBody": "Il browser non può accedere ai file del tuo computer. L’app desktop può avviare un progetto in una cartella che hai già, e Cowork lavora sui suoi file.",
+      "chatBody": "Il browser non può accedere ai file del tuo computer. Nell’app desktop puoi aggiungere a una chat cartelle del tuo computer, e Cowork ci lavora.",
+      "points": {
+        "inPlace": "Niente caricamenti: usa i file dove si trovano",
+        "saved": "Quello che crea viene salvato sul tuo computer",
+        "kept": "Se rimuovi la cartella da Cowork, i tuoi file restano dove sono"
+      },
+      "note": "Per Mac, Windows e Linux. Qui nel browser puoi comunque caricare file."
+    }
   },
   "loadStatus": {
     "retry": "Riprova",
@@ -210,10 +249,6 @@
   "upToDate": "Aggiornato",
   "upToDateSaving": "Salvataggio…",
   "upToDateSaved": "Salvato",
-  "usageBar": {
-    "hideAllowance": "Nascondi quota",
-    "hide": "Nascondi"
-  },
   "diagnostics": {
     "copy": "Copia diagnostica",
     "copied": "Copiato",
@@ -230,7 +265,10 @@
     "triggerAriaLabel": "Area di lavoro: {name}"
   },
   "workspaceMode": {
-    "code": "Codice"
+    "code": "Codice",
+    "coworkHint": "Modalità Cowork: assegna attività",
+    "codeHint": "Modalità Code: programma con l’IA",
+    "compareHint": "Modalità Confronta: confronta i modelli su un’attività"
   },
   "search": {
     "label": "Cerca in {product}",
@@ -311,7 +349,9 @@
     "help": "Guida e feedback",
     "manageOrg": "Gestisci organizzazione",
     "logout": "Esci",
-    "signingOut": "Disconnessione…"
+    "signingOut": "Disconnessione…",
+    "appearance": "Aspetto",
+    "installApp": "Scarica l’app desktop"
   },
   "sidebar": {
     "soon": "Presto",
@@ -323,6 +363,7 @@
     "scheduledTask": "Attività pianificata",
     "expand": "Espandi barra laterale",
     "collapse": "Comprimi barra laterale",
+    "rail": "Navigazione",
     "newTask": "Nuova attività",
     "newCodeTask": "Nuova attività di codice",
     "nav": {
@@ -340,7 +381,7 @@
     },
     "agent": "Agente",
     "pinned": "Fissate",
-    "viewAllTasks": "Visualizza tutte le attività",
+    "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
     "viewAll": "Visualizza tutto →",
     "loadingTasks": "Caricamento delle attività",
     "loadFailed": "Impossibile caricare le attività.",
@@ -360,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Impostazioni",
-    "openSettings": "Apri Impostazioni"
+    "openSettings": "Apri Impostazioni",
+    "more": "Altro"
   },
   "mobile": {
     "tasks": "Attività",
@@ -378,8 +420,8 @@
     "newProject": "Nuovo progetto",
     "closeCreateMenu": "Chiudi menu di creazione",
     "createNew": "Crea",
-    "chat": "Chat",
-    "chatSubtitle": "Inizia o continua una conversazione",
+    "chat": "Nuova chat",
+    "chatSubtitle": "Avvia una nuova conversazione",
     "noProjects": "Ancora nessun progetto.",
     "tapToStart": "Tocca per iniziare a chattare",
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
@@ -428,7 +470,7 @@
     "connectProvider": {
       "title": "Connetti un provider per iniziare a chattare",
       "operatorTitle": "È necessario configurare un provider",
-      "body": "Inizia con MindsHub e ottieni una quota gratuita su MindsHub Air, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API (Anthropic, OpenAI o qualsiasi endpoint compatibile con OpenAI) in Impostazioni.",
+      "body": "Inizia con MindsHub e ottieni una quota gratuita, poi paghi solo quello che usi. Oppure aggiungi la tua chiave API (Anthropic, OpenAI o qualsiasi endpoint compatibile con OpenAI) in Impostazioni.",
       "operatorBody": "Chiedi all’operatore di configurare il provider del modello prima di avviare un’attività.",
       "startFree": "Inizia gratis",
       "bodyMobile": "Collega il tuo provider in Impostazioni."
@@ -438,7 +480,28 @@
       "fromDesktop": "Il tuo account è pronto. Puoi iniziare subito qui, oppure tornare all’app {product} e accedere.",
       "dismiss": "Chiudi"
     },
-    "ownWorkHeading": "Su cosa deve lavorare {product}?"
+    "ownWorkHeading": "Su cosa deve lavorare {product}?",
+    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia.",
+    "continue": {
+      "label": "Riprendi da dove avevi lasciato",
+      "dismiss": "Chiudi",
+      "open": "Apri attività",
+      "allTasks": "Tutte le attività ({count})",
+      "waiting": "In attesa della tua risposta",
+      "stopped": "Hai interrotto questa attività prima che finisse.",
+      "failed": "Questa attività non è stata completata.",
+      "noAllowance": "Hai esaurito la quota gratuita, quindi per ora non c’è un passo successivo da eseguire. La tua attività è ancora qui.",
+      "step": {
+        "ownData": "Farlo con i miei dati",
+        "anotherFile": "Fare lo stesso con un altro file",
+        "makePage": "Trasformarlo in una pagina",
+        "share": "Condividilo",
+        "keepGoing": "Continua",
+        "answer": "Rispondi",
+        "resume": "Riprendi da dove si è interrotta",
+        "retry": "Riprova"
+      }
+    }
   },
   "logout": {
     "title": "Uscire da {product}?",
@@ -451,7 +514,100 @@
     "failed": "Impossibile completare la disconnessione. Riprova.",
     "waitNote": "Disconnessione ancora in corso. Puoi chiudere questa finestra: terminerà da sola."
   },
+  "notices": {
+    "title": "Notifiche",
+    "ariaLabel": "{count, plural, =0 {Notifiche} one {Notifiche, # non letta} other {Notifiche, # non lette}}",
+    "unread": "Non letta:",
+    "markAllRead": "Segna tutte come lette",
+    "emptyTitle": "Nessuna notifica",
+    "emptyDescription": "Le esecuzioni pianificate che richiedono la tua attenzione compaiono qui.",
+    "loadFailed": "Impossibile caricare le notifiche."
+  },
   "shortcuts": {
     "showBrowser": "Mostra il browser"
+  },
+  "gallery": {
+    "open": "Galleria dei casi d'uso",
+    "title": "Galleria dei casi d'uso",
+    "welcomeTitle": "Ti diamo il benvenuto in {product}",
+    "welcomeIntro": "Non sai da dove iniziare? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
+    "intro": "A corto di idee? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
+    "hide": "Nascondi la galleria",
+    "searchLabel": "Cerca esempi",
+    "searchPlaceholder": "Cerca: slide, foglio di calcolo, studio…",
+    "tabsLabel": "Categorie",
+    "all": "Tutti",
+    "startHere": "Inizia da qui",
+    "allExamples": "Tutti gli esempi",
+    "results": "{count, plural, one {# esempio corrisponde} other {# esempi corrispondono}}",
+    "noResults": "Nessuna corrispondenza. Descrivi ciò che ti serve nella casella e {product} partirà da lì.",
+    "loading": "Caricamento degli esempi…",
+    "unavailable": "Gli esempi non si possono caricare ora.",
+    "retry": "Riprova",
+    "minutes": "{count, plural, one {Circa # minuto} other {Circa # minuti}}",
+    "builtWith": "Fatto con {model}",
+    "needs": "Serve: {needs}",
+    "backToAll": "Tutti gli esempi",
+    "backToResults": "Risultati per “{query}”",
+    "position": "{current} di {total}",
+    "previous": "Esempio precedente",
+    "next": "Esempio successivo",
+    "breadcrumb": "Percorso",
+    "whatItMade": "Cosa ha fatto {product}",
+    "download": "Scarica",
+    "sampleInput": "Il campione che gli abbiamo dato",
+    "playInBrowser": "Apri nel browser",
+    "start": "Parti da questo esempio",
+    "tryIt": "Prova questo esempio",
+    "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
+    "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
+    "ownFile": "Usa il mio file",
+    "makeSomethingNew": "Crea qualcosa di nuovo"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite di 5 ore",
+      "7d": "Limite settimanale",
+      "allowance": "Quota gratuita"
+    },
+    "left": "{percent} rimanente",
+    "usedUp": "Esaurito",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Altro disponibile alle {time}",
+    "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
+    "payingFromOrgBalanceAmount": "Pagamento dal saldo della tua organizzazione · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
+    "noLimits": "Nessun limite di utilizzo",
+    "loading": "Caricamento dell'utilizzo",
+    "ariaLabel": "Utilizzo: {summary}",
+    "reason": {
+      "noAllowance": "Questo account non ha una quota gratuita",
+      "outsidePlan": "Questo modello non è incluso nel tuo piano",
+      "outsideFree": "Questo modello non è incluso nella quota gratuita",
+      "limitSpent": "La tua quota è esaurita per ora",
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+    },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
+    "source": {
+      "label": "Fonte di utilizzo",
+      "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
+      "free": "La tua quota gratuita",
+      "balance": "Il tuo saldo",
+      "orgBalance": "Il saldo della tua organizzazione"
+    },
+    "balance": "Saldo",
+    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "manage": "Gestisci l'utilizzo",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }

@@ -16,6 +16,13 @@ export function withUiLocale<T extends RequestInit>(options?: T): T;
 export interface RecommendedModels {
   /** Per-provider model-id lists for the picker (server-owned). */
   recommendedModels?: Record<string, string[]>;
+  /**
+   * Where the 'minds-cloud' list came from. `live`: a MindsHub listing listed
+   * chat models. `stored`: the listing failed and cowork-server served the ids
+   * its last good listing stored, with no labels, effort levels or grouping.
+   * Absent in every other case and from older servers, which reads as live.
+   */
+  mindsCatalog?: 'live' | 'stored';
   recommendedPair?: Record<string, [string, string] | string[]>;
   /** Per-model effort capability: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default: string }>;
@@ -260,7 +267,13 @@ export function fetchMindsHubPeopleByEmails(emails: string[]): Promise<MindsHubP
 export function publishArtifact(
   path: string,
   access?: import('./lib/sharingContract').ArtifactAccessPayload | null,
+  options?: { approvedDatasources?: { engine: string; name: string }[] },
 ): Promise<Record<string, unknown>>;
+export function updateArtifact(
+  path: string,
+  options?: { approvedDatasources?: { engine: string; name: string }[] },
+): Promise<Record<string, unknown>>;
+export function fetchPendingDatasources(path: string): Promise<{ engine: string; name: string; label: string }[]>;
 
 /** Mobile app push (ENG-4023): register this device's APNs/FCM token. Rejects with `status` on a refusal. */
 export function registerPushDevice(body: {

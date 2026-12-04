@@ -19,6 +19,23 @@ permissions:
   contents: read
 
 jobs:
+  windows-signing-contract:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/typescript/bin/tsc src/shared/shell-update-feed.ts --outDir dist/main/shared --module commonjs --target ES2022 --resolveJsonModule --esModuleInterop --skipLibCheck
+      - run: node --experimental-strip-types --test scripts/windows-installer-name.test.mjs scripts/windows-signing-package.test.mjs
+      - run: node --test --test-name-pattern="signature inventory" scripts/windows-setup-contract.test.mjs
+      - run: npm exec -- vitest run src/main/packaging-version.invariant.test.ts src/main/ui-file-protocol.test.ts
+
   locked-server-install:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -116,6 +133,32 @@ jobs:
       - name: SPA wrapper route tests
         run: python -m unittest discover -s scripts -p test_spa_wrapper.py -v
 
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # Include the PR merge commit's base parent.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: node --test scripts/lint-suppressions.test.mjs
+      - name: Check and summarize lint suppressions
+        # On a pull request HEAD is the merge commit, so its first parent is the
+        # base branch as it stood when the merge was computed: the one commit the
+        # depth-2 checkout holds. The event's `base.sha` is the base branch when
+        # the PR was opened, which drops out of the checkout once the base moves.
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        run: node scripts/lint-suppressions.mjs "$BASE" >> "$GITHUB_STEP_SUMMARY"
+
   test:
     runs-on: ubuntu-latest # unit/component only — no native/Electron dep
     # 560 to 800 s on a typical runner; a slow one passes 900 s.
@@ -139,6 +182,10 @@ jobs:
         run: npm run test:macos-setup-contract
       - name: Published Windows setup smoke contract
         run: npm run test:windows-setup-contract
+      - name: Page update signer
+        run: npm run test:sign-ui-bundle
+      - name: Inspectable copy for test automation
+        run: npm run test:inspectable-copy
       - name: Cowork purity guard (no direct bridge access)
         run: npm run check:cowork-purity
       - name: Translations in step with English (ENG-4149)
@@ -183,3 +230,30 @@ jobs:
         with:
           command: npm ci
       - run: npm run build:renderer
+
+  # Layout checks happy-dom cannot make: every playwright.<name>.config.ts that
+  # points at e2e/ (playwright.fixtures.config.ts). About 40 s of tests locally.
+  browser-fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Browser fixture suites
+        run: npm run test:fixtures
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-fixture-traces
+          path: test-results/
+          retention-days: 7

@@ -60,12 +60,15 @@
         "availableHint": "La actualización está lista para descargarse.",
         "workingHint": "Puedes seguir trabajando mientras {product} prepara la actualización.",
         "download": "Descargar actualización",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "readyHintWith": "Reinicia {product} para terminar de instalar la actualización descargada ({changes}).",
+        "checkFailedPassive": "Falló la última búsqueda de actualizaciones de la app{hasMessage, select, yes { ({message})} other {}}. Lo volverá a intentar por su cuenta."
       },
       "newAppVersion": "Nueva versión de la app {version}",
       "downloadAgain": "Descargar de nuevo",
       "downloadInstaller": "Descargar instalador",
-      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo."
+      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo.",
+      "applyFailedRetry": "No se pudo aplicar la actualización. Inténtalo de nuevo para reiniciar."
     }
   },
   "backend": {
@@ -166,17 +169,16 @@
       "updatePaymentMethod": "Actualizar método de pago"
     },
     "free": {
-      "title": "Cupo gratuito de Air",
-      "badge": "Solo MindsHub Air",
-      "resetsAt": "Se renueva a las {time}",
+      "title": "Cupo gratuito",
+      "badge": "Solo modelos gratuitos",
+      "resetsAt": "Más disponible a las {time}",
       "unlimited": "Ilimitado en esta cuenta.",
-      "used": "{percent} de tu cupo usado",
-      "left": "Queda {percent}",
-      "meterLabel": "Cupo gratuito de Air usado",
-      "usedUpUntil": "Agotado. MindsHub Air se cobra de tu saldo hasta que se renueve a las {time}.",
-      "usedUp": "Agotado. MindsHub Air se cobra de tu saldo hasta que se renueve.",
-      "afterUntil": "Después, MindsHub Air usa tu saldo hasta que se renueve a las {time}.",
-      "after": "Después, MindsHub Air usa tu saldo."
+      "leftOfAllowance": "Queda {percent} de tu cupo",
+      "meterLabel": "Cupo gratuito restante",
+      "usedUpUntil": "Agotado. Los modelos gratuitos usan ahora tu saldo hasta que haya más disponible a las {time}.",
+      "usedUp": "Agotado. Los modelos gratuitos usan ahora tu saldo hasta que haya más disponible.",
+      "afterUntil": "Después, los modelos gratuitos usan tu saldo hasta que haya más disponible a las {time}.",
+      "after": "Después, los modelos gratuitos usan tu saldo."
     },
     "autoTopUp": {
       "off": "La recarga automática está desactivada. Actívala para que tus tareas sigan ejecutándose cuando tu saldo esté bajo.",
@@ -202,7 +204,7 @@
     "balance": {
       "title": "Saldo",
       "empty": "Vacío. Los modelos de pago no se ejecutarán hasta que agregues fondos.",
-      "usedBy": "Lo usan los modelos de pago, y MindsHub Air cuando se agotan los tokens gratuitos.",
+      "usedBy": "Lo usan los modelos de pago, y los modelos gratuitos cuando se agotan los tokens gratuitos.",
       "spentRange": "de crédito gastado del {start} al {end}",
       "spentDate": "de crédito gastado {date}",
       "spentThisPeriod": "de crédito gastado en este período",
@@ -211,7 +213,7 @@
     },
     "signIn": {
       "title": "Inicia sesión para ver tu uso",
-      "body": "Tu cupo gratuito de Air y tu saldo aparecerán aquí cuando inicies sesión en MindsHub.",
+      "body": "Tu cupo gratuito y tu saldo aparecerán aquí cuando inicies sesión en MindsHub.",
       "goToAccount": "Ir a Cuenta"
     },
     "loading": "Cargando uso…",
@@ -229,11 +231,14 @@
       "ending": "Por terminar",
       "pastDue": "Pago fallido",
       "pastDueBody": "No pudimos renovar tu plan. Actualiza tu tarjeta en Administrar para conservarlo.",
-      "windowName": "{window, select, 7d {Cupo semanal} other {Cupo de 5 horas}}",
-      "windowUsed": "{percent} usado",
-      "windowUsedResets": "{percent} usado · se renueva a las {time}",
-      "windowMeterLabel": "{window, select, 7d {Cupo semanal usado} other {Cupo de 5 horas usado}}",
-      "afterCap": "Al agotar cualquiera de los cupos, las tareas usan tu saldo a tarifas de API o se pausan hasta que se renueve.",
+      "windowName": "{window, select, 7d {Límite semanal} other {Límite de 5 horas}}",
+      "windowLeft": "Queda {percent}",
+      "windowLeftMore": "Queda {percent} · Más disponible a las {time}",
+      "windowUsedUp": "Agotado",
+      "windowUsedUpMore": "Agotado · Más disponible a las {time}",
+      "windowMeterLabel": "{window, select, 7d {Límite semanal restante} other {Límite de 5 horas restante}}",
+      "afterCap": "Pasado cualquiera de los límites, las tareas continúan con tu saldo a tarifas de API, o se pausan hasta que haya más disponible.",
+      "refresh": "Ambos límites se renuevan de forma continua: el uso deja de contar 5 horas, o 7 días, después de producirse.",
       "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
       "manage": "Administrar"
     }

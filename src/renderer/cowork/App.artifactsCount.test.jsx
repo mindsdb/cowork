@@ -76,7 +76,6 @@ vi.mock('../platform/host', async (importOriginal) => {
       onUpdateStatus: () => () => {},
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
       removeCodingTask: vi.fn(async () => ({})),
@@ -93,7 +92,7 @@ vi.mock('./components/artifact/ArtifactViewer', async (importOriginal) => ({
 }));
 
 import App from './App';
-import { __resetForTests, deleteArtifactAndSync } from './lib/artifactsStore';
+import { __resetForTests, deleteArtifactAndSync, noteArtifactRenamed } from './lib/artifactsStore';
 
 const project = {
   id: 'project-1',
@@ -156,6 +155,19 @@ describe('Live Artifacts sidebar count', () => {
     await expectCount(1);
   });
 
+  it('retitles a doc renamed in its editor in the library', async () => {
+    const user = userEvent.setup();
+    spies.fetchArtifactsStrict.mockResolvedValue([{ ...gamma, title: 'Plan', format: 'doc' }]);
+    render(<App />);
+    await expectCount(1);
+    await user.click(screen.getByRole('button', { name: 'Live Artifacts' }));
+    expect(await screen.findByText('Plan')).toBeInTheDocument();
+
+    act(() => noteArtifactRenamed(gamma.id, 'Hiring plan'));
+    expect(await screen.findByText('Hiring plan')).toBeInTheDocument();
+    expect(screen.queryByText('Plan')).toBeNull();
+  });
+
   it('drops a deleted project\'s artifacts', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -167,7 +179,7 @@ describe('Live Artifacts sidebar count', () => {
     spies.fetchProjects.mockResolvedValue([]);
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await expectCount(2);
   });
 });

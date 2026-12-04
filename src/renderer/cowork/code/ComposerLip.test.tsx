@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CodingEvent, CodingSession } from './api';
 import { ComposerLip } from './ComposerLip';
-import { accountFailure, failureNotice, messageNotice, pickNotice, recoveryNotice, writesNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, pickNotice, recoveryNotice, usageNotice, writesNotice } from './composerNotices';
 
 
 function session(overrides: Partial<CodingSession> = {}): CodingSession {
@@ -119,13 +119,15 @@ describe('ComposerLip', () => {
     expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();
   });
 
+  const ALLOWANCE_RESETS = 'Add credits to continue now, or wait for the allowance to reset, then continue in this task.';
   it.each([
-    ['included_allowance_exhausted', 'Your included allowance is used up', 'included_allowance_exhausted'],
-    ['free_air_daily_spend_fuse_exceeded', 'Free MindsHub Air is paused', 'free_serving_paused'],
-    ['window_allowance_exhausted', 'Your included allowance is used up', 'window_allowance_exhausted'],
-  ])('offers credits when %s blocks the turn until a reset', (code, title, billingTrigger) => {
+    ['included_allowance_exhausted', 'Your included allowance is used up', ALLOWANCE_RESETS, 'included_allowance_exhausted'],
+    ['free_air_daily_spend_fuse_exceeded', 'Free models are paused', 'They resume when the daily budget resets. Add credits or choose another model to continue now.', 'free_serving_paused'],
+    ['window_allowance_exhausted', 'Your included allowance is used up', ALLOWANCE_RESETS, 'window_allowance_exhausted'],
+  ])('offers credits when %s blocks the turn until a reset', (code, title, body, billingTrigger) => {
     const { onAddCredits } = renderFailure(code, 'upstream 429');
     expect(screen.getByText(`${title}.`)).toBeInTheDocument();
+    expect(screen.getByText(body)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
     // Reported under chat mode's billing_opened trigger for the same condition,
     // not as a drained wallet.
@@ -249,10 +251,12 @@ describe('ComposerLip', () => {
   });
 
   it('says that reopening restores the copy but does not continue the interrupted turn', () => {
-    renderRecovery(session({ status: 'interrupted', run_status: 'interrupted' }));
+    const { onReopen } = renderRecovery(session({ status: 'interrupted', run_status: 'interrupted' }));
 
     expect(screen.getByText(/send a message to continue the interrupted work/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /resume/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    expect(onReopen).toHaveBeenCalledOnce();
   });
 
   it('keeps the generic paused-task recovery for failure codes it does not know', () => {
@@ -278,6 +282,20 @@ describe('ComposerLip', () => {
     expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByText(/disk is full/)).toBeVisible();
+  });
+
+  it('shows the start-again notice if startup interrupted local workspace preparation', () => {
+    renderRecovery(session({ status: 'interrupted', run_status: 'interrupted', computer_is_local: true, workspace_path: '' }));
+
+    expect(screen.getByText('Task did not start.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+  });
+
+  it('can reopen an interrupted remote task without a local workspace path', () => {
+    const { onReopen } = renderRecovery(session({ status: 'interrupted', run_status: 'interrupted', computer_is_local: false, workspace_path: '' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    expect(onReopen).toHaveBeenCalledOnce();
   });
 
   it('shows the reconnect in progress with the action held until it finishes', () => {
@@ -316,5 +334,43 @@ describe('ComposerLip', () => {
     expect(writesNotice(session({ writes_allowed: true }))).toBeNull();
     expect(writesNotice(session({ writes_allowed: false, permission_mode: 'full_access' }))).toBeNull();
     expect(writesNotice(session())).toBeNull();
+  });
+});
+
+
+describe('ComposerLip with a usage warning', () => {
+  const base = { onChooseModel: () => {}, onReopen: () => {}, onDismiss: () => {} };
+
+  it('leads with Add credits and keeps the plan offer visible beside it', async () => {
+    const onAddCredits = vi.fn();
+    const onUpgrade = vi.fn();
+    const notice = usageNotice({
+      kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Tasks on your plan are paused until 3:40 PM.',
+      actions: [{ key: 'addFunds' }, { key: 'upgrade', tier: 'pro' }],
+    }, () => true)!;
+    render(<ComposerLip {...base} notice={notice} onAddCredits={onAddCredits} onUpgrade={onUpgrade} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+    expect(onAddCredits).toHaveBeenCalledWith('usage_notice');
+    await userEvent.click(screen.getByRole('button', { name: 'Upgrade to Pro' }));
+    expect(onUpgrade).toHaveBeenCalledWith('pro');
+  });
+
+  it('offers View usage when the surface can open Settings, and leaves it out when it cannot', async () => {
+    const notice = usageNotice({ kind: 'free_low', tone: 'warning', title: '8% of your free allowance left', actions: [{ key: 'viewUsage' }] })!;
+    const onViewUsage = vi.fn();
+    const { unmount } = render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} onViewUsage={onViewUsage} />);
+    await userEvent.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(onViewUsage).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
+  });
+
+  it('can be dismissed', async () => {
+    const onDismiss = vi.fn();
+    const notice = usageNotice({ kind: 'balance_low', dismissKey: 'balance_low:2', tone: 'warning', title: 'Balance running low', actions: [] })!;
+    render(<ComposerLip {...base} notice={notice} onAddCredits={() => {}} onDismiss={onDismiss} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(onDismiss).toHaveBeenCalledWith('usage:balance_low:2');
   });
 });

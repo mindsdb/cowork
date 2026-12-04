@@ -31,8 +31,11 @@ export function trackKeyProvisioningRefused(outcome: string): void;
  */
 export function trackBillingOpened(trigger: string, workspaceMode?: 'code'): void;
 
-/** A plan upgrade was clicked (ENG-4186): where, which plan, and from which. */
-export function trackUpgradeClicked(surface: string, tier?: string | null, fromTier?: string | null): void;
+/** A data source was connected; `sourceType` is the connector's engine id. */
+export function trackDataSourceConnected(sourceType: string): void;
+
+/** A plan upgrade was clicked: the placement that offered it, which plan, and from which. */
+export function trackUpgradeClicked(placement: string, tier?: string | null, fromTier?: string | null): void;
 
 /** Cost properties for a comparison event, from lib/compareSides comparisonCostProps. */
 export interface ComparisonCostProps {

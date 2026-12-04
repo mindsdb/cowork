@@ -9,24 +9,20 @@
         "updatePaymentMethod": "更新付款方式",
         "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}"
       },
-      "noFreeGrant": "此账户不含免费的 MindsHub Air 令牌。MindsHub Air 和其他模型一样，会使用你的余额。",
+      "noFreeGrant": "此账户不含免费令牌。所有模型都会使用你的余额。",
       "allowanceStop": {
         "noGrant": "{noGrant}你的余额已用完，请充值后继续。",
-        "withTime": "你的 MindsHub Air 免费额度已用完，余额也已用完。请充值以继续工作，或等待额度在 {time} 恢复。",
-        "noTime": "你的 MindsHub Air 免费额度已用完，余额也已用完。请充值以继续工作。",
-        "noTimeMobile": "你的 MindsHub Air 免费额度已用完，余额也已用完。",
+        "withTime": "你的免费额度已用完，余额也已用完。请充值以继续工作，或等到 {time} 有更多可用。",
+        "noTime": "你的免费额度已用完，余额也已用完。请充值以继续工作。",
+        "noTimeMobile": "你的免费额度已用完，余额也已用完。",
         "noGrantMobile": "{noGrant} 你的余额已用完。",
-        "withTimeMobile": "你的 MindsHub Air 免费额度已用完，余额也已用完。 将于 {time} 重置。"
+        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。"
       },
       "freeServingPaused": {
-        "until": "免费 MindsHub Air 已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
-        "dailyReset": "免费 MindsHub Air 已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
-        "untilMobile": "免费 MindsHub Air 已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。",
-        "dailyResetMobile": "免费 MindsHub Air 已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。"
-      },
-      "resting": {
-        "resetsAt": "将于 {time} 重置。",
-        "noReset": "Air 可使用这些令牌，直至用完。"
+        "until": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
+        "dailyReset": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
+        "untilMobile": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。",
+        "dailyResetMobile": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。"
       },
       "balanceEmptySentence": "你的余额已用完。",
       "percentLeft": "免费额度剩余 {percent}",
@@ -38,16 +34,14 @@
       "balanceEmpty": {
         "title": "余额已用完",
         "body": "请充值以开始新任务。",
-        "freeUsedToo": "你的免费额度也已用完。请充值，或等待额度恢复。",
-        "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等待额度在 {time} 恢复。",
+        "freeUsedToo": "你的免费额度也已用完。请充值，或等到有更多可用。",
+        "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等到 {time} 有更多可用。",
         "freeUsedTooMobile": "你的免费额度也已用完。",
-        "freeUsedTooWithTimeMobile": "你的免费额度也已用完。 将于 {time} 重置。",
+        "freeUsedTooWithTimeMobile": "你的免费额度也已用完。{time} 有更多可用。",
         "bodyMobile": "你的余额已用完。付费模型不可用。"
       },
       "balanceLow": {
         "title": "余额不足",
-        "autoRefills": "剩余 {usd}。余额低于 {floor} 时，自动充值会将其补足至 {target}。",
-        "autoCovers": "剩余 {usd}。自动充值将补足余额。",
         "autoPending": "剩余 {usd}。自动充值正在等待银行处理。",
         "autoCapReached": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请充值以继续。",
         "body": "剩余 {usd}。请充值或开启自动充值。",
@@ -56,34 +50,34 @@
       },
       "freeUsed": {
         "title": "免费额度已用完",
-        "body": "在额度恢复前，MindsHub Air 将使用你的余额。",
-        "bodyWithTime": "在额度于 {time} 恢复前，MindsHub Air 将使用你的余额。",
-        "bodyWithUsd": "在额度恢复前，MindsHub Air 将使用你的余额（剩余 {usd}）。",
-        "bodyWithUsdWithTime": "在额度于 {time} 恢复前，MindsHub Air 将使用你的余额（剩余 {usd}）。"
+        "body": "在有更多额度可用之前，免费模型将使用你的余额。",
+        "bodyWithTime": "在 {time} 有更多额度可用之前，免费模型将使用你的余额。"
       },
       "freeLow": {
-        "body": "之后，在额度恢复前，MindsHub Air 将使用你的余额。",
-        "bodyWithTime": "之后，在额度于 {time} 恢复前，MindsHub Air 将使用你的余额。",
+        "body": "之后，在有更多可用之前，免费模型将使用你的余额。",
+        "bodyWithTime": "之后，在 {time} 有更多可用之前，免费模型将使用你的余额。",
         "balanceLowToo": "你的余额也不多了（{usd}）。"
       },
       "budgetExceeded": {
+        "airOnPlan": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。}}}}",
         "raise": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。} other {在管理员于“预算”中提高上限前，付费模型无法运行。}}}}",
         "airHasRoom": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。}}}}"
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
-        "onWallet": "在重置前将按 API 价格使用你的余额继续。",
-        "onWalletWithTime": "在 {time} 重置前将按 API 价格使用你的余额继续。",
-        "paused": "你套餐内的任务已暂停，直到额度重置。充值即可继续。",
+        "onWallet": "在有更多可用之前，将按 API 价格从余额继续。",
+        "onWalletWithTime": "在 {time} 有更多可用之前，将按 API 价格从余额继续。",
+        "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
-        "pausedMobile": "你套餐内的任务已暂停，直到额度重置。",
+        "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
-        "lowTitle": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
-        "lowThenWallet": "之后，任务将按 API 价格使用你的余额，直到额度重置。",
-        "lowThenWalletWithTime": "之后，任务将按 API 价格使用你的余额，直到 {time} 重置。",
-        "lowThenPause": "之后，任务将暂停，直到额度重置。",
+        "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+        "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenPause": "之后，任务将暂停到有更多可用时。",
         "lowThenPauseWithTime": "之后，任务将暂停至 {time}。"
-      }
+      },
+      "resetsAt": "{time} 有更多可用。"
     },
     "scheduleWhen": {
       "timeZone": "{city} 时间",
@@ -95,7 +89,14 @@
       "daily": "每天 {time}",
       "weekdays": "每个工作日 {time}",
       "weekly": "每{weekday} {time}",
-      "weeklyNoDay": "每周 {time}"
+      "weeklyNoDay": "每周 {time}",
+      "monthlyDay": "每月 {day} 日 {time}",
+      "monthlyDayOrLast": "每月 {day} 日（较短的月份为最后一天）{time}",
+      "monthlyFirst": "每月第一个{weekday} {time}",
+      "monthlySecond": "每月第二个{weekday} {time}",
+      "monthlyThird": "每月第三个{weekday} {time}",
+      "monthlyFourth": "每月第四个{weekday} {time}",
+      "monthlyLast": "每月最后一个{weekday} {time}"
     },
     "scheduleCopy": {
       "missedOnceServer": "如果此时服务器停机，只要在一小时内恢复，任务就会运行。超过一小时则会标记为“已错过”，你可以手动运行。",
@@ -105,7 +106,9 @@
       "missedLabelServer": "如果此时服务器停机",
       "missedLabelApp": "如果此时 MindsHub 已关闭",
       "missedOnceTitleServer": "服务器停机期间，此一次性任务的运行时间已过",
-      "missedOnceTitleApp": "MindsHub 关闭期间，此一次性任务的运行时间已过"
+      "missedOnceTitleApp": "MindsHub 关闭期间，此一次性任务的运行时间已过",
+      "lateRunApp": "计划时间：{when}。MindsHub 已关闭或电脑处于睡眠状态。",
+      "lateRunServer": "计划时间：{when}。服务器宕机或繁忙。"
     },
     "stopScheduleRun": {
       "unreachable": "无法连接服务器以停止运行。请重试。",
@@ -119,8 +122,8 @@
       },
       "row": {
         "walletEmpty": "没有可用积分。请充值以使用 MindsHub。",
-        "allowanceExhausted": "没有可用的免费 MindsHub Air 令牌，余额也已用完。",
-        "freeAirPaused": "免费 MindsHub Air 目前已暂停。",
+        "allowanceExhausted": "没有可用的免费令牌，余额也已用完。",
+        "freeAirPaused": "免费模型目前已暂停。",
         "budgetExceeded": "预算已用完。",
         "walletEmptyMobile": "没有可用积分。"
       },
@@ -319,6 +322,7 @@
       "sections": {
         "mine": "我的",
         "sharedWithMe": "与我分享",
+        "sharedByOthers": "他人分享",
         "team": "我的团队",
         "builtin": "内置"
       },
@@ -465,6 +469,13 @@
         "pendingDetail": "你的凭据已加密存储。检查完成后，此页面会自动更新。"
       }
     },
+    "httpRefusal": {
+      "uploadTooLarge": "本次上传超过了大小限制。请选择较小的文件，或减少一次上传的文件数量。",
+      "requestTooLarge": "本次请求超过了大小限制。请尝试减少发送的内容。"
+    },
+    "projectUploads": {
+      "notUploaded": "未上传的文件：{files}。"
+    },
     "fileDrop": {
       "uploading": "正在上传…"
     },
@@ -585,9 +596,11 @@
     "autoPaused": "已自动暂停",
     "paused": "已暂停",
     "missed": "已错过",
+    "disabled": "无法运行",
     "lastFailed": "上次失败",
     "lastRunFailed": "上次运行失败",
     "stoppedAtLimit": "达到上限后停止",
+    "writesRefused": "需要批准",
     "done": "已完成",
     "active": "已启用"
   },
@@ -599,7 +612,8 @@
       "hourly": "每小时",
       "daily": "每天",
       "weekdays": "工作日",
-      "weekly": "每周"
+      "weekly": "每周",
+      "monthly": "每月"
     },
     "openProject": "打开 {project}",
     "descriptionWithNext": "{sentence} · 下次：{next}",
@@ -612,6 +626,8 @@
     "finishingTitle": "已暂停，当前运行将继续完成",
     "finishingNote": "暂停期间不会开始新的运行。点击“停止运行”会立即结束本次运行；已完成的操作将保留。",
     "missedNote": "延迟超过一小时，因此没有自动运行。你可以立即运行，或编辑任务设置新的时间。",
+    "disabledTitle": "此任务无法运行",
+    "disabledNote": "找不到此任务所属的账户。请删除后重新创建。",
     "autoPausedTitleCount": "连续 {count} 次运行失败，已暂停",
     "autoPausedTitle": "多次运行失败，已暂停",
     "autoPausedNote": "“恢复”会重新启用定时，并可能补上一次待运行的任务。“立即运行”会马上运行一次。",
@@ -619,6 +635,7 @@
     "partialNote": "部分操作可能已经完成。再次运行前，请先查看本次运行。",
     "limitTitle": "上次运行达到上限后停止",
     "limitNote": "部分工作可能已经完成。再次运行前，请先查看本次运行。",
+    "approvalTitle": "上次运行的更改未获批准",
     "failedTitle": "上次运行失败",
     "resume": "恢复",
     "runNow": "立即运行",
@@ -634,7 +651,12 @@
     "succeededTitle": "定时任务已完成",
     "succeededBody": "“{title}”已完成一次运行。点击打开。",
     "succeededToast": "定时任务“{title}”已完成一次运行。",
-    "openAction": "打开任务"
+    "openAction": "打开任务",
+    "stoppedTitle": "计划任务已停止",
+    "stoppedBody": "“{title}”在完成前达到上限并已停止。点击查看。",
+    "stoppedToast": "计划任务“{title}”在完成前达到上限并已停止。",
+    "genericTitle": "新通知",
+    "genericLine": "新通知：{subject}"
   },
   "scheduleNotifyMenu": {
     "label": "通知",
@@ -650,11 +672,13 @@
       "hourly": "每小时",
       "daily": "每天",
       "weekdays": "每个工作日",
-      "weekly": "每周"
+      "weekly": "每周",
+      "monthly": "每月"
     },
     "errorNoPrompt": "请告诉 {agent} 要做什么。",
     "errorPickFutureTime": "请选择一个未来的时间。",
     "errorPickTime": "请选择时间。",
+    "errorPickDays": "请至少选择一个星期几。",
     "errorSave": "无法保存定时任务。",
     "editTitle": "编辑定时任务",
     "createTitle": "创建定时任务",
@@ -666,6 +690,17 @@
     "when": "时间",
     "howOften": "频率",
     "dayOfWeek": "星期",
+    "daysOfWeek": "星期",
+    "dayOfMonth": "日期",
+    "monthBy": {
+      "label": "每月哪一天",
+      "day": "日期",
+      "week1": "第一个",
+      "week2": "第二个",
+      "week3": "第三个",
+      "week4": "第四个",
+      "weekLast": "最后一个"
+    },
     "date": "日期",
     "atMinute": "分钟：",
     "at": "时间：",
@@ -677,6 +712,11 @@
     "namePlaceholder": "根据提示词自动命名",
     "project": "项目",
     "model": "模型",
+    "connections": "连接",
+    "connectionsAll": "{count, plural, other {全部 # 个连接}}",
+    "connectionsSome": "{used}/{total, plural, other {#}} 个连接",
+    "connectionsChange": "更改",
+    "connectionsDone": "完成",
     "accountDefault": "账户默认",
     "cancel": "取消",
     "saveAndRunOnce": "保存并运行一次",
@@ -718,7 +758,8 @@
       "success": "成功",
       "failed": "失败",
       "cancelled": "已停止",
-      "stoppedAtLimit": "达到上限后停止"
+      "stoppedAtLimit": "达到上限后停止",
+      "writesRefused": "未批准"
     },
     "sentence": "{when}（{zone}）",
     "runningNow": "正在运行",
@@ -735,6 +776,7 @@
     "scheduleAriaLabel": "定时",
     "accountDefaultModel": "账户默认模型",
     "ranOnDefaultModel": "默认模型",
+    "ranLate": "延迟",
     "modelUnavailable": "{model} 不可用，因此本次运行使用了你的默认模型。",
     "succeededCount": "{total, plural, other {# 次运行中成功 {succeeded} 次}}",
     "promptAriaLabel": "提示词",
@@ -797,6 +839,9 @@
     "folderUnsupported": "此服务器不支持将项目指向文件夹。它已将“{name}”创建为普通项目，并清除了你选择的文件夹。请更新 Cowork 以使用你的文件夹；如果不需要该项目，也可以将其删除。",
     "couldNotCreate": "无法创建项目。",
     "couldNotOpenPicker": "无法打开文件夹选择器。",
+    "filesNotUploaded": "已创建“{name}”，但其文件未能上传。",
+    "someFilesNotUploaded": "已创建“{name}”，但部分文件未能上传。",
+    "filesUploadUnconfirmed": "已创建“{name}”。请先检查项目中的文件，再决定是否重新上传。",
     "title": "新建项目",
     "nameLabel": "项目名称",
     "instructionsLabel": "说明",
@@ -880,7 +925,9 @@
     "cancel": "取消",
     "moving": "正在移动…",
     "moveTo": "移至 {name}",
-    "move": "移动"
+    "move": "移动",
+    "subtitleMany": "{count, plural, other {移动 # 个任务及其成果}}",
+    "alreadyInMany": "这些任务已在“{name}”中。"
   },
   "projectsView": {
     "newProject": "新建项目",
@@ -925,6 +972,87 @@
       "title": "还没有项目",
       "description": "创建第一个项目，开始归类对话和产出。",
       "action": "创建第一个项目"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "从一个想法开始",
+    "competitiveIntel": {
+      "title": "竞品与价格情报",
+      "description": "检查竞争对手的网站、定价页面、招聘信息和 Product Hunt 发布，与上次运行对比，只标出重要变化。",
+      "prompt": "检查我的竞争对手的网站、定价页面、招聘信息以及最近在 Product Hunt 上的发布。把你找到的内容与这项任务的上一次运行结果对比，只报告重要变化：新增或调整的价格和套餐、新产品或新功能、值得注意的招聘或职位，以及新发布。每项变化都写明变了什么、何时变的、为什么重要。如果没有重要变化，用一句话说明。如果你还不知道我的竞争对手是谁，问我一次并记住。"
+    },
+    "morningBriefing": {
+      "title": "个性化晨间简报",
+      "description": "在设定的早晨时间送达的每日摘要：行业新闻、股市动态、SEC 文件、天气和体育比分。",
+      "prompt": "为我准备晨间简报。包括主要行业新闻、我关注的公司和指数的股价变动、值得了解的新 SEC 文件、我所在地今天的天气，以及我支持的球队昨晚的比分。每个部分只列几条要点，最重要的放前面，并附上来源链接。如果你还不知道我的行业、股票、所在地或球队，问我一次并记住。"
+    },
+    "pipelineWatchdog": {
+      "title": "销售管道与 SLA 监控",
+      "description": "检查 Salesforce、Linear 或 GitHub 中停滞的商机，并在部署或截止日期延误时提醒团队。",
+      "prompt": "检查我已连接的工具（Salesforce、Linear、GitHub）中停滞或有风险的事项：超过一周没有进展的商机、已逾期或被阻塞的问题、等待评审超过两天的拉取请求，以及错过的计划部署或截止日期。逐项列出负责人、停滞了多久和建议的下一步，最紧急的放在最前面。"
+    },
+    "priceTracking": {
+      "title": "动态价格与公用事业跟踪",
+      "description": "跟踪一天内不断变化的价格，例如用于夜间电动车充电的本地电价，并通过邮件或 Slack 提醒。",
+      "prompt": "查看我所在地区今天的电价，告诉我今晚给电动车充电最便宜的时段，以及与平常电价相比的预计价格。如果电价异常偏高或偏低，通过邮件或 Slack 提醒我。如果你还不知道我所在的地区或电力公司，问我一次并记住。"
+    },
+    "inboxBrief": {
+      "title": "晨间日程与收件箱简报",
+      "description": "每天早上 8:00 结合你的日历，标出高优先级邮件，并列出今天到期的事项。",
+      "prompt": "为我准备晨间简报。查看今天的日历和我的未读邮件。列出今天的会议，每个附一句背景说明；标出今天需要我处理的邮件及原因；列出今天到期的待办事项。控制在两分钟内能读完。"
+    },
+    "fileOrganization": {
+      "title": "本地文件与文件夹整理",
+      "description": "每周整理一次“下载”文件夹，重命名收据，把零散笔记归入文件夹。",
+      "prompt": "整理我的“下载”文件夹。按类型和用途把文件分到不同文件夹，把收据和发票按“日期、商家、金额”重命名，把零散的笔记按主题移到“笔记”文件夹。不要删除任何文件。完成后列出你移动了哪些文件，以及哪些你不确定。"
+    },
+    "crmHygiene": {
+      "title": "CRM 与销售管道维护",
+      "description": "每天分拣新线索，为停滞的线索或付款失败起草跟进邮件，每周一发送销售管道快照。",
+      "prompt": "分拣我的 CRM 中昨天进来的线索：给它们打分，标出最有希望的，并记下缺失的信息。为超过一周未回复的线索和付款失败的客户起草跟进邮件，供我发送前审阅。每周一，再附上按阶段划分的销售管道快照以及与上周相比的变化。"
+    },
+    "financialRollup": {
+      "title": "每周业务与财务汇总",
+      "description": "每周五下午的报告，把 Stripe 或银行流水中的交易数据更新到你的跟踪表和会计表中。",
+      "prompt": "为我做每周财务汇总。从 Stripe 和我已连接的银行或流水中获取本周交易，然后更新我的收入跟踪表、订阅记录和月度会计表。与上周对比，总结收入、退款、新增和取消的订阅以及值得注意的支出，并标出任何异常。"
+    },
+    "teamStatus": {
+      "title": "团队进展与会议准备",
+      "description": "每周一根据 Slack 和项目管理工具整理的进展报告，以及从会议记录中提取的待办事项。",
+      "prompt": "写本周的团队进展报告。从 Slack 和我的项目管理工具中整理：上周交付了什么、正在进行什么、哪些被阻塞以及负责人是谁。加上上周会议记录中尚未完成的待办事项，注明负责人和截止日期。排版成可以直接粘贴到 Slack 的格式。"
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "谁可以打开此项目",
+    "sharedBy": "由 {name} 共享",
+    "restrictedHint": "已与所选团队和人员共享",
+    "ownerOnly": "只有所有者可以更改共享对象。",
+    "changeFailed": "无法更改谁可以打开此项目。",
+    "notice": {
+      "message": "更新后，此项目已与 {org} 的所有人共享。",
+      "change": "更改",
+      "keep": "保留",
+      "keepFailed": "无法保存，请重试。"
+    },
+    "remove": {
+      "menuItem": "从项目中移除",
+      "title": "要从此项目中移除“{name}”吗？",
+      "message": "这是 {owner} 创建的。你可以删除它，或将它归还到对方自己的私有项目中。",
+      "delete": "删除",
+      "giveBack": "归还给 {owner}",
+      "failed": "无法移除，请重试。",
+      "deleted": "已删除",
+      "givenBack": "已归还"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 等另外 # 人}}也在这里工作过。要如何处理他们的对话和制品？",
+    "deleteOthers": {
+      "label": "他们的对话和制品",
+      "giveBack": "归还给他们，放入各自的私人项目",
+      "delete": "与项目一起删除"
+    },
+    "notShareable": {
+      "label": "无法分享",
+      "hint": "General 是你的私人空间，无法分享。如需与他人协作，请创建一个项目并分享。"
     }
   }
 }

@@ -26,6 +26,9 @@ const hostMock = vi.hoisted(() => ({
 }));
 vi.mock('../../platform/host', () => ({ host: hostMock }));
 
+const analytics = vi.hoisted(() => ({ trackDataSourceConnected: vi.fn() }));
+vi.mock('../lib/analytics', () => analytics);
+
 const NOT_CONNECTED = { connections: [] };
 const CONNECTED = {
   connections: [{ engine: 'google_drive', name: 'user-gmail-com', created_at: '2026-01-01T00:00:00Z' }],
@@ -74,6 +77,9 @@ describe('useGoogleDrivePicker — connect flow (not yet connected)', () => {
 
     expect(hostMock.oauthConnect).toHaveBeenCalledWith({ engine: 'google_drive', name: '' });
     expect(hostMock.pickDriveFiles).toHaveBeenCalledTimes(1);
+    // ENG-5097: desktop connects outside the connect form, so record it here.
+    expect(analytics.trackDataSourceConnected).toHaveBeenCalledTimes(1);
+    expect(analytics.trackDataSourceConnected).toHaveBeenCalledWith('google_drive');
   });
 
   it('throws (and never opens the picker) when oauthConnect reports failure', async () => {
@@ -91,6 +97,7 @@ describe('useGoogleDrivePicker — connect flow (not yet connected)', () => {
 
     await expect(addPromise).rejects.toThrow('OAuth timed out.');
     expect(hostMock.pickDriveFiles).not.toHaveBeenCalled();
+    expect(analytics.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('does not call oauthConnect at all when the user cancels the connect prompt', async () => {
@@ -108,6 +115,7 @@ describe('useGoogleDrivePicker — connect flow (not yet connected)', () => {
 
     expect(hostMock.oauthConnect).not.toHaveBeenCalled();
     expect(hostMock.pickDriveFiles).not.toHaveBeenCalled();
+    expect(analytics.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 });
 
@@ -156,6 +164,8 @@ describe('useGoogleDrivePicker — connect flow (web, no Electron IPC)', () => {
       expect(popup.location.href).toBe('https://accounts.google.com/o/oauth2/auth');
       expect(popup.close).toHaveBeenCalledTimes(1);
       expect(hostMock.pickDriveFiles).toHaveBeenCalledTimes(1);
+      // Recorded once, by the web helper, not again by the hook.
+      expect(analytics.trackDataSourceConnected).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }

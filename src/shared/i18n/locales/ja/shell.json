@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "（任意）"
+    },
+    "selection": {
+      "toolbar": "選択",
+      "select": "選択",
+      "done": "完了",
+      "clear": "クリア",
+      "selectAll": "すべて選択",
+      "clearAll": "選択を解除",
+      "count": "{count, plural, other {#件を選択中}}"
     }
   },
   "rail": {
@@ -190,17 +199,47 @@
     }
   },
   "comingSoon": {
-    "cloudTitle": "Cloudに近日対応",
+    "cloudTitle": "これはデスクトップアプリで使えます",
+    "cloudTitleNamed": "{feature}はデスクトップアプリで使えます",
     "unavailableTitle": "この機能は利用できません",
-    "cloudBodyNamed": "{feature}はまだCloudではご利用いただけません。それまではデスクトップアプリでご利用ください。",
-    "cloudBody": "この機能はまだCloudではご利用いただけません。それまではデスクトップアプリでご利用ください。",
-    "cloudBodyCustom": "{feature}はまだCloudではご利用いただけません。今すぐカスタムコネクタとして接続できます。",
+    "cloudBodyNamed": "{feature}は現在デスクトップアプリで使えます。ダウンロードすると、そこで{feature}を接続できます。",
+    "cloudBody": "これは現在デスクトップアプリで使えます。ダウンロードすると、そこで利用できます。",
+    "mobileBodyNamed": "{feature} はパソコン用のデスクトップアプリで使えます。",
+    "mobileBody": "この機能はパソコン用のデスクトップアプリで使えます。",
+    "cloudBodyCustom": "{feature}は現在デスクトップアプリで使えます。ここでは、今すぐカスタムコネクタとして接続できます。",
     "unavailableBodyNamed": "{feature}はこの環境ではご利用いただけません。",
     "unavailableBody": "この機能はこの環境ではご利用いただけません。",
     "notNow": "後で",
-    "download": "アプリをダウンロード",
+    "download": "デスクトップアプリをダウンロード",
     "connectCustom": "カスタム{feature}コネクタを接続",
     "buildCustom": "カスタムコネクタを作成"
+  },
+  "desktopOffer": {
+    "tag": "デスクトップ",
+    "notNow": "後で",
+    "download": "デスクトップアプリをダウンロード",
+    "platforms": "Mac、Windows、Linux に対応しています。",
+    "code": {
+      "title": "コードモードはデスクトップアプリで使えます",
+      "body": "コードモードはお使いのコンピュータ上のコードを扱うため、デスクトップアプリが必要です。デスクトップアプリでは、Cowork は次のことができます:",
+      "points": {
+        "files": "自分のフォルダやリポジトリのコードを読み取り、変更する",
+        "commands": "お使いのマシンでコマンドやテストを実行する",
+        "agents": "タスクを Claude Code や Codex に任せる"
+      }
+    },
+    "folder": {
+      "projectTitle": "コンピュータ上のフォルダをデスクトップアプリで使う",
+      "chatTitle": "作業フォルダはデスクトップアプリで使えます",
+      "projectBody": "ブラウザからはお使いのコンピュータ上のファイルにアクセスできません。デスクトップアプリなら既存のフォルダでプロジェクトを始められ、Cowork がその中のファイルで作業します。",
+      "chatBody": "ブラウザからはお使いのコンピュータ上のファイルにアクセスできません。デスクトップアプリではコンピュータ上のフォルダをチャットに追加でき、Cowork がその中で作業します。",
+      "points": {
+        "inPlace": "アップロード不要：ファイルはその場所のまま使われます",
+        "saved": "作成したものはお使いのコンピュータに保存されます",
+        "kept": "Cowork からフォルダを外しても、ファイルはそのまま残ります"
+      },
+      "note": "Mac、Windows、Linux に対応しています。このブラウザでも、ファイルのアップロードは引き続きできます。"
+    }
   },
   "loadStatus": {
     "retry": "再試行",
@@ -210,10 +249,6 @@
   "upToDate": "最新の状態です",
   "upToDateSaving": "保存中…",
   "upToDateSaved": "保存済み",
-  "usageBar": {
-    "hideAllowance": "無料枠を非表示",
-    "hide": "非表示"
-  },
   "diagnostics": {
     "copy": "診断情報をコピー",
     "copied": "コピーしました",
@@ -230,7 +265,10 @@
     "triggerAriaLabel": "ワークスペース：{name}"
   },
   "workspaceMode": {
-    "code": "コード"
+    "code": "コード",
+    "coworkHint": "Cowork モード：タスクを任せる",
+    "codeHint": "Code モード：AI とコーディング",
+    "compareHint": "比較モード：タスクでのモデルの性能を比較"
   },
   "search": {
     "label": "{product}を検索",
@@ -311,7 +349,9 @@
     "help": "ヘルプとフィードバック",
     "manageOrg": "組織を管理",
     "logout": "サインアウト",
-    "signingOut": "サインアウト中…"
+    "signingOut": "サインアウト中…",
+    "appearance": "外観",
+    "installApp": "デスクトップアプリを入手"
   },
   "sidebar": {
     "soon": "近日公開",
@@ -323,6 +363,7 @@
     "scheduledTask": "スケジュール済みタスク",
     "expand": "サイドバーを展開",
     "collapse": "サイドバーを折りたたむ",
+    "rail": "ナビゲーション",
     "newTask": "新しいタスク",
     "newCodeTask": "新しいコードタスク",
     "nav": {
@@ -340,7 +381,7 @@
     },
     "agent": "エージェント",
     "pinned": "ピン留め",
-    "viewAllTasks": "すべてのタスクを表示",
+    "viewAllTasks": "すべてのタスクと会話を表示",
     "viewAll": "すべて表示 →",
     "loadingTasks": "タスクを読み込み中",
     "loadFailed": "タスクを読み込めませんでした。",
@@ -360,7 +401,8 @@
       "offline": "オフライン"
     },
     "settings": "設定",
-    "openSettings": "設定を開く"
+    "openSettings": "設定を開く",
+    "more": "その他"
   },
   "mobile": {
     "tasks": "タスク",
@@ -378,8 +420,8 @@
     "newProject": "新しいプロジェクト",
     "closeCreateMenu": "作成メニューを閉じる",
     "createNew": "新規作成",
-    "chat": "チャット",
-    "chatSubtitle": "会話を開始または続行",
+    "chat": "新しいチャット",
+    "chatSubtitle": "新しい会話を始める",
     "noProjects": "プロジェクトはまだありません。",
     "tapToStart": "タップしてチャットを開始",
     "taskCount": "{count, plural, other {#件のタスク}}",
@@ -428,7 +470,7 @@
     "connectProvider": {
       "title": "チャットを始めるにはプロバイダを接続してください",
       "operatorTitle": "プロバイダの設定が必要です",
-      "body": "MindsHubならMindsHub Airの無料枠から始めて、その後は従量課金でご利用いただけます。または、設定で独自のAPIキー（Anthropic、OpenAI、またはOpenAI互換のエンドポイント）を追加することもできます。",
+      "body": "MindsHubなら無料枠から始めて、その後は従量課金でご利用いただけます。または、設定で独自のAPIキー（Anthropic、OpenAI、またはOpenAI互換のエンドポイント）を追加することもできます。",
       "operatorBody": "タスクを開始する前に、モデルプロバイダの設定を運用担当者に依頼してください。",
       "startFree": "無料で始める",
       "bodyMobile": "設定で自分のプロバイダーを接続してください。"
@@ -438,7 +480,28 @@
       "fromDesktop": "アカウントの準備ができました。ここからすぐに始めるか、{product} アプリに戻ってサインインしてください。",
       "dismiss": "閉じる"
     },
-    "ownWorkHeading": "{product}に何をしてもらいますか？"
+    "ownWorkHeading": "{product}に何をしてもらいますか？",
+    "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。",
+    "continue": {
+      "label": "前回の続きから",
+      "dismiss": "閉じる",
+      "open": "タスクを開く",
+      "allTasks": "すべてのタスク（{count}）",
+      "waiting": "あなたの回答を待っています",
+      "stopped": "このタスクは完了前に停止されました。",
+      "failed": "このタスクは完了しませんでした。",
+      "noAllowance": "無料枠を使い切ったため、今は次のステップを実行できません。タスクはそのまま残っています。",
+      "step": {
+        "ownData": "自分のデータで同じことをする",
+        "anotherFile": "別のファイルにも同じことをする",
+        "makePage": "ページにする",
+        "share": "共有する",
+        "keepGoing": "続ける",
+        "answer": "回答する",
+        "resume": "停止したところから再開",
+        "retry": "もう一度試す"
+      }
+    }
   },
   "logout": {
     "title": "{product}からサインアウトしますか？",
@@ -451,7 +514,100 @@
     "failed": "サインアウトを完了できませんでした。もう一度お試しください。",
     "waitNote": "サインアウト処理中です。この画面は閉じても構いません。処理は自動的に完了します。"
   },
+  "notices": {
+    "title": "通知",
+    "ariaLabel": "{count, plural, =0 {通知} other {通知、未読 # 件}}",
+    "unread": "未読:",
+    "markAllRead": "すべて既読にする",
+    "emptyTitle": "通知はありません",
+    "emptyDescription": "対応が必要なスケジュール実行がここに表示されます。",
+    "loadFailed": "通知を読み込めませんでした。"
+  },
   "shortcuts": {
     "showBrowser": "ブラウザを表示"
+  },
+  "gallery": {
+    "open": "ユースケースギャラリー",
+    "title": "ユースケースギャラリー",
+    "welcomeTitle": "{product}へようこそ",
+    "welcomeIntro": "何から始めればよいか迷ったら、{product}がひとつのメッセージから作ったものを見てみましょう。開いて結果を確認し、そこから始められます。",
+    "intro": "アイデアに困ったら、{product}がひとつのメッセージから作ったものを見てみましょう。開いて結果を確認し、そこから始められます。",
+    "hide": "ギャラリーを閉じる",
+    "searchLabel": "例を検索",
+    "searchPlaceholder": "検索: スライド、スプレッドシート、学習…",
+    "tabsLabel": "カテゴリ",
+    "all": "すべて",
+    "startHere": "ここから始める",
+    "allExamples": "すべての例",
+    "results": "{count, plural, other {#件の例が一致}}",
+    "noResults": "一致するものがありません。入力欄に必要なことを書くと、{product}がそこから始めます。",
+    "loading": "例を読み込んでいます…",
+    "unavailable": "現在、例を読み込めません。",
+    "retry": "再試行",
+    "minutes": "{count, plural, other {約#分}}",
+    "builtWith": "{model}で作成",
+    "needs": "必要なもの: {needs}",
+    "backToAll": "すべての例",
+    "backToResults": "「{query}」の結果",
+    "position": "{current} / {total}",
+    "previous": "前の例",
+    "next": "次の例",
+    "breadcrumb": "パンくずリスト",
+    "whatItMade": "{product}が作ったもの",
+    "download": "ダウンロード",
+    "sampleInput": "渡したサンプル",
+    "playInBrowser": "ブラウザで開く",
+    "start": "この例から始める",
+    "tryIt": "この例を試す",
+    "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
+    "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
+    "ownFile": "自分のファイルを使う",
+    "makeSomethingNew": "新しく作る"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5時間の上限",
+      "7d": "週間の上限",
+      "allowance": "無料枠"
+    },
+    "left": "残り{percent}",
+    "usedUp": "使い切りました",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time}にさらに利用可能",
+    "payingFromBalance": "残高から支払い中 · 残り{usd}",
+    "payingFromBalanceNoAmount": "残高から支払い中",
+    "payingFromOrgBalance": "組織の残高から支払い中",
+    "payingFromOrgBalanceAmount": "組織の残高から支払い中 · 残り{usd}",
+    "balanceShort": "残高 · {usd}",
+    "balanceShortPaying": "残高 · 支払い中",
+    "balanceEmpty": "残高がありません",
+    "noLimits": "利用上限なし",
+    "loading": "利用状況を読み込み中",
+    "ariaLabel": "利用状況: {summary}",
+    "reason": {
+      "noAllowance": "このアカウントには無料枠がありません",
+      "outsidePlan": "このモデルはプランに含まれていません",
+      "outsideFree": "このモデルは無料枠に含まれていません",
+      "limitSpent": "現在、利用枠を使い切っています",
+      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+    },
+    "pausedUntil": "{time}までタスクは一時停止します。",
+    "paused": "現在、タスクは一時停止しています。",
+    "source": {
+      "label": "利用元",
+      "plan": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+      "free": "無料枠",
+      "balance": "残高",
+      "orgBalance": "組織の残高"
+    },
+    "balance": "残高",
+    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
+    "manage": "利用状況を管理",
+    "upgrade": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
+    "error": {
+      "title": "利用状況を読み込めませんでした",
+      "body": "読み込めるようになると、利用状況が再び表示されます。",
+      "tryAgain": "再試行"
+    }
   }
 }

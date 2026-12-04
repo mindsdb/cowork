@@ -49,7 +49,6 @@ describe('HTML comparison runtime', () => {
       <h1 ${ATTR}="0">First</h1>
       <p ${ATTR}="2">Third</p>
       <input id="field">`;
-    // eslint-disable-next-line no-new-func
     new Function(createHtmlComparisonRuntime('tok'))();
   });
 

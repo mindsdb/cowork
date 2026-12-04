@@ -9,24 +9,20 @@
         "updatePaymentMethod": "支払い方法を更新",
         "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}"
       },
-      "noFreeGrant": "このアカウントにはMindsHub Airの無料トークンが含まれていません。MindsHub Airも他のモデルと同様に残高を使用します。",
+      "noFreeGrant": "このアカウントには無料トークンが含まれていません。すべてのモデルで残高を使用します。",
       "allowanceStop": {
         "noGrant": "{noGrant}残高がないため、続けるには残高を追加してください。",
-        "withTime": "MindsHub Airの無料枠を使い切り、残高もありません。作業を続けるには残高を追加するか、{time}の補充までお待ちください。",
-        "noTime": "MindsHub Airの無料枠を使い切り、残高もありません。作業を続けるには残高を追加してください。",
-        "noTimeMobile": "MindsHub Airの無料枠を使い切り、残高もありません。",
+        "withTime": "無料枠を使い切り、残高もありません。作業を続けるには資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
+        "noTime": "無料枠を使い切り、残高もありません。作業を続けるには残高を追加してください。",
+        "noTimeMobile": "無料枠を使い切り、残高もありません。",
         "noGrantMobile": "{noGrant} 残高がありません。",
-        "withTimeMobile": "MindsHub Airの無料枠を使い切り、残高もありません。 {time}にリセットされます。"
+        "withTimeMobile": "無料枠を使い切り、残高もありません。{time}にさらに利用可能になります。"
       },
       "freeServingPaused": {
-        "until": "無料のMindsHub Airは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
-        "dailyReset": "無料のMindsHub Airは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
-        "untilMobile": "無料のMindsHub Airは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。",
-        "dailyResetMobile": "無料のMindsHub Airは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。"
-      },
-      "resting": {
-        "resetsAt": "{time}にリセットされます。",
-        "noReset": "Airは無料トークンを使い切るまで利用できます。"
+        "until": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
+        "dailyReset": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。今すぐ作業を続けるには残高を追加してください。",
+        "untilMobile": "無料モデルは、{until}まで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。",
+        "dailyResetMobile": "無料モデルは、1日の予算がリセットされるまで全ユーザーを対象に一時停止しています。この間、無料枠は消費されません。"
       },
       "balanceEmptySentence": "残高がありません。",
       "percentLeft": "無料枠の残り：{percent}",
@@ -38,16 +34,14 @@
       "balanceEmpty": {
         "title": "残高がありません",
         "body": "新しいタスクを開始するには残高を追加してください。",
-        "freeUsedToo": "無料枠も使い切りました。残高を追加するか、無料枠の補充をお待ちください。",
-        "freeUsedTooWithTime": "無料枠も使い切りました。残高を追加するか、{time}の補充までお待ちください。",
+        "freeUsedToo": "無料枠も使い切りました。資金を追加するか、さらに利用可能になるまでお待ちください。",
+        "freeUsedTooWithTime": "無料枠も使い切りました。資金を追加するか、{time}にさらに利用可能になるまでお待ちください。",
         "freeUsedTooMobile": "無料枠も使い切りました。",
-        "freeUsedTooWithTimeMobile": "無料枠も使い切りました。 {time}にリセットされます。",
+        "freeUsedTooWithTimeMobile": "無料枠も使い切りました。{time}にさらに利用可能になります。",
         "bodyMobile": "残高がありません。有料モデルは利用できません。"
       },
       "balanceLow": {
         "title": "残高が少なくなっています",
-        "autoRefills": "残り{usd}です。{floor}を下回ると、自動チャージで{target}まで補充されます。",
-        "autoCovers": "残り{usd}です。自動チャージで補充されます。",
         "autoPending": "残り{usd}です。自動チャージは銀行の処理を待っています。",
         "autoCapReached": "残り{usd}です。月間上限を超えないよう、自動チャージは一時停止しています。続けるには残高を追加してください。",
         "body": "残り{usd}です。残高を追加するか、自動チャージをオンにしてください。",
@@ -56,34 +50,34 @@
       },
       "freeUsed": {
         "title": "無料枠を使い切りました",
-        "body": "無料枠が補充されるまで、MindsHub Airは残高を使用します。",
-        "bodyWithTime": "{time}に無料枠が補充されるまで、MindsHub Airは残高を使用します。",
-        "bodyWithUsd": "無料枠が補充されるまで、MindsHub Airは残高（残り{usd}）を使用します。",
-        "bodyWithUsdWithTime": "{time}に無料枠が補充されるまで、MindsHub Airは残高（残り{usd}）を使用します。"
+        "body": "利用枠がさらに利用可能になるまで、無料モデルは残高を使用します。",
+        "bodyWithTime": "{time}に利用枠がさらに利用可能になるまで、無料モデルは残高を使用します。"
       },
       "freeLow": {
-        "body": "その後は、無料枠が補充されるまでMindsHub Airは残高を使用します。",
-        "bodyWithTime": "その後は、{time}に無料枠が補充されるまでMindsHub Airは残高を使用します。",
+        "body": "その後は、さらに利用可能になるまで無料モデルが残高を使用します。",
+        "bodyWithTime": "その後は、{time}にさらに利用可能になるまで無料モデルが残高を使用します。",
         "balanceLowToo": "残高も少なくなっています（{usd}）。"
       },
       "budgetExceeded": {
+        "airOnPlan": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airはプランの利用枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airはプランの利用枠が残っている間は引き続き利用できます。}}}}",
         "raise": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。}}}}",
         "airHasRoom": "{hasModel, select, true {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。} other {管理者が「予算」で上限を引き上げるまで、{model} は実行できません。ほかのモデルは引き続き使えます。}}} other {{scope, select, org {オーナーまたは管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。} other {管理者が「予算」で上限を引き上げるまで、有料モデルは実行できません。MindsHub Airは無料枠が残っている間は引き続き利用できます。}}}}"
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
-        "onWallet": "リセットされるまで、残高からAPI料金で支払います。",
-        "onWalletWithTime": "{time}にリセットされるまで、残高からAPI料金で支払います。",
-        "paused": "リセットされるまで、プランでのタスクは一時停止します。続けるには残高を追加してください。",
+        "onWallet": "さらに利用可能になるまで、API 料金で残高から続行します。",
+        "onWalletWithTime": "{time}にさらに利用可能になるまで、API 料金で残高から続行します。",
+        "paused": "さらに利用可能になるまで、プランのタスクは一時停止しています。続けるには資金を追加してください。",
         "pausedWithTime": "{time}まで、プランでのタスクは一時停止します。続けるには残高を追加してください。",
-        "pausedMobile": "リセットされるまで、プランでのタスクは一時停止します。",
+        "pausedMobile": "さらに利用可能になるまで、プランのタスクは一時停止しています。",
         "pausedWithTimeMobile": "{time}まで、プランでのタスクは一時停止します。",
-        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の{percent}を使用済み",
-        "lowThenWallet": "その後は、リセットされるまで残高からAPI料金で支払います。",
-        "lowThenWalletWithTime": "その後は、{time}にリセットされるまで残高からAPI料金で支払います。",
-        "lowThenPause": "その後は、リセットされるまでタスクが一時停止します。",
+        "lowTitle": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
+        "lowThenWallet": "その後は、さらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenWalletWithTime": "その後は、{time}にさらに利用可能になるまでタスクは API 料金で残高から続行します。",
+        "lowThenPause": "その後は、さらに利用可能になるまでタスクが一時停止します。",
         "lowThenPauseWithTime": "その後は、{time}までタスクが一時停止します。"
-      }
+      },
+      "resetsAt": "{time}にさらに利用可能になります。"
     },
     "scheduleWhen": {
       "timeZone": "{city}時間",
@@ -95,7 +89,14 @@
       "daily": "毎日{time}",
       "weekdays": "平日の毎日{time}",
       "weekly": "毎週{weekday} {time}",
-      "weeklyNoDay": "毎週{time}"
+      "weeklyNoDay": "毎週{time}",
+      "monthlyDay": "毎月{day}日 {time}",
+      "monthlyDayOrLast": "毎月{day}日（短い月は末日） {time}",
+      "monthlyFirst": "毎月第1{weekday} {time}",
+      "monthlySecond": "毎月第2{weekday} {time}",
+      "monthlyThird": "毎月第3{weekday} {time}",
+      "monthlyFourth": "毎月第4{weekday} {time}",
+      "monthlyLast": "毎月最終{weekday} {time}"
     },
     "scheduleCopy": {
       "missedOnceServer": "この時刻にサーバーが停止していた場合、1時間以内に復旧すればタスクが実行されます。それを過ぎると「未実行」となり、手動で実行できます。",
@@ -105,7 +106,9 @@
       "missedLabelServer": "この時刻にサーバーが停止している場合",
       "missedLabelApp": "この時刻にMindsHubが閉じている場合",
       "missedOnceTitleServer": "サーバーの停止中に、この1回限りのタスクの実行時刻が過ぎました",
-      "missedOnceTitleApp": "MindsHubが閉じている間に、この1回限りのタスクの実行時刻が過ぎました"
+      "missedOnceTitleApp": "MindsHubが閉じている間に、この1回限りのタスクの実行時刻が過ぎました",
+      "lateRunApp": "予定: {when}。MindsHub が閉じていたか、コンピューターがスリープ中でした。",
+      "lateRunServer": "予定: {when}。サーバーが停止中か混雑していました。"
     },
     "stopScheduleRun": {
       "unreachable": "実行を停止するためにサーバーに接続できませんでした。もう一度お試しください。",
@@ -119,8 +122,8 @@
       },
       "row": {
         "walletEmpty": "利用できるクレジットがありません。MindsHubを使用するには残高を追加してください。",
-        "allowanceExhausted": "MindsHub Airの無料トークンがなく、残高もありません。",
-        "freeAirPaused": "無料のMindsHub Airは現在一時停止しています。",
+        "allowanceExhausted": "無料トークンがなく、残高もありません。",
+        "freeAirPaused": "無料モデルは現在一時停止しています。",
         "budgetExceeded": "予算を使い切りました。",
         "walletEmptyMobile": "利用できるクレジットがありません。"
       },
@@ -319,6 +322,7 @@
       "sections": {
         "mine": "自分のもの",
         "sharedWithMe": "自分と共有",
+        "sharedByOthers": "他のユーザーが共有",
         "team": "自分のチーム",
         "builtin": "組み込み"
       },
@@ -465,6 +469,13 @@
         "pendingDetail": "認証情報は暗号化して保存されます。確認が完了するとこのページが更新されます。"
       }
     },
+    "httpRefusal": {
+      "uploadTooLarge": "アップロードのサイズが上限を超えています。小さいファイルを選ぶか、一度にアップロードするファイルの数を減らしてください。",
+      "requestTooLarge": "リクエストのサイズが上限を超えています。送信する内容を減らしてみてください。"
+    },
+    "projectUploads": {
+      "notUploaded": "アップロードされなかったファイル：{files}。"
+    },
     "fileDrop": {
       "uploading": "アップロード中…"
     },
@@ -585,9 +596,11 @@
     "autoPaused": "自動で一時停止",
     "paused": "一時停止中",
     "missed": "未実行",
+    "disabled": "実行不可",
     "lastFailed": "前回失敗",
     "lastRunFailed": "前回の実行に失敗",
     "stoppedAtLimit": "上限で停止",
+    "writesRefused": "承認が必要",
     "done": "完了",
     "active": "有効"
   },
@@ -599,7 +612,8 @@
       "hourly": "毎時",
       "daily": "毎日",
       "weekdays": "平日",
-      "weekly": "毎週"
+      "weekly": "毎週",
+      "monthly": "毎月"
     },
     "openProject": "{project}を開く",
     "descriptionWithNext": "{sentence} · 次回：{next}",
@@ -612,6 +626,8 @@
     "finishingTitle": "一時停止中 — 現在の実行は最後まで続きます",
     "finishingNote": "一時停止中は新しい実行は開始されません。「実行を停止」を押すと今すぐ終了しますが、すでに完了した処理はそのまま残ります。",
     "missedNote": "1時間以上遅れたため、自動では実行されませんでした。今すぐ実行するか、編集して新しい時刻を設定してください。",
+    "disabledTitle": "このタスクは実行できません",
+    "disabledNote": "このタスクが属するアカウントが見つかりません。削除してから作成し直してください。",
     "autoPausedTitleCount": "{count}回連続で実行に失敗したため一時停止しました",
     "autoPausedTitle": "実行の失敗が続いたため一時停止しました",
     "autoPausedNote": "「再開」を押すとスケジュールが再び有効になり、保留中の実行が行われる場合があります。「今すぐ実行」を押すと、今すぐ1回だけ実行します。",
@@ -619,6 +635,7 @@
     "partialNote": "一部の操作は完了している可能性があります。再実行する前に実行内容を確認してください。",
     "limitTitle": "前回の実行は上限に達して停止しました",
     "limitNote": "作業の一部は完了している可能性があります。再実行する前に実行内容を確認してください。",
+    "approvalTitle": "前回の実行の変更は承認されませんでした",
     "failedTitle": "前回の実行に失敗しました",
     "resume": "再開",
     "runNow": "今すぐ実行",
@@ -634,7 +651,12 @@
     "succeededTitle": "スケジュールされたタスクが完了しました",
     "succeededBody": "「{title}」の実行が完了しました。クリックして開きます。",
     "succeededToast": "スケジュールされたタスク「{title}」の実行が完了しました。",
-    "openAction": "タスクを開く"
+    "openAction": "タスクを開く",
+    "stoppedTitle": "スケジュールタスクが停止しました",
+    "stoppedBody": "「{title}」は完了前に上限に達して停止しました。クリックして確認してください。",
+    "stoppedToast": "スケジュールタスク「{title}」は完了前に上限に達して停止しました。",
+    "genericTitle": "新しい通知",
+    "genericLine": "新しい通知: {subject}"
   },
   "scheduleNotifyMenu": {
     "label": "通知",
@@ -650,11 +672,13 @@
       "hourly": "1時間ごと",
       "daily": "毎日",
       "weekdays": "平日の毎日",
-      "weekly": "毎週"
+      "weekly": "毎週",
+      "monthly": "毎月"
     },
     "errorNoPrompt": "{agent}にやってほしいことを入力してください。",
     "errorPickFutureTime": "未来の時刻を選択してください。",
     "errorPickTime": "時刻を選択してください。",
+    "errorPickDays": "曜日を1つ以上選択してください。",
     "errorSave": "スケジュールを保存できませんでした。",
     "editTitle": "スケジュール済みタスクを編集",
     "createTitle": "タスクをスケジュール",
@@ -666,6 +690,17 @@
     "when": "日時",
     "howOften": "頻度",
     "dayOfWeek": "曜日",
+    "daysOfWeek": "曜日",
+    "dayOfMonth": "日付",
+    "monthBy": {
+      "label": "毎月のどの日",
+      "day": "日付",
+      "week1": "第1",
+      "week2": "第2",
+      "week3": "第3",
+      "week4": "第4",
+      "weekLast": "最終"
+    },
     "date": "日付",
     "atMinute": "分：",
     "at": "時刻：",
@@ -677,6 +712,11 @@
     "namePlaceholder": "プロンプトから自動で命名",
     "project": "プロジェクト",
     "model": "モデル",
+    "connections": "接続",
+    "connectionsAll": "{count, plural, other {すべての接続（#件）}}",
+    "connectionsSome": "{total, plural, other {#}}件中{used}件の接続",
+    "connectionsChange": "変更",
+    "connectionsDone": "完了",
     "accountDefault": "アカウントのデフォルト",
     "cancel": "キャンセル",
     "saveAndRunOnce": "保存して1回実行",
@@ -718,7 +758,8 @@
       "success": "成功",
       "failed": "失敗",
       "cancelled": "停止",
-      "stoppedAtLimit": "上限で停止"
+      "stoppedAtLimit": "上限で停止",
+      "writesRefused": "未承認"
     },
     "sentence": "{when}（{zone}）",
     "runningNow": "現在実行中",
@@ -735,6 +776,7 @@
     "scheduleAriaLabel": "スケジュール",
     "accountDefaultModel": "アカウントのデフォルトモデル",
     "ranOnDefaultModel": "デフォルトモデル",
+    "ranLate": "遅延",
     "modelUnavailable": "{model}は利用できないため、この実行ではデフォルトモデルを使用しました。",
     "succeededCount": "{total, plural, other {#回中{succeeded}回成功}}",
     "promptAriaLabel": "プロンプト",
@@ -797,6 +839,9 @@
     "folderUnsupported": "このサーバーは、プロジェクトでフォルダを指定する機能に対応していません。「{name}」は通常のプロジェクトとして作成され、フォルダの選択は解除されました。フォルダを使用するにはCoworkをアップデートしてください。不要な場合はそのプロジェクトを削除してください。",
     "couldNotCreate": "プロジェクトを作成できませんでした。",
     "couldNotOpenPicker": "フォルダ選択画面を開けませんでした。",
+    "filesNotUploaded": "「{name}」を作成しましたが、ファイルをアップロードできませんでした。",
+    "someFilesNotUploaded": "「{name}」を作成しましたが、一部のファイルをアップロードできませんでした。",
+    "filesUploadUnconfirmed": "「{name}」を作成しました。もう一度アップロードする前に、プロジェクト内のファイルを確認してください。",
     "title": "新しいプロジェクトを開始",
     "nameLabel": "プロジェクト名",
     "instructionsLabel": "指示",
@@ -880,7 +925,9 @@
     "cancel": "キャンセル",
     "moving": "移動中…",
     "moveTo": "{name}に移動",
-    "move": "移動"
+    "move": "移動",
+    "subtitleMany": "{count, plural, other {#件のタスクとその成果物を移動}}",
+    "alreadyInMany": "これらのタスクはすでに「{name}」にあります。"
   },
   "projectsView": {
     "newProject": "新規プロジェクト",
@@ -925,6 +972,87 @@
       "title": "プロジェクトはまだありません",
       "description": "最初のプロジェクトを作成して、会話や成果物をまとめましょう。",
       "action": "最初のプロジェクトを作成"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "アイデアから始める",
+    "competitiveIntel": {
+      "title": "競合・価格インテリジェンス",
+      "description": "競合のウェブサイト、料金ページ、求人、Product Hunt のローンチを確認し、前回の実行と比べて重要な変化だけを知らせます。",
+      "prompt": "競合他社のウェブサイト、料金ページ、求人情報、最近の Product Hunt でのローンチを確認してください。前回のこのタスクの結果と比較し、重要な変化だけを報告してください：新規または変更された価格やプラン、新しい製品や機能、注目すべき採用や職種、ローンチ。変化ごとに、何がいつ変わり、なぜ重要なのかを書いてください。重要な変化がなければ、その旨を一行で伝えてください。競合がまだわからない場合は、一度だけ私に尋ねて覚えておいてください。"
+    },
+    "morningBriefing": {
+      "title": "パーソナライズされた朝のブリーフィング",
+      "description": "決めた朝の時刻に届く毎日のダイジェスト：業界ニュース、株式市場の動き、SEC 提出書類、天気、スポーツの結果。",
+      "prompt": "朝のブリーフィングを作成してください。主要な業界ニュース、私がフォローしている企業や指数の株価の動き、知っておくべき新しい SEC 提出書類、私のいる場所の今日の天気、昨夜の私のチームの試合結果を含めてください。各セクションは数項目に絞り、重要なものから順に、出典へのリンクを付けてください。私の業界、銘柄、場所、チームがまだわからない場合は、一度だけ尋ねて覚えておいてください。"
+    },
+    "pipelineWatchdog": {
+      "title": "パイプライン・SLA 監視",
+      "description": "Salesforce、Linear、GitHub で停滞している案件を確認し、デプロイや期限が守られなかったときにチームに知らせます。",
+      "prompt": "接続済みのツール（Salesforce、Linear、GitHub）を確認し、停滞やリスクのあるものを洗い出してください：1 週間以上動きのない商談、期限切れまたはブロックされている Issue、2 日以上レビュー待ちのプルリクエスト、守られなかった予定のデプロイや期限。各項目について、担当者、停滞期間、推奨される次のステップを記載し、最も緊急なものから並べてください。"
+    },
+    "priceTracking": {
+      "title": "変動する価格・公共料金の追跡",
+      "description": "地域の電気料金など一日の中で変わる価格を確認し、夜間の EV 充電を最適化して、メールや Slack で知らせます。",
+      "prompt": "私の地域の今日の電気料金を確認し、今夜 EV を充電するのに最も安い時間帯を、通常料金と比べた予想価格とともに教えてください。料金が異常に高いまたは安い場合は、メールか Slack で知らせてください。私の地域や電力会社がまだわからない場合は、一度だけ尋ねて覚えておいてください。"
+    },
+    "inboxBrief": {
+      "title": "朝のエグゼクティブ・受信トレイ要約",
+      "description": "毎朝 8:00 にカレンダーと照らし合わせ、優先度の高いメールを示し、今日が期限のタスクをまとめます。",
+      "prompt": "朝の要約を作成してください。今日のカレンダーと未読メールを確認し、今日の会議をそれぞれ一行の補足付きで並べ、今日対応が必要なメールとその理由を示し、今日が期限のタスクを一覧にしてください。2 分で読める長さにしてください。"
+    },
+    "fileOrganization": {
+      "title": "ローカルのファイル・フォルダ整理",
+      "description": "毎週、ダウンロードフォルダを整理し、領収書の名前を変え、散らばったメモをフォルダにまとめます。",
+      "prompt": "ダウンロードフォルダを整理してください。ファイルを種類と用途ごとにフォルダに分け、領収書や請求書の名前を日付・取引先・金額の形式に変え、散らばったメモはトピック別に「メモ」フォルダに移してください。何も削除しないでください。終わったら、移動したものと判断に迷ったものを一覧にしてください。"
+    },
+    "crmHygiene": {
+      "title": "CRM・営業パイプラインの整備",
+      "description": "毎日新しいリードを仕分け、停滞したリードや決済失敗へのフォローアップを下書きし、月曜にパイプラインの概況を送ります。",
+      "prompt": "CRM に昨日入ったリードを仕分けてください。スコアを付け、有望なものを示し、不足している情報をメモしてください。1 週間以上返信のないリードと決済に失敗した顧客へのフォローアップメールを、送信前に私が確認できるよう下書きしてください。月曜日には、ステージ別のパイプラインの概況と前週からの変化を加えてください。"
+    },
+    "financialRollup": {
+      "title": "週次のビジネス・財務まとめ",
+      "description": "金曜の午後に、Stripe や銀行明細の取引データを管理表や会計シートに反映するレポート。",
+      "prompt": "週次の財務まとめを作成してください。今週の取引を Stripe と接続済みの銀行または明細から取得し、売上管理表、サブスクリプション台帳、月次の会計シートを更新してください。売上、返金、新規および解約されたサブスクリプション、目立った支出を前週と比べて要約し、異常があれば指摘してください。"
+    },
+    "teamStatus": {
+      "title": "チームの状況報告と会議準備",
+      "description": "Slack とプロジェクト管理ツールから作る月曜の状況報告と、会議の文字起こしから拾ったアクションアイテム。",
+      "prompt": "今週のチーム状況報告を書いてください。Slack とプロジェクト管理ツールから、先週リリースしたもの、進行中のもの、ブロックされているものとその担当者をまとめてください。先週の会議の文字起こしから未完了のアクションアイテムを、担当者と期限付きで加えてください。Slack に貼り付けられる形式にしてください。"
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "このプロジェクトを開ける人",
+    "sharedBy": "{name} が共有",
+    "restrictedHint": "選んだチームとユーザーと共有中",
+    "ownerOnly": "共有相手を変更できるのはオーナーだけです。",
+    "changeFailed": "このプロジェクトを開ける人を変更できませんでした。",
+    "notice": {
+      "message": "アップデートにより、このプロジェクトは {org} の全員と共有されています。",
+      "change": "変更",
+      "keep": "このままにする",
+      "keepFailed": "保存できませんでした。もう一度お試しください。"
+    },
+    "remove": {
+      "menuItem": "プロジェクトから削除",
+      "title": "「{name}」をこのプロジェクトから削除しますか？",
+      "message": "{owner} が作成しました。削除するか、本人のプライベートプロジェクトに返却できます。",
+      "delete": "削除する",
+      "giveBack": "{owner} に返却",
+      "failed": "削除できませんでした。もう一度お試しください。",
+      "deleted": "削除しました",
+      "givenBack": "返却しました"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} ほか # 人}} もここで作業しました。その人たちの会話とアーティファクトをどうしますか？",
+    "deleteOthers": {
+      "label": "その人たちの会話とアーティファクト",
+      "giveBack": "本人に返す（本人の非公開プロジェクトへ）",
+      "delete": "プロジェクトと一緒に削除する"
+    },
+    "notShareable": {
+      "label": "共有できません",
+      "hint": "General はあなた専用の非公開スペースのため、共有できません。他の人と作業するには、プロジェクトを作成して共有してください。"
     }
   }
 }

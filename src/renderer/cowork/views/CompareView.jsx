@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { host } from '../../platform/host';
+import { markWorkStarted } from '../lib/documentWork';
 import ChatView from './ChatView';
 import ModelSelect from '../components/ModelSelect.jsx';
 import TaskModePills from '../components/taskmodes/TaskModePills';
@@ -29,6 +30,7 @@ import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { USAGE_ACTIONS, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
+import { useElementWidth } from '../hooks/useElementWidth';
 import { billingActions, offersBilling } from '../lib/billingLinks';
 import {
   trackBillingOpened,
@@ -39,6 +41,7 @@ import {
   trackComparisonVerdictRecorded,
 } from '../lib/analytics';
 import { useUsageBarDismiss } from '../lib/usageBarDismiss';
+import { useAccountUser } from '../hooks/useAccountUser';
 import {
   cancelResponse,
   continueComparisonSide,
@@ -58,6 +61,7 @@ import {
 import {
   SIDE_LABELS,
   VERDICT_ORDER,
+  allCallsIncluded,
   combinedCost,
   comparisonCostProps,
   historyCost,
@@ -151,13 +155,15 @@ function openBilling(action, isBillingOwner, trigger, consoleLink) {
 
 const NOTICE_VARIANT = { danger: 'danger', warning: 'warning', info: 'info' };
 
-// Closing shares the composer bar's store and keys, so a warning closed on
-// either screen stays closed on both. One that blocks Start has no close: it
+// Closing shares the composer bar's store, keys and organization scope, so a
+// warning closed on either screen stays closed on both. One that blocks Start has no close: it
 // is the only explanation for the disabled button.
 function CreditNotice({ notice, isBillingOwner, trigger }) {
   const { t } = useTranslation('artifacts');
   const consoleLink = useConsoleLink();
-  const [dismissed, dismiss] = useUsageBarDismiss();
+  const accountOrg = useAccountUser(false)?.orgId ?? null;
+  const organizationId = useHubUsageContext()?.organizationId ?? accountOrg;
+  const [dismissed, dismiss] = useUsageBarDismiss({ scope: organizationId });
   const usageActions = useUsageActions();
   if (!notice) return null;
   if (!offersBilling()) {
@@ -262,14 +268,15 @@ const STATUS_DOT = {
   muted: 'bg-ink-4',
 };
 
-export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings }) {
+export default function CompareView({ models = [], modelMeta, projects = [], agentLabel, onOpenTask, onOpenSettings, modeSwitch = null, opensNew = false }) {
   const { t } = useTranslation('artifacts');
   useEffect(() => { trackCompareViewOpened(); }, []);
   const [comparisons, setComparisons] = useState(undefined);
   const [hasMore, setHasMore] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [mode, setMode] = useState('list');
+  // Reached from the Cowork | Compare | Code switch: straight to a new comparison.
+  const [mode, setMode] = useState(opensNew ? 'new' : 'list');
   const [openId, setOpenId] = useState(null);
   // The new-comparison form's prompt, sent by the detail screen once both
   // sides have loaded.
@@ -329,6 +336,7 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
   if (mode === 'new' || firstVisit) {
     return (
       <NewComparison
+        modeSwitch={modeSwitch}
         models={models}
         modelMeta={modelMeta}
         projects={projects}
@@ -376,6 +384,10 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
 }
 
 const historyGrid = () => `minmax(0, 2.4fr) minmax(0, 2fr) 64px ${offersBilling() ? '72px ' : ''}170px 72px 16px`;
+// The fixed columns, gaps and padding take about 510px of the table. Below this
+// width Prompt and Models are left too little to read (none at all on a phone),
+// so each comparison stacks into a card instead.
+const HISTORY_STACK_BELOW = 760;
 // Below this many comparisons a search box is clutter; above it, finding one
 // by eye stops being quick.
 const FILTER_THRESHOLD = 10;
@@ -400,16 +412,26 @@ function WinnerChip({ verdict, names }) {
   const { t } = useTranslation('artifacts');
   if (!verdict) return <span className="text-ink-4" aria-label={t('compare.verdictFilters.none')}>—</span>;
   if (verdict === 'a' || verdict === 'b') {
-    return <Badge variant="accent" className="max-w-full truncate" title={names[verdict]}>{names[verdict]}</Badge>;
+    // Badge is a flex box, which never draws an ellipsis itself: the name's own span does.
+    return (
+      <Badge variant="accent" className="max-w-full" title={names[verdict]}>
+        <span className="truncate">{names[verdict]}</span>
+      </Badge>
+    );
   }
   return <Badge>{verdict === 'tie' ? t('compare.tie') : t('compare.neither')}</Badge>;
 }
 
+const LABEL_CLASS = 'font-[family-name:var(--font-mono)] text-[10.5px] text-ink-4 tracking-[0.10em] uppercase';
+
+// At module scope: a component defined inside a render is a new type on every
+// render, so React remounts its cells each time.
+function Cell({ children, center = false }) {
+  return <div className={`${LABEL_CLASS}${center ? ' text-center' : ''}`}>{children}</div>;
+}
+
 function HistoryHeaderRow() {
   const { t } = useTranslation('artifacts');
-  const Cell = ({ children, center = false }) => (
-    <div className={`font-[family-name:var(--font-mono)] text-[10.5px] text-ink-4 tracking-[0.10em] uppercase${center ? ' text-center' : ''}`}>{children}</div>
-  );
   return (
     <div
       className="grid gap-[14px] py-[10px] px-[14px] border-b border-t-0 border-x-0 border-solid border-line"
@@ -457,6 +479,10 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
   const [verdict, setVerdict] = useState('all');
   const [model, setModel] = useState('all');
   const [sort, setSort] = useState('recent');
+  const listRef = useRef(null);
+  const listWidth = useElementWidth(listRef);
+  // 0 means not measured yet: keep the table until there is a width to judge.
+  const stacked = listWidth > 0 && listWidth < HISTORY_STACK_BELOW;
   const all = comparisons || [];
   const filtering = all.length > FILTER_THRESHOLD;
   const rows = filtering
@@ -473,7 +499,7 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
         actions={newButton}
       />
       <div className="flex-1 min-h-0 overflow-y-auto pb-8">
-        <div className="max-w-[1080px] mx-auto w-full px-7 flex flex-col gap-3">
+        <div ref={listRef} className="max-w-[1080px] mx-auto w-full px-7 flex flex-col gap-3">
           {error && <Alert variant="danger">{error}</Alert>}
           {comparisons === undefined && !error && <div className="py-10 text-center"><Spinner /></div>}
           {filtering && (
@@ -486,38 +512,76 @@ function ComparisonHistory({ comparisons, hasMore = false, loadingOlder = false,
           )}
           {all.length > 0 && (
             <div className="rounded-[12px] border border-solid border-line overflow-hidden">
-              <HistoryHeaderRow />
+              {!stacked && <HistoryHeaderRow />}
               {rows.map((c) => {
                 const [a, b] = c.sides || [];
                 const names = namesFor(models, a, b);
                 const turns = turnsLabel(a?.turnCount, b?.turnCount, names);
                 const cost = historyCost(c.sides || []);
+                const costText = cost?.included ? t('compare.includedInPlan') : cost?.text;
+                const title = (extra = '') => <span className={`truncate text-[14px] text-ink font-medium${extra}`} title={c.title}>{c.title}</span>;
+                /* One model per line, so each name is shown whole. */
+                const modelTags = (
+                  <span className="flex flex-col gap-1 min-w-0">
+                    <ModelTag id={a?.model} name={names.a} />
+                    <ModelTag id={b?.model} name={names.b} />
+                  </span>
+                );
+                const turnCount = <span className="text-ink-3 font-mono text-xs" title={turns.title}>{turns.text}</span>;
+                const costCell = offersBilling() && (
+                  <span
+                    className={`text-ink-3 text-xs ${cost?.included ? 'leading-tight' : 'font-mono tabular-nums'}`}
+                    title={cost?.text ? t('compare.costTitle') : undefined}
+                    aria-label={cost?.text ? t('compare.costAria', { cost: cost.text }) : (costText ?? t('compare.costUnread'))}
+                  >
+                    {costText ?? '—'}
+                  </span>
+                );
+                const winner = <span className="min-w-0"><WinnerChip verdict={c.verdict} names={names} /></span>;
+                const age = <span className="text-ink-4 font-mono text-xs">{relativeAge(c.createdAt)}</span>;
+                const chevron = <span aria-hidden className="text-ink-4 opacity-0 group-hover:opacity-100 transition-opacity">{Ico.chevRight(14)}</span>;
+                const rowProps = {
+                  as: 'div',
+                  onActivate: () => onOpen(c.id),
+                  'aria-label': t('compare.openComparison', { title: c.title }),
+                };
+                if (stacked) {
+                  return (
+                    <CardRow key={c.id} {...rowProps} className="group flex flex-col gap-2 py-3 px-[14px] cursor-pointer transition-colors hover:bg-surface-2">
+                      <span className="flex items-center gap-2 min-w-0">
+                        {title(' flex-1 min-w-0')}
+                        {age}
+                      </span>
+                      {modelTags}
+                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={LABEL_CLASS}>{t('compare.columns.turns')}</span>
+                          {turnCount}
+                        </span>
+                        {/* A bare dash with no column above it reads as a separator. */}
+                        {cost && costCell}
+                        <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                          <span className={LABEL_CLASS}>{t('compare.columns.winner')}</span>
+                          {winner}
+                        </span>
+                      </span>
+                    </CardRow>
+                  );
+                }
                 return (
                   <CardRow
                     key={c.id}
-                    as="div"
-                    onActivate={() => onOpen(c.id)}
-                    aria-label={t('compare.openComparison', { title: c.title })}
+                    {...rowProps}
                     className="group grid gap-[14px] py-3 px-[14px] items-center cursor-pointer transition-colors hover:bg-surface-2"
                     style={{ gridTemplateColumns: historyGrid() }}
                   >
-                    <span className="truncate text-[14px] text-ink font-medium" title={c.title}>{c.title}</span>
-                    {/* One model per line, so each name is shown whole. */}
-                    <span className="flex flex-col gap-1 min-w-0">
-                      <ModelTag id={a?.model} name={names.a} />
-                      <ModelTag id={b?.model} name={names.b} />
-                    </span>
-                    <span className="text-ink-3 font-mono text-xs text-center" title={turns.title}>{turns.text}</span>
-                    {offersBilling() && <span
-                      className="text-ink-3 font-mono text-xs tabular-nums"
-                      title={cost ? t('compare.costTitle') : undefined}
-                      aria-label={cost ? t('compare.costAria', { cost }) : t('compare.costUnread')}
-                    >
-                      {cost ?? '—'}
-                    </span>}
-                    <span className="min-w-0"><WinnerChip verdict={c.verdict} names={names} /></span>
-                    <span className="text-ink-4 font-mono text-xs">{relativeAge(c.createdAt)}</span>
-                    <span aria-hidden className="text-ink-4 opacity-0 group-hover:opacity-100 transition-opacity">{Ico.chevRight(14)}</span>
+                    {title()}
+                    {modelTags}
+                    <span className="text-center">{turnCount}</span>
+                    {costCell}
+                    {winner}
+                    {age}
+                    {chevron}
                   </CardRow>
                 );
               })}
@@ -612,7 +676,7 @@ function SidePicker({ label, value, onChange, models, modelMeta }) {
   );
 }
 
-function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
+function NewComparison({ models, modelMeta, projects, onCancel, onStarted, modeSwitch = null }) {
   const { t } = useTranslation('artifacts');
   const [prompt, setPrompt] = useState('');
   const [sides, setSides] = useState({ a: { model: '', reasoningEffort: '' }, b: { model: '', reasoningEffort: '' } });
@@ -654,7 +718,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
+    <div className="flex-1 min-h-0 flex flex-col mode-enter">
       {onCancel && <PageHeader onBack={onCancel} backLabel={t('compare.historyTitle')} current={t('compare.newComparison')} />}
       <div className="flex-1 min-h-0 overflow-y-auto flex flex-col items-center justify-center px-7 pb-12">
         <div className="w-full max-w-[640px] flex flex-col items-center gap-5">
@@ -718,6 +782,7 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
               </Tooltip>
             </div>
           </ComposerFrame>
+          {modeSwitch && <div className="w-full flex justify-end -mt-1">{modeSwitch}</div>}
 
           <div className="w-full flex items-center gap-2 max-sm:flex-col">
             <SidePicker label="a" value={sides.a} onChange={(next) => setSides((prev) => ({ ...prev, a: next }))} models={models} modelMeta={modelMeta} />
@@ -744,7 +809,10 @@ function NewComparison({ models, modelMeta, projects, onCancel, onStarted }) {
           </p>
 
           {!prompt.trim() && (
-            <TaskModePills modes={EXAMPLES} label={t('compare.examplesLabel')} onPick={(example) => setPrompt(example.prompt)} />
+            <TaskModePills modes={EXAMPLES} label={t('compare.examplesLabel')} onPick={(example) => {
+              markWorkStarted();
+              setPrompt(example.prompt);
+            }} />
           )}
         </div>
       </div>
@@ -1384,6 +1452,8 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
   const silent = busy ? silentFor(lastEventAt, now) : null;
   const project = task ? { id: side?.projectId, name: task.projectName, path: task.projectPath } : null;
   const cost = offersBilling() && sideCost(usage);
+  // A side the plan covered whole has no figure and no table, so its header names the plan instead.
+  const included = offersBilling() && !!usage?.available && allCallsIncluded(usage);
   const lastTurnMs = last ? turnDurationMs(last) : null;
   return (
     <section
@@ -1443,6 +1513,7 @@ function SidePane({ label, name, side, task, turns, usage, usageOpen, onToggleUs
               />
             </button>
           )}
+          {included && <span className="flex-shrink-0 text-[12.5px] text-ink-3">{t('compare.includedInPlan')}</span>}
         </div>
       </header>
       {cost && usageOpen && <UsageTable label={label} usage={usage} turns={turns} notes={cost.notes} />}
@@ -1520,9 +1591,15 @@ function UsageTable({ label, usage, turns, notes = [] }) {
             <tr key={row.label} className={row.total ? 'border-0 border-t border-solid border-line font-semibold text-ink' : undefined}>
               <th scope="row" className="py-1.5 text-left font-[inherit]">{row.total ? t('compare.columns.total') : row.label.replace('Turn ', '')}</th>
               <td className={num}>{row.time ?? '–'}</td>
-              <td className={num} title={row.inputDetail}>{row.input}</td>
-              <td className={num}>{row.output}</td>
-              <td className={num}>{row.cost}</td>
+              {row.included ? (
+                <td colSpan={3} className={`${num} text-ink-3`}>{t('compare.includedInPlan')}</td>
+              ) : (
+                <>
+                  <td className={num} title={row.inputDetail}>{row.input}</td>
+                  <td className={num}>{row.output}</td>
+                  <td className={num}>{row.cost}</td>
+                </>
+              )}
             </tr>
           ))}
         </tbody>

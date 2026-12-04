@@ -10,21 +10,18 @@ import { useCallback, useEffect, useState } from 'react';
    instead (see balanceDismissStep in usageWarnings.js), so a close holds for the
    step it was made in and the next step down asks again.
    Everything is forgotten once usage is healthy again, so the next time a limit
-   approaches the bar shows up as new.
-
-   The standing figure is NOT in this list (ENG-2749). It is the healthy state
-   itself, so "healthy again" cannot be what forgets it, and the bar going
-   empty for an unrelated reason (a BYOK provider, an uncapped grant, a top-up)
-   must not bring it back either. It has its own flag with its own lifetime,
-   useStandingFigureHidden below: closed once, closed until the store is
-   cleared. The warnings keep re-showing on their own steps regardless. */
+   approaches the bar shows up as new. */
 
 const KEY = 'anton.usageBar.dismissed';
-const FIGURE_KEY = 'anton.usageBar.figureHidden';
 
-function read() {
+/* Dismissals are kept per organization: a warning closed in one organization
+   says nothing about another's allowance or balance. No organization (signed
+   out, or not known yet) uses the bare key. */
+const storageKey = (scope) => (scope ? `${KEY}:${scope}` : KEY);
+
+function read(scope) {
   try {
-    const raw = window.localStorage.getItem(KEY);
+    const raw = window.localStorage.getItem(storageKey(scope));
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr.filter((k) => typeof k === 'string') : [];
   } catch {
@@ -32,71 +29,54 @@ function read() {
   }
 }
 
-function write(kinds) {
+function write(kinds, scope) {
   try {
-    if (kinds.length) window.localStorage.setItem(KEY, JSON.stringify(kinds));
-    else window.localStorage.removeItem(KEY);
+    if (kinds.length) window.localStorage.setItem(storageKey(scope), JSON.stringify(kinds));
+    else window.localStorage.removeItem(storageKey(scope));
   } catch { /* storage unavailable: dismissals just don't persist */ }
-}
-
-function readFigureHidden() {
-  try {
-    return window.localStorage.getItem(FIGURE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function writeFigureHidden(hidden) {
-  try {
-    if (hidden) window.localStorage.setItem(FIGURE_KEY, '1');
-    else window.localStorage.removeItem(FIGURE_KEY);
-  } catch { /* storage unavailable: the close just doesn't persist */ }
 }
 
 /**
  * @param opts.resetWhenClear true only when usage is KNOWN and the bar is at
- *        rest: the standing figure or nothing, for every pick. "Not loaded
+ *        rest: nothing to warn about, for every pick. "Not loaded
  *        yet" and "unreachable" must not count (that was how a closed bar came
  *        back on every launch), and neither may a warning the person merely
  *        closed, or "healthy" would just mean "closed".
+ * @param opts.scope the organization the dismissals belong to.
  * @returns [dismissed keys, dismiss(key)]
  */
-export function useUsageBarDismiss({ resetWhenClear = false } = {}) {
-  const [dismissed, setDismissed] = useState(read);
-
-  // Healthy again: forget every dismissal.
+export function useUsageBarDismiss({ resetWhenClear = false, scope = null } = {}) {
+  const [state, setState] = useState(() => ({ scope, keys: read(scope) }));
+  // Both adjust state during render, React's pattern for state that follows a
+  // prop: another organization reads its own dismissals fresh, and healthy
+  // usage forgets every dismissal for this organization.
+  let current = state;
+  if (current.scope !== scope) current = { scope, keys: read(scope) };
+  if (resetWhenClear && current.keys.length) current = { scope, keys: [] };
+  if (current !== state) setState(current);
+  const dismissed = current.keys;
   useEffect(() => {
-    if (resetWhenClear && dismissed.length) {
-      setDismissed([]);
-      write([]);
-    }
-  }, [resetWhenClear, dismissed.length]);
+    if (resetWhenClear) write([], scope);
+  }, [resetWhenClear, scope]);
 
   const dismiss = useCallback((key) => {
     if (!key) return;
-    setDismissed((prev) => {
-      const next = prev.includes(key) ? prev : [...prev, key];
-      write(next);
-      return next;
+    setState((prev) => {
+      const keys = prev.scope === scope ? prev.keys : read(scope);
+      const next = keys.includes(key) ? keys : [...keys, key];
+      write(next, scope);
+      return { scope, keys: next };
     });
-  }, []);
+  }, [scope]);
 
   return [dismissed, dismiss];
 }
 
-/** Whether the standing figure has been closed. See the header for why this is
- *  not an entry in the warning list. @returns [hidden, hide()] */
-export function useStandingFigureHidden() {
-  const [hidden, setHidden] = useState(readFigureHidden);
-  const hide = useCallback(() => {
-    setHidden(true);
-    writeFigureHidden(true);
-  }, []);
-  return [hidden, hide];
-}
-
 export function resetUsageBarDismissForTests() {
-  write([]);
-  writeFigureHidden(false);
+  try {
+    for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+      const name = window.localStorage.key(i);
+      if (name === KEY || name?.startsWith(`${KEY}:`)) window.localStorage.removeItem(name);
+    }
+  } catch { /* storage unavailable */ }
 }

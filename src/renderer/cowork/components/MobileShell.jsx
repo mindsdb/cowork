@@ -7,6 +7,9 @@ import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useTranslation } from '../../lib/i18n';
+import DesktopOfferModal from './DesktopOfferModal';
+import { desktopOfferAvailable } from '../lib/desktopOffer';
+import { UsageGaugeBar } from './usage/UsageGauge';
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -116,6 +119,9 @@ export default function MobileShell({
   // The voice call icon beside the browser's ({label, onClick, live,
   // disabled}, as VoiceLauncher's `call`); null hides it.
   callShortcut = null,
+  // The account's wallet can pay for voice (usageWarnings.walletCanPay): the
+  // big round button starts a call instead of opening New task (ENG-4923).
+  callPays = false,
   // The browser icon beside it: opens the task's browser, or the blank one.
   onShowBrowser = null,
   // The signed-in account (useAccountUser): the drawer's footer shows it and
@@ -128,6 +134,7 @@ export default function MobileShell({
   // The drawer's Chat row lists the newest chats; See all opens the rest in place.
   const [allChats, setAllChats] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const { loggingOut, waitNote, logout } = useLogout();
   const [openSection, setOpenSection] = useState(null);
   const [fabMenuOpen, setFabMenuOpen] = useState(false);
@@ -222,6 +229,9 @@ export default function MobileShell({
   // Tap opens a 2-row menu: New task / New project. "New task" honors
   // the current project context if any.
   const showFab = !['task', 'settings', 'artifacts'].includes(route);
+  // With credits for voice, the round button is the call's (ENG-4923): New
+  // task stays in the drawer, and the top bar drops its own call button.
+  const fabCall = showFab && callPays && callShortcut?.onClick && !callShortcut.disabled ? callShortcut : null;
   const fabProject = route === 'projects' && selectedProject ? selectedProject : null;
 
   return (
@@ -246,7 +256,7 @@ export default function MobileShell({
             {Ico.globe(16)}
           </button>
         )}
-        {callShortcut && (
+        {callShortcut && !fabCall && (
           <button
             type="button"
             className={`mshell__theme-toggle mshell__call${callShortcut.live ? ' is-live' : ''}`}
@@ -273,7 +283,18 @@ export default function MobileShell({
 
       <div className="mshell__body">{children}</div>
 
-      {showFab && (
+      {fabCall && (
+        <button
+          type="button"
+          className={`mshell__fab mshell__fab--call${fabCall.live ? ' is-live' : ''}`}
+          aria-label={fabCall.label}
+          onClick={fabCall.onClick}
+        >
+          {Ico.voice(20)}
+        </button>
+      )}
+
+      {showFab && !fabCall && (
         <>
           {/* Tap-outside scrim. Sits below the menu, above page content. */}
           <div
@@ -405,6 +426,22 @@ export default function MobileShell({
             )}
           </div>
 
+          {/* A phone's browser has no sidebar, so Code mode gets its row
+              here. It opens the offer of the desktop app over the drawer;
+              closing the offer leaves the drawer as it was. */}
+          {desktopOfferAvailable() && (
+            <div className="mshell-accordion">
+              <button
+                type="button"
+                className="mshell-accordion__head"
+                aria-haspopup="dialog"
+                onClick={() => setCodeOfferOpen(true)}
+              >
+                <span className="mshell-accordion__label">{t('workspaceMode.code')}</span>
+              </button>
+            </div>
+          )}
+
           {SECTIONS.map((section) => {
             const isOpen = openSection === section.key;
             let count = 0;
@@ -528,6 +565,7 @@ export default function MobileShell({
           </div>
         </nav>
 
+        {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}
         {/* Footer: who is signed in, and Log out, confirmed like the
             desktop account menu's (useLogout). */}
         {accountUser && (
@@ -541,6 +579,11 @@ export default function MobileShell({
           </div>
         )}
       </aside>
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mobile_drawer"
+        onClose={() => setCodeOfferOpen(false)}
+      />
       <ConfirmModal
         open={logoutOpen}
         title={LOGOUT_CONFIRM_COPY.title}

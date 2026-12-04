@@ -35,6 +35,9 @@ interface AntonTronAPI {
   drainUpdateJournal: () => Promise<import('../shared/update-journal-types').UpdatePhaseEntry[]>;
   setScheduleKeepAwake?: (active: boolean) => Promise<void>;
   ackUpdateJournal: (ids: string[]) => Promise<void>;
+  getUpdateState: () => Promise<import('../shared/update-coordinator').UpdateCoordinatorState>;
+  onUpdateState: (cb: (state: import('../shared/update-coordinator').UpdateCoordinatorState) => void) => () => void;
+  applyUpdates: (options?: { force?: boolean; action?: import('../shared/update-coordinator').UpdateAction }) => Promise<import('../shared/restart-confirmation').RestartRequestResult>;
   getShellUpdate: () => Promise<{ available: boolean; currentVersion?: string; latestVersion?: string; downloadUrl?: string | null }>;
   getShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
   checkShellAutoUpdate: () => Promise<ShellAutoUpdateSnapshot>;
@@ -138,8 +141,6 @@ interface AntonTronAPI {
   onMindsHubCredentialChanged?: (cb: () => void) => () => void;
   getAccessToken: () => Promise<string | null>;
   logout: () => Promise<void>;
-  getKeychainPref: () => Promise<{ enabled: boolean }>;
-  setKeychainPref: (enabled: boolean) => Promise<{ ok: boolean }>;
   getUsageEventsPref?: () => Promise<{ enabled: boolean }>;
   setUsageEventsPref?: (enabled: boolean) => Promise<{ ok: boolean }>;
   getPathForFile: (file: File) => string;

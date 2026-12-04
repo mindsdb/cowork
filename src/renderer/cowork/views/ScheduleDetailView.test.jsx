@@ -18,7 +18,7 @@ import ScheduleDetailView from './ScheduleDetailView';
 
 const PROJECTS = [{ id: 'proj-metrics', name: 'metrics', display_name: 'Metrics' }];
 const TASK = {
-  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true,
+  id: 's1', title: 'Weekly metrics', prompt: 'Summarize the KPIs', cadence: 'weekly', enabled: true, state: 'active',
   projectId: 'proj-metrics', model: 'gpt-x', nextRunAt: '2026-10-09T09:00:00Z',
 };
 const RUNS = [
@@ -142,6 +142,18 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(await screen.findByText("GPT X isn't available, so this run used your default model.")).toBeInTheDocument();
   });
 
+  it('marks a run that started well after its slot as late', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [
+      { ...RUNS[2], id: 'late', slotAt: '2026-09-29T08:30:00Z' },
+      { ...RUNS[1], id: 'on-time', slotAt: '2026-09-30T08:59:30Z' },
+    ] });
+    const { user } = setup();
+    const notes = await screen.findAllByText('Late');
+    expect(notes).toHaveLength(1);
+    await user.hover(notes[0]);
+    expect(await screen.findByText(/^Due .+\. (MindsHub was closed|The server was down)/)).toBeInTheDocument();
+  });
+
   it('goes back from the breadcrumb', async () => {
     const { user, props } = setup();
     await user.click(screen.getByRole('button', { name: /Scheduled Tasks/ }));
@@ -173,7 +185,7 @@ describe('ScheduleDetailView — header and summary', () => {
     expect(props.onPause).toHaveBeenCalledWith('s1');
     unmount();
 
-    const paused = setup({ task: { ...TASK, enabled: false } });
+    const paused = setup({ task: { ...TASK, enabled: false, state: 'paused' } });
     expect(screen.getByRole('switch', { name: 'Schedule enabled' })).not.toBeChecked();
     expect(screen.getAllByText('Paused').length).toBeGreaterThan(0);
     await paused.user.click(screen.getByRole('switch', { name: 'Schedule enabled' }));
@@ -214,7 +226,7 @@ describe('ScheduleDetailView — header and summary', () => {
 
 describe('ScheduleDetailView — auto-pause', () => {
   const AUTO_PAUSED = {
-    ...TASK, enabled: false, autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
+    ...TASK, enabled: false, state: 'auto_paused', autoPausedAt: '2026-10-14T09:00:00Z', consecutiveFailures: 3,
     lastError: 'Run did not complete — open the run’s task for details.',
   };
 
@@ -228,7 +240,7 @@ describe('ScheduleDetailView — auto-pause', () => {
   });
 
   it('shows no auto-pause alert for a schedule the user paused', async () => {
-    setup({ task: { ...TASK, enabled: false } });
+    setup({ task: { ...TASK, enabled: false, state: 'paused' } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
     expect(screen.queryByText(/failed runs in a row/)).not.toBeInTheDocument();
   });
@@ -306,6 +318,27 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(screen.queryByText('Failed')).not.toBeInTheDocument();
   });
 
+  it('says a run whose changes went unapproved, and offers the run and Run again, not Settings', async () => {
+    const lastRun = failed('writes_refused', { error: 'Run stopped short: a change needed approval.' });
+    const { props, user } = setup({ task: { ...TASK, state: 'active', lastRun }, onOpenSettings: vi.fn() });
+    const box = (await screen.findByText('The last run’s changes weren’t approved')).closest('[role="alert"]');
+    expect(within(box).getByText('Run stopped short: a change needed approval.')).toBeInTheDocument();
+    expect(within(box).queryByRole('button', { name: 'Open Settings' })).not.toBeInTheDocument();
+    await user.click(within(box).getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
+    await user.click(within(box).getByRole('button', { name: 'Run again' }));
+    expect(props.onRunNow).toHaveBeenCalledWith('s1');
+  });
+
+  it('labels a run whose changes went unapproved in the run list', async () => {
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({
+      runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],
+    });
+    setup();
+    expect(await screen.findByText('Not approved')).toBeInTheDocument();
+    expect(screen.queryByText('Failed')).not.toBeInTheDocument();
+  });
+
   it('offers no Run again while a run is still going', async () => {
     setup({ task: { ...TASK, state: 'active', running: true, lastRun: failed('interrupted') } });
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
@@ -338,6 +371,14 @@ describe('ScheduleDetailView — controls by state', () => {
     setup();
     await screen.findAllByRole('button', { name: /^Open the (failed )?run from/ });
     expect(screen.getByText(/runs once when it’s back, for the latest time it missed in the last 7 days/)).toBeInTheDocument();
+  });
+
+  it('says a task that can never run can\'t run, with no switch to resume it', async () => {
+    setup({ task: { ...TASK, state: 'disabled', actions: [] } });
+    const box = (await screen.findByText('This task can’t run')).closest('[role="alert"]');
+    expect(within(box).getByText(/can’t be found/)).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Schedule enabled' })).not.toBeInTheDocument();
+    expect(screen.getByText('Can’t run')).toBeInTheDocument();
   });
 
   it('gives a missed one-off Run now, and no switch to resume to a time that has passed', async () => {

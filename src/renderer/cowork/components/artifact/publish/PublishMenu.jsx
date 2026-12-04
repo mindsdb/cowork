@@ -4,7 +4,7 @@
 // A Base UI Popover anchored to the trigger, driving the full publish
 // state machine off `usePublish`:
 //
-//   not published → "Share to the Web" (access chooser + Share)
+//   not published → "Share" (the same access dropdown + Share)
 //   publishing    → button shows a spinner
 //   published     → URL + current access + Unpublish + Update button, or an
 //                    "Up to date" status when there is nothing to publish
@@ -35,14 +35,18 @@ import {
   parseEmailList,
 } from './AccessChooser';
 import { SharedWithList, useRecipientItems } from '../../RecipientRows';
-import { AUDIENCE_CHOICE, mindsHubUnreachablePermissions, recipientSummary } from '../../../lib/orgSharing';
+import { AUDIENCE_CHOICE, hasViewerAnalytics, mindsHubUnreachablePermissions, offersViewerAnalytics, recipientSummary } from '../../../lib/orgSharing';
 import { LOAD_STATUS } from '../../../lib/sharingContract';
 import { LoadStatus, RetryAlert } from '../../LoadStatus';
 import { useArtifactShareState } from './useArtifactShareState';
+import OrgAlsoHasAccessNote from './OrgAlsoHasAccessNote';
 import { shareStateIcon } from '../../ShareStateLabel';
 import { UpToDateTag, useSaveStatus } from '../../UpToDateTag';
 import { useArtifactStats } from '../stats/useArtifactStats';
 import { ViewerAnalyticsSettings } from './ViewerAnalyticsSettings';
+import { isBackendArtifact } from '../../../lib/artifactKinds';
+import { useArtifactWebsites } from '../../../../lib/artifactWebsites';
+import { DatasourceApprovalNotice } from './DatasourceApprovalNotice';
 
 const FONT_BODY = "'Inter', system-ui, sans-serif";
 const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
@@ -53,7 +57,7 @@ const FONT_DISPLAY = "var(--font-display, 'Inter', sans-serif)";
 function draftDiffers(draft, current) {
   if (draft.mode !== current.mode) return true;
   // Nothing else to compare: the mode IS the whole selection.
-  if (draft.mode === AUDIENCE_CHOICE.PRIVATE) return false;
+  if (draft.mode === AUDIENCE_CHOICE.PRIVATE || draft.mode === AUDIENCE_CHOICE.WEBSITE) return false;
   if (draft.mode === AUDIENCE_CHOICE.PASSWORD) return (draft.password || '') !== (current.password || '');
   if (draft.mode === AUDIENCE_CHOICE.SPECIFIC) {
     const a = parseEmailList(draft.emailsText).valid.join(',');
@@ -149,16 +153,16 @@ function UrlField({ url, onCopied }) {
 // ENG-4455), so its words are about the owner's choice, not the reader's:
 // "Only its owner" for an owner-only link, and, when the lists are withheld
 // (the reader is outside the org), what kind of list it is without one.
-export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOnly = false }) {
+export function AccessSummaryCard({ pub, sharing, orgAudience = null, orgName, picker = null, readOnly = false }) {
   const { t } = useTranslation('artifacts');
   const orgSharing = !!sharing;
-  const summary = accessSummaryLabel(pub, { orgSharing, orgName });
+  const summary = accessSummaryLabel(pub, { orgSharing, orgAudience: !!orgAudience, orgName });
   const m = readOnly && pub?.accessMode === 'restricted' && pub?.ownerOnly
     ? { icon: Ico.lock, title: t('publish.sharedWith.ownerOnlyTitle'), desc: t('publish.sharedWith.ownerOnlyDesc') }
     : readOnly && (summary === ACCESS_LABELS.specific || summary === ACCESS_LABELS.specificPeople)
       ? { icon: summary.icon, title: summary.title, desc: t('publish.sharedWith.listWithheld') }
       : summary;
-  const draft = accessDraftFromArtifact(pub, { orgSharing, teams: sharing?.teams?.teams || [] });
+  const draft = accessDraftFromArtifact(pub, { orgSharing, orgAudience: !!orgAudience, teams: sharing?.teams?.teams || [] });
   const listed = draft.mode === AUDIENCE_CHOICE.SPECIFIC;
   const emails = listed ? parseEmailList(draft.emailsText).valid : [];
   const teamIds = listed && orgSharing ? draft.teamIds : [];
@@ -177,11 +181,13 @@ export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOn
       emailsOnly={!orgSharing}
     />
   );
+  const orgNote = !readOnly && draft.keepOrgAllowed && <OrgAlsoHasAccessNote />;
   if (picker) {
     return (
       <div className="flex flex-col gap-2" data-testid="access-summary">
         {picker(desc)}
         {list && <div className="rounded-card border border-solid border-line bg-surface-2 py-1 px-1">{list}</div>}
+        {orgNote}
       </div>
     );
   }
@@ -207,6 +213,7 @@ export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOn
           />
         </div>
       )}
+      {orgNote && <div className="px-3 pb-2.5">{orgNote}</div>}
     </div>
   );
 }
@@ -216,7 +223,7 @@ export function AccessSummaryCard({ pub, sharing, orgName, picker = null, readOn
 // email. Either answer saves; Escape goes back to editing.
 const NOTIFY_SHOWN = 3;
 
-function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide }) {
+export function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide }) {
   const { t } = useTranslation('artifacts');
   const items = useRecipientItems(
     { userIds: added.userIds, emails: added.emails },
@@ -329,8 +336,14 @@ const openedRequests = new WeakSet();
 // `onRequestClosed` when that panel closes. That panel picks no audience for a
 // first share: the person chose to share and has not yet said with whom. Any
 // later open is the header's own.
-export function PublishMenu({ controller, disabled = false, disabledReason = '', openRequest = null, onRequestClosed }) {
+// `followsEdits`: the server republishes the shared copy after every save (a
+// doc), so there is nothing to update by hand and no versions to pick from.
+export function PublishMenu({
+  controller, disabled = false, disabledReason = '', noun = 'app', followsEdits = false,
+  openRequest = null, onRequestClosed,
+}) {
   const { t } = useTranslation('artifacts');
+  const whoCanAccess = t(noun === 'doc' ? 'publish.whoCanAccessDoc' : 'publish.whoCanAccess');
   const pub = controller;
   const isPublished = !!pub.publishedUrl;
   const entry = pub.entry || 'viewer';
@@ -346,15 +359,24 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
   const [view, setView] = useState('summary');
   // Viewer analytics settings (ENG-4455), read with the stats while the panel
   // is open on a published artifact.
-  const analytics = useArtifactStats(pub.artifact, { enabled: open && isPublished && !!pub.artifact });
+  // Not for a public website: its stats routes answer 404.
+  const analytics = useArtifactStats(pub.artifact, {
+    enabled: open && isPublished && !!pub.artifact && hasViewerAnalytics(pub.accessMode),
+  });
   // The analytics switches save as they flip; the footer says so.
   const analyticsSave = useSaveStatus(!!analytics.trackingBusy, !!analytics.error);
   // Which reads the panel waits on, and whether it may claim "Shared"
   // (useArtifactShareState).
   const {
-    orgMode, sharing, orgName, sharingStatus, sharingReady, accessStatus, shareState, isSharedWithSomeone,
+    orgMode, sharing, orgAudience, chooserSharing, orgName, sharingStatus, sharingReady, accessStatus, shareState, isSharedWithSomeone,
     permissionsUnreachable,
   } = useArtifactShareState(pub);
+  // "Public website": MindsHub mode, a deployment that allows it (/health's
+  // artifact_websites) and a static artifact; the publisher refuses it for a
+  // fullstack app, live apps included.
+  const artifactWebsites = useArtifactWebsites();
+  const offerWebsite = orgMode && artifactWebsites && !!pub.artifact && !isBackendArtifact(pub.artifact);
+  const isWebsite = pub.accessMode === AUDIENCE_CHOICE.WEBSITE;
   const sharingSettingsStatus = !sharingReady && (
     <LoadStatus status={sharingStatus} what={t('publish.load.sharingSettings')} onRetry={pub.orgSharing.retry} />
   );
@@ -364,7 +386,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
   const accessLoadStatus = accessStatus !== LOAD_STATUS.READY && (
     <LoadStatus status={accessStatus} what={t('publish.load.currentAccess')} onRetry={pub.refresh} />
   );
-  const draftOptions = { orgSharing: !!sharing, teams: sharing?.teams?.teams || [] };
+  const draftOptions = { orgSharing: !!sharing, orgAudience: !!orgAudience, teams: sharing?.teams?.teams || [] };
   // The draft the live access reads as.
   const seedDraft = () => accessDraftFromArtifact(pub, draftOptions);
   // Editable access draft for the publish + change-access flows.
@@ -391,7 +413,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
     if (isPublished) {
       setView('summary');
       setDraft(seedDraft());
-      pub.loadVersions();  // lazy-load history for the rollback section
+      if (!followsEdits) pub.loadVersions();  // lazy-load history for the rollback section
     } else {
       setView('publish');
       setDraft(firstShareDraft());
@@ -408,11 +430,21 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
     if (!open || view !== 'access' || draftDirty) return;
     setDraft(seedDraft());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status]);
+  }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status, !!orgAudience]);
+
+  // On Desktop, an Everyone draft whose card went away (the organization
+  // changed, or the audience turned off) is rebuilt as the panel would open,
+  // and follows the saved access again.
+  useEffect(() => {
+    if (!open || orgMode || sharing || orgAudience || draft.mode !== AUDIENCE_CHOICE.ORG) return;
+    setDraft(isPublished ? seedDraft() : firstShareDraft());
+    setDraftDirty(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, orgMode, !!sharing, !!orgAudience]);
 
   const current = seedDraft();
   const draftValid = (d) => isAccessDraftValid(d, { orgSharing: !!sharing });
-  const accessPayload = (d, notify) => buildAccessPayload(d, { orgMode, notify });
+  const accessPayload = (d, notify) => buildAccessPayload(d, { orgMode, orgAudience: !!orgAudience, notify });
 
   // Saves `d`, first asking whether to email the individuals it adds over
   // `saved` (none added: saved without asking, nobody notified).
@@ -427,7 +459,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
     return commitAccess(d, null);
   };
   const commitAccess = async (d, notify) => {
-    const ok = await pub.publish(accessPayload(d, notify));
+    const ok = await pub.publish(accessPayload(d, notify), { approvedDatasources: pub.pendingDatasources });
     if (ok) setView('summary');
     return ok;
   };
@@ -469,7 +501,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
   const doSavePassword = async () => {
     const value = pwd.value.trim();
     if (!value || value === (pub.accessPassword || '')) return;
-    const ok = await pub.publish({ mode: 'password', password: value });
+    const ok = await pub.publish({ mode: 'password', password: value }, { approvedDatasources: pub.pendingDatasources });
     if (ok) { setView('summary'); setPwd({ value: '', reveal: false }); }
   };
   const doUnpublish = async () => {
@@ -487,9 +519,9 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
     cursor: disabled ? 'not-allowed' : 'pointer', opacity: disabled ? 0.55 : 1,
     fontFamily: FONT_BODY, fontWeight: 600, fontSize: 13, lineHeight: 1,
     display: 'inline-flex', alignItems: 'center', gap: 6, borderRadius: 8,
-    ...(isPublished
-      ? { background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)', padding: '7px 8px 7px 10px' }
-      : { background: 'var(--accent)', color: '#fff', border: '1px solid var(--accent)', padding: '7px 16px' }),
+    // One look whether or not it's published yet (ENG-4687).
+    background: 'var(--surface)', color: 'var(--ink)', border: '1px solid var(--line)',
+    padding: '7px 8px 7px 10px',
   };
 
   const reportOpened = () => reportShareOpened(pub.artifact, {
@@ -581,19 +613,22 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
               maxHeight: 'var(--available-height, 80vh)',
               display: 'flex', flexDirection: 'column',
             }}>
-              {/* NOT PUBLISHED — Share to the Web */}
+              {/* NOT PUBLISHED: the same panel as a published artifact's
+                  (ENG-4687), without the address it doesn't have yet, and
+                  the same access dropdown; the footer shares it. */}
               {!isPublished && (
                 <>
-                  <PanelHeader title={t('publish.shareToWeb')} />
+                  <PanelHeader title={t('publish.share')} />
                   <div className={`py-3 px-4 ${SCROLL_BODY}`} data-testid="publish-menu-body">
-                    <SectionLabel>{t('publish.whoCanAccess')}</SectionLabel>
+                    <SectionLabel>{whoCanAccess}</SectionLabel>
                     {sharingSettingsStatus || (
                       <>
                         {permissionsNotice}
-                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={sharing} />
+                        <AccessChooser value={draft} onChange={editDraft} onSubmit={doPublish} sharing={chooserSharing} ariaLabel={whoCanAccess} website={offerWebsite} />
                       </>
                     )}
                   </div>
+                  <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice} />
                   <ErrorRow message={pub.error} />
                   <div className="flex justify-end py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
@@ -617,7 +652,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
   
                   <div className={SCROLL_BODY} data-testid="publish-menu-body">
                     <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
-                      <SectionLabel>{t('publish.websiteUrl')}</SectionLabel>
+                      <SectionLabel>{isWebsite ? t('publish.websiteAddress') : t('publish.websiteUrl')}</SectionLabel>
                       <UrlField url={pub.publishedUrl} onCopied={() => reportLinkCopied(pub.artifact, { entry })} />
                     </div>
 
@@ -630,23 +665,25 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                           <SectionLabel action={current.mode === AUDIENCE_CHOICE.SPECIFIC && sharingReady && pub.accessLoaded && (
                             <LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setView('access'); }}>{t('publish.editList')}</LinkButton>
                           )}>
-                            {t('publish.whoCanAccess')}
+                            {whoCanAccess}
                           </SectionLabel>
                           {accessLoadStatus || sharingSettingsStatus || (<>
                             {permissionsNotice}
                             <AccessSummaryCard
                               pub={pub}
                               sharing={sharing}
+                              orgAudience={orgAudience}
                               orgName={orgName}
                               // Not before the real list is in: a pick drafts
                               // over it, and would not be re-seeded (ENG-931).
                               picker={current.mode && pub.accessLoaded ? (desc) => (
                                 <AccessChooser
-                                  layout="dropdown"
                                   showEditor={false}
                                   chosenDesc={desc}
+                                  ariaLabel={whoCanAccess}
                                   value={current}
-                                  sharing={sharing}
+                                  sharing={chooserSharing}
+                                  website={offerWebsite}
                                   onChange={(d) => {
                                     if (d.mode === current.mode) return;
                                     editDraft(d);
@@ -662,7 +699,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                               <LinkButton onClick={() => { setPwd({ value: '', reveal: false }); setView('password'); }}>{t('publish.changePassword')}</LinkButton>
                             </div>
                           )}
-                          {!orgMode && pub.versions.length > 1 && (
+                          {!followsEdits && !orgMode && pub.versions.length > 1 && (
                             <div className="mt-3">
                               <LinkButton onClick={() => setView('versions')}>{t('publish.versionHistoryCount', { count: pub.versions.length })}</LinkButton>
                             </div>
@@ -673,12 +710,15 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                       {view === 'access' && (
                         <>
                           <SectionLabel action={<LinkButton onClick={() => { setDraft(seedDraft()); setDraftDirty(false); setNotifyPrompt(null); setView('summary'); }}>{t('publish.dismiss')}</LinkButton>}>
-                            {t('publish.whoCanAccess')}
+                            {whoCanAccess}
                           </SectionLabel>
                           {sharingSettingsStatus || accessLoadStatus || (
                             <>
                               {permissionsNotice}
-                              <AccessChooser layout="dropdown" value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={sharing} />
+                              <AccessChooser value={draft} onChange={(d) => { editDraft(d); setDraftDirty(true); }} onSubmit={doApplyAccess} sharing={chooserSharing} ariaLabel={whoCanAccess} website={offerWebsite} />
+                              {draft.mode === AUDIENCE_CHOICE.WEBSITE && analytics.data?.require_email === true && (
+                                <Alert variant="info" className="mt-2">{t('publish.websiteEmailGateNotice')}</Alert>
+                              )}
                             </>
                           )}
                         </>
@@ -727,10 +767,10 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                     </div>
 
                     {/* Whatever access is picked or being changed: analytics
-                        is its own setting, saved as it flips. Not for Only
-                        me, which nobody else opens. */}
+                        is its own setting, saved as it flips
+                        (offersViewerAnalytics says where it is not offered). */}
                     {pub.artifact && view !== 'versions'
-                      && (view === 'access' ? draft.mode : current.mode) !== AUDIENCE_CHOICE.PRIVATE && (
+                      && offersViewerAnalytics(view === 'access' ? draft.mode : current.mode) && (
                       <div className="py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
                         <SectionLabel>{t('analytics.title')}</SectionLabel>
                         <ViewerAnalyticsSettings controller={analytics} />
@@ -738,6 +778,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                     )}
                   </div>
   
+                  <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice || (pub.linkOwnerRecorded === false ? unrecordedLinkWarning() : '')} />
                   <ErrorRow message={pub.error} />
   
@@ -771,7 +812,7 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                         <FooterButton primary disabled title={pub.accessLoaded || accessStatus === LOAD_STATUS.ERROR ? undefined : t('publish.loadingAccess')}>
                           {t('publish.update')}
                         </FooterButton>
-                      ) : (draftDiffers(draft, current) || pub.modified) ? (
+                      ) : (draftDiffers(draft, current) || (pub.modified && !followsEdits)) ? (
                         <FooterButton primary onClick={doApplyAccess}
                           disabled={pub.busy || !draftValid(draft)}
                           busy={pub.phase === 'publishing'} busyLabel={t('status.updating')}>
@@ -780,8 +821,10 @@ export function PublishMenu({ controller, disabled = false, disabledReason = '',
                       ) : (
                         <UpToDateTag />
                       )
+                    ) : followsEdits ? (
+                      <UpToDateTag label={t('publish.updatesAsYouEdit')} />
                     ) : pub.modified ? (
-                      <FooterButton primary onClick={pub.update} disabled={pub.busy}
+                      <FooterButton primary onClick={() => pub.update({ approvedDatasources: pub.pendingDatasources })} disabled={pub.busy}
                         busy={pub.phase === 'updating'} busyLabel={t('status.updating')}>
                         {t('publish.update')}
                       </FooterButton>

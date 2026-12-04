@@ -1420,7 +1420,9 @@
     "moreOptions": "Más opciones",
     "dismiss": "Descartar",
     "viewBudgets": "Ver presupuestos",
-    "allowWrites": "Permitir ediciones"
+    "allowWrites": "Permitir ediciones",
+    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
+    "viewUsage": "Ver uso"
   },
   "composerNotices": {
     "thisModel": "Este modelo",
@@ -1441,12 +1443,12 @@
       "body": "Este turno se detuvo. Espera un momento y luego continúa en esta tarea."
     },
     "allowanceExhausted": {
-      "title": "Agotaste tu saldo incluido",
-      "body": "Agrega créditos para continuar ahora o espera a que se renueve el saldo, y luego continúa en esta tarea."
+      "title": "Agotaste tu cupo incluido",
+      "body": "Agrega créditos para continuar ahora o espera a que se renueve el cupo, y luego continúa en esta tarea."
     },
     "freeAirPaused": {
-      "title": "MindsHub Air gratis está en pausa",
-      "body": "Se reanuda cuando se reinicie el presupuesto diario. Agrega créditos o elige otro modelo para continuar ahora."
+      "title": "Los modelos gratuitos están en pausa",
+      "body": "Se reanudan cuando se reinicie el presupuesto diario. Agrega créditos o elige otro modelo para continuar ahora."
     },
     "notStarted": {
       "title": "La tarea no se inició",
@@ -1633,6 +1635,7 @@
       "label": "Predeterminado",
       "title": "Deja que {product} elija según la carpeta y la computadora de cada tarea."
     },
+    "initializeAndStart": "Inicializar Git e iniciar tarea",
     "initializeGit": "Inicializar Git",
     "initializeFailed": "No se pudo inicializar Git. Inténtalo de nuevo.",
     "unavailable": "No hay ningún modo de espacio de trabajo disponible para esta carpeta.",

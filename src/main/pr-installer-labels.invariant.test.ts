@@ -1,13 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import yaml from 'js-yaml';
 
 // Regression guard: a PR platform that is not label-gated publishes on every push.
 //
 // The upload jobs in build-installers.yml carry no `if:` of their own — they
 // only `needs:` their build — so a platform's label gate is what stops the
-// upload too. `upload-installer-to-s3.yml` runs on `mdb-prod` and writes a
+// upload too. `upload-installer-to-s3.yml` writes a
 // preview build into `previews/` in the production installer bucket, then the
 // PR comment posts its public CloudFront URL. Leaving linux ungated therefore
 // published two downloadable debs from the prod bucket on every internal push,
@@ -20,6 +23,8 @@ import { fileURLToPath } from 'url';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CALLER = path.join(REPO, '.github/workflows/dev-build-deploy.yml');
 const ORCHESTRATOR = path.join(REPO, '.github/workflows/build-installers.yml');
+const SIGNER = path.join(REPO, '.github/workflows/build-windows-installer.yml');
+const windowsApproval = 'needs.gate.outputs.windows_signing_sha == github.sha';
 
 /** Every platform toggle build-installers.yml accepts. */
 const platformInputs = (): string[] => {
@@ -44,15 +49,16 @@ describe('every PR installer platform is gated by a label', () => {
   });
 
   // THE regression: an omitted input inherits `default: true` and publishes.
-  it('passes a label-derived value for each, never relying on the default', () => {
+  it('passes a label-derived value for each, including the approved Windows commit', () => {
     const block = callerBlock();
-    const ungated = platformInputs().filter(
+    const ungated = platformInputs().filter((name) => name !== 'windows').filter(
       (name) => !new RegExp(`^\\s*${name}:\\s*\\$\\{\\{\\s*contains\\(`, 'm').test(block),
     );
     expect(
       ungated,
       'these inherit default:true, so a PR push builds AND publishes them from the prod bucket',
     ).toEqual([]);
+    expect(block).toContain('windows: ${{ ' + windowsApproval + ' }}');
   });
 
   // The job itself must still skip when no installer was asked for, or the
@@ -60,8 +66,8 @@ describe('every PR installer platform is gated by a label', () => {
   it('skips the whole job unless some installer label is present', () => {
     const text = readFileSync(CALLER, 'utf8');
     const gate = text.slice(text.indexOf('  build-installers:'), text.indexOf('uses:', text.indexOf('  build-installers:')));
-    for (const label of ['signed-macos-pkg', 'signed-windows-ev', 'build-linux-deb']) {
-      expect(gate, `job-level if: does not mention ${label}`).toContain(label);
+    for (const request of ['signed-macos-pkg', windowsApproval, 'build-linux-deb']) {
+      expect(gate, `job-level if: does not mention ${request}`).toContain(request);
     }
   });
 
@@ -70,6 +76,77 @@ describe('every PR installer platform is gated by a label', () => {
   it('uses the same label names in the job gate and the inputs', () => {
     const block = callerBlock();
     const inGate = new Set([...block.matchAll(/labels\.\*\.name,\s*'([^']+)'/g)].map((m) => m[1]));
-    expect([...inGate].sort()).toEqual(['build-linux-deb', 'signed-macos-pkg', 'signed-windows-ev']);
+    expect([...inGate].sort()).toEqual(['build-linux-deb', 'signed-macos-pkg']);
+  });
+});
+
+describe('Windows preview signing approval', () => {
+  const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
+    jobs: { gate: { steps: { id: string; if?: string; run: string }[]; outputs: Record<string, string> } };
+  };
+  const gate = workflow.jobs.gate;
+  const authorize = gate.steps.find(step => step.id === 'authorize-windows')!;
+  const signer = yaml.load(readFileSync(SIGNER, 'utf8')) as {
+    jobs: Record<string, { environment?: string; steps?: { name?: string; env?: Record<string, string> }[] }>;
+  };
+
+  // windows-signing admits only staging and main, so a preview that names it is
+  // refused before signing, and a release that names the preview environment
+  // waits for a reviewer on every push.
+  it('signs previews in the reviewer-gated environment and releases in windows-signing', () => {
+    const environments = Object.values(signer.jobs).flatMap((job) => (job.environment ? [job.environment] : []));
+    expect(environments).toEqual([
+      "${{ inputs.build_kind == 'preview' && 'windows-signing-preview' || 'windows-signing' }}",
+    ]);
+  });
+
+  // Until the signing environments hold their own eSigner values, staging and
+  // prod sign with the repository secrets. The environment value comes first,
+  // so it takes over as soon as an environment holds it.
+  it('reads each eSigner value from the signing environment first and the repository secret second', () => {
+    const sign = signer.jobs.build.steps?.find((step) => step.name === 'Package and sign Windows executables');
+    expect(sign?.env).toMatchObject({
+      SSL_USERNAME: '${{ secrets.WINDOWS_EV_USERNAME || secrets.SSL_USERNAME }}',
+      SSL_PASSWORD: '${{ secrets.WINDOWS_EV_PASSWORD || secrets.SSL_PASSWORD }}',
+      SSL_CREDENTIAL_ID: '${{ secrets.WINDOWS_EV_CREDENTIAL_ID || secrets.SSL_CREDENTIAL_ID }}',
+      SSL_TOTP_SECRET: '${{ secrets.WINDOWS_EV_TOTP_SECRET || secrets.SSL_TOTP_SECRET }}',
+    });
+  });
+
+  it('checks who applied the Windows label only on a new eligible labeling event', () => {
+    expect(authorize.if).toBe("steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");
+    expect(gate.outputs.windows_signing_sha).toBe('${{ steps.authorize-windows.outputs.sha }}');
+  });
+
+  it.skipIf(process.platform === 'win32').each([
+    ['write', 'labeled-head', true],
+    ['maintain', 'labeled-head', true],
+    ['admin', 'labeled-head', true],
+    ['triage', 'labeled-head', false],
+    ['read', 'labeled-head', false],
+    ['write', 'other-head', false],
+  ] as const)('checks %s permission and merge parent %s', (permission, parent, approved) => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'windows-signing-approval-'));
+    const output = path.join(folder, 'output');
+    try {
+      writeFileSync(output, '');
+      const mockGitHub = `gh() {
+        case "$2" in
+          repos/owner/repo/collaborators/labeler/permission) echo "$PERMISSION" ;;
+          repos/owner/repo/git/commits/event-merge) echo "$MERGE_PARENT" ;;
+          *) return 1 ;;
+        esac
+      }`;
+      execFileSync('bash', ['-c', mockGitHub + '\n' + authorize.run], {
+        env: {
+          GITHUB_REPOSITORY: 'owner/repo', GITHUB_SHA: 'event-merge', LABELER: 'labeler',
+          LABELED_HEAD: 'labeled-head', PERMISSION: permission, MERGE_PARENT: parent,
+          GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: path.join(folder, 'summary'),
+        },
+      });
+      expect(readFileSync(output, 'utf8').trim()).toBe(approved ? 'sha=event-merge' : '');
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });

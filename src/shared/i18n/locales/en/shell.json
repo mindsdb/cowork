@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Selection",
+      "select": "Select",
+      "done": "Done",
+      "clear": "Clear",
+      "selectAll": "Select all",
+      "clearAll": "Clear selection",
+      "count": "{count, plural, one {# selected} other {# selected}}"
     }
   },
   "rail": {
@@ -190,17 +199,47 @@
     }
   },
   "comingSoon": {
-    "cloudTitle": "Coming soon to Cloud",
+    "cloudTitle": "This runs in the Desktop app",
+    "cloudTitleNamed": "{feature} runs in the Desktop app",
     "unavailableTitle": "Feature unavailable",
-    "cloudBodyNamed": "{feature} isn’t available on Cloud just yet. In the meantime, you can use it in the desktop app.",
-    "cloudBody": "This feature isn’t available on Cloud just yet. In the meantime, you can use it in the desktop app.",
-    "cloudBodyCustom": "{feature} isn’t available on Cloud just yet. You can connect it now as a custom connector.",
+    "cloudBodyNamed": "{feature} runs in the Desktop app today. Download it to connect {feature} there.",
+    "cloudBody": "This runs in the Desktop app today. Download it to use it there.",
+    "mobileBodyNamed": "{feature} runs in the Desktop app on a computer.",
+    "mobileBody": "This runs in the Desktop app on a computer.",
+    "cloudBodyCustom": "{feature} runs in the Desktop app today. Here, you can connect it now as a custom connector.",
     "unavailableBodyNamed": "{feature} isn’t available in this deployment.",
     "unavailableBody": "This feature isn’t available in this deployment.",
     "notNow": "Not now",
-    "download": "Download the app",
+    "download": "Download the Desktop app",
     "connectCustom": "Connect your custom {feature}",
     "buildCustom": "Build a custom connector"
+  },
+  "desktopOffer": {
+    "tag": "Desktop",
+    "notNow": "Not now",
+    "download": "Download the Desktop app",
+    "platforms": "For Mac, Windows and Linux.",
+    "code": {
+      "title": "Code mode runs in the Desktop app",
+      "body": "Code mode works on the code on your computer, so it needs the Desktop app. There, Cowork can:",
+      "points": {
+        "files": "Read and change code in your own folders and repositories",
+        "commands": "Run commands and tests on your machine",
+        "agents": "Hand a task to Claude Code or Codex"
+      }
+    },
+    "folder": {
+      "projectTitle": "Use a folder on your computer in the Desktop app",
+      "chatTitle": "Working folders are in the Desktop app",
+      "projectBody": "The browser can't reach the files on your computer. The Desktop app can start a project in a folder you already have, and Cowork works on the files in it.",
+      "chatBody": "The browser can't reach the files on your computer. In the Desktop app you can add folders from your computer to a chat, and Cowork works in them.",
+      "points": {
+        "inPlace": "No uploading: it uses the files where they are",
+        "saved": "What it makes is saved on your computer",
+        "kept": "Removing the folder from Cowork leaves your files in place"
+      },
+      "note": "For Mac, Windows and Linux. Here in the browser, you can still upload files."
+    }
   },
   "loadStatus": {
     "retry": "Retry",
@@ -210,10 +249,6 @@
   "upToDate": "Up to date",
   "upToDateSaving": "Saving…",
   "upToDateSaved": "Saved",
-  "usageBar": {
-    "hideAllowance": "Hide allowance",
-    "hide": "Hide"
-  },
   "diagnostics": {
     "copy": "Copy diagnostics",
     "copied": "Copied",
@@ -230,7 +265,10 @@
     "triggerAriaLabel": "Workspace: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Cowork Mode: Assign tasks",
+    "codeHint": "Code Mode: Code with AI",
+    "compareHint": "Compare Mode: Compare how models perform on a task"
   },
   "search": {
     "label": "Search {product}",
@@ -311,7 +349,9 @@
     "help": "Help & Feedback",
     "manageOrg": "Manage organization",
     "logout": "Logout",
-    "signingOut": "Signing out…"
+    "signingOut": "Signing out…",
+    "appearance": "Appearance",
+    "installApp": "Get the Desktop app"
   },
   "sidebar": {
     "soon": "Soon",
@@ -323,6 +363,7 @@
     "scheduledTask": "Scheduled task",
     "expand": "Expand sidebar",
     "collapse": "Collapse sidebar",
+    "rail": "Navigation",
     "newTask": "New task",
     "newCodeTask": "New code task",
     "nav": {
@@ -340,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Pinned",
-    "viewAllTasks": "View all tasks",
+    "viewAllTasks": "View all tasks and conversations",
     "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
@@ -360,7 +401,8 @@
       "offline": "offline"
     },
     "settings": "Settings",
-    "openSettings": "Open Settings"
+    "openSettings": "Open Settings",
+    "more": "More"
   },
   "mobile": {
     "tasks": "Tasks",
@@ -378,8 +420,8 @@
     "newProject": "New project",
     "closeCreateMenu": "Close create menu",
     "createNew": "Create new",
-    "chat": "Chat",
-    "chatSubtitle": "Start or continue a conversation",
+    "chat": "New Chat",
+    "chatSubtitle": "Start a new conversation",
     "noProjects": "No projects yet.",
     "tapToStart": "Tap to start chatting",
     "taskCount": "{count, plural, one {# task} other {# tasks}}",
@@ -428,7 +470,7 @@
     "connectProvider": {
       "title": "Connect a provider to start chatting",
       "operatorTitle": "Provider setup is required",
-      "body": "Start with MindsHub and get a free allowance on MindsHub Air, then pay as you go. Or add your own API key (Anthropic, OpenAI, or any OpenAI-compatible endpoint) in Settings.",
+      "body": "Start with MindsHub and get a free allowance, then pay as you go. Or add your own API key (Anthropic, OpenAI, or any OpenAI-compatible endpoint) in Settings.",
       "operatorBody": "Ask your operator to configure the model provider before starting a task.",
       "startFree": "Start for free",
       "bodyMobile": "Connect your own provider in Settings."
@@ -438,7 +480,28 @@
       "fromDesktop": "Your account is ready. You can start right here, or go back to the {product} app and sign in.",
       "dismiss": "Dismiss"
     },
-    "ownWorkHeading": "What should {product} work on?"
+    "ownWorkHeading": "What should {product} work on?",
+    "galleryHint": "From the example {title}. Change anything, then press Send.",
+    "continue": {
+      "label": "Pick up where you left off",
+      "dismiss": "Dismiss",
+      "open": "Open task",
+      "allTasks": "All tasks ({count})",
+      "waiting": "Waiting for your answer",
+      "stopped": "You stopped this task before it finished.",
+      "failed": "This task didn’t finish.",
+      "noAllowance": "Your free allowance is used up, so there’s no next step to run for now. Your task is still here.",
+      "step": {
+        "ownData": "Do this with my own data",
+        "anotherFile": "Do the same to another file",
+        "makePage": "Turn it into a page",
+        "share": "Share it",
+        "keepGoing": "Keep going",
+        "answer": "Answer",
+        "resume": "Pick up where it stopped",
+        "retry": "Try again"
+      }
+    }
   },
   "logout": {
     "title": "Sign out of {product}?",
@@ -451,7 +514,100 @@
     "failed": "Could not finish signing out. Please try again.",
     "waitNote": "Still signing you out. You can close this — it finishes on its own."
   },
+  "notices": {
+    "title": "Notifications",
+    "ariaLabel": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",
+    "unread": "Unread:",
+    "markAllRead": "Mark all read",
+    "emptyTitle": "No notifications",
+    "emptyDescription": "Scheduled runs that need your attention show up here.",
+    "loadFailed": "Couldn’t load notifications."
+  },
   "shortcuts": {
     "showBrowser": "Show browser"
+  },
+  "gallery": {
+    "open": "Use Case Gallery",
+    "title": "Use Case Gallery",
+    "welcomeTitle": "Welcome to {product}",
+    "welcomeIntro": "Not sure where to start? Here are things {product} made from one message. Open one to see the result, then start from it.",
+    "intro": "Running out of ideas? Here are things {product} made from one message. Open one to see the result, then start from it.",
+    "hide": "Hide the gallery",
+    "searchLabel": "Search examples",
+    "searchPlaceholder": "Search: slides, spreadsheet, study…",
+    "tabsLabel": "Categories",
+    "all": "All",
+    "startHere": "Start here",
+    "allExamples": "All examples",
+    "results": "{count, plural, one {# example matches} other {# examples match}}",
+    "noResults": "Nothing matches. Describe what you need in the box and {product} will start from there.",
+    "loading": "Loading examples…",
+    "unavailable": "The examples can't load right now.",
+    "retry": "Try again",
+    "minutes": "{count, plural, one {About # minute} other {About # minutes}}",
+    "builtWith": "Built with {model}",
+    "needs": "Needs: {needs}",
+    "backToAll": "All examples",
+    "backToResults": "Results for “{query}”",
+    "position": "{current} of {total}",
+    "previous": "Previous example",
+    "next": "Next example",
+    "breadcrumb": "Breadcrumb",
+    "whatItMade": "What {product} made",
+    "download": "Download",
+    "sampleInput": "The sample we gave it",
+    "playInBrowser": "Open it in your browser",
+    "start": "Start from this example",
+    "tryIt": "Try this example",
+    "startNote": "Puts the message in the box. Nothing runs until you press Send.",
+    "tryItNote": "Runs it now on sample data, as a new task.",
+    "ownFile": "Use my own file",
+    "makeSomethingNew": "Make something new"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5-hour limit",
+      "7d": "Weekly limit",
+      "allowance": "Free allowance"
+    },
+    "left": "{percent} left",
+    "usedUp": "Used up",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "More available at {time}",
+    "payingFromBalance": "Paying from your balance · {usd} left",
+    "payingFromBalanceNoAmount": "Paying from your balance",
+    "payingFromOrgBalance": "Paying from your organization's balance",
+    "payingFromOrgBalanceAmount": "Paying from your organization's balance · {usd} left",
+    "balanceShort": "Balance · {usd}",
+    "balanceShortPaying": "Balance · paying",
+    "balanceEmpty": "Balance empty",
+    "noLimits": "No usage limits",
+    "loading": "Loading usage",
+    "ariaLabel": "Usage: {summary}",
+    "reason": {
+      "noAllowance": "This account has no free allowance",
+      "outsidePlan": "This model isn't in your plan",
+      "outsideFree": "This model isn't in the free allowance",
+      "limitSpent": "Your allowance is used up for now",
+      "limitSpentAt": "Your allowance: more available at {time}"
+    },
+    "pausedUntil": "Tasks pause until {time}.",
+    "paused": "Tasks are paused for now.",
+    "source": {
+      "label": "Usage source",
+      "plan": "{tier, select, plus {Your Plus plan} pro {Your Pro plan} other {Your plan}}",
+      "free": "Your Free allowance",
+      "balance": "Your balance",
+      "orgBalance": "Your organization's balance"
+    },
+    "balance": "Balance",
+    "askOwner": "Ask an owner of your organization to add funds.",
+    "manage": "Manage usage",
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "error": {
+      "title": "Couldn't load usage",
+      "body": "Usage shows again once it can be read.",
+      "tryAgain": "Try again"
+    }
   }
 }

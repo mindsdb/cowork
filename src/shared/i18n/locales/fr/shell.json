@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facultatif)"
+    },
+    "selection": {
+      "toolbar": "Sélection",
+      "select": "Sélectionner",
+      "done": "Terminé",
+      "clear": "Effacer",
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Effacer la sélection",
+      "count": "{count, plural, one {# sélectionné} other {# sélectionnés}}"
     }
   },
   "rail": {
@@ -190,17 +199,47 @@
     }
   },
   "comingSoon": {
-    "cloudTitle": "Bientôt dans le Cloud",
+    "cloudTitle": "Cela fonctionne dans l’application de bureau",
+    "cloudTitleNamed": "{feature} fonctionne dans l’application de bureau",
     "unavailableTitle": "Fonctionnalité indisponible",
-    "cloudBodyNamed": "{feature} n’est pas encore disponible dans le Cloud. En attendant, vous pouvez l’utiliser dans l’application de bureau.",
-    "cloudBody": "Cette fonctionnalité n’est pas encore disponible dans le Cloud. En attendant, vous pouvez l’utiliser dans l’application de bureau.",
-    "cloudBodyCustom": "{feature} n’est pas encore disponible dans le Cloud. Vous pouvez dès maintenant le connecter comme connecteur personnalisé.",
+    "cloudBodyNamed": "Aujourd’hui, {feature} fonctionne dans l’application de bureau. Téléchargez-la pour y connecter {feature}.",
+    "cloudBody": "Aujourd’hui, cela fonctionne dans l’application de bureau. Téléchargez-la pour l’y utiliser.",
+    "mobileBodyNamed": "{feature} fonctionne dans l’application de bureau, sur un ordinateur.",
+    "mobileBody": "Cette fonction marche dans l’application de bureau, sur un ordinateur.",
+    "cloudBodyCustom": "Aujourd’hui, {feature} fonctionne dans l’application de bureau. Ici, vous pouvez dès maintenant le connecter comme connecteur personnalisé.",
     "unavailableBodyNamed": "{feature} n’est pas disponible dans ce déploiement.",
     "unavailableBody": "Cette fonctionnalité n’est pas disponible dans ce déploiement.",
     "notNow": "Plus tard",
-    "download": "Télécharger l’app",
+    "download": "Télécharger l’application de bureau",
     "connectCustom": "Connecter votre connecteur personnalisé {feature}",
     "buildCustom": "Créer un connecteur personnalisé"
+  },
+  "desktopOffer": {
+    "tag": "Bureau",
+    "notNow": "Plus tard",
+    "download": "Télécharger l’application de bureau",
+    "platforms": "Pour Mac, Windows et Linux.",
+    "code": {
+      "title": "Le mode code fonctionne dans l’application de bureau",
+      "body": "Le mode code travaille sur le code de votre ordinateur : il lui faut donc l’application de bureau. Là, Cowork peut :",
+      "points": {
+        "files": "Lire et modifier le code dans vos propres dossiers et dépôts",
+        "commands": "Exécuter des commandes et des tests sur votre machine",
+        "agents": "Confier une tâche à Claude Code ou Codex"
+      }
+    },
+    "folder": {
+      "projectTitle": "Utiliser un dossier de votre ordinateur dans l’application de bureau",
+      "chatTitle": "Les dossiers de travail sont dans l’application de bureau",
+      "projectBody": "Le navigateur ne peut pas accéder aux fichiers de votre ordinateur. L’application de bureau peut démarrer un projet dans un dossier existant, et Cowork travaille sur ses fichiers.",
+      "chatBody": "Le navigateur ne peut pas accéder aux fichiers de votre ordinateur. Dans l’application de bureau, vous pouvez ajouter des dossiers de votre ordinateur à une discussion, et Cowork y travaille.",
+      "points": {
+        "inPlace": "Aucun envoi : les fichiers restent là où ils sont",
+        "saved": "Ce qu’il crée est enregistré sur votre ordinateur",
+        "kept": "Retirer le dossier de Cowork laisse vos fichiers en place"
+      },
+      "note": "Pour Mac, Windows et Linux. Ici, dans le navigateur, vous pouvez toujours importer des fichiers."
+    }
   },
   "loadStatus": {
     "retry": "Réessayer",
@@ -210,10 +249,6 @@
   "upToDate": "À jour",
   "upToDateSaving": "Enregistrement…",
   "upToDateSaved": "Enregistré",
-  "usageBar": {
-    "hideAllowance": "Masquer le quota",
-    "hide": "Masquer"
-  },
   "diagnostics": {
     "copy": "Copier les diagnostics",
     "copied": "Copié",
@@ -230,7 +265,10 @@
     "triggerAriaLabel": "Espace de travail : {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Mode Cowork : confiez des tâches",
+    "codeHint": "Mode Code : codez avec l’IA",
+    "compareHint": "Mode Comparer : comparez les modèles sur une tâche"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -311,7 +349,9 @@
     "help": "Aide et commentaires",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
-    "signingOut": "Déconnexion…"
+    "signingOut": "Déconnexion…",
+    "appearance": "Apparence",
+    "installApp": "Obtenir l’application de bureau"
   },
   "sidebar": {
     "soon": "Bientôt",
@@ -323,6 +363,7 @@
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
     "collapse": "Réduire la barre latérale",
+    "rail": "Navigation",
     "newTask": "Nouvelle tâche",
     "newCodeTask": "Nouvelle tâche de code",
     "nav": {
@@ -340,7 +381,7 @@
     },
     "agent": "Agent",
     "pinned": "Épinglées",
-    "viewAllTasks": "Voir toutes les tâches",
+    "viewAllTasks": "Voir toutes les tâches et conversations",
     "viewAll": "Tout voir →",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
@@ -360,7 +401,8 @@
       "offline": "hors ligne"
     },
     "settings": "Paramètres",
-    "openSettings": "Ouvrir les paramètres"
+    "openSettings": "Ouvrir les paramètres",
+    "more": "Plus"
   },
   "mobile": {
     "tasks": "Tâches",
@@ -378,8 +420,8 @@
     "newProject": "Nouveau projet",
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
-    "chat": "Discussion",
-    "chatSubtitle": "Démarrer ou reprendre une conversation",
+    "chat": "Nouveau chat",
+    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -428,7 +470,7 @@
     "connectProvider": {
       "title": "Connectez un fournisseur pour commencer à discuter",
       "operatorTitle": "Un fournisseur doit être configuré",
-      "body": "Commencez avec MindsHub et profitez d’un quota gratuit sur MindsHub Air, puis payez à l’usage. Ou ajoutez votre propre clé API (Anthropic, OpenAI ou tout point de terminaison compatible OpenAI) dans les paramètres.",
+      "body": "Commencez avec MindsHub et profitez d’un quota gratuit, puis payez à l’usage. Ou ajoutez votre propre clé API (Anthropic, OpenAI ou tout point de terminaison compatible OpenAI) dans les paramètres.",
       "operatorBody": "Demandez à votre opérateur de configurer le fournisseur de modèles avant de lancer une tâche.",
       "startFree": "Commencer gratuitement",
       "bodyMobile": "Connectez votre propre fournisseur dans les paramètres."
@@ -438,7 +480,28 @@
       "fromDesktop": "Votre compte est prêt. Vous pouvez commencer ici, ou revenir dans l’app {product} et vous connecter.",
       "dismiss": "Fermer"
     },
-    "ownWorkHeading": "Sur quoi {product} doit-il travailler ?"
+    "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
+    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
+    "continue": {
+      "label": "Reprendre là où vous en étiez",
+      "dismiss": "Fermer",
+      "open": "Ouvrir la tâche",
+      "allTasks": "Toutes les tâches ({count})",
+      "waiting": "En attente de votre réponse",
+      "stopped": "Vous avez arrêté cette tâche avant la fin.",
+      "failed": "Cette tâche ne s’est pas terminée.",
+      "noAllowance": "Votre quota gratuit est épuisé : aucune étape suivante ne peut être lancée pour l’instant. Votre tâche est toujours là.",
+      "step": {
+        "ownData": "Le faire avec mes propres données",
+        "anotherFile": "Faire de même avec un autre fichier",
+        "makePage": "En faire une page",
+        "share": "Le partager",
+        "keepGoing": "Continuer",
+        "answer": "Répondre",
+        "resume": "Reprendre là où elle s’est arrêtée",
+        "retry": "Réessayer"
+      }
+    }
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",
@@ -451,7 +514,100 @@
     "failed": "Impossible de terminer la déconnexion. Veuillez réessayer.",
     "waitNote": "Déconnexion en cours. Vous pouvez fermer cette fenêtre, l’opération se terminera d’elle-même."
   },
+  "notices": {
+    "title": "Notifications",
+    "ariaLabel": "{count, plural, =0 {Notifications} one {Notifications, # non lue} other {Notifications, # non lues}}",
+    "unread": "Non lue :",
+    "markAllRead": "Tout marquer comme lu",
+    "emptyTitle": "Aucune notification",
+    "emptyDescription": "Les exécutions planifiées qui demandent votre attention apparaissent ici.",
+    "loadFailed": "Impossible de charger les notifications."
+  },
   "shortcuts": {
     "showBrowser": "Afficher le navigateur"
+  },
+  "gallery": {
+    "open": "Galerie de cas d'usage",
+    "title": "Galerie de cas d'usage",
+    "welcomeTitle": "Bienvenue dans {product}",
+    "welcomeIntro": "Vous ne savez pas par où commencer ? Voici ce que {product} a fait à partir d'un seul message. Ouvrez un exemple pour voir le résultat, puis partez de là.",
+    "intro": "À court d'idées ? Voici ce que {product} a fait à partir d'un seul message. Ouvrez un exemple pour voir le résultat, puis partez de là.",
+    "hide": "Masquer la galerie",
+    "searchLabel": "Rechercher des exemples",
+    "searchPlaceholder": "Rechercher : diapositives, tableur, révisions…",
+    "tabsLabel": "Catégories",
+    "all": "Tous",
+    "startHere": "Commencer ici",
+    "allExamples": "Tous les exemples",
+    "results": "{count, plural, one {# exemple correspond} other {# exemples correspondent}}",
+    "noResults": "Rien ne correspond. Décrivez ce dont vous avez besoin dans la zone et {product} partira de là.",
+    "loading": "Chargement des exemples…",
+    "unavailable": "Les exemples ne peuvent pas être chargés pour le moment.",
+    "retry": "Réessayer",
+    "minutes": "{count, plural, one {Environ # minute} other {Environ # minutes}}",
+    "builtWith": "Fait avec {model}",
+    "needs": "Nécessite : {needs}",
+    "backToAll": "Tous les exemples",
+    "backToResults": "Résultats pour « {query} »",
+    "position": "{current} sur {total}",
+    "previous": "Exemple précédent",
+    "next": "Exemple suivant",
+    "breadcrumb": "Fil d'Ariane",
+    "whatItMade": "Ce que {product} a fait",
+    "download": "Télécharger",
+    "sampleInput": "L'exemple que nous lui avons donné",
+    "playInBrowser": "Ouvrir dans votre navigateur",
+    "start": "Partir de cet exemple",
+    "tryIt": "Essayer cet exemple",
+    "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
+    "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
+    "ownFile": "Utiliser mon propre fichier",
+    "makeSomethingNew": "Créer quelque chose de nouveau"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite sur 5 heures",
+      "7d": "Limite hebdomadaire",
+      "allowance": "Quota gratuit"
+    },
+    "left": "{percent} restant",
+    "usedUp": "Épuisé",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Plus disponible à {time}",
+    "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
+    "payingFromBalanceNoAmount": "Paiement depuis votre solde",
+    "payingFromOrgBalance": "Paiement depuis le solde de votre organisation",
+    "payingFromOrgBalanceAmount": "Paiement depuis le solde de votre organisation · {usd} restants",
+    "balanceShort": "Solde · {usd}",
+    "balanceShortPaying": "Solde · en cours",
+    "balanceEmpty": "Solde épuisé",
+    "noLimits": "Aucune limite d'utilisation",
+    "loading": "Chargement de l'utilisation",
+    "ariaLabel": "Utilisation : {summary}",
+    "reason": {
+      "noAllowance": "Ce compte n'a pas de quota gratuit",
+      "outsidePlan": "Ce modèle n'est pas inclus dans votre forfait",
+      "outsideFree": "Ce modèle n'est pas inclus dans le quota gratuit",
+      "limitSpent": "Votre quota est épuisé pour le moment",
+      "limitSpentAt": "Votre quota : plus disponible à {time}"
+    },
+    "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
+    "paused": "Les tâches sont en pause pour le moment.",
+    "source": {
+      "label": "Source d'utilisation",
+      "plan": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}}",
+      "free": "Votre quota gratuit",
+      "balance": "Votre solde",
+      "orgBalance": "Le solde de votre organisation"
+    },
+    "balance": "Solde",
+    "askOwner": "Demandez à un propriétaire de votre organisation d'ajouter des fonds.",
+    "manage": "Gérer l'utilisation",
+    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Mettre à niveau}}",
+    "error": {
+      "title": "Impossible de charger l'utilisation",
+      "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
+      "tryAgain": "Réessayer"
+    }
   }
 }
