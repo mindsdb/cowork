@@ -1952,12 +1952,14 @@ export class OwnerUnread extends Error {
  *  it could not check, so it recorded no marker and runs again
  *  (`UncheckedEntries`). `refused` with `another-owner-in-home`: the home pass
  *  found entries another account owns, and `named` holds them, by their path
- *  under the home, up to `NAMED_ENTRIES_CAP`, with their count. */
+ *  under the home, up to `NAMED_ENTRIES_CAP`, with their count. `refused`
+ *  with `others-fuse-mount`: `missing` is the name not made yet whose making
+ *  lets the check go on (`PrivateFolderError.missing`). */
 export type OncePassResult =
   | { kind: 'tightened'; changed: number; skipped: number }
   | { kind: 'already-tightened' }
   | { kind: 'skipped'; reason: 'windows' | 'another-owner' | 'missing' }
-  | ({ kind: 'refused'; named?: NamedEntries } & RefusedEntry)
+  | ({ kind: 'refused'; named?: NamedEntries; missing?: string } & RefusedEntry)
   | { kind: 'left-unchecked'; changed: number; skipped: number; unchecked: number }
   | { kind: 'incomplete'; changed: number; failures: number; failure: CheckFailure };
 
@@ -3139,17 +3141,21 @@ async function runOncePass(
  * home counts as that account's folder, as the pin refuses one another
  * account owns. Every pin of it refuses it too, and so does the sidecar's
  * start, each by the same reading of the mount table (`refusalOfHome`,
- * `toolEnvironmentRefusal`), whether or not this pass has run. */
-function refuseHomeOnOthersFuse({ top, mount }: OthersFuseFound): OncePassResult {
-  return mount ? othersFuseTopRefused(top) : { kind: 'refused', refusal: 'another-owner', entry: top };
+ * `toolEnvironmentRefusal`), whether or not this pass has run. A home not
+ * made yet beside such a top keeps the name whose making lets the check go
+ * on (`OthersFuseFound.missing`), as every pin's refusal keeps it. */
+function refuseHomeOnOthersFuse({ top, mount, missing }: OthersFuseFound): OncePassResult {
+  return mount ? othersFuseTopRefused(top, missing) : { kind: 'refused', refusal: 'another-owner', entry: top };
 }
 
 /* A pass's refusal for `top`, the top of a FUSE mount another account made,
- * which names it as one of the refusal's mounts (`NamedEntries.mounts`) and
- * says to unmount it, as `othersFuseTopRefusal` does. */
-function othersFuseTopRefused(top: string): OncePassResult {
+ * which names it as one of the refusal's mounts (`NamedEntries.mounts`),
+ * says to unmount it, and keeps `missing`, the name not made yet whose
+ * making lets the check go on, as `othersFuseTopRefusal` does. */
+function othersFuseTopRefused(top: string, missing?: string): OncePassResult {
   const named = { entries: [top], count: 1 };
-  return { kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { ...named, mounts: named } };
+  const refused = { kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { ...named, mounts: named } } as const;
+  return missing === undefined ? refused : { ...refused, missing };
 }
 
 /* Names in `run.foreign`, straight from the mount table, the top of each FUSE

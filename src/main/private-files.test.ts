@@ -3835,6 +3835,20 @@ describe('tightenHomeOnce', () => {
       expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
     });
 
+    /* A home not made yet beside such a top, in a folder that lists the top's
+     * own name, is refused by that top before any lookup, and the pass's
+     * refusal keeps the home's path, since making it lets the check go on,
+     * as the pin's refusal keeps it. */
+    it('keeps the home to make in its refusal of a home not made yet beside the top in a folder that lists the top’s own name', async () => {
+      const shared = folder(path.join(root, 'shared'), 0o755);
+      const top = folder(path.join(shared, 'theirs'), 0o700);
+      const unmade = path.join(shared, 'cowork');
+      control.mountInfo = fuseLine(top, theirs());
+
+      expect(await tightenHomeOnce(unmade, LINUX)).toEqual({ ...homeOnMountRefused(top), missing: unmade });
+      expect(refusalOfHome(unmade, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing: unmade });
+    });
+
     /* sshfs reports its own account as each entry's owner unless `-o uid=`
      * says otherwise, so the pin and the pass take such a home for another
      * account's, and only the mount table shows whose daemon serves `uv`. */
