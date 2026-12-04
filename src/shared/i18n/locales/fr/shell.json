@@ -465,8 +465,8 @@
   },
   "home": {
     "greetingFallback": "On attaque quoi dans votre liste ?",
-    "active": "En cours",
-    "clearActive": "Vider la liste",
+    "active": "Vos tâches",
+    "clearActive": "Effacer",
     "connectProvider": {
       "title": "Connectez un fournisseur pour commencer à discuter",
       "operatorTitle": "Un fournisseur doit être configuré",
@@ -482,25 +482,12 @@
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
     "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
-    "continue": {
-      "label": "Reprendre là où vous en étiez",
-      "dismiss": "Fermer",
-      "open": "Ouvrir la tâche",
-      "allTasks": "Toutes les tâches ({count})",
+    "finished": {
+      "done": "Terminée",
+      "made": "Terminée · a créé {title}",
       "waiting": "En attente de votre réponse",
       "stopped": "Vous avez arrêté cette tâche avant la fin.",
-      "failed": "Cette tâche ne s’est pas terminée.",
-      "noAllowance": "Votre quota gratuit est épuisé : aucune étape suivante ne peut être lancée pour l’instant. Votre tâche est toujours là.",
-      "step": {
-        "ownData": "Le faire avec mes propres données",
-        "anotherFile": "Faire de même avec un autre fichier",
-        "makePage": "En faire une page",
-        "share": "Le partager",
-        "keepGoing": "Continuer",
-        "answer": "Répondre",
-        "resume": "Reprendre là où elle s’est arrêtée",
-        "retry": "Réessayer"
-      }
+      "failed": "Cette tâche ne s’est pas terminée."
     }
   },
   "logout": {

@@ -1,0 +1,127 @@
+/*
+ * Finished tasks on Home (ENG-5106): tasks that finished since the person
+ * last had them open, listed with the running ones and in the same rows, and
+ * gone once the person has seen them.
+ *
+ * Which tasks are read from the task list the app already holds and the seen
+ * marks this device keeps (lib/taskSeen); what each row says comes from the
+ * transcript the app already warms, never from the agent's own words.
+ */
+
+import { turnHasArtifact } from './nextSteps';
+
+/** Where Home keeps when the person last had each task open. */
+export const FINISHED_SEEN_KEY = 'cowork:home-task-seen:v1';
+/** A task last touched longer ago than this is not listed. */
+export const FINISHED_MAX_AGE_DAYS = 14;
+/** At most this many finished tasks are listed, newest first. */
+export const FINISHED_MAX = 3;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export const FINISHED_STATE = Object.freeze({
+  ARTIFACT: 'artifact',
+  ANSWER: 'answer',
+  QUESTION: 'question',
+  STOPPED: 'stopped',
+  FAILED: 'failed',
+});
+
+function timeOf(task) {
+  const t = Date.parse(task?.updatedAt || '');
+  return Number.isFinite(t) ? t : null;
+}
+
+/**
+ * The finished tasks to list, newest first: tasks the person started
+ * (scheduled runs and Code tasks don't count) that aren't running, were
+ * touched in the last FINISHED_MAX_AGE_DAYS, and changed since the person
+ * last had them open (`isUnseen`).
+ */
+export function pickFinishedTasks(tasks, { now = Date.now(), inFlight = null, isUnseen = () => true, max = FINISHED_MAX } = {}) {
+  const picked = [];
+  for (const task of tasks || []) {
+    if (!task?.id || task.scheduledId || task.harness === 'claude-code') continue;
+    if (task.status === 'active' || inFlight?.has?.(task.id)) continue;
+    const at = timeOf(task);
+    if (at === null || now - at > FINISHED_MAX_AGE_DAYS * DAY_MS) continue;
+    if (!isUnseen(task)) continue;
+    picked.push({ task, at });
+  }
+  return picked.sort((a, b) => b.at - a.at).slice(0, max).map(({ task }) => task);
+}
+
+function messageText(content) {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((part) => (typeof part === 'string' ? part : part?.text || '')).join('');
+  return '';
+}
+
+/** The start of an answer as one plain line: Markdown marks, links, code
+ *  fences and table rows dropped, whitespace folded. A table read as a line
+ *  runs its cells together, so the excerpt is the prose around it. */
+export function answerExcerpt(content, max = 240) {
+  const plain = messageText(content)
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/^.*\|.*$/gm, ' ')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+    .replace(/[*_`|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max).trimEnd()}…` : plain;
+}
+
+function artifactTitleOf(answer) {
+  if (answer?.artifact) return answer.artifact.title || answer.artifact.name || '';
+  const step = [...(answer?.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
+  return step?.data?.title || step?.label || '';
+}
+
+/* The question the person can still answer, by the chat's own rule
+   (lib/turnSegments): the turn's last question, an `ask:` one, unanswered or
+   timed out, since an `ask:` question keeps taking a reply after the turn
+   ends. Other question cards (a browser step, a limit) close with the turn. */
+function openQuestionOf(steps) {
+  const last = [...(steps || [])].reverse().find((s) => s?.badge === 'AskUser');
+  if (!last) return null;
+  const answer = last.data?.answer;
+  const isAsk = String(last.data?.question_id || '').startsWith('ask:');
+  return isAsk && (!answer || answer.status === 'timeout') ? last : null;
+}
+
+/**
+ * How a finished task ended, for its row, or null while its transcript
+ * hasn't loaded (the row then shows the task's own subtitle).
+ *
+ * @returns {null | { state: string, artifactTitle: string, excerpt: string }}
+ */
+export function finishedSummary(task) {
+  if (!task || task.messagesStatus !== 'loaded') return null;
+  const rows = (task.messages || []).filter((m) => m && m.role !== '_streaming');
+  if (!rows.length) return null;
+  let a = rows.length - 1;
+  while (a >= 0 && rows[a].role !== 'assistant') a -= 1;
+  const answer = a >= 0 ? rows[a] : null;
+  const after = rows.slice(a + 1);
+  const failedAfter = after.some((row) => row.role === 'error' || row.role === 'provider_required');
+  const unanswered = after.some((row) => row.role === 'user');
+  const base = { artifactTitle: '', excerpt: '' };
+
+  const question = answer ? openQuestionOf(answer.steps) : null;
+  if (question && !failedAfter && !unanswered) {
+    return { ...base, state: FINISHED_STATE.QUESTION, excerpt: question.data?.prompt || '' };
+  }
+  if (!answer || failedAfter || unanswered || (answer.incompleteReason && answer.incompleteReason !== 'user_stopped')) {
+    return { ...base, state: FINISHED_STATE.FAILED };
+  }
+  if (answer.incompleteReason === 'user_stopped') return { ...base, state: FINISHED_STATE.STOPPED };
+  if (turnHasArtifact(answer)) return { ...base, state: FINISHED_STATE.ARTIFACT, artifactTitle: artifactTitleOf(answer) };
+  return { ...base, state: FINISHED_STATE.ANSWER, excerpt: answerExcerpt(answer.content) };
+}
+
+/** Whole days between the task's last activity and now, for analytics. */
+export function ageInDays(task, now = Date.now()) {
+  const at = timeOf(task);
+  return at === null ? null : Math.max(0, Math.floor((now - at) / DAY_MS));
+}

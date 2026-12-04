@@ -83,9 +83,8 @@ const EVENTS = {
   // (null when none can run); `age_days` whole days since the task's last
   // activity; `conversation_id` the card's task, the key a turn sent after a
   // click joins on. Never the task's title or text.
-  HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', step: 'own_data'|'another_file'|'make_page'|'share'|'keep_going'|'answer'|'resume'|'retry'|null, result_kind, age_days } — once per task per app run
-  HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'step'|'open'|'all_tasks', state, step } — 'step' opens the task with the step ready to send, 'open' just opens it
-  HOME_CONTINUE_DISMISSED:  'home_continue_dismissed',  // { conversation_id, state, step } — hidden for that task on this device
+  HOME_CONTINUE_SHOWN:      'home_continue_shown',      // { conversation_id, state: 'artifact'|'answer'|'question'|'stopped'|'failed', step: null, result_kind: null, age_days } — a finished task listed on Home (ENG-5106), once per task per app run
+  HOME_CONTINUE_CLICKED:    'home_continue_clicked',    // { conversation_id, action: 'open', state, step: null } — a finished task opened from its row on Home
   NEW_TASK_MESSAGE_SENT:    'new_task_message_sent',    // { start_kind: 'own_work'|'example'|'onboarding_step'|'free_text', example_id?, via: 'checklist'|'console_link'|'composer'|'app'|'gallery', attachments, has_link, chars, added_chars?, task_mode?, mode_line?: 'appended'|'replaced_example'|'example', example_placed? } — the first message of a new task; never carries its text
   FIRST_QUERY:              'first_query',              // {}  once per user (ENG-501)
   FIRST_RESPONSE:           'first_response',           // { outcome: 'success'|'error', reason } once per user (ENG-736)
@@ -1015,10 +1014,6 @@ export function trackContinueClicked(taskId, { action, state, step = null } = {}
   capture(EVENTS.HOME_CONTINUE_CLICKED, {
     conversation_id: continueConversationId(taskId), action: action || 'open', state: state || 'unknown', step: step || null,
   });
-}
-
-export function trackContinueDismissed(taskId, { state, step = null } = {}) {
-  capture(EVENTS.HOME_CONTINUE_DISMISSED, { conversation_id: continueConversationId(taskId), state: state || 'unknown', step: step || null });
 }
 
 export function trackGalleryShown(how) {

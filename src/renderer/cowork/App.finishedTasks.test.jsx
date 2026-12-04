@@ -1,9 +1,10 @@
-// The Continue card reads its task's transcript. The startup warm-up only
-// reads the newest conversations, and scheduled runs count among them, so an
-// account with a busy schedule had its last own task past the warm-up and
-// never got a card. Home now reads that one transcript itself.
+// Home lists the tasks that finished since the person last had them open, each
+// saying how it ended (ENG-5106). That needs the task's transcript. The startup
+// warm-up only reads the newest conversations, and scheduled runs count among
+// them, so an account with a busy schedule had its own tasks past the warm-up.
+// Home reads those transcripts itself. Opening a task takes it off the list.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -58,6 +59,7 @@ vi.mock('../platform/host', async (importOriginal) => {
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
+import { FINISHED_SEEN_KEY } from './lib/finishedTasks';
 
 const HOUR = 60 * 60 * 1000;
 const iso = (msAgo) => new Date(Date.now() - msAgo).toISOString();
@@ -72,6 +74,8 @@ const scheduledRuns = Array.from({ length: 60 }, (_, i) => row(`run-${i}`, 2 * H
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
   window.localStorage.clear();
+  // Seen marks from before these tasks, so they read as finished and unseen.
+  window.localStorage.setItem(FINISHED_SEEN_KEY, JSON.stringify({ baseline: iso(48 * HOUR), seen: {} }));
   __resetDraftsForTests();
   spies.fetchSessions.mockReset().mockResolvedValue([...scheduledRuns, ownTask]);
   spies.fetchSession.mockReset().mockImplementation(async (id) => (id === 'own' ? {
@@ -86,23 +90,22 @@ beforeEach(() => {
   } : null));
 });
 
-describe('Continue card for a task the warm-up never read', () => {
-  it('reads the task itself and shows the card', async () => {
+describe('a finished task the warm-up never read', () => {
+  it('reads the task itself and lists it, saying how it ended', async () => {
     render(<App />);
-    const card = await screen.findByTestId('continue-card', {}, { timeout: 5000 });
+    const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
     expect(card).toHaveTextContent('Quarterly budget review');
     expect(card).toHaveTextContent('Your spending is on track for the quarter.');
     expect(spies.fetchSession).toHaveBeenCalledWith('own');
   });
 
-  it('shows no card when that read fails', async () => {
+  it('still lists the task when that read fails, and reads it once', async () => {
     spies.fetchSession.mockReset().mockResolvedValue(null);
     render(<App />);
     await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
     await new Promise((r) => { setTimeout(r, 300); });
+    expect(await screen.findByTestId('home-finished-task', {}, { timeout: 5000 })).toHaveTextContent('Quarterly budget review');
     expect(spies.fetchSession).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('continue-card')).toBeNull();
-    expect(screen.getByText('Quarterly budget review')).toBeInTheDocument();
   });
 
   it('keeps a transcript that arrived while its read was pending', async () => {
@@ -124,7 +127,7 @@ describe('Continue card for a task the warm-up never read', () => {
         { role: 'assistant', id: 'a1', content: 'Rent is your largest cost this quarter.' },
       ], { hasMoreMessages: false, messagesCursor: null });
     });
-    const card = await screen.findByTestId('continue-card', {}, { timeout: 5000 });
+    const card = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
     expect(card).toHaveTextContent('Rent is your largest cost this quarter.');
     await act(async () => {
       finishRead({
@@ -135,13 +138,13 @@ describe('Continue card for a task the warm-up never read', () => {
         messagesCursor: null,
       });
     });
-    expect(screen.getByTestId('continue-card')).toHaveTextContent('Rent is your largest cost this quarter.');
-    expect(screen.getByTestId('continue-card')).not.toHaveTextContent('An older page');
+    expect(screen.getByTestId('home-finished-task')).toHaveTextContent('Rent is your largest cost this quarter.');
+    expect(screen.getByTestId('home-finished-task')).not.toHaveTextContent('An older page');
   });
 
   it('reads the task once, not again after it loads', async () => {
     render(<App />);
-    await screen.findByTestId('continue-card', {}, { timeout: 5000 });
+    await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
     await new Promise((r) => { setTimeout(r, 300); });
     expect(spies.fetchSession.mock.calls.filter(([id]) => id === 'own')).toHaveLength(1);
   });
@@ -152,5 +155,20 @@ describe('Continue card for a task the warm-up never read', () => {
     await screen.findByText('Quarterly budget review');
     await new Promise((r) => { setTimeout(r, 300); });
     expect(spies.fetchSession).not.toHaveBeenCalledWith('own');
+  });
+});
+
+/* ENG-5106: the Continue card hid a task only once dismissed, so opening it
+   changed nothing and it came back on every visit to Home. */
+describe('a finished task the person opens', () => {
+  it('leaves the list once the person has had it open', async () => {
+    render(<App />);
+    const listed = await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
+    fireEvent.click(listed);
+    await waitFor(() => expect(window.location.pathname).not.toBe('/'));
+    act(() => { window.history.back(); });
+    fireEvent.click(await screen.findByRole('button', { name: /new task/i }));
+    await screen.findByRole('button', { name: /^Clear$/ }).catch(() => null);
+    await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
   });
 });

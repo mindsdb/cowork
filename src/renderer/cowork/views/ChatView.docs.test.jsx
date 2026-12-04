@@ -167,16 +167,7 @@ describe('docs in the chat', () => {
   });
 });
 
-describe('a Share asked for from Home\'s Continue card', () => {
-  it('opens the doc beside the chat with its Share panel asked for', () => {
-    const consumed = vi.fn();
-    render(<ChatView task={{ ...task(), status: 'idle' }} shareRequest={{ taskId: 'conv-a', bump: 1 }} onShareRequestConsumed={consumed} />);
-    const pane = screen.getByTestId('doc-pane');
-    expect(pane.dataset.artifact).toBe(DOC_ID);
-    expect(pane.dataset.share).toBe('true');
-    expect(consumed).toHaveBeenCalledTimes(1);
-  });
-
+describe('the doc\'s Share panel', () => {
   it('asks for no Share panel when the doc opens from its card', async () => {
     const user = userEvent.setup();
     render(<ChatView task={task()} />);

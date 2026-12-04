@@ -2716,16 +2716,14 @@ describe('next steps under an answer', () => {
   });
 });
 
-describe('the Continue card on Home', () => {
+describe('finished tasks on Home', () => {
   it('names its task on every event, so a turn sent after a click joins it', async () => {
     const fetchMock = mockFetch();
     const analytics = await importAnalytics();
-    analytics.trackContinueShown('conv-9', { state: 'answer', step: 'make_page', resultKind: 'table', ageDays: 1 });
-    analytics.trackContinueClicked('conv-9', { action: 'step', state: 'answer', step: 'make_page' });
-    analytics.trackContinueDismissed('conv-9', { state: 'answer', step: 'make_page' });
+    analytics.trackContinueShown('conv-9', { state: 'answer', ageDays: 1 });
+    analytics.trackContinueClicked('conv-9', { action: 'open', state: 'answer' });
     expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
-    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'step', step: 'make_page' });
-    expect((await sentEvent(fetchMock, 'home_continue_dismissed')).properties).toMatchObject({ conversation_id: 'conv-9' });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', step: null });
   });
 
   it('leaves out a client placeholder id, which matches nothing on the server', async () => {

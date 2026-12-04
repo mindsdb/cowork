@@ -465,8 +465,8 @@
   },
   "home": {
     "greetingFallback": "やることリストを片付けましょう",
-    "active": "実行中",
-    "clearActive": "実行中をクリア",
+    "active": "あなたのタスク",
+    "clearActive": "クリア",
     "connectProvider": {
       "title": "チャットを始めるにはプロバイダを接続してください",
       "operatorTitle": "プロバイダの設定が必要です",
@@ -482,25 +482,12 @@
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
     "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。",
-    "continue": {
-      "label": "前回の続きから",
-      "dismiss": "閉じる",
-      "open": "タスクを開く",
-      "allTasks": "すべてのタスク（{count}）",
+    "finished": {
+      "done": "完了",
+      "made": "完了 · {title} を作成",
       "waiting": "あなたの回答を待っています",
       "stopped": "このタスクは完了前に停止されました。",
-      "failed": "このタスクは完了しませんでした。",
-      "noAllowance": "無料枠を使い切ったため、今は次のステップを実行できません。タスクはそのまま残っています。",
-      "step": {
-        "ownData": "自分のデータで同じことをする",
-        "anotherFile": "別のファイルにも同じことをする",
-        "makePage": "ページにする",
-        "share": "共有する",
-        "keepGoing": "続ける",
-        "answer": "回答する",
-        "resume": "停止したところから再開",
-        "retry": "もう一度試す"
-      }
+      "failed": "このタスクは完了しませんでした。"
     }
   },
   "logout": {

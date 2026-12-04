@@ -13,7 +13,8 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { billingCopyKey, offersBilling } from '../lib/billingLinks';
-import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
+import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
+import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
 import {
   takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
   RETIRED_PROMPTS,
@@ -214,9 +215,54 @@ function useOrbCenterOffset(orbRef, containerRef) {
 }
 
 
-function ActiveList({ tasks, onSelect, onClear }) {
+/* What a finished task's row says under its title (lib/finishedTasks): what
+   it made, the start of its answer, or how it ended; the task's own
+   subtitle until its transcript has loaded. */
+function finishedLine(t, task, summary) {
+  if (!summary) return task.subtitle;
+  switch (summary.state) {
+    case FINISHED_STATE.ARTIFACT:
+      return summary.artifactTitle ? t('home.finished.made', { title: summary.artifactTitle }) : t('home.finished.done');
+    case FINISHED_STATE.ANSWER: return summary.excerpt || t('home.finished.done');
+    case FINISHED_STATE.QUESTION: return t('home.finished.waiting');
+    case FINISHED_STATE.STOPPED: return t('home.finished.stopped');
+    default: return t('home.finished.failed');
+  }
+}
+
+function FinishedRow({ task, summary, onSelect }) {
   const { t } = useTranslation('shell');
-  if (!tasks.length) return null;
+  const state = summary?.state ?? null;
+  useEffect(() => {
+    if (state) trackContinueShown(task.id, { state, ageDays: ageInDays(task) });
+  }, [task, state]);
+  return (
+    <button
+      type="button"
+      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+      onClick={() => {
+        trackContinueClicked(task.id, { action: 'open', state });
+        onSelect(task.id);
+      }}
+      aria-label={task.title}
+      data-testid="home-finished-task"
+    >
+      <span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>
+      <div className="flex-1 min-w-0">
+        <div className="text-base font-medium text-strong">{task.title}</div>
+        <div className="text-[12px] text-[var(--frost-600)] mt-[2px] truncate">{finishedLine(t, task, summary)}</div>
+      </div>
+      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
+    </button>
+  );
+}
+
+/* The person's tasks on Home: the running ones, then the ones that finished
+   since they last had them open (ENG-5106), in the same rows. Opening a
+   finished task takes it off the list; Clear empties it. */
+function ActiveList({ tasks, finished = [], onSelect, onClear }) {
+  const { t } = useTranslation('shell');
+  if (!tasks.length && !finished.length) return null;
   return (
     <div className="w-full max-w-[640px] mt-9">
       <div className="flex items-center mb-2 py-0 px-1">
@@ -245,6 +291,9 @@ function ActiveList({ tasks, onSelect, onClear }) {
             <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
           </button>
         ))}
+        {finished.map(({ task, summary }) => (
+          <FinishedRow key={task.id} task={task} summary={summary} onSelect={onSelect} />
+        ))}
       </div>
     </div>
   );
@@ -253,7 +302,7 @@ function ActiveList({ tasks, onSelect, onClear }) {
 
 export default function HomeView({
   greeting, showDots, onComposeTask,
-  activeTasks, onSelectTask, onClearActive,
+  activeTasks, finishedTasks = [], onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
@@ -299,10 +348,6 @@ export default function HomeView({
   active = true,
   // Opens the Use Case Gallery column; null while it is open or not offered.
   onOpenGallery = null,
-  // The Continue card for the person's last task (components/ContinueCard),
-  // or null. It shows only on a plain Home in view: not behind another
-  // workspace, no task mode picked, no own-work start, nothing blocking a send.
-  continueCard = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -945,7 +990,6 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
-            {continueCard && active && !blocked && !codingModeEnabled && !ownWork && !taskMode && continueCard}
             {galleryHint && taskMode && (
               <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
@@ -985,7 +1029,10 @@ export default function HomeView({
                 ))
                 : <TaskModePills onPick={setTaskMode} />
             )}
-            <ActiveList tasks={activeTasks} onSelect={onSelectTask} onClear={onClearActive} />
+            {/* Finished tasks only while Home is in view: it stays mounted behind
+                the Code workspace, where a listed task would count as shown to
+                someone who never saw it. */}
+            <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
           </div>
         </div>
       )}

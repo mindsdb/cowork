@@ -465,8 +465,8 @@
   },
   "home": {
     "greetingFallback": "Vamos riscar algo da sua lista",
-    "active": "Ativas",
-    "clearActive": "Limpar ativas",
+    "active": "Suas tarefas",
+    "clearActive": "Limpar",
     "connectProvider": {
       "title": "Conecte um provedor para começar a conversar",
       "operatorTitle": "É preciso configurar um provedor",
@@ -482,25 +482,12 @@
     },
     "ownWorkHeading": "No que o {product} deve trabalhar?",
     "galleryHint": "Do exemplo {title}. Altere o que quiser e clique em Enviar.",
-    "continue": {
-      "label": "Continue de onde parou",
-      "dismiss": "Dispensar",
-      "open": "Abrir tarefa",
-      "allTasks": "Todas as tarefas ({count})",
+    "finished": {
+      "done": "Concluída",
+      "made": "Concluída · criou {title}",
       "waiting": "Aguardando sua resposta",
       "stopped": "Você interrompeu esta tarefa antes de terminar.",
-      "failed": "Esta tarefa não terminou.",
-      "noAllowance": "Sua cota gratuita acabou, então por enquanto não há uma próxima etapa para executar. Sua tarefa continua aqui.",
-      "step": {
-        "ownData": "Fazer isso com meus próprios dados",
-        "anotherFile": "Fazer o mesmo com outro arquivo",
-        "makePage": "Transformar em uma página",
-        "share": "Compartilhar",
-        "keepGoing": "Continuar",
-        "answer": "Responder",
-        "resume": "Retomar de onde parou",
-        "retry": "Tentar novamente"
-      }
+      "failed": "Esta tarefa não terminou."
     }
   },
   "logout": {

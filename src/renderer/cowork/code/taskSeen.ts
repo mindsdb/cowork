@@ -1,39 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback } from 'react';
 
 import type { CodingSession } from './api';
-import { useAppVisible } from './useAppVisible';
+import { changedSinceSeen, useSeenMarks, type SeenState } from '../lib/taskSeen';
 
 
 const SEEN_KEY = 'cowork:code-task-seen:v1';
-
-// `baseline` stands in for every task without its own entry, so the first
-// run after an upgrade does not mark the whole history unread.
-interface SeenState { baseline: string; seen: Record<string, string> }
-
-
-function readSeen(): SeenState {
-  try {
-    const stored = JSON.parse(window.localStorage.getItem(SEEN_KEY) || 'null');
-    if (stored && typeof stored.baseline === 'string' && stored.seen && typeof stored.seen === 'object') return stored;
-  } catch { /* A fresh baseline below is the safe fallback. */ }
-  const fresh = { baseline: new Date().toISOString(), seen: {} };
-  writeSeen(fresh);
-  return fresh;
-}
-
-
-function writeSeen(state: SeenState): void {
-  try {
-    window.localStorage.setItem(SEEN_KEY, JSON.stringify(state));
-  } catch {
-    // Unread markers stay correct for this window when storage is unavailable.
-  }
-}
-
-
-function later(left: string, right: string): string {
-  return Date.parse(right) > Date.parse(left) ? right : left;
-}
 
 
 /**
@@ -45,30 +16,12 @@ function later(left: string, right: string): string {
 export function isUnreadTask(session: CodingSession, state: SeenState, selectedId: string | null): boolean {
   if (session.id === selectedId || session.archived) return false;
   if (session.status !== 'completed' || session.task_mode === 'plan') return false;
-  const seenAt = state.seen[session.id] || state.baseline;
-  return Date.parse(session.updated_at) > Date.parse(seenAt);
+  return changedSinceSeen(state, session.id, session.updated_at);
 }
 
 
 export function useTaskSeen(sessions: CodingSession[], selectedId: string | null) {
-  const [state, setState] = useState(readSeen);
-  const visible = useAppVisible();
   const selected = sessions.find((session) => session.id === selectedId);
-  const selectedUpdatedAt = selected?.updated_at;
-
-  useEffect(() => {
-    if (!selectedId || !selectedUpdatedAt || !visible) return;
-    setState((current) => {
-      const previous = current.seen[selectedId];
-      const seenAt = previous ? later(previous, selectedUpdatedAt) : selectedUpdatedAt;
-      if (seenAt === previous) return current;
-      // Every stamp is kept: pruning either resurfaces a viewed task or, if
-      // the baseline rises to cover it, hides one that was never opened.
-      const next = { ...current, seen: { ...current.seen, [selectedId]: seenAt } };
-      writeSeen(next);
-      return next;
-    });
-  }, [selectedId, selectedUpdatedAt, visible]);
-
+  const { state } = useSeenMarks(SEEN_KEY, selectedId, selected?.updated_at);
   return useCallback((session: CodingSession) => isUnreadTask(session, state, selectedId), [selectedId, state]);
 }

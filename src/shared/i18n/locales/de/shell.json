@@ -465,8 +465,8 @@
   },
   "home": {
     "greetingFallback": "Was erledigen wir als Nächstes?",
-    "active": "Aktiv",
-    "clearActive": "Liste leeren",
+    "active": "Deine Aufgaben",
+    "clearActive": "Leeren",
     "connectProvider": {
       "title": "Verbinden Sie einen Anbieter, um zu chatten",
       "operatorTitle": "Anbieter muss eingerichtet werden",
@@ -482,25 +482,12 @@
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
     "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden.",
-    "continue": {
-      "label": "Dort weitermachen, wo Sie aufgehört haben",
-      "dismiss": "Schließen",
-      "open": "Aufgabe öffnen",
-      "allTasks": "Alle Aufgaben ({count})",
+    "finished": {
+      "done": "Erledigt",
+      "made": "Erledigt · {title} erstellt",
       "waiting": "Wartet auf Ihre Antwort",
       "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
-      "failed": "Diese Aufgabe wurde nicht abgeschlossen.",
-      "noAllowance": "Ihr Gratiskontingent ist aufgebraucht, daher gibt es vorerst keinen nächsten Schritt. Ihre Aufgabe bleibt erhalten.",
-      "step": {
-        "ownData": "Mit meinen eigenen Daten machen",
-        "anotherFile": "Dasselbe mit einer anderen Datei",
-        "makePage": "Eine Seite daraus machen",
-        "share": "Teilen",
-        "keepGoing": "Weitermachen",
-        "answer": "Antworten",
-        "resume": "Dort weitermachen, wo sie gestoppt hat",
-        "retry": "Erneut versuchen"
-      }
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen."
     }
   },
   "logout": {

@@ -33,8 +33,8 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import ContinueCard from './components/ContinueCard';
-import { CONTINUE_STEP, canRunNextStep, continueCardFor, continueTextToAdd, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
+import { FINISHED_SEEN_KEY, finishedSummary, pickFinishedTasks } from './lib/finishedTasks';
+import { changedSinceSeen, useSeenMarks } from './lib/taskSeen';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
@@ -91,7 +91,7 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, getDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, moveDraft } from './lib/draftStore';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
@@ -3981,81 +3981,58 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
-  // Home's Continue card (lib/continueCard): the last task, read from the list
-  // and its transcript.
-  const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
-  const continueTask = useMemo(
-    () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
-    [tasks, inFlightSet, continueDismissedId],
-  );
-  const continueCanRun = canRunNextStep(hubUsage);
-  const continueInfo = useMemo(
-    () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
-    [continueTask, continueCanRun],
+  // Home's finished tasks (lib/finishedTasks, ENG-5106): tasks that finished
+  // since the person last had them open, listed with the running ones. The
+  // task on screen is marked seen up to its last change (lib/taskSeen), so a
+  // task opened from anywhere leaves the list.
+  const selectedTaskUpdatedAt = tasks.find((t) => t.id === activeTaskId)?.updatedAt ?? null;
+  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, activeTaskId, selectedTaskUpdatedAt);
+  const finishedTasks = useMemo(
+    () => pickFinishedTasks(tasks, {
+      inFlight: inFlightSet,
+      isUnseen: (t) => t.id !== activeTaskId && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+    }),
+    [tasks, inFlightSet, homeSeen, activeTaskId],
   );
   // The startup warm-up reads only the newest conversations, and scheduled
-  // runs count among them, so the card's task can sit past it and never load.
-  // Read that one transcript here, merged like the warm-up's.
-  const continueTaskId = continueTask?.id ?? null;
-  const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
+  // runs count among them, so a listed task can sit past it and never load.
+  // Read those transcripts here, once each, merged like the warm-up's, so each
+  // row can say how its task ended.
+  const finishedFetchedRef = useRef(new Set());
+  const unloadedFinishedIds = finishedTasks
+    .filter((t) => t.messagesStatus !== 'loaded')
+    .map((t) => String(t.id))
+    .join(',');
   useEffect(() => {
-    if (!continueTaskId || continueTaskLoaded || warmingIdsRef.current.has(continueTaskId)) return;
-    fetchSession(continueTaskId).then((fresh) => {
-      if (!fresh || !Array.isArray(fresh.messages)) return;
-      setTasks((prev) => prev.map((t) => {
-        if (t.id !== continueTaskId || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
-        return {
-          ...t,
-          messages: fresh.messages,
-          messagesStatus: 'loaded',
-          hasMoreMessages: fresh.hasMoreMessages ?? false,
-          messagesCursor: fresh.messagesCursor ?? null,
-        };
-      }));
-    }).catch(() => {});
-  }, [continueTaskId, continueTaskLoaded]);
-  // A Share step opens the task with its artifact's share dialog, which the
-  // task's own view owns (ChatView consumes this for the task on screen).
-  const [shareRequest, setShareRequest] = useState(null);
-  const openContinueTask = (taskId) => {
-    selectTask(taskId);
-  };
-  // The step's text (and any files picked for it) wait in that task's
-  // composer for the person to send: nothing is sent from Home.
-  const runContinueStep = (taskId, step, attachments = []) => {
-    if (step === CONTINUE_STEP.SHARE) {
-      setShareRequest({ taskId, bump: Date.now() });
-    } else {
-      const text = continueTextToAdd(step, getDraft(taskId));
-      if (text || attachments.length) {
-        composerRedirectBumpRef.current += 1;
-        setComposerRedirects((prev) => ({
-          ...prev,
-          [taskId]: { text, attachments, bump: composerRedirectBumpRef.current },
+    if (!unloadedFinishedIds) return;
+    for (const id of unloadedFinishedIds.split(',')) {
+      if (finishedFetchedRef.current.has(id) || warmingIdsRef.current.has(id)) continue;
+      finishedFetchedRef.current.add(id);
+      fetchSession(id).then((fresh) => {
+        if (!fresh || !Array.isArray(fresh.messages)) return;
+        setTasks((prev) => prev.map((t) => {
+          if (String(t.id) !== id || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
+          return {
+            ...t,
+            messages: fresh.messages,
+            messagesStatus: 'loaded',
+            hasMoreMessages: fresh.hasMoreMessages ?? false,
+            messagesCursor: fresh.messagesCursor ?? null,
+          };
         }));
-      }
+      }).catch(() => {});
     }
-    selectTask(taskId);
+  }, [unloadedFinishedIds]);
+  const homeFinished = useMemo(
+    () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
+    [finishedTasks],
+  );
+  // Clear empties Home's list: running tasks stop showing as running, and the
+  // finished ones are marked seen.
+  const clearHomeTasks = () => {
+    clearActive();
+    markHomeSeen(finishedTasks.map((t) => [String(t.id), t.updatedAt]));
   };
-  const dismissContinue = (taskId) => {
-    writeDismissedContinueId(taskId);
-    setContinueDismissedId(String(taskId));
-  };
-  const continueMoreCount = continueTask
-    ? tasks.filter((t) => t.id !== continueTask.id && !t.scheduledId && t.harness !== 'claude-code').length
-    : 0;
-  const continueCard = continueTask && continueInfo ? (
-    <ContinueCard
-      task={continueTask}
-      card={continueInfo}
-      canRun={continueCanRun}
-      moreCount={continueMoreCount}
-      onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
-      onOpen={openContinueTask}
-      onAllTasks={() => navigate('tasks')}
-      onDismiss={dismissContinue}
-    />
-  ) : null;
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -7817,14 +7794,14 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
-            continueCard={continueCard}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
+            finishedTasks={homeFinished}
             onSelectTask={selectTask}
-            onClearActive={clearActive}
+            onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
             project={canRunProject(selectedProject) ? selectedProject : null}
             onProjectChange={setSelectedProject}
@@ -7981,8 +7958,6 @@ function AppCore() {
             agentLabel={agentLabel}
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
-            shareRequest={shareRequest}
-            onShareRequestConsumed={() => setShareRequest(null)}
             onComposerRedirectConsumed={(taskId, attachments) => {
               // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];

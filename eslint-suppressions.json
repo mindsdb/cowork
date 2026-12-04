@@ -591,11 +591,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/code/taskSeen.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/useCodeProjects.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -1881,7 +1876,7 @@
       "count": 13
     },
     "react-hooks/set-state-in-effect": {
-      "count": 11
+      "count": 10
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {
