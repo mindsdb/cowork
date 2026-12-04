@@ -43,8 +43,11 @@ describe('the start gate’s name fold (foldedName, foldToOneName)', () => {
     expect(compared).toBeGreaterThan(280_000);
   });
 
+  /* Every two names of a set, not only each with the first: a comparison
+   * that isn't transitive, as one by lower case or by upper case, joins `ß`
+   * with both `ẞ` and `ss` and still keeps `ẞ` apart from `ss`. */
   it('takes as one name each pair of names Python’s str.casefold takes as one name', () => {
-    const apart = fixture.casefoldJoins.filter((names) => names.some((name) => !foldToOneName(names[0], name)));
+    const apart = fixture.casefoldJoins.filter((names) => names.some((one) => names.some((other) => !foldToOneName(one, other))));
     expect(apart).toEqual([]);
     expect(fixture.casefoldJoins.length).toBeGreaterThan(1_000);
   });
@@ -61,6 +64,17 @@ describe('the start gate’s name fold (foldedName, foldToOneName)', () => {
   ])('takes %s as one name', (_case, one, other) => {
     expect(foldToOneName(one, other)).toBe(true);
     expect(foldToOneName(other, one)).toBe(true);
+  });
+
+  /* NFC reorders a name's combining marks before the case maps run, so `α`
+   * with the ypogegrammeni written before the acute folds as the composed `ᾴ`
+   * does, to `άι`, as Python's fold gives it. The ypogegrammeni upper-cases
+   * to a capital iota, so without that first NFC the acute would end on the
+   * iota, as `αί`. A name of one code point can't show this, so the
+   * fixture's code points don't. */
+  it('folds a decomposed name whose marks NFC puts in order as its composed form', () => {
+    expect(foldedName('\u03b1\u0345\u0301')).toBe('\u03ac\u03b9');
+    expect(foldToOneName('\u1fb4', '\u03b1\u0345\u0301')).toBe(true);
   });
 
   it.each([
