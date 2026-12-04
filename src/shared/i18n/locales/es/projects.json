@@ -600,6 +600,7 @@
     "lastFailed": "Última falló",
     "lastRunFailed": "Última ejecución fallida",
     "stoppedAtLimit": "Detenida en un límite",
+    "waitingForUser": "Necesita tu respuesta",
     "writesRefused": "Requiere aprobación",
     "done": "Terminada",
     "active": "Activa"
@@ -635,6 +636,8 @@
     "partialNote": "Algunas de sus acciones pueden haberse completado. Revisa la ejecución antes de volver a ejecutarla.",
     "limitTitle": "La última ejecución se detuvo en un límite",
     "limitNote": "Puede que parte del trabajo esté hecho. Revisa la ejecución antes de volver a ejecutarla.",
+    "waitingTitle": "La última ejecución necesita tu respuesta",
+    "waitingNote": "Abre la conversación para responder.",
     "approvalTitle": "Los cambios de la última ejecución no se aprobaron",
     "failedTitle": "La última ejecución falló",
     "resume": "Reanudar",
@@ -652,6 +655,8 @@
     "succeededBody": "«{title}» terminó una ejecución. Haz clic para abrirla.",
     "succeededToast": "La tarea programada «{title}» terminó una ejecución.",
     "openAction": "Abrir tarea",
+    "waitingTitle": "Necesita tu respuesta",
+    "waitingLine": "«{title}» necesita tu respuesta.",
     "stoppedTitle": "Tarea programada detenida",
     "stoppedBody": "«{title}» se detuvo al alcanzar su límite antes de terminar. Haz clic para revisarla.",
     "stoppedToast": "La tarea programada «{title}» se detuvo al alcanzar su límite antes de terminar.",
@@ -759,6 +764,7 @@
       "failed": "Fallida",
       "cancelled": "Detenida",
       "stoppedAtLimit": "Detenida en un límite",
+      "waitingForUser": "Necesita tu respuesta",
       "writesRefused": "No aprobada"
     },
     "sentence": "{when}, {zone}",

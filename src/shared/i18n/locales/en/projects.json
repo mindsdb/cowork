@@ -600,6 +600,7 @@
     "lastFailed": "Last failed",
     "lastRunFailed": "Last run failed",
     "stoppedAtLimit": "Stopped at a limit",
+    "waitingForUser": "Needs your answer",
     "writesRefused": "Needs approval",
     "done": "Done",
     "active": "Active"
@@ -635,6 +636,8 @@
     "partialNote": "Some of its actions may have completed. Review the run before running it again.",
     "limitTitle": "The last run stopped at a limit",
     "limitNote": "Some of its work may be done. Review the run before running it again.",
+    "waitingTitle": "The last run needs your answer",
+    "waitingNote": "Open the conversation to reply.",
     "approvalTitle": "The last run’s changes weren’t approved",
     "failedTitle": "The last run failed",
     "resume": "Resume",
@@ -652,6 +655,8 @@
     "succeededBody": "“{title}” finished a run. Click to open it.",
     "succeededToast": "Scheduled task “{title}” finished a run.",
     "openAction": "Open task",
+    "waitingTitle": "Needs your answer",
+    "waitingLine": "“{title}” needs your answer.",
     "stoppedTitle": "Scheduled task stopped",
     "stoppedBody": "“{title}” stopped at its limit before finishing. Click to review.",
     "stoppedToast": "Scheduled task “{title}” stopped at its limit before finishing.",
@@ -759,6 +764,7 @@
       "failed": "Failed",
       "cancelled": "Stopped",
       "stoppedAtLimit": "Stopped at a limit",
+      "waitingForUser": "Needs your answer",
       "writesRefused": "Not approved"
     },
     "sentence": "{when}, {zone}",
