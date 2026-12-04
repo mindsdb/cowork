@@ -4844,9 +4844,9 @@ const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCE
  * does, which refuses the start where it can't read the table, and as
  * anton's and cowork-server's checks after their gates do: each check that
  * meets this refuses what it guards (`refusalOf`, `mount-table-unread`), and
- * a reader throws `OwnerUnread` with that refusal (`readerRefusalAt`). The
- * home pass ends, with no lookup of the home, and runs again at the next
- * launch (`tightenHomeOnce`). */
+ * a reader throws `OwnerUnread` with that refusal (`readerRefusalAt`).
+ * Where the home pass's first read of the table fails, it ends with no
+ * lookup of the home, and runs again at the next launch (`tightenHomeOnce`). */
 class MountTableUnread extends Error {
   constructor(options: { cause: unknown }) {
     super('Could not read the mount table (/proc/self/mountinfo)', options);
