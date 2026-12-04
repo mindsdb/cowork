@@ -3299,8 +3299,7 @@ function othersFuseIn(lines: readonly MountInfoLine[], directory: DirectoryOnce)
  * FUSE mounts another account made anywhere in the table (`OthersFuse`). A
  * Linux bind mount, including a mount of a single file, can report the same
  * device as its parent, so its path is skipped before the initial mode pass
- * touches it. The table's last line for a mount point is the mount on top,
- * which alone decides which mount points there are (`mountsOnTop`), while
+ * touches it. Each mount point the table lists counts (`mountsOnTop`), and
  * every FUSE line counts for another account's mount
  * (`fuseMountCandidates`). Where there is no /proc, no mount is
  * listed, and the device number the pass compares is the only boundary
@@ -3415,8 +3414,12 @@ function mountInfoLines(table: string): MountInfoLine[] {
   });
 }
 
-/* The mount on top at each mount point of `lines`, by the last line for it,
- * since a later mount there hides an earlier one. */
+/* Each mount point of `lines`, with its last line there, for the set of
+ * mount points the pass enters none of as a folder of its own. Which mount
+ * sits on top at a point is not told here: root's `mount --move` of an
+ * older mount onto a point keeps that mount's earlier place in the table,
+ * so every FUSE line counts for another account's mount
+ * (`fuseMountCandidates`). */
 function mountsOnTop(lines: readonly MountInfoLine[]): Map<string, MountInfoLine> {
   return new Map(lines.map((line) => [line.mountPoint, line]));
 }

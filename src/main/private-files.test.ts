@@ -1450,6 +1450,45 @@ describe('othersFuseStartRefusal, the start gate', () => {
     }
   });
 
+  /* Each of the gate's messages names the folder it guards from `~` where
+   * it sits in the home folder, as anton's and cowork-server's do: a mount
+   * at it, a look that failed on the way to it, and a way to it the gate
+   * could not follow. */
+  it.each([
+    ['a mount at it', () => {
+      folder(anton, 0o700);
+      control.mountInfo = fuseLine(anton, theirs());
+      return 'sits at, above or inside ~/.anton, which Cowork keeps private to you';
+    }],
+    ['a look that failed on the way to it', () => {
+      const shared = folder(path.join(root, 'shared'), 0o777);
+      fs.symlinkSync(folder(path.join(shared, 'mine', 'anton'), 0o700), anton);
+      const holder = folder(path.join(shared, 'theirs'), 0o755);
+      control.mountInfo = fuseLine(folder(path.join(holder, 'mnt'), 0o700), theirs());
+      control.readdirFails.set(shared, 'EACCES');
+      control.lstatFails.set(holder, 'EIO');
+      return 'to tell whether the way to ~/.anton passes through that folder';
+    }],
+    ['a way to it the gate could not follow', () => {
+      fs.symlinkSync(path.join(root, 'elsewhere'), anton);
+      control.mountInfo = fuseLine(folder(path.join(root, 'theirs'), 0o700), theirs());
+      control.readlinkFails.set(anton, 'EIO');
+      return 'could not follow the path of ~/.anton';
+    }],
+  ] as [string, () => string][])('names the folder it guards from ~ for %s', (_case, arrange) => {
+    folder(home, 0o700);
+    const words = arrange();
+    const homeBefore = process.env.HOME;
+    process.env.HOME = root;
+    try {
+      const message = othersFuseStartRefusal(gateFolders(), LINUX)?.message;
+
+      expect(message).toContain(words);
+    } finally {
+      process.env.HOME = homeBefore;
+    }
+  });
+
   /* The gate compares the walk's path with each top's path one name at a
    * time, and where the ways part in a folder whose listing shows both names
    * byte for byte, it looks at nothing on the way to that top. So a link
@@ -1707,6 +1746,72 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect([...control.lstatSyncCalls, ...control.readlinks].filter((entry) => entry === spelled || entry.startsWith(`${spelled}${path.sep}`))).toEqual([]);
   });
 
+  /* Where the ways part in a folder whose listing shows both names byte for
+   * byte, the two are two entries only where they don't fold to one name,
+   * as `THEIRS` and `theirs` do on a CIFS share mounted with `nocase` that
+   * lists both: there a lookup of either may find the same entry, so the
+   * gate looks at both, finds the folder that holds another account's mount
+   * on the way, and refuses with no lookup below it. The fs fake finds
+   * `THEIRS` as `theirs` and lists both. */
+  it('refuses the start, and looks nothing up below it, where the way passes a listed name that folds to the name of a folder above another account’s FUSE mount top', () => {
+    folder(home, 0o700);
+    const share = folder(path.join(root, 'share'), 0o777);
+    const made = folder(path.join(share, 'theirs'), 0o755);
+    const top = folder(path.join(made, 'x'), 0o700);
+    folder(path.join(top, '.anton'), 0o700);
+    const spelled = path.join(share, 'THEIRS');
+    control.respelled.set(spelled, made);
+    const guarded = path.join(spelled, 'x', '.anton');
+    others = [guarded];
+    control.mountInfo = fuseLine(top, theirs());
+    control.listedNames.set(share, ['THEIRS', 'theirs']);
+    control.syncLookupsFail = new Set([top, path.join(spelled, 'x')]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toStrictEqual({ kind: 'others-fuse-mount', top, folder: guarded });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* The listing tells two names apart only where it shows both: on vfat a
+   * lookup of `share.` finds `share`, and the folder lists only `share`, so
+   * the gate looks at both, and refuses. The fs fake finds `share.` as
+   * `share`. */
+  it('refuses the start, and looks nothing up below it, where the way passes a name the folder doesn’t list that finds the folder above another account’s FUSE mount top', () => {
+    folder(home, 0o700);
+    const share = folder(path.join(root, 'share'), 0o777);
+    const top = folder(path.join(share, 'x'), 0o700);
+    folder(path.join(top, '.anton'), 0o700);
+    const spelled = path.join(root, 'share.');
+    control.respelled.set(spelled, share);
+    const guarded = path.join(spelled, 'x', '.anton');
+    others = [guarded];
+    control.mountInfo = fuseLine(top, theirs());
+    control.syncLookupsFail = new Set([top, path.join(spelled, 'x')]);
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toStrictEqual({ kind: 'others-fuse-mount', top, folder: guarded });
+    expect(control.syncLookups).toEqual([]);
+  });
+
+  /* Where the folder doesn't list the top's own name, as a top the table
+   * names by its 8.3 short name, `ANTON~1`, a folder made at the name on
+   * the way would not let the start go on, so the refusal says only to
+   * unmount it. */
+  it('says nothing of a folder to make where the folder doesn’t list the own name of another account’s FUSE mount top', () => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    folder(path.join(shared, 'anton-data'), 0o700);
+    const top = path.join(shared, 'ANTON~1');
+    fs.symlinkSync(path.join(shared, 'anton'), anton);
+    control.mountInfo = fuseLine(top, theirs());
+
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+    expect(refused?.refusal).toStrictEqual({ kind: 'others-fuse-beside', top, folder: anton });
+    expect(refused?.message).not.toContain('mkdir');
+    const file = refusalOfFileAt(path.join(anton, '.env'), LINUX);
+    expect(file).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(file?.missing).toBeUndefined();
+  });
+
   /* The table's last line at a mount point is not always the mount on top:
    * root's `mount --move` of an older mount onto a point keeps that mount's
    * earlier place in the table. So every line counts, and another account's
@@ -1956,11 +2061,13 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBe('A=1\n');
   });
 
-  /* The gate knows a folder that holds such a top by its device and inode,
-   * found by an lstat of the path the table gives, so a path that spells a
-   * folder above the top another way, as `share` for `SHARE` on a filesystem
-   * that ignores case, still stands in that folder, and meets the top at its
-   * own name there. The fs fake finds `share` as `SHARE`. */
+  /* The gate compares the walk's path with the table's a name at a time,
+   * and where two names differ in a folder whose listing doesn't show both
+   * apart, it looks at both entries and compares their device and inode
+   * (`sameEntry`), so a path that spells a folder above the top another
+   * way, as `share` for `SHARE` on a filesystem that ignores case, still
+   * stands in that folder, and meets the top at its own name there. The fs
+   * fake finds `share` as `SHARE`. */
   it.each([
     ['at it', (share: string) => path.join(share, 'x')],
     ['inside it', (share: string) => path.join(share, 'x', 'anton')],
@@ -1985,10 +2092,11 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
   /* A walk that ends at a guarded folder by another spelling of its path, as
    * `share` for `SHARE` on a filesystem that ignores case, meets no top on
-   * the way and none by the table's paths. The gate still knows that folder
-   * by its device and inode as one that holds such a top at some depth, so
-   * the mount is inside the guarded folder, and the start is refused. The
-   * second line's look below a folder takes it the same way. */
+   * the way and none by the table's paths. The gate's look at both
+   * spellings, where the listing doesn't show both apart, finds one entry,
+   * so that folder holds such a top at some depth, the mount is inside the
+   * guarded folder, and the start is refused. The second line's look below
+   * a folder takes it the same way. */
   it.each([
     ['at an entry of', ['x']],
     ['further down in', ['x', 'y']],
@@ -2430,9 +2538,10 @@ describe('othersFuseStartRefusal, the start gate', () => {
   });
 
   /* The sidecar's start reads the table itself for such a mount in the home,
-   * by its path and by the home's device and inode, so a mount in a home
-   * whose path spells a folder above it another way than the table does
-   * still refuses it. The fs fake finds `share` as `SHARE`. */
+   * by its path and by the home's names compared with the table's a name at
+   * a time (`othersTopsUnder`), so a mount in a home whose path spells a
+   * folder above it another way than the table does still refuses it. The
+   * fs fake finds `share` as `SHARE`. */
   it('refuses the sidecar’s start from a home whose path spells a folder above it another way than the table does, with another account’s FUSE mount inside the home', () => {
     const made = folder(path.join(root, 'b', 'SHARE'), 0o755);
     const top = folder(path.join(made, 'home', 'accounts', 'a'), 0o700);
@@ -5264,9 +5373,9 @@ describe('tightenHomeOnce', () => {
 
     /* Another person's desktop mounts sit in the table on every multi-user
      * computer. The look at root's link asks the account directory only
-     * about a top at an entry of a folder it stands in (`OthersFuse.entriesOf`),
-     * so the look reads none here, where no folder it meets holds the
-     * stand-in as an entry. */
+     * about a top at an entry of a folder it stands in that may hold it
+     * (`OthersFuse.reachedAt`), so the look reads none here, where no folder
+     * it meets holds the stand-in as an entry. */
     it('reads no account directory for root’s link into the home’s .moved-aside where the table lists only another person’s desktop mounts elsewhere', async () => {
       linuxAccounts({});
       folder(path.join(home, MOVED_ASIDE_DIR), 0o700);
@@ -5478,11 +5587,12 @@ describe('tightenHomeOnce', () => {
        * shows that top's own name byte for byte too, and every other case,
        * a listing that fails included, counts as reaching that top: a top
        * the table spells another way, or a name root's link spells another
-       * way, as `drop.` or `drop ` for `drop`. The folder is known by its
-       * device and inode, so a table that spells a folder above the top
-       * another way, as `DROP` for `drop`, still names the folder the look
-       * stands in: the fs fake finds `DROP` as `drop` there, as such a
-       * filesystem does. Each case returns the folder a lookup of `drop`,
+       * way, as `drop.` or `drop ` for `drop`. Where two names differ in a
+       * folder whose listing doesn't show both apart, the look compares both
+       * entries' device and inode (`sameEntry`), so a table that spells a
+       * folder above the top another way, as `DROP` for `drop`, still names
+       * the folder the look stands in: the fs fake finds `DROP` as `drop`
+       * there, as such a filesystem does. Each case returns the folder a lookup of `drop`,
        * or the name below it, reaches. */
       const theirSub = () => {
         const top = folder(path.join(drop, 'sub'), 0o755);
@@ -8464,6 +8574,26 @@ describe('checkPrivateEntries', () => {
     expect(control.syncLookups).toEqual([]);
   });
 
+  /* A top the table names at `tasks` by its path refuses the task too where
+   * the check's look off its way, for another such mount far away, fails
+   * with EIO in a folder it can't list, and the check looks nothing up at
+   * `tasks`. */
+  it('refuses the top of a FUSE mount another account made at tasks, by the table’s path, where a look off the way for another such mount fails with EIO', async () => {
+    folder(path.join(dir, 'config'), 0o700);
+    const top = folder(path.join(dir, 'tasks'), 0o700);
+    const far = desktopMountElsewhere(4242);
+    const line = (mountPoint: string, id: number) => `${id} 25 0:50 / ${mountPoint} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.mountInfo = line(top, 36) + line(far, 37);
+    control.readdirFails.set(path.dirname(root), 'EACCES');
+    control.lstatFails.set(path.join(path.dirname(root), path.relative(path.dirname(root), far).split(path.sep)[0]), 'EIO');
+    control.syncLookupsFail = new Set([top]);
+
+    const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
+
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named: { mounts: { entries: [top], count: 1 } } });
+    expect(control.syncLookups).toEqual([]);
+  });
+
   /* A table that spells `tasks` another way than the folder lists it, as
    * `TASKS` on a filesystem that ignores case, names a mount below it by
    * that spelling, and the check still finds it below `tasks`: the folder
@@ -8660,7 +8790,8 @@ describe('checkPrivateEntries', () => {
       } catch (err) {
         refusal = err;
       }
-      expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing: mindshub, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      expect((refusal as Error).message).toContain(`If ${mindshub} isn't there yet, make it (mkdir ${mindshub}) and start Cowork again instead`);
       expect(fs.existsSync(mindshub)).toBe(false);
       folder(mindshub, 0o700);
     }
