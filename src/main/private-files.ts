@@ -4873,12 +4873,15 @@ export function foldToOneName(one: string, other: string): boolean {
 
 /** `name` folded as the start gate folds a name: NFC, then lower case, then
  *  upper case, then lower case again, then NFC, with no locale. That joins
- *  every pair of names Python's `str.casefold` joins, and more, as the
- *  dotless `ı` with `i`, the long `ſ` with `s`, and the capital sharp `ẞ`
- *  with `ss`, so it refuses more, never less, and JavaScript and Python both
- *  have it built in, with no table: anton's and cowork-server's fold a name
- *  the same way, and tests/fixtures/name-fold.json, which Python wrote,
- *  holds what it gives for each code point. */
+ *  each character with what NFC and Python's `str.casefold` give it, as the
+ *  long `ſ` with `s` and the capital sharp `ẞ` with `ss`, and more, as the
+ *  dotless `ı` with `i`. A longer name whose marks NFC puts in another order
+ *  may fold apart from one `str.casefold` alone takes for it, as `α` with a
+ *  ypogegrammeni (U+0345) and a grave accent beside `α` with an iota and a
+ *  grave accent, which upper case takes as one name too. JavaScript and
+ *  Python both have it built in, with no table: anton's and cowork-server's
+ *  fold a name the same way, and tests/fixtures/name-fold.json, which Python
+ *  wrote, holds what it gives for each code point. */
 export function foldedName(name: string): string {
   return name.normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 }

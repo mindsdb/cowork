@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { foldToOneName, foldedName } from './private-files';
 
 /* What Python gave for its fold of each code point its Unicode version
- * assigns, and the names `str.casefold` takes as one name, written by
- * tests/fixtures/make-name-fold.py. anton's and cowork-server's start gates
+ * assigns, and the characters NFC and `str.casefold` take as one name,
+ * written by tests/fixtures/make-name-fold.py. anton's and cowork-server's start gates
  * fold names in Python, and Cowork's must fold them the same way, so the
  * three refuse the same names. */
 interface NameFoldFixture {
@@ -16,7 +16,8 @@ interface NameFoldFixture {
   assigned: [number, number][];
   /* Each code point whose fold isn't the code point itself, with its fold. */
   folded: [number, string][];
-  /* Each set of names `str.casefold` takes as one name, after NFC. */
+  /* Each set of characters NFC and `str.casefold` take as one name, with
+   * the string they give. */
   casefoldJoins: string[][];
 }
 
@@ -46,14 +47,14 @@ describe('the start gate’s name fold (foldedName, foldToOneName)', () => {
   /* Every two names of a set, not only each with the first: a comparison
    * that isn't transitive, as one by lower case or by upper case, joins `ß`
    * with both `ẞ` and `ss` and still keeps `ẞ` apart from `ss`. */
-  it('takes as one name each pair of names Python’s str.casefold takes as one name', () => {
+  it('takes as one name each pair of characters NFC and Python’s str.casefold take as one name', () => {
     const apart = fixture.casefoldJoins.filter((names) => names.some((one) => names.some((other) => !foldToOneName(one, other))));
     expect(apart).toEqual([]);
     expect(fixture.casefoldJoins.length).toBeGreaterThan(1_000);
   });
 
-  /* Where str.casefold keeps two names apart, the fold may still join them,
-   * which refuses more, never less. */
+  /* Names the fold takes as one name, the dotless ı with i among them,
+   * which str.casefold keeps apart. */
   it.each([
     ['the dotless ı with i', 'ı', 'i'],
     ['the long ſ with s', 'ſ', 's'],
