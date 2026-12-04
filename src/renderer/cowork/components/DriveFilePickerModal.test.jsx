@@ -88,6 +88,21 @@ describe('DriveFilePickerModal', () => {
     renderModal({ open: false });
     expect(apiMock.searchGoogleDriveFiles).not.toHaveBeenCalled();
   });
+
+  it('starts empty again after it is closed and reopened', async () => {
+    apiMock.searchGoogleDriveFiles.mockResolvedValue({ files: [file('f1', 'Roadmap')], next_page_token: '' });
+    const props = { connection: CONNECTION, onConfirm: vi.fn(), onClose: vi.fn() };
+    const { rerender } = render(<DriveFilePickerModal open {...props} />);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search Google Drive' }), 'road');
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Roadmap' }));
+
+    rerender(<DriveFilePickerModal open={false} {...props} />);
+    rerender(<DriveFilePickerModal open {...props} />);
+
+    expect(screen.getByRole('textbox', { name: 'Search Google Drive' })).toHaveValue('');
+    expect(await screen.findByRole('checkbox', { name: 'Roadmap' })).not.toBeChecked();
+    expect(apiMock.searchGoogleDriveFiles).toHaveBeenLastCalledWith('user-gmail-com', '', '');
+  });
 });
 
 describe('iconForMimeType', () => {

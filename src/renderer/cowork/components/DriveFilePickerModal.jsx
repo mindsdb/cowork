@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { searchGoogleDriveFiles } from '../api';
 import Ico from './Icons';
 import { Alert, Button, Input, Spinner } from './ui';
@@ -44,7 +44,7 @@ export default function DriveFilePickerModal({ open, connection, onConfirm, onCl
   const requestRef = useRef(0);
   const connectionName = connection?.name || '';
 
-  const runSearch = async (text, pageToken) => {
+  const runSearch = useCallback(async (text, pageToken) => {
     const requestId = ++requestRef.current;
     setLoading(true);
     setError('');
@@ -61,24 +61,30 @@ export default function DriveFilePickerModal({ open, connection, onConfirm, onCl
     } finally {
       if (requestRef.current === requestId) setLoading(false);
     }
-  };
+  }, [connectionName, t]);
 
-  useEffect(() => {
+  // Clear the chooser when it closes, during render rather than in an effect.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
-      requestRef.current++;
       setQuery('');
       setFiles([]);
       setNextPageToken('');
       setError('');
       setSelected(new Map());
     }
+  }
+
+  useEffect(() => {
+    if (!open) requestRef.current++;
   }, [open]);
 
   useEffect(() => {
     if (!open || !connectionName) return undefined;
     const timer = setTimeout(() => { runSearch(query, ''); }, query ? SEARCH_DELAY_MS : 0);
     return () => clearTimeout(timer);
-  }, [open, connectionName, query]);
+  }, [open, connectionName, query, runSearch]);
 
   const toggle = (file) => {
     setSelected((prev) => {
