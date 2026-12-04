@@ -12,11 +12,11 @@
       "noFreeGrant": "Ce compte n’inclut pas de jetons gratuits. Tous les modèles utilisent votre solde.",
       "allowanceStop": {
         "noGrant": "{noGrant} Votre solde est épuisé : ajoutez des fonds pour continuer.",
-        "withTime": "Votre quota gratuit est épuisé, tout comme votre solde. Ajoutez des fonds pour continuer, ou attendez sa réinitialisation à {time}.",
+        "withTime": "Votre quota gratuit est épuisé et votre solde est vide. Ajoutez des fonds pour continuer, ou attendez que plus soit disponible à {time}.",
         "noTime": "Votre quota gratuit est épuisé, tout comme votre solde. Ajoutez des fonds pour continuer.",
         "noTimeMobile": "Votre quota gratuit est épuisé, tout comme votre solde.",
         "noGrantMobile": "{noGrant} Votre solde est épuisé.",
-        "withTimeMobile": "Votre quota gratuit est épuisé, tout comme votre solde. Réinitialisation à {time}."
+        "withTimeMobile": "Votre quota gratuit est épuisé et votre solde est vide. Plus disponible à {time}."
       },
       "freeServingPaused": {
         "until": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à {until}. Votre quota n’est pas consommé. Ajoutez des fonds pour continuer dès maintenant.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Solde épuisé",
         "body": "Ajoutez des fonds pour lancer une autre tâche.",
-        "freeUsedToo": "Votre quota gratuit est également épuisé. Ajoutez des fonds ou attendez sa réinitialisation.",
-        "freeUsedTooWithTime": "Votre quota gratuit est également épuisé. Ajoutez des fonds ou attendez sa réinitialisation à {time}.",
+        "freeUsedToo": "Votre quota gratuit est épuisé aussi. Ajoutez des fonds, ou attendez que plus soit disponible.",
+        "freeUsedTooWithTime": "Votre quota gratuit est épuisé aussi. Ajoutez des fonds, ou attendez que plus soit disponible à {time}.",
         "freeUsedTooMobile": "Votre quota gratuit est également épuisé.",
-        "freeUsedTooWithTimeMobile": "Votre quota gratuit est également épuisé. Réinitialisation à {time}.",
+        "freeUsedTooWithTimeMobile": "Votre quota gratuit est épuisé aussi. Plus disponible à {time}.",
         "bodyMobile": "Votre solde est vide. Les modèles payants sont indisponibles."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Quota gratuit épuisé",
-        "body": "Les modèles gratuits utilisent désormais votre solde jusqu’à la réinitialisation de votre quota.",
-        "bodyWithTime": "Les modèles gratuits utilisent désormais votre solde jusqu’à la réinitialisation de votre quota à {time}."
+        "body": "Les modèles gratuits utilisent désormais votre solde jusqu'à ce que votre quota soit de nouveau disponible.",
+        "bodyWithTime": "Les modèles gratuits utilisent désormais votre solde jusqu'à ce que votre quota soit de nouveau disponible à {time}."
       },
       "freeLow": {
-        "body": "Ensuite, les modèles gratuits utiliseront votre solde jusqu’à la réinitialisation de votre quota.",
-        "bodyWithTime": "Ensuite, les modèles gratuits utiliseront votre solde jusqu’à la réinitialisation de votre quota à {time}.",
+        "body": "Ensuite, les modèles gratuits utilisent votre solde jusqu'à ce que plus soit disponible.",
+        "bodyWithTime": "Ensuite, les modèles gratuits utilisent votre solde jusqu'à ce que plus soit disponible à {time}.",
         "balanceLowToo": "Votre solde est également bas ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}}",
-        "onWallet": "Votre solde est utilisé aux tarifs API jusqu’à la réinitialisation.",
-        "onWalletWithTime": "Votre solde est utilisé aux tarifs API jusqu’à la réinitialisation à {time}.",
-        "paused": "Les tâches de votre forfait sont en pause jusqu’à la réinitialisation. Ajoutez des fonds pour continuer.",
+        "onWallet": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
+        "onWalletWithTime": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
+        "paused": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Ajoutez des fonds pour continuer.",
         "pausedWithTime": "Les tâches de votre forfait sont en pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
-        "pausedMobile": "Les tâches de votre forfait sont en pause jusqu’à la réinitialisation.",
+        "pausedMobile": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible.",
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
-        "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {de 5 heures}} utilisé",
-        "lowThenWallet": "Ensuite, les tâches utilisent votre solde aux tarifs API jusqu’à la réinitialisation.",
-        "lowThenWalletWithTime": "Ensuite, les tâches utilisent votre solde aux tarifs API jusqu’à la réinitialisation à {time}.",
-        "lowThenPause": "Ensuite, les tâches sont en pause jusqu’à la réinitialisation.",
+        "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
+        "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
+        "lowThenWalletWithTime": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
+        "lowThenPause": "Ensuite, les tâches sont en pause jusqu'à ce que plus soit disponible.",
         "lowThenPauseWithTime": "Ensuite, les tâches sont en pause jusqu’à {time}."
       },
-      "resetsAt": "Réinitialisation à {time}."
+      "resetsAt": "Plus disponible à {time}."
     },
     "scheduleWhen": {
       "timeZone": "heure de {city}",
@@ -1020,6 +1020,39 @@
       "title": "Point d’équipe et préparation des réunions",
       "description": "Un rapport d’avancement le lundi tiré de Slack et de tes outils de suivi, plus les actions extraites des transcriptions de réunions.",
       "prompt": "Rédige le point d’avancement de l’équipe pour cette semaine. Rassemble les mises à jour de Slack et de mes outils de suivi de projet : ce qui a été livré la semaine dernière, ce qui est en cours, ce qui est bloqué et qui en est responsable. Ajoute les actions ouvertes issues des transcriptions des réunions de la semaine dernière, avec responsables et échéances. Mets-le en forme pour que je puisse le coller dans Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Qui peut ouvrir ce projet",
+    "sharedBy": "Partagé par {name}",
+    "restrictedHint": "Partagé avec des équipes et des personnes choisies",
+    "ownerOnly": "Seul son propriétaire peut changer avec qui il est partagé.",
+    "changeFailed": "Impossible de changer qui peut ouvrir ce projet.",
+    "notice": {
+      "message": "Après une mise à jour, ce projet est partagé avec tout le monde chez {org}.",
+      "change": "Modifier",
+      "keep": "Conserver",
+      "keepFailed": "Impossible d'enregistrer. Réessayez."
+    },
+    "remove": {
+      "menuItem": "Retirer du projet",
+      "title": "Retirer « {name} » de ce projet ?",
+      "message": "{owner} l'a créé. Supprimez-le, ou rendez-le-lui dans son propre projet privé.",
+      "delete": "Le supprimer",
+      "giveBack": "Le rendre à {owner}",
+      "failed": "Impossible de le retirer. Réessayez.",
+      "deleted": "Supprimé",
+      "givenBack": "Rendu"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} et # autre personne} other {{names} et # autres personnes}} ont aussi travaillé ici. Que faire de leurs conversations et artefacts ?",
+    "deleteOthers": {
+      "label": "Leurs conversations et artefacts",
+      "giveBack": "Les leur rendre, dans leur propre projet privé",
+      "delete": "Les supprimer avec le projet"
+    },
+    "notShareable": {
+      "label": "Non partageable",
+      "hint": "General est votre espace privé : il ne peut pas être partagé. Pour travailler avec d'autres personnes, créez un projet et partagez-le."
     }
   }
 }

@@ -57,6 +57,8 @@ const accountState = vi.hoisted(() => ({
    *  cover is the restart decision and that the overrides reach the spawn. */
   orgStoreRoot: null as string | null,
   orgEnv: {} as Record<string, string>,
+  /** Which organization has claimed the account root's stores, if any. */
+  orgClaim: null as string | null,
 }));
 vi.mock('./account-data', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./account-data')>()),
@@ -64,8 +66,19 @@ vi.mock('./account-data', async (importOriginal) => ({
   readActiveOrg: () => (accountState.orgStoreRoot ? 'org-b' : null),
   orgStoreRoot: (accountRoot: string) => accountState.orgStoreRoot ?? accountRoot,
   orgStoreEnv: () => accountState.orgEnv,
+  readOrgClaim: () => (accountState.orgClaim
+    ? { kind: 'claimed', orgId: accountState.orgClaim }
+    : { kind: 'unclaimed' }),
 }));
-vi.mock('./minds-urls', () => ({ MINDS_API_HOST: 'https://gateway.example.test:8443', MINDS_ENV_SLUG: '' }));
+/** The build's environment slug; a test flips it for a staging build. */
+const mindsUrls = vi.hoisted(() => ({ envSlug: '' }));
+vi.mock('./minds-urls', () => ({
+  MINDS_API_HOST: 'https://gateway.example.test:8443',
+  MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai',
+  get MINDS_ENV_SLUG() {
+    return mindsUrls.envSlug;
+  },
+}));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
 vi.mock('./uv-paths', () => ({
@@ -137,12 +150,14 @@ import {
   setServerStartedHook,
   ensureSidecarOnCurrentAccountRoot,
   sidecarIsOnCurrentStores,
+  getRunningSidecarOrgId,
   serverClearsPendingCredentials,
   forgetServerCapability,
   activeStoreRoot,
   activeAccountDataRoot,
   isServerStarting,
   runningServerPort,
+  SERVER_STOP_CEILING_MS,
   forceReapServer,
   untilServerStartSettles,
   acceptMigrationBackup,
@@ -294,6 +309,7 @@ beforeEach(() => {
   accountState.dataRoot = '/tmp/cowork-test-home';
   accountState.orgStoreRoot = null;
   accountState.orgEnv = {};
+  accountState.orgClaim = null;
   osState.portHeld = false;
   osState.listenersOurs = true;
   osState.listenerVerdict = null;
@@ -681,6 +697,63 @@ describe('startServer failure diagnostics', () => {
     expect(child.stdin.ended).toBe(true);
   });
 
+  it('has the sidecar revoke its turn keys before a Windows quit kills the tree', async () => {
+    // taskkill /F ends python with no shutdown, so its own revoke never runs.
+    setPlatform('win32');
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    execHandler = (cmd) => {
+      if (cmd === 'taskkill') {
+        setTimeout(() => { child.exitCode = 0; child.emit('exit', 0); }, 0);
+        return { err: null, stdout: '' };
+      }
+      return { err: new Error('nothing found'), stdout: '' };
+    };
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    vi.mocked(fetch).mockClear();
+    vi.mocked(cp.execFile).mockClear();
+    execCalls = [];
+
+    await stopServer();
+
+    const calls = vi.mocked(fetch).mock.calls;
+    const revoke = calls.findIndex(([url]) => url === `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`);
+    expect(revoke).toBeGreaterThanOrEqual(0);
+    expect((calls[revoke][1] as RequestInit).headers).toHaveProperty('Authorization');
+    const taskkill = execCalls.findIndex((c) => c.cmd === 'taskkill');
+    expect(taskkill).toBeGreaterThanOrEqual(0);
+    expect(vi.mocked(fetch).mock.invocationCallOrder[revoke]).toBeLessThan(
+      vi.mocked(cp.execFile).mock.invocationCallOrder[taskkill],
+    );
+  });
+
+  it('stops the sidecar even when it cannot revoke its turn keys first', async () => {
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    vi.mocked(process.kill).mockImplementation(((pid: number, signal?: string) => {
+      signals.push([pid, String(signal)]);
+      child.exitCode = 0;
+      setTimeout(() => child.emit('exit', 0), 0);
+      return true;
+    }) as never);
+    expect((await startServer({ port: PORT, readyTimeoutMs: 5_000 })).ok).toBe(true);
+    vi.mocked(fetch).mockImplementation((async (url: string) => {
+      if (url === `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`) throw new Error('connection refused');
+      return { ok: true, status: 200 };
+    }) as never);
+
+    await stopServer();
+
+    expect(signals.length).toBeGreaterThan(0);
+    expect(isServerRunning()).toBe(false);
+  });
+
   it('says the backend was still starting when the cap runs out on a live child', async () => {
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => child as never) as never);
@@ -860,6 +933,31 @@ describe('dev-mode uv resolution', () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('uv not found');
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the build's environment", () => {
+  it("gives a staging build's server the build's ENV", async () => {
+    /* A packaged build deletes an inherited ENV at start (SCRUBBED_LAUNCH_ENV
+       in launch-guard.ts), so this pin is the server's only ENV, and it picks
+       the MindsHub hosts the server derives from ENV. */
+    mindsUrls.envSlug = 'staging';
+    const inherited = process.env.ENV;
+    delete process.env.ENV;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+    try {
+      await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    } finally {
+      mindsUrls.envSlug = '';
+      if (inherited !== undefined) process.env.ENV = inherited;
+    }
+
+    const options = vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions;
+    expect(options.env).toMatchObject({ ENV: 'staging' });
   });
 });
 
@@ -1589,6 +1687,194 @@ describe('the sidecar organization stores', () => {
 
     expect(spawnedEnv().DATABASE_URI).toBe('sqlite:////root/orgs/org-b/cowork.db');
     expect(spawnedEnv().COWORK_CODING_DIR).toBe('/root/orgs/org-b/coding');
+  });
+
+  it('remembers the organization it was started on, not a later record', async () => {
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    expect(getRunningSidecarOrgId()).toBe('org-b');
+
+    // A refresh after a switch on another device rewrites the record first.
+    accountState.orgStoreRoot = null;
+    expect(getRunningSidecarOrgId()).toBe('org-b');
+
+    await stopServer();
+    expect(getRunningSidecarOrgId()).toBeNull();
+  });
+
+  it('knows the organization while the sidecar is still starting', async () => {
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => child) as never);
+    const starting = startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    await vi.waitFor(() => expect(cp.spawn).toHaveBeenCalled());
+
+    expect(getRunningSidecarOrgId()).toBe('org-b');
+
+    healthUp = true;
+    await starting;
+  });
+
+  it('picks up the org that claims its stores after starting with none', async () => {
+    // A fresh install opens signed out, then the sign-in claims the same stores,
+    // so nothing restarts the sidecar.
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    expect(getRunningSidecarOrgId()).toBeNull();
+
+    accountState.orgClaim = 'org-a';
+    expect(getRunningSidecarOrgId()).toBe('org-a');
+
+    await stopServer();
+    expect(getRunningSidecarOrgId()).toBeNull();
+  });
+
+  it('forgets the organization when the sidecar crashes', async () => {
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    expect(getRunningSidecarOrgId()).toBe('org-b');
+
+    child.emit('exit', 1);
+
+    expect(getRunningSidecarOrgId()).toBeNull();
+  });
+
+  it('a replaced child that exits late leaves its replacement running', async () => {
+    accountState.orgStoreRoot = '/root/orgs/org-a';
+    const old = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return old as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    // The old child ignores both signals, so the stop gives up on it and clears the slot.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const stopping = stopServer();
+      await vi.advanceTimersByTimeAsync(SERVER_STOP_CEILING_MS);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    const replacement = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return replacement as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    old.emit('exit', null, 'SIGKILL');
+
+    expect(isServerRunning()).toBe(true);
+    expect(getRunningSidecarOrgId()).toBe('org-b');
+  });
+
+  it('a stopped child that exits late while its replacement starts is not a crash', async () => {
+    const old = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return old as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    // The old child ignores both signals, so the stop gives up on it and clears the slot.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const stopping = stopServer();
+      await vi.advanceTimersByTimeAsync(SERVER_STOP_CEILING_MS);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const replacement = makeChild();
+      vi.mocked(cp.spawn).mockImplementation((() => {
+        // The new start has already reset the stop intent and holds no child yet.
+        old.emit('exit', null, 'SIGKILL');
+        // Not read as a crash: the new start's own state stands.
+        expect(getServerDiagnostics().lastStopIntentional).not.toBe(false);
+        setTimeout(() => { healthUp = true; }, 0);
+        return replacement as never;
+      }) as never);
+      await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+      const logged = output.mock.calls.map((call) => String(call[0]));
+      expect(logged.some((line) => line.includes('backend_exited'))).toBe(false);
+      expect(isServerRunning()).toBe(true);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it('a stopped child that exits late after its replacement crashed leaves the crash on record', async () => {
+    const old = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return old as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    // The old child ignores both signals, so the stop gives up on it and clears the slot.
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      const stopping = stopServer();
+      await vi.advanceTimersByTimeAsync(SERVER_STOP_CEILING_MS);
+      await stopping;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const replacement = makeChild();
+      vi.mocked(cp.spawn).mockImplementation((() => {
+        setTimeout(() => { healthUp = true; }, 0);
+        return replacement as never;
+      }) as never);
+      await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+      replacement.emit('exit', 3, null);
+      old.emit('exit', null, 'SIGKILL');
+
+      expect(getServerDiagnostics().lastStopIntentional).toBe(false);
+      expect(getServerDiagnostics().lastExitCode).toBe(3);
+      expect(isServerRunning()).toBe(false);
+    } finally {
+      output.mockRestore();
+    }
+  });
+
+  it('names the auth it signs in against, so a PR environment mints its own keys', async () => {
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+
+    expect(spawnedEnv().COWORK_MINDS_AUTH_ORIGIN).toBe('https://auth-pr-auth-1.dev.mindshub.ai');
+  });
+
+  it('has the sidecar revoke its turn keys before an organization switch restarts it', async () => {
+    spawnHealthy();
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    vi.mocked(fetch).mockClear();
+
+    accountState.orgStoreRoot = '/root/orgs/org-b';
+    spawnHealthy();
+    await expect(ensureSidecarOnCurrentAccountRoot()).resolves.toBe(true);
+
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      `http://127.0.0.1:${PORT}/api/v1/runtime-credential/minds/prepare-shutdown`,
+      expect.objectContaining({ method: 'POST' }),
+    );
   });
 
   it('reads as foreign after an organization switch, so it is restarted', async () => {

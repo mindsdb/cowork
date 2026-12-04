@@ -70,6 +70,7 @@
     "needFolder": "Pick a project with a folder before launching Claude Code.",
     "needModel": "Pick a model before launching Claude Code.",
     "noKey": "No MindsHub API key configured — sign in with MindsHub or add a key in Settings before using coding mode.",
+    "noTurnKey": "The MindsHub key for this organization isn't available yet. Reconnect and try again.",
     "createFailed": "Could not create the Claude Code task."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Delete project \"{name}\"?",
     "messageExternal": "The project and its conversations will be removed. Your folder {path} stays where it is and your own files in it are not touched, though Cowork's skills/ and .anton/ folders are left behind inside it. This can't be undone.",
     "message": "All conversations, scratchpad output, memory, and artifacts under this project will be removed from disk. This can't be undone.",
+    "messageShared": "Your conversations, scratchpad output, memory and artifacts under this project will be removed from disk. This can't be undone.",
     "confirm": "Delete project",
     "failed": "Couldn't delete this project. Nothing was removed; try again."
   },

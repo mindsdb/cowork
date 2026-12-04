@@ -1100,6 +1100,7 @@ export default function Composer({
           warning={usageWarning}
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
+          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
         />
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 

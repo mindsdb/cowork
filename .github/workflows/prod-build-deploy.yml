@@ -38,12 +38,10 @@ jobs:
     permissions:
       contents: read
       id-token: write # the build's ECR role, assumed over OIDC
-      # Granted so build-deploy.yml loads; the Argo CD deploy is off here.
-      statuses: write
+      statuses: write # the argocd/prod/cowork-frontend commit status the Argo CD deploy sets
     uses: ./.github/workflows/build-deploy.yml
     with:
       build-environment: production
-      build-runner: mdb-prod
     secrets: inherit
 
   auto-release:
@@ -63,6 +61,7 @@ jobs:
     permissions:
       contents: read
       actions: read # nested setup-failure notification
+      id-token: write # the installer upload's AWS role, assumed over OIDC
     uses: ./.github/workflows/build-installers.yml
     with:
       # prod -> the PyPI stable stream: immutable, versioned, yankable, and no

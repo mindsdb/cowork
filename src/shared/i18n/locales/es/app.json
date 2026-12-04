@@ -70,6 +70,7 @@
     "needFolder": "Elige un proyecto con una carpeta antes de iniciar Claude Code.",
     "needModel": "Elige un modelo antes de iniciar Claude Code.",
     "noKey": "No hay una clave API de MindsHub configurada: inicia sesión con MindsHub o agrega una clave en Configuración antes de usar el modo de código.",
+    "noTurnKey": "La clave de MindsHub para esta organización aún no está disponible. Vuelve a conectarte e inténtalo de nuevo.",
     "createFailed": "No se pudo crear la tarea de Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "¿Eliminar el proyecto \"{name}\"?",
     "messageExternal": "Se eliminarán el proyecto y sus conversaciones. Tu carpeta {path} se queda donde está y tus propios archivos no se tocan, aunque las carpetas skills/ y .anton/ de Cowork quedan dentro de ella. Esto no se puede deshacer.",
     "message": "Se eliminarán del disco todas las conversaciones, la salida del scratchpad, la memoria y los artefactos de este proyecto. Esto no se puede deshacer.",
+    "messageShared": "Tus conversaciones, resultados del scratchpad, memoria y artefactos de este proyecto se eliminarán del disco. Esto no se puede deshacer.",
     "confirm": "Eliminar proyecto",
     "failed": "No se pudo eliminar este proyecto. No se quitó nada; inténtalo de nuevo."
   },

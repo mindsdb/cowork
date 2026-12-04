@@ -28,6 +28,8 @@ export const UPGRADE_PLACEMENTS = Object.freeze([
   'model_picker',
   'usage_bar',
   'usage_settings',
+  'usage_panel',
+  'code_composer',
   'compare',
 ] as const);
 

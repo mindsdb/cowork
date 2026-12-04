@@ -195,7 +195,7 @@ export function nodeEnvProxyOn(value: string | undefined): boolean {
  * Deleting them there keeps Chromium's children and the sidecar from seeing
  * them, and it keeps the app starting for a user who sets one for their own
  * debugging, where refusing to start would not. A packaged build then uses
- * the values baked in at build time. */
+ * the values baked in at build time, or the local server's own defaults. */
 export const SCRUBBED_LAUNCH_ENV = [
   'SSLKEYLOGFILE',
   'NODE_TLS_REJECT_UNAUTHORIZED',
@@ -223,8 +223,9 @@ export const SCRUBBED_LAUNCH_ENV = [
  * `auth_service_base_url` sets the same setting as `AUTH_SERVICE_BASE_URL`,
  * and on Windows Python's `os.environ` upper-cases every name first. So the
  * scrub compares `toUpperCase().toLowerCase()`. Upper-casing turns the long s
- * (U+017F) into `S` and the dotless i (U+0131) into `I`, as Python on Windows
- * does, and lower-casing folds the Kelvin sign (U+212A) to `k`, as
+ * (U+017F) into `S`, the dotless i (U+0131) into `I`, the sharp s (U+00DF)
+ * into `SS` and a ligature such as U+FB01 (fi, as in `SSL_CERT_FILE`) into its
+ * letters, as Python on Windows does, and lower-casing folds the Kelvin sign (U+212A) to `k`, as
  * `str.lower()` does. Elsewhere such a spelling is a name nothing reads, so
  * deleting it costs nothing. */
 export function scrubLaunchEnv(env: NodeJS.ProcessEnv, packaged: boolean): void {

@@ -12,11 +12,11 @@
       "noFreeGrant": "Questo account non include token gratuiti. Tutti i modelli usano il tuo saldo.",
       "allowanceStop": {
         "noGrant": "{noGrant} Il tuo saldo è esaurito: aggiungi fondi per continuare.",
-        "withTime": "Hai esaurito la quota gratuita e il tuo saldo è a zero. Aggiungi fondi per continuare a lavorare, oppure attendi che la quota si rinnovi alle {time}.",
+        "withTime": "La tua quota gratuita è esaurita e il tuo saldo è vuoto. Aggiungi fondi per continuare a lavorare, o attendi che ci sia altro disponibile alle {time}.",
         "noTime": "Hai esaurito la quota gratuita e il tuo saldo è a zero. Aggiungi fondi per continuare a lavorare.",
         "noTimeMobile": "Hai esaurito la quota gratuita e il tuo saldo è a zero.",
         "noGrantMobile": "{noGrant} Il tuo saldo è a zero.",
-        "withTimeMobile": "Hai esaurito la quota gratuita e il tuo saldo è a zero. Si rinnova alle {time}."
+        "withTimeMobile": "La tua quota gratuita è esaurita e il tuo saldo è vuoto. Altro disponibile alle {time}."
       },
       "freeServingPaused": {
         "until": "I modelli gratuiti sono sospesi per tutti fino alle {until}. La tua quota non viene consumata. Aggiungi fondi per continuare a lavorare subito.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Saldo esaurito",
         "body": "Aggiungi fondi per avviare un’altra attività.",
-        "freeUsedToo": "Hai esaurito anche la quota gratuita. Aggiungi fondi o attendi che si rinnovi.",
-        "freeUsedTooWithTime": "Hai esaurito anche la quota gratuita. Aggiungi fondi o attendi che si rinnovi alle {time}.",
+        "freeUsedToo": "Anche la tua quota gratuita è esaurita. Aggiungi fondi, o attendi che ci sia altro disponibile.",
+        "freeUsedTooWithTime": "Anche la tua quota gratuita è esaurita. Aggiungi fondi, o attendi che ci sia altro disponibile alle {time}.",
         "freeUsedTooMobile": "Hai esaurito anche la quota gratuita.",
-        "freeUsedTooWithTimeMobile": "Hai esaurito anche la quota gratuita. Si rinnova alle {time}.",
+        "freeUsedTooWithTimeMobile": "Anche la tua quota gratuita è esaurita. Altro disponibile alle {time}.",
         "bodyMobile": "Il tuo saldo è esaurito. I modelli a pagamento non sono disponibili."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Quota gratuita esaurita",
-        "body": "I modelli gratuiti ora usano il tuo saldo finché la quota non si rinnova.",
-        "bodyWithTime": "I modelli gratuiti ora usano il tuo saldo finché la quota non si rinnova alle {time}."
+        "body": "I modelli gratuiti ora usano il tuo saldo finché non ci sarà altra quota disponibile.",
+        "bodyWithTime": "I modelli gratuiti ora usano il tuo saldo finché non ci sarà altra quota disponibile alle {time}."
       },
       "freeLow": {
-        "body": "Dopodiché, i modelli gratuiti useranno il tuo saldo finché la quota non si rinnova.",
-        "bodyWithTime": "Dopodiché, i modelli gratuiti useranno il tuo saldo finché la quota non si rinnova alle {time}.",
+        "body": "Dopo, i modelli gratuiti usano il tuo saldo finché non ci sarà altro disponibile.",
+        "bodyWithTime": "Dopo, i modelli gratuiti usano il tuo saldo finché non ci sarà altro disponibile alle {time}.",
         "balanceLowToo": "Anche il tuo saldo è basso ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
-        "onWallet": "Usi il tuo saldo a tariffe API fino al rinnovo.",
-        "onWalletWithTime": "Usi il tuo saldo a tariffe API fino al rinnovo alle {time}.",
-        "paused": "Le attività del tuo piano sono in pausa fino al rinnovo. Aggiungi fondi per continuare.",
+        "onWallet": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
+        "onWalletWithTime": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
+        "paused": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Aggiungi fondi per continuare.",
         "pausedWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Aggiungi fondi per continuare.",
-        "pausedMobile": "Le attività del tuo piano sono in pausa fino al rinnovo.",
+        "pausedMobile": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile.",
         "pausedWithTimeMobile": "Le attività del tuo piano sono in pausa fino alle {time}.",
-        "lowTitle": "Hai usato il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
-        "lowThenWallet": "Dopo, le attività usano il tuo saldo a tariffe API fino al rinnovo.",
-        "lowThenWalletWithTime": "Dopo, le attività usano il tuo saldo a tariffe API fino al rinnovo alle {time}.",
-        "lowThenPause": "Dopo, le attività vanno in pausa fino al rinnovo.",
+        "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+        "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
+        "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
+        "lowThenPause": "Dopo, le attività vanno in pausa finché non ci sarà altro disponibile.",
         "lowThenPauseWithTime": "Dopo, le attività vanno in pausa fino alle {time}."
       },
-      "resetsAt": "Si rinnova alle {time}."
+      "resetsAt": "Altro disponibile alle {time}."
     },
     "scheduleWhen": {
       "timeZone": "ora di {city}",
@@ -1020,6 +1020,39 @@
       "title": "Stato del team e preparazione delle riunioni",
       "description": "Un report di stato il lunedì costruito da Slack e dai tuoi strumenti di progetto, più le azioni estratte dalle trascrizioni delle riunioni.",
       "prompt": "Scrivi il report di stato del team di questa settimana. Raccogli gli aggiornamenti da Slack e dai miei strumenti di gestione progetti: cosa è stato rilasciato la settimana scorsa, cosa è in corso, cosa è bloccato e chi ne è responsabile. Aggiungi le azioni aperte dalle trascrizioni delle riunioni della settimana scorsa, con responsabili e scadenze. Formattalo in modo che possa incollarlo su Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Chi può aprire questo progetto",
+    "sharedBy": "Condiviso da {name}",
+    "restrictedHint": "Condiviso con team e persone scelti",
+    "ownerOnly": "Solo il proprietario può cambiare con chi è condiviso.",
+    "changeFailed": "Impossibile cambiare chi può aprire questo progetto.",
+    "notice": {
+      "message": "Dopo un aggiornamento, questo progetto è condiviso con tutti in {org}.",
+      "change": "Cambia",
+      "keep": "Mantieni",
+      "keepFailed": "Impossibile salvare. Riprova."
+    },
+    "remove": {
+      "menuItem": "Rimuovi dal progetto",
+      "title": "Rimuovere \"{name}\" da questo progetto?",
+      "message": "L'ha creato {owner}. Eliminalo o restituiscilo nel suo progetto privato.",
+      "delete": "Eliminalo",
+      "giveBack": "Restituiscilo a {owner}",
+      "failed": "Impossibile rimuoverlo. Riprova.",
+      "deleted": "Eliminato",
+      "givenBack": "Restituito"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e # altra persona} other {{names} e altre # persone}} hanno lavorato qui. Cosa deve succedere alle loro conversazioni e ai loro artefatti?",
+    "deleteOthers": {
+      "label": "Le loro conversazioni e i loro artefatti",
+      "giveBack": "Restituirli, nel loro progetto privato",
+      "delete": "Eliminarli insieme al progetto"
+    },
+    "notShareable": {
+      "label": "Non condivisibile",
+      "hint": "General è il tuo spazio privato, quindi non può essere condiviso. Per lavorare con altri, crea un progetto e condividilo."
     }
   }
 }

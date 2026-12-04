@@ -131,6 +131,14 @@ export interface SkillAccessPayload {
   always_on: boolean;
 }
 
+/** `PUT /projects/{id}/sharing`'s body (ENG-4943). */
+export interface ProjectAccessPayload {
+  org_allowed: boolean;
+  allowed_team_ids: string[];
+  allowed_user_ids: string[];
+  notify?: boolean;
+}
+
 /** The same route's body from someone who may switch only "always on" (a
  *  member of a team the skill is shared with): the route keeps the audience. */
 export interface SkillAlwaysOnPayload {
@@ -186,6 +194,10 @@ export function skillAccessRequest(
   options: { alwaysOn: boolean },
 ): SkillAccessPayload;
 export function skillAlwaysOnRequest(alwaysOn: boolean): SkillAlwaysOnPayload;
+export function projectAccessRequest(
+  audience: Pick<Audience, 'orgAllowed' | 'teamIds' | 'userIds'>,
+  options?: { notify?: boolean | null },
+): ProjectAccessPayload;
 export function orgRestrictedAccessRequest(audience: Audience & { ownerOnly: boolean }): OrgRestrictedAccessPayload;
 export function desktopRestrictedAccessRequest(audience: { emails: string[]; ownerOnly: boolean; orgAllowed?: boolean }): DesktopRestrictedAccessPayload;
 export function withNotifyRequest<P extends { mode: string }>(

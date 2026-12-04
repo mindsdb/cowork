@@ -309,12 +309,24 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
     vi.stubEnv('UV_TOOL_BIN_DIR', '/tmp/other/bin');
     vi.stubEnv('MINDS_API_HOST', 'https://api.example.test');
+    // The names that pick the host receiving the user's MindsHub credential
+    // from the server, one in a spelling Python's str.lower() folds to it.
+    vi.stubEnv('AUTH_SERVICE_BASE_URL', 'http://127.0.0.1:9999');
+    vi.stubEnv('cowork_turn_auth_internal_base_url', 'http://127.0.0.1:9998');
+    vi.stubEnv('ENV', 'dev');
+    vi.stubEnv('POD_NAMESPACE', 'pr-attacker');
+    vi.stubEnv('NAMESPACE', 'pr-attacker');
 
     await expect(import('./index')).rejects.toThrow(/Cannot find module '\.\/app'/);
     expect(process.env.SSLKEYLOGFILE).toBeUndefined();
     expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBeUndefined();
     expect(process.env.UV_TOOL_BIN_DIR).toBeUndefined();
     expect(process.env.MINDS_API_HOST).toBeUndefined();
+    expect(process.env.AUTH_SERVICE_BASE_URL).toBeUndefined();
+    expect(process.env.cowork_turn_auth_internal_base_url).toBeUndefined();
+    expect(process.env.ENV).toBeUndefined();
+    expect(process.env.POD_NAMESPACE).toBeUndefined();
+    expect(process.env.NAMESPACE).toBeUndefined();
   });
 
   it('keeps SSLKEYLOGFILE and NODE_TLS_REJECT_UNAUTHORIZED in a development run', async () => {

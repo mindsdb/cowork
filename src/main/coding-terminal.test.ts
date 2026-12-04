@@ -70,7 +70,7 @@ describe('coding-terminal', () => {
     launchHost.origin = 'https://api.staging.mindshub.ai';
     fsStore.clear();
     detectClaudeCodeMock.mockResolvedValue({ installed: true, path: '/usr/local/bin/claude' });
-    revealMindsApiKeyMock.mockResolvedValue('mdb_test_token');
+    revealMindsApiKeyMock.mockResolvedValue({ key: 'mdb_test_token', reason: null });
     ensureTaskWorktreeMock.mockReset();
     removeTaskWorktreeMock.mockReset();
     ensureTaskWorktreeMock.mockImplementation(async (repoPath: string, taskId: string) => ({
@@ -235,6 +235,7 @@ describe('coding-terminal', () => {
 
   it('reconnecting to a task whose worktree already exists uses --continue and skips retyping the message', async () => {
     ensureTaskWorktreeMock.mockResolvedValue({ path: '/proj/.claude-mindshub/tasks/task-old', isNew: false });
+    revealMindsApiKeyMock.mockResolvedValue({ key: 'mdb_turn', reason: null });
     const { startCodingTerminal } = await import('./coding-terminal');
     const child = new FakeUtilityProcess();
     forkMock.mockReturnValue(child);
@@ -248,6 +249,8 @@ describe('coding-terminal', () => {
       cwd: '/proj/.claude-mindshub/tasks/task-old',
       args: ['--model', 'kimi', '--continue'],
       initialInput: undefined,
+      // A reopened conversation bills the pinned turn key, like a new one.
+      env: expect.objectContaining({ ANTHROPIC_AUTH_TOKEN: 'mdb_turn' }),
     }));
   });
 
@@ -303,13 +306,24 @@ describe('coding-terminal', () => {
   });
 
   it('fails when no MindsHub API key is configured', async () => {
-    revealMindsApiKeyMock.mockResolvedValue(null);
+    revealMindsApiKeyMock.mockResolvedValue({ key: null, reason: null });
     const { startCodingTerminal } = await import('./coding-terminal');
     const sender = fakeSender();
 
     const result = await startCodingTerminal('task-3', { projectPath: '/proj', message: '', model: 'kimi' }, 80, 24, sender);
 
     expect(result.ok).toBe(false);
+    expect(forkMock).not.toHaveBeenCalled();
+  });
+
+  it('shows the server reason when signed in with no turn key yet', async () => {
+    const reason = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
+    revealMindsApiKeyMock.mockResolvedValue({ key: null, reason });
+    const { startCodingTerminal } = await import('./coding-terminal');
+
+    const result = await startCodingTerminal('task-4', { projectPath: '/proj', message: '', model: 'kimi' }, 80, 24, fakeSender());
+
+    expect(result).toEqual({ ok: false, reason });
     expect(forkMock).not.toHaveBeenCalled();
   });
 

@@ -11,6 +11,7 @@ import { isCustomMcp } from '../../lib/customMcp';
 import { useConfirm } from '../ConfirmModal';
 import Ico from '../Icons';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
 const ACCESS_LABEL_KEYS = {
   read: 'skillCard.readOnly',
@@ -30,7 +31,7 @@ export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) 
   }
   // Reuse public assets without emitting a second, hashed copy. Only safe
   // connector IDs can form a local path; missing logos fall back to an initial.
-  const src = /^[a-z0-9_]+$/.test(engine) ? `logos/${engine}.svg` : null;
+  const src = /^[a-z0-9_]+$/.test(engine) ? publicAsset(`logos/${engine}.svg`) : null;
   return (
     <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-sm font-semibold text-ink-2" style={box}>
       {src && failed !== src

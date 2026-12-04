@@ -205,7 +205,8 @@ export default function GalleryColumn({
 
   // When the gallery opens, move the cursor into it so Escape and the arrows work.
   // If an example is open, it covers the search box, so use the example's title.
-  // This only runs on open, because picking an example already moves the cursor.
+  // This runs on open, and again when the person asks for the column while it is
+  // open (the checklist's Try an example); picking an example already moves the cursor.
   // Before the list has loaded there is neither; the loading message holds focus
   // until the list arrives.
   useEffect(() => {
