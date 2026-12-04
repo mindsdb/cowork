@@ -79,8 +79,8 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
     modelDisabledReasons: {},
     modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro' },
   };
-  const openFree = async (planValue = plan('free')) => {
-    const usage = { reachable: true, isBillingOwner: true, plan: planValue };
+  const openFree = async (planValue = plan('free'), { isBillingOwner = true } = {}) => {
+    const usage = { reachable: true, isBillingOwner, plan: planValue };
     render(
       <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
         <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, FREE_META)} />
@@ -143,11 +143,12 @@ describe('ModelSelect on Free: a row the wallet locks names the plan that includ
   });
 
   it.each([
-    ['no plan on the read', null, true],
-    ['a team organization', plan('free'), false],
-  ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal) => {
+    ['no plan on the read', null, true, true],
+    ['a team organization', plan('free'), false, true],
+    ['a member of a personal organization who is not its billing owner', plan('free'), true, false],
+  ])('keeps Needs credits and offers no plan with %s', async (_label, planValue, personal, isBillingOwner) => {
     account.current = { ...account.current, orgIsPersonal: personal };
-    const { glm } = await openFree(planValue);
+    const { glm } = await openFree(planValue, { isBillingOwner });
     expect(within(glm).getByText('Needs credits')).toBeInTheDocument();
     expect(within(glm).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(within(glm).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
