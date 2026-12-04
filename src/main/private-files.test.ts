@@ -1806,11 +1806,11 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(looksAtSpelled()).toEqual([]);
   });
 
-  /* The gate's fold joins names that Python's str.casefold keeps apart, as
-   * the dotless ı with i, or the capital sharp ẞ with ss (`foldedName`),
-   * and refuses more, never less: a disk that ignores case may find one
-   * entry by either, as anton's and cowork-server's gates take it. The fs
-   * fake lists both names. */
+  /* The gate's fold joins the dotless ı with i, which Python's str.casefold
+   * keeps apart, and the capital sharp ẞ with ss, which it joins too
+   * (`foldedName`): a disk that ignores case may find one entry by either,
+   * as anton's and cowork-server's gates take it. The fs fake lists both
+   * names. */
   it.each([
     ['a dotless ı', 'theırs', 'theirs'],
     ['a capital sharp ẞ', 'STRAẞE', 'strasse'],
