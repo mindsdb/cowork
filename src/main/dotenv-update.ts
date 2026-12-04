@@ -3,9 +3,10 @@
  * well as the write. Each caller then edits the previous caller's result. A
  * dotenv another account wrote into a home an older build left open reads as
  * none (`readOwnTextFileSync`), so its lines never reach the user's own file,
- * and the write replaces it. One whose owner Windows could not report may be
- * the user's own, so the update rejects with `OwnerUnread` and writes nothing,
- * which leaves every line of it as it is. */
+ * and the write replaces it. One whose owner Cowork could not check, as where
+ * Windows could not report it or the Linux mount table could not be read, may
+ * be the user's own, so the update rejects with `OwnerUnread` and writes
+ * nothing, which leaves every line of it as it is. */
 import * as fs from 'fs';
 import * as path from 'path';
 import { readOwnTextFileSync, writeEnvFileAtomic } from './private-files';

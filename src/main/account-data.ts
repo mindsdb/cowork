@@ -324,7 +324,7 @@ export function isReachedThroughAnotherAccountsLink(home: string, accountRoot: s
  * Who owns `home`. `unreadable` is distinct from `unclaimed` on purpose: a
  * corrupt claim must never read as free, or the next account to sign in would
  * adopt a root that already holds someone's data. `unread` is what a claim
- * whose owner Windows could not report reads as (`OwnerUnread`): unreadable,
+ * whose owner Cowork could not check reads as (`OwnerUnread`): unreadable,
  * except where `resolveAccountRoot` routes a session. It is asked only then.
  */
 function readClaimRecord(
@@ -370,8 +370,9 @@ export function readAccountClaim(home: string): ClaimState {
  * read that failed stays failed for the launch. */
 let _accountChangedThisLaunch = false;
 
-/* The claim as `resolveAccountRoot` routes by it. One whose owner Windows could
- * not report once, as when one owner read before the home's walk fails, routes
+/* The claim as `resolveAccountRoot` routes by it. One whose owner Cowork could
+ * not check once, as when one owner read before the home's walk fails, or, on
+ * Linux, when its reader's read of the mount table fails, routes
  * as unclaimed, as it would were the file not there, only while the home holds
  * no account root but a quarantine one and this launch has signed in no
  * account other than the one the account record named
@@ -498,7 +499,7 @@ export function readActiveAccount(home: string): ActiveAccount {
   try {
     return readActiveAccountOrUnread(home);
   } catch {
-    // A record whose owner Windows could not report (`OwnerUnread`).
+    // A record whose owner Cowork could not check (`OwnerUnread`).
     return { kind: 'unknown' };
   }
 }
@@ -552,7 +553,7 @@ function stageUnresolved(home: string): { tmp: string; target: string } {
 }
 
 /* The account the record names, signed in or last, or null where it names
- * none: unknown, unresolved, or one whose owner Windows could not report
+ * none: unknown, unresolved, or one whose owner Cowork could not check
  * (`OwnerUnread`). */
 function namedByRecord(home: string): string | null {
   let current: ActiveAccount;

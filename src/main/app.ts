@@ -167,7 +167,8 @@ function getAntonEnvPath(): string {
 /* A state.json another account wrote while an older build left the home open
  * reads as none (readOwnTextFileSync), and the rewrite is a new file renamed
  * over the name (writePrivateFileSync), never a write into the one there. One
- * whose owner Windows could not report throws, and is left as it is. */
+ * whose owner Cowork could not check (`OwnerUnread`) throws, and is left as it
+ * is. */
 function clearStoredProviderState(accountRoot: string): void {
   const statePath = coworkStatePathIn(accountRoot);
   try {

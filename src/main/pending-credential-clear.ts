@@ -199,8 +199,9 @@ export function installedServerClearsPendingCredentials(home: string): boolean |
  * (`readOwnTextFileSync`, which reads one another account wrote, or a link to
  * one, as none), and the merged list is a new 0600 file renamed over the name
  * (`writePrivateFileSync`), so nothing is written through a link or into a
- * file another account planted there. A list whose owner Windows could not
- * report may be the user's own, so it stays as it is, and this returns false.
+ * file another account planted there. A list whose owner Cowork could not
+ * check (`OwnerUnread`) may be the user's own, so it stays as it is, and this
+ * returns false.
  */
 export function holdUnconfirmedClears(home: string, stores: string[]): boolean {
   if (stores.length === 0) return true;
@@ -272,7 +273,7 @@ export function settleUnconfirmedClears(home: string, clears: boolean): void {
     if (!clears) {
       /* A list another account wrote while an older build left the home open
        * names no store of the user's (readOwnTextFileSync). One whose owner
-       * Windows could not report throws, and stays, with its markers, for later. */
+       * Cowork could not check throws, and stays, with its markers, for later. */
       const stores = (readOwnTextFileSync(file) ?? '').split('\n').filter(Boolean);
       for (const root of stores) fs.rmSync(path.join(root, PENDING_CLEAR_MARKER), { force: true });
     }

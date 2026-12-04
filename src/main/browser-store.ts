@@ -79,7 +79,7 @@ export class BrowserStore {
   /* The store sits in an account root. One another account wrote there while
    * an older build left the home open reads as empty (readOwnTextFileSync),
    * and the next write renames the user's own over it. One whose owner
-   * Windows could not report may be the user's own, so this throws
+   * Cowork could not check may be the user's own, so this throws
    * `OwnerUnread` for it, and no save replaces it. */
   private read(): StoreFile {
     const text = readOwnTextFileSync(this.file);
@@ -87,7 +87,7 @@ export class BrowserStore {
   }
 
   /* `read` for a listing, which writes nothing back: a store whose owner
-   * Windows could not report lists as empty. */
+   * Cowork could not check lists as empty. */
   private readToList(): StoreFile {
     try {
       return this.read();

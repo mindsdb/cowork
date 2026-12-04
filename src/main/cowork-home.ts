@@ -439,8 +439,9 @@ export function readEnvFile(): Record<string, string> {
 }
 
 /* A dotenv another account wrote into a home an older build left open reads
- * as none (`readOwnTextFileSync`), and so does one whose owner Windows could
- * not report (`OwnerUnread`): this only reads, and `updateEnvFile` writes
+ * as none (`readOwnTextFileSync`), and so does one whose owner Cowork could
+ * not check (`OwnerUnread`), as where Windows could not report it or the Linux
+ * mount table could not be read: this only reads, and `updateEnvFile` writes
  * nothing over such a file. */
 export function readEnvFileAt(envPath: string): Record<string, string> {
   let text: string | null;
