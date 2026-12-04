@@ -1609,11 +1609,14 @@ describe('othersFuseStartRefusal, the start gate', () => {
      * on any entry of it, `.anton` included, so the failed look still
      * refuses, naming `bob`. Another such mount at a name `mine` doesn't
      * list, by the table's path, is held with no look, and refuses by
-     * name. */
+     * name, before a mount the table names inside `.anton`, which the walk
+     * takes only where no such mount is held, as cowork-server's gate
+     * names them. */
     it.each([
       ['passes, with no look at bob, where the folder lists both the name on the way and the mount’s own name', () => [path.join(bob, 'mnt')], true, null],
       ['refuses, naming bob, where the folder doesn’t list the mount’s own name', () => [path.join(bob, 'mnt')], false, 'unseen'],
       ['refuses by the mount the table names at an entry of the folder by a name it doesn’t list, with no look at bob', () => [path.join(bob, 'mnt'), path.join(mine, 'OTHER~1')], false, 'entry'],
+      ['names that mount at an entry of the folder before one the table names inside the folder on the way, with no look at bob', () => [path.join(bob, 'mnt'), path.join(mine, 'OTHER~1'), path.join(guarded, 'sub')], false, 'entry'],
     ])('at a folder’s entries: %s', (_case, tops, listsMnt, verdict) => {
       if (listsMnt) folder(path.join(mine, 'mnt'), 0o700);
       const placed = tops();
@@ -1809,6 +1812,20 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
       control.mountInfo = fuseLine(top, theirs());
       expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
+    });
+
+    /* The walk takes a mount on the path it is walking with no look only
+     * where another account made it, so an administrator's mount inside the
+     * guarded folder refuses nothing, and the look at `bob`, for another
+     * account's mount at `bob/mnt`, still fails and refuses the start. */
+    it('takes no administrator’s FUSE mount inside the folder on the way in place of a look at bob that fails', () => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      const top = folder(path.join(bob, 'mnt'), 0o700);
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      control.mountInfo = fuseLine(top, theirs()) + fuseLine(inside, process.getuid!() + 2).replace(/^36 25/, '37 25');
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
+      expect(looksAtBob()).toEqual([bob]);
     });
 
     /* The same holds in each check after the gate past a failed look: a
