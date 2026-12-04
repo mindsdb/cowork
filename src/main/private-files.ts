@@ -503,12 +503,14 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  *  refused in this process (`recordRefusedHome`). A top in a folder on the
  *  way, or in the folder that holds the name, whose listing leaves open
  *  which entry a lookup finds (`topNameMayReach`), counts too, and so does a
- *  link on the way whose text is no valid UTF-8 (`topInPlaceOf`). Where a
- *  look at a folder off the way fails (`HolderUnseen`), a top the table
+ *  link on the way whose text is no valid UTF-8 (`topInPlaceOf`). Where the
+ *  walk fails, as where a look at a folder off the way fails
+ *  (`HolderUnseen`) or a name on the way can't be read, a top the table
  *  names at or above `entry` as given still counts (`foundPastFailure`).
- *  Null where the table or a name on the way can't be read, as
- *  `othersFuseHolding` takes it. For boot's sweep of quarantine roots, which
- *  looks at each folder it lists by its own lstat first (account-data.ts). */
+ *  Null where the table can't be read, or a name on the way can't be read
+ *  and no top sits on that path as given, as `othersFuseHolding` takes it.
+ *  For boot's sweep of quarantine roots, which looks at each folder it lists
+ *  by its own lstat first (account-data.ts). */
 export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   let found: OthersFuseFound | null;
   let fuse: FuseMountsSync | null = null;
@@ -5394,12 +5396,14 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
  * (`refusalOfHome`, `refusalOfFileAt`). A top in a folder on the way whose
  * listing leaves the way open counts too, and so does a link on the way
  * whose text is no valid UTF-8, since the kernel follows its bytes wherever
- * they lead, named in the top's place (`topInPlaceOf`). Where a look at a
- * folder off the way fails (`HolderUnseen`), a top the table names at or
- * above `entry` as given still counts (`foundPastFailure`). Null off Linux,
- * at once while the table lists no FUSE mount another account could have
- * made, and where the table or a name on the way can't be read: the verdict
- * on `uv` then reads the table itself (`judgeToolEnvironment`). */
+ * they lead, named in the top's place (`topInPlaceOf`). Where the walk
+ * fails, as where a look at a folder off the way fails (`HolderUnseen`) or a
+ * name on the way can't be read, a top the table names at or above `entry`
+ * as given still counts (`foundPastFailure`). Null off Linux, at once while
+ * the table lists no FUSE mount another account could have made, and where
+ * the table can't be read, or a name on the way can't be read and no top
+ * sits on that path as given: the verdict on `uv` then reads the table
+ * itself (`judgeToolEnvironment`). */
 function othersFuseHolding(entry: string, platform: NodeJS.Platform): string | null {
   return othersFuseFound(entry, platform)?.top ?? null;
 }
@@ -5431,16 +5435,17 @@ function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFo
 
 /* What a check after the start gate still names for the path `entry` where
  * its walk there failed with `err`: the link whose text is no valid UTF-8
- * (`topInPlaceOf`), in a top's place; where a look at a folder off the
- * walk's way failed (`HolderUnseen`), the first top of a FUSE mount another
- * account made that the table `fuse` names at or above `entry` as the check
- * was given it, or inside it too with `inside` (`topOnThePathAsSpelled`),
- * with no look, as the start gate refuses by such a top in place of that
- * look; otherwise null. */
+ * (`topInPlaceOf`), in a top's place; otherwise, where the table `fuse` was
+ * read, the first top of a FUSE mount another account made that it names at
+ * or above `entry` as the check was given it, or inside it too with
+ * `inside` (`topOnThePathAsSpelled`), with no look, whatever failed: a look
+ * at a folder off the walk's way (`HolderUnseen`), as the start gate refuses
+ * by such a top in place of that look, or a name on the way, as on EIO,
+ * which the next lookup may pass; otherwise null. */
 function foundPastFailure(err: unknown, entry: string, fuse: FuseMountsSync | null, { inside }: { inside: boolean }): OthersFuseFound | null {
   const link = topInPlaceOf(err);
   if (link !== null) return { top: link, mount: false };
-  const top = err instanceof HolderUnseen && fuse !== null ? topOnThePathAsSpelled(entry, fuse, { inside }) : null;
+  const top = fuse !== null ? topOnThePathAsSpelled(entry, fuse, { inside }) : null;
   return top === null ? null : { top, mount: true };
 }
 
@@ -5456,9 +5461,9 @@ function foundPastFailure(err: unknown, entry: string, fuse: FuseMountsSync | nu
  * table's a name at a time (`othersTopsUnder`), whatever spelling of the
  * home's path the walk took. A mount found by its path counts even where
  * that comparison then fails, as where a look at a folder off the home's
- * way fails (`HolderUnseen`), and where such a look fails on the walk to the
- * home, a mount the table names at, above or inside the home's path as given
- * counts (`topOnThePathAsSpelled`). A link on the way to the home whose text
+ * way fails (`HolderUnseen`), and where the walk to the home fails, as where
+ * such a look or a name on the way fails, a mount the table names at, above
+ * or inside the home's path as given counts (`topOnThePathAsSpelled`). A link on the way to the home whose text
  * is no valid UTF-8 counts as such a top, as `othersFuseHolding` takes it.
  * Null off Linux, at once while the table lists no FUSE mount another
  * account could have made, and where the table or the home can't be read and
@@ -5481,8 +5486,8 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     const top = topInPlaceOf(err);
     if (top !== null) return new PrivateFolderError('another-owner', top);
     if (byPath.length > 0) return refusalFor(byPath);
-    if (!(err instanceof HolderUnseen) || fuse === null) return null;
-    // A look failed before a top was found by the home's real path: the table's tops on its path as given still count.
+    if (fuse === null) return null;
+    // The walk failed before a top was found by the home's real path: the table's tops on its path as given still count.
     const above = topOnThePathAsSpelled(home, fuse, { inside: false });
     if (above !== null) return othersFuseTopRefusal({ top: above, mount: true });
     const spelled = pathAsSpelled(home);
@@ -5505,12 +5510,12 @@ function othersFuseInHomeByPath(home: string, fuse: FuseMountsSync): string[] {
  * name at a time (`othersTopsUnder`), by the Linux mount table, found before
  * any lookup at or below such a top, as `OthersFuseFound`, with `missing`
  * where the top sits beside a name not made yet on the way, or null
- * (`refusalOfFolderTree`). A top
- * found by its path counts even where that comparison then fails, as where a
- * look at a folder off the folder's way fails (`HolderUnseen`), and where
- * such a look fails on the walk to the folder, a top the table names at,
- * above or inside the folder's path as given counts (`foundPastFailure`). A
- * link on the way whose text is no valid UTF-8 counts as such a top, as
+ * (`refusalOfFolderTree`). A top found by its path counts even where that
+ * comparison then fails, as where a look at a folder off the folder's way
+ * fails (`HolderUnseen`), and where the walk to the folder fails, as where
+ * such a look or a name on the way fails, a top the table names at, above
+ * or inside the folder's path as given counts (`foundPastFailure`). A link
+ * on the way whose text is no valid UTF-8 counts as such a top, as
  * `othersFuseHolding` takes it. Null off Linux, at once while the table
  * lists no FUSE mount another account could have made, and where the table
  * or a name on the way can't be read and no top was found by its path, a

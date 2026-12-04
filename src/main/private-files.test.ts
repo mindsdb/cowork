@@ -1754,6 +1754,27 @@ describe('othersFuseStartRefusal, the start gate', () => {
       expect(looksAtBob()).toEqual([bob, bob, bob, bob]);
     });
 
+    /* The same holds where the check's walk fails at a name on its own way,
+     * as where the readlink of `mine` fails with EIO, which the next lookup
+     * may pass: a mount the table names on the path the check was given
+     * still refuses, and the walk reads nothing past that name. Before, each
+     * check went on past such a failure, and only a failed look kept the
+     * mount. */
+    it('refuses, in each check after the gate, by a mount the table names on the path it was given, where a name on that check’s own way fails with EIO', () => {
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      const file = path.join(inside, 'x.env');
+      const cowork = folder(path.join(mine, '.cowork'), 0o700);
+      const accounts = folder(path.join(cowork, 'accounts'), 0o700);
+      mountsAt(inside, accounts);
+      control.readlinkFails.set(mine, 'EIO');
+
+      expect(refusalOfFolderTree(guarded, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(startRefusalOfHome(cowork, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: accounts });
+      expect(control.readlinks.filter((entry) => entry.startsWith(`${mine}${path.sep}`))).toEqual([]);
+    });
+
     /* Past such a failed look, each check takes a mount on the path as given
      * only where it would take that mount with a working look: the pin of a
      * home, and the check of a name, whose lstat asks nothing of what the
