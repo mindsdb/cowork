@@ -1684,6 +1684,26 @@ describe('othersFuseStartRefusal, the start gate', () => {
       expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: inside, folder: guarded });
     });
 
+    /* A check after the gate, for a mount made after it ran, walks the way
+     * the gate walked and makes the same look at `bob`, once per check.
+     * Where that look fails on the check's own walk, a mount the table names
+     * on the path the check was given still refuses, with no look, as it
+     * does at the gate: at or above a file or a name, at, above or inside a
+     * folder, and in a home. */
+    it('refuses, in each check after the gate, by a mount the table names on the path it was given, where the look at bob fails on that check’s own walk', () => {
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      const file = path.join(inside, 'x.env');
+      const cowork = folder(path.join(mine, '.cowork'), 0o700);
+      const accounts = folder(path.join(cowork, 'accounts'), 0o700);
+      mountsAt(folder(path.join(bob, 'mnt'), 0o700), inside, accounts);
+
+      expect(refusalOfFolderTree(guarded, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
+      expect(startRefusalOfHome(cowork, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: accounts });
+      expect(looksAtBob()).toEqual([bob, bob, bob, bob]);
+    });
+
     /* An administrator can already act as root, so an administrator's FUSE
      * mount is no other account's: the gate asks nothing about it and looks
      * at nothing on its way, as anton's and cowork-server's gates do, and a
