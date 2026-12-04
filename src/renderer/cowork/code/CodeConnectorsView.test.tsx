@@ -14,7 +14,10 @@ const mocks = vi.hoisted(() => ({
   fetchSavedConnection: vi.fn(),
   deleteDatasource: vi.fn(),
   validateAndSaveConnector: vi.fn(),
+  trackDataSourceConnected: vi.fn(),
 }));
+
+vi.mock('../lib/analytics', () => ({ trackDataSourceConnected: mocks.trackDataSourceConnected }));
 
 vi.mock('../../platform/host', () => ({
   host: {
@@ -124,6 +127,20 @@ describe('CodeConnectorsView', () => {
 
     await waitFor(() => expect(mocks.oauthConnect).toHaveBeenCalledWith({ engine: 'linear', name: '' }));
     expect(onConnectionsChange).toHaveBeenCalledWith([linear]);
+    // ENG-5097: desktop connects outside the connect form, so record it here.
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledTimes(1);
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('linear');
+  });
+
+  it('records nothing when desktop sign-in fails', async () => {
+    const user = userEvent.setup();
+    mocks.oauthConnect.mockResolvedValue({ ok: false, reason: 'OAuth timed out.' });
+    render(<CodeConnectorsView connections={[]} projects={[]} onConnectionsChange={vi.fn()} />);
+
+    await user.click(screen.getAllByRole('button', { name: 'Connect' })[0]);
+
+    expect(await screen.findByText('OAuth timed out.')).toBeInTheDocument();
+    expect(mocks.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('lets the user cancel a browser authorization that is still waiting', async () => {
@@ -141,6 +158,7 @@ describe('CodeConnectorsView', () => {
     finishAuthorization({ ok: true });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.fetchDatasources).not.toHaveBeenCalled();
+    expect(mocks.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('falls back to verified personal-token setup when hosted OAuth is unavailable', async () => {
@@ -158,6 +176,8 @@ describe('CodeConnectorsView', () => {
 
     const dialog = await screen.findByRole('dialog', { name: 'Connect GitHub' });
     expect(within(dialog).queryByText(/OAuth credentials not configured/i)).not.toBeInTheDocument();
+    // Falling back to the token form is not a connection yet.
+    expect(mocks.trackDataSourceConnected).not.toHaveBeenCalled();
     await user.type(within(dialog).getByLabelText('Label'), 'Work GitHub');
     await user.type(within(dialog).getByLabelText('Personal access token'), 'github_pat_secret');
     await user.click(within(dialog).getByRole('button', { name: 'Connect' }));
@@ -170,6 +190,9 @@ describe('CodeConnectorsView', () => {
     }));
     expect(onConnectionsChange).toHaveBeenCalledWith([github]);
     expect(screen.queryByRole('dialog', { name: 'Connect GitHub' })).not.toBeInTheDocument();
+    // Saving the verified token is, once.
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledTimes(1);
+    expect(mocks.trackDataSourceConnected).toHaveBeenCalledWith('github');
   });
 
   it('supports an older desktop shell that only returns the missing-credentials reason', async () => {
@@ -198,6 +221,7 @@ describe('CodeConnectorsView', () => {
 
     expect(await within(dialog).findByText('GitHub rejected this token.')).toBeInTheDocument();
     expect(dialog).toBeInTheDocument();
+    expect(mocks.trackDataSourceConnected).not.toHaveBeenCalled();
   });
 
   it('does not retain or resubmit a saved secret when refreshing the account list fails', async () => {

@@ -11,6 +11,7 @@ import {
 } from '../api';
 import i18n, { useTranslation } from '../../lib/i18n';
 import { publicAsset } from '../../lib/publicAsset';
+import { trackDataSourceConnected } from '../lib/analytics';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { DataVaultForm } from '../components/datavault/DataVaultForm';
 import Ico from '../components/Icons';
@@ -173,6 +174,8 @@ export function CodeConnectorsView({
         return;
       }
       if (!result?.ok) throw new Error(result?.reason || t('connectors.errors.connect', { provider: providerLabel }));
+      // Recorded before the refresh, which can fail after the account is saved.
+      trackDataSourceConnected(provider);
       const next = await refresh();
       const connectedName = result.name || connectionName;
       const connected = next.find((item) => item.engine === provider && (!connectedName || item.name === connectedName));
@@ -213,6 +216,9 @@ export function CodeConnectorsView({
       setCredentialBusy(false);
       return;
     }
+    // The only connect path on the web, and desktop's fallback when hosted
+    // OAuth isn't configured.
+    trackDataSourceConnected(provider);
 
     // The credential is now safely persisted. Unmount the form immediately so
     // its secret-bearing local state cannot survive a later refresh failure.
