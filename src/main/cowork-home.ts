@@ -250,7 +250,8 @@ export function pinPrivateHomes(options: PlatformOption = {}): string[] {
  * runs, and the pass runs again next launch. A home whose pass found entries
  * another account owns has them recorded (`recordForeignEntries`), so the
  * sidecar's start refuses the home, naming those entries, while its pins, and
- * so sign-in and settings writes, go on.
+ * so sign-in and settings writes, go on. The record keeps all the pass's
+ * refusal says, the folder to make included (`OncePassResult`'s `missing`).
  */
 export async function tightenPrivateHomes(homes: readonly string[], options: PlatformOption = {}): Promise<void> {
   for (const home of homes) {
@@ -260,7 +261,7 @@ export async function tightenPrivateHomes(homes: readonly string[], options: Pla
         diagnostic("main.cowork-home", "INFO", "cowork_home_tightened_the_modes_in_a_home", '[cowork-home] tightened the modes in a home', { count: result.changed });
       }
       if (result.kind === 'refused') {
-        const refusal = new PrivateFolderError(result.refusal, result.entry, { named: result.named });
+        const refusal = new PrivateFolderError(result.refusal, result.entry, result.missing === undefined ? { named: result.named } : { named: result.named, missing: result.missing });
         recordForeignEntries(home, refusal);
         diagnostic("main.cowork-home", "WARNING", "cowork_home_refused_a_home_its_pass_could_not_clear", '[cowork-home] refused a home whose one-time pass found entries another account owns', refusal);
       }

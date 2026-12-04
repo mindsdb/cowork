@@ -434,6 +434,25 @@ describe('makeHomesPrivateAtBoot', () => {
       expect(refusalOfHome(home)).toBeNull();
     });
 
+    /* A pass that met another account's FUSE mount beside the home's name
+     * while the home was not there, as one removed after its pin and made
+     * again before the record, refuses it with the folder to make. The
+     * record keeps those words for the sidecar's start, as each pin's
+     * refusal keeps them, rather than saying only to unmount another
+     * account's mount that a made folder would let the start pass by. */
+    it('records the pass’s refusal of a home beside another account’s FUSE mount with the folder to make, for the sidecar’s start', async () => {
+      const top = path.join(path.dirname(home), 'theirs');
+      const named = { entries: [top], count: 1, mounts: { entries: [top], count: 1 } };
+      pass.answer = { kind: 'refused', refusal: 'others-fuse-mount', entry: top, named, missing: home };
+
+      await tightenPrivateHomes([home], { platform: 'linux' });
+
+      const refusal = new PrivateFolderError('others-fuse-mount', top, { named, missing: home });
+      expect(refusal.message).toContain(`make it (mkdir ${home})`);
+      expect(startRefusalOfHome(home)).toEqual(refusal);
+      expect(startRefusalOfHome(home)?.message).toBe(refusal.message);
+    });
+
     /* Base checks a cached bundle before each load, but the window reads it
      * after that check, from a folder an older build left as the umask made it.
      * The window serves its bundled renderer while the hold lasts
