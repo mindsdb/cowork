@@ -758,11 +758,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/RecentsModal.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/components/RecipientField.jsx": {
     "react-hooks/refs": {
       "count": 6
