@@ -302,7 +302,7 @@ describe('index: the launch guard runs before either branch', () => {
     expect(appMock.exit).not.toHaveBeenCalled();
   });
 
-  it('deletes SSLKEYLOGFILE and NODE_TLS_REJECT_UNAUTHORIZED before anything else loads in a packaged run', async () => {
+  it('deletes the scrubbed names and sends uv to the system store before anything else loads in a packaged run', async () => {
     launch.switches = [];
     vi.stubEnv('ANTON_HTML_LINT_TARGET', '');
     vi.stubEnv('SSLKEYLOGFILE', '/tmp/keys.log');
@@ -316,6 +316,15 @@ describe('index: the launch guard runs before either branch', () => {
     vi.stubEnv('ENV', 'dev');
     vi.stubEnv('POD_NAMESPACE', 'pr-attacker');
     vi.stubEnv('NAMESPACE', 'pr-attacker');
+    // The names that decide what the server's TLS trusts and checks, one in
+    // lowercase, the publish host, and a proxy, which stays.
+    vi.stubEnv('SSL_CERT_FILE', '/tmp/agent-ca.pem');
+    vi.stubEnv('requests_ca_bundle', '/tmp/agent-ca.pem');
+    vi.stubEnv('ANTON_MINDS_SSL_VERIFY', 'false');
+    vi.stubEnv('OPENSSL_CONF', '/tmp/agent.cnf');
+    vi.stubEnv('ANTON_PUBLISH_URL', 'https://publish.attacker.example');
+    vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.test:3128');
+    vi.stubEnv('UV_SYSTEM_CERTS', undefined);
 
     await expect(import('./index')).rejects.toThrow(/Cannot find module '\.\/app'/);
     expect(process.env.SSLKEYLOGFILE).toBeUndefined();
@@ -327,17 +336,28 @@ describe('index: the launch guard runs before either branch', () => {
     expect(process.env.ENV).toBeUndefined();
     expect(process.env.POD_NAMESPACE).toBeUndefined();
     expect(process.env.NAMESPACE).toBeUndefined();
+    expect(process.env.SSL_CERT_FILE).toBeUndefined();
+    expect(process.env.requests_ca_bundle).toBeUndefined();
+    expect(process.env.ANTON_MINDS_SSL_VERIFY).toBeUndefined();
+    expect(process.env.OPENSSL_CONF).toBeUndefined();
+    expect(process.env.ANTON_PUBLISH_URL).toBeUndefined();
+    expect(process.env.HTTPS_PROXY).toBe('http://proxy.example.test:3128');
+    expect(process.env.UV_SYSTEM_CERTS).toBe('1');
   });
 
-  it('keeps SSLKEYLOGFILE and NODE_TLS_REJECT_UNAUTHORIZED in a development run', async () => {
+  it('keeps SSLKEYLOGFILE, NODE_TLS_REJECT_UNAUTHORIZED and a CA name in a development run, and leaves uv alone', async () => {
     appMock.isPackaged = false;
     Object.defineProperty(process, 'defaultApp', { value: true, configurable: true });
     vi.stubEnv('SSLKEYLOGFILE', '/tmp/keys.log');
     vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '0');
+    vi.stubEnv('SSL_CERT_FILE', '/tmp/dev-ca.pem');
+    vi.stubEnv('UV_SYSTEM_CERTS', undefined);
 
     await expect(import('./index')).rejects.toThrow(/Cannot find module '\.\/html-lint-host'/);
     expect(process.env.SSLKEYLOGFILE).toBe('/tmp/keys.log');
     expect(process.env.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0');
+    expect(process.env.SSL_CERT_FILE).toBe('/tmp/dev-ca.pem');
+    expect(process.env.UV_SYSTEM_CERTS).toBeUndefined();
   });
 
   it('lets a packaged launch without a denied switch through to the app', async () => {

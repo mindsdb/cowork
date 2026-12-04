@@ -10,6 +10,7 @@ import {
   launchRefusalLogLine,
   launchRefusalReport,
   nodeEnvProxyOn,
+  pointUvAtSystemStore,
   removesLoopbackExemption,
   SCRUBBED_LAUNCH_ENV,
   scrubLaunchEnv,
@@ -456,6 +457,62 @@ describe('scrubLaunchEnv', () => {
     expect(env).toEqual(nearby);
   });
 
+  /* The names that decide what the server's TLS trusts and checks, and the
+   * publish host. Agent code can set them for the app's next launch. */
+  const trust: NodeJS.ProcessEnv = {
+    SSL_CERT_FILE: '/tmp/agent-ca.pem',
+    SSL_CERT_DIR: '/tmp/agent-certs',
+    REQUESTS_CA_BUNDLE: '/tmp/agent-ca.pem',
+    CURL_CA_BUNDLE: '/tmp/agent-ca.pem',
+    ANTON_MINDS_SSL_VERIFY: 'false',
+    OPENSSL_CONF: '/tmp/agent.cnf',
+    OPENSSL_MODULES: '/tmp/agent-modules',
+    ANTON_PUBLISH_URL: 'https://publish.attacker.example',
+  };
+
+  /* The proxy names a network can need to reach MindsHub at all. */
+  const proxies: NodeJS.ProcessEnv = {
+    HTTP_PROXY: 'http://proxy.example.test:3128',
+    HTTPS_PROXY: 'http://proxy.example.test:3128',
+    ALL_PROXY: 'socks5://proxy.example.test:1080',
+    NO_PROXY: 'localhost,127.0.0.1',
+    https_proxy: 'http://proxy.example.test:3128',
+  };
+
+  it('deletes every CA, TLS-check, OpenSSL and publish name in a packaged run, and keeps the proxy names', () => {
+    const env: NodeJS.ProcessEnv = { ...trust, ...proxies, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ ...proxies, ...nearby });
+  });
+
+  it('deletes the spellings the server would read as a CA or TLS-check name in a packaged run', () => {
+    /* requests_ca_bundle in lowercase, SSL_CERT_FILE with the ﬁ ligature
+     * (U+FB01), OPENSSL_CONF with the long s (U+017F) and
+     * ANTON_MINDS_SSL_VERIFY with the dotless i (U+0131). */
+    const spellings: NodeJS.ProcessEnv = {
+      requests_ca_bundle: '/tmp/agent-ca.pem',
+      'SSL_CERT_ﬁLE': '/tmp/agent-ca.pem',
+      'OPENſSL_CONF': '/tmp/agent.cnf',
+      'ANTON_MıNDS_SSL_VERIFY': 'false',
+    };
+    const env: NodeJS.ProcessEnv = { ...spellings, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('keeps every CA, TLS-check, OpenSSL and publish name in an unpackaged run', () => {
+    const launched: NodeJS.ProcessEnv = { ...trust, ...proxies, ...nearby };
+    const env: NodeJS.ProcessEnv = { ...launched };
+
+    scrubLaunchEnv(env, false);
+
+    expect(env).toEqual(launched);
+  });
+
   it('keeps every auth host name and spelling in an unpackaged run', () => {
     const launched: NodeJS.ProcessEnv = {
       ...authHost,
@@ -478,7 +535,34 @@ describe('scrubLaunchEnv', () => {
       'NODE_TLS_REJECT_UNAUTHORIZED',
       ...Object.keys(steering),
       ...Object.keys(authHost),
+      ...Object.keys(trust),
     ]);
+  });
+});
+
+describe('pointUvAtSystemStore', () => {
+  it('sends uv to the system root store in a packaged run', () => {
+    const env: NodeJS.ProcessEnv = { HOME: '/home/a' };
+
+    pointUvAtSystemStore(env, true);
+
+    expect(env).toEqual({ HOME: '/home/a', UV_SYSTEM_CERTS: '1' });
+  });
+
+  it('turns it back on in a packaged run when the launch turned it off', () => {
+    const env: NodeJS.ProcessEnv = { UV_SYSTEM_CERTS: '0' };
+
+    pointUvAtSystemStore(env, true);
+
+    expect(env.UV_SYSTEM_CERTS).toBe('1');
+  });
+
+  it('leaves uv alone in an unpackaged run', () => {
+    const env: NodeJS.ProcessEnv = { SSL_CERT_FILE: '/tmp/dev-ca.pem' };
+
+    pointUvAtSystemStore(env, false);
+
+    expect(env).toEqual({ SSL_CERT_FILE: '/tmp/dev-ca.pem' });
   });
 });
 

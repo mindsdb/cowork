@@ -1123,13 +1123,17 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     } = process.env;
     const env = {
       /* The rest of this app's environment passes through, including any
-         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY that
-         whoever started the app set. The Python server honors them for its
-         outbound HTTPS, provider requests included: they choose the roots it
-         trusts and the proxy it sends through. NODE_USE_SYSTEM_CA below
-         reaches only the Node programs the server starts, not the server.
-         These variables stay because, on a network that inspects TLS, they
-         are how the server trusts that network's root. */
+         HTTPS_PROXY that whoever started the app set, which the Python server
+         sends its outbound HTTPS through, provider requests included. The
+         server trusts the operating system's root store (truststore, at
+         cowork-server's start), so on a network that inspects TLS, the root
+         IT installs there works. A packaged build has already deleted the CA
+         names (SSL_CERT_FILE, SSL_CERT_DIR, REQUESTS_CA_BUNDLE and
+         CURL_CA_BUNDLE) from this environment (SCRUBBED_LAUNCH_ENV in
+         launch-guard.ts), because agent code can set them for the app's next
+         launch. An unpackaged run passes them on, and the server honors them
+         as well as the store. NODE_USE_SYSTEM_CA below reaches only the Node
+         programs the server starts, not the server. */
       ...inheritedEnv,
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
