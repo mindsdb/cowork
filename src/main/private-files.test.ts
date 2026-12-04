@@ -813,6 +813,13 @@ function refusedFor(entries: string[], count = entries.length): OncePassResult {
 
 /* The home pass's refusal of a home that holds `mounts`, the tops of FUSE
  * mounts another account made, which its message says to unmount. */
+/* The home pass's refusal of a home at or below `top`, the top of a FUSE
+ * mount another account made, which it names and says to unmount. */
+function homeOnMountRefused(top: string): OncePassResult {
+  const named = { entries: [top], count: 1 };
+  return { kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { ...named, mounts: named } };
+}
+
 function mountsRefusedFor(mounts: string[]): OncePassResult {
   return { kind: 'refused', refusal: 'another-owner-in-home', entry: mounts[0], named: { entries: mounts, count: mounts.length, mounts: { entries: mounts, count: mounts.length } } };
 }
@@ -1371,9 +1378,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     expect(refused?.refusal).toStrictEqual({ kind: 'others-fuse-beside', top, folder: named, ...(unlisted ? { missing: path.join(shared, spelled) } : {}) });
     expect(control.mountInfoReads).toBe(1);
-    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfFolderTree(path.dirname(file), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfFolderTree(path.dirname(file), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(file, LINUX)).toBeNull();
     expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(opened).toEqual([]);
@@ -1393,6 +1400,32 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.mountInfo = fuseLine(top, theirs());
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.message).toBe(`Cowork won't start, because another account's FUSE mount at ${top} sits in a folder on the way to ${anton}, which Cowork keeps private to you, and Cowork could not tell from that folder's listing that the way doesn't lead onto it. Unmount it (sudo umount ${top}), or ask an administrator to, then start Cowork again. If ${shared}/their-files. isn't there yet, make it (mkdir ${shared}/their-files.) and start Cowork again instead`);
+  });
+
+  /* The checks after the gate refuse such a mount in the gate's words, as
+   * `others-fuse-mount`, which names the top as a mount, says to unmount
+   * it, and, where making the name on the way lets the check go on, says to
+   * make it, each path in one line and as one word for the shell. A folder's
+   * tree, a file and a name in that folder refuse alike. */
+  it('refuses a folder’s tree, a file and a name beside another account’s FUSE mount in the gate’s words, naming the mount and the folder to make', () => {
+    folder(home, 0o700);
+    const shared = folder(path.join(root, 'shared'), 0o777);
+    const top = folder(path.join(shared, 'their files'), 0o700);
+    const missing = path.join(shared, 'mine\n$(x)');
+    control.mountInfo = fuseLine(top.replaceAll(' ', '\\040'), theirs());
+    const shown = path.join(shared, 'mine?$(x)');
+    const words = `Another account's FUSE mount at ${top} sits at, above or inside what Cowork keeps for you, or beside it in a folder whose listing doesn't show Cowork that the way there doesn't lead onto it, so that account's program would answer each look there. Neither a delete nor a chown changes a mount. Unmount it (sudo umount '${top}'), or ask an administrator to, then start Cowork again`;
+    const named = { entries: [top], count: 1, mounts: { entries: [top], count: 1 } };
+
+    const tree = refusalOfFolderTree(missing, LINUX);
+    expect(tree).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing, named });
+    expect(tree?.message).toBe(`${words}. If ${shown} isn't there yet, make it (mkdir '${shown}') and start Cowork again instead`);
+    const file = refusalOfFileAt(path.join(missing, '.env'), LINUX);
+    expect(file).toMatchObject({ refusal: 'others-fuse-mount', entry: top, missing, named });
+    expect(file?.message).toBe(tree?.message);
+    const name = refusalOfName(path.join(shared, 'other'), LINUX);
+    expect(name).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named });
+    expect(name?.message).toBe(words);
   });
 
   /* The message names a folder Cowork keeps from `~` where it sits in the
@@ -1648,7 +1681,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const looksAtSpelled = () => [...control.lstatSyncCalls, ...control.readlinks].filter((entry) => entry === spelled || entry.startsWith(`${spelled}${path.sep}`));
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toStrictEqual({ kind: 'others-fuse-beside', top, folder: guarded });
-    expect(refusalOfFileAt(path.join(guarded, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(path.join(guarded, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(looksAtSpelled()).toEqual([]);
   });
 
@@ -1687,7 +1720,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.syncLookupsFail = new Set([point]);
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: point, folder: anton });
-    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: point });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: point });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -1724,7 +1757,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.syncLookupsFail = new Set([accounts]);
     fail(far);
 
-    expect(refusalOfFolderTree(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: accounts });
+    expect(refusalOfFolderTree(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: accounts });
     expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home', entry: accounts });
     expect(control.syncLookups).toEqual([]);
   });
@@ -1743,7 +1776,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.syncLookupsFail = new Set([top, path.join(shared, 'theirs.')]);
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton, missing: path.join(shared, 'theirs.') });
-    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -1767,8 +1800,8 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: home });
     expect(refusalOfHome(home, LINUX)?.entry).toBe(top);
     expect(startRefusalOfHome(home, LINUX)?.entry).toBe(top);
-    expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${top}`);
-    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${top}`);
+    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(env, LINUX)).toBeNull();
     expect(control.syncLookups).toEqual([]);
   });
@@ -1786,7 +1819,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.mountInfo = fuseLine(top, theirs());
     control.syncLookupsFail = new Set([top, path.join(theirFolder, 'active-org.json')]);
 
-    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfName(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(file, LINUX)).toBeNull();
     expect(control.syncLookups).toEqual([]);
   });
@@ -1821,9 +1854,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton });
-    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfName(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfName(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(env, LINUX)).toBeNull();
     expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(opened).toEqual([]);
@@ -1853,7 +1886,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton, missing: target });
     expect(refused?.message?.endsWith(`then start Cowork again. If ${target} isn't there yet, make it (mkdir ${target}) and start Cowork again instead`)).toBe(true);
-    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(env, LINUX)).toBeNull();
     expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(control.syncLookups).toEqual([]);
@@ -1944,7 +1977,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
-    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(path.join(anton, '.env'), LINUX)).toBeNull();
     expect(await readOwnFile(path.join(anton, '.env'), LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(control.syncLookups).toEqual([]);
@@ -1970,7 +2003,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.syncLookupsFail = new Set([top, path.join(share, ...below)]);
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top, folder: anton });
-    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -2003,9 +2036,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const refused = othersFuseStartRefusal(gateFolders(), LINUX);
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton });
-    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
-    expect(refusalOfName(env, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfFolderTree(anton, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+    expect(refusalOfName(env, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(readOwnTextFileSync(env, LINUX)).toBeNull();
     expect(await readOwnFile(env, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
     expect(opened).toEqual([]);
@@ -2081,7 +2114,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top: outer, folder: anton, missing: path.join(shared, 'theirs.') });
     expect(refused?.message).toContain(`sudo umount ${outer})`);
-    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: outer });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: outer });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -2333,9 +2366,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.mountInfo = fuseLine(account, theirs()) + fuseLine(makeTop(), theirs()).replace(/^36 25/, '37 25');
     control.syncLookupsFail = new Set([account]);
 
-    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: account });
+    expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: account });
     expect(readOwnTextFileSync(file, LINUX)).toBeNull();
-    expect(() => pinPrivateDir(account, LINUX)).toThrow(`Another account owns ${account}`);
+    expect(() => pinPrivateDir(account, LINUX)).toThrow(`Another account's FUSE mount at ${account}`);
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -2356,7 +2389,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.syncLookupsFail = new Set([top, path.join(shared, 'theirs.')]);
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-beside', top, folder: anton, missing: path.join(shared, 'theirs.') });
-    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusalOfFileAt(path.join(anton, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -2392,7 +2425,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     control.mountInfo = fuseLine(path.sep, theirs());
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: path.sep, folder: home });
-    expect(refusalOfFileAt(path.join(home, '.env'), LINUX)).toMatchObject({ refusal: 'another-owner', entry: path.sep });
+    expect(refusalOfFileAt(path.join(home, '.env'), LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: path.sep });
     expect(control.readlinks).toEqual([]);
   });
 
@@ -3641,11 +3674,11 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = fuseLine(home, theirs());
 
       expect(await homePassIsDone(home, LINUX)).toBe(false);
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
 
-      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
     });
 
     /* sshfs reports its own account as each entry's owner unless `-o uid=`
@@ -3655,11 +3688,11 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = fuseLine(home, theirs());
       control.ownedByAnotherAccount = new Set([home]);
 
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
       expect(await homePassIsDone(home, LINUX)).toBe(false);
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
     });
 
     /* That account's daemon can fail Cowork's lookups and still serve the
@@ -3680,10 +3713,10 @@ describe('tightenHomeOnce', () => {
       failsLookupsOf(home);
 
       expect(await homePassIsDone(home, LINUX)).toBe(false);
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
     });
 
     /* Boot pins the home, and the legacy migration then writes into it,
@@ -3695,9 +3728,9 @@ describe('tightenHomeOnce', () => {
       failsLookupsOf(home);
       control.syncLookupsFail = new Set([home]);
 
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
-      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
-      await expect(migrateLegacyHomeInto('prod', home, legacy, LINUX)).rejects.toThrow(`Another account owns ${home}`);
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      await expect(migrateLegacyHomeInto('prod', home, legacy, LINUX)).rejects.toThrow(`Another account's FUSE mount at ${home}`);
       // No mkdirSync, lstatSync, realpathSync or other synchronous lookup of the home came first.
       expect(control.syncLookups).toEqual([]);
       control.syncLookupsFail = new Set();
@@ -3718,9 +3751,9 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = fuseLine(home, theirs());
       stallsLookupsOf(home);
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
-      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner', entry: home });
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
+      expect(refusalOfHome(home, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
     });
 
     it('refuses the start from a home that is a link to its top, reading the link but never the top', async () => {
@@ -3731,7 +3764,7 @@ describe('tightenHomeOnce', () => {
       failsLookupsOf(linked, mounted);
 
       expect(await homePassIsDone(linked, LINUX)).toBe(false);
-      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
     });
 
     /* The kernel takes a `..` after a link from where that link leads,
@@ -3744,25 +3777,25 @@ describe('tightenHomeOnce', () => {
       control.mountInfo = fuseLine(mounted, theirs());
       failsLookupsOf(mounted);
 
-      expect(() => pinPrivateDir(linked, LINUX)).toThrow(`Another account owns ${mounted}`);
-      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(() => pinPrivateDir(linked, LINUX)).toThrow(`Another account's FUSE mount at ${mounted}`);
+      expect(await toolEnvironmentRefusal(linked, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
     });
 
     it('refuses a home that is itself its top when the pass’s first read of the table fails and its next one reads it', async () => {
       control.mountInfo = fuseLine(home, theirs());
       control.mountInfoFailures = ['EMFILE'];
 
-      expect(await tightenHomeOnce(home, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: home });
+      expect(await tightenHomeOnce(home, LINUX)).toEqual(homeOnMountRefused(home));
       expect(control.mountInfoReads).toBe(2);
     });
 
     it('refuses a home the table lists twice, once as another account’s FUSE mount, whichever line comes last', async () => {
       control.mountInfo = fuseLine(home, theirs()) + fuseLine(home, process.getuid!());
 
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
 
       control.mountInfo = fuseLine(home, process.getuid!()) + fuseLine(home, theirs());
-      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: home });
+      expect(await toolEnvironmentRefusal(home, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: home });
     });
 
     /* An administrator can already act as root; a `user_id` that is no
@@ -3774,7 +3807,7 @@ describe('tightenHomeOnce', () => {
       linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
       control.mountInfo = `36 25 0:50 / ${home} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs ops@host:/ rw,user_id=${maker()},group_id=27,allow_other\n`;
 
-      if (refused) expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      if (refused) expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
       else expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
       expect(refusalOfHome(home, LINUX) !== null).toBe(refused);
     });
@@ -3810,7 +3843,7 @@ describe('tightenHomeOnce', () => {
       const env = write(path.join(home, '.env'), 0o600, 'DEV_MODE=live\n');
       control.mountInfo = fuseLine(home, theirs());
 
-      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account owns ${home}`);
+      expect(() => pinPrivateDir(home, LINUX)).toThrow(`Another account's FUSE mount at ${home}`);
       expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
       control.syncLookupsFail = new Set([env]);
       expect(readOwnTextFileSync(env, LINUX)).toBeNull();
@@ -3831,9 +3864,9 @@ describe('tightenHomeOnce', () => {
       expect(startRefusalOfHome(home, LINUX)).toMatchObject({ refusal: 'another-owner-in-home' });
       expect(() => pinPrivateDir(home, LINUX)).not.toThrow();
       expect(await asLinuxProcess(() => readEnvFileAt(env))).toEqual({});
-      await expect(asLinuxProcess(() => writePrivateFileSync(path.join(account, 'state.json'), '{}'))).rejects.toThrow(`Another account owns ${account}`);
-      await expect(asLinuxProcess(() => writeEnvFileAtomic(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account owns ${account}`);
-      await expect(asLinuxProcess(() => updateEnvFile(env, (content) => `${content ?? ''}ANTON_API_KEY=secret\n`))).rejects.toThrow(`Another account owns ${account}`);
+      await expect(asLinuxProcess(() => writePrivateFileSync(path.join(account, 'state.json'), '{}'))).rejects.toThrow(`Another account's FUSE mount at ${account}`);
+      await expect(asLinuxProcess(() => writeEnvFileAtomic(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account's FUSE mount at ${account}`);
+      await expect(asLinuxProcess(() => updateEnvFile(env, (content) => `${content ?? ''}ANTON_API_KEY=secret\n`))).rejects.toThrow(`Another account's FUSE mount at ${account}`);
       expect(fs.readFileSync(env, 'utf8')).toBe('DEV_MODE=live\n');
       expect(fs.readdirSync(account)).toEqual(['.env']);
     });
@@ -3846,11 +3879,11 @@ describe('tightenHomeOnce', () => {
       control.syncLookupsFail = new Set([home]);
 
       await asLinuxProcess(() => {
-        expect(() => writeActiveAccountSync(home, 'acct-1')).toThrow(`Another account owns ${home}`);
-        expect(() => markActiveAccountUnresolved(home)).toThrow(`Another account owns ${home}`);
-        expect(() => writeActiveOrgSync(account, 'org-1')).toThrow(`Another account owns ${home}`);
+        expect(() => writeActiveAccountSync(home, 'acct-1')).toThrow(`Another account's FUSE mount at ${home}`);
+        expect(() => markActiveAccountUnresolved(home)).toThrow(`Another account's FUSE mount at ${home}`);
+        expect(() => writeActiveOrgSync(account, 'org-1')).toThrow(`Another account's FUSE mount at ${home}`);
         expect(claimOrgRoot(account, 'org-1')).toEqual({ kind: 'unreadable' });
-        expect(() => BrowserStore.forAccountRoot(account).saveTab('p', { name: 't', url: 'https://example.test/', notes: '' })).toThrow(`Another account owns ${home}`);
+        expect(() => BrowserStore.forAccountRoot(account).saveTab('p', { name: 't', url: 'https://example.test/', notes: '' })).toThrow(`Another account's FUSE mount at ${home}`);
       });
       // The claim's cleanup of its temp name included.
       expect(control.syncLookups).toEqual([]);
@@ -3878,8 +3911,8 @@ describe('tightenHomeOnce', () => {
         expect(readOrCreateServerOwnerSecret(home)).toMatch(/^[0-9a-f]{32}$/);
         sweepStaleQuarantineRoots(home);
         markStoresForCredentialClear([home, account], home);
-        expect(() => clearActiveAccountRecord(home)).toThrow(`Another account owns ${home}`);
-        expect(() => writeActiveOrgSync(account, null)).toThrow(`Another account owns ${home}`);
+        expect(() => clearActiveAccountRecord(home)).toThrow(`Another account's FUSE mount at ${home}`);
+        expect(() => writeActiveOrgSync(account, null)).toThrow(`Another account's FUSE mount at ${home}`);
       });
       expect(control.syncLookups).toEqual([]);
       control.syncLookupsFail = new Set();
@@ -4315,7 +4348,7 @@ describe('tightenHomeOnce', () => {
       control.syncLookupsFail = new Set([top]);
       const file = path.join(accounts, 'a', 'active-org.json');
 
-      expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top });
+      expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
       expect(readOwnTextFileSync(file, LINUX)).toBeNull();
       expect(await readOwnFile(file, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner' });
 
@@ -4483,7 +4516,11 @@ describe('tightenHomeOnce', () => {
       expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
       expect(started?.message).toBe(`Another account mounted its own files at ${home}/m?rm -rf ~? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
 
-      expect(refusalOfHome(top, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top, message: `Another account owns ${home}/m?rm -rf ~?` });
+      const pinned = refusalOfHome(top, LINUX);
+      expect(pinned).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+      expect(pinned?.message).toContain(`Another account's FUSE mount at ${home}/m?rm -rf ~? sits at`);
+      expect(pinned?.message).toContain(`(sudo umount '${home}/m?rm -rf ~?')`);
+      expect(pinned?.message).not.toMatch(/[\n\t]/);
     });
 
     /* The second line reads the table as the gate does (`mountTableText`), so
@@ -4498,7 +4535,10 @@ describe('tightenHomeOnce', () => {
       const started = startRefusalOfHome(home, LINUX);
       expect(started).toMatchObject({ refusal: 'another-owner-in-home', entry: top });
       expect(started?.message).toBe(`Another account mounted its own files at ${home}/x? in your Cowork folder, which neither a delete nor a chown changes. Unmount it (sudo umount), or ask an administrator to, then start Cowork again`);
-      expect(refusalOfHome(top, LINUX)).toMatchObject({ refusal: 'another-owner', entry: top, message: `Another account owns ${home}/x?` });
+      const pinned = refusalOfHome(top, LINUX);
+      expect(pinned).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
+      expect(pinned?.message).toContain(`Another account's FUSE mount at ${home}/x? sits at`);
+      expect(pinned?.message).toContain(`(sudo umount '${home}/x?')`);
     });
 
     /* The walk enters the checkouts folders last, so such a mount made there
@@ -4559,14 +4599,14 @@ describe('tightenHomeOnce', () => {
       control.syncLookupsFail = new Set([mounted, path.join(mounted, 'cowork'), path.join(mounted, 'cowork', '.env')]);
       failsLookupsOf(mounted, path.join(mounted, 'cowork'));
 
-      expect(() => pinPrivateDir(at, LINUX)).toThrow(`Another account owns ${mounted}`);
-      expect(refusalOfHome(at, LINUX)).toMatchObject({ refusal: 'another-owner', entry: mounted });
-      expect(startRefusalOfHome(at, LINUX)).toMatchObject({ refusal: 'another-owner', entry: mounted });
+      expect(() => pinPrivateDir(at, LINUX)).toThrow(`Another account's FUSE mount at ${mounted}`);
+      expect(refusalOfHome(at, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
+      expect(startRefusalOfHome(at, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
       expect(await homePassIsDone(at, LINUX)).toBe(false);
-      expect(await toolEnvironmentRefusal(at, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'another-owner', entry: mounted });
-      expect(await tightenHomeOnce(at, LINUX)).toEqual({ kind: 'refused', refusal: 'another-owner', entry: mounted });
+      expect(await toolEnvironmentRefusal(at, { ...LINUX, limitMs: 5_000 })).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted });
+      expect(await tightenHomeOnce(at, LINUX)).toEqual(homeOnMountRefused(mounted));
       expect(readOwnTextFileSync(env, LINUX)).toBeNull();
-      await expect(asLinuxProcess(() => writePrivateFileSync(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account owns ${mounted}`);
+      await expect(asLinuxProcess(() => writePrivateFileSync(env, 'ANTON_API_KEY=secret\n'))).rejects.toThrow(`Another account's FUSE mount at ${mounted}`);
       expect(control.syncLookups).toEqual([]);
     });
 
@@ -4651,7 +4691,7 @@ describe('tightenHomeOnce', () => {
       await asLinuxProcess(() => writePrivateFileSync(path.join(account, 'state.json'), '{"a":1}'));
       expect(fs.readFileSync(path.join(account, 'state.json'), 'utf8')).toBe('{"a":1}');
       expect(readOwnTextFileSync(path.join(account, 'state.json'), LINUX)).toBe('{"a":1}');
-      await expect(asLinuxProcess(() => writePrivateFileSync(path.join(account, 'new-record.json'), '{}'))).rejects.toThrow(`Another account owns ${streams}`);
+      await expect(asLinuxProcess(() => writePrivateFileSync(path.join(account, 'new-record.json'), '{}'))).rejects.toThrow(`Another account's FUSE mount at ${streams}`);
       expect(readOwnTextFileSync(path.join(account, 'new-record.json'), LINUX)).toBeNull();
       await expect(asLinuxProcess(() => writeActiveOrgSync(path.join(home, 'accounts', 'b'), 'org-1'))).resolves.toBeUndefined();
       expect(JSON.parse(fs.readFileSync(path.join(home, 'accounts', 'b', 'active-org.json'), 'utf8'))).toEqual({ orgId: 'org-1' });
@@ -4685,7 +4725,7 @@ describe('tightenHomeOnce', () => {
 
       expect(control.syncLookups).toEqual([]);
       const pinRefusals = diagnostics.diagnostic.mock.calls.filter(([, , event]) => event === 'cowork_home_could_not_pin_a_home_to_its_owner');
-      expect(pinRefusals.map(([, , , , err]) => String(err))).toEqual(BUILD_KINDS.map(() => `PrivateFolderError: Another account owns ${prodHome}`));
+      expect(pinRefusals.map(([, , , , err]) => err)).toEqual(BUILD_KINDS.map(() => expect.objectContaining({ refusal: 'others-fuse-mount', entry: prodHome })));
     });
 
     /* The verdict on `uv` runs only while the home's marker is missing, and
@@ -7266,6 +7306,22 @@ describe('checkPrivateTreeOnce', () => {
     expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
   });
 
+  /* Neither a delete nor a chown changes the top of another account's FUSE
+   * mount below the folder, as one made after Code mode's check of its
+   * entries, so the refusal names it as a mount, and Code mode says to
+   * unmount it rather than to remove it. The walk looks nothing up there. */
+  it('refuses the top of a FUSE mount another account made below the folder as a mount, with no lookup there', async () => {
+    const top = folder(path.join(config, 'projects', 'p'), 0o700);
+    control.mountInfo = `36 25 0:50 / ${top} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
+    control.lstatCalls = [];
+
+    const refused = await checkPrivateTreeOnce(config, LINUX);
+
+    expect(refused).toEqual({ kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+    expect(control.lstatCalls.filter((entry) => entry === top || entry.startsWith(`${top}${path.sep}`))).toEqual([]);
+    expect(fs.existsSync(path.join(config, HARD_LINKS_CUT_MARKER))).toBe(false);
+  });
+
   it('refuses a link below the folder another account made', async () => {
     const theirLink = path.join(config, 'projects');
     fs.symlinkSync(folder(path.join(root, 'their-projects'), 0o777), theirLink);
@@ -8366,7 +8422,7 @@ describe('checkPrivateEntries', () => {
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
     // Named as a mount, so Code mode's message says to unmount it.
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: mounted, named: { entries: [mounted], count: 1, mounts: { entries: [mounted], count: 1 } } });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: mounted, named: { entries: [mounted], count: 1, mounts: { entries: [mounted], count: 1 } } });
   });
 
   /* The check finds such a mount at `tasks` by the table's path first, so a
@@ -8389,7 +8445,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8404,7 +8460,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, named: { mounts: { entries: [top], count: 1 } } });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named: { mounts: { entries: [top], count: 1 } } });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8425,7 +8481,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8446,7 +8502,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(path.join(root, 'w', '.claude-mindshub'), ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8468,7 +8524,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8484,7 +8540,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(dir, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8512,7 +8568,7 @@ describe('checkPrivateEntries', () => {
 
     const refusal = await refusalOf(checkPrivateEntries(checked, ['config', 'tasks'], LINUX));
 
-    expect(refusal).toMatchObject({ refusal: 'another-owner', entry: path.join(checked, 'notes'), missing: path.join(checked, 'tasks'), named: { mounts: { entries: [path.join(checked, 'notes')], count: 1 } } });
+    expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: path.join(checked, 'notes'), missing: path.join(checked, 'tasks'), named: { mounts: { entries: [path.join(checked, 'notes')], count: 1 } } });
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8561,7 +8617,7 @@ describe('checkPrivateEntries', () => {
     control.lstatFails = new Map([[dir, 'EIO']]);
     control.syncLookupsFail = new Set([dir]);
 
-    expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(`Another account owns ${dir}`);
+    expect(() => pinPrivateDir(dir, { ...LINUX, allowHomeLink: false })).toThrow(`Another account's FUSE mount at ${dir}`);
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8574,7 +8630,7 @@ describe('checkPrivateEntries', () => {
     control.mountInfo = `36 25 0:50 / ${mounted} rw,nosuid,nodev,relatime shared:1 - fuse.sshfs mallory@host:/ rw,user_id=${process.getuid!() + 1},group_id=0,allow_other\n`;
     control.syncLookupsFail = new Set([mounted, path.join(mounted, 'repo'), inside]);
 
-    expect(() => pinPrivateDir(inside, { ...LINUX, allowHomeLink: false })).toThrow(`Another account owns ${mounted}`);
+    expect(() => pinPrivateDir(inside, { ...LINUX, allowHomeLink: false })).toThrow(`Another account's FUSE mount at ${mounted}`);
     expect(control.syncLookups).toEqual([]);
   });
 
@@ -8604,7 +8660,7 @@ describe('checkPrivateEntries', () => {
       } catch (err) {
         refusal = err;
       }
-      expect(refusal).toMatchObject({ refusal: 'another-owner', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      expect(refusal).toMatchObject({ refusal: 'others-fuse-mount', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
       expect(fs.existsSync(mindshub)).toBe(false);
       folder(mindshub, 0o700);
     }

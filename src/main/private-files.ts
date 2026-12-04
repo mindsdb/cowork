@@ -82,7 +82,13 @@ const stripGroupAndOther = (mode: number) => mode & MODE_BITS & ~GROUP_AND_OTHER
  *  `cannot-remove-shared-folder`: a folder that holds code the user runs, and
  *  that other accounts could write, which Cowork could not remove.
  *  `tool-environment-unchecked`: a folder that holds code the user runs, which
- *  Cowork has not finished checking, or could not check. */
+ *  Cowork has not finished checking, or could not check.
+ *  `others-fuse-mount`: on Linux, `entry` is the top of a FUSE mount another
+ *  account made, which sits at, above or inside what Cowork keeps, or beside
+ *  it where a folder's listing leaves the way open (`refusalOfFileAt`,
+ *  `refusalOfFolderTree`), which only an unmount ends; `missing`, where it is
+ *  set, is the name not made yet whose making lets the check go on, in the
+ *  start gate's words. */
 export type PrivateFolderRefusal =
   | 'link'
   | 'foreign-link'
@@ -97,7 +103,8 @@ export type PrivateFolderRefusal =
   | 'shared-settings-file'
   | 'writable-outside-checkout'
   | 'cannot-remove-shared-folder'
-  | 'tool-environment-unchecked';
+  | 'tool-environment-unchecked'
+  | 'others-fuse-mount';
 
 /** Entries a refusal names: the first `NAMED_ENTRIES_CAP` it found, and how
  *  many it found in all. */
@@ -130,7 +137,7 @@ function listOfEntries({ entries, count }: EntryList): string {
   return `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
-const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: NamedEntries) => string> = {
+const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: NamedEntries, missing: string | undefined) => string> = {
   'not-a-folder': (entry) => `${entry} is not a folder`,
   link: (entry) => `${entry} is a link Cowork does not follow`,
   'foreign-link': (entry) => `${entry} is a link another account owns, or one that resolves to nothing or to another account's entry`,
@@ -159,6 +166,11 @@ const REFUSAL_MESSAGES: Record<PrivateFolderRefusal, (entry: string, named: Name
   'writable-outside-checkout': (entry) => `${entry} reaches, through a link, a folder outside the task's checkout that other accounts can write`,
   'cannot-remove-shared-folder': (entry) => `Cowork could not remove ${entry}, which other accounts could write, and which holds code that runs as you. Remove it, then start Cowork again`,
   'tool-environment-unchecked': (entry) => `Cowork has not finished checking whether another account could change ${entry}, which holds code that runs as you, so it won't start from it yet. Start Cowork again in a few minutes. If this keeps happening, remove that folder, and Cowork installs it again`,
+  // The unmount and the folder to make, in the start gate's words (`startGateMessage`).
+  'others-fuse-mount': (entry, _named, missing) => {
+    const unmount = `Another account's FUSE mount at ${entry} sits at, above or inside what Cowork keeps for you, or beside it in a folder whose listing doesn't show Cowork that the way there doesn't lead onto it, so that account's program would answer each look there. Neither a delete nor a chown changes a mount. Unmount it (sudo umount ${shellWord(entry)}), or ask an administrator to, then start Cowork again`;
+    return missing === undefined ? unmount : `${unmount}. If ${missing} isn't there yet, make it (mkdir ${shellWord(missing)}) and start Cowork again instead`;
+  },
 };
 
 /** A refusal, with the entry it names, so the caller can tell the user which
@@ -176,7 +188,7 @@ export class PrivateFolderError extends Error {
 
   constructor(readonly refusal: PrivateFolderRefusal, readonly entry: string, options?: { cause?: unknown; named?: NamedEntries; missing?: string }) {
     const named = options?.named ?? { entries: [entry], count: 1 };
-    super(REFUSAL_MESSAGES[refusal](shownInOneLine(entry), named), options?.cause === undefined ? undefined : { cause: options.cause });
+    super(REFUSAL_MESSAGES[refusal](shownInOneLine(entry), named, options?.missing === undefined ? undefined : shownInOneLine(options.missing)), options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'PrivateFolderError';
     this.named = named;
     this.missing = options?.missing;
@@ -462,8 +474,8 @@ export function refusalOfHome(home: string, { platform = process.platform }: Pla
  *  (cowork-home.ts), and the browser's cleanup of its staged downloads
  *  (browser-host.ts). */
 export function refusalOfFolderTree(folder: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  const top = othersFuseAtOrBelow(folder, platform);
-  return top === null ? recordedRefusalHolding(folder) : new PrivateFolderError('another-owner', top);
+  const found = othersFuseAtOrBelow(folder, platform);
+  return found === null ? recordedRefusalHolding(folder) : othersFuseTopRefusal(found);
 }
 
 /** Why Cowork neither reads nor writes the file at `file`, a file it keeps in
@@ -496,14 +508,16 @@ export function refusalOfFileAt(file: string, { platform = process.platform }: P
  *  takes it. For boot's sweep of quarantine roots, which looks at each folder
  *  it lists by its own lstat first (account-data.ts). */
 export function refusalOfName(entry: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
-  let top: string | null;
+  let found: OthersFuseFound | null;
   try {
     const fuse = fuseMountsSync(platform);
-    top = fuse === null ? null : othersFuseAtName(entry, fuse);
+    const top = fuse === null ? null : othersFuseAtName(entry, fuse);
+    found = top === null ? null : { top, mount: true };
   } catch (err) {
-    top = topInPlaceOf(err);
+    const link = topInPlaceOf(err);
+    found = link === null ? null : { top: link, mount: false };
   }
-  return top === null ? recordedRefusalHolding(path.dirname(entry)) : new PrivateFolderError('another-owner', top);
+  return found === null ? recordedRefusalHolding(path.dirname(entry)) : othersFuseTopRefusal(found);
 }
 
 /* What a reader of the file at `file` meets before it opens it, by one read
@@ -633,24 +647,26 @@ export function throwIfHomeRefused(home: string): void {
   if (refused !== null) throw refused;
 }
 
-/* `another-owner`, naming the top, for the entry at `entry` when it, or a
- * folder above it, is the top of a FUSE mount another account made, by the
- * Linux mount table, as the kernel resolves its path (`othersFuseFound`),
- * or null: a home, a file Cowork keeps, or Code mode's `.claude-mindshub`. */
+/* `others-fuse-mount`, naming the top, for the entry at `entry` when it, or
+ * a folder above it, is the top of a FUSE mount another account made, by
+ * the Linux mount table, as the kernel resolves its path
+ * (`othersFuseFound`), or null: a home, a file Cowork keeps, or Code mode's
+ * `.claude-mindshub`. */
 function othersFuseRefusal(entry: string, platform: NodeJS.Platform): PrivateFolderError | null {
   const found = othersFuseFound(entry, platform);
   return found === null ? null : othersFuseTopRefusal(found);
 }
 
-/* `another-owner` for `found`, which names a mount's top as one of the
- * refusal's mounts (`NamedEntries.mounts`), so a message can say to unmount
- * it, since neither a delete nor a chown changes it, and keeps the name not
- * made yet whose making lets the check go on (`OthersFuseFound.missing`); a
- * link named in a top's place (`topInPlaceOf`) is no mount. */
+/* `others-fuse-mount` for `found`, which names a mount's top as one of the
+ * refusal's mounts (`NamedEntries.mounts`), says to unmount it, since
+ * neither a delete nor a chown changes it, and keeps the name not made yet
+ * whose making lets the check go on (`OthersFuseFound.missing`); a link
+ * named in a top's place (`topInPlaceOf`) is no mount, and refuses as
+ * `another-owner`. */
 function othersFuseTopRefusal({ top, mount, missing }: OthersFuseFound): PrivateFolderError {
   const named = { entries: [top], count: 1 };
   if (!mount) return new PrivateFolderError('another-owner', top);
-  return new PrivateFolderError('another-owner', top, missing === undefined ? { named: { ...named, mounts: named } } : { named: { ...named, mounts: named }, missing });
+  return new PrivateFolderError('others-fuse-mount', top, missing === undefined ? { named: { ...named, mounts: named } } : { named: { ...named, mounts: named }, missing });
 }
 
 /* The refusal recorded for a home that is the folder at `folder`, or holds it
@@ -756,7 +772,8 @@ export function recordForeignEntries(home: string, refusal: PrivateFolderError):
  *  (`toolEnvironmentRefusal`). */
 export function startRefusalOfHome(home: string, { platform = process.platform }: PlatformOption = {}): PrivateFolderError | null {
   const othersFuse = othersFuseInHomeRefusal(home, platform);
-  if (othersFuse?.refusal === 'another-owner') return othersFuse;
+  // A home at or below such a top, or a link in a top's place on its way, comes first.
+  if (othersFuse !== null && othersFuse.refusal !== 'another-owner-in-home') return othersFuse;
   const hold = holdOfHome(home);
   return hold?.foreignEntries ?? othersFuse ?? hold?.toolEnvironment ?? null;
 }
@@ -1893,7 +1910,7 @@ function wantedMode(role: FolderRole, name: string, seen: fs.BigIntStats, hardLi
  *  is refused (`checkPrivateTreeOnce`), or the first entry another account
  *  owns in a Cowork home (`tightenHomeOnce`). */
 export interface RefusedEntry {
-  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'access-list' | 'another-owner-in-home' | 'cannot-remove-shared-folder'>;
+  refusal: Extract<PrivateFolderRefusal, 'link' | 'another-owner' | 'owner-unreadable' | 'unlistable' | 'access-list' | 'another-owner-in-home' | 'cannot-remove-shared-folder' | 'others-fuse-mount'>;
   entry: string;
 }
 
@@ -2703,9 +2720,11 @@ async function visitEntry(anchor: string, logical: string, name: string, role: F
 /* Takes the entry at `entry`, the top of a FUSE mount another account made,
  * as that account's, never looked at: the home pass names it
  * (`PassRun.foreign`), with a refusal that says to unmount it
- * (`PassRun.othersMounts`), and any other pass leaves it unchecked. */
+ * (`PassRun.othersMounts`), and any other pass leaves it unchecked, and
+ * where it refuses what it leaves unchecked, refuses with
+ * `others-fuse-mount` (`othersFuseTopRefused`). */
 function takeOthersFuseTop(run: PassRun, entry: string): void {
-  if (!run.home) return leaveUnchecked(run, { refusal: 'another-owner', entry });
+  if (!run.home) return leaveUnchecked(run, { refusal: 'others-fuse-mount', entry });
   if (!run.foreign.includes(entry)) run.foreign.push(entry);
   run.othersMounts.add(entry);
 }
@@ -3045,7 +3064,7 @@ async function runOncePass(
     const markerOwner: MarkerOwner = { uid: compareOwners ? run.uid : null, checkModes: true };
     if (!ignoreMarker && (await hasMarker(anchor, pass.marker, markerOwner))) return { kind: 'already-tightened' };
     ({ mountPoints: run.mountPoints, othersFuse: run.othersFuse } = await linuxMountsBelow(root, platform, run.directory));
-    if (pass.home && (await run.othersFuse.has(root))) return refuseHomeOnOthersFuse(root);
+    if (pass.home && (await run.othersFuse.has(root))) return refuseHomeOnOthersFuse({ top: root, mount: true });
     if (pass.home) await nameOthersFuseInHome(run);
     run.hardLinksProtected = await hardLinksAreProtected();
     // This pass judges the home's `uv` afresh, unless the start is judging it now.
@@ -3069,7 +3088,8 @@ async function runOncePass(
       return { kind: 'refused', refusal: 'another-owner-in-home', entry: refusal.entry, named: refusal.named };
     }
     if (run.firstUnchecked !== null && pass.uncheckedEntries.kind === 'refuse') {
-      return { kind: 'refused', refusal: run.firstUnchecked.refusal, entry: underDir(run.firstUnchecked.entry) };
+      const entry = underDir(run.firstUnchecked.entry);
+      return run.firstUnchecked.refusal === 'others-fuse-mount' ? othersFuseTopRefused(entry) : { kind: 'refused', refusal: run.firstUnchecked.refusal, entry };
     }
     if (run.firstFailure !== null) {
       const { err, entry } = run.firstFailure;
@@ -3107,8 +3127,10 @@ async function runOncePass(
 }
 
 /* The home pass's refusal of a home at or below `top`, the top of a FUSE
- * mount another account made (`isFuseMountOfAnotherAccount`), which it names,
- * as every pin and the sidecar's start name it. The pass finds such a home
+ * mount another account made (`isFuseMountOfAnotherAccount`), which it names
+ * and says to unmount (`others-fuse-mount`), as every pin and the sidecar's
+ * start name it; a link on the way named in a top's place (`topInPlaceOf`)
+ * is no mount, and refuses as `another-owner`. The pass finds such a home
  * before any lookup of it (`othersFuseHolding`), so whatever owner, mode,
  * marker or error that account's daemon gives there: everything Cowork
  * reads or writes in the home goes to that daemon. So the
@@ -3116,8 +3138,16 @@ async function runOncePass(
  * account owns. Every pin of it refuses it too, and so does the sidecar's
  * start, each by the same reading of the mount table (`refusalOfHome`,
  * `toolEnvironmentRefusal`), whether or not this pass has run. */
-function refuseHomeOnOthersFuse(top: string): OncePassResult {
-  return { kind: 'refused', refusal: 'another-owner', entry: top };
+function refuseHomeOnOthersFuse({ top, mount }: OthersFuseFound): OncePassResult {
+  return mount ? othersFuseTopRefused(top) : { kind: 'refused', refusal: 'another-owner', entry: top };
+}
+
+/* A pass's refusal for `top`, the top of a FUSE mount another account made,
+ * which names it as one of the refusal's mounts (`NamedEntries.mounts`) and
+ * says to unmount it, as `othersFuseTopRefusal` does. */
+function othersFuseTopRefused(top: string): OncePassResult {
+  const named = { entries: [top], count: 1 };
+  return { kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { ...named, mounts: named } };
 }
 
 /* Names in `run.foreign`, straight from the mount table, the top of each FUSE
@@ -3542,7 +3572,7 @@ export async function removeTreeOnParentMount(entry: string): Promise<void> {
  *  `refusal`: another account could write it and it could not be moved
  *  (`cannot-remove-shared-folder`), it could not be judged
  *  (`tool-environment-unchecked`), or the home is the top of a FUSE mount
- *  another account made (`another-owner`). */
+ *  another account made (`others-fuse-mount`). */
 export type ToolEnvironmentVerdict =
   | { kind: 'kept' }
   | { kind: 'discarded' }
@@ -3617,7 +3647,7 @@ async function judgeToolEnvironment(home: string, platform: NodeJS.Platform): Pr
   try {
     const { mountPoints, othersFuse } = await linuxMountsBelow(home, platform, directoryOnce(platform));
     // Its daemon serves `uv` and what the installer writes there (`refuseHomeOnOthersFuse`).
-    if (await othersFuse.has(home)) return { kind: 'refused', refusal: new PrivateFolderError('another-owner', home) };
+    if (await othersFuse.has(home)) return { kind: 'refused', refusal: othersFuseTopRefusal({ top: home, mount: true }) };
     handle = await fs.promises.open(home, openNoFollowFlags(fs.constants.O_DIRECTORY));
     const homeStat = await handle.stat({ bigint: true });
     const anchor = openDirectoryPath(handle.fd, home);
@@ -3730,7 +3760,7 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  * mount. A refused verdict refuses the start, for this launch only: it never
  * refuses the home (`recordRefusedHome`, `recordForeignEntries`), so Cowork
  * itself goes on. A home at or below the top of a FUSE mount another account
- * made (`othersFuseHolding`) is refused with `another-owner` first, at
+ * made (`othersFuseFound`) is refused with `others-fuse-mount` first, at
  * every start, before any lookup there, since that account's daemon
  * serves `uv` and answers such a lookup as it likes, with an error included,
  * as long as the mount table can be read; where it can't, the marker decides
@@ -3747,8 +3777,8 @@ async function walkToolEnvironment(rootHandle: fs.promises.FileHandle, root: str
  */
 export async function toolEnvironmentRefusal(home: string, { platform = process.platform, limitMs }: PlatformOption & { limitMs: number }): Promise<PrivateFolderError | null> {
   if (platform === 'win32') return toolEnvironmentRefusalOnWindows(home, limitMs);
-  const othersFuseHome = othersFuseHolding(home, platform);
-  if (othersFuseHome !== null) return new PrivateFolderError('another-owner', othersFuseHome);
+  const othersFuseHome = othersFuseFound(home, platform);
+  if (othersFuseHome !== null) return othersFuseTopRefusal(othersFuseHome);
   if (await homePassIsDone(home, { platform })) return null;
   let real: string;
   try {
@@ -4634,7 +4664,7 @@ const PRIVATE_TREE_CHECK: OncePass = {
 export async function tightenHomeOnce(home: string, { platform = process.platform }: PlatformOption = {}): Promise<OncePassResult> {
   if (platform === 'win32') return { kind: 'skipped', reason: 'windows' };
   // Before any lookup of the home, the removal's included, which that daemon may never answer.
-  const othersFuseTop = othersFuseHolding(home, platform);
+  const othersFuseTop = othersFuseFound(home, platform);
   if (othersFuseTop !== null) return refuseHomeOnOthersFuse(othersFuseTop);
   await removeDiscardedToolEnvironments(home);
   return runOncePass(home, HOME_PASS, { platform });
@@ -5349,8 +5379,8 @@ function othersFuseFound(entry: string, platform: NodeJS.Platform): OthersFuseFo
 
 /* The refusal of the sidecar's start from the home at `home`, by the Linux
  * mount table read now, whether or not the home's pass has run or reached
- * such a mount: `another-owner` for a home at or below the top of a FUSE
- * mount another account made (`othersFuseHolding`), or else
+ * such a mount: `others-fuse-mount` for a home at or below the top of a FUSE
+ * mount another account made (`othersFuseTopRefusal`), or else
  * `another-owner-in-home` naming the top of each such mount in the home
  * (`othersFuseInHome`), as one made after the pass read the table, whose
  * daemon may never answer the pass's look at it, or one at or below `uv` in
@@ -5372,7 +5402,7 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
     if (fuse === null) return null;
     const listings: Listings = new Map();
     const resolved = resolveBesideOthersFuse(home, fuse, NO_WALK_ENDS, listings);
-    if ('top' in resolved) return new PrivateFolderError('another-owner', resolved.top);
+    if ('top' in resolved) return othersFuseTopRefusal(resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing });
     byPath = [...fuse.candidates.keys()].filter((mountPoint) => othersFuseInHome(resolved.real, mountPoint) && isOthersFuseSync(fuse, mountPoint)).sort();
     const held = othersTopsUnder(resolved.real, fuse, listings).filter(({ under }) => othersFuseInHome(resolved.real, under)).map(({ top }) => top);
     const mounted = [...new Set([...byPath, ...held])].sort();
@@ -5389,7 +5419,9 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * (`resolveBesideOthersFuse`), or else the first top, in order, of one below
  * it, by its path, or by the folder's own names compared with the table's a
  * name at a time (`othersTopsUnder`), by the Linux mount table, found before
- * any lookup at or below such a top, or null (`refusalOfFolderTree`). A top
+ * any lookup at or below such a top, as `OthersFuseFound`, with `missing`
+ * where the top sits beside a name not made yet on the way, or null
+ * (`refusalOfFolderTree`). A top
  * found by its path counts even where that comparison then fails, as where a
  * look at a folder off the folder's way fails (`HolderUnseen`). A link on
  * the way whose text is no valid UTF-8 counts as such a top, as
@@ -5397,19 +5429,21 @@ function othersFuseInHomeRefusal(home: string, platform: NodeJS.Platform): Priva
  * lists no FUSE mount another account could have made, and where the table
  * or a name on the way can't be read and no top was found by its path, a
  * folder that is not there included, as `othersFuseHolding` takes it. */
-function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): string | null {
+function othersFuseAtOrBelow(folder: string, platform: NodeJS.Platform): OthersFuseFound | null {
   let byPath: string[] = [];
   try {
     const fuse = fuseMountsSync(platform);
     if (fuse === null) return null;
     const listings: Listings = new Map();
     const resolved = resolveBesideOthersFuse(folder, fuse, NO_WALK_ENDS, listings);
-    if ('top' in resolved) return resolved.top;
+    if ('top' in resolved) return resolved.missing === undefined ? { top: resolved.top, mount: true } : { top: resolved.top, mount: true, missing: resolved.missing };
     byPath = [...fuse.candidates.keys()].filter((mountPoint) => mountPoint.startsWith(resolved.real + path.sep) && isOthersFuseSync(fuse, mountPoint)).sort();
     const [mounted] = [...byPath, ...othersTopsUnder(resolved.real, fuse, listings).map(({ top }) => top)].sort();
-    return mounted ?? null;
+    return mounted === undefined ? null : { top: mounted, mount: true };
   } catch (err) {
-    return topInPlaceOf(err) ?? byPath[0] ?? null;
+    const link = topInPlaceOf(err);
+    if (link !== null) return { top: link, mount: false };
+    return byPath.length === 0 ? null : { top: byPath[0], mount: true };
   }
 }
 
@@ -8332,8 +8366,9 @@ async function discardOnWindows(dir: string, listing: Extract<TreeListing, { kin
  * (`throwIfPastPathMax`). At a file at or below the top of a FUSE mount
  * another account made, on Linux, and at one in a home this process refused,
  * on Windows one outside the profile that another account owns, it writes
- * nothing and throws `another-owner`, before any lookup there
- * (`refusalOfFileAt`), since that account would get what is written.
+ * nothing and throws, before any lookup there (`refusalOfFileAt`), since
+ * that account would get what is written: `others-fuse-mount` for such a
+ * mount, `another-owner` for such a home.
  */
 export function writePrivateFileSync(file: string, content: string | Buffer, mode = OWNER_READ_WRITE): void {
   throwIfFileRefused(file);
@@ -8360,9 +8395,10 @@ export function writePrivateFileSync(file: string, content: string | Buffer, mod
  *      whatever mode the file it replaced had. `mode` is accepted on Windows
  *      (it just has limited POSIX semantics) and the temp is unlocked, so it
  *      can't reintroduce the EPERM this write class hit.
- * Like `writePrivateFileSync`, it writes nothing, and throws `another-owner`,
- * at a file at or below the top of a FUSE mount another account made, or in a
- * home this process refused (`refusalOfFileAt`). */
+ * Like `writePrivateFileSync`, it writes nothing, and throws
+ * (`refusalOfFileAt`), at a file at or below the top of a FUSE mount another
+ * account made (`others-fuse-mount`), or in a home this process refused
+ * (`another-owner`). */
 export async function writeEnvFileAtomic(
   targetPath: string,
   content: string,

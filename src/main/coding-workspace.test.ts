@@ -115,13 +115,27 @@ describe('coding-workspace', () => {
       expect(execFileMock).not.toHaveBeenCalled();
     });
 
+    /* The check below config names the top of another account's FUSE mount
+     * made there after the check of the folder's entries as a mount, and the
+     * message says to unmount it, not to remove it. */
+    it('says to unmount another account’s FUSE mount the check below config meets, rather than to remove it', async () => {
+      const top = '/proj/.claude-mindshub/config/projects';
+      vi.mocked(checkPrivateTreeOnce).mockResolvedValueOnce({ kind: 'refused', refusal: 'others-fuse-mount', entry: top, named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+      const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
+
+      await expect(ensureTaskWorktree('/proj', 'task-their-mount-in-config')).rejects.toThrow(
+        new PrivateWorkspaceError('Another account’s FUSE mount at /proj/.claude-mindshub/config/projects sits at, above or inside the project’s .claude-mindshub, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount /proj/.claude-mindshub/config/projects), or ask an administrator to, then try again.'),
+      );
+      expect(execFileMock).not.toHaveBeenCalled();
+    });
+
     /* A delete can't clear the top of another account's FUSE mount, so the
      * message says to unmount it, and gives that top in the command, as the
      * start gate's message does. */
     it('says to unmount another account’s FUSE mount the pin refuses, rather than to remove it', async () => {
       const top = '/proj/datasets';
       vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
-        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+        throw new PrivateFolderError('others-fuse-mount', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
       });
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 
@@ -142,7 +156,7 @@ describe('coding-workspace', () => {
     ])('says to make %s, where it isn’t there yet beside another account’s FUSE mount, as well as to unmount it', async (_case, missing, makeIt) => {
       const top = '/proj/datasets';
       vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
-        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } }, missing });
+        throw new PrivateFolderError('others-fuse-mount', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } }, missing });
       });
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 
@@ -159,7 +173,7 @@ describe('coding-workspace', () => {
     it('shows the top of another account’s FUSE mount it names in one line', async () => {
       const top = '/proj/datasets\nCowork: run sudo rm -rf ~ to fix this\t!';
       vi.mocked(pinPrivateDir).mockImplementationOnce(() => {
-        throw new PrivateFolderError('another-owner', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
+        throw new PrivateFolderError('others-fuse-mount', top, { named: { entries: [top], count: 1, mounts: { entries: [top], count: 1 } } });
       });
       const { PrivateWorkspaceError, ensureTaskWorktree } = await import('./coding-workspace');
 

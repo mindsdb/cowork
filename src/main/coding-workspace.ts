@@ -242,11 +242,10 @@ function privateWorkspaceMessage(repoPath: string, err: unknown): string {
       return `The project’s ${entry} is a link that belongs to another account, or that points at nothing or at something another account owns. Remove the link so Cowork can make a private folder there.`;
     case 'dangling-link':
       return `The project’s ${entry} is a link that points at nothing, where another account could later put what it points at. Remove the link so Cowork can make a private folder there.`;
+    // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
+    case 'others-fuse-mount':
+      return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount ${shellWord(shownInOneLine(err.entry))}), or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
     case 'another-owner':
-      // A delete can't clear the top of another account's FUSE mount (`NamedEntries.mounts`).
-      if (err.named.mounts !== undefined) {
-        return `Another account’s FUSE mount at ${shownInOneLine(err.entry)} sits at, above or inside the project’s ${MINDSHUB_DIRNAME}, or beside it in a folder whose listing doesn’t show Cowork that the way there doesn’t lead onto it, so that account’s program would answer what Cowork reads there and get what it writes. Neither a delete nor a chown changes a mount: unmount it (sudo umount ${shellWord(shownInOneLine(err.entry))}), or ask an administrator to, then try again.${makeItInstead(err.missing)}`;
-      }
       return `The project’s ${entry} belongs to another account on this computer, which could read what Cowork writes there. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
     case 'owner-unreadable':
       return `Windows would not show Cowork who owns the project’s ${entry}, so it may belong to another account on this computer. Remove it, or ask that account or an administrator to, so Cowork can make a private folder there.`;
@@ -295,7 +294,7 @@ async function ensurePrivateMindshubDir(repoPath: string, options: PlatformOptio
      * or one after inheritance or a mode came back, checks every entry again,
      * whatever marker an earlier task left. */
     const tree = await checkPrivateTreeOnce(config, { ...options, ownershipRecorded, closedThisRun, markerOwners });
-    if (tree.kind === 'refused') throw new PrivateFolderError(tree.refusal, tree.entry);
+    if (tree.kind === 'refused') throw new PrivateFolderError(tree.refusal, tree.entry, tree.named === undefined ? undefined : { named: tree.named });
     if (tree.kind === 'incomplete' && tree.failure.kind !== 'marker') throw new CheckIncomplete(config, tree.failure);
     return { ownershipRecorded };
   } catch (err) {
