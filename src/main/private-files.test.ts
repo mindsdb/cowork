@@ -1701,6 +1701,31 @@ describe('othersFuseStartRefusal, the start gate', () => {
     });
   });
 
+  /* Where the walk ended early, a top whose path the walk's own path matches
+   * name for name sits at, above or inside the folder with no look at all,
+   * so the gate names it first, and looks at nothing for another top the
+   * table spells another way, as `SHARE` for the walk's `share`, which a
+   * look that fails could only refuse in vain. The fs fake finds `share` as
+   * `SHARE`. */
+  it('names the top the walk’s own path shows inside the folder, with no look, where the walk ended early and the table spells another such top another way', () => {
+    folder(home, 0o700);
+    const made = folder(path.join(root, 'b', 'SHARE'), 0o777);
+    const share = path.join(root, 'b', 'share');
+    control.respelled.set(share, made);
+    folder(path.join(made, 'x', '.anton', 'a'), 0o700);
+    folder(path.join(made, 'x', '.anton', 'b'), 0o700);
+    const spelledApart = path.join(made, 'x', '.anton', 'a');
+    const known = path.join(share, 'x', '.anton', 'b');
+    const guarded = path.join(share, 'x', '.anton');
+    others = [guarded];
+    control.mountInfo = fuseLine(spelledApart, theirs()) + fuseLine(known, theirs()).replace(/^36 25/, '37 25');
+    control.readlinkFails.set(guarded, 'EACCES');
+    control.lstatFails.set(made, 'EIO');
+
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: known, folder: guarded });
+    expect(control.lstatSyncCalls.filter((entry) => entry === made)).toEqual([]);
+  });
+
   /* A CIFS share mounted with nocase over a server that keeps case, or an
    * ntfs3 disk mounted with nocase, can list both `THEIRMOUNT` and
    * `theirmount` and find the entry another account mounted on at
