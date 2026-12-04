@@ -904,3 +904,38 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
     expect(screen.getByText('Chat')).toBeInTheDocument();
   });
 });
+
+/* ENG-5106: Recent tasks is open by default and collapsible from its
+   heading; "View all" is always shown at the end of the list, not only on
+   hovering the heading. */
+describe('Sidebar — Recent tasks', () => {
+  const task = { id: 't1', title: 'Quarterly review', messages: [], updatedAt: new Date().toISOString() };
+
+  it('starts open, and collapses and opens from its heading', () => {
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" />);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Quarterly review' })).toBeNull();
+    fireEvent.click(heading);
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+  });
+
+  it('shows View all at the end of the list, and it opens the task list', () => {
+    const onNavigate = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
+    const viewAll = screen.getByRole('button', { name: 'View all →' });
+    const list = viewAll.parentElement;
+    expect(list.lastElementChild).toBe(viewAll);
+    fireEvent.click(viewAll);
+    expect(onNavigate).toHaveBeenCalledWith('tasks');
+  });
+
+  it('shows no View all while there are no tasks', () => {
+    render(<Sidebar {...baseProps} tasks={[]} tasksStatus="ready" />);
+    expect(screen.queryByRole('button', { name: 'View all →' })).toBeNull();
+  });
+});
+

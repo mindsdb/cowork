@@ -579,7 +579,6 @@ export default function Sidebar({
   // list below; pinning this to onMouseEnter/onMouseLeave on the
   // heading div makes the hit area exactly the heading's bounding
   // box and nothing else.
-  const [recentsHeadingHover, setRecentsHeadingHover] = useState(false);
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
   // tasks unreachable). Capped at 100 to match RecentsModal; the
@@ -985,39 +984,17 @@ export default function Sidebar({
           </>
         )}
 
-        {/* Recents — heading row with a "View all →" link pinned
-            to the right end. Hidden at rest; appears on hover of
-            the *entire* row, including the empty space between
-            "Recents" and the link. CSS-driven hover (on the
-            `recents-heading` class) — using the parent's :hover
-            pseudo-class avoids the inline-mouseenter / pointer-
-            events gap that left the dead space between elements
-            non-receptive. The span flex-grows to fill the row so
-            the heading itself owns the empty space too. */}
-        <div
-          className="section-label recents-heading flex items-baseline gap-2 cursor-default w-full"
-          onMouseEnter={() => setRecentsHeadingHover(true)}
-          onMouseLeave={() => setRecentsHeadingHover(false)}
+        {/* Recents — open by default and collapsible from its heading
+            (ENG-5106), filling the rest of the sidebar while open. "View
+            all" sits at the end of the list, always shown. */}
+        <Collapsible
+          variant="compact"
+          fill
+          defaultOpen
+          title={t('search.recentTasks')}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
         >
-          <span className="flex-1">{t('search.recentTasks')}</span>
-          <Tooltip content={t('sidebar.viewAllTasks')}>
-            <button
-              type="button"
-              className="recents-viewall bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs tracking-[0.02em] normal-case"
-              onClick={() => onNavigate?.('tasks')}
-              style={{
-                // Dynamic: hover state (recentsHeadingHover), driven by the
-                // parent row's onMouseEnter/onMouseLeave above.
-                cursor: recentsHeadingHover ? 'pointer' : 'default',
-                opacity: recentsHeadingHover ? 1 : 0,
-                transform: recentsHeadingHover ? 'translateX(0)' : 'translateX(2px)',
-                pointerEvents: recentsHeadingHover ? 'auto' : 'none',
-              }}
-            >
-              {t('sidebar.viewAll')}
-            </button>
-          </Tooltip>
-        </div>
         <div className="scroll-clean px-2.5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
@@ -1103,7 +1080,19 @@ export default function Sidebar({
               </span>
             </button>
           )}
+          {tasksWithPin.length > 0 && (
+            <Tooltip content={t('sidebar.viewAllTasks')}>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('tasks')}
+                className="self-start mt-1 mb-1 py-1 px-2.5 bg-transparent border-0 rounded-md text-ink-3 hover:text-accent font-[family-name:var(--font-body)] text-xs cursor-pointer [transition:color_var(--dur-hover)_ease]"
+              >
+                {t('sidebar.viewAll')}
+              </button>
+            </Tooltip>
+          )}
         </div>
+        </Collapsible>
         </>
         )}
 

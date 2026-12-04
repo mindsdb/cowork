@@ -164,4 +164,20 @@ describe('Collapsible', () => {
     );
     expect(screen.getByRole('button', { name: 'Checks' }).querySelectorAll('span')).toHaveLength(1);
   });
+
+  it('with fill, takes the rest of its flex column open or closed, and keeps no measured height', () => {
+    const { container } = render(
+      <Collapsible title="Recent" fill defaultOpen>
+        <p>panel body</p>
+      </Collapsible>,
+    );
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).toContain('flex-1');
+    const panel = screen.getByText('panel body').parentElement?.parentElement as HTMLElement;
+    expect(panel.className).toContain('flex-1');
+    expect(panel.className).not.toContain('collapsible-panel-height');
+    fireEvent.click(screen.getByRole('button', { name: /recent/i }));
+    expect(root.className).toContain('flex-1');
+  });
 });
+

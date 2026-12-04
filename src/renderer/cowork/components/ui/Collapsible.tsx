@@ -18,6 +18,13 @@
 // `meta` puts a count or short status beside the chevron in the variant's
 // muted style (tabular, mono in compact).
 //
+// `fill` is for a panel that takes the rest of a flex column and scrolls
+// inside it (a sidebar list): open, it fills instead of animating to its
+// measured height, which would clip a list that scrolls. Closed, it still
+// holds that space, so what sits below it in the column stays put.
+//
+//   <Collapsible fill defaultOpen title="Recent">…a flex-1 scroller…</Collapsible>
+//
 //   <Collapsible title="Included guidance" meta="2 of 3">…</Collapsible>
 //   <Collapsible variant="compact" title="Checks" meta={checks.length}>…</Collapsible>
 //
@@ -88,6 +95,8 @@ export interface CollapsibleProps extends VariantProps<typeof triggerVariants> {
   disabled?: boolean;
   // Hide the default chevron (e.g. when the header supplies its own affordance).
   hideChevron?: boolean;
+  // Open, fill the rest of the parent flex column (no height animation).
+  fill?: boolean;
   // Layout-only escape hatches (appended via cn) — never a style treatment.
   className?: string; // Root
   triggerClassName?: string; // header button
@@ -104,6 +113,7 @@ export function Collapsible({
   onOpenChange,
   disabled,
   hideChevron = false,
+  fill = false,
   className,
   triggerClassName,
   panelClassName,
@@ -114,7 +124,7 @@ export function Collapsible({
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}
       disabled={disabled}
-      className={cn('w-full', className)}
+      className={cn('w-full', fill && 'flex min-h-0 flex-1 flex-col', className)}
     >
       <BaseCollapsible.Trigger
         className={cn(triggerVariants({ variant }), triggerClassName)}
@@ -129,12 +139,12 @@ export function Collapsible({
           Note: `overflow-hidden` is a permanent clip box — an adopter nesting a
           non-portaled popover/tooltip inside the panel should portal it out. */}
       <BaseCollapsible.Panel
-        className={cn(
+        className={fill ? 'flex min-h-0 flex-1 flex-col' : cn(
           'h-[var(--collapsible-panel-height)] overflow-hidden transition-[height] duration-layout ease-out',
           'data-[starting-style]:h-0 data-[ending-style]:h-0',
         )}
       >
-        <div className={cn('pt-1', panelClassName)}>{children}</div>
+        <div className={cn('pt-1', fill && 'flex min-h-0 flex-1 flex-col', panelClassName)}>{children}</div>
       </BaseCollapsible.Panel>
     </BaseCollapsible.Root>
   );

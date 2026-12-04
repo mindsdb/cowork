@@ -2216,24 +2216,6 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
   margin: 0;
 }
 
-/* Recents heading "View all →" — visibility now driven by JS
-   `onMouseEnter`/`onMouseLeave` on the heading <div> itself, so
-   the rule below only carries the transition and color treatment.
-   Inline opacity/transform/pointer-events on the button do the
-   actual show/hide work; this lets the hover hit area stay
-   strictly bounded to the heading row even if some surrounding
-   CSS would otherwise let `:hover` propagate. */
-.recents-heading .recents-viewall {
-  color: var(--ink-3);
-  transition:
-    opacity var(--dur-hover) var(--ease-out),
-    transform var(--dur-layout) var(--ease-out),
-    color var(--dur-hover) ease;
-}
-.recents-heading .recents-viewall:hover {
-  color: var(--accent);
-}
-
 /* Recent row — same shape, mono meta on the right */
 .app-sidebar .recent-item {
   display: flex;
