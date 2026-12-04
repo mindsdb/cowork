@@ -137835,6 +137835,40 @@
       "text": "bf80c2793743"
     }
   },
+  "projects:messages.orgSharing.restrictedDesc": {
+    "de": {
+      "from": "6fa6a6e85492",
+      "text": "2d1e5326b8d5"
+    },
+    "es": {
+      "from": "6fa6a6e85492",
+      "text": "e2aebba5e6a9"
+    },
+    "fr": {
+      "from": "6fa6a6e85492",
+      "text": "17f9e86629e3"
+    },
+    "it": {
+      "from": "6fa6a6e85492",
+      "text": "ca6252efecc8"
+    },
+    "ja": {
+      "from": "6fa6a6e85492",
+      "text": "83ae00fbcd86"
+    },
+    "ko": {
+      "from": "6fa6a6e85492",
+      "text": "e24a37ab28a1"
+    },
+    "pt-BR": {
+      "from": "6fa6a6e85492",
+      "text": "e38a8431ee98"
+    },
+    "zh-CN": {
+      "from": "6fa6a6e85492",
+      "text": "dafd19a8a7a5"
+    }
+  },
   "projects:messages.orgSharing.sections.builtin": {
     "de": {
       "from": "1f43948106d1",
@@ -137935,74 +137969,6 @@
     "zh-CN": {
       "from": "7e01b9819162",
       "text": "0386fb42b132"
-    }
-  },
-  "projects:messages.orgSharing.sections.sharedWithMe": {
-    "de": {
-      "from": "0fd8abc26061",
-      "text": "714a8bc2b87a"
-    },
-    "es": {
-      "from": "0fd8abc26061",
-      "text": "143fe5b35db3"
-    },
-    "fr": {
-      "from": "0fd8abc26061",
-      "text": "99aa702cb9d3"
-    },
-    "it": {
-      "from": "0fd8abc26061",
-      "text": "b07b614d3d2d"
-    },
-    "ja": {
-      "from": "0fd8abc26061",
-      "text": "0c8e6c72ecd9"
-    },
-    "ko": {
-      "from": "0fd8abc26061",
-      "text": "e1d16c519cb2"
-    },
-    "pt-BR": {
-      "from": "0fd8abc26061",
-      "text": "c41221051e3e"
-    },
-    "zh-CN": {
-      "from": "0fd8abc26061",
-      "text": "24f9efcad03c"
-    }
-  },
-  "projects:messages.orgSharing.sections.team": {
-    "de": {
-      "from": "9bccdf7bead9",
-      "text": "67d31ba5a0a0"
-    },
-    "es": {
-      "from": "9bccdf7bead9",
-      "text": "a8f093ca0d2a"
-    },
-    "fr": {
-      "from": "9bccdf7bead9",
-      "text": "6060f3f53993"
-    },
-    "it": {
-      "from": "9bccdf7bead9",
-      "text": "540baa7839c7"
-    },
-    "ja": {
-      "from": "9bccdf7bead9",
-      "text": "13ef9cbb20be"
-    },
-    "ko": {
-      "from": "9bccdf7bead9",
-      "text": "1c04a4f50064"
-    },
-    "pt-BR": {
-      "from": "9bccdf7bead9",
-      "text": "bd0ee8dd7045"
-    },
-    "zh-CN": {
-      "from": "9bccdf7bead9",
-      "text": "ae24533b7d54"
     }
   },
   "projects:messages.orgSharing.share.everyoneAt": {
@@ -138343,40 +138309,6 @@
     "zh-CN": {
       "from": "da58d111afff",
       "text": "2679a3e9e9f9"
-    }
-  },
-  "projects:messages.orgSharing.teamBadge": {
-    "de": {
-      "from": "f89a7d144a9b",
-      "text": "f89a7d144a9b"
-    },
-    "es": {
-      "from": "f89a7d144a9b",
-      "text": "66f6f4bc1922"
-    },
-    "fr": {
-      "from": "f89a7d144a9b",
-      "text": "e998ce642859"
-    },
-    "it": {
-      "from": "f89a7d144a9b",
-      "text": "f89a7d144a9b"
-    },
-    "ja": {
-      "from": "f89a7d144a9b",
-      "text": "6498c79b8c25"
-    },
-    "ko": {
-      "from": "f89a7d144a9b",
-      "text": "34f9f6d1dd93"
-    },
-    "pt-BR": {
-      "from": "f89a7d144a9b",
-      "text": "b3dfe1d36e7c"
-    },
-    "zh-CN": {
-      "from": "f89a7d144a9b",
-      "text": "3de4202b161a"
     }
   },
   "projects:messages.orgSharing.thisSkill": {
@@ -148271,40 +148203,6 @@
     "zh-CN": {
       "from": "399f3593bf14",
       "text": "d1d3c65f1d52"
-    }
-  },
-  "projects:projectSharing.restrictedHint": {
-    "de": {
-      "from": "6fa6a6e85492",
-      "text": "2d1e5326b8d5"
-    },
-    "es": {
-      "from": "6fa6a6e85492",
-      "text": "e2aebba5e6a9"
-    },
-    "fr": {
-      "from": "6fa6a6e85492",
-      "text": "17f9e86629e3"
-    },
-    "it": {
-      "from": "6fa6a6e85492",
-      "text": "ca6252efecc8"
-    },
-    "ja": {
-      "from": "6fa6a6e85492",
-      "text": "83ae00fbcd86"
-    },
-    "ko": {
-      "from": "6fa6a6e85492",
-      "text": "e24a37ab28a1"
-    },
-    "pt-BR": {
-      "from": "6fa6a6e85492",
-      "text": "e38a8431ee98"
-    },
-    "zh-CN": {
-      "from": "6fa6a6e85492",
-      "text": "dafd19a8a7a5"
     }
   },
   "projects:projectSharing.sharedBy": {
@@ -197981,40 +197879,6 @@
       "text": "e4eecc38ad37"
     }
   },
-  "shell:sidebar.nav.allTasksAndConversations": {
-    "de": {
-      "from": "eb9b8cfdc65c",
-      "text": "ee59a0086f97"
-    },
-    "es": {
-      "from": "eb9b8cfdc65c",
-      "text": "c9bf8acf5a7b"
-    },
-    "fr": {
-      "from": "eb9b8cfdc65c",
-      "text": "c1dcd20c1529"
-    },
-    "it": {
-      "from": "eb9b8cfdc65c",
-      "text": "2cbbbb009dad"
-    },
-    "ja": {
-      "from": "eb9b8cfdc65c",
-      "text": "23a0cd0a4eee"
-    },
-    "ko": {
-      "from": "eb9b8cfdc65c",
-      "text": "a2c4b015f379"
-    },
-    "pt-BR": {
-      "from": "eb9b8cfdc65c",
-      "text": "921cd5419f0f"
-    },
-    "zh-CN": {
-      "from": "eb9b8cfdc65c",
-      "text": "ae8250f91790"
-    }
-  },
   "shell:sidebar.nav.artifacts": {
     "de": {
       "from": "aec4c8b576b7",
@@ -199033,6 +198897,40 @@
     "zh-CN": {
       "from": "ab10e7b18b36",
       "text": "ef42799f8a01"
+    }
+  },
+  "shell:sidebar.viewAll": {
+    "de": {
+      "from": "9a780508debb",
+      "text": "1af39263dbf0"
+    },
+    "es": {
+      "from": "9a780508debb",
+      "text": "d4c5d95c421c"
+    },
+    "fr": {
+      "from": "9a780508debb",
+      "text": "366ab4ff442f"
+    },
+    "it": {
+      "from": "9a780508debb",
+      "text": "7847c09c8bb2"
+    },
+    "ja": {
+      "from": "9a780508debb",
+      "text": "396f9aad4996"
+    },
+    "ko": {
+      "from": "9a780508debb",
+      "text": "70a47f432a78"
+    },
+    "pt-BR": {
+      "from": "9a780508debb",
+      "text": "1cc53f47f335"
+    },
+    "zh-CN": {
+      "from": "9a780508debb",
+      "text": "5c5e7ecb6133"
     }
   },
   "shell:sidebar.viewAllTasks": {

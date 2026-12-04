@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "Agrega al menos un equipo, persona o correo.",
         "addTeamOrPerson": "Agrega al menos un equipo o persona."
       },
-      "teamBadge": "Equipo: {team}",
       "sections": {
         "mine": "Tuyas",
-        "sharedWithMe": "Compartidas conmigo",
         "sharedByOthers": "Compartidos por otros",
-        "team": "Mis equipos",
         "builtin": "Integradas"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "Enlace público: cualquiera con la URL puede abrirlo",
         "password": "Protegido con contraseña",
         "shared": "Compartido"
-      }
+      },
+      "restrictedDesc": "Compartido con equipos y personas elegidos"
     },
     "sharedResourceAccess": {
       "otherActor": "Otro miembro",
@@ -1025,7 +1023,6 @@
   "projectSharing": {
     "whoCanOpen": "Quién puede abrir este proyecto",
     "sharedBy": "Compartido por {name}",
-    "restrictedHint": "Compartido con equipos y personas elegidos",
     "ownerOnly": "Solo su propietario puede cambiar con quién se comparte.",
     "changeFailed": "No se pudo cambiar quién puede abrir este proyecto.",
     "notice": {

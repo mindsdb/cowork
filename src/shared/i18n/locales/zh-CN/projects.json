@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "请至少添加一个团队、人员或邮箱。",
         "addTeamOrPerson": "请至少添加一个团队或人员。"
       },
-      "teamBadge": "团队：{team}",
       "sections": {
         "mine": "我的",
-        "sharedWithMe": "与我分享",
         "sharedByOthers": "他人分享",
-        "team": "我的团队",
         "builtin": "内置"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "公开链接：任何拿到网址的人都能打开",
         "password": "受密码保护",
         "shared": "已分享"
-      }
+      },
+      "restrictedDesc": "已与所选团队和人员共享"
     },
     "sharedResourceAccess": {
       "otherActor": "另一位成员",
@@ -1025,7 +1023,6 @@
   "projectSharing": {
     "whoCanOpen": "谁可以打开此项目",
     "sharedBy": "由 {name} 共享",
-    "restrictedHint": "已与所选团队和人员共享",
     "ownerOnly": "只有所有者可以更改共享对象。",
     "changeFailed": "无法更改谁可以打开此项目。",
     "notice": {

@@ -906,8 +906,7 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
 });
 
 /* ENG-5106: Recent tasks is open by default and collapsible from its
-   heading; All tasks is always shown under the list, not only on hovering
-   the heading. */
+   heading, with View all beside the heading. */
 describe('Sidebar — Recent tasks', () => {
   const task = { id: 't1', title: 'Quarterly review', messages: [], updatedAt: new Date().toISOString() };
 
@@ -923,30 +922,23 @@ describe('Sidebar — Recent tasks', () => {
     expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
   });
 
-  /* All tasks and conversations is a navigation row, after Connect Apps and
-     Data, counted like the rows around it. */
-  it('lists All tasks and conversations after Connect Apps and Data, and it opens the task list', () => {
+  /* View all sits beside the Recent tasks heading, as before ENG-5106:
+     right after the title, outside the heading's toggle. */
+  it('offers View all beside the heading, and it opens the task list', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
-    const row = screen.getByRole('button', { name: /^All tasks and conversations/ });
-    expect(row).toHaveClass('nav-item');
-    expect(row.previousElementSibling).toHaveTextContent('Connect Apps and Data');
-    fireEvent.click(row);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    const viewAll = screen.getByRole('button', { name: 'View all →' });
+    // Not inside the toggle, so a click on it never folds the list.
+    expect(heading.contains(viewAll)).toBe(false);
+    fireEvent.click(viewAll);
     expect(onNavigate).toHaveBeenCalledWith('tasks');
-  });
-
-  it('counts the tasks, as the rows around it count theirs, while counters are on', () => {
-    const tasks = [task, { ...task, id: 't2', title: 'Second' }];
-    const { unmount } = render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" showCounters />);
-    expect(screen.getByRole('button', { name: /^All tasks and conversations/ })).toHaveTextContent('2');
-    unmount();
-    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" showCounters={false} />);
-    expect(screen.getByRole('button', { name: /^All tasks and conversations/ })).not.toHaveTextContent('2');
-  });
-
-  it('shows no count while there are no tasks', () => {
-    render(<Sidebar {...baseProps} tasks={[]} tasksStatus="ready" showCounters />);
-    expect(screen.getByRole('button', { name: /^All tasks and conversations/ }).textContent).toBe('All tasks and conversations');
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    // The heading still opens and closes the list.
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    // No navigation row for it any more.
+    expect(screen.queryByRole('button', { name: /^All tasks and conversations/ })).toBeNull();
   });
 });
 

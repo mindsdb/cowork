@@ -369,8 +369,7 @@
       "connectors": "커넥터",
       "skills": "스킬",
       "memories": "메모리",
-      "compare": "모델 비교",
-      "allTasksAndConversations": "모든 작업 및 대화"
+      "compare": "모델 비교"
     },
     "agent": "컨텍스트",
     "pinned": "고정됨",
@@ -393,7 +392,8 @@
     },
     "settings": "설정",
     "openSettings": "설정 열기",
-    "more": "더 보기"
+    "more": "더 보기",
+    "viewAll": "모두 보기 →"
   },
   "mobile": {
     "tasks": "작업",

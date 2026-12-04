@@ -25,6 +25,14 @@
 //
 //   <Collapsible fill defaultOpen title="Recent">…a flex-1 scroller…</Collapsible>
 //
+// `aside` sits in the header right after the title (a link beside a section
+// heading), outside the toggle: the header row is still one toggle, drawn
+// under the title, the aside and the chevron, so a click anywhere else on it
+// opens or closes the panel. The row is `group/header` for an aside that
+// shows on hover.
+//
+//   <Collapsible title="Recent" aside={<button …>View all</button>}>…</Collapsible>
+//
 //   <Collapsible title="Included guidance" meta="2 of 3">…</Collapsible>
 //   <Collapsible variant="compact" title="Checks" meta={checks.length}>…</Collapsible>
 //
@@ -70,12 +78,17 @@ const metaVariants = cva('flex-none tabular-nums text-ink-4', {
 });
 
 // Lucide directly (like Menu/Select) so the primitive stays free of the product icon set.
-function Chevron() {
+// Inside the trigger it turns with the trigger's `data-panel-open`; beside
+// an aside, outside it, with the root's `data-open`.
+function Chevron({ besideAside = false }: { besideAside?: boolean }) {
   return (
     <Icon
       of={ChevronDown}
       size={12}
-      className="flex-none text-ink-4 transition-transform duration-layout group-data-[panel-open]:rotate-180"
+      className={cn(
+        'flex-none text-ink-4 transition-transform duration-layout',
+        besideAside ? 'group-data-[open]/collapsible:rotate-180' : 'group-data-[panel-open]:rotate-180',
+      )}
     />
   );
 }
@@ -97,6 +110,8 @@ export interface CollapsibleProps extends VariantProps<typeof triggerVariants> {
   hideChevron?: boolean;
   // Open, fill the rest of the parent flex column (no height animation).
   fill?: boolean;
+  // Beside the title, outside the toggle (a link next to a section heading).
+  aside?: ReactNode;
   // Layout-only escape hatches (appended via cn) — never a style treatment.
   className?: string; // Root
   triggerClassName?: string; // header button
@@ -114,6 +129,7 @@ export function Collapsible({
   disabled,
   hideChevron = false,
   fill = false,
+  aside = null,
   className,
   triggerClassName,
   panelClassName,
@@ -124,15 +140,29 @@ export function Collapsible({
       defaultOpen={defaultOpen}
       onOpenChange={onOpenChange}
       disabled={disabled}
-      className={cn('w-full', fill && 'flex min-h-0 flex-1 flex-col', className)}
+      className={cn('group/collapsible w-full', fill && 'flex min-h-0 flex-1 flex-col', className)}
     >
-      <BaseCollapsible.Trigger
-        className={cn(triggerVariants({ variant }), triggerClassName)}
-      >
-        <span className="min-w-0 flex-1">{title}</span>
-        {meta != null && meta !== '' && <span className={metaVariants({ variant })}>{meta}</span>}
-        {!hideChevron && <Chevron />}
-      </BaseCollapsible.Trigger>
+      {aside != null ? (
+        <div className={cn(triggerVariants({ variant }), 'group/header relative justify-start', triggerClassName)}>
+          {/* The toggle covers the row; the visible title and chevron are drawn over it. */}
+          <BaseCollapsible.Trigger className="absolute inset-0 z-0 m-0 cursor-pointer rounded-md border-0 bg-transparent p-0">
+            <span className="sr-only">{title}</span>
+          </BaseCollapsible.Trigger>
+          <span aria-hidden="true" className="pointer-events-none relative min-w-0 truncate">{title}</span>
+          <span className="relative z-10 inline-flex shrink-0">{aside}</span>
+          <span className="flex-1" />
+          {meta != null && meta !== '' && <span className={cn('pointer-events-none relative', metaVariants({ variant }))}>{meta}</span>}
+          {!hideChevron && <span className="pointer-events-none relative inline-flex"><Chevron besideAside /></span>}
+        </div>
+      ) : (
+        <BaseCollapsible.Trigger
+          className={cn(triggerVariants({ variant }), triggerClassName)}
+        >
+          <span className="min-w-0 flex-1">{title}</span>
+          {meta != null && meta !== '' && <span className={metaVariants({ variant })}>{meta}</span>}
+          {!hideChevron && <Chevron />}
+        </BaseCollapsible.Trigger>
+      )}
       {/* Base UI publishes the measured height as `--collapsible-panel-height`
           and flags enter/exit with data-starting/ending-style, so height
           animates both ways; it also defers unmount until the animation ends.

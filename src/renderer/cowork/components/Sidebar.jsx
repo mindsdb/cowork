@@ -580,8 +580,8 @@ export default function Sidebar({
   // box and nothing else.
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
-  // tasks unreachable). Capped at 100; All tasks and conversations, in the
-  // navigation above, covers anything beyond that.
+  // tasks unreachable). Capped at 100; View all, beside the heading, covers
+  // anything beyond that.
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
 
@@ -882,15 +882,6 @@ export default function Sidebar({
               active={activeRoute === 'customize'}
               badge={showCounters ? (connectorsCount || null) : null}
             />
-            {/* Every task and conversation, on the page that lists them all
-                (ENG-5106), counted like the rows above. */}
-            <NavItem
-              icon={Ico.chats(16)}
-              label={t('sidebar.nav.allTasksAndConversations')}
-              onClick={() => onNavigate('tasks')}
-              active={activeRoute === 'tasks'}
-              badge={showCounters ? (tasks.length || null) : null}
-            />
             {/* Channels used to have a standalone entry here, web-only, purely
                 because the web shell hid Settings entirely — Channels lives
                 under Settings on desktop. Settings is now reachable on web too,
@@ -996,6 +987,19 @@ export default function Sidebar({
           fill
           defaultOpen
           title={t('search.recentTasks')}
+          // The task list, beside its heading: shown while the heading is
+          // hovered or the link has focus, as before ENG-5106.
+          aside={(
+            <Tooltip content={t('sidebar.viewAllTasks')}>
+              <button
+                type="button"
+                onClick={() => onNavigate?.('tasks')}
+                className="ml-2 cursor-pointer bg-transparent border-0 p-0 font-[family-name:var(--font-body)] text-xs normal-case text-ink-3 hover:text-accent opacity-0 group-hover/header:opacity-100 focus-visible:opacity-100 [transition:opacity_var(--dur-hover)_ease,color_var(--dur-hover)_ease]"
+              >
+                {t('sidebar.viewAll')}
+              </button>
+            </Tooltip>
+          )}
           triggerClassName="section-label"
           panelClassName="pt-0"
         >

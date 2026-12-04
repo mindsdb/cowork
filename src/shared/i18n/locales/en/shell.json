@@ -369,8 +369,7 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Memories",
-      "compare": "Compare Models",
-      "allTasksAndConversations": "All tasks and conversations"
+      "compare": "Compare Models"
     },
     "agent": "Context",
     "pinned": "Pinned",
@@ -393,7 +392,8 @@
     },
     "settings": "Settings",
     "openSettings": "Open Settings",
-    "more": "More"
+    "more": "More",
+    "viewAll": "View all →"
   },
   "mobile": {
     "tasks": "Tasks",

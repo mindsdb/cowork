@@ -369,8 +369,7 @@
       "connectors": "コネクタ",
       "skills": "スキル",
       "memories": "メモリ",
-      "compare": "モデルを比較",
-      "allTasksAndConversations": "すべてのタスクと会話"
+      "compare": "モデルを比較"
     },
     "agent": "コンテキスト",
     "pinned": "ピン留め",
@@ -393,7 +392,8 @@
     },
     "settings": "設定",
     "openSettings": "設定を開く",
-    "more": "その他"
+    "more": "その他",
+    "viewAll": "すべて表示 →"
   },
   "mobile": {
     "tasks": "タスク",

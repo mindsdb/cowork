@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "Add at least one team, person or email.",
         "addTeamOrPerson": "Add at least one team or person."
       },
-      "teamBadge": "Team: {team}",
       "sections": {
         "mine": "Yours",
-        "sharedWithMe": "Shared with me",
         "sharedByOthers": "Shared by others",
-        "team": "My teams",
         "builtin": "Built-in"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "Public link: anyone with the URL can open it",
         "password": "Password protected",
         "shared": "Shared"
-      }
+      },
+      "restrictedDesc": "Shared with chosen teams and people"
     },
     "sharedResourceAccess": {
       "otherActor": "Another member",
@@ -1025,7 +1023,6 @@
   "projectSharing": {
     "whoCanOpen": "Who can open this project",
     "sharedBy": "Shared by {name}",
-    "restrictedHint": "Shared with chosen teams and people",
     "ownerOnly": "Only its owner can change who it's shared with.",
     "changeFailed": "Couldn't change who can open this project.",
     "notice": {

@@ -179,5 +179,23 @@ describe('Collapsible', () => {
     fireEvent.click(screen.getByRole('button', { name: /recent/i }));
     expect(root.className).toContain('flex-1');
   });
+
+  it('puts an aside beside the title, outside the toggle, and the row still toggles', () => {
+    const onAside = vi.fn();
+    render(
+      <Collapsible title="Recent" defaultOpen aside={<button type="button" onClick={onAside}>View all</button>}>
+        <p>panel body</p>
+      </Collapsible>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Recent' });
+    const aside = screen.getByRole('button', { name: 'View all' });
+    expect(trigger.contains(aside)).toBe(false);
+    fireEvent.click(aside);
+    expect(onAside).toHaveBeenCalled();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByText('panel body')).toBeNull();
+  });
 });
 
