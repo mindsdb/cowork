@@ -107,6 +107,9 @@ jobs:
 
   upload-macos:
     needs: build-macos
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: mac
@@ -141,6 +144,9 @@ jobs:
 
   upload-windows:
     needs: build-windows
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: windows
@@ -176,6 +182,9 @@ jobs:
 
   upload-linux-amd64:
     needs: build-linux-amd64
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: linux-amd64
@@ -198,6 +207,9 @@ jobs:
 
   upload-linux-arm64:
     needs: build-linux-arm64
+    permissions:
+      contents: read
+      id-token: write # the upload role, assumed over OIDC
     uses: ./.github/workflows/upload-installer-to-s3.yml
     with:
       platform: linux-arm64

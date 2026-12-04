@@ -157,7 +157,7 @@ jobs:
 
   # Installers, per platform, by label. Not only a build-cost question: the
   # upload jobs carry no `if:` of their own, so a platform's label is also what
-  # stops `upload-installer-to-s3.yml` — which runs on `mdb-prod` — writing a
+  # stops `upload-installer-to-s3.yml` writing a
   # preview build into the production installer bucket and posting its public
   # URL on the PR. So every platform opts in, linux included.
   build-installers:
@@ -165,6 +165,7 @@ jobs:
     permissions:
       contents: read
       actions: read # reusable workflow permission ceiling; setup skips preview builds
+      id-token: write # the installer upload's AWS role, assumed over OIDC
     if: >-
       ${{ needs.gate.outputs.run == 'true'
           && (contains(github.event.pull_request.labels.*.name, 'signed-macos-pkg')
