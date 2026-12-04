@@ -1,7 +1,7 @@
 import { PLATFORM_UI } from '../../lib/deployment';
 import { useEffect, useRef, useState } from 'react';
 import Ico from './Icons';
-import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu } from './ui';
+import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
 import RecentsModal from './RecentsModal';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
@@ -82,6 +82,9 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
     </button>
   );
 }
+
+// The Agent group's pages: it opens on its own when one of them is showing.
+const AGENT_ROUTES = new Set(['memory', 'skills', 'compare']);
 
 // One destination on the collapsed sidebar's icon rail (ENG-4923): the same
 // place its NavItem goes, with the label as tooltip and accessible name.
@@ -940,14 +943,23 @@ export default function Sidebar({
             as a category alongside Pinned / Recent instead of a drawn
             box (fewer edges). Labels name what the user OWNS (plural
             collections) rather than the engine's abstract concepts. */}
-        <div className="section-label">{t('sidebar.agent')}</div>
-        <div className="nav-list px-2.5 flex flex-col gap-px">
-          <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
-          <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
-          {showCompare && (
-            <NavItem icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
-          )}
-        </div>
+        {/* Collapsed by default (ENG-5106), so the person's tasks get the
+            room; open already when one of its pages is the one showing. */}
+        <Collapsible
+          variant="compact"
+          title={t('sidebar.agent')}
+          defaultOpen={AGENT_ROUTES.has(activeRoute)}
+          triggerClassName="section-label"
+          panelClassName="pt-0"
+        >
+          <div className="nav-list px-2.5 flex flex-col gap-px">
+            <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
+            <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
+            {showCompare && (
+              <NavItem icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
+            )}
+          </div>
+        </Collapsible>
 
         {/* Pinned — only rendered when there are pinned tasks; an empty
             section just wastes rail space. */}

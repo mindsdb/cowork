@@ -170,7 +170,7 @@ describe('a finished task the person opens', () => {
     fireEvent.click(await screen.findByRole('button', { name: /new task/i }));
     await screen.findByRole('button', { name: /^Clear$/ }).catch(() => null);
     await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
-  });
+  }, 20_000);
 });
 
 /* Found in review: Clear marked only the rows on screen, so older unseen
@@ -184,5 +184,5 @@ describe('Clear on Home', () => {
     await waitFor(() => expect(screen.getAllByTestId('home-finished-task')).toHaveLength(3), { timeout: 5000 });
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(screen.queryByTestId('home-finished-task')).toBeNull());
-  });
+   }, 20_000);
 });

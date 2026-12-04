@@ -250,6 +250,8 @@ describe("Compare Models under the operator's model picker", () => {
     await screen.findByRole('button', { name: /new task/i });
     // Settings, and with them the offered models, land after the first paint.
     await new Promise((resolve) => { setTimeout(resolve, 100); });
+    // The Agent group starts closed (ENG-5106): open it, so a missing entry means not offered.
+    screen.getByRole('button', { name: 'Agent' }).click();
     if (shown) expect(await screen.findByRole('button', { name: 'Compare Models' })).toBeTruthy();
     else expect(screen.queryByRole('button', { name: 'Compare Models' })).toBeNull();
   });

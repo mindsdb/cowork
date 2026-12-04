@@ -863,6 +863,7 @@ describe('Sidebar — task row titles', () => {
 describe('Sidebar — Compare models entry', () => {
   it.each([[true], [false]])('is shown when App offers it: %s', (shown) => {
     render(<Sidebar {...baseProps} showCompare={shown} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
     expect(!!screen.queryByRole('button', { name: 'Compare Models' })).toBe(shown);
   });
 });
@@ -871,8 +872,30 @@ describe('Sidebar — Compare models', () => {
   it('sits in the Agent group and opens the compare route', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} showCompare onNavigate={onNavigate} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Agent' }));
     screen.getByRole('button', { name: 'Compare Models' }).click();
     expect(onNavigate).toHaveBeenCalledWith('compare');
+  });
+});
+
+/* ENG-5106: the Agent group (Memories, Skills library, Compare Models)
+   starts closed, so the person's tasks get the room, and opens by itself
+   when one of its pages is the one showing. */
+describe('Sidebar — the Agent group', () => {
+  it('starts closed, and opens and closes from its heading', () => {
+    render(<Sidebar {...baseProps} showCompare />);
+    const heading = screen.getByRole('button', { name: 'Agent' });
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Memories' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skills library' })).toBeInTheDocument();
+  });
+
+  it.each(['memory', 'skills', 'compare'])('starts open on its own %s page', (route) => {
+    render(<Sidebar {...baseProps} showCompare activeRoute={route} />);
+    expect(screen.getByRole('button', { name: 'Agent' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
