@@ -154,7 +154,10 @@ const lateRefusal = vi.hoisted(() => ({ hook: null as (() => void) | null }));
  * by home; private-files.test.ts covers it on a real filesystem. */
 const toolRefusals = vi.hoisted(() => new Map<string, Promise<Error | null>>());
 /* Files the owner check reads as another account's (readOwnTextFileSync),
- * which reads them as none. */
+ * which reads them as none. No file is refused (refusalOfFileAt,
+ * throwIfFileRefused): on Linux the real check reads the mount table, which
+ * this fake fs doesn't hold, and would refuse every record and backup name
+ * as `mount-table-unread`; private-files.test.ts covers those checks. */
 const othersFiles = vi.hoisted(() => new Set<string>());
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
@@ -172,6 +175,8 @@ vi.mock('./private-files', async (importOriginal) => {
       }
     },
     writePrivateFileSync: (file: string, content: string) => fakeFs.writeFileSync(file, content),
+    refusalOfFileAt: () => null,
+    throwIfFileRefused: () => {},
     refusalOfHome: (home: string) => homeRefusals.get(home) ?? null,
     startRefusalOfHome: (home: string) => startRefusals.get(home) ?? null,
     setHomeRefusedHook: (hook: (() => void) | null) => {
