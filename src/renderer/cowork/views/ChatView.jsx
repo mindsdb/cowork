@@ -10,7 +10,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    plus _streaming) and our real Composer + project/model state. Tokens come
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useInsertionEffect } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
@@ -2805,7 +2805,9 @@ export default function ChatView({
      Browser step stays clickable, until that turn ends. */
   const [shownBrowserId, setShownBrowserId] = useState(null);
   const shownBrowserRef = useRef(null);
-  shownBrowserRef.current = shownBrowserId;
+  useInsertionEffect(() => {
+    shownBrowserRef.current = shownBrowserId;
+  });
   /* Bumped when a hand-back asks the pane to show its browser, so a pane
      that already gave up on its viewer asks again (BrowserPanel's
      `retrySignal`). */
@@ -2904,7 +2906,9 @@ export default function ChatView({
   const heldThroughTurnRef = useRef(false);
   const stoppedFromCardRef = useRef(false);
   const streamingRef = useRef(isStreaming);
-  streamingRef.current = isStreaming;
+  useInsertionEffect(() => {
+    streamingRef.current = isStreaming;
+  });
   if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
   useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
   useEffect(() => {

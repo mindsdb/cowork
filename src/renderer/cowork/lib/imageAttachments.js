@@ -6,7 +6,7 @@
 // WebP, up to 5 MB each, a few per message. cowork-server checks the same
 // bounds by the bytes (services/comment_images.py).
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { extractClipboardFiles, useFileDrop } from './useFileDrop';
 import { renameClipboardImages } from './clipboardImageName';
 import i18n from '../../lib/i18n';
@@ -74,7 +74,9 @@ export function useImageAttachments({ disabled = false, max = MAX_IMAGES } = {})
   const [images, setImages] = useState([]);
   const [error, setError] = useState('');
   const imagesRef = useRef(images);
-  imagesRef.current = images;
+  useInsertionEffect(() => {
+    imagesRef.current = images;
+  });
 
   const add = useCallback((files) => {
     const { accepted, error: refusal } = acceptImages(files, imagesRef.current.length, max);

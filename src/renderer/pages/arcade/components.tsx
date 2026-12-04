@@ -1,6 +1,6 @@
 // Shared chrome + primitives for the arcade onboarding screens.
 
-import { useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type CSSProperties, useInsertionEffect } from 'react';
 import './arcade.css';
 
 /**
@@ -67,7 +67,9 @@ export function PressPrompt({
   // Keep the latest onPress in a ref so the window listener doesn't need
   // to re-bind every render (callers pass inline closures).
   const onPressRef = useRef(onPress);
-  onPressRef.current = onPress;
+  useInsertionEffect(() => {
+    onPressRef.current = onPress;
+  });
 
   useEffect(() => {
     if (disabled) return;
@@ -116,7 +118,9 @@ export function Typewriter({
   // onDone in a ref so a new inline closure each render doesn't restart
   // the typing interval; `done` latches so it fires exactly once.
   const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
+  useInsertionEffect(() => {
+    onDoneRef.current = onDone;
+  });
   const doneRef = useRef(false);
 
   useEffect(() => {

@@ -14,7 +14,7 @@
 // - `onText(delta, fresh)` gets each piece of transcript; `fresh` is true for
 //   the first piece after a pause, so the composer can start a new sentence.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { startVoiceSession } from '../../api';
 import { closeAbandoned, voiceStartFailure } from './useVoiceCall';
 
@@ -43,7 +43,9 @@ export function useDictation({ onText }) {
   const [error, setError] = useState('');
   const session = useRef(null);
   const onTextRef = useRef(onText);
-  onTextRef.current = onText;
+  useInsertionEffect(() => {
+    onTextRef.current = onText;
+  });
 
   const cleanup = useCallback((owner) => {
     const current = owner || session.current;

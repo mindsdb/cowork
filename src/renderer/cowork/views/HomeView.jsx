@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
@@ -413,7 +413,9 @@ export default function HomeView({
   }, [ownWork]);
   // Closing Home (opening a task, Settings) leaves the mode behind too.
   const ownWorkRef = useRef(false);
-  ownWorkRef.current = ownWork;
+  useInsertionEffect(() => {
+    ownWorkRef.current = ownWork;
+  });
   useEffect(() => () => {
     if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
   }, []);
@@ -684,9 +686,13 @@ export default function HomeView({
   // behind Code Mode), only fills the box once Home can take it: the send
   // needs a fresh click.
   const waitingPickRef = useRef(null);
-  waitingPickRef.current = galleryPick;
+  useInsertionEffect(() => {
+    waitingPickRef.current = galleryPick;
+  });
   const holdPickRef = useRef(onGalleryPickHeld);
-  holdPickRef.current = onGalleryPickHeld;
+  useInsertionEffect(() => {
+    holdPickRef.current = onGalleryPickHeld;
+  });
   useEffect(() => {
     if (galleryPick?.send && (blocked || !active)) onGalleryPickHeld?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps

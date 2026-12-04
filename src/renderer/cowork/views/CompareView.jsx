@@ -5,7 +5,7 @@
 // screen runs the two sides' streams itself rather than through App's
 // single app-wide stream slot, which holds one turn at a time.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ChevronDown, X } from 'lucide-react';
 import { host } from '../../platform/host';
 import { markWorkStarted } from '../lib/documentWork';
@@ -217,7 +217,9 @@ function useComparisonUsage(comparisonId, busy) {
   const [finishes, setFinishes] = useState(0);
   const wasBusy = useRef({});
   const busyNow = useRef(busy);
-  busyNow.current = busy;
+  useInsertionEffect(() => {
+    busyNow.current = busy;
+  });
   const busyKey = SIDE_LABELS.map((l) => (busy[l] ? '1' : '0')).join('');
   useEffect(() => {
     const finished = SIDE_LABELS.some((l) => wasBusy.current[l] && !busy[l]);
@@ -842,7 +844,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const [ready, setReady] = useState({});
   const [unknown, setUnknown] = useState({});
   const onRefusedRef = useRef(onRefused);
-  onRefusedRef.current = onRefused;
+  useInsertionEffect(() => {
+    onRefusedRef.current = onRefused;
+  });
   const [lastEventAt, setLastEventAt] = useState({});
   const streams = useRef({});
 
@@ -956,7 +960,9 @@ function useComparisonSides(comparison, { onRefused } = {}) {
   const recheck = useCallback(async (labels) => {
     for (const label of labels) settle(label, await followRunning(label));
   }, [followRunning, settle]);
-  followRunningRef.current = followRunning;
+  useInsertionEffect(() => {
+    followRunningRef.current = followRunning;
+  });
 
   // Load one side, or say it could not be loaded; then re-attach to a turn it
   // is still running.

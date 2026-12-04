@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { useTranslation } from '../../lib/i18n';
 import Button from '../components/ui/Button';
 import { codingApi, type CodingSession } from './api';
@@ -20,7 +20,9 @@ export function TaskAttentionBar({ sessions, selectedId, active, scopeKey, onSel
   const notices = useRef(new Map<string, Notification>());
   const generation = useRef(0);
   const selectRef = useRef(onSelect);
-  selectRef.current = onSelect;
+  useInsertionEffect(() => {
+    selectRef.current = onSelect;
+  });
   const attention = sessions.filter(session => session.id !== selectedId && taskAttention(session));
 
   useEffect(() => {

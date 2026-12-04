@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   codingApi,
   type ProjectActionRunResponse,
@@ -22,7 +22,9 @@ export function useProjectActions(sessionId: string | null | undefined, active =
   const [busy, setBusy] = useState(false);
   const activeSession = useRef(sessionId);
   const actionRequest = useRef(0);
-  activeSession.current = sessionId;
+  useInsertionEffect(() => {
+    activeSession.current = sessionId;
+  });
 
   useEffect(() => {
     actionRequest.current += 1;
