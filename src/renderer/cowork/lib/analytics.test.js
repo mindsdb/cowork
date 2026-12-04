@@ -2468,11 +2468,11 @@ describe('Compare Models events', () => {
     const { trackComparisonStarted } = await importAnalytics();
     trackComparisonStarted(
       { id: 'cmp-1', title: 'A secret prompt', sourceProjectId: 'p-1', sides: [{ model: 'kimi', reasoningEffort: null }, { model: 'qwen', reasoningEffort: 'xhigh' }] },
-      { fileCount: 2, exampleId: 'website' },
+      { fileCount: 2 },
     );
     const { properties } = await sentEvent(fetchMock, 'comparison_started');
     expect(properties).toMatchObject({
-      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2, example_id: 'website',
+      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2,
     });
     expect(properties.effort_a).toBeUndefined();
     expect(JSON.stringify(properties)).not.toContain('secret');

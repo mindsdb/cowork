@@ -640,14 +640,8 @@ export default function CustomizeView({
   };
 
   const isJustConnected = (connection) => Boolean(highlight) && (highlight.name
-    ? connection.name === highlight.name
+    ? connection.name === highlight.name && (!highlight.engine || connection.engine === highlight.engine)
     : Array.isArray(highlight.known) && !highlight.known.includes(connectionKey(connection)));
-  // `onHighlightDone` is stable (App's), so the glow runs its length once.
-  useEffect(() => {
-    if (!highlight || !onHighlightDone) return undefined;
-    const id = setTimeout(onHighlightDone, JUST_CONNECTED_MS);
-    return () => clearTimeout(id);
-  }, [highlight, onHighlightDone]);
 
   // ⌘K focuses the search input.
   useCollectionShortcut(searchRef);
@@ -826,6 +820,16 @@ export default function CustomizeView({
   }, [list, datasources, customConnections, search, sort]);
 
   const total = list.length + datasources.length + customConnections.length;
+
+  // The glow runs its length from when the connection shows, which can be a
+  // moment after the page (the cloud lists load on their own). App's
+  // `onHighlightDone` is stable, so it runs once.
+  const glowing = visible.some(isJustConnected);
+  useEffect(() => {
+    if (!glowing || !onHighlightDone) return undefined;
+    const id = setTimeout(onHighlightDone, JUST_CONNECTED_MS);
+    return () => clearTimeout(id);
+  }, [glowing, onHighlightDone]);
 
   return (
     // Background intentionally omitted so the gravity-field canvas

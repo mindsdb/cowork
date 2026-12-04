@@ -53,6 +53,14 @@ describe('Connectors after a connect', () => {
     expect(card('Gmail').hasAttribute('data-just-connected')).toBe(false);
   });
 
+  it('makes only the reconnected engine glow when two share a name', () => {
+    const twin = { engine: 'gmail', name: 'github-1', label: 'Gmail' };
+    listed.connections = [OLD, twin];
+    render(<CustomizeView connectors={[OLD, twin]} highlight={{ name: 'github-1', engine: 'github' }} />);
+    expect(card('GitHub').hasAttribute('data-just-connected')).toBe(true);
+    expect(card('Gmail').hasAttribute('data-just-connected')).toBe(false);
+  });
+
   it('opens no picker on the way back, even with nothing listed yet', async () => {
     const onConnectNew = vi.fn();
     render(<CustomizeView connectors={[]} onConnectNew={onConnectNew} highlight={{ known: [] }} />);

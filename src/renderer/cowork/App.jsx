@@ -77,7 +77,7 @@ import { applyConnectorTestEvent } from './components/datavault/connectorTestSto
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
 import { ModelPickerContext } from './lib/modelPickerContext';
 import { onConversationRefresh } from './lib/conversationRefresh';
-import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm, subscribe as subscribeDataVaultForm } from './components/datavault/formStore';
+import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm } from './components/datavault/formStore';
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
@@ -95,6 +95,7 @@ import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
 import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
+import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
@@ -3407,6 +3408,8 @@ function AppCore() {
   // Back on Connectors from a connect: which card glows ({ known } or { name }).
   const [connectorsHighlight, setConnectorsHighlight] = useState(null);
   const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
+  // Leaving Connectors ends it, so it never replays on the next visit.
+  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Modify-existing-connection flow: same chat-task + form shape as
   // handleConnectorPicked, but skips the picker (engine is known)
   // and pre-fills every field the renderer is allowed to see —
@@ -3715,23 +3718,15 @@ function AppCore() {
     }
   };
 
-  // A connect started outside a chat goes back to Connectors when it
-  // succeeds (its spec's _return_to_connectors), without the picker.
-  useEffect(() => {
-    if (route !== 'task' || !activeTaskId) return undefined;
-    const taskId = activeTaskId;
-    const check = () => {
-      const spec = getDataVaultForm(taskId);
-      if (!spec?._is_success || !spec._return_to_connectors) return;
-      setConnectorsHighlight(spec._return_to_connectors);
-      clearDataVaultForm(taskId);
+  // A connect started on Connectors goes back there once it succeeds.
+  useReturnToConnectors({
+    route,
+    taskId: activeTaskId,
+    onReturn: (target) => {
+      setConnectorsHighlight(target);
       setRoute('customize');
-    };
-    // The success may have landed before this task's id settled.
-    const id = setTimeout(check, 0);
-    const stop = subscribeDataVaultForm(taskId, check);
-    return () => { clearTimeout(id); stop(); };
-  }, [route, activeTaskId]);
+    },
+  });
 
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
@@ -3847,11 +3842,13 @@ function AppCore() {
       };
       const connectSpec = {
         ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
-        // Connected from outside a chat (ENG-5106): once it succeeds, back to
-        // Connectors, which shows the one made, rather than staying in the
-        // connect task. The spec moves with the task's id, so this does too.
-        ...(originRoute !== 'task' ? {
-          _return_to_connectors: existingName ? { name: existingName } : { known: connectKnownRef.current },
+        // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
+        // back there, where the one made glows, rather than staying in the
+        // connect task (useReturnToConnectors).
+        ...(originRoute === 'customize' ? {
+          _return_to_connectors: existingName || editingConnection
+            ? { name: existingName || editingConnection.name, engine: connector.id }
+            : { known: connectKnownRef.current },
         } : {}),
       };
       connectKnownRef.current = null;
@@ -7584,7 +7581,10 @@ function AppCore() {
         text, files, sides,
         projectId: canRunProject(selectedProject) ? selectedProject?.id ?? null : null,
       });
-      setComposerAttachments([]);
+      // The files went to both sides; Drive and Notion picks stay for New task.
+      setComposerAttachments((prev) => prev.filter((a) => !a.pendingFile));
+      // The next New task is a plain one again.
+      setHomeCompare(false);
       setCompareOpen(opened);
       navigate('compare');
       return true;
@@ -8524,7 +8524,7 @@ function AppCore() {
 
       <ConnectorPicker
         open={connectorPickerOpen}
-        onClose={() => setConnectorPickerOpen(false)}
+        onClose={() => { connectKnownRef.current = null; setConnectorPickerOpen(false); }}
         onPick={handleConnectorPicked}
         // Cloud: the directory also lists connectors only the desktop app can
         // run. Picking one closes the directory and offers the download rather

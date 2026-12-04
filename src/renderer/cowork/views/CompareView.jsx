@@ -131,7 +131,7 @@ function namesFor(models, a, b) {
 /** The credits notice a model would get on its own, from the shared usage
  *  rules. `modelCoveredByTier` (id to the cheapest plan covering it) lets a
  *  pick outside a Plus or Pro plan speak of the wallet, as the composer does. */
-export function useCreditNotices(modelIds, modelCoveredByTier = null) {
+function useCreditNotices(modelIds, modelCoveredByTier = null) {
   const hubUsage = useHubUsageContext();
   const usage = hubUsage?.usage ?? null;
   const providerType = hubUsage?.providerType;
@@ -153,7 +153,7 @@ const NOTICE_VARIANT = { danger: 'danger', warning: 'warning', info: 'info' };
 // Closing shares the composer bar's store, keys and organization scope, so a
 // warning closed on either screen stays closed on both. One that blocks Start has no close: it
 // is the only explanation for the disabled button.
-export function CreditNotice({ notice, isBillingOwner, trigger }) {
+function CreditNotice({ notice, isBillingOwner, trigger }) {
   const { t } = useTranslation('artifacts');
   const consoleLink = useConsoleLink();
   const accountOrg = useAccountUser(false)?.orgId ?? null;
@@ -297,14 +297,6 @@ export default function CompareView({ models = [], modelMeta, projects = [], age
   const [openId, setOpenId] = useState(open?.id ?? null);
   // New task's message, sent by the detail screen once both sides have loaded.
   const [firstSend, setFirstSend] = useState(open?.firstSend ?? null);
-  // One started while this page is already up opens too.
-  const [shownOpen, setShownOpen] = useState(open);
-  if (open && open !== shownOpen) {
-    setShownOpen(open);
-    setMode('detail');
-    setOpenId(open.id);
-    setFirstSend(open.firstSend);
-  }
   useEffect(() => { if (open) onOpenTaken?.(); }, [open, onOpenTaken]);
 
   const reload = useCallback(async () => {
@@ -659,7 +651,7 @@ export function useNewComparison(active, { models, modelMeta }) {
 
 /** One side's model (and effort) for a comparison, a pill in New task's
     composer toolbar (ENG-5106): its side's letter, then the picker. */
-export function SidePicker({ label, value, onChange, models, modelMeta }) {
+function SidePicker({ label, value, onChange, models, modelMeta }) {
   const { t } = useTranslation('artifacts');
   // Under an operator's picker, only the models the operator offers, as in
   // the composer.

@@ -72,6 +72,33 @@ describe('New task in Compare', () => {
     expect(props.onSend).not.toHaveBeenCalled();
   });
 
+  const pickBoth = () => {
+    fireEvent.change(screen.getByLabelText('Model A'), { target: { value: 'kimi' } });
+    fireEvent.change(screen.getByLabelText('Model B'), { target: { value: 'qwen' } });
+  };
+
+  it('starts one comparison however many times Enter is pressed while it starts', async () => {
+    let finish;
+    const onStart = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+    renderHome({ compare: { onStart } });
+    pickBoth();
+    const user = userEvent.setup();
+    await user.type(document.querySelector('textarea'), 'Rank the vendors{Enter}');
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    await user.keyboard('{Enter}{Enter}');
+    expect(onStart).toHaveBeenCalledTimes(1);
+    finish(true);
+  });
+
+  it('gives the text back when the comparison could not start', async () => {
+    const onStart = vi.fn(async () => false);
+    const props = renderHome({ compare: { onStart } });
+    pickBoth();
+    const user = userEvent.setup();
+    await user.type(document.querySelector('textarea'), 'Rank the vendors{Enter}');
+    await waitFor(() => expect(props.onPrefill).toHaveBeenCalledWith('Rank the vendors'));
+  });
+
   it('is plain New task outside Compare', () => {
     renderHome();
     expect(screen.queryByText(/Compare gives your task to two models/)).toBeNull();

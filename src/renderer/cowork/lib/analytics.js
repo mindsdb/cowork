@@ -1322,7 +1322,7 @@ export function trackCompareViewOpened() {
   capture(EVENTS.COMPARE_VIEW_OPENED);
 }
 
-export function trackComparisonStarted(comparison, { fileCount = 0, exampleId = null } = {}) {
+export function trackComparisonStarted(comparison, { fileCount = 0 } = {}) {
   if (!comparison?.id) return;
   const [a, b] = comparison.sides || [];
   capture(EVENTS.COMPARISON_STARTED, {
@@ -1333,7 +1333,6 @@ export function trackComparisonStarted(comparison, { fileCount = 0, exampleId = 
     effort_b: b?.reasoningEffort || undefined,
     from_project: Boolean(comparison.sourceProjectId),
     file_count: fileCount,
-    example_id: exampleId || undefined,
   });
 }
 

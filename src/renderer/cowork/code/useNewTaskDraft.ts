@@ -131,7 +131,7 @@ export function useNewTaskDraft({
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
   // Opens with what was typed in New task before switching to Code (ENG-5106).
-  const [prompt, setPromptState] = useState(takeCarriedToCode);
+  const [prompt, setPromptState] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [engineId, setEngineId] = useState(defaultEngineId);
   const [model, setModel] = useState(defaultModel);
@@ -260,6 +260,8 @@ export function useNewTaskDraft({
 
   // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
   useEffect(() => { noteCodeDraft(prompt); }, [prompt]);
+  // Words typed in New task before switching to Code land here (ENG-5106).
+  useEffect(() => takeCarriedToCode((words) => setPromptState(words)), []);
 
   const setPrompt = useCallback((value: string) => {
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;

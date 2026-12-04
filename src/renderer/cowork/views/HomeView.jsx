@@ -393,6 +393,7 @@ export default function HomeView({
   const [taskMode, setTaskMode] = useState(null);
   // Compare's two models, in the model pill's place.
   const comparison = useNewComparison(Boolean(compare), { models, modelMeta });
+  const startingComparisonRef = useRef(false);
   // The gallery's use case chip was cleared: drop the use case from the box,
   // adjusted while rendering when the request changes.
   const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
@@ -525,6 +526,8 @@ export default function HomeView({
     onPrefill?.(next);
   };
   const sendTracked = async (text, meta) => {
+    // One comparison per send: a second Enter while it starts is refused.
+    if (compare && startingComparisonRef.current) return false;
     const automatic = autoSendRef.current !== null && text === autoSendRef.current;
     autoSendRef.current = null;
     const { text: message, modeLine } = ownWork
@@ -540,9 +543,23 @@ export default function HomeView({
       ...(ownWork && ownWorkFromConsoleRef.current ? { entryExampleId: OWN_WORK_START } : {}),
       ...(automatic ? { leaveBrowserPage: true } : {}),
     };
-    const result = compare
-      ? await compare.onStart({ text: message, sides: comparison.sides })
-      : await onSend(message, sendMeta);
+    let result;
+    if (compare) {
+      startingComparisonRef.current = true;
+      try {
+        result = await compare.onStart({ text: message, sides: comparison.sides });
+      } finally {
+        startingComparisonRef.current = false;
+      }
+      // A comparison that could not start keeps what was typed, which the
+      // composer clears once any send resolves.
+      if (!result) {
+        onPrefill?.(text);
+        return result;
+      }
+    } else {
+      result = await onSend(message, sendMeta);
+    }
     if (result) {
       const done = stepsCompletedBySend(message);
       // An example the person picked and then edited still counts as tried.
