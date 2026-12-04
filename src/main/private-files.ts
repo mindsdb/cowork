@@ -4876,12 +4876,13 @@ function fuseMountsSync(platform: NodeJS.Platform): FuseMountsSync | null {
 }
 
 /* `FuseMountsSync` of `candidates`, the table's FUSE mounts that neither the
- * user nor root made (`fuseMountCandidates`), with nothing looked at yet. */
-function fuseMountsOf(candidates: ReadonlyMap<string, readonly MountInfoLine[]>, platform: NodeJS.Platform): FuseMountsSync {
+ * user nor root made (`fuseMountCandidates`), with nothing looked at yet, and
+ * the account directory `directory` reads once. */
+function fuseMountsOf(candidates: ReadonlyMap<string, readonly MountInfoLine[]>, platform: NodeJS.Platform, directory = directoryOnceSync(platform)): FuseMountsSync {
   let placed: readonly PlacedTop[] | undefined;
   const fuse: FuseMountsSync = {
     candidates,
-    directory: directoryOnceSync(platform),
+    directory,
     placed: () => (placed ??= placedTops(candidates.keys(), (outer) => isOthersFuseSync(fuse, outer))),
     seen: new Map(),
     walked: new Map(),
@@ -5765,14 +5766,14 @@ function topsBelowName(entry: string, fuse: FuseMountsSync, listings: Listings):
  * on where the name the walk ended at leads. Any other name on the way it
  * can't read, as on EIO, refuses the start too, since the next lookup may
  * pass it, and so does a path with more links than the kernel follows,
- * which `fs.realpathSync` follows on. It walks only where the table lists a
- * FUSE mount that neither the user nor root made (`fuseMountCandidates`), an
- * administrator's included, since it reads the account directory only for a
- * mount its walk meets (`isOthersFuseSync`). So beside only an
- * administrator's mount, a name that fails as on EIO, or a link whose text
- * is no valid UTF-8, still refuses the start, where anton's and
- * cowork-server's gates, which drop an administrator's mount before they
- * walk, pass.
+ * which `fs.realpathSync` follows on. An administrator's FUSE mount is no
+ * other account's top: of the table's FUSE mounts that neither the user nor
+ * root made (`fuseMountCandidates`), the gate keeps only those another
+ * account made (`isFuseMountOfAnotherAccountSync`) before it walks, and
+ * walks only where one is left, as anton's and cowork-server's gates do. So
+ * it reads the account directory only where the table lists a FUSE mount
+ * that neither the user nor root made, and beside only an administrator's
+ * mount it looks nothing up.
  *
  * A home's account roots and organization roots sit inside it by their
  * names, but a link at the home's `accounts`, at a root's `orgs`, or at a
@@ -5800,10 +5801,12 @@ export function othersFuseStartRefusal({ homes, others }: StartGateFolders, { pl
   } catch (err) {
     return new StartRefused({ kind: 'mount-table-unread' }, { cause: err });
   }
-  const candidates = fuseMountCandidates(mountInfoLines(table));
-  if (candidates.size === 0) return null;
+  const directory = directoryOnceSync(platform);
+  // An administrator's mount is dropped before the walk; the account directory is read only for a mount neither the user nor root made.
+  const tops = new Map([...fuseMountCandidates(mountInfoLines(table))].filter(([, mounts]) => mounts.some((mount) => isFuseMountOfAnotherAccountSync(mount, directory))));
+  if (tops.size === 0) return null;
   // One gate state for the whole start, so it looks at each folder that holds a top at most once (`sameEntry`).
-  const run: GateRun = { fuse: fuseMountsOf(candidates, platform), unseen: null };
+  const run: GateRun = { fuse: fuseMountsOf(tops, platform, directory), unseen: null };
   const homeRoots: GateRoot[] = [];
   for (const folder of [...homes, ...others]) {
     const judged = gateVerdict({ named: folder, at: folder }, run);

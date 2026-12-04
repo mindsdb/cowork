@@ -2522,13 +2522,11 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(control.readdirs.filter((listed) => listed.startsWith(accounts))).toEqual([]);
   });
 
-  /* The gate walks only where the table lists a FUSE mount that neither the
-   * user nor root made, and it reads the account directory only for a mount
-   * its walk meets. So beside only an administrator's mount elsewhere it
-   * walks, and such a link still refuses the start, where anton's and
-   * cowork-server's gates, which drop an administrator's mount before they
-   * walk, pass. Beside only root's mount it walks nothing. */
-  it('walks beside only an administrator’s FUSE mount elsewhere, so a link whose text is no valid UTF-8 refuses the start, and walks nothing beside only root’s', () => {
+  /* An administrator's FUSE mount is no other account's top, as in anton's
+   * and cowork-server's gates: the gate drops it before it walks. So beside
+   * only such a mount elsewhere, it looks nothing up, and a link whose text
+   * is no valid UTF-8 refuses the start only beside another account's. */
+  it('drops an administrator’s FUSE mount before the walk, and walks beside another account’s, where a link whose text is no valid UTF-8 refuses the start', () => {
     linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
     folder(home, 0o700);
     folder(anton, 0o700);
@@ -2537,13 +2535,33 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const top = desktopMountElsewhere(4242);
 
     control.mountInfo = fuseLine(top, process.getuid!() + 2);
-    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(control.readlinks).toEqual([]);
+    expect(control.readdirs).toEqual([]);
 
+    control.mountInfo = fuseLine(top, process.getuid!() + 3);
+    const refused = othersFuseStartRefusal(gateFolders(), LINUX);
     expect(refused?.refusal).toEqual({ kind: 'folder-unresolved', folder: accounts });
     expect((refused?.cause as NodeJS.ErrnoException).code).toBe('EILSEQ');
+  });
 
-    control.mountInfo = fuseLine(top, 0);
+  /* It tells an administrator's mount from another account's by the account
+   * directory, which it reads only where the table lists a FUSE mount that
+   * neither the user nor root made. */
+  it('reads the account directory only where the table lists a FUSE mount that neither the user nor root made', () => {
+    linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+    folder(home, 0o700);
+    folder(anton, 0o700);
+    const top = desktopMountElsewhere(4242);
+    const getent = () => execFileSync.mock.calls.filter(([cmd]) => String(cmd).endsWith('/getent'));
+
+    control.mountInfo = fuseLine(top, 0) + fuseLine(desktopMountElsewhere(4243), process.getuid!()).replace(/^36 25/, '37 25');
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(getent()).toEqual([]);
+
+    control.mountInfo = fuseLine(top, process.getuid!() + 2);
+    expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+    expect(getent()).not.toEqual([]);
   });
 
   /* The sidecar's start asks the table again for a home it reaches through
@@ -2653,10 +2671,10 @@ describe('othersFuseStartRefusal, the start gate', () => {
   /* Another person's desktop mounts, such as `/run/user/<uid>/gvfs`, sit
    * outside every folder the gate guards. Where the walk's path and a
    * mount's part ways, the folder the walk stood in lists both names byte
-   * for byte, as two entries, so the gate lists only that folder, looks at
-   * nothing on the way to those mounts, and asks the account directory
-   * nothing about them. */
-  it('passes while another account’s FUSE mounts sit elsewhere, reading no account directory, listing only the folder where the ways part and looking at nothing on the way to them', () => {
+   * for byte, as two entries, so the gate lists only that folder and looks
+   * at nothing on the way to those mounts. It runs nothing but the account
+   * directory's read, which tells an administrator's mount from theirs. */
+  it('passes while another account’s FUSE mounts sit elsewhere, running nothing but the account directory’s read, listing only the folder where the ways part and looking at nothing on the way to them', () => {
     folder(home, 0o700);
     folder(anton, 0o700);
     const gvfs = desktopMountElsewhere(4242);
@@ -2664,7 +2682,7 @@ describe('othersFuseStartRefusal, the start gate', () => {
     const parted = path.dirname(gvfs.slice(0, gvfs.indexOf(`${path.sep}run${path.sep}`)));
 
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
-    expect(execFileSync).not.toHaveBeenCalled();
+    expect(execFileSync.mock.calls.filter(([cmd]) => !String(cmd).endsWith('/getent'))).toEqual([]);
     expect([...new Set(control.readdirs)]).toEqual([parted]);
     expect(control.lstatSyncCalls.filter((entry) => entry.startsWith(`${parted}${path.sep}cowork-elsewhere-`))).toEqual([]);
   });
