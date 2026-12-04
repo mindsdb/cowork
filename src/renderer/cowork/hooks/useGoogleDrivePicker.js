@@ -102,7 +102,7 @@ export function useGoogleDrivePicker({
     // `cancelled` lets handleAddGoogleDriveFiles/ProjectFiles treat this as
     // a silent no-op instead of surfacing an error.
     if (!conn) return { ok: false, cancelled: true };
-    let accountEmail = '';
+    let accountEmail;
     try {
       const detail = await fetchSavedConnection('google_drive', conn.name);
       accountEmail = detail?.fields?.account_email || '';

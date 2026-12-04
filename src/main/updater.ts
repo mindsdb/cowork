@@ -7,7 +7,7 @@ import { diagnostic } from '../shared/diagnostics';
 // Holds the update coordinator and pushes its state on UPDATE_STATE; the legacy
 // status channels keep emitting for older renderers.
 
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import { IPC } from '../shared/ipc-channels';
 import { checkForUIUpdate, applyUIUpdate, getRendererPath, resolveRendererLoad, hasInternet, rollbackUI, isServingOta, verifyServedUiCompat, fetchManifest, getCachedVersion, activatedUiVersion, lastUiApplyAttempt } from './ui-updater';
 import type { UpdateCheckResult } from './ui-updater';
@@ -516,7 +516,6 @@ let statePushWired = false;
 
 // Register unconditionally; each updater self-gates for unsupported builds.
 export function registerUpdateHandlers(getWindow: GetWindow) {
-  const { ipcMain } = require('electron');
   windowRef = getWindow;
 
   ipcMain.handle(IPC.UI_UPDATE_CHECK, () => checkForUpdates());
@@ -651,7 +650,7 @@ export interface ShellUpdateStatus {
 // Detection only and prod-only: non-prod builds must never receive a prod
 // installer URL. Missing manifests or malformed versions fail closed.
 export async function checkForShellUpdate(): Promise<ShellUpdateStatus> {
-  let kind: string | null = null;
+  let kind: string | null;
   try { kind = buildKindStrict(); } catch { kind = null; }
   if (kind !== 'prod') return { available: false };
 

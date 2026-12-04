@@ -32,7 +32,7 @@ export function showArtifactOnScreen(read) {
 export function artifactsOnScreen() {
   const out = [];
   [...readers.values()].reverse().forEach((read) => {
-    let artifact = null;
+    let artifact;
     try { artifact = read(); } catch { artifact = null; }
     if (artifact) out.push(artifact);
   });

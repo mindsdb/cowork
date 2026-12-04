@@ -13,7 +13,7 @@ vi.mock('node:child_process', () => ({ spawn }));
 // Every health probe fails at once, so start() gives up without touching a
 // server that may really be listening on the dev port.
 vi.mock('node:http', () => ({
-  get: (_opts: unknown, _cb: unknown) => {
+  get: () => {
     const req = { on: (event: string, fn: () => void) => { if (event === 'error') queueMicrotask(fn); return req; }, destroy: () => {} };
     return req;
   },

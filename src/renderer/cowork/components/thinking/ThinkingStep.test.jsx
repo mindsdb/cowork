@@ -96,7 +96,7 @@ describe('ThinkingStep duration alignment (ENG-4196)', () => {
   });
 
   it('keeps the duration last, after an artifact badge', () => {
-    const { container } = render(
+    render(
       <ThinkingStep step={{ id: 's1', label: 'Save', badge: 'Artifact', status: 'completed', startedAt: 1000, completedAt: 4000 }} />,
     );
     expect(lastMeta().isLast).toBe(true);

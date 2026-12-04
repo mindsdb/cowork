@@ -44,7 +44,7 @@ export function captureSignupWelcome(loc = window.location, storage = sessionSto
 
 /** Return the pending welcome and forget it, so it applies exactly once. */
 export function takeSignupWelcome(storage = sessionStore(), now = Date.now()) {
-  let raw = null;
+  let raw;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);

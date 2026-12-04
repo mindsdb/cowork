@@ -256,7 +256,6 @@ describe('Composer — model picker (ENG-1656)', () => {
   });
 
   it('renders a fixed label instead of a picker when modelReadOnly', async () => {
-    const user = userEvent.setup();
     renderComposer({ models: MODELS, modelMeta: MODEL_META, model: MODELS[0], modelReadOnly: true });
 
     expect(screen.queryByRole('combobox', { name: 'Choose model' })).toBeNull();

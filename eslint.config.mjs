@@ -22,9 +22,18 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/incompatible-library': 'error',
       'react-hooks/unsupported-syntax': 'error',
+      // Best-effort calls (focus, cleanup, optional bridges) are caught on
+      // purpose; an empty catch says so as plainly as a comment would.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      // `const { omitted, ...rest } = props` is how a prop is left out of a spread.
+      'no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
-  { files: [`src/**/*.{ts,tsx}`], extends: [tseslint.configs.recommended] },
+  {
+    files: [`src/**/*.{ts,tsx}`],
+    extends: [tseslint.configs.recommended],
+    rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
+  },
   {
     files: [`src/renderer/${SOURCE}`],
     ignores: ['src/renderer/vite.config.ts'],
@@ -43,5 +52,10 @@ export default tseslint.config(
   {
     files: [`src/main/${SOURCE}`, 'src/renderer/vite.config.ts', 'src/**/*.test.{js,jsx,ts,tsx}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: [`src/**/*.test.${SOURCE.slice(5)}`],
+    // Mocks and fixtures are typed loosely on purpose.
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
 );

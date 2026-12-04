@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   useCodingSession: vi.fn(),
   composerRender: vi.fn(),
   trackBillingOpened: vi.fn(),
-  openCodeExternalUrl: vi.fn(async (_url: string) => true),
+  openCodeExternalUrl: vi.fn<(url: string) => Promise<boolean>>(async () => true),
   create: vi.fn(),
 }));
 

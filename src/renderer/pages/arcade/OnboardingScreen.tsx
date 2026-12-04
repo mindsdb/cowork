@@ -461,7 +461,7 @@ export default function OnboardingScreen({
     // flow the cowork-server may not be installed yet (install runs after
     // auth), so a network failure here isn't a rejection — defer validation
     // and let the backend validate on first use.
-    let result: { ok: boolean; error?: string } | null = null;
+    let result: { ok: boolean; error?: string } | null;
     try {
       result = await host.validateProvider(
         validationProvider,
@@ -587,9 +587,9 @@ export default function OnboardingScreen({
     let finalizeResult: { ok: boolean; reason?: string; upgradeRequired?: boolean; organization?: MindsOrg };
     try {
       finalizeResult = await host.mindshubFinalize(pick?.organizationId, pick?.chosenByUser);
-    } catch (e: any) {
+    } catch (e) {
       setPhase('error');
-      setErrorMsg(t('onboarding.errors.mindsSetupFailed', { reason: e?.message || t('onboarding.errors.unexpected') }));
+      setErrorMsg(t('onboarding.errors.mindsSetupFailed', { reason: (e instanceof Error ? e.message : '') || t('onboarding.errors.unexpected') }));
       return;
     }
     // No LLM credits — account authenticated but the app could not set MindsHub

@@ -34,7 +34,7 @@ const accountUser = vi.hoisted(() => vi.fn(() => null));
 vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountUser() }));
 
 import ChatView, { ModelUnavailableCard } from './ChatView';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BUDGETS_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });

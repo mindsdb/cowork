@@ -28,7 +28,6 @@ import {
   useCollectionView,
 } from '../components/collection';
 import {
-  createProject as createProjectApi,
   renameProject,
   revealProjectInFinder,
 } from '../api';
@@ -761,13 +760,6 @@ export default function ProjectsView({
     window.addEventListener('anton:open-new-project', onOpen);
     return () => window.removeEventListener('anton:open-new-project', onOpen);
   }, []);
-  const handleCreateProject = async (name) => {
-    if (onCreateProject) await onCreateProject({ name });
-    else await createProjectApi(name);
-    // App-level listener refetches projects on this event.
-    window.dispatchEvent(new CustomEvent('anton:projects-changed'));
-  };
-
   const isDeleting = (project) => (
     !!project && deletingProjectKeys.includes(project.id || project.name)
   );

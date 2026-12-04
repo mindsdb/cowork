@@ -1,5 +1,5 @@
 import { diagnostic } from '../shared/diagnostics';
-import { app, type BrowserWindow } from 'electron';
+import { app, ipcMain, type BrowserWindow } from 'electron';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { IPC } from '../shared/ipc-channels';
@@ -185,8 +185,8 @@ function markBootInstallAttempt(snapshot: ShellUpdateSnapshot): boolean {
 
 function clearEvidence(): void {
   lastEvidenceVersion = null;
-  try { fs.unlinkSync(evidencePath()); } catch (error: any) {
-    if (error?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
+  try { fs.unlinkSync(evidencePath()); } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code !== 'ENOENT') diagnostic("main.shell-auto-update-runtime", "WARNING", "shell_updater_could_not_clear_target_evidence", '[shell-updater] could not clear target evidence:', error);
   }
 }
 
@@ -231,7 +231,7 @@ export function configureShellAutoUpdate(options: {
   timings?: { bootInstallWindowMs?: number; installLaunchWindowMs?: number };
 }): ShellUpdateSnapshot {
   bootInstallWindowMs = options.timings?.bootInstallWindowMs ?? DEFAULT_BOOT_INSTALL_WINDOW_MS;
-  let buildKind: string | null = null;
+  let buildKind: string | null;
   try { buildKind = buildKindStrict(); } catch { buildKind = null; }
   const feed = resolveShellUpdateFeed(buildKind, process.platform);
   const mode = options.getMode();
@@ -436,7 +436,6 @@ export async function requestShellInstall(options: { force?: boolean } = {}): Pr
 }
 
 export function registerShellAutoUpdateHandlers(): void {
-  const { ipcMain } = require('electron');
   ipcMain.handle(IPC.SHELL_UPDATE_GET, () => getShellAutoUpdateSnapshot());
   ipcMain.handle(IPC.SHELL_UPDATE_CHECK, () => checkShellAutoUpdate('manual'));
   ipcMain.handle(IPC.SHELL_UPDATE_DOWNLOAD, () => downloadShellAutoUpdate());

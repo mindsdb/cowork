@@ -44,7 +44,7 @@ describe('calls to the local server', () => {
 
 describe('the record delete', () => {
   it('sends the app secret, which the server needs before it drops the held settings', async () => {
-    const fetchFn = vi.fn(async (_input: unknown, _init?: RequestInit) => new Response(null, { status: 204 }));
+    const fetchFn = vi.fn<typeof fetch>(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchFn);
 
     await deleteRecord(ID);

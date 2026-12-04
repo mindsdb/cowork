@@ -81,6 +81,7 @@ export function readBuildConfigKind(): string | undefined {
     throw new Error(
       `[cowork-home] build-config.json is present but unreadable ` +
         `(${(err as NodeJS.ErrnoException).code ?? 'unknown'}); refusing to fall back to prod.`,
+      { cause: err },
     );
   }
   let config: { buildKind?: unknown } | null;

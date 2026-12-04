@@ -4,8 +4,7 @@
  * once a read that failed is asked again and answers yes (ENG-4138).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -96,10 +95,8 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
-import { browserStep } from './lib/browserSession';
 
 const AVAILABLE = { enabled: true, available: true, status: 'none' };
-const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
 
 const width = window.innerWidth;
 let iframeLoading;
@@ -129,29 +126,6 @@ afterEach(() => {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   window.happyDOM.settings.disableIframePageLoading = iframeLoading;
 });
-
-function savedTask(id, messages) {
-  return { id, title: `Task ${id}`, status: 'idle', projectName: 'general', hasMoreMessages: false, messagesCursor: null, messages };
-}
-
-/* Opens a task, so App has seen the backend online, then goes Home, where
-   HomeView mounts straight at its composer. */
-async function openHomeComposer(user) {
-  spies.fetchSessions.mockResolvedValue([{ id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' }]);
-  spies.fetchSessionResult.mockResolvedValue({ status: 'ok', task: savedTask('conv-a', []) });
-  render(<App />);
-  await user.click(await screen.findByText('Alpha task'));
-  await user.click(screen.getByRole('button', { name: /new task/i }));
-  return waitFor(() => {
-    const ta = document.querySelector('textarea');
-    if (!ta) throw new Error('composer not mounted');
-    return ta;
-  });
-}
-
-function pane() {
-  return screen.queryByRole('complementary', { name: 'Browser mode' });
-}
 
 const callButton = () => document.querySelector('.voice-launcher__button');
 

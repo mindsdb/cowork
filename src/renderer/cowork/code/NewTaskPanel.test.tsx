@@ -491,7 +491,7 @@ describe('NewTaskPanel', () => {
   it('invokes /plan locally without starting a task and can turn it back off', async () => {
     vi.mocked(codingApi.engines).mockResolvedValue([{ id: 'codex', label: 'Codex', adapter_version: '1', available: true, features: { planning: 'supported' } }]);
     const user = userEvent.setup();
-    const onCreate = vi.fn(async (_input: unknown) => {});
+    const onCreate = vi.fn<(input: unknown) => Promise<void>>(async () => {});
     render(<NewTaskPanel busy={false} error="" defaultEngineId="codex" defaultModel="gpt-5.6-sol" models={models} modelMeta={modelMeta} {...projectProps} onCreate={onCreate} />);
     const input = screen.getByRole('textbox', { name: 'Coding task' });
     await user.type(input, '/plan');

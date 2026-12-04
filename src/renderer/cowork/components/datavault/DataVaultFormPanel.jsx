@@ -58,8 +58,6 @@ function getOAuthMethod(spec, methodId) {
   return (Array.isArray(spec?.methods) ? spec.methods.find((m) => m.id === methodId) : null) || null;
 }
 
-const FONT_BODY = 'var(--font-body)';
-
 export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
   const { t } = useTranslation('library');
   const [spec, setSpec] = useState(() => getForm(conversationId));
@@ -92,7 +90,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // re-shows the toast with the new content. Tracked here rather
   // than on the spec so server-side updates don't have to know
   // anything about UI dismissal state.
-  const [dismissedStatus, setDismissedStatus] = useState(null);
+  const [, setDismissedStatus] = useState(null);
   // Active method for the panel chrome — when set (and not on the
   // success screen), the header bar becomes the "← Back to options ·
   // <method>" breadcrumb. Source of truth lives in formStore so
@@ -492,7 +490,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         // blockers. We point it at about:blank now and redirect it to
         // the real auth URL once the server returns it. Falls back to
         // host.openExternal if the browser still blocked the popup.
-        let popup = null;
+        let popup;
         try { popup = window.open('', '_blank'); } catch { popup = null; }
         try {
           const started = await startConnectorOAuth(connectorId, {

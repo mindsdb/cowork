@@ -138,7 +138,7 @@ function SkillEnabledControl({ skill, checked, personal = false, disabledForEver
 }
 
 // The small tile before a skill's name.
-function SkillTile({ skill }) {
+function SkillTile() {
   return (
     <span
       aria-hidden="true"

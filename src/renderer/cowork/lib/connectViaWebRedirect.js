@@ -20,7 +20,7 @@ export async function connectViaWebRedirect(connectorId, label) {
   // staring at nothing for the full poll timeout with no clue why. Mirrors
   // DataVaultFormPanel's oauth_launch branch. Redirected to the real auth
   // URL once it's known; falls back to host.openExternal if blocked.
-  let popup = null;
+  let popup;
   try { popup = window.open('', '_blank'); } catch { popup = null; }
 
   const spec = await fetchConnector(connectorId);

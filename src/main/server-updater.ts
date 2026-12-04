@@ -442,7 +442,7 @@ function fetchPypiJson(url: string): Promise<Record<string, unknown> | null> {
         let data = '';
         res.on('data', (c) => (data += c));
         res.on('end', () => {
-          let parsed: Record<string, unknown> | null = null;
+          let parsed: Record<string, unknown> | null;
           try { parsed = JSON.parse(data); } catch { parsed = null; }
           done(parsed);
         });
@@ -579,7 +579,7 @@ export async function checkForServerUpdate(): Promise<ServerUpdateCheckResult> {
       latestVersion,
       component: 'cowork-server',
     };
-  } catch (err: any) {
+  } catch (err) {
     diagnostic("main.server-updater", "ERROR", "server_updater_check_failed", '[server-updater] check failed:', err);
     return { updateAvailable: false, error: true };
   }
@@ -603,10 +603,10 @@ export async function maybeUpdateServer(): Promise<ServerUpdateResult> {
       return await _gitUpdate(uv, coworkVcs);
     }
     return await _pypiUpdate(uv);
-  } catch (err: any) {
+  } catch (err) {
     diagnostic("main.server-updater", "ERROR", "server_updater_unexpected_error", '[server-updater] unexpected error:', err);
-    _notify?.({ phase: 'error', error: err.message });
-    return { updated: false, error: err.message };
+    _notify?.({ phase: 'error', error: (err as Error).message });
+    return { updated: false, error: (err as Error).message };
   }
 }
 

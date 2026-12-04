@@ -191,7 +191,7 @@ function FileAccessButton({ projectPath, projectName, filePath, rawUrl, showOpen
 // does, and says `downloadedNote` only after the download succeeded. Any
 // later download is the user's click on Download.
 function BinaryFilePanel({
-  fileName, detail, projectPath, projectName, filePath, rawUrl, showOpenAction,
+  fileName, projectPath, projectName, filePath, rawUrl, showOpenAction,
   downloadOnOpen = false, downloadedNote = noPreviewDownloadedNote(),
 }) {
   const { t } = useTranslation('projects');

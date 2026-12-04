@@ -98,7 +98,7 @@ export default function DecisionModelSettingsGroup({
 
   const runTest = async () => {
     setTest({ busy: true, ok: null, note: '' });
-    let answer = null;
+    let answer;
     try {
       answer = await testDecisionModel({ url, apiKey: key, model });
     } catch (err) {

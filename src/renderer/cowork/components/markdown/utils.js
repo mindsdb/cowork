@@ -17,7 +17,7 @@ export function parseChartIntent(text) {
       return { error: i18n.t('markdown.chart.unsupportedType', { ns: 'chat', type: intent.type, supported: CHART_TYPES.join(', ') }) };
     }
     return intent;
-  } catch (e) {
+  } catch {
     return { error: i18n.t('markdown.chart.invalidJson', { ns: 'chat' }) };
   }
 }
@@ -360,7 +360,7 @@ export async function chartBlockToPngBlob(block) {
   const canvasEl = block?.querySelector?.('.anton-chart-canvas canvas');
   const svgEl = block?.querySelector?.('.anton-mermaid-svg svg');
   let drawn;
-  let scale = 1;
+  let scale;
   if (canvasEl) {
     drawn = { image: canvasEl, width: canvasEl.width, height: canvasEl.height };
     scale = canvasEl.width / Math.max(1, canvasEl.clientWidth || canvasEl.width);
