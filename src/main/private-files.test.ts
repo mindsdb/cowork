@@ -1471,6 +1471,164 @@ describe('othersFuseStartRefusal, the start gate', () => {
     expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
   });
 
+  /* Each walk asks whether a folder holds another account's FUSE mount at
+   * three places: the check of a folder's entries, the walk's early end and
+   * its end. Where the user may search the folder above but not list it, as
+   * a `/home` of mode 0711, that takes a look at the other account's folder
+   * there, and the gate makes that look only where its answer can change the
+   * verdict, so a look that fails, as at a stale network home, refuses the
+   * start only there. The cases below put the folder the gate guards at
+   * `shared/mine/.anton`, beside `shared/bob`, whose lstat fails with EIO, in
+   * a `shared` the user can't list, and pin a failed look that lets the
+   * start go on and one that still refuses, at each place. */
+  describe('a look at another account’s folder that fails, where the user may search but not list the folder that holds it', () => {
+    let mine: string;
+    let bob: string;
+    let guarded: string;
+
+    beforeEach(() => {
+      folder(home, 0o700);
+      const shared = folder(path.join(root, 'shared'), 0o777);
+      mine = folder(path.join(shared, 'mine'), 0o755);
+      bob = folder(path.join(shared, 'bob'), 0o755);
+      guarded = folder(path.join(mine, '.anton'), 0o700);
+      others = [guarded];
+      control.readdirFails.set(shared, 'EACCES');
+      control.lstatFails.set(bob, 'EIO');
+    });
+
+    // The table's lines for another account's FUSE mounts at `tops`.
+    const mountsAt = (...tops: string[]) => {
+      control.mountInfo = tops.map((top, line) => fuseLine(top, theirs()).replace(/^36 25/, `${36 + line} 25`)).join('');
+    };
+    const looksAtBob = () => control.lstatSyncCalls.filter((entry) => entry === bob);
+
+    /* The walk ends early at `.anton`, which the user may not search, so it
+     * stood last in `mine`. A mount whose path below `bob` leads nowhere near
+     * `.anton` can't change the verdict, whatever `bob` is, so the gate asks
+     * nothing about it, and the start goes on; it looked at `bob` before and
+     * refused. One at `bob/.anton/sub`, which would sit inside `.anton` if
+     * `mine` were `bob`, still refuses, naming `bob`. Another account's
+     * mount the table names inside `.anton` itself is held with no look, so
+     * it refuses the start by name, and the gate looks at nothing of
+     * `bob`'s. */
+    it.each([
+      ['passes, with no look at bob, where the mount’s path below bob leads beside the rest of the path', () => [path.join(bob, 'a', 'b', 'mnt')], null],
+      ['refuses, naming bob, where the mount’s path below bob leads into the rest of the path', () => [path.join(bob, '.anton', 'sub')], 'unseen'],
+      ['refuses by the mount the table names inside the folder, with no look at bob, where another sits below bob', () => [path.join(bob, '.anton', 'sub'), path.join(guarded, 'sub')], 'inside'],
+    ])('at the walk’s early end: %s', (_case, tops, verdict) => {
+      control.readlinkFails.set(guarded, 'EACCES');
+      const placed = tops().map((top) => folder(top, 0o700));
+      mountsAt(...placed);
+
+      const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+      if (verdict === null) expect(refused).toBeNull();
+      if (verdict === 'unseen') expect(refused?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top: placed[0], folder: guarded });
+      if (verdict === 'inside') expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top: placed[1], folder: guarded });
+      expect(looksAtBob()).toEqual(verdict === 'unseen' ? [bob] : []);
+    });
+
+    /* The table names another account's mount at `bob/mnt`, an entry of
+     * `bob`. Where `mine` lists both `.anton` and `mnt` byte for byte, a
+     * lookup of `.anton` there finds the entry `.anton`, even if `mine` were
+     * `bob`, so the gate looks at nothing of `bob`'s, and the start goes on.
+     * Where `mine` doesn't list `mnt`, a mount the table names there may sit
+     * on any entry of it, `.anton` included, so the failed look still
+     * refuses, naming `bob`. Another such mount at a name `mine` doesn't
+     * list, by the table's path, is held with no look, and refuses by
+     * name. */
+    it.each([
+      ['passes, with no look at bob, where the folder lists both the name on the way and the mount’s own name', () => [path.join(bob, 'mnt')], true, null],
+      ['refuses, naming bob, where the folder doesn’t list the mount’s own name', () => [path.join(bob, 'mnt')], false, 'unseen'],
+      ['refuses by the mount the table names at an entry of the folder by a name it doesn’t list, with no look at bob', () => [path.join(bob, 'mnt'), path.join(mine, 'OTHER~1')], false, 'entry'],
+    ])('at a folder’s entries: %s', (_case, tops, listsMnt, verdict) => {
+      if (listsMnt) folder(path.join(mine, 'mnt'), 0o700);
+      const placed = tops();
+      folder(placed[0], 0o700);
+      mountsAt(...placed);
+
+      const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+      if (verdict === null) expect(refused).toBeNull();
+      if (verdict === 'unseen') expect(refused?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top: placed[0], folder: guarded });
+      if (verdict === 'entry') expect(refused?.refusal).toEqual({ kind: 'others-fuse-beside', top: placed[1], folder: guarded });
+      expect(looksAtBob()).toEqual(verdict === 'unseen' ? [bob] : []);
+    });
+
+    /* The walk goes all the way to `.anton`. With the mount at `bob/x/mnt`
+     * and a `mine` that lists `.anton` and `x` byte for byte, `.anton` is no
+     * `bob/x` whatever `bob` is, so the gate looks at nothing of `bob`'s, and
+     * the start goes on. With no `x` in `mine`, only the look at `bob` can
+     * tell, and the failed look refuses, naming `bob`. Another of that
+     * account's mounts inside `.anton` itself is held with no look, and
+     * refuses by name. */
+    it.each([
+      ['passes, with no look at bob, where the folder’s listing tells the two names apart', () => [path.join(bob, 'x', 'mnt')], true, null],
+      ['refuses, naming bob, where only the look can tell', () => [path.join(bob, 'x', 'mnt')], false, 'unseen'],
+      ['refuses by the mount the table names inside the folder, with no look at bob', () => [path.join(bob, 'x', 'mnt'), path.join(guarded, 'sub')], false, 'inside'],
+    ])('at the walk’s end: %s', (_case, tops, listsX, verdict) => {
+      if (listsX) folder(path.join(mine, 'x'), 0o700);
+      const placed = tops().map((top) => folder(top, 0o700));
+      mountsAt(...placed);
+
+      const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+      if (verdict === null) expect(refused).toBeNull();
+      if (verdict === 'unseen') expect(refused?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top: placed[0], folder: guarded });
+      if (verdict === 'inside') expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top: placed[1], folder: guarded });
+      expect(looksAtBob()).toEqual(verdict === 'unseen' ? [bob] : []);
+    });
+
+    /* A failed look can only say to start Cowork again, which never helps
+     * while another folder's mount stays, so the gate judges every folder
+     * first, and a mount that refuses one of them names what to unmount. It
+     * looks at `bob` once for the whole start, though two walks ask about
+     * it. */
+    it('refuses by another folder’s mount, rather than by a look that failed on an earlier folder’s walk, and looks at bob once', () => {
+      const top = path.join(bob, 'mnt');
+      const inside = path.join(root, '.anton', 'sub');
+      others = [guarded, path.join(mine, '.other'), path.join(root, '.anton')];
+      folder(path.join(mine, '.other'), 0o700);
+      mountsAt(folder(top, 0o700), folder(inside, 0o700));
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: inside, folder: path.join(root, '.anton') });
+      expect(looksAtBob()).toEqual([bob]);
+
+      others = [guarded, path.join(mine, '.other')];
+      control.lstatSyncCalls = [];
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
+      expect(looksAtBob()).toEqual([bob]);
+    });
+
+    /* The table names each top by the kernel's own path, so a top whose path
+     * starts with the folder's own, name for name, sits inside it with no
+     * look at all, and refuses that folder by name in place of the look
+     * that failed on its walk. */
+    it('refuses by a mount the folder’s own path shows inside it, rather than by a look that failed on its walk', () => {
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      mountsAt(folder(path.join(bob, 'mnt'), 0o700), inside);
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: inside, folder: guarded });
+    });
+
+    /* An administrator can already act as root, so an administrator's FUSE
+     * mount is no other account's: the gate asks nothing about it and looks
+     * at nothing on its way, as anton's and cowork-server's gates do, and a
+     * look there that would fail refuses nothing. */
+    it('passes, with no look at the folder that holds it, an administrator’s FUSE mount whose look would fail', () => {
+      linuxAccounts({ admins: [{ name: 'ops', uid: process.getuid!() + 2 }] });
+      const top = folder(path.join(bob, 'mnt'), 0o700);
+      control.mountInfo = fuseLine(top, process.getuid!() + 2);
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+      expect(looksAtBob()).toEqual([]);
+
+      control.mountInfo = fuseLine(top, theirs());
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
+    });
+  });
+
   /* A CIFS share mounted with nocase over a server that keeps case, or an
    * ntfs3 disk mounted with nocase, can list both `THEIRMOUNT` and
    * `theirmount` and find the entry another account mounted on at
