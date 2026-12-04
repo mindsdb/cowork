@@ -1717,6 +1717,27 @@ describe('othersFuseStartRefusal, the start gate', () => {
       expect(looksAtBob()).toEqual([]);
     });
 
+    /* The walk takes with no look only a mount the table names at, above or
+     * inside the path it is walking: the folder it stands in, the name it
+     * looks up next, and the rest of the folder's path. Another account's
+     * mount beside that path, in a folder on the way, is no such mount,
+     * whether it sits beside the name the walk looks up next, as at
+     * `mine/side` beside `.anton`, or beside the rest of the path, as at
+     * `.anton/side` beside the guarded `.anton/deep`. So the walk makes the
+     * look at `bob` its way needs, which works here, and the start goes
+     * on. */
+    it.each([
+      ['beside the name the walk looks up next', () => guarded, () => path.join(mine, 'side')],
+      ['beside the rest of the path', () => folder(path.join(guarded, 'deep'), 0o700), () => path.join(guarded, 'side')],
+    ])('passes, with one look at bob that works, beside another account’s mount in a folder on the way, %s', (_case, gated, beside) => {
+      control.lstatFails.delete(bob);
+      others = [gated()];
+      mountsAt(folder(path.join(bob, 'mnt'), 0o700), folder(beside(), 0o777));
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)).toBeNull();
+      expect(looksAtBob()).toEqual([bob]);
+    });
+
     /* The folder's path, `.anton/past/../tmp`, holds a `..` after `past`,
      * the user's link to `data/deep`, so it leads to `data/tmp`. Joined by
      * name it reads as `.anton/tmp`, inside which the table names another
@@ -1758,18 +1779,19 @@ describe('othersFuseStartRefusal, the start gate', () => {
     });
 
     /* The same holds where the check's walk fails at a name on its own way,
-     * as where the readlink of `mine` fails with EIO, which the next lookup
-     * may pass: a mount the table names on the path the check was given
-     * still refuses, and the walk reads nothing past that name. Before, each
-     * check went on past such a failure, and only a failed look kept the
-     * mount. */
-    it('refuses, in each check after the gate, by a mount the table names on the path it was given, where a name on that check’s own way fails with EIO', () => {
+     * whatever it fails with: EIO, which the next lookup may pass, ESTALE on
+     * a network share, EACCES, which a check after the gate takes as no end
+     * of its walk, or ENOTCONN from a mount whose program is gone. A mount
+     * the table names on the path the check was given still refuses, and
+     * the walk reads nothing past that name. Before, each check went on past
+     * such a failure, and only a failed look kept the mount. */
+    it.each(['EIO', 'ESTALE', 'EACCES', 'ENOTCONN'])('refuses, in each check after the gate, by a mount the table names on the path it was given, where a name on that check’s own way fails with %s', (code) => {
       const inside = folder(path.join(guarded, 'sub'), 0o700);
       const file = path.join(inside, 'x.env');
       const cowork = folder(path.join(mine, '.cowork'), 0o700);
       const accounts = folder(path.join(cowork, 'accounts'), 0o700);
       mountsAt(inside, accounts);
-      control.readlinkFails.set(mine, 'EIO');
+      control.readlinkFails.set(mine, code);
 
       expect(refusalOfFolderTree(guarded, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
       expect(refusalOfFileAt(file, LINUX)).toMatchObject({ refusal: 'others-fuse-mount', entry: inside });
