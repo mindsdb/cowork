@@ -3298,7 +3298,7 @@ function othersFuseIn(lines: readonly MountInfoLine[], directory: DirectoryOnce)
     for (const entry of entryTopsOf(folder, tops)) {
       if (mayHold(names, entry, listings) && (await has(entry.top))) entries.push(entry);
     }
-    return reachAmong(folder, name, entries, tops, listings);
+    return reachAmong(folder, name, entries, tops, listings, null);
   };
   return { has, where, reachedAt };
 }
@@ -4912,22 +4912,44 @@ function othersAmong(at: string, candidates: readonly PlacedTop[], listings: Lis
   return candidates.filter((placed) => mayHold(names, placed, listings) && isOthers(placed.top));
 }
 
+/* The path a start gate's walk is walking, `real`: the folders it resolved,
+ * with the rest of its names joined on, and the table `fuse` it walks beside
+ * (`firstHeld`). */
+interface Walking {
+  real: string;
+  fuse: FuseMountsSync;
+}
+
 /* The first of `candidates` that the folder a walk stands in at the path
- * `at` holds (`holds`), taking one it holds with no look first; null where
- * it holds none. `candidates` are the tops of FUSE mounts another account
- * made that would change the verdict if that folder held them, in the order
- * a refusal names them (`othersAmong`), as each caller tells from the paths,
- * the listings and the table alone, so the walk makes no look whose answer
- * can't change the verdict. A candidate whose path matches the walk's byte
- * for byte down to `at` is held with no look, and the first such one is
- * taken. Otherwise each is asked in turn, and the first held is taken. A
- * look that fails (`HolderUnseen`) throws only where no candidate is held,
- * since a held one decides the verdict whatever that look would have shown.
- * anton's `StartGate.first_held` takes a top the same way. */
-function firstHeld(at: string, candidates: readonly PlacedTop[], tops: GateTops, listings: Listings): PlacedTop | null {
+ * `at` holds (`holds`), taking one it holds with no look first; or, before
+ * any of them needs a look, a top at, above or inside the path the walk is
+ * walking (`walking`); null where it holds none. `candidates` are the tops
+ * of FUSE mounts another account made that would change the verdict if that
+ * folder held them, in the order a refusal names them (`othersAmong`), as
+ * each caller tells from the paths, the listings and the table alone, so
+ * the walk makes no look whose answer can't change the verdict. A candidate
+ * whose path matches the walk's byte for byte down to `at` is held with no
+ * look, and the first such one is taken. Otherwise, where any candidate is
+ * left to ask and the start gate walks (`walking`), the first top of such a
+ * mount that the table names at, above or inside `walking.real` by its own
+ * path is taken, with no look (`topAtAboveOrInside`): the table's paths are
+ * the kernel's own, every name of them a folder, so such a top sits at,
+ * above or inside where the walk's path leads, and refuses the start
+ * whatever a look would show. `walking` is null for a check after the gate,
+ * which takes no such top, and where a `..` is among the rest of the walk's
+ * names, since a link before it may lead elsewhere, which the joined names
+ * don't show. Otherwise each candidate is asked in turn, and the first held
+ * is taken. A look that fails (`HolderUnseen`) throws only where no
+ * candidate is held, since a held one decides the verdict whatever that look
+ * would have shown. cowork-server's `StartGate.first_held` takes a top the
+ * same way. */
+function firstHeld(at: string, candidates: readonly PlacedTop[], tops: GateTops, listings: Listings, walking: Walking | null): PlacedTop | null {
   const names = namesOf(at);
   const known = candidates.find((placed) => placed.names.length > names.length && names.every((name, depth) => placed.names[depth] === name));
-  return known ?? heldAmong(names, candidates, tops, listings, { first: true })[0] ?? null;
+  if (known !== undefined) return known;
+  const onTheWay = candidates.length > 0 && walking !== null ? topAtAboveOrInside(walking.real, walking.fuse) : null;
+  if (onTheWay !== null) return { top: onTheWay, names: namesOf(onTheWay) };
+  return heldAmong(names, candidates, tops, listings, { first: true })[0] ?? null;
 }
 
 /* Each of `candidates`, in order, that the folder a walk stands in at the
@@ -5077,12 +5099,13 @@ function othersTopsUnder(folder: string, fuse: FuseMountsSync, listings: Listing
 }
 
 /* The first top of a FUSE mount another account made that the folder at the
- * real path `folder` holds at any depth, where a walk went all the way to
- * it, taking one it holds with no look first (`firstHeld`), or null. */
+ * real path `folder` holds at any depth, where a start gate's walk went all
+ * the way to it, taking one it holds with no look first, and then one the
+ * table names inside `folder` (`firstHeld`), or null. */
 function topHeldBelow(folder: string, fuse: FuseMountsSync, listings: Listings): string | null {
   const depth = namesOf(folder).length;
   const below = fuse.placed().filter((placed) => placed.names.length > depth);
-  return firstHeld(folder, othersAmong(folder, below, listings, (top) => isOthersFuseSync(fuse, top)), fuse, listings)?.top ?? null;
+  return firstHeld(folder, othersAmong(folder, below, listings, (top) => isOthersFuseSync(fuse, top)), fuse, listings, { real: folder, fuse })?.top ?? null;
 }
 
 /* The first top of a FUSE mount another account made that the folder at the
@@ -5097,12 +5120,14 @@ function topHeldBelow(folder: string, fuse: FuseMountsSync, listings: Listings):
  * `at` leads at, above or inside `real` is asked about, so a top beside the
  * rest of the path, as one deep in another account's home folder beside the
  * user's, is passed over with no look at that account's folder, and a look
- * there that would fail, as with EIO, refuses nothing. anton's and
- * cowork-server's `_top_held_at_above_or_inside` ask about the same tops. */
+ * there that would fail, as with EIO, refuses nothing. Before any such look,
+ * a top the table names at, above or inside `real` by its own path is taken
+ * (`firstHeld`). anton's and cowork-server's `_top_held_at_above_or_inside`
+ * ask about the same tops. */
 function topHeldAtAboveOrInside(at: string, real: string, fuse: FuseMountsSync, listings: Listings): string | null {
   const depth = namesOf(at).length;
   const leading = fuse.placed().filter((placed) => placed.names.length > depth && atAboveOrInside(path.join(at, ...placed.names.slice(depth)), real));
-  return firstHeld(at, othersAmong(at, leading, listings, (top) => isOthersFuseSync(fuse, top)), fuse, listings)?.top ?? null;
+  return firstHeld(at, othersAmong(at, leading, listings, (top) => isOthersFuseSync(fuse, top)), fuse, listings, { real, fuse })?.top ?? null;
 }
 
 /* Whether the path `top` is the path `real`, a folder above it, or an entry
@@ -5189,14 +5214,18 @@ function entryTopsOf(at: string, tops: GateTops): PlacedTop[] {
  * making `name` there would let the walk go on; or null. Only those tops are
  * asked about, the first held in that order, one held with no look first
  * (`firstHeld`), so a top whose own name the listing shows apart from `name`
- * gets no look, and a look at it that would fail refuses nothing. anton's
- * `_reach_at_an_entry` asks about the same tops. */
-function reachAmong(folder: string, name: string, entries: readonly PlacedTop[], tops: GateTops, listings: Listings): TopReached | null {
+ * gets no look, and a look at it that would fail refuses nothing. Where one
+ * of those tops needs a look and the start gate walks (`walking`), a top the
+ * table names at, above or inside the path the walk is walking, as one
+ * inside the folder a link of the user's led to, stops the walk first, with
+ * no look, as a top it met (`beside` false). anton's `_reach_at_an_entry`
+ * asks about the same tops. */
+function reachAmong(folder: string, name: string, entries: readonly PlacedTop[], tops: GateTops, listings: Listings, walking: Walking | null): TopReached | null {
   if (entries.length === 0) return null;
   const onIt = entries.filter((placed) => placed.names[placed.names.length - 1] === name);
   const leftOpen = topsTheListingLeavesOpen(folder, name, entries.filter((placed) => !onIt.includes(placed)).map(({ top }) => top), listings);
   const byTop = new Map(entries.map((placed) => [placed.top, placed]));
-  const held = firstHeld(folder, [...onIt, ...leftOpen.map(({ top }) => byTop.get(top)!)], tops, listings);
+  const held = firstHeld(folder, [...onIt, ...leftOpen.map(({ top }) => byTop.get(top)!)], tops, listings, walking);
   if (held === null) return null;
   const left = leftOpen.find(({ top }) => top === held.top);
   if (left === undefined) return { top: held.top, beside: false };
@@ -5208,9 +5237,11 @@ function reachAmong(folder: string, name: string, entries: readonly PlacedTop[],
  * such a top as one of its entries (`reachAmong`), by `fuse`, or null. A
  * folder that may hold no such top as an entry is listed only where a walk's
  * way and a top's way part in a folder above it, and asked nothing for
- * it. */
-function topNameMayReach(folder: string, name: string, fuse: FuseMountsSync, listings: Listings): TopReached | null {
-  return reachAmong(folder, name, othersAmong(folder, entryTopsOf(folder, fuse), listings, (top) => isOthersFuseSync(fuse, top)), fuse, listings);
+ * it. `walking` is the path the start gate's walk is walking, or null for a
+ * check after the gate (`firstHeld`). */
+function topNameMayReach(folder: string, name: string, fuse: FuseMountsSync, listings: Listings, walking: string | null): TopReached | null {
+  const entries = othersAmong(folder, entryTopsOf(folder, fuse), listings, (top) => isOthersFuseSync(fuse, top));
+  return reachAmong(folder, name, entries, fuse, listings, walking === null ? null : { real: walking, fuse });
 }
 
 /* Where `resolveBesideOthersFuse` found a path leads: a top it met
@@ -5254,9 +5285,13 @@ type GateReach = TopReached | { real: string; ended: boolean; stoodIn: string };
  * one the folder's listing leaves open (`reachAmong`), so a look off the way
  * that fails, as at another account's home folder beside the user's in a
  * `/home` the user may search but not list, refuses nothing where its answer
- * can't change the verdict. anton's and cowork-server's
- * `_resolve_beside_others_fuse` walk a path the same way. */
-function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS, listings: Listings = new Map()): GateReach {
+ * can't change the verdict. With `onTheWay`, as the start gate walks, it
+ * takes before any such look a top the table names at, above or inside the
+ * path it is walking, the folders it resolved with the rest of the names
+ * joined on, where no `..` is among them (`firstHeld`). anton's and
+ * cowork-server's `_resolve_beside_others_fuse` walk a path the same way,
+ * and cowork-server's takes such a top the same way. */
+function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: ReadonlySet<string> = NO_WALK_ENDS, listings: Listings = new Map(), { onTheWay }: { onTheWay: boolean } = { onTheWay: false }): GateReach {
   // Another account's mount at the root folder holds every path.
   if (isOthersFuseSync(fuse, path.sep)) return { top: path.sep, beside: false };
   let followed = 0;
@@ -5269,7 +5304,8 @@ function resolveBesideOthersFuse(entry: string, fuse: FuseMountsSync, walkEnds: 
     }
     const next = path.join(at, name);
     if (isOthersFuseSync(fuse, next)) return { top: next, beside: false };
-    const reached = topNameMayReach(at, name, fuse, listings);
+    const walking = onTheWay && !names.includes('..') ? path.join(next, ...names) : null;
+    const reached = topNameMayReach(at, name, fuse, listings, walking);
     if (reached !== null) return reached;
     let target: string;
     try {
@@ -5346,7 +5382,7 @@ function othersFuseAtName(entry: string, fuse: FuseMountsSync): string | null {
   const name = path.basename(entry);
   const named = path.join(resolved.real, name);
   if (isOthersFuseSync(fuse, named)) return named;
-  return topNameMayReach(resolved.real, name, fuse, listings)?.top ?? null;
+  return topNameMayReach(resolved.real, name, fuse, listings, null)?.top ?? null;
 }
 
 /* The top of a FUSE mount another account made at the entry at `entry`, or at
@@ -5528,7 +5564,7 @@ function othersFuseBelow(dir: string, names: readonly string[], platform: NodeJS
     const listings: Listings = new Map();
     const reached: { top: string; missing?: string }[] = atOrBelow.map((top) => ({ top }));
     for (const name of names) {
-      const met = topNameMayReach(real, name, fuse, listings);
+      const met = topNameMayReach(real, name, fuse, listings, null);
       const below = met === null ? topsBelowName(path.join(real, name), fuse, listings)[0] : undefined;
       if (met !== null) reached.push(met.missing === undefined ? { top: met.top } : { top: met.top, missing: met.missing });
       else if (below !== undefined) reached.push({ top: below });
@@ -5593,16 +5629,18 @@ function topsBelowName(entry: string, fuse: FuseMountsSync, listings: Listings):
  * at a folder off the walk's way only where the two ways part in a folder
  * whose listing can't tell the two names apart, at most once per start
  * (`sameEntry`), and only for a top that would change the verdict if that
- * folder held it, where no such top is held with no look at all
- * (`firstHeld`): at a folder's entries, one whose own name is the next name
- * or one the listing leaves open; where the walk ended early, one whose path
- * leads at, above or inside the rest of the path; and at the walk's end, any
- * top below the folder. Where that look fails for a reason that ends no
- * lookup of the user's, as EIO, it refuses the start, naming that folder
- * (`holder-unseen`), once every folder is judged and no mount refused one,
- * since that refusal can only say to start Cowork again; a top the table
- * names at, above or inside the folder's own path, which needs no look,
- * refuses that folder in its place (`topOnThePathAsSpelled`). It looks
+ * folder held it, where no such top is held with no look at all and no top
+ * the table names at, above or inside the path the walk is walking, by its
+ * own path, refuses the start first, as one inside the folder the user's own
+ * link leads to (`firstHeld`): at a folder's entries, one whose own name is
+ * the next name or one the listing leaves open; where the walk ended early,
+ * one whose path leads at, above or inside the rest of the path; and at the
+ * walk's end, any top below the folder. Where that look fails for a reason
+ * that ends no lookup of the user's, as EIO, it refuses the start, naming
+ * that folder (`holder-unseen`), once every folder is judged and no mount
+ * refused one, since that refusal can only say to start Cowork again; a top
+ * the table names at, above or inside the folder's own path, which needs no
+ * look, refuses that folder in its place (`topOnThePathAsSpelled`). It looks
  * nothing up on another account's way to its own mount where that way parts
  * from the walk's at a folder whose listing shows both names apart, as at
  * another account's mount in its own home. It fails closed: a table it can't
@@ -5716,17 +5754,19 @@ interface GateRoot {
  * top is asked about (`topHeldAtAboveOrInside`). A top so held is named
  * before one the table names at, above or inside the path by its own path
  * alone (`topAtAboveOrInside`), as anton's and cowork-server's gates name
- * it. Where a look at a folder off the walk's way fails, a top the table
- * names at, above or inside the folder's path as given refuses the folder
- * with no look; otherwise the failure is held back. Any other error refuses
- * as `folder-unresolved`. */
+ * it. At each of those places, the walk takes such a top, at, above or
+ * inside the path it is walking, before any look off its way
+ * (`firstHeld`). Where a look at a folder off the walk's way fails, a top
+ * the table names at, above or inside the folder's path as given refuses
+ * the folder with no look; otherwise the failure is held back. Any other
+ * error refuses as `folder-unresolved`. */
 function gateVerdict({ named, at }: GateRoot, run: GateRun): StartRefused | { real: string; ended: boolean } | null {
   const { fuse } = run;
   const listings: Listings = new Map();
   let resolved: GateReach;
   let held: string | null = null;
   try {
-    resolved = resolveBesideOthersFuse(at, fuse, GATE_WALK_ENDS, listings);
+    resolved = resolveBesideOthersFuse(at, fuse, GATE_WALK_ENDS, listings, { onTheWay: true });
     if (!('top' in resolved)) held = resolved.ended ? topHeldAtAboveOrInside(resolved.stoodIn, resolved.real, fuse, listings) : topHeldBelow(resolved.real, fuse, listings);
   } catch (err) {
     if (!(err instanceof HolderUnseen)) return new StartRefused({ kind: 'folder-unresolved', folder: named }, { cause: err });

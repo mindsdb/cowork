@@ -1675,13 +1675,63 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
     /* The table names each top by the kernel's own path, so a top whose path
      * starts with the folder's own, name for name, sits inside it with no
-     * look at all, and refuses that folder by name in place of the look
-     * that failed on its walk. */
-    it('refuses by a mount the folder’s own path shows inside it, rather than by a look that failed on its walk', () => {
+     * look at all, and refuses that folder by name. The walk takes it before
+     * the look at `bob` its way would need, so it makes no look that would
+     * fail. */
+    it('refuses by a mount the folder’s own path shows inside it, with no look at bob, whose look would fail', () => {
       const inside = folder(path.join(guarded, 'sub'), 0o700);
       mountsAt(folder(path.join(bob, 'mnt'), 0o700), inside);
 
       expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: inside, folder: guarded });
+      expect(looksAtBob()).toEqual([]);
+    });
+
+    /* The guarded folder is the user's own link to `.anton`. Once the walk
+     * follows it, the path it walks holds another account's mount at
+     * `.anton/sub` by the table's own path, which refuses the start whatever
+     * `bob` is. So the gate refuses by that mount, with the words that say to
+     * unmount it, and makes no look at `bob`, whether that look would work
+     * or fail, as cowork-server's gate does. Before, it made that look
+     * first: where it worked, it still refused by the mount, and where it
+     * failed, it refused naming `bob`, with words that say only to start
+     * Cowork again, since the path as given runs through the link and shows
+     * no mount. */
+    it.each([
+      ['works', false],
+      ['fails', true],
+    ])('refuses by a mount inside where the user’s own link leads, with no look at bob, where that look %s', (_case, fails) => {
+      if (!fails) control.lstatFails.delete(bob);
+      const inside = folder(path.join(guarded, 'sub'), 0o700);
+      const link = path.join(home, 'anton-link');
+      fs.symlinkSync(guarded, link);
+      others = [link];
+      mountsAt(folder(path.join(bob, 'mnt'), 0o700), inside);
+
+      const refused = othersFuseStartRefusal(gateFolders(), LINUX);
+
+      expect(refused?.refusal).toEqual({ kind: 'others-fuse-mount', top: inside, folder: link });
+      expect(refused?.message).toContain(`sudo umount ${inside}`);
+      expect(looksAtBob()).toEqual([]);
+    });
+
+    /* The folder's path, `.anton/past/../tmp`, holds a `..` after `past`,
+     * the user's link to `data/deep`, so it leads to `data/tmp`. Joined by
+     * name it reads as `.anton/tmp`, inside which the table names another
+     * account's mount, but that mount isn't on the way. So the gate takes no
+     * mount by the joined names, nor by the path as given, and the look at
+     * `bob` that the walk needs fails, refusing the start with the words
+     * that name `bob`. */
+    it('refuses naming bob, rather than by a mount a folder’s path holding a .. only seems to reach', () => {
+      const deep = folder(path.join(root, 'data', 'deep'), 0o700);
+      fs.symlinkSync(deep, path.join(guarded, 'past'));
+      const seeming = folder(path.join(guarded, 'tmp', 'x'), 0o700);
+      const top = folder(path.join(bob, 'mnt'), 0o700);
+      const dotdot = `${guarded}${path.sep}past${path.sep}..${path.sep}tmp`;
+      others = [dotdot];
+      mountsAt(top, seeming);
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: dotdot });
+      expect(looksAtBob()).toEqual([bob]);
     });
 
     /* A check after the gate, for a mount made after it ran, walks the way
