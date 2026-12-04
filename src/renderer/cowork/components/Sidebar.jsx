@@ -580,8 +580,8 @@ export default function Sidebar({
   // box and nothing else.
   // Render into the overflow container and let it scroll instead of
   // slicing the list to whatever fits the viewport (which left older
-  // tasks unreachable). Capped at 100; the All tasks row under the list
-  // covers anything beyond that.
+  // tasks unreachable). Capped at 100; All tasks and conversations, in the
+  // navigation above, covers anything beyond that.
   // ponytail: bump the cap or virtualize if row counts get huge.
   const recents = recentsAll.slice(0, 100);
 
@@ -882,6 +882,15 @@ export default function Sidebar({
               active={activeRoute === 'customize'}
               badge={showCounters ? (connectorsCount || null) : null}
             />
+            {/* Every task and conversation, on the page that lists them all
+                (ENG-5106), counted like the rows above. */}
+            <NavItem
+              icon={Ico.chats(16)}
+              label={t('sidebar.nav.allTasksAndConversations')}
+              onClick={() => onNavigate('tasks')}
+              active={activeRoute === 'tasks'}
+              badge={showCounters ? (tasks.length || null) : null}
+            />
             {/* Channels used to have a standalone entry here, web-only, purely
                 because the web shell hid Settings entirely — Channels lives
                 under Settings on desktop. Settings is now reachable on web too,
@@ -990,8 +999,7 @@ export default function Sidebar({
           triggerClassName="section-label"
           panelClassName="pt-0"
         >
-        {/* As tall as its tasks, and scrolling once they outrun the sidebar,
-            so All tasks follows the last one rather than the sidebar's foot. */}
+        {/* As tall as its tasks, and scrolling once they outrun the sidebar. */}
         <div className="scroll-clean px-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
@@ -1066,14 +1074,6 @@ export default function Sidebar({
             );
           })}
         </div>
-        {/* The whole list, beyond the hundred above: a row of the sidebar's own
-            kind right after the last task, outside the scroller so it shows
-            however long the list runs. */}
-        {tasksWithPin.length > 0 && (
-          <div className="nav-list px-2.5 pt-px pb-1 shrink-0">
-            <NavItem icon={Ico.chats(16)} label={t('sidebar.nav.allTasks')} onClick={() => onNavigate?.('tasks')} active={activeRoute === 'tasks'} />
-          </div>
-        )}
         </Collapsible>
         </>
         )}

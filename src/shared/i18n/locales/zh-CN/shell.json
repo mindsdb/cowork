@@ -369,7 +369,8 @@
       "connectors": "连接器",
       "skills": "技能",
       "memories": "记忆",
-      "compare": "对比模型"
+      "compare": "对比模型",
+      "allTasksAndConversations": "所有任务和对话"
     },
     "agent": "上下文",
     "pinned": "已置顶",

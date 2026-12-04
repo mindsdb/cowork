@@ -369,7 +369,8 @@
       "connectors": "Connettori",
       "skills": "Competenze",
       "memories": "Ricordi",
-      "compare": "Confronta modelli"
+      "compare": "Confronta modelli",
+      "allTasksAndConversations": "Tutte le attività e le conversazioni"
     },
     "agent": "Contesto",
     "pinned": "Fissate",

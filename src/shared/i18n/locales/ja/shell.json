@@ -369,7 +369,8 @@
       "connectors": "コネクタ",
       "skills": "スキル",
       "memories": "メモリ",
-      "compare": "モデルを比較"
+      "compare": "モデルを比較",
+      "allTasksAndConversations": "すべてのタスクと会話"
     },
     "agent": "コンテキスト",
     "pinned": "ピン留め",

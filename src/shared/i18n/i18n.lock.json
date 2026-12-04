@@ -197981,6 +197981,40 @@
       "text": "e4eecc38ad37"
     }
   },
+  "shell:sidebar.nav.allTasksAndConversations": {
+    "de": {
+      "from": "eb9b8cfdc65c",
+      "text": "ee59a0086f97"
+    },
+    "es": {
+      "from": "eb9b8cfdc65c",
+      "text": "c9bf8acf5a7b"
+    },
+    "fr": {
+      "from": "eb9b8cfdc65c",
+      "text": "c1dcd20c1529"
+    },
+    "it": {
+      "from": "eb9b8cfdc65c",
+      "text": "2cbbbb009dad"
+    },
+    "ja": {
+      "from": "eb9b8cfdc65c",
+      "text": "23a0cd0a4eee"
+    },
+    "ko": {
+      "from": "eb9b8cfdc65c",
+      "text": "a2c4b015f379"
+    },
+    "pt-BR": {
+      "from": "eb9b8cfdc65c",
+      "text": "921cd5419f0f"
+    },
+    "zh-CN": {
+      "from": "eb9b8cfdc65c",
+      "text": "ae8250f91790"
+    }
+  },
   "shell:sidebar.nav.artifacts": {
     "de": {
       "from": "aec4c8b576b7",

@@ -369,7 +369,8 @@
       "connectors": "커넥터",
       "skills": "스킬",
       "memories": "메모리",
-      "compare": "모델 비교"
+      "compare": "모델 비교",
+      "allTasksAndConversations": "모든 작업 및 대화"
     },
     "agent": "컨텍스트",
     "pinned": "고정됨",

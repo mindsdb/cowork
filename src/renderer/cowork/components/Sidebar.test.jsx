@@ -923,25 +923,30 @@ describe('Sidebar — Recent tasks', () => {
     expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
   });
 
-  /* All tasks sits under the scrolling list, as a row of the sidebar's own
-     kind, so it shows however long the list runs. */
-  it('shows All tasks under the list, and it opens the task list', () => {
+  /* All tasks and conversations is a navigation row, after Connect Apps and
+     Data, counted like the rows around it. */
+  it('lists All tasks and conversations after Connect Apps and Data, and it opens the task list', () => {
     const onNavigate = vi.fn();
     render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
-    const allTasks = screen.getByRole('button', { name: 'All tasks' });
-    const scroller = screen.getByRole('button', { name: 'Quarterly review' }).closest('.scroll-clean');
-    expect(scroller.contains(allTasks)).toBe(false);
-    // Right after the last task, not pushed to the sidebar's foot.
-    expect(scroller.nextElementSibling.contains(allTasks)).toBe(true);
-    expect(scroller).not.toHaveClass('flex-1');
-    expect(allTasks).toHaveClass('nav-item');
-    fireEvent.click(allTasks);
+    const row = screen.getByRole('button', { name: /^All tasks and conversations/ });
+    expect(row).toHaveClass('nav-item');
+    expect(row.previousElementSibling).toHaveTextContent('Connect Apps and Data');
+    fireEvent.click(row);
     expect(onNavigate).toHaveBeenCalledWith('tasks');
   });
 
-  it('shows no All tasks row while there are no tasks', () => {
-    render(<Sidebar {...baseProps} tasks={[]} tasksStatus="ready" />);
-    expect(screen.queryByRole('button', { name: 'All tasks' })).toBeNull();
+  it('counts the tasks, as the rows around it count theirs, while counters are on', () => {
+    const tasks = [task, { ...task, id: 't2', title: 'Second' }];
+    const { unmount } = render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" showCounters />);
+    expect(screen.getByRole('button', { name: /^All tasks and conversations/ })).toHaveTextContent('2');
+    unmount();
+    render(<Sidebar {...baseProps} tasks={tasks} tasksStatus="ready" showCounters={false} />);
+    expect(screen.getByRole('button', { name: /^All tasks and conversations/ })).not.toHaveTextContent('2');
+  });
+
+  it('shows no count while there are no tasks', () => {
+    render(<Sidebar {...baseProps} tasks={[]} tasksStatus="ready" showCounters />);
+    expect(screen.getByRole('button', { name: /^All tasks and conversations/ }).textContent).toBe('All tasks and conversations');
   });
 });
 
