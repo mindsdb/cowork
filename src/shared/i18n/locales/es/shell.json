@@ -516,8 +516,6 @@
   "gallery": {
     "open": "Galería de casos de uso",
     "title": "Galería de casos de uso",
-    "welcomeTitle": "Te damos la bienvenida a {product}",
-    "welcomeIntro": "¿No sabes por dónde empezar? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "intro": "¿Te faltan ideas? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "hide": "Ocultar la galería",
     "searchLabel": "Buscar ejemplos",
@@ -549,7 +547,9 @@
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
-    "makeSomethingNew": "Crea algo nuevo"
+    "makeSomethingNew": "Crea algo nuevo",
+    "showingMode": "Caso de uso: {mode}",
+    "clearMode": "Mostrar todos los casos de uso, no solo {mode}"
   },
   "usageGauge": {
     "window": {

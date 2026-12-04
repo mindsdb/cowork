@@ -98,12 +98,7 @@ describe('GalleryColumn list', () => {
     vi.useRealTimers();
   });
 
-  it('greets the person on the first run, and offers ideas when reopened', () => {
-    const { unmount } = render(<GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} welcome />);
-    expect(screen.getByRole('heading', { name: 'Welcome to Cowork' })).toBeInTheDocument();
-    expect(screen.getByText(/^Not sure where to start\?/)).toBeInTheDocument();
-    unmount();
-
+  it('titles the list and offers ideas', () => {
     render(<GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Use Case Gallery' })).toBeInTheDocument();
     expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
@@ -444,3 +439,39 @@ describe('GalleryColumn example', () => {
     expect(rows()[0]).toHaveTextContent('Turn a bank statement into a spreadsheet');
   });
 });
+
+/* ENG-5106: picking a use case under Home's box opens the column on it, with
+   its sample prompts as cards beside its finished examples. */
+describe('GalleryColumn on a use case', () => {
+  function OnUseCase(props) {
+    const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: 'spreadsheet', openId: null, openedFrom: null });
+    return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} {...props} />;
+  }
+
+  it('says which use case it shows, and lists its example then its samples', () => {
+    render(<OnUseCase onStart={vi.fn()} />);
+    expect(screen.getByTestId('gallery-mode-filter')).toHaveTextContent('Use case: Spreadsheet');
+    const listed = Array.from(document.querySelectorAll('[data-entry-id]')).map((el) => el.dataset.entryId);
+    expect(listed[0]).toBe('turn-a-bank-statement-into-a-spreadsheet');
+    expect(listed.slice(1).every((id) => id.startsWith('sample:spreadsheet:'))).toBe(true);
+    expect(listed).not.toContain('research-a-prospect-and-draft-outreach');
+  });
+
+  it('fills the box from a sample card, with no example to open', async () => {
+    const onStart = vi.fn();
+    render(<OnUseCase onStart={onStart} />);
+    const card = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
+    await userEvent.setup().click(card);
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ isSample: true }), false);
+    expect(screen.queryByRole('button', { name: /Back to/ })).toBeNull();
+  });
+
+  it('shows every use case again once the filter is cleared', async () => {
+    render(<OnUseCase onStart={vi.fn()} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Spreadsheet' }));
+    expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(document.querySelector('[data-entry-id^="sample:"]')).toBeNull();
+    expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).not.toBeNull();
+  });
+});
+

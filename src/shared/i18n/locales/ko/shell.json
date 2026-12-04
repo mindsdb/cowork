@@ -516,8 +516,6 @@
   "gallery": {
     "open": "사용 사례 갤러리",
     "title": "사용 사례 갤러리",
-    "welcomeTitle": "{product}에 오신 것을 환영합니다",
-    "welcomeIntro": "어디서 시작할지 모르겠다면 {product}가 메시지 하나로 만든 결과물을 둘러보세요. 하나를 열어 결과를 보고 거기서 시작하세요.",
     "intro": "아이디어가 떨어졌나요? {product}가 메시지 하나로 만든 결과물을 둘러보세요. 하나를 열어 결과를 보고 거기서 시작하세요.",
     "hide": "갤러리 숨기기",
     "searchLabel": "예시 검색",
@@ -549,7 +547,9 @@
     "startNote": "메시지를 입력란에 넣습니다. 보내기를 누르기 전에는 아무것도 실행되지 않습니다.",
     "tryItNote": "샘플 데이터로 새 작업을 바로 실행합니다.",
     "ownFile": "내 파일 사용",
-    "makeSomethingNew": "새로 만들기"
+    "makeSomethingNew": "새로 만들기",
+    "showingMode": "사용 사례: {mode}",
+    "clearMode": "{mode}만이 아니라 모든 사용 사례 보기"
   },
   "usageGauge": {
     "window": {

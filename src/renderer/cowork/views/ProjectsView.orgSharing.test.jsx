@@ -35,12 +35,17 @@ const access = (over = {}) => ({
 });
 const mine = { id: 'p-mine', name: 'roadmap', display_name: 'Roadmap', display_label: 'Roadmap', access: access() };
 const mineOrg = {
-  id: 'p-org', name: 'launch', display_name: 'Launch', display_label: 'org-Launch',
+  id: 'p-org', name: 'launch', display_name: 'Launch', display_label: 'Launch',
   access: access({ mode: 'org', org_allowed: true, shared_notice: true }),
 };
 const theirs = {
   id: 'p-theirs', name: 'roadmap-2', display_name: 'Roadmap', display_label: 'Roadmap',
   access: access({ is_owner: false, owner_user_id: 'u-ana', mode: 'specific' }),
+};
+// The org's General: shared with everyone, and nobody's.
+const orgGeneral = {
+  id: 'p-general', name: 'general', display_name: 'general', display_label: 'general',
+  access: access({ is_owner: false, owner_user_id: null, mode: 'org', org_allowed: true }),
 };
 
 beforeEach(() => {
@@ -54,11 +59,21 @@ describe('Projects page', () => {
     const yours = screen.getByRole('region', { name: 'Yours' });
     const others = screen.getByRole('region', { name: 'Shared by others' });
     expect(within(yours).getByText('Roadmap')).toBeInTheDocument();
-    expect(within(yours).getByText('org-Launch')).toBeInTheDocument();
+    expect(within(yours).getByText('Launch')).toBeInTheDocument();
     expect(within(yours).getAllByTestId('project-access-tag').map((tag) => tag.textContent))
       .toEqual(expect.arrayContaining(['Only you', 'Everyone at Acme']));
     expect(within(others).getByTestId('project-owner-tag')).toHaveTextContent('Ana Ruiz');
-    expect(within(others).queryByTestId('project-access-tag')).toBeNull();
+    expect(within(others).getByTestId('project-access-tag')).toHaveTextContent('Restricted');
+  });
+
+  /* ENG-5106: a project shared by others reads as its own name (no `org-`
+     prefix) and says who can see it, as one's own does. */
+  it("shows the org's General by its name, with Everyone at the org and no owner", () => {
+    render(<ProjectsView projects={[orgGeneral]} />);
+    const others = screen.getByRole('region', { name: 'Shared by others' });
+    expect(within(others).getByText('general')).toBeInTheDocument();
+    expect(within(others).getByTestId('project-access-tag')).toHaveTextContent('Everyone at Acme');
+    expect(within(others).queryByTestId('project-owner-tag')).toBeNull();
   });
 
   it('stays as it was with sharing off', () => {

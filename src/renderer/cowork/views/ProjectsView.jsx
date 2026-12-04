@@ -50,7 +50,7 @@ import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
 import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
-import { ProjectAccessTag, ProjectOwnerTag } from '../components/project/ProjectAccessTag';
+import { ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
 // ─── Pin persistence (localStorage) ──────────────────────────────────────
@@ -879,7 +879,7 @@ export default function ProjectsView({
     sharingTag: !sharingOn ? null
       : projectSection(p) === 'mine'
         ? <ProjectAccessTag project={p} orgName={orgName} teams={teams} />
-        : <ProjectOwnerTag ownerName={ownerNameOf(p)} />,
+        : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
   const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
   const renderGrid = (list, className) => (

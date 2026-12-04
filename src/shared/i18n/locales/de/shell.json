@@ -516,8 +516,6 @@
   "gallery": {
     "open": "Anwendungsgalerie",
     "title": "Anwendungsgalerie",
-    "welcomeTitle": "Willkommen bei {product}",
-    "welcomeIntro": "Du weißt nicht, wo du anfangen sollst? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "intro": "Dir gehen die Ideen aus? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "hide": "Galerie ausblenden",
     "searchLabel": "Beispiele suchen",
@@ -549,7 +547,9 @@
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
-    "makeSomethingNew": "Etwas Neues erstellen"
+    "makeSomethingNew": "Etwas Neues erstellen",
+    "showingMode": "Anwendungsfall: {mode}",
+    "clearMode": "Alle Anwendungsfälle zeigen, nicht nur {mode}"
   },
   "usageGauge": {
     "window": {

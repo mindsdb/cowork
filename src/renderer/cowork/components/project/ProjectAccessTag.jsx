@@ -1,7 +1,8 @@
 // Who can see a project, on its card, row and picker entry in MindsHub mode
 // (ENG-4943): the caller's own project carries the tag an artifact does
 // (Only you, Restricted, Everyone at ‹org›); someone else's names who shared
-// it. Both render nothing without the project's `access`.
+// it, with the same tag (ENG-5106). All render nothing without the project's
+// `access`.
 
 import Ico from '../Icons';
 import { Badge, Tooltip } from '../ui';
@@ -52,6 +53,17 @@ export function ProjectOwnerTag({ ownerName }) {
   return (
     <span data-testid="project-owner-tag" className="inline-flex">
       <ArtifactAuthorshipBadge authorship={{ label: ownerName, description: t('projectSharing.sharedBy', { name: ownerName }) }} />
+    </span>
+  );
+}
+
+/** On a project someone else shared with the caller: who shared it, when
+    known (the org's General has no owner), and who can see it. */
+export function ProjectSharedTags({ project, ownerName = null, orgName = null, teams = [] }) {
+  return (
+    <span className="inline-flex items-center gap-[10px] flex-wrap">
+      <ProjectOwnerTag ownerName={ownerName} />
+      <ProjectAccessTag project={project} orgName={orgName} teams={teams} />
     </span>
   );
 }

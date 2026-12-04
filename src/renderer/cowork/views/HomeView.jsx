@@ -3,7 +3,7 @@ import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
@@ -307,6 +307,10 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
 }
 
 
+/* A use case of the pills (TASK_MODES), whose samples the gallery lists;
+   not the featured examples or own-work modes, which keep their own lists. */
+const isUseCase = (mode) => Boolean(mode && TASK_MODES.some((m) => m.id === mode.id));
+
 export default function HomeView({
   greeting, showDots, onComposeTask,
   activeTasks, finishedTasks = [], onSelectTask, onClearActive,
@@ -355,6 +359,10 @@ export default function HomeView({
   active = true,
   // Opens the Use Case Gallery column; null while it is open or not offered.
   onOpenGallery = null,
+  // Opens the gallery on a use case picked under the box (ENG-5106), whose
+  // sample prompts it then lists; null where the gallery is not available,
+  // and the samples show under the box instead.
+  onShowUseCase = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -1023,7 +1031,7 @@ export default function HomeView({
                   />
                 ))
                 : taskMode
-                ? (onPrefill && (
+                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && (
                   <TaskModeSamples
                     mode={taskMode}
                     onPick={(prompt) => {
@@ -1034,7 +1042,14 @@ export default function HomeView({
                     }}
                   />
                 ))
-                : <TaskModePills onPick={setTaskMode} />
+                : (
+                  <TaskModePills
+                    onPick={(mode) => {
+                      setTaskMode(mode);
+                      if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
+                    }}
+                  />
+                )
             )}
             {/* Finished tasks only while Home is in view: it stays mounted behind
                 the Code workspace, where a listed task would count as shown to

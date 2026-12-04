@@ -52,6 +52,19 @@ describe('HomeView task modes (ENG-1594)', () => {
     expect(screen.queryByRole('button', { name: 'Create games' })).not.toBeInTheDocument();
   });
 
+  /* ENG-5106: where the gallery is available, a pill opens it on that use
+     case, which lists the samples, instead of the samples under the box. */
+  it('opens the gallery on the use case instead of listing samples under the box', async () => {
+    const user = userEvent.setup();
+    const onShowUseCase = vi.fn();
+    renderHome({ onShowUseCase });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    expect(onShowUseCase).toHaveBeenCalledWith('slides');
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(slides.placeholder)).toBeInTheDocument();
+    expect(screen.queryByText('Sample prompts')).not.toBeInTheDocument();
+  });
+
   it('sending with a mode appends the instruction line and clears the mode', async () => {
     const user = userEvent.setup();
     const props = renderHome();

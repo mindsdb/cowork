@@ -189413,6 +189413,40 @@
       "text": "2d3233ca869e"
     }
   },
+  "shell:gallery.clearMode": {
+    "de": {
+      "from": "4b9ed8fb82de",
+      "text": "15ad371b1fbe"
+    },
+    "es": {
+      "from": "4b9ed8fb82de",
+      "text": "f028a8f03cbd"
+    },
+    "fr": {
+      "from": "4b9ed8fb82de",
+      "text": "c7440492225c"
+    },
+    "it": {
+      "from": "4b9ed8fb82de",
+      "text": "ddd0d4b425da"
+    },
+    "ja": {
+      "from": "4b9ed8fb82de",
+      "text": "eaefc9d40736"
+    },
+    "ko": {
+      "from": "4b9ed8fb82de",
+      "text": "420945b7990c"
+    },
+    "pt-BR": {
+      "from": "4b9ed8fb82de",
+      "text": "726b761c4aad"
+    },
+    "zh-CN": {
+      "from": "4b9ed8fb82de",
+      "text": "5dd97d121eb6"
+    }
+  },
   "shell:gallery.download": {
     "de": {
       "from": "d6eafe823591",
@@ -190059,6 +190093,40 @@
       "text": "cf903f431825"
     }
   },
+  "shell:gallery.showingMode": {
+    "de": {
+      "from": "b3ed681b1d9d",
+      "text": "faf21bdee631"
+    },
+    "es": {
+      "from": "b3ed681b1d9d",
+      "text": "1a90a540cda0"
+    },
+    "fr": {
+      "from": "b3ed681b1d9d",
+      "text": "9eb39c7f5289"
+    },
+    "it": {
+      "from": "b3ed681b1d9d",
+      "text": "de269ae737fe"
+    },
+    "ja": {
+      "from": "b3ed681b1d9d",
+      "text": "94194f55a6a8"
+    },
+    "ko": {
+      "from": "b3ed681b1d9d",
+      "text": "b2953fe053d3"
+    },
+    "pt-BR": {
+      "from": "b3ed681b1d9d",
+      "text": "1a90a540cda0"
+    },
+    "zh-CN": {
+      "from": "b3ed681b1d9d",
+      "text": "871c5ce0a63e"
+    }
+  },
   "shell:gallery.start": {
     "de": {
       "from": "2bebcdce8571",
@@ -190329,74 +190397,6 @@
     "zh-CN": {
       "from": "210969046898",
       "text": "88169e53d40e"
-    }
-  },
-  "shell:gallery.welcomeIntro": {
-    "de": {
-      "from": "e2b474f3e55a",
-      "text": "6f19eb11e21e"
-    },
-    "es": {
-      "from": "e2b474f3e55a",
-      "text": "22317e07623b"
-    },
-    "fr": {
-      "from": "e2b474f3e55a",
-      "text": "e505c55fcbbe"
-    },
-    "it": {
-      "from": "e2b474f3e55a",
-      "text": "7cee86e3da03"
-    },
-    "ja": {
-      "from": "e2b474f3e55a",
-      "text": "ead8c84f82d4"
-    },
-    "ko": {
-      "from": "e2b474f3e55a",
-      "text": "a7de59916a1d"
-    },
-    "pt-BR": {
-      "from": "e2b474f3e55a",
-      "text": "d3d89266cc2d"
-    },
-    "zh-CN": {
-      "from": "e2b474f3e55a",
-      "text": "6c1a381e8af2"
-    }
-  },
-  "shell:gallery.welcomeTitle": {
-    "de": {
-      "from": "ca0d8bb32df8",
-      "text": "2bb6e286fb13"
-    },
-    "es": {
-      "from": "ca0d8bb32df8",
-      "text": "ab9080473518"
-    },
-    "fr": {
-      "from": "ca0d8bb32df8",
-      "text": "332c0e2385a8"
-    },
-    "it": {
-      "from": "ca0d8bb32df8",
-      "text": "81bff5a52492"
-    },
-    "ja": {
-      "from": "ca0d8bb32df8",
-      "text": "4b0c0e38161f"
-    },
-    "ko": {
-      "from": "ca0d8bb32df8",
-      "text": "4be9253741c6"
-    },
-    "pt-BR": {
-      "from": "ca0d8bb32df8",
-      "text": "28b3f07f5ac5"
-    },
-    "zh-CN": {
-      "from": "ca0d8bb32df8",
-      "text": "736abbeb3f1e"
     }
   },
   "shell:gallery.whatItMade": {

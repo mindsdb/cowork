@@ -15,7 +15,7 @@ import { projectLabel, projectMatches, projectNamed } from '../lib/projectLabel'
 import { useTranslation } from '../../lib/i18n';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
 import { groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess } from '../lib/orgSharing';
-import { ProjectAccessTag, ProjectOwnerTag } from './project/ProjectAccessTag';
+import { ProjectAccessTag, ProjectSharedTags } from './project/ProjectAccessTag';
 import { ownerDisplayName } from '../lib/sharedResourceAccess';
 
 export default function ProjectPicker({
@@ -109,7 +109,8 @@ export default function ProjectPicker({
     if (!sharingOn) return null;
     if (projectSection(p) === 'mine') return <ProjectAccessTag project={p} orgName={orgName} teams={teams} />;
     const id = readProjectAccess(p)?.ownerUserId;
-    return id ? <ProjectOwnerTag ownerName={ownerDisplayName(owners.find((person) => person.id === id))} /> : null;
+    const ownerName = id ? ownerDisplayName(owners.find((person) => person.id === id)) : null;
+    return <ProjectSharedTags project={p} ownerName={ownerName} orgName={orgName} teams={teams} />;
   };
 
   const createProjectFromSearch = async () => {

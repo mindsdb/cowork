@@ -1283,9 +1283,6 @@
   "src/renderer/cowork/components/gallery/useHomeGallery.js": {
     "react-hooks/refs": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
     }
   },
   "src/renderer/cowork/components/markdown/MarkdownCode.jsx": {
