@@ -868,8 +868,12 @@ export default function ProjectsView({
     return [...pinnedList, ...unpinnedList];
   }, [projects, tasks, search, sort, pinned]);
 
+  // The signed-in person, so their own projects read "Created by you". Read
+  // only when a project carries who made it.
+  const listViewer = useAccountUser(false, { active: (projects || []).some((p) => p?.attribution) });
   // What the card and the row share; the card adds selection.
   const itemProps = (p) => ({
+    viewerEmail: listViewer?.email ?? null,
     project: p,
     tasks,
     scheduled,

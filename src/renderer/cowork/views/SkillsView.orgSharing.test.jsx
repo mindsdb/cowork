@@ -390,6 +390,10 @@ describe('SkillsView with sharing in MindsHub mode', () => {
     expect(tag('brand-voice')).toHaveTextContent('Everyone at Acme');
     expect(within(row('weekly-report')).queryByText(/Shared by/)).toBeNull();
 
+    // Beside the skill's name, as on a project, not in the badges under it.
+    // Its tag was its only badge, so no badge row is left under it.
+    expect(within(row('weekly-report')).queryByTestId('skill-badges')).toBeNull();
+
     await user.hover(tag('weekly-report'));
     expect(await screen.findByText('Shared with Platform')).toBeInTheDocument();
   });

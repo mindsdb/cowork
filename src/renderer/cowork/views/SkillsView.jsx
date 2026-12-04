@@ -174,13 +174,24 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
   const audience = orgSharingOn && !skill.isBuiltin ? skillAudienceChoice(skill, { teams }) : null;
   const reach = audience ? skillAccess(skill) : null;
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || audience || alwaysOn || sharedBy;
+  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
       aria-label={skill.label}
       leading={<SkillTile skill={skill} />}
       title={skill.label}
+      // Who can use it, beside its name as on a project (ENG-5106).
+      badges={audience ? (
+        <AccessTag
+          choice={audience}
+          teamIds={reach.allowedTeamIds}
+          userIds={reach.allowedUserIds}
+          orgName={orgName}
+          kind={SHARED_KIND.SKILL}
+          testId="skill-access-tag"
+        />
+      ) : undefined}
       description={skill.description || skill.declarative?.slice(0, 120) || '—'}
       onActivate={() => onClick(skill)}
       meta={(
@@ -202,16 +213,6 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
             : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
           {skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
           {shared && <Badge variant="muted" size="sm">{t('share.shared')}</Badge>}
-          {audience && (
-            <AccessTag
-              choice={audience}
-              teamIds={reach.allowedTeamIds}
-              userIds={reach.allowedUserIds}
-              orgName={orgName}
-              kind={SHARED_KIND.SKILL}
-              testId="skill-access-tag"
-            />
-          )}
           {alwaysOn && (
             <Tooltip content={alwaysOnBadgeHint()}>
               <span className="relative z-10 inline-flex"><Badge variant="accent" size="sm">{alwaysOnBadge()}</Badge></span>
