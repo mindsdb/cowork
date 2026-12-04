@@ -5,7 +5,8 @@ import { vi } from 'vitest';
 
 // Same isolation pattern as token-store.test.ts: a real temp directory per
 // test run, rather than mocking fs, so writeFileSync's mode:0o600 and
-// mkdirSync's recursive behavior are exercised for real.
+// mkdirSync's recursive behavior are exercised for real. Only the read of the
+// Linux mount table is faked, where a case says it fails.
 const h = vi.hoisted(() => {
   const base = `${process.env.TMPDIR || '/tmp'}/keychain-fallback-test-${process.pid}`;
   // `refusedHome`: a second home, for the one case that records a refusal, which outlives the case.
@@ -22,15 +23,42 @@ const unread = vi.hoisted(() => ({ store: false }));
 /* Whether the home is refused (refusalOfHome in private-files.ts), as one
  * that is the top of another account's FUSE mount is on Linux. */
 const refused = vi.hoisted(() => ({ home: false }));
+/* How many of the next reads of the store, and of the next checks of its
+ * home, run as on Linux while each read of the mount table fails, as one read
+ * fails with EMFILE where the process runs out of descriptors; every other
+ * check, the write's own included, reads the table as the host does. */
+const tableUnread = vi.hoisted(() => ({ reads: 0, homeChecks: 0, failing: false }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (tableUnread.failing && args[0] === '/proc/self/mountinfo') throw Object.assign(new Error("EMFILE: too many open files, open '/proc/self/mountinfo'"), { code: 'EMFILE' });
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const mocked = { ...actual, readFileSync };
+  return { ...mocked, default: mocked };
+});
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
+  const whileTableUnread = <T>(run: () => T): T => {
+    tableUnread.failing = true;
+    try {
+      return run();
+    } finally {
+      tableUnread.failing = false;
+    }
+  };
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
     if (unread.store) throw new actual.OwnerUnread(String(file));
-    return actual.readOwnTextFileSync(file, options);
+    if (tableUnread.reads === 0) return actual.readOwnTextFileSync(file, options);
+    tableUnread.reads -= 1;
+    return whileTableUnread(() => actual.readOwnTextFileSync(file, { ...options, platform: 'linux' }));
   };
   const throwIfHomeRefused: typeof actual.throwIfHomeRefused = (home) => {
     if (refused.home) throw new actual.PrivateFolderError('another-owner', home);
-    actual.throwIfHomeRefused(home);
+    if (tableUnread.homeChecks === 0) return actual.throwIfHomeRefused(home);
+    tableUnread.homeChecks -= 1;
+    const refusal = whileTableUnread(() => actual.refusalOfHome(home, { platform: 'linux' }));
+    if (refusal !== null) throw refusal;
   };
   return { ...actual, readOwnTextFileSync, throwIfHomeRefused };
 });
@@ -48,6 +76,8 @@ beforeEach(() => {
 afterEach(() => {
   unread.store = false;
   refused.home = false;
+  tableUnread.reads = 0;
+  tableUnread.homeChecks = 0;
   h.homeIsRefused.value = false;
   fs.rmSync(path.dirname(h.userData), { recursive: true, force: true });
 });
@@ -110,6 +140,32 @@ describe('keychain-fallback', () => {
     expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
     unread.store = false;
     expect(getFallbackPassword('cowork-oauth', 'linear:x@y.com')).toBe('keep-me-too');
+  });
+
+  /* On Linux, a check that can't read the mount table can't tell whether
+   * another account's FUSE mount serves the store, so the store is left
+   * unread, as one whose owner Windows could not report. The write reads the
+   * table again a moment later, and that read may work: read as empty, the
+   * store would be replaced by the one entry being set. */
+  it.each([
+    ['its reader', () => { tableUnread.reads = 1; }],
+    ['the check of its home', () => { tableUnread.homeChecks = 1; }],
+  ])('finds no entry, writes nothing and deletes nothing in a store where %s could not read the Linux mount table', async (_case, failNext) => {
+    setFallbackPassword('cowork-oauth', 'gmail:a@b.com', 'keep-me');
+    setFallbackPassword('cowork-oauth', 'linear:x@y.com', 'keep-me-too');
+    const before = fs.readFileSync(STORE_FILE, 'utf8');
+    const { OwnerUnread } = await import('./private-files');
+
+    failNext();
+    expect(getFallbackPassword('cowork-oauth', 'gmail:a@b.com')).toBeNull();
+    failNext();
+    expect(() => setFallbackPassword('cowork-oauth', 'github:c@d.com', 'new')).toThrow(OwnerUnread);
+    failNext();
+    expect(() => deleteFallbackPassword('cowork-oauth', 'linear:x@y.com')).not.toThrow();
+
+    expect([tableUnread.reads, tableUnread.homeChecks]).toEqual([0, 0]);
+    expect(fs.readFileSync(STORE_FILE, 'utf8')).toBe(before);
+    expect(['gmail:a@b.com', 'linear:x@y.com', 'github:c@d.com'].map((account) => getFallbackPassword('cowork-oauth', account))).toEqual(['keep-me', 'keep-me-too', null]);
   });
 
   /* That account's daemon would serve a store of its own and get every

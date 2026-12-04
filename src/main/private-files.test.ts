@@ -2804,8 +2804,9 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * another account mounted its own filesystem on what it guards since the
    * gate ran, so it refuses, as the gate refuses the start, and as anton's
    * and cowork-server's checks after their gates refuse. A reader throws
-   * rather than read the file as none, so a caller that merges a change into
-   * the file and writes it back writes nothing. Before, each check took such
+   * `OwnerUnread` rather than read the file as none, so a caller that merges
+   * a change into the file and writes it back writes nothing, as for a file
+   * whose owner Windows can't report. Before, each check took such
    * a table as one that lists no such mount: a reader opened the file through
    * whatever answered there, and the legacy pass changed `~/.anton`'s mode.
    * Where there is no /proc at all, there is no table to read, as anton and
@@ -2843,7 +2844,13 @@ describe('othersFuseStartRefusal, the start gate', () => {
 
       expect(met.fileChecks).toEqual([unread(met.env), unread(met.env)]);
       expect(met.homeChecks).toEqual([unread(home), unread(home), unread(home)]);
-      expect(met.readers).toEqual([unread(met.env), unread(met.env)]);
+      // A reader leaves the file unread, as where Windows can't report its owner, so each caller that keeps such a file keeps this one.
+      expect(met.readers.map((err) => err instanceof OwnerUnread)).toEqual([true, true]);
+      expect(met.readers).toEqual([
+        expect.objectContaining({ file: met.env, cause: unread(met.env) }),
+        expect.objectContaining({ file: met.env, cause: unread(met.env) }),
+      ]);
+      expect((met.readers[0] as Error).message).toBe((refusalOfFileAt(met.env, LINUX) as Error).message);
       expect(met.entries).toEqual(unread(met.mindshub));
       expect([met.pin, met.legacy]).toEqual([unread(home), unread(anton)]);
       expect(met.modes).toEqual([0o755, 0o755]);

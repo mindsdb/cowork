@@ -560,17 +560,20 @@ export function refusalOfName(entry: string, { platform = process.platform }: Pl
  * read, and its daemon would then answer the look as it likes, or never. A
  * walk that fails for any reason but a missing name while the table lists
  * such a mount, or that meets a link whose text is no valid UTF-8, counts as
- * one (`walkLeavesOthersFuseOpen`). Throws `mount-table-unread` where the
- * table can't be read, so the reader neither reads the file nor takes it as
- * none: a caller that merges a change into the file and writes it back, as
- * `updateEnvFile` does, then writes nothing, rather than replace the user's
- * file once the table reads again. */
+ * one (`walkLeavesOthersFuseOpen`). Throws `OwnerUnread`, with the
+ * `mount-table-unread` refusal as its cause, where the table can't be read,
+ * so the reader neither reads the file nor takes it as none, as where Windows
+ * can't report a file's owner: a caller that only reads it takes it as none,
+ * and a caller that merges a change into the file and writes it back, as
+ * `updateEnvFile`, the keychain's fallback store, the organization pick and
+ * a sign-out's account record do, writes nothing, rather than replace the
+ * user's file once the table reads again. */
 function readerRefusalAt(file: string, platform: NodeJS.Platform, inAntonHome: boolean): 'another-owner' | 'others-link' | null {
   let fuse: FuseMountsSync | null;
   try {
     fuse = fuseMountsSync(platform);
   } catch (err) {
-    throw err instanceof MountTableUnread ? err.refusalOf(file) : err;
+    throw err instanceof MountTableUnread ? new OwnerUnread(file, { cause: err.refusalOf(file) }) : err;
   }
   if (fuse !== null) {
     try {
@@ -1236,8 +1239,8 @@ export type OwnFileRead =
  * this process refused, on Windows one outside the profile that another
  * account owns, is `another-owner` (`refusalOfFileAt`): that account's
  * daemon would serve what it likes there, under whatever owner it reports.
- * Where the mount table can't be read, it rejects with `mount-table-unread`
- * and reads nothing (`readerRefusalAt`).
+ * Where the mount table can't be read, it rejects with `OwnerUnread` and
+ * reads nothing (`readerRefusalAt`).
  *
  * On Windows, where Node's open follows a link, the name must lstat as a
  * regular file. Inside the profile, whose list admits only the user, SYSTEM
@@ -1588,9 +1591,9 @@ function rootsLeftoverInAntonHomeSync(file: string, named: fs.BigIntStats, opene
  * none, with the warning for another account's file (`refusalOfFileAt`):
  * that account's daemon would serve what it likes there, under whatever
  * owner it reports, and no write goes there either. Where the mount table
- * can't be read, it throws `mount-table-unread` and reads nothing, so a
- * caller that would write back a change merged into the file writes
- * nothing (`readerRefusalAt`).
+ * can't be read, it throws `OwnerUnread` and reads nothing, so a caller
+ * that would write back a change merged into the file writes nothing
+ * (`readerRefusalAt`).
  *
  * On Windows the profile's list keeps other accounts out of a home inside it,
  * so a file there is read as it is. A home outside it gets the owner-only list
@@ -1977,16 +1980,20 @@ export class CheckIncomplete extends Error {
   }
 }
 
-/** `readOwnFileSync` could not learn who owns `file`, in a Windows home
- *  outside the profile that the walk has not checked, because its owner read
- *  failed while PowerShell itself runs, as one past its time limit does
- *  (`ownerReadsCannotRun`). The file may be the user's own, so it is neither
- *  "no file" nor read: a caller that only reads it takes it as none, and a
- *  caller that would write back a change merged into it writes nothing and
- *  fails with this message. */
+/** A reader could not learn who owns `file`, or whose program answers for
+ *  it. In a Windows home outside the profile that the walk has not checked,
+ *  `readOwnFileSync`'s owner read failed while PowerShell itself runs, as one
+ *  past its time limit does (`ownerReadsCannotRun`). On Linux, a check before
+ *  the read could not read the mount table, so it can't tell whether another
+ *  account's FUSE mount sits at, above or inside the file
+ *  (`readerRefusalAt`); `cause` is then that check's `mount-table-unread`
+ *  refusal, and this has its words. The file may be the user's own, so it is
+ *  neither "no file" nor read: a caller that only reads it takes it as none,
+ *  and a caller that would write back a change merged into it writes nothing
+ *  and fails with this message. */
 export class OwnerUnread extends Error {
-  constructor(readonly file: string) {
-    super(`Cowork could not check who owns ${file}, because Windows did not finish its owner check, so it left the file as it is. Start Cowork again. If this keeps happening, keep the Cowork home inside your user profile.`);
+  constructor(readonly file: string, options?: { cause: PrivateFolderError }) {
+    super(options?.cause.message ?? `Cowork could not check who owns ${file}, because Windows did not finish its owner check, so it left the file as it is. Start Cowork again. If this keeps happening, keep the Cowork home inside your user profile.`, options);
     this.name = 'OwnerUnread';
   }
 }
@@ -4824,7 +4831,8 @@ const GATE_WALK_ENDS: ReadonlySet<string> = new Set(['ENOENT', 'ENOTDIR', 'EACCE
  * sits at, above or inside what it guards. It fails closed, as the gate
  * does, which refuses the start where it can't read the table, and as
  * anton's and cowork-server's checks after their gates do: each check that
- * meets this refuses what it guards (`refusalOf`, `mount-table-unread`). */
+ * meets this refuses what it guards (`refusalOf`, `mount-table-unread`), and
+ * a reader throws `OwnerUnread` with that refusal (`readerRefusalAt`). */
 class MountTableUnread extends Error {
   constructor(options: { cause: unknown }) {
     super('Could not read the mount table (/proc/self/mountinfo)', options);

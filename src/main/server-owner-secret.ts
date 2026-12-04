@@ -18,9 +18,10 @@ import { OwnerUnread, readOwnTextFileSync, throwIfFileRefused, writePrivateFileS
  * or a link to one, reads as none (`readOwnTextFileSync`) and is replaced. The
  * new secret goes to a new 0600 file renamed over the name
  * (`writePrivateFileSync`), so it never lands in a file another account made
- * there or holds a second name to. A secret whose owner Windows could not
- * report may be the user's own, so it stays as it is, and the new secret is
- * this process's alone. Persistence is best-effort: the caller keeps the
+ * there or holds a second name to. A secret whose owner Cowork could not
+ * check (`OwnerUnread`), as where Windows could not report it or the Linux
+ * mount table could not be read, may be the user's own, so it stays as it
+ * is, and the new secret is this process's alone. Persistence is best-effort: the caller keeps the
  * secret for the process either way.
  */
 export function readOrCreateServerOwnerSecret(home: string): string {

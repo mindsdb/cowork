@@ -609,8 +609,10 @@ async function refreshAfterOrgSwitch(): Promise<string | null> {
 // never a working install. A state.json another account wrote while an older
 // build left the home open reads as none (readOwnTextFileSync), and each write
 // is a new file renamed over the name, never a write into the one there. One
-// whose owner Windows could not report may be the user's own: the pick reads
-// as none, and storing one writes nothing, so the rest of the file stays.
+// whose owner Cowork could not check (`OwnerUnread`), as where Windows could
+// not report it or the Linux mount table could not be read, may be the user's
+// own: the pick reads as none, and storing one writes nothing, so the rest of
+// the file stays.
 
 /* state.json's JSON, or null when it is absent, unreadable or not JSON.
  * Throws `OwnerUnread`, which a write must not take as an empty state. */

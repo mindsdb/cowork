@@ -2013,9 +2013,9 @@ app.whenReady().then(async () => {
               .join('\n');
           });
         } catch (err) {
-          // A dotenv whose owner Windows could not report stays as it is, and the server still starts.
+          // A dotenv whose owner Cowork could not check, as Windows could not report it or the Linux mount table could not be read, stays as it is, and the server still starts.
           if (!(err instanceof OwnerUnread)) throw err;
-          diagnostic("main.app", "WARNING", "auth_left_stale_credentials_in_a_dotenv_whose_owner_windows_could_not_report", '[auth] left the dotenv as it is: Windows could not report who owns it', err);
+          diagnostic("main.app", "WARNING", "auth_left_stale_credentials_in_a_dotenv_whose_owner_it_could_not_check", '[auth] left the dotenv as it is: Cowork could not check who owns it', err);
         }
       } else if (outcome.status === 'transient') {
         diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');

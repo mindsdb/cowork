@@ -497,9 +497,10 @@ export function readActiveAccount(home: string): ActiveAccount {
   }
 }
 
-/* `readActiveAccount`, except that a record whose owner Windows could not
- * report throws `OwnerUnread`, so a sign-out that has to keep the account the
- * record names can tell that from no record. */
+/* `readActiveAccount`, except that a record whose owner Cowork could not
+ * check throws `OwnerUnread`, as where Windows could not report it or the
+ * Linux mount table could not be read, so a sign-out that has to keep the
+ * account the record names can tell that from no record. */
 function readActiveAccountOrUnread(home: string): ActiveAccount {
   // Ahead of the file, which is exactly what this exists to override.
   if (_sessionUnresolved) return { kind: 'unresolved' };
@@ -570,9 +571,10 @@ function stageActiveAccount(
     // passed in, because the caller has cleared its tokens by the time it gets
     // here. Without it a non-owning account would fall back onto the OWNER's
     // stores, and sign-out would then scrub the owner's credentials. A record
-    // whose owner Windows could not report (`OwnerUnread`) may still name that
-    // account, so it throws here and nothing is written: the record left on
-    // disk resolves to the same root as the one this would write.
+    // whose owner Cowork could not check (`OwnerUnread`), as where Windows could
+    // not report it or the Linux mount table could not be read, may still name
+    // that account, so it throws here and nothing is written: the record left
+    // on disk resolves to the same root as the one this would write.
     const current = readActiveAccountOrUnread(home);
     // Signing out does not make an unnameable session nameable, and a record
     // with no name in it resolves back onto the default root. That is the same

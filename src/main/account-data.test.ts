@@ -11,11 +11,31 @@ import * as path from 'path';
  * owns. */
 const unread = vi.hoisted(() => new Set<string>());
 const unjudged = vi.hoisted(() => new Set<string>());
+/* The files whose reader runs as on Linux while each read of the mount table
+ * fails (`tableUnread`), as one read fails with EMFILE where the process runs
+ * out of descriptors, while every other check, a writer's included, reads it
+ * as the host does. */
+const tableUnread = vi.hoisted(() => ({ files: new Set<string>(), failing: false }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (tableUnread.failing && args[0] === '/proc/self/mountinfo') throw Object.assign(new Error("EMFILE: too many open files, open '/proc/self/mountinfo'"), { code: 'EMFILE' });
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const mocked = { ...actual, readFileSync };
+  return { ...mocked, default: mocked };
+});
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
     if (unread.has(file)) throw new actual.OwnerUnread(file);
-    return actual.readOwnTextFileSync(file, options);
+    if (!tableUnread.files.has(file)) return actual.readOwnTextFileSync(file, options);
+    tableUnread.failing = true;
+    try {
+      return actual.readOwnTextFileSync(file, { ...options, platform: 'linux' });
+    } finally {
+      tableUnread.failing = false;
+    }
   };
   const judged = <T extends (folder: string, options?: { platform?: NodeJS.Platform }) => unknown>(refusal: T): T => ((folder: string, options?: { platform?: NodeJS.Platform }) => {
     if (unjudged.has(folder)) throw Object.assign(new Error(`EACCES: permission denied, realpath '${folder}'`), { code: 'EACCES' });
@@ -922,10 +942,11 @@ describe('records that were hand-edited or written by an older build', () => {
 });
 
 // A claim or account record whose one owner read fails while PowerShell runs,
-// in a Windows home outside the profile that the walk has not checked yet.
-// Only the router may take that claim as free. Nothing writes over the claim,
-// and a sign-out writes nothing over the record.
-describe('a claim or record whose owner Windows could not report', () => {
+// in a Windows home outside the profile that the walk has not checked yet, or,
+// on Linux, whose reader can't read the mount table. Only the router may take
+// that claim as free. Nothing writes over the claim, and a sign-out writes
+// nothing over the record.
+describe('a claim or record whose owner Cowork could not check', () => {
   // Whether this launch signed in another account lasts for the process, so
   // each case loads the module as a new launch does.
   let accounts: typeof import('./account-data');
@@ -1007,6 +1028,25 @@ describe('a claim or record whose owner Windows could not report', () => {
     expect(accounts.readActiveAccount(home)).toEqual(NEVER);
     expect(() => accounts.writeActiveAccountSync(home, null)).toThrow(files.OwnerUnread);
     expect(fs.readFileSync(recordFile(), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(home).filter((n) => n.startsWith('active-account.json.tmp-'))).toEqual([]);
+  });
+
+  /* On Linux the record's reader refuses where it can't read the mount table,
+   * and the sign-out's own write reads the table again a moment later, which
+   * may work: read as no record, the sign-out would write one that names no
+   * account, and the next sign-in would fall onto the default root's stores. */
+  it('writes nothing at a sign-out over a record whose reader could not read the Linux mount table', () => {
+    recorded({ accountId: B, lastAccountId: B });
+    const before = fs.readFileSync(recordFile(), 'utf-8');
+    tableUnread.files.add(recordFile());
+    try {
+      expect(accounts.readActiveAccount(home)).toEqual(NEVER);
+      expect(() => accounts.writeActiveAccountSync(home, null)).toThrow(files.OwnerUnread);
+    } finally {
+      tableUnread.files.clear();
+    }
+    expect(fs.readFileSync(recordFile(), 'utf-8')).toBe(before);
+    expect(accounts.readActiveAccount(home)).toEqual(signedIn(B));
     expect(fs.readdirSync(home).filter((n) => n.startsWith('active-account.json.tmp-'))).toEqual([]);
   });
 });

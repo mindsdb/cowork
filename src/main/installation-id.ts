@@ -51,9 +51,11 @@ export function getInstallationId(): string {
     }
     // Absent, or non-hex/corrupt contents: fall through and regenerate, replacing it.
   } catch (err) {
-    /* One whose owner Windows could not report may be the user's own id, so it
-     * stays as it is, and this process uses a new one, as when persistence
-     * fails. Anything else falls through to (re)create it. */
+    /* One whose owner Cowork could not check (`OwnerUnread`), as where Windows
+     * could not report it or the Linux mount table could not be read, may be
+     * the user's own id, so it stays as it is, and this process uses a new
+     * one, as when persistence fails. Anything else falls through to
+     * (re)create it. */
     if (err instanceof OwnerUnread) persist = false;
   }
 

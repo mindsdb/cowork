@@ -58,13 +58,32 @@ vi.mock('./server-auth', () => ({
 
 /* The real reader, except for the one file a test names: there it fails as it
  * does where Windows won't run the owner read of a file in a home outside the
- * profile that the walk has not checked, as where AppLocker blocks PowerShell. */
-const unread = vi.hoisted(() => ({ file: '' }));
+ * profile that the walk has not checked, as where AppLocker blocks PowerShell.
+ * And for `tableFile`, it runs as on Linux while each read of the mount table
+ * fails, as one read fails with EMFILE where the process runs out of
+ * descriptors, while every other check, a writer's included, reads the table
+ * as the host does. */
+const unread = vi.hoisted(() => ({ file: '', tableFile: '', tableFailing: false }));
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  const readFileSync = ((...args: Parameters<typeof actual.readFileSync>) => {
+    if (unread.tableFailing && args[0] === '/proc/self/mountinfo') throw Object.assign(new Error("EMFILE: too many open files, open '/proc/self/mountinfo'"), { code: 'EMFILE' });
+    return actual.readFileSync(...args);
+  }) as typeof actual.readFileSync;
+  const mocked = { ...actual, readFileSync };
+  return { ...mocked, default: mocked };
+});
 vi.mock('./private-files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./private-files')>();
   const readOwnTextFileSync: typeof actual.readOwnTextFileSync = (file, options) => {
     if (unread.file !== '' && file === unread.file) throw new actual.OwnerUnread(file);
-    return actual.readOwnTextFileSync(file, options);
+    if (unread.tableFile === '' || file !== unread.tableFile) return actual.readOwnTextFileSync(file, options);
+    unread.tableFailing = true;
+    try {
+      return actual.readOwnTextFileSync(file, { ...options, platform: 'linux' });
+    } finally {
+      unread.tableFailing = false;
+    }
   };
   return { ...actual, readOwnTextFileSync };
 });
@@ -327,6 +346,7 @@ describe('switchMindsOrg', () => {
   });
   afterEach(() => {
     unread.file = '';
+    unread.tableFile = '';
     fs.rmSync(TEST_HOME, { recursive: true, force: true });
     vi.restoreAllMocks();
   });
@@ -370,10 +390,13 @@ describe('switchMindsOrg', () => {
 
   /* state.json holds the provider state too. Read as empty, the pick's write
    * would replace all of it with the pick alone. */
-  it('switches, but stores no pick and leaves state.json as it is, where Windows could not report who owns it', async () => {
+  it.each([
+    ['Windows could not report who owns it', (file: string) => { unread.file = file; }],
+    ['its reader could not read the Linux mount table', (file: string) => { unread.tableFile = file; }],
+  ])('switches, but stores no pick and leaves state.json as it is, where %s', async (_case, uncheck) => {
     const state = `${JSON.stringify({ preferences: { providers: [{ type: 'minds-cloud', isDefault: true }], modelMode: 'auto' } })}\n`;
     fs.writeFileSync(`${TEST_HOME}/state.json`, state);
-    unread.file = `${TEST_HOME}/state.json`;
+    uncheck(`${TEST_HOME}/state.json`);
     installRoutedFetch(routesFor({ current: PERSONAL }));
 
     const result = await switchMindsOrg(ACME.id);
