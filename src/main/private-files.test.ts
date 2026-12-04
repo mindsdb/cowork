@@ -2810,40 +2810,54 @@ describe('othersFuseStartRefusal, the start gate', () => {
    * whatever answered there, and the legacy pass changed `~/.anton`'s mode.
    * Where there is no /proc at all, there is no table to read, as anton and
    * cowork-server take it too. */
-  it.each([
-    ['EACCES', true],
-    ['EMFILE', true],
-    ['ENOENT', false],
-  ])('refuses, in each check after the gate, where the mount table read fails with %s: %s, and then reads, writes and changes nothing', async (code, refuses) => {
-    folder(home, 0o755);
-    const env = write(path.join(home, '.env'), 0o600, 'ANTON_MINDS_URL=prod');
-    folder(anton, 0o755);
-    const mindshub = folder(path.join(root, 'repo', '.claude-mindshub'), 0o700);
-    control.mountInfoFails = code;
-    const unread = (entry: string) => (refuses ? { refusal: 'mount-table-unread', entry } : null);
-    const thrownBy = (run: () => unknown) => {
-      try {
-        run();
-      } catch (err) {
-        return err;
-      }
-      return null;
-    };
-    const rejectionOf = (run: () => Promise<unknown>) => run().then(() => null, (err: unknown) => err);
-
-    for (const check of [refusalOfFileAt, refusalOfName]) expect(check(env, LINUX)).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
-    for (const check of [refusalOfHome, refusalOfFolderTree, startRefusalOfHome]) expect(check(home, LINUX)).toEqual(refuses ? expect.objectContaining(unread(home)) : null);
-    expect(thrownBy(() => readOwnTextFileSync(env, LINUX))).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
-    expect(await rejectionOf(() => readOwnFile(env, LINUX))).toEqual(refuses ? expect.objectContaining(unread(env)) : null);
-    expect(await rejectionOf(() => checkPrivateEntries(mindshub, ['config', 'tasks'], LINUX))).toEqual(refuses ? expect.objectContaining(unread(mindshub)) : null);
-    expect(thrownBy(() => pinPrivateDir(home, LINUX))).toEqual(refuses ? expect.objectContaining(unread(home)) : null);
-    expect(thrownBy(() => tightenLegacyHome(anton, LINUX))).toEqual(refuses ? expect.objectContaining(unread(anton)) : null);
-
-    expect([modeOf(home), modeOf(anton)]).toEqual(refuses ? [0o755, 0o755] : [0o700, 0o700]);
-    if (refuses) {
-      expect(refusalOfFileAt(env, LINUX)?.message).toBe(`Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside ${env}. Start Cowork again`);
-      expect((refusalOfFileAt(env, LINUX)?.cause as NodeJS.ErrnoException).code).toBe(code);
+  describe('each check after the gate, where its read of the mount table fails', () => {
+    /* What each check meets, in this order, with every read of the table
+     * failing with `code`, and the modes of the home and `~/.anton` after. */
+    async function checksAfterTheGate(code: string) {
+      folder(home, 0o755);
+      const env = write(path.join(home, '.env'), 0o600, 'ANTON_MINDS_URL=prod');
+      folder(anton, 0o755);
+      const mindshub = folder(path.join(root, 'repo', '.claude-mindshub'), 0o700);
+      control.mountInfoFails = code;
+      const thrownBy = (run: () => unknown) => {
+        try {
+          run();
+        } catch (err) {
+          return err;
+        }
+        return null;
+      };
+      const rejectionOf = (run: () => Promise<unknown>) => run().then(() => null, (err: unknown) => err);
+      const fileChecks = [refusalOfFileAt, refusalOfName].map((check) => check(env, LINUX));
+      const homeChecks = [refusalOfHome, refusalOfFolderTree, startRefusalOfHome].map((check) => check(home, LINUX));
+      const readers = [thrownBy(() => readOwnTextFileSync(env, LINUX)), await rejectionOf(() => readOwnFile(env, LINUX))];
+      const entries = await rejectionOf(() => checkPrivateEntries(mindshub, ['config', 'tasks'], LINUX));
+      const pin = thrownBy(() => pinPrivateDir(home, LINUX));
+      const legacy = thrownBy(() => tightenLegacyHome(anton, LINUX));
+      return { env, mindshub, fileChecks, homeChecks, readers, entries, pin, legacy, modes: [modeOf(home), modeOf(anton)] };
     }
+
+    it.each(['EACCES', 'EMFILE'])('refuses with %s, and then reads, writes and changes nothing', async (code) => {
+      const met = await checksAfterTheGate(code);
+      const unread = (entry: string) => expect.objectContaining({ refusal: 'mount-table-unread', entry });
+
+      expect(met.fileChecks).toEqual([unread(met.env), unread(met.env)]);
+      expect(met.homeChecks).toEqual([unread(home), unread(home), unread(home)]);
+      expect(met.readers).toEqual([unread(met.env), unread(met.env)]);
+      expect(met.entries).toEqual(unread(met.mindshub));
+      expect([met.pin, met.legacy]).toEqual([unread(home), unread(anton)]);
+      expect(met.modes).toEqual([0o755, 0o755]);
+      expect(refusalOfFileAt(met.env, LINUX)?.message).toBe(`Cowork could not read the mount table (/proc/self/mountinfo) to check that no other account's FUSE mount sits at, above or inside ${met.env}. Start Cowork again`);
+      expect((refusalOfFileAt(met.env, LINUX)?.cause as NodeJS.ErrnoException).code).toBe(code);
+    });
+
+    it('takes a table that isn’t there (ENOENT, as with no /proc) as one that lists no such mount, so each check passes, reads and tightens', async () => {
+      const met = await checksAfterTheGate('ENOENT');
+
+      expect([...met.fileChecks, ...met.homeChecks]).toEqual([null, null, null, null, null]);
+      expect([...met.readers, met.entries, met.pin, met.legacy]).toEqual([null, null, null, null, null]);
+      expect(met.modes).toEqual([0o700, 0o700]);
+    });
   });
 
   /* A folder on the way that the user may not search ends the kernel's own
