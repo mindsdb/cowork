@@ -59,8 +59,9 @@ const control = vi.hoisted(() => ({
   mountInfo: null as string | Buffer | (() => string) | null,
   /* The errno each read of /proc/self/mountinfo fails with, or null to read it. */
   mountInfoFails: null as string | null,
-  /* The errnos the next reads of /proc/self/mountinfo fail with, one each, first. */
-  mountInfoFailures: [] as string[],
+  /* The errnos the next reads of /proc/self/mountinfo fail with, one each,
+   * first, or null for a read among them that works. */
+  mountInfoFailures: [] as (string | null)[],
   /* How many times /proc/self/mountinfo was read, at once or not. */
   mountInfoReads: 0,
   /* What each read of /proc/self/fdinfo/<fd> gives: its text, as a kernel
@@ -293,7 +294,7 @@ vi.mock('fs', async (importOriginal) => {
    * encoding, or null to read the real one. */
   const mountInfo = (encoding: unknown): Buffer | string | null => {
     control.mountInfoReads += 1;
-    const failure = control.mountInfoFailures.shift() ?? control.mountInfoFails;
+    const failure = control.mountInfoFailures.length > 0 ? control.mountInfoFailures.shift()! : control.mountInfoFails;
     if (failure !== null) throw Object.assign(new Error(`${failure}: forced by test, open '/proc/self/mountinfo'`), { code: failure });
     const table = typeof control.mountInfo === 'function' ? control.mountInfo() : control.mountInfo;
     if (table === null) return null;
@@ -7003,6 +7004,19 @@ describe('tightenHomeOnce', () => {
     expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(kind === 'tightened');
   });
 
+  /* The pass reads the table again before it walks (`runOncePass`), and a
+   * walk with no mount listed could enter one the table would have named,
+   * change modes there and write the marker, so the next launch never
+   * checks that folder again. */
+  it('ends the pass incomplete, changing no mode and writing no marker, where its first read of the table works and its own next read fails', async () => {
+    const notes = write(path.join(home, 'notes.md'), 0o644);
+    control.mountInfoFailures = [null, 'EACCES'];
+
+    expect(await tightenHomeOnce(home, LINUX)).toMatchObject({ kind: 'incomplete' });
+    expect(modeOf(notes)).toBe(0o644);
+    expect(fs.existsSync(path.join(home, PRIVATE_MODES_MARKER))).toBe(false);
+  });
+
   it('keeps a mounted folder and its contents during ui-cache cleanup', async () => {
     const cache = folder(path.join(home, 'ui-cache'), 0o775);
     const mount = folder(path.join(cache, 'volume'), 0o755);
@@ -7844,6 +7858,16 @@ describe('checkPrivateTreeOnce', () => {
     control.mountInfoFails = code;
 
     expect(await checkPrivateTreeOnce(config, LINUX)).toEqual({ kind: 'already-tightened' });
+  });
+
+  /* A check with no marker reads the table before it walks, and a walk with
+   * no mount listed could enter one the table would have named. */
+  it.each(['EACCES', 'EMFILE'])('ends a check with no marker incomplete, changing no mode, when the mount table read fails with %s', async (code) => {
+    const loose = folder(path.join(config, 'projects'), 0o775);
+    control.mountInfoFails = code;
+
+    expect(await checkPrivateTreeOnce(config, LINUX)).toMatchObject({ kind: 'incomplete' });
+    expect(modeOf(loose)).toBe(0o775);
   });
 
   /* A descriptor another account opened to a folder below config while
