@@ -1719,6 +1719,23 @@ describe('othersFuseStartRefusal, the start gate', () => {
       control.mountInfo = fuseLine(top, theirs());
       expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'holder-unseen', holder: bob, top, folder: guarded });
     });
+
+    /* Two mounts that only a look can tell: the look at `bob` for the first
+     * fails, and the look at `mine.`, which the fs fake finds as `mine`,
+     * shows that `.anton` holds the second. A held mount decides the verdict
+     * whatever the failed look would have shown, so the start is refused by
+     * that mount, whose message names what to unmount. */
+    it('refuses by a mount a later look shows the folder holds, rather than by an earlier look that failed', () => {
+      const failed = folder(path.join(bob, '.anton', 'sub'), 0o700);
+      const spelled = path.join(path.dirname(mine), 'mine.');
+      control.respelled.set(spelled, mine);
+      folder(path.join(mine, '.anton', 'sub2'), 0o700);
+      const held = path.join(spelled, '.anton', 'sub2');
+      mountsAt(failed, held);
+
+      expect(othersFuseStartRefusal(gateFolders(), LINUX)?.refusal).toEqual({ kind: 'others-fuse-mount', top: held, folder: guarded });
+      expect(looksAtBob()).toEqual([bob]);
+    });
   });
 
   /* Where the walk ended early, a top whose path the walk's own path matches
