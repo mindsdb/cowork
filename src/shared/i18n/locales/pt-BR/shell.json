@@ -379,7 +379,7 @@
       "skillsLibrary": "Biblioteca de habilidades",
       "compare": "Comparar modelos"
     },
-    "agent": "Agente",
+    "agent": "Contexto do agente",
     "pinned": "Fixadas",
     "viewAllTasks": "Ver todas as tarefas e conversas",
     "viewAll": "Ver tudo →",

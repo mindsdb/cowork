@@ -7498,10 +7498,10 @@ function AppCore() {
     } : null,
   };
 
-  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
-  // each new-task screen under its box, opposite its project picker. Only
-  // folded: open, the sidebar has its own switch at the top. On the web,
-  // Code only offers the desktop app.
+  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
+  // screen under its box, opposite its project picker. Shown with the sidebar
+  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
+  // Agent Context group. On the web, Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
@@ -7515,7 +7515,7 @@ function AppCore() {
     if (next === 'compare') setCompareOpensNew(true);
     navigate(next === 'compare' ? 'compare' : 'home');
   };
-  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
     <WorkspaceModeSwitch
       iconOnly
       withCompare={showCompare}

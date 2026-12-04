@@ -379,7 +379,7 @@
       "skillsLibrary": "스킬 라이브러리",
       "compare": "모델 비교"
     },
-    "agent": "에이전트",
+    "agent": "에이전트 컨텍스트",
     "pinned": "고정됨",
     "viewAllTasks": "모든 작업 및 대화 보기",
     "viewAll": "모두 보기 →",

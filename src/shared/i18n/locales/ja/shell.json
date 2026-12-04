@@ -379,7 +379,7 @@
       "skillsLibrary": "スキルライブラリ",
       "compare": "モデルを比較"
     },
-    "agent": "エージェント",
+    "agent": "エージェントのコンテキスト",
     "pinned": "ピン留め",
     "viewAllTasks": "すべてのタスクと会話を表示",
     "viewAll": "すべて表示 →",

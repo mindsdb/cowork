@@ -235,6 +235,7 @@ describe("the operator's model picker", () => {
 
 // Compare Models offers a model choice, so App shows it under the operator's
 // picker only while the picker offers a model, as the composer shows its own.
+// It is an option of the switch under the new-task box (ENG-5106).
 describe("Compare Models under the operator's model picker", () => {
   const offered = { ...SETTINGS.modelEnabled };
   afterEach(() => { Object.assign(SETTINGS.modelEnabled, offered); });
@@ -246,12 +247,18 @@ describe("Compare Models under the operator's model picker", () => {
   ])('%s: entry shown is %s', async (_case, mode, noneOffered, shown) => {
     if (mode) setMode(mode);
     if (noneOffered) for (const id of Object.keys(SETTINGS.modelEnabled)) SETTINGS.modelEnabled[id] = false;
+    spies.fetchSessions.mockResolvedValue([
+      { id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' },
+    ]);
+    const user = userEvent.setup();
     render(<App />);
-    await screen.findByRole('button', { name: /new task/i });
+    // On the new-task screen, whose box carries the switch. A task opened
+    // first skips Home's intro, so the box mounts straight away (goHome).
+    await user.click(await screen.findByText('Alpha task'));
+    await user.click(screen.getByRole('button', { name: /new task/i }));
+    await waitFor(() => { if (!document.querySelector('textarea')) throw new Error('composer not mounted'); });
     // Settings, and with them the offered models, land after the first paint.
     await new Promise((resolve) => { setTimeout(resolve, 100); });
-    // The Agent group starts closed (ENG-5106): open it, so a missing entry means not offered.
-    screen.getByRole('button', { name: 'Agent' }).click();
     if (shown) expect(await screen.findByRole('button', { name: 'Compare Models' })).toBeTruthy();
     else expect(screen.queryByRole('button', { name: 'Compare Models' })).toBeNull();
   });

@@ -379,7 +379,7 @@
       "skillsLibrary": "技能库",
       "compare": "对比模型"
     },
-    "agent": "智能体",
+    "agent": "智能体上下文",
     "pinned": "已置顶",
     "viewAllTasks": "查看所有任务和对话",
     "viewAll": "查看全部 →",

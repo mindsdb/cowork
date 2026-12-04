@@ -84,7 +84,7 @@ function NavItem({ icon, label, active, onClick, badge, comingSoon, elementRef }
 }
 
 // The Agent group's pages: it opens on its own when one of them is showing.
-const AGENT_ROUTES = new Set(['memory', 'skills', 'compare']);
+const AGENT_ROUTES = new Set(['memory', 'skills']);
 
 // One destination on the collapsed sidebar's icon rail (ENG-4923): the same
 // place its NavItem goes, with the label as tooltip and accessible name.
@@ -955,9 +955,6 @@ export default function Sidebar({
           <div className="nav-list px-2.5 flex flex-col gap-px">
             <NavItem icon={Ico.brain(16)} label={t('sidebar.nav.memories')} onClick={() => onNavigate('memory')} active={activeRoute === 'memory'} />
             <NavItem icon={Ico.cube(16)}  label={t('sidebar.nav.skillsLibrary')} onClick={() => onNavigate('skills')} active={activeRoute === 'skills'} />
-            {showCompare && (
-              <NavItem icon={Ico.columns(16)} label={t('sidebar.nav.compare')} onClick={() => onNavigate('compare')} active={activeRoute === 'compare'} />
-            )}
           </div>
         </Collapsible>
 
