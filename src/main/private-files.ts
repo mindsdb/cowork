@@ -4783,7 +4783,9 @@ export async function homePassIsDone(home: string, { platform = process.platform
  * for a check that must answer at once. A mount point counts as another
  * account's only once `isOthersFuseSync` says so of one of its lines, which
  * reads the account directory, through `directory`, at most once, and only
- * for a mount point the check meets. `placed` gives the tops a walk compares
+ * for a mount point the check meets; the start gate keeps only another
+ * account's mount points before it builds one (`othersFuseStartRefusal`).
+ * `placed` gives the tops a walk compares
  * its folders with (`placedTops`), placed at its first call and kept. `seen`
  * keeps, by its path as the table spells it, what the check's look at each
  * folder that holds such a top found (`HolderLook`, `sameEntry`). `walked`
@@ -4994,9 +4996,9 @@ class HolderUnseen extends Error {
  * in order. The account directory, which `isOthers` may read, is asked only
  * about a top the listings leave open, and a look at a folder off the walk's
  * way is made only for such a top (`firstHeld`), so an administrator's or
- * root's mount, which is no other account's, gets no look. cowork-server's
- * and anton's gates place only other accounts' tops, so they look at
- * nothing for such a mount either. */
+ * root's mount, which is no other account's, gets no look. The start gate,
+ * as cowork-server's and anton's, places only other accounts' tops, since
+ * it drops an administrator's before it walks. */
 function othersAmong(at: string, candidates: readonly PlacedTop[], listings: Listings, isOthers: (top: string) => boolean): PlacedTop[] {
   const names = namesOf(at);
   return candidates.filter((placed) => mayHold(names, placed, listings) && isOthers(placed.top));
