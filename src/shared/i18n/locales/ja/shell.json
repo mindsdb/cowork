@@ -539,8 +539,8 @@
     "ownFile": "自分のファイルを使う",
     "makeSomethingNew": "新しく作る",
     "showingMode": "ユースケース: {mode}",
-    "clearMode": "{mode} だけでなく、すべてのユースケースを表示",
-    "modeIntro": "{mode} を始めるためのアイデアです。"
+    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
+    "modeIntro": "{mode}を始めるためのアイデアです。"
   },
   "usageGauge": {
     "window": {

@@ -7,7 +7,25 @@ import { answerMarkdown } from './galleryAnswer';
 import { useTranslation } from '../../../lib/i18n';
 import { productName } from '../../../lib/deploymentBrand';
 import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
-import { TASK_MODES } from '../taskmodes/taskModes';
+import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
+import { Icon } from '../ui/Icon';
+import { samplePicture } from './samplePictures';
+
+/* What a card reads, in the reader's language. A sample's own words are
+   Cowork's and translated (sampleLabel, the use case's name). An example's
+   title and badge come from the console in English: other languages read it
+   by the prompt it starts from instead, so the list never mixes languages.
+   Read while drawing, not when the list is built: the use cases' words load
+   with the chat catalog, which may land after the list is built. */
+function entryText(entry, english) {
+  if (entry.isSample || !english) return { title: sampleLabel(entry.sample), badge: nameOfUseCase(entry.mode) };
+  return { title: entry.title, badge: entry.badge };
+}
+function useEnglish() {
+  // Subscribes to the chat catalog, so the column draws again once it loads.
+  const { i18n } = useTranslation('chat');
+  return !i18n.language || i18n.language.startsWith('en');
+}
 import { runMinutes, startsNow, takesOwnFile } from './galleryRules';
 import { trackGalleryExampleOpened, trackGallerySearched } from '../../lib/analytics';
 
@@ -27,8 +45,9 @@ function Thumbnail({ src, className }) {
 
 function Meta({ entry }) {
   const { t } = useTranslation('shell');
+  const english = useEnglish();
   const minutes = runMinutes(entry.seconds);
-  const parts = [entry.badge, minutes ? t('gallery.minutes', { count: minutes }) : null].filter(Boolean);
+  const parts = [entryText(entry, english).badge, minutes ? t('gallery.minutes', { count: minutes }) : null].filter(Boolean);
   return <span className="text-[12px] text-ink-3">{parts.join(' · ')}</span>;
 }
 
@@ -37,18 +56,20 @@ function Meta({ entry }) {
    its chip in the box wears, the same size as an example's thumbnail. The
    arrow says a click fills the box, as the samples under it did. */
 function SamplePicture({ entry }) {
-  const icon = Ico[entry.mode.icon] ?? Ico.sparkle;
+  const glyph = samplePicture(entry.sample);
+  const icon = glyph ? <Icon of={glyph} size={20} /> : (Ico[entry.mode.icon] ?? Ico.sparkle)(20);
   return (
     <span
       aria-hidden="true"
       className="w-[104px] h-[64px] rounded-md shrink-0 grid place-items-center border border-solid border-[color-mix(in_srgb,var(--accent)_28%,transparent)] bg-[color-mix(in_srgb,var(--accent)_10%,var(--surface-2))] text-accent"
     >
-      {icon(22)}
+      {icon}
     </span>
   );
 }
 
 function Row({ entry, onOpen, highlighted = false }) {
+  const english = useEnglish();
   return (
     <button
       type="button"
@@ -58,7 +79,7 @@ function Row({ entry, onOpen, highlighted = false }) {
     >
       {entry.isSample ? <SamplePicture entry={entry} /> : <Thumbnail src={entry.thumbnail} className="w-[104px] h-[64px] rounded-md shrink-0" />}
       <span className="min-w-0 flex-1 flex flex-col gap-1">
-        <span className="text-[14px] font-semibold text-ink leading-snug">{entry.title}</span>
+        <span className="text-[14px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</span>
         <Meta entry={entry} />
       </span>
       {entry.isSample && (
@@ -127,6 +148,7 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
   useEffect(() => {
     if (focusRequest) headingRef.current?.focus();
   }, [focusRequest]);
+  const english = useEnglish();
   const minutes = runMinutes(entry.seconds);
   const facts = [
     entry.model ? t('gallery.builtWith', { model: entry.model }) : null,
@@ -154,7 +176,7 @@ function Detail({ entry, position, total, query, onBack, onStep, onCategory, onS
           <Crumb label={entry.category} onClick={() => onCategory(entry.category)} />
         </nav>
         <Example entry={entry} openExternal={openExternal} />
-        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entry.title}</h3>
+        <h3 ref={headingRef} tabIndex={-1} className="outline-none m-0 text-[18px] font-semibold text-ink leading-snug">{entryText(entry, english).title}</h3>
         {entry.description && <p className="m-0 text-[13px] leading-relaxed text-ink-2">{entry.description}</p>}
         {entry.answer && (
           <section className="flex flex-col gap-2">

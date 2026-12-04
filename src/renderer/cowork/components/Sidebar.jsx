@@ -990,7 +990,9 @@ export default function Sidebar({
           triggerClassName="section-label"
           panelClassName="pt-0"
         >
-        <div className="scroll-clean px-2.5 flex-1 min-h-0 overflow-y-auto flex flex-col gap-px">
+        {/* As tall as its tasks, and scrolling once they outrun the sidebar,
+            so All tasks follows the last one rather than the sidebar's foot. */}
+        <div className="scroll-clean px-2.5 min-h-0 overflow-y-auto flex flex-col gap-px">
           {/* Keyed on `tasksWithPin`, NOT `recents`: recents deliberately
               excludes pinned items, so keying on it told a user whose tasks
               are all pinned that they have none — while their pinned tasks
@@ -1065,9 +1067,10 @@ export default function Sidebar({
           })}
         </div>
         {/* The whole list, beyond the hundred above: a row of the sidebar's own
-            kind, under the scroller so it shows however long the list runs. */}
+            kind right after the last task, outside the scroller so it shows
+            however long the list runs. */}
         {tasksWithPin.length > 0 && (
-          <div className="nav-list px-2.5 pt-1 pb-1 shrink-0 border-t border-solid border-x-0 border-b-0 border-line">
+          <div className="nav-list px-2.5 pt-px pb-1 shrink-0">
             <NavItem icon={Ico.chats(16)} label={t('sidebar.nav.allTasks')} onClick={() => onNavigate?.('tasks')} active={activeRoute === 'tasks'} />
           </div>
         )}

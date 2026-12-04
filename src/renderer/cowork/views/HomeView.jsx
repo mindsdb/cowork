@@ -368,6 +368,10 @@ export default function HomeView({
   // (useCaseClearRequest, a count that changes) takes it out of the box.
   onUseCaseCleared = null,
   useCaseClearRequest = 0,
+  // The person closed the gallery on the use case (a count that changes): an
+  // untouched use case, nothing typed or attached, leaves the box, and the
+  // use case buttons come back.
+  useCaseLeaveRequest = 0,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -386,6 +390,11 @@ export default function HomeView({
   if (useCaseClearRequest !== seenUseCaseClear) {
     setSeenUseCaseClear(useCaseClearRequest);
     if (isUseCase(taskMode)) setTaskMode(null);
+  }
+  const [seenUseCaseLeave, setSeenUseCaseLeave] = useState(useCaseLeaveRequest);
+  if (useCaseLeaveRequest !== seenUseCaseLeave) {
+    setSeenUseCaseLeave(useCaseLeaveRequest);
+    if (isUseCase(taskMode) && !getDraft('new').trim() && !(attachments?.length)) setTaskMode(null);
   }
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
@@ -969,7 +978,8 @@ export default function HomeView({
             </div>
           ) : (
             <Composer
-              metaEnd={modeSwitch}
+              // With a use case in the box the task is set: no Cowork | Compare | Code switch.
+              metaEnd={isUseCase(taskMode) ? null : modeSwitch}
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}

@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
+import { __resetDraftsForTests } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
 
 vi.mock('../api', async (importOriginal) => {
@@ -39,6 +40,7 @@ const slides = TASK_MODES.find((m) => m.id === 'slides');
 
 beforeEach(() => {
   window.localStorage.clear();
+  __resetDraftsForTests();
 });
 
 describe('HomeView task modes (ENG-1594)', () => {
@@ -78,6 +80,34 @@ describe('HomeView task modes (ENG-1594)', () => {
     props.rerender({ useCaseClearRequest: 1 });
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('gives an untouched use case back to its buttons when the gallery is closed on it', async () => {
+    const user = userEvent.setup();
+    const props = renderHome({ onShowUseCase: vi.fn(), useCaseLeaveRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    props.rerender({ useCaseLeaveRequest: 1 });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('keeps a use case something was written for when the gallery is closed', async () => {
+    const user = userEvent.setup();
+    const props = renderHome({ onShowUseCase: vi.fn(), useCaseLeaveRequest: 0 });
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    await user.type(screen.getByPlaceholderText(slides.placeholder), 'Our Q3 results');
+    props.rerender({ useCaseLeaveRequest: 1 });
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+  });
+
+  it('hides the Cowork | Compare | Code switch while a use case is in the box', async () => {
+    const user = userEvent.setup();
+    renderHome({ onShowUseCase: vi.fn(), modeSwitch: <div data-testid="mode-switch" /> });
+    expect(screen.getByTestId('mode-switch')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    expect(screen.queryByTestId('mode-switch')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(screen.getByTestId('mode-switch')).toBeInTheDocument();
   });
 
   it('sending with a mode appends the instruction line and clears the mode', async () => {

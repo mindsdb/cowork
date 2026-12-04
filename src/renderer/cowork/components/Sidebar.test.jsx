@@ -931,6 +931,9 @@ describe('Sidebar — Recent tasks', () => {
     const allTasks = screen.getByRole('button', { name: 'All tasks' });
     const scroller = screen.getByRole('button', { name: 'Quarterly review' }).closest('.scroll-clean');
     expect(scroller.contains(allTasks)).toBe(false);
+    // Right after the last task, not pushed to the sidebar's foot.
+    expect(scroller.nextElementSibling.contains(allTasks)).toBe(true);
+    expect(scroller).not.toHaveClass('flex-1');
     expect(allTasks).toHaveClass('nav-item');
     fireEvent.click(allTasks);
     expect(onNavigate).toHaveBeenCalledWith('tasks');

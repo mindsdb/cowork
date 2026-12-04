@@ -56,7 +56,9 @@ export function orderedEntries(manifest) {
  * A use case's sample prompts as gallery entries (ENG-5106), the ones New
  * task offered under its box: each fills the box with its prompt, as that
  * did. A sample the console already shows as a finished example is left out,
- * so it is listed once. Listed under the use case's own name.
+ * so it is listed once. Listed under the use case's own name. Its words are
+ * read when used, not now: the use cases' translations load with the chat
+ * catalog, which may land after the list is built.
  */
 export function sampleEntries(modeId, manifest) {
   const mode = TASK_MODES.find((m) => m.id === modeId);
@@ -66,10 +68,10 @@ export function sampleEntries(modeId, manifest) {
     id: `sample:${modeId}:${sampleId(sample.label)}`,
     mode,
     sample,
-    title: sampleLabel(sample),
+    get title() { return sampleLabel(sample); },
     description: '',
-    badge: nameOfUseCase(mode),
-    category: nameOfUseCase(mode),
+    get badge() { return nameOfUseCase(mode); },
+    get category() { return nameOfUseCase(mode); },
     needs: '',
     start: null,
     thumbnail: null,

@@ -1,8 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { useState } from 'react';
 import { render, screen, within, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GalleryColumn from './GalleryColumn';
+import { changeLocale } from '../../../lib/i18n';
 import { readGalleryManifest } from './galleryManifest';
 import { ALL_CATEGORIES } from './galleryFilter';
 
@@ -484,6 +485,26 @@ describe('GalleryColumn on a use case', () => {
     expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
     expect(document.querySelector('[data-entry-id^="sample:"]')).toBeNull();
     expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).not.toBeNull();
+  });
+});
+
+/* The use cases translate: Cowork's own words for a sample card, and in
+   another language an example reads by the prompt it starts from, since the
+   console publishes its titles in English only. */
+describe('GalleryColumn in another language', () => {
+  afterEach(async () => { await act(async () => { await changeLocale('en'); }); });
+
+  it('shows the cards in the reader\'s language', async () => {
+    await act(async () => { await changeLocale('es'); });
+    function OnUseCase() {
+      const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: 'spreadsheet', openId: null, openedFrom: null });
+      return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} onStart={vi.fn()} />;
+    }
+    render(<OnUseCase />);
+    const titles = Array.from(document.querySelectorAll('[data-entry-id] .font-semibold')).map((el) => el.textContent);
+    expect(titles).not.toContain('Turn a bank statement into a spreadsheet');
+    expect(titles).not.toContain('Clean up my spreadsheet and chart it');
+    expect(screen.getByTestId('gallery-mode-filter')).not.toHaveTextContent('Spreadsheet');
   });
 });
 

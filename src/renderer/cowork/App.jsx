@@ -5796,12 +5796,21 @@ function AppCore() {
   // Counts the times the gallery's use case chip was cleared, so Home drops
   // the use case from its box too (HomeView's useCaseClearRequest).
   const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
+  // Counts the times the person closed the gallery while it showed a use
+  // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
+  const [useCaseLeaveRequest, setUseCaseLeaveRequest] = useState(0);
   const galleryColumn = gallery.open && route === 'home' && (
     <GalleryColumn
       manifest={gallery.manifest}
       failure={gallery.failure}
       onRetry={gallery.retry}
-      onHide={gallery.hide}
+      onHide={(how) => {
+        gallery.hide(how);
+        // Closed by the person on a use case: Home gives the use case back
+        // to its buttons if nothing was written for it yet (HomeView's
+        // useCaseLeaveRequest). A start closes it too, and keeps the use case.
+        if (gallery.place.mode && (how === 'button' || how === 'escape')) setUseCaseLeaveRequest((n) => n + 1);
+      }}
       onStart={gallery.start}
       filesAttached={composerAttachments.length > 0}
       setupNeeded={(health.config_ready ?? settings.configReady) !== true}
@@ -7855,6 +7864,7 @@ function AppCore() {
             onShowUseCase={gallery.available ? gallery.showFor : null}
             onUseCaseCleared={gallery.clearMode}
             useCaseClearRequest={useCaseClearRequest}
+            useCaseLeaveRequest={useCaseLeaveRequest}
             codingModeEnabled={false}
           />
         ))}
