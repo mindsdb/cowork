@@ -100,6 +100,18 @@ export function useHomeGallery({
     setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
   }, []);
 
+  // The person closed the column (its button or Escape). On a use case that
+  // nothing was written or attached for yet (`untouched`, galleryRules'
+  // releasesUseCase), Home's box lets the use case go, and so does the
+  // column: it opens next on every use case. Answers whether it was on a use
+  // case, for Home to check its box.
+  const close = useCallback((how, { untouched = false } = {}) => {
+    const onUseCase = Boolean(place.mode) && (how === 'button' || how === 'escape');
+    hide(how);
+    if (onUseCase && untouched) clearMode();
+    return onUseCase;
+  }, [place.mode, hide, clearMode]);
+
   // `send` is what the click decided (startsNow), carried with the pick so a
   // pick that waits (Home still loading) does what the button said.
   const start = useCallback((entry, send = sendsAtOnce(entry)) => {
@@ -137,6 +149,7 @@ export function useHomeGallery({
     show,
     showFor,
     clearMode,
+    close,
     hide,
     start,
     pick,

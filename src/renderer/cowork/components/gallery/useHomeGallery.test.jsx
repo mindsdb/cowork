@@ -76,6 +76,37 @@ describe('useHomeGallery', () => {
     expect(result.current.open).toBe(true);
   });
 
+  it('forgets an untouched use case when closed, so it reopens on every use case', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    let onUseCase;
+    act(() => { onUseCase = result.current.close('button', { untouched: true }); });
+    expect(onUseCase).toBe(true);
+    expect(result.current.open).toBe(false);
+    act(() => result.current.show('button'));
+    expect(result.current.place.mode).toBeNull();
+  });
+
+  it('keeps a use case something was written for when closed', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    act(() => { result.current.close('escape', { untouched: false }); });
+    act(() => result.current.show('button'));
+    expect(result.current.place.mode).toBe('slides');
+  });
+
+  it('keeps the use case when a start closes the column', async () => {
+    const { result } = mount();
+    await waitFor(() => expect(result.current.manifest).not.toBeNull());
+    act(() => result.current.showFor('slides'));
+    let onUseCase;
+    act(() => { onUseCase = result.current.close('start', { untouched: true }); });
+    expect(onUseCase).toBe(false);
+    expect(result.current.place.mode).toBe('slides');
+  });
+
   it('drops the flag the first-run opening kept', () => {
     window.localStorage.setItem('anton.gallery.settled', '1');
     mount();

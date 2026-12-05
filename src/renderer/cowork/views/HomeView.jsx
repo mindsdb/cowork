@@ -9,6 +9,7 @@ import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
 import { useNewComparison } from './CompareView';
+import { releasesUseCase } from '../components/gallery/galleryRules';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
@@ -404,7 +405,7 @@ export default function HomeView({
   const [seenUseCaseLeave, setSeenUseCaseLeave] = useState(useCaseLeaveRequest);
   if (useCaseLeaveRequest !== seenUseCaseLeave) {
     setSeenUseCaseLeave(useCaseLeaveRequest);
-    if (isUseCase(taskMode) && !getDraft('new').trim() && !(attachments?.length)) setTaskMode(null);
+    if (isUseCase(taskMode) && releasesUseCase({ draft: getDraft('new'), attachmentCount: attachments?.length })) setTaskMode(null);
   }
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of

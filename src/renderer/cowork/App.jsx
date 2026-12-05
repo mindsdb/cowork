@@ -40,7 +40,7 @@ import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
-import { galleryOffered } from './components/gallery/galleryRules';
+import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
 import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
@@ -5846,11 +5846,13 @@ function AppCore() {
       failure={gallery.failure}
       onRetry={gallery.retry}
       onHide={(how) => {
-        gallery.hide(how);
         // Closed by the person on a use case: Home gives the use case back
         // to its buttons if nothing was written for it yet (HomeView's
-        // useCaseLeaveRequest). A start closes it too, and keeps the use case.
-        if (gallery.place.mode && (how === 'button' || how === 'escape')) setUseCaseLeaveRequest((n) => n + 1);
+        // useCaseLeaveRequest), and the gallery forgets it with Home, so it
+        // opens next on every use case. A start closes it too, and keeps the
+        // use case.
+        const untouched = releasesUseCase({ draft: getDraft('new'), attachmentCount: composerAttachments.length });
+        if (gallery.close(how, { untouched })) setUseCaseLeaveRequest((n) => n + 1);
       }}
       onStart={gallery.start}
       filesAttached={composerAttachments.length > 0}
