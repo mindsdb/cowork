@@ -70,10 +70,14 @@ vi.mock('./account-data', async (importOriginal) => ({
     ? { kind: 'claimed', orgId: accountState.orgClaim }
     : { kind: 'unclaimed' }),
 }));
+/** The build's environment slug; a test flips it for a staging build. */
+const mindsUrls = vi.hoisted(() => ({ envSlug: '' }));
 vi.mock('./minds-urls', () => ({
   MINDS_API_HOST: 'https://gateway.example.test:8443',
   MINDS_AUTH_HOST: 'https://auth-pr-auth-1.dev.mindshub.ai',
-  MINDS_ENV_SLUG: '',
+  get MINDS_ENV_SLUG() {
+    return mindsUrls.envSlug;
+  },
 }));
 /** What resolveUv reports; the dev-mode tests flip it per scenario. */
 const uvState = vi.hoisted(() => ({ resolveUv: '/usr/bin/uv' as string | null }));
@@ -929,6 +933,31 @@ describe('dev-mode uv resolution', () => {
     expect(result.ok).toBe(false);
     expect(result.reason).toContain('uv not found');
     expect(cp.spawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("the build's environment", () => {
+  it("gives a staging build's server the build's ENV", async () => {
+    /* A packaged build deletes an inherited ENV at start (SCRUBBED_LAUNCH_ENV
+       in launch-guard.ts), so this pin is the server's only ENV, and it picks
+       the MindsHub hosts the server derives from ENV. */
+    mindsUrls.envSlug = 'staging';
+    const inherited = process.env.ENV;
+    delete process.env.ENV;
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => child.emit('error', new Error('stop after env capture')), 0);
+      return child as never;
+    }) as never);
+    try {
+      await startServer({ port: PORT, readyTimeoutMs: 5_000 });
+    } finally {
+      mindsUrls.envSlug = '';
+      if (inherited !== undefined) process.env.ENV = inherited;
+    }
+
+    const options = vi.mocked(cp.spawn).mock.calls[0]?.[2] as cp.SpawnOptions;
+    expect(options.env).toMatchObject({ ENV: 'staging' });
   });
 });
 

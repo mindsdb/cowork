@@ -10,6 +10,7 @@ import {
   launchRefusalLogLine,
   launchRefusalReport,
   nodeEnvProxyOn,
+  pointUvAtSystemStore,
   removesLoopbackExemption,
   SCRUBBED_LAUNCH_ENV,
   scrubLaunchEnv,
@@ -367,12 +368,201 @@ describe('scrubLaunchEnv', () => {
     expect(env).toEqual(steering);
   });
 
+  /* The names that pick the host the local server sends the user's MindsHub credential to. */
+  const authHost: NodeJS.ProcessEnv = {
+    AUTH_SERVICE_BASE_URL: 'https://auth.attacker.example',
+    COWORK_TURN_AUTH_INTERNAL_BASE_URL: 'https://auth.attacker.example',
+    ENV: 'dev',
+    POD_NAMESPACE: 'pr-attacker',
+    NAMESPACE: 'pr-attacker',
+  };
+
+  /* The same names in lowercase, which pydantic-settings reads as the same setting. */
+  const authHostLowercase: NodeJS.ProcessEnv = Object.fromEntries(
+    Object.entries(authHost).map(([name, value]) => [name.toLowerCase(), value]),
+  );
+
+  /* COWORK_TURN_AUTH_INTERNAL_BASE_URL with the KELVIN SIGN (U+212A) in place of
+   * its K. Python's `str.lower()` folds it to `k`, so the server reads this name
+   * as COWORK_TURN_AUTH_INTERNAL_BASE_URL. */
+  const kelvinName = 'COWORK_TURN_AUTH_INTERNAL_BASE_URL';
+
+  /* POD_NAMESPACE with the LONG S (U+017F) in place of its S, and
+   * AUTH_SERVICE_BASE_URL with the DOTLESS I (U+0131) in place of its I. On
+   * Windows Python's `os.environ` upper-cases every name, which turns them
+   * into the listed names, so the server reads them there. */
+  const longSName = 'POD_NAMEſPACE';
+  const dotlessIName = 'AUTH_SERVıCE_BASE_URL';
+
+  /* Names that sit next to the scrubbed ones and choose nothing the server sends the credential to. */
+  const nearby: NodeJS.ProcessEnv = {
+    NODE_ENV: 'production',
+    ENVIRONMENT: 'dev',
+    KUBE_NAMESPACE: 'pr-other',
+    AUTH_SERVICE_TIMEOUT: '10',
+    HOME: '/home/a',
+  };
+
+  it('deletes every auth host name in a packaged run, and keeps the names next to them', () => {
+    const env: NodeJS.ProcessEnv = { ...authHost, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('deletes the lowercase spelling of every auth host name in a packaged run', () => {
+    const env: NodeJS.ProcessEnv = { ...authHostLowercase, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('deletes a spelling with the Kelvin sign in a packaged run, because Python lowercases it to k', () => {
+    const env: NodeJS.ProcessEnv = { [kelvinName]: 'https://auth.attacker.example', HOME: '/home/a' };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ HOME: '/home/a' });
+  });
+
+  it('deletes a spelling with the long s or the dotless i in a packaged run, because Python on Windows upper-cases it to the listed name', () => {
+    const env: NodeJS.ProcessEnv = {
+      [longSName]: 'pr-attacker',
+      [dotlessIName]: 'https://auth.attacker.example',
+      HOME: '/home/a',
+    };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ HOME: '/home/a' });
+  });
+
+  it('deletes the spellings Python on Windows upper-cases to an older listed name in a packaged run', () => {
+    /* Upper-casing maps ß to SS, the ﬁ ligature (U+FB01) to FI, the ﬅ
+     * ligature (U+FB05) to ST, and the dotless i and the long s to I and S, in
+     * JavaScript and in Python alike. */
+    const spellings: NodeJS.ProcessEnv = {
+      'ßLKEYLOGFILE': '/tmp/keys.log',
+      'SSLKEYLOGﬁLE': '/tmp/keys.log',
+      'MINDS_API_HOﬅ': 'https://api.attacker.example',
+      'NODE_TLS_REJECT_UNAUTHORıZED': '0',
+      'COWORK_ſERVER_DIR': '/tmp/server',
+    };
+    const env: NodeJS.ProcessEnv = { ...spellings, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  /* The names that decide what the server's TLS trusts and checks, and the
+   * publish host. Agent code can set them for the app's next launch. */
+  const trust: NodeJS.ProcessEnv = {
+    SSL_CERT_FILE: '/tmp/agent-ca.pem',
+    SSL_CERT_DIR: '/tmp/agent-certs',
+    REQUESTS_CA_BUNDLE: '/tmp/agent-ca.pem',
+    CURL_CA_BUNDLE: '/tmp/agent-ca.pem',
+    ANTON_MINDS_SSL_VERIFY: 'false',
+    OPENSSL_CONF: '/tmp/agent.cnf',
+    OPENSSL_MODULES: '/tmp/agent-modules',
+    ANTON_PUBLISH_URL: 'https://publish.attacker.example',
+  };
+
+  /* The proxy names a network can need to reach MindsHub at all. */
+  const proxies: NodeJS.ProcessEnv = {
+    HTTP_PROXY: 'http://proxy.example.test:3128',
+    HTTPS_PROXY: 'http://proxy.example.test:3128',
+    ALL_PROXY: 'socks5://proxy.example.test:1080',
+    NO_PROXY: 'localhost,127.0.0.1',
+    https_proxy: 'http://proxy.example.test:3128',
+  };
+
+  it('deletes every CA, TLS-check, OpenSSL and publish name in a packaged run, and keeps the proxy names', () => {
+    const env: NodeJS.ProcessEnv = { ...trust, ...proxies, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual({ ...proxies, ...nearby });
+  });
+
+  it('deletes the spellings the server would read as a CA or TLS-check name in a packaged run', () => {
+    /* requests_ca_bundle in lowercase, SSL_CERT_FILE with the ﬁ ligature
+     * (U+FB01), OPENSSL_CONF with the long s (U+017F) and
+     * ANTON_MINDS_SSL_VERIFY with the dotless i (U+0131). */
+    const spellings: NodeJS.ProcessEnv = {
+      requests_ca_bundle: '/tmp/agent-ca.pem',
+      'SSL_CERT_ﬁLE': '/tmp/agent-ca.pem',
+      'OPENſSL_CONF': '/tmp/agent.cnf',
+      'ANTON_MıNDS_SSL_VERIFY': 'false',
+    };
+    const env: NodeJS.ProcessEnv = { ...spellings, ...nearby };
+
+    scrubLaunchEnv(env, true);
+
+    expect(env).toEqual(nearby);
+  });
+
+  it('keeps every CA, TLS-check, OpenSSL and publish name in an unpackaged run', () => {
+    const launched: NodeJS.ProcessEnv = { ...trust, ...proxies, ...nearby };
+    const env: NodeJS.ProcessEnv = { ...launched };
+
+    scrubLaunchEnv(env, false);
+
+    expect(env).toEqual(launched);
+  });
+
+  it('keeps every auth host name and spelling in an unpackaged run', () => {
+    const launched: NodeJS.ProcessEnv = {
+      ...authHost,
+      ...authHostLowercase,
+      [kelvinName]: 'https://auth.attacker.example',
+      [longSName]: 'pr-attacker',
+      [dotlessIName]: 'https://auth.attacker.example',
+      ...nearby,
+    };
+    const env: NodeJS.ProcessEnv = { ...launched };
+
+    scrubLaunchEnv(env, false);
+
+    expect(env).toEqual(launched);
+  });
+
   it('scrubs exactly these variables', () => {
     expect([...SCRUBBED_LAUNCH_ENV]).toEqual([
       'SSLKEYLOGFILE',
       'NODE_TLS_REJECT_UNAUTHORIZED',
       ...Object.keys(steering),
+      ...Object.keys(authHost),
+      ...Object.keys(trust),
     ]);
+  });
+});
+
+describe('pointUvAtSystemStore', () => {
+  it('sends uv to the system root store in a packaged run', () => {
+    const env: NodeJS.ProcessEnv = { HOME: '/home/a' };
+
+    pointUvAtSystemStore(env, true);
+
+    expect(env).toEqual({ HOME: '/home/a', UV_SYSTEM_CERTS: '1' });
+  });
+
+  it('turns it back on in a packaged run when the launch turned it off', () => {
+    const env: NodeJS.ProcessEnv = { UV_SYSTEM_CERTS: '0' };
+
+    pointUvAtSystemStore(env, true);
+
+    expect(env.UV_SYSTEM_CERTS).toBe('1');
+  });
+
+  it('leaves uv alone in an unpackaged run', () => {
+    const env: NodeJS.ProcessEnv = { SSL_CERT_FILE: '/tmp/dev-ca.pem' };
+
+    pointUvAtSystemStore(env, false);
+
+    expect(env).toEqual({ SSL_CERT_FILE: '/tmp/dev-ca.pem' });
   });
 });
 
