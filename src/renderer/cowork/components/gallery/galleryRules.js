@@ -45,3 +45,12 @@ export function runMinutes(seconds) {
   if (seconds == null) return null;
   return Math.max(1, Math.round(seconds / 60));
 }
+
+/**
+ * Closing the gallery on a use case gives it back to its buttons only while
+ * nothing was written or attached for it: Home's box drops it, and the
+ * gallery forgets it, so the next opening starts from every use case.
+ */
+export const releasesUseCase = ({ draft = '', attachmentCount = 0 } = {}) => (
+  !String(draft || '').trim() && !attachmentCount
+);

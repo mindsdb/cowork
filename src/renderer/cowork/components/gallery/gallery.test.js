@@ -287,3 +287,12 @@ describe('a use case in the gallery', () => {
   });
 });
 
+describe('releasesUseCase', () => {
+  it('lets go of a use case only while nothing was written or attached for it', async () => {
+    const { releasesUseCase } = await import('./galleryRules');
+    expect(releasesUseCase({ draft: '', attachmentCount: 0 })).toBe(true);
+    expect(releasesUseCase({ draft: '   ', attachmentCount: 0 })).toBe(true);
+    expect(releasesUseCase({ draft: 'A deck on Q3', attachmentCount: 0 })).toBe(false);
+    expect(releasesUseCase({ draft: '', attachmentCount: 1 })).toBe(false);
+  });
+});
