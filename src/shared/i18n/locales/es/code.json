@@ -1420,7 +1420,9 @@
     "moreOptions": "Más opciones",
     "dismiss": "Descartar",
     "viewBudgets": "Ver presupuestos",
-    "allowWrites": "Permitir ediciones"
+    "allowWrites": "Permitir ediciones",
+    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
+    "viewUsage": "Ver uso"
   },
   "composerNotices": {
     "thisModel": "Este modelo",
@@ -1633,6 +1635,7 @@
       "label": "Predeterminado",
       "title": "Deja que {product} elija según la carpeta y la computadora de cada tarea."
     },
+    "initializeAndStart": "Inicializar Git e iniciar tarea",
     "initializeGit": "Inicializar Git",
     "initializeFailed": "No se pudo inicializar Git. Inténtalo de nuevo.",
     "unavailable": "No hay ningún modo de espacio de trabajo disponible para esta carpeta.",

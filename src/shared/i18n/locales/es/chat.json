@@ -127,15 +127,17 @@
       "windowPausedUntil": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta las {time}. Agrega fondos para seguir.",
       "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
       "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
-      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve."
+      "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
+      "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
+      "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
     },
     "usageAlert": {
       "freeLow": "Queda {percent} del cupo gratuito",
-      "freeLowRefills": "Queda {percent} del cupo gratuito · se renueva a las {time}",
+      "freeLowRefills": "Cupo gratuito: queda {percent} · más disponible a las {time}",
       "freeUsed": "Cupo gratuito agotado · ahora se usa tu saldo",
       "freeUsedUntil": "Cupo gratuito agotado · se usa tu saldo hasta las {time}",
-      "windowLow": "{percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} usado",
-      "windowLowResets": "{percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} usado · se renueva a las {time}",
+      "windowLow": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
+      "windowLowResets": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} · más disponible a las {time}",
       "windowUsed": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
       "windowUsedUntil": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · en pausa hasta las {time}",
       "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API"
@@ -662,7 +664,8 @@
     "delete": "Eliminar",
     "scheduledTask": "Tarea programada",
     "runs": "{count, plural, one {# ejecución} other {# ejecuciones}}",
-    "openLatestRun": "Abrir la última ejecución"
+    "openLatestRun": "Abrir la última ejecución",
+    "select": "Seleccionar {title}"
   },
   "taskList": {
     "title": "Tareas",
@@ -814,7 +817,10 @@
     "allowMicrophone": "Permite el micrófono en tu navegador para iniciar una llamada de voz.",
     "noMicrophone": "No se encontró ningún micrófono.",
     "couldNotStart": "No se pudo iniciar la llamada de voz.",
-    "endedReason": "La llamada terminó ({reason})."
+    "endedReason": "La llamada terminó ({reason}).",
+    "needsCredits": "Necesitas agregar créditos a tu cuenta para usar el modo de voz.",
+    "needsCreditsMobile": "El modo de voz necesita créditos en tu cuenta.",
+    "addCredits": "Agregar créditos"
   },
   "connectorDraft": {
     "notSaved": "Plantilla de conector · sin guardar",

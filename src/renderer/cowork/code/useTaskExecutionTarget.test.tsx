@@ -66,7 +66,7 @@ const localComputer: CodeComputer = {
     has_git: true,
     has_terminal: true,
     supports_local_folders: true,
-    max_concurrent_runs: 2,
+    max_concurrent_runs: null,
   },
 };
 

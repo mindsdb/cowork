@@ -32,6 +32,7 @@ const ACCOUNT_SCOPED_PREFIXES = [
   'anton.settingsCache', // settingsCache.js — first-paint settings
   'anton.orgBrandingCache', // orgBrandingCache.js — first-paint org branding
   'anton:pinned-projects', // ProjectsView.jsx — which projects were pinned
+  'cowork:home-task-seen', // finishedTasks.js + useSeenMarks.ts — which finished tasks Home has shown as seen
   'mindshub-code:last-project', // useCodeProjects.ts — last code project opened
   'mindshub-code:last-folder', // useNewTaskDraft.ts — last folder-only task's folder
   'mindshub-code-terminal:', // TaskTerminal.tsx — per coding session, one each

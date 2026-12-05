@@ -132,8 +132,9 @@ export function pushMindsCredential(value: string | null, options?: MindsCredent
  * "the sidecar refused", which are different failures: only the second is worth
  * warning about or retrying on a timer. Boot refreshes tokens before it starts
  * a sidecar, and `setServerStartedHook` pushes as soon as one comes up.
- * A start in progress counts as no sidecar yet: until its owner check passes,
- * whatever answers the port may not be ours.
+ * A start in progress counts as no sidecar yet: until it proves this launch's
+ * app secret and its listener check passes, whatever answers the port may not
+ * be ours.
  */
 export function isMindsCredentialSidecarReachable(): boolean {
   return isServerRunning();

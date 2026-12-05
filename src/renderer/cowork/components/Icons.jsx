@@ -53,6 +53,7 @@ import {
   KeyRound,
   LayoutGrid,
   Link,
+  Plug,
   List,
   Lock,
   Maximize2,
@@ -90,6 +91,7 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  FileStack,
   SquareCheckBig,
   Sun,
   Table,
@@ -151,6 +153,9 @@ const Ico = {
   phone:    ico(Smartphone),
   clock:    ico(Clock),
   sparkle:  ico(Sparkles),
+  // Live Artifacts as a place (nav, search type, its page); sparkle stays the
+  // agent's own actions.
+  fileStack: ico(FileStack),
   slider:   ico(SlidersHorizontal),
   settings: ico(Settings),
   pin:      ico(Pin),
@@ -204,6 +209,9 @@ const Ico = {
   userPlus: ico(UserPlus),
   robot:    ico(Bot),
   link:     ico(Link),
+  plug:     ico(Plug),
+  // Connect Apps and Data: the plug alone.
+  connectApps: ico(Plug),
   // Isometric cube — a discrete composable unit; Skills library nav.
   cube:     ico(Box),
   // External link — "opens in browser" affordance.

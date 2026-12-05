@@ -94,6 +94,7 @@
     "title": "¿Eliminar el proyecto \"{name}\"?",
     "messageExternal": "Se eliminarán el proyecto y sus conversaciones. Tu carpeta {path} se queda donde está y tus propios archivos no se tocan, aunque las carpetas skills/ y .anton/ de Cowork quedan dentro de ella. Esto no se puede deshacer.",
     "message": "Se eliminarán del disco todas las conversaciones, la salida del scratchpad, la memoria y los artefactos de este proyecto. Esto no se puede deshacer.",
+    "messageShared": "Tus conversaciones, resultados del scratchpad, memoria y artefactos de este proyecto se eliminarán del disco. Esto no se puede deshacer.",
     "confirm": "Eliminar proyecto",
     "failed": "No se pudo eliminar este proyecto. No se quitó nada; inténtalo de nuevo."
   },
@@ -170,9 +171,11 @@
     "newVersion": "Nueva versión disponible{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "Falló el último intento de reinicio. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
     "abortedHintReason": "Falló el último intento de reinicio: {reason}. La actualización sigue descargada. Vuelve a intentarlo para reiniciar.",
+    "abortedHintAuthDeclined": "macOS pidió permiso de administrador para reemplazar la app y la solicitud se rechazó. La actualización sigue descargada. Vuelve a intentarlo y aprueba la solicitud para reiniciar.",
     "debInstallStep": "ejecuta {command} desde la carpeta donde lo descargaste",
     "otaHint": "Recarga la app para terminar de actualizar{hasVersion, select, yes { a {version}} other {}}. También se aplica sola la próxima vez que abras la app.",
-    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Falló la actualización{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "El servidor no pudo iniciarse después de la actualización. Reinicia la app para recuperarlo."
   },
   "shellSupport": {
     "tooOld": {
@@ -276,5 +279,9 @@
   "notion": {
     "connectTitle": "¿Conectar Notion?",
     "connectMessage": "Necesitas conectar tu espacio de trabajo de Notion para añadir páginas de Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {¿Eliminar # tarea?} other {¿Eliminar # tareas?}}",
+    "message": "Se eliminarán su historial de conversación y las celdas de borrador de cada tarea. No se puede deshacer."
   }
 }

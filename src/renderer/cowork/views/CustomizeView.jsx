@@ -443,8 +443,8 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
                   same field `handleDelete` above already reads it from. A
                   test double that leaves `_method` nested under `fields`
                   instead would pass without ever exercising the real shape. */}
-              {/* A custom MCP server keeps its tools and login in main;
-                  its own section replaces the access mode. */}
+              {/* A custom MCP server keeps its tools and login behind the host
+                  (main on desktop, auth on the web); its own section replaces the access mode. */}
               {isCustomMcp(connection.engine) && !managed && (
                 <CustomMcpDetailSection
                   // A new panel per connection: answers meant for the last one land nowhere.
@@ -520,6 +520,11 @@ function ConnectionDetailPanel({ connection, onClose, onReconnect, onEditSharePo
 
 // ─── Composed view ───────────────────────────────────────────────────────
 
+// One connection among all three lists, as the page keys its cards.
+export const connectionKey = (connection) => `${connection.engine}-${connection.name}`;
+// How long a connection just made glows on the page (the CSS animation's length).
+const JUST_CONNECTED_MS = 3200;
+
 export default function CustomizeView({
   connectors: initialConnectors = [],
   onConnectNew,
@@ -530,6 +535,11 @@ export default function CustomizeView({
   /** Called with the fresh connections array so App can update the sidebar badge + composer list. */
   onConnectionsSynced,
   agentLabel: agentLabelProp,
+  /** Back from connecting one (ENG-5106): { known } names the connections
+      there were before (connectionKey), { name } the one reconnected. Those
+      it finds new glow for a moment, then `onHighlightDone`. */
+  highlight = null,
+  onHighlightDone,
 }) {
   const { t } = useTranslation('library');
   const agentLabel = agentLabelProp ?? t('connections.theAgent');
@@ -588,9 +598,11 @@ export default function CustomizeView({
       .then((rows) => setCustomConnections(toCustomConnectionRows(rows)))
       .catch(() => {});
   };
+  // Until both cloud lists have answered, an empty page may not be empty.
+  const [cloudListsRead, setCloudListsRead] = useState(false);
   useEffect(() => {
-    refreshDatasources.current();
-    refreshCustomConnections.current();
+    Promise.all([refreshDatasources.current(), refreshCustomConnections.current()])
+      .then(() => setCloudListsRead(true));
   }, [orgMode]);
   // Connecting, editing or removing a database happens in the chat panel too,
   // and this page can be open while it does.
@@ -620,12 +632,16 @@ export default function CustomizeView({
     // caller that omits it gets a loud console error instead of a CTA
     // that silently does nothing.
     if (!onConnectNew) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "ERROR", "connectors_customizeview_rendered_without_onconnectnew_the_connect_cta_has_no_effect", '[connectors] CustomizeView rendered without onConnectNew — the Connect CTA has no effect.');
       return;
     }
-    onConnectNew();
+    // What is here now, so the one this connects stands out on the way back.
+    onConnectNew({ known: [...list, ...datasources, ...customConnections].map(connectionKey) });
   };
+
+  const isJustConnected = (connection) => Boolean(highlight) && (highlight.name
+    ? connection.name === highlight.name && (!highlight.engine || connection.engine === highlight.engine)
+    : Array.isArray(highlight.known) && !highlight.known.includes(connectionKey(connection)));
 
   // ⌘K focuses the search input.
   useCollectionShortcut(searchRef);
@@ -645,17 +661,20 @@ export default function CustomizeView({
       // Only auto-open when nothing is configured yet and there's an
       // actual handler to open — without onConnectNew, flipping the ref
       // here would permanently skip auto-open on this mount for nothing.
-      if ((list || []).length === 0 && onConnectNew) {
+      // Not on the way back from connecting one (the page shows it), and
+      // not before the cloud lists say whether there is any.
+      if (highlight || (orgMode && !cloudListsRead)) return;
+      if ((list || []).length + datasources.length + customConnections.length === 0 && onConnectNew) {
         autoOpenedRef.current = true;
         handleConnectNew();
       }
     }, 200);
     return () => clearTimeout(id);
-    // We intentionally only watch `list` so the auto-open can fire
+    // We intentionally only watch the lists so the auto-open can fire
     // after the prop sync updates the local mirror once the initial
     // fetch settles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list]);
+  }, [list, datasources, customConnections, cloudListsRead]);
 
   const handleRetryValidation = async (connection) => {
     const checked = await retryDatasourceValidation(connection.datasourceId);
@@ -689,7 +708,6 @@ export default function CustomizeView({
       setList(next);
       onConnectionsSyncedRef.current?.(next);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "WARNING", "connectors_refresh_after_delete_failed", '[connectors] refresh after delete failed', e);
     }
     /* Project files' Context card holds its own Google Drive file list and has
@@ -758,7 +776,6 @@ export default function CustomizeView({
         if (e?.status !== 404) throw e;
       }
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.CustomizeView", "ERROR", "connectors_delete_failed", '[connectors] delete failed', e);
       setDeleteError(String(e?.message || e));
       return false;
@@ -803,6 +820,16 @@ export default function CustomizeView({
   }, [list, datasources, customConnections, search, sort]);
 
   const total = list.length + datasources.length + customConnections.length;
+
+  // The glow runs its length from when the connection shows, which can be a
+  // moment after the page (the cloud lists load on their own). App's
+  // `onHighlightDone` is stable, so it runs once.
+  const glowing = visible.some(isJustConnected);
+  useEffect(() => {
+    if (!glowing || !onHighlightDone) return undefined;
+    const id = setTimeout(onHighlightDone, JUST_CONNECTED_MS);
+    return () => clearTimeout(id);
+  }, [glowing, onHighlightDone]);
 
   return (
     // Background intentionally omitted so the gravity-field canvas
@@ -849,13 +876,13 @@ export default function CustomizeView({
         {effectiveView === 'grid' ? (
           <CardGrid className="px-8 pb-[60px]">
             {visible.map((c) => (
-              <ConnectionCard key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={modifyHandler(c)} />
+              <ConnectionCard key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </CardGrid>
         ) : (
           <ListGroup className="mx-8 mb-[60px]">
             {visible.map((c) => (
-              <ConnectionRow key={`${c.engine}-${c.name}`} connection={c} onDelete={handleDelete} onModify={modifyHandler(c)} />
+              <ConnectionRow key={connectionKey(c)} connection={c} justConnected={isJustConnected(c)} onDelete={handleDelete} onModify={modifyHandler(c)} />
             ))}
           </ListGroup>
         )}

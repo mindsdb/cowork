@@ -17,7 +17,7 @@ const PRODUCT_NAME = productName(STOCK_PRODUCT_NAME);
 const TYPES = {
   task: { label: 'search.types.task', icon: Ico.list },
   project: { label: 'search.types.project', icon: Ico.folder },
-  artifact: { label: 'search.types.artifact', icon: Ico.sparkle },
+  artifact: { label: 'search.types.artifact', icon: Ico.fileStack },
   attachment: { label: 'search.types.attachment', icon: Ico.attach },
   schedule: { label: 'search.types.schedule', icon: Ico.clock },
   pin: { label: 'search.types.pin', icon: Ico.pin },

@@ -8,7 +8,8 @@
     "addCreditsTooltip": "このモデルを使用するにはクレジットを追加してください",
     "upgrade": "アップグレード",
     "upgradeTooltip": "{tier, select, plus {Plusにするとこのモデルが含まれます} pro {Proにアップグレードするとこのモデルが含まれます} other {アップグレードするとこのモデルが含まれます}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {プラン}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {プラン}}",
+    "includedIn": "{tier, select, plus {Plus に含まれます} pro {Pro に含まれます} other {プランに含まれます}}"
   },
   "groups": {
     "openWeight": "オープンウェイト",
