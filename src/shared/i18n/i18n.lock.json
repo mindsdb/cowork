@@ -149599,6 +149599,40 @@
       "text": "053461ce86d2"
     }
   },
+  "projects:scheduleDetail.runStatus.waitingForUser": {
+    "de": {
+      "from": "84ec74aa1a91",
+      "text": "4320c4a67854"
+    },
+    "es": {
+      "from": "84ec74aa1a91",
+      "text": "269cbf1177b6"
+    },
+    "fr": {
+      "from": "84ec74aa1a91",
+      "text": "e3ad6cf13db0"
+    },
+    "it": {
+      "from": "84ec74aa1a91",
+      "text": "f69106492a2e"
+    },
+    "ja": {
+      "from": "84ec74aa1a91",
+      "text": "37d5c2c61f13"
+    },
+    "ko": {
+      "from": "84ec74aa1a91",
+      "text": "c301f8ee5fa4"
+    },
+    "pt-BR": {
+      "from": "84ec74aa1a91",
+      "text": "58a38c49a71b"
+    },
+    "zh-CN": {
+      "from": "84ec74aa1a91",
+      "text": "faf1f554c5c1"
+    }
+  },
   "projects:scheduleDetail.runStatus.writesRefused": {
     "de": {
       "from": "ad2815011b06",
@@ -151231,6 +151265,74 @@
       "text": "04eb539709cf"
     }
   },
+  "projects:scheduleRunAlert.waitingNote": {
+    "de": {
+      "from": "6b75bb08d9fb",
+      "text": "6723a93c3d73"
+    },
+    "es": {
+      "from": "6b75bb08d9fb",
+      "text": "ae611812ff0a"
+    },
+    "fr": {
+      "from": "6b75bb08d9fb",
+      "text": "0c1c9be4beb1"
+    },
+    "it": {
+      "from": "6b75bb08d9fb",
+      "text": "3f9f16adef97"
+    },
+    "ja": {
+      "from": "6b75bb08d9fb",
+      "text": "71ee2a144fe0"
+    },
+    "ko": {
+      "from": "6b75bb08d9fb",
+      "text": "651e552b36a5"
+    },
+    "pt-BR": {
+      "from": "6b75bb08d9fb",
+      "text": "2e1c03d5b62b"
+    },
+    "zh-CN": {
+      "from": "6b75bb08d9fb",
+      "text": "826d2fbc192b"
+    }
+  },
+  "projects:scheduleRunAlert.waitingTitle": {
+    "de": {
+      "from": "d5a3ff79f7ef",
+      "text": "a2ac6d17d5f6"
+    },
+    "es": {
+      "from": "d5a3ff79f7ef",
+      "text": "3088a894d0f5"
+    },
+    "fr": {
+      "from": "d5a3ff79f7ef",
+      "text": "d677ab9421a6"
+    },
+    "it": {
+      "from": "d5a3ff79f7ef",
+      "text": "94950bb7de12"
+    },
+    "ja": {
+      "from": "d5a3ff79f7ef",
+      "text": "2d243f724003"
+    },
+    "ko": {
+      "from": "d5a3ff79f7ef",
+      "text": "04953e5e72a0"
+    },
+    "pt-BR": {
+      "from": "d5a3ff79f7ef",
+      "text": "c0d74b6f34f0"
+    },
+    "zh-CN": {
+      "from": "d5a3ff79f7ef",
+      "text": "8a532b290702"
+    }
+  },
   "projects:scheduleRunNotice.failedBody": {
     "de": {
       "from": "c40cda097938",
@@ -151671,6 +151773,74 @@
     "zh-CN": {
       "from": "a9ee5495dfc2",
       "text": "3c39e9bde120"
+    }
+  },
+  "projects:scheduleRunNotice.waitingLine": {
+    "de": {
+      "from": "b9c0dcc73ec3",
+      "text": "b76714dc2271"
+    },
+    "es": {
+      "from": "b9c0dcc73ec3",
+      "text": "a53b6031fdc4"
+    },
+    "fr": {
+      "from": "b9c0dcc73ec3",
+      "text": "1992dc22be77"
+    },
+    "it": {
+      "from": "b9c0dcc73ec3",
+      "text": "d4d1a4dbc6b1"
+    },
+    "ja": {
+      "from": "b9c0dcc73ec3",
+      "text": "e7ca890be07f"
+    },
+    "ko": {
+      "from": "b9c0dcc73ec3",
+      "text": "294876397a8f"
+    },
+    "pt-BR": {
+      "from": "b9c0dcc73ec3",
+      "text": "1f1854ed8a10"
+    },
+    "zh-CN": {
+      "from": "b9c0dcc73ec3",
+      "text": "39b8fd83d045"
+    }
+  },
+  "projects:scheduleRunNotice.waitingTitle": {
+    "de": {
+      "from": "84ec74aa1a91",
+      "text": "4320c4a67854"
+    },
+    "es": {
+      "from": "84ec74aa1a91",
+      "text": "269cbf1177b6"
+    },
+    "fr": {
+      "from": "84ec74aa1a91",
+      "text": "e3ad6cf13db0"
+    },
+    "it": {
+      "from": "84ec74aa1a91",
+      "text": "f69106492a2e"
+    },
+    "ja": {
+      "from": "84ec74aa1a91",
+      "text": "37d5c2c61f13"
+    },
+    "ko": {
+      "from": "84ec74aa1a91",
+      "text": "c301f8ee5fa4"
+    },
+    "pt-BR": {
+      "from": "84ec74aa1a91",
+      "text": "58a38c49a71b"
+    },
+    "zh-CN": {
+      "from": "84ec74aa1a91",
+      "text": "faf1f554c5c1"
     }
   },
   "projects:scheduleStarters.competitiveIntel.description": {
@@ -152997,6 +153167,40 @@
     "zh-CN": {
       "from": "272dba4e3914",
       "text": "d3ce0ecc248f"
+    }
+  },
+  "projects:scheduleStatus.waitingForUser": {
+    "de": {
+      "from": "84ec74aa1a91",
+      "text": "4320c4a67854"
+    },
+    "es": {
+      "from": "84ec74aa1a91",
+      "text": "269cbf1177b6"
+    },
+    "fr": {
+      "from": "84ec74aa1a91",
+      "text": "e3ad6cf13db0"
+    },
+    "it": {
+      "from": "84ec74aa1a91",
+      "text": "f69106492a2e"
+    },
+    "ja": {
+      "from": "84ec74aa1a91",
+      "text": "37d5c2c61f13"
+    },
+    "ko": {
+      "from": "84ec74aa1a91",
+      "text": "c301f8ee5fa4"
+    },
+    "pt-BR": {
+      "from": "84ec74aa1a91",
+      "text": "58a38c49a71b"
+    },
+    "zh-CN": {
+      "from": "84ec74aa1a91",
+      "text": "faf1f554c5c1"
     }
   },
   "projects:scheduleStatus.writesRefused": {
