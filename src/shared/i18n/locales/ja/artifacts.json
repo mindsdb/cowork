@@ -203,7 +203,12 @@
     "option": "リビジョン{number} · {summary}{current, select, yes {（現在）} other {}}",
     "discard": "破棄",
     "saveTooltip": "リビジョンを保存（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未公開",
+    "publishChanges": "変更を公開",
+    "publishing": "公開中…",
+    "publishChangesLabel": "{count, plural, other {# 件の変更}}を公開",
+    "publishChangesTooltip": "{count, plural, other {# 件の変更}}がまだ公開ページに反映されていません。公開ページはまだリビジョン {number} です。公開すると同じリンクで更新されます。"
   },
   "sourceEditor": {
     "source": "アーティファクトのソース",

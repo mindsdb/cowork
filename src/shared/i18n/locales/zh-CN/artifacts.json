@@ -203,7 +203,12 @@
     "option": "修订版本 {number} · {summary}{current, select, yes {（当前）} other {}}",
     "discard": "放弃",
     "saveTooltip": "保存修订版本（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未发布",
+    "publishChanges": "发布更改",
+    "publishing": "正在发布…",
+    "publishChangesLabel": "发布 {count, plural, other {# 项更改}}",
+    "publishChangesTooltip": "{count, plural, other {# 项更改}}尚未显示在已发布的页面上。该页面仍显示修订版 {number}。发布后会在同一链接更新。"
   },
   "sourceEditor": {
     "source": "产物源代码",

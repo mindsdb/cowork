@@ -203,7 +203,12 @@
     "option": "Révision {number} · {summary}{current, select, yes { (actuelle)} other {}}",
     "discard": "Abandonner",
     "saveTooltip": "Enregistrer la révision (⌘S)",
-    "save": "Enregistrer"
+    "save": "Enregistrer",
+    "notPublished": "Non publié",
+    "publishChanges": "Publier les modifications",
+    "publishing": "Publication…",
+    "publishChangesLabel": "Publier {count, plural, one {# modification} other {# modifications}}",
+    "publishChangesTooltip": "{count, plural, one {# modification n’est} other {# modifications ne sont}} pas encore sur la page publiée. Elle affiche encore la révision {number}. Publiez pour la mettre à jour au même lien."
   },
   "sourceEditor": {
     "source": "Source de l’artefact",

@@ -203,7 +203,12 @@
     "option": "Revisão {number} · {summary}{current, select, yes { (atual)} other {}}",
     "discard": "Descartar",
     "saveTooltip": "Salvar revisão (⌘S)",
-    "save": "Salvar"
+    "save": "Salvar",
+    "notPublished": "Não publicado",
+    "publishChanges": "Publicar alterações",
+    "publishing": "Publicando…",
+    "publishChangesLabel": "Publicar {count, plural, one {# alteração} other {# alterações}}",
+    "publishChangesTooltip": "{count, plural, one {# alteração ainda não está} other {# alterações ainda não estão}} na página publicada. Ela ainda mostra a revisão {number}. Publique para atualizá-la no mesmo link."
   },
   "sourceEditor": {
     "source": "Código-fonte do artefato",

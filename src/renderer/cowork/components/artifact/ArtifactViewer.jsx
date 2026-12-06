@@ -71,6 +71,7 @@ import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // posting and image upload, which used to live in this file.
 import { useCommentActions } from './comments/useCommentActions';
 import { ArtifactRevisionBar } from './workspace/ArtifactRevisionBar';
+import { unpublishedChanges } from './workspace/unpublishedChanges';
 import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 import { ArtifactViewerBody } from './ArtifactViewerBody';
@@ -1432,6 +1433,23 @@ export function ArtifactViewer({
     reviewUnshared();
   }, [canReviewUnshared, unsharedKey, workspace.comparison, workspace.dirty, quickEdit.running, reviewUnshared]);
 
+  // What the revision bar says about the published page: how many saved
+  // revisions it is behind, and Publish changes to catch it up. Read from the
+  // revision the server names as live (`publishedRevision`), so it holds on
+  // every deployment, including org mode, where `pub.modified` is never set
+  // because autopublish is meant to follow every change. A publish that is
+  // slow or failed would otherwise leave the bar saying "Up to date".
+  const unpublished = open && canManage && publishable && !!pub.publishedUrl
+    ? unpublishedChanges({ head: workspace.currentRevision, live: workspace.publishedRevision, revisions: workspace.revisions })
+    : null;
+  const publishChanges = async () => {
+    if (await pub.update()) {
+      setChangePublished(true);
+      // The live revision is the workspace load's to name again.
+      if (!workspace.dirty) void workspace.load().catch(() => {});
+    }
+  };
+
   // Live edit (`source`): the code editor, in the preview's place at any
   // width. Turning it off with unsaved text asks first.
   // A document (ENG-4687) has no text to edit: its source is binary, and a
@@ -1944,6 +1962,9 @@ export function ArtifactViewer({
           onDiscard={workspace.discard}
           onCompare={workspace.compareRevision}
           saveInEditor={sourceOn}
+          unpublished={unpublished}
+          onPublishChanges={publishChanges}
+          publishing={pub.phase === 'updating'}
         />
       )}
       {(workspace.error || workspace.conflict) && (

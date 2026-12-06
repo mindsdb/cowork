@@ -51,6 +51,19 @@
   color: var(--ink-3);
   background: var(--surface);
 }
+.artifact-publish-changes {
+  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px 0 10px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+  color: var(--ink-2); font: 500 11px/1 var(--font-body); white-space: nowrap; cursor: pointer;
+}
+.artifact-publish-changes:hover:not(:disabled) { border-color: var(--accent); color: var(--ink); }
+.artifact-publish-changes:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.artifact-publish-changes:disabled { cursor: default; opacity: .7; }
+.artifact-publish-changes-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.artifact-publish-changes-count {
+  min-width: 16px; padding: 2px 4px; border-radius: 8px; background: var(--accent-solid); color: var(--accent-solid-ink);
+  font-size: 10px; text-align: center; font-variant-numeric: tabular-nums;
+}
 .artifact-history-picker select { max-width: 150px; border: 0; outline: 0; color: inherit; background: transparent; font: 500 11px/1 var(--font-body); }
 
 .artifact-viewer-workarea { flex: 1; min-height: 0; display: flex; }

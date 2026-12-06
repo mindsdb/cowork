@@ -203,7 +203,12 @@
     "option": "Revision {number} · {summary}{current, select, yes { (current)} other {}}",
     "discard": "Discard",
     "saveTooltip": "Save revision (⌘S)",
-    "save": "Save"
+    "save": "Save",
+    "notPublished": "Not published",
+    "publishChanges": "Publish changes",
+    "publishing": "Publishing…",
+    "publishChangesLabel": "Publish {count, plural, one {# change} other {# changes}}",
+    "publishChangesTooltip": "{count, plural, one {# change isn't} other {# changes aren't}} on the published page yet. It still shows revision {number}. Publish to update it at the same link."
   },
   "sourceEditor": {
     "source": "Artifact source",
