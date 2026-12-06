@@ -125,7 +125,7 @@ vi.mock('./comments', () => ({
     };
   },
   CommentsPanel: () => null,
-  CommentsToolbar: () => null,
+  CommentsToolbar: () => <div data-testid="comments-toolbar" />,
 }));
 vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => workspaceMock,
@@ -380,6 +380,9 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     await waitFor(() => expect(headerProps.current.review.open).toBe(true));
     expect(hooks.enabled.comments).toBe(false);
     expect(publishedFrameCredential).toHaveBeenCalledTimes(1);
+    // No Navigate / Comment switch over the app: with no comment layer in its
+    // frame, Comment would do nothing. Comments go in the inbox's composer.
+    expect(screen.queryByTestId('comments-toolbar')).toBeNull();
   });
 
   describe('when the token is about to expire', () => {
