@@ -523,7 +523,8 @@
     "deleteMessage": "«{title}» verrà eliminato definitivamente. L’operazione non può essere annullata.",
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
     "changePublished": "Pubblicato",
-    "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti."
+    "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti.",
+    "frontendInsteadOfLive": "L’app in tempo reale non può essere mostrata qui, quindi questa è la sua pagina con i dati con cui è stata creata. Ricarica per riprovare con l’app in tempo reale."
   },
   "artifactsView": {
     "sort": {

@@ -251,6 +251,34 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     expect(publishedFrameCredential).not.toHaveBeenCalled();
   });
 
+  // Where the published app can't be framed (a PR environment, or a view
+  // host that can't resolve an old address), its page from the draft beats a
+  // dead end, and the note says the live app is on the published page.
+  it("shows the app's page from its draft, and says so, when the live app can't be framed", async () => {
+    published.url = LIVE;
+    publishedFrameCredential.mockResolvedValue({ error: 'update_needed' });
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA as of 14:05</p>' });
+    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/The live app can't be shown here/)).toBeInTheDocument();
+    expect(await frameOf()).toBeInTheDocument();
+    expect(screen.queryByText(/needs a newer published link/)).toBeNull();
+    expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull();
+  });
+
+  it('tries the live app again from the note, once it can be framed', async () => {
+    published.url = LIVE;
+    publishedFrameCredential.mockResolvedValueOnce({ error: 'retry' })
+      .mockResolvedValueOnce({ origin: ORIGIN, credential: 'v1.p.s', exp: null });
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
+    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    const note = await screen.findByRole('button', { name: /The live app can't be shown here/ });
+    act(() => { note.click(); });
+    expect((await frameOf()).getAttribute('src')).toContain(`${ORIGIN}/_t/v1.p.s/`);
+    await waitFor(() => expect(screen.queryByText(/The live app can't be shown here/)).toBeNull());
+  });
+
   it('says why there is no preview, with the published page', async () => {
     published.url = LIVE;
     publishedFrameCredential.mockResolvedValue({ error: 'no_access' });
@@ -263,7 +291,7 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
 
   it('shows a later, unrelated error as itself, not inside the published app notice', async () => {
     published.url = LIVE;
-    publishedFrameCredential.mockResolvedValue({ error: 'retry' });
+    publishedFrameCredential.mockResolvedValue({ error: 'no_access' });
     vi.mocked(host.openExternal).mockRejectedValueOnce(new Error('Popup blocked'));
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
     await screen.findByRole('button', { name: /Open the published page/ });
@@ -308,7 +336,7 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     published.url = LIVE;
     publishedFrameCredential.mockResolvedValueOnce({ error: 'retry' })
       .mockResolvedValueOnce({ origin: ORIGIN, credential: 'v1.p.s', exp: null });
-    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={{ ...app, draftUrl: '' }} onClose={vi.fn()} />);
 
     const reload = await screen.findByRole('button', { name: /Reload preview/ });
     act(() => { reload.click(); });

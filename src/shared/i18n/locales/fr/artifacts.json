@@ -523,7 +523,8 @@
     "deleteMessage": "« {title} » sera définitivement supprimé. Cette action est irréversible.",
     "changedElsewhere": "Cet artefact a changé. Recharger",
     "changePublished": "Publié",
-    "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes."
+    "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes.",
+    "frontendInsteadOfLive": "L’app en direct ne peut pas s’afficher ici : voici sa page avec les données avec lesquelles elle a été créée. Rechargez pour réessayer l’app en direct."
   },
   "artifactsView": {
     "sort": {

@@ -523,7 +523,8 @@
     "deleteMessage": "\"{title}\" se eliminará de forma permanente. No se puede deshacer.",
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
     "changePublished": "Publicado",
-    "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos."
+    "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos.",
+    "frontendInsteadOfLive": "La app en vivo no se puede mostrar aquí, así que esta es su página con los datos con los que se creó. Recarga para volver a intentar con la app en vivo."
   },
   "artifactsView": {
     "sort": {

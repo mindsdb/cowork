@@ -232,10 +232,11 @@ export function ArtifactViewer({
   // reason from publishedFrameCredential and the error it showed), and whether
   // its frame token is past the deadline, after which its requests fail.
   const [publishedFailure, setPublishedFailure] = useState(null);
-  // An org fullstack app showing its frontend before it's published
-  // (loadHtmlPreview): the artifact it was loaded for, so the note never
-  // outlives that load when the viewer moves to another file.
-  const [awaitingPublishFor, setAwaitingPublishFor] = useState(null);
+  // An org fullstack app showing its frontend from the draft (loadHtmlPreview),
+  // before it's published ('awaiting') or where its published app can't be
+  // framed ('fallback'): the note's kind and the artifact it was loaded for,
+  // so the note never outlives that load when the viewer moves to another file.
+  const [draftNote, setDraftNote] = useState(null);
   const [publishedSessionEnded, setPublishedSessionEnded] = useState(false);
   const publishedDeadlineRef = useRef(0);
   const [backendPort, setBackendPort] = useState(null);
@@ -317,7 +318,9 @@ export function ArtifactViewer({
   // What a full-stack app's preview loads from in org mode, and nothing for
   // any other artifact, so publishing a draft never reloads its preview.
   const publishedFrameAddress = orgMode && isBackendArtifact ? publishedAddress : '';
-  const awaitingPublish = !!artifact?.path && awaitingPublishFor === `${artifact.path}|${publishedFrameAddress}`;
+  const draftNoteKind = !!artifact?.path && draftNote?.for === `${artifact.path}|${publishedFrameAddress}`
+    ? draftNote.kind
+    : '';
   const workspace = useArtifactWorkspace(artifact, {
     open,
     onChange: reportChange,
@@ -973,7 +976,8 @@ export function ArtifactViewer({
       .then((source) => {
         if (cancelled) return;
         setPreviewKind(source.kind);
-        setAwaitingPublishFor(source.awaitingPublish ? `${artifact?.path}|${publishedFrameAddress}` : null);
+        const noteKind = source.awaitingPublish ? 'awaiting' : source.publishedFallback ? 'fallback' : '';
+        setDraftNote(noteKind ? { for: `${artifact?.path}|${publishedFrameAddress}`, kind: noteKind } : null);
         // A published app's frame never takes a comment layer, so there is
         // none to reload for when comments open or Live edit closes.
         if (source.kind === 'published') commentLayerMountedRef.current = true;
@@ -1000,7 +1004,7 @@ export function ArtifactViewer({
         // Links off reruns this effect, which then takes the srcdoc path.
         if (e?.stage === 'draft-link' && await withdrawDraftLinks(e.cause)) return;
         if (cancelled) return;
-        setAwaitingPublishFor(null);
+        setDraftNote(null);
         if (e?.stage === 'published' && e.reason) setPublishedFailure({ reason: e.reason, message: e.message });
         setErr(e?.message || t('viewer.loadFailed'));
       })
@@ -1957,10 +1961,15 @@ export function ArtifactViewer({
           {Ico.reload(14)} <span>{t('viewer.changedElsewhere')}</span>
         </button>
       )}
-      {awaitingPublish && (
+      {draftNoteKind === 'awaiting' && (
         <div className="artifact-feedback-notice is-status" role="status">
           {Ico.clock(14)} <span>{t('viewer.frontendBeforePublish')}</span>
         </div>
+      )}
+      {draftNoteKind === 'fallback' && (
+        <button type="button" className="artifact-feedback-notice" onClick={onReload}>
+          {Ico.reload(14)} <span>{t('viewer.frontendInsteadOfLive')}</span>
+        </button>
       )}
       {draftLinkExpired && (
         <button type="button" className="artifact-feedback-notice" onClick={onReload}>

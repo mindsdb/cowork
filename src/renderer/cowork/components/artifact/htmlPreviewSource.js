@@ -77,6 +77,10 @@ export const PUBLISHED_FAILURE_MESSAGE_KEYS = {
   unavailable: 'viewer.publishedUnavailable',
 };
 
+// The reasons a published app's preview falls back to its frontend from the
+// draft when it has one: nothing about them is the viewer's access.
+export const PUBLISHED_FALLBACK_REASONS = new Set(['update_needed', 'retry', 'unavailable']);
+
 // What the view host's shell gives the app's frame, so downloads, copy
 // buttons and fullscreen work in the preview as on the published page. The
 // app keeps its own origin, which is never Cowork's.
@@ -145,6 +149,7 @@ function withFlags(url, cacheVersion, withCommentLayer) {
  * @returns {Promise<{
  *   kind: 'static' | 'proxy' | 'published',
  *   awaitingPublish: boolean,
+ *   publishedFallback: string,
  *   url: string,
  *   doc: string,
  *   port: number | null,
@@ -169,8 +174,12 @@ export async function loadHtmlPreview({
   // published; the viewer says so. Only with no address yet: an address
   // that isn't an https page is still refused below.
   const awaitingPublish = isBackend && !!publishedApp && !publishedApp.url && !!draftPreviewUrl;
+  // A published app this page can't frame (an environment whose view host or
+  // artifact hosts don't serve it, or an old address): its frontend from the
+  // draft, with a note, rather than no preview. Access refusals stay errors.
+  let publishedFallback = '';
   const result = (fields) => ({
-    kind: 'static', url: '', doc: '', port: null, expiresAt: null, awaitingPublish, ...fields,
+    kind: 'static', url: '', doc: '', port: null, expiresAt: null, awaitingPublish, publishedFallback, ...fields,
   });
 
   // An org deployment can't start a fullstack app's backend (preview-mount is
@@ -183,17 +192,21 @@ export async function loadHtmlPreview({
       throw new HtmlPreviewError(tr('viewer.appNotPublishedYet'), { stage: 'published' });
     }
     const frame = await publishedFrameCredential(publishedApp.url, getAccessToken, signal);
-    if (frame.error) {
+    if (frame.error && !(draftPreviewUrl && PUBLISHED_FALLBACK_REASONS.has(frame.error))) {
       const key = PUBLISHED_FAILURE_MESSAGE_KEYS[frame.error] || PUBLISHED_FAILURE_MESSAGE_KEYS.unavailable;
       throw new HtmlPreviewError(tr(key), { stage: 'published', reason: frame.error });
     }
-    const page = `${frame.origin}/_t/${frame.credential}/`;
-    // A token's responses are never cached; a public app's are, for a minute.
-    const url = frame.exp == null ? withArtifactVersion(page, cacheVersion) : page;
-    return result({ kind: 'published', url, expiresAt: frame.exp });
+    if (frame.error) {
+      publishedFallback = frame.error;
+    } else {
+      const page = `${frame.origin}/_t/${frame.credential}/`;
+      // A token's responses are never cached; a public app's are, for a minute.
+      const url = frame.exp == null ? withArtifactVersion(page, cacheVersion) : page;
+      return result({ kind: 'published', url, expiresAt: frame.exp });
+    }
   }
 
-  if (draftPreviewUrl && (!isBackend || !hasActionPath || awaitingPublish)) {
+  if (draftPreviewUrl && (!isBackend || !hasActionPath || awaitingPublish || publishedFallback)) {
     const linkRef = draftLinkEnabled ? artifactWorkspaceRef(artifact) : null;
     if (linkRef) {
       // A new link on every load: each expires (the caller reads `expiresAt`).

@@ -161,6 +161,7 @@ describe('loadHtmlPreview: a published full-stack app', () => {
     publishedFrameCredential.mockResolvedValue({ origin: ORIGIN, credential: 'v1.p.s', exp: 1_900_000_000 });
     expect(await load()).toEqual({
       kind: 'published', url: `${ORIGIN}/_t/v1.p.s/`, doc: '', port: null, expiresAt: 1_900_000_000, awaitingPublish: false,
+      publishedFallback: '',
     });
     expect(publishedFrameCredential).toHaveBeenCalledWith(PUBLISHED, expect.any(Function), signal);
     expect(mountArtifactPreview).not.toHaveBeenCalled();
@@ -181,6 +182,28 @@ describe('loadHtmlPreview: a published full-stack app', () => {
     expect(error.stage).toBe('published');
     expect(error.reason).toBe(reason);
     expect(error.message).not.toBe('');
+  });
+
+  it.each(['update_needed', 'retry', 'unavailable'])(
+    'shows the frontend from its draft, and says why, when the published app can\'t be framed (%s)',
+    async (reason) => {
+      const drafted = { ...app, draftUrl: '/api/v1/artifacts/drafts/p/app/static/index.html' };
+      loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<p>As of 14:05</p>' });
+      inlineHtmlFromApi.mockImplementation(async (html) => html);
+      publishedFrameCredential.mockResolvedValue({ error: reason });
+      const out = await loadHtmlPreview({ ...base, hasActionPath: false, artifact: drafted, publishedApp: { url: PUBLISHED } });
+      expect(out).toMatchObject({ kind: 'static', publishedFallback: reason, awaitingPublish: false });
+      expect(out.doc || out.url).toBeTruthy();
+    },
+  );
+
+  it.each(['no_access', 'password'])('never shows the draft in place of an access refusal (%s)', async (reason) => {
+    const drafted = { ...app, draftUrl: '/api/v1/artifacts/drafts/p/app/static/index.html' };
+    publishedFrameCredential.mockResolvedValue({ error: reason });
+    const error = await loadHtmlPreview({ ...base, hasActionPath: false, artifact: drafted, publishedApp: { url: PUBLISHED } })
+      .catch((e) => e);
+    expect(error).toBeInstanceOf(HtmlPreviewError);
+    expect(error.reason).toBe(reason);
   });
 
   it('previews the frontend from its draft until the app is published, and says so (ENG-5126)', async () => {

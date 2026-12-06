@@ -523,7 +523,8 @@
     "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
     "changePublished": "Veröffentlicht",
-    "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten."
+    "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten.",
+    "frontendInsteadOfLive": "Die Live-App kann hier nicht angezeigt werden. Das ist ihre Seite mit den Daten, mit denen sie erstellt wurde. Lade neu, um die Live-App noch einmal zu versuchen."
   },
   "artifactsView": {
     "sort": {

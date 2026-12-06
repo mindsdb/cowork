@@ -523,7 +523,8 @@
     "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
     "changePublished": "Published",
-    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes."
+    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",
+    "frontendInsteadOfLive": "The live app can't be shown here, so this is its page with the data it was built with. Reload to try the live app again."
   },
   "artifactsView": {
     "sort": {

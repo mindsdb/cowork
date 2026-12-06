@@ -46,6 +46,8 @@ export async function endViewSession(): Promise<void> {
 
 // A link key, as the view host's worker checks it (LINK_KEY_SHAPE).
 const LINK_KEY = /^[a-z2-7]{26}$/;
+// A full-stack app's report id, as the view host's worker accepts it.
+const REPORT_ID = /^[A-Za-z0-9_-]{1,32}$/;
 // An artifact host: <host_key>[-<env>].mindshub.co, the host key as the
 // content worker's HOST_KEY_PATTERN. A draft host never matches: "draft" is
 // shorter than a host key.
@@ -94,8 +96,9 @@ export async function publishedFrameCredential(
   const id = /^\/a\/([^/]+)(?:\/|$)/.exec(page.pathname)?.[1];
   if (!id) return { error: 'unavailable' };
   // An address from before the artifact hosts (/a/<report id>) has no link
-  // key; the next publish of the app gives it one.
-  if (!LINK_KEY.test(id)) return { error: 'update_needed' };
+  // key: the view host resolves the report id to the app's link.
+  const linkKey = LINK_KEY.test(id);
+  if (!linkKey && !REPORT_ID.test(id)) return { error: 'unavailable' };
   let token: string | null = null;
   try {
     token = await getToken();
@@ -138,6 +141,9 @@ export async function publishedFrameCredential(
   if (response.status === 403 && (body?.reason === 'no_access' || body?.reason === 'password')) {
     return { error: body.reason };
   }
+  // A view host from before report ids were resolved answers 404 for one:
+  // the next publish of the app gives it a link key.
+  if (response.status === 404 && !linkKey) return { error: 'update_needed' };
   // An expired session, the rate limit, and any 5xx (a lambda fault or
   // timeout, the worker's 502) may pass on a reload.
   if (response.status === 401 || response.status === 429 || response.status >= 500) return { error: 'retry' };

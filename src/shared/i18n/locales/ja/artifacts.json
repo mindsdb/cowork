@@ -523,7 +523,8 @@
     "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
     "changePublished": "公開しました",
-    "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。"
+    "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",
+    "frontendInsteadOfLive": "ここではライブのアプリを表示できないため、作成時のデータでページを表示しています。再読み込みすると、ライブのアプリをもう一度試します。"
   },
   "artifactsView": {
     "sort": {
