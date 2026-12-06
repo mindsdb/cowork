@@ -166,8 +166,9 @@ export async function loadHtmlPreview({
   // An org fullstack app not published yet (ENG-5126): its frontend is a page
   // like any other, so it previews from its draft. Its `api()` calls have no
   // backend there, so it shows the data it was built with until it's
-  // published; the viewer says so.
-  const awaitingPublish = isBackend && !!publishedApp && !publishedAppUrl(publishedApp.url) && !!draftPreviewUrl;
+  // published; the viewer says so. Only with no address yet: an address
+  // that isn't an https page is still refused below.
+  const awaitingPublish = isBackend && !!publishedApp && !publishedApp.url && !!draftPreviewUrl;
   const result = (fields) => ({
     kind: 'static', url: '', doc: '', port: null, expiresAt: null, awaitingPublish, ...fields,
   });

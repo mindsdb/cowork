@@ -146,7 +146,7 @@ vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
 import { ArtifactViewer } from './ArtifactViewer';
 import { publishedAppUrl } from './htmlPreviewSource';
-import { mountArtifactPreview } from '../../api';
+import { mountArtifactPreview, previewArtifact } from '../../api';
 import { host } from '../../../platform/host';
 
 // A full-stack app on an org deployment (ENG-4687): the server can't start its
@@ -225,14 +225,23 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     expect(publishedFrameCredential).not.toHaveBeenCalled();
   });
 
-  it('frames nothing but an https page as the published app', async () => {
+  it('frames nothing but an https page', async () => {
     published.url = 'javascript:alert(1)';
-    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    expect(await screen.findByText(/Live data starts once the app is published/)).toBeInTheDocument();
-    expect((await frameOf()).getAttribute('src') || '').not.toContain('javascript:');
+    expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
+    expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull();
     expect(publishedFrameCredential).not.toHaveBeenCalled();
+  });
+
+  it('drops the note when the viewer moves to another file', async () => {
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
+    vi.mocked(previewArtifact).mockResolvedValue({ content: 'notes' });
+    const view = render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+    await screen.findByText(/Live data starts once the app is published/);
+
+    view.rerender(<ArtifactViewer open artifact={{ ...app, id: 'b', path: '/artifacts/other/notes.txt', type: 'document', ext: '.txt', draftUrl: '' }} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull());
   });
 
   it('still says it shows once published when there is no draft to preview', async () => {
