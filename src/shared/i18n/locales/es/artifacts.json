@@ -203,7 +203,12 @@
     "option": "Revisión {number} · {summary}{current, select, yes { (actual)} other {}}",
     "discard": "Descartar",
     "saveTooltip": "Guardar revisión (⌘S)",
-    "save": "Guardar"
+    "save": "Guardar",
+    "notPublished": "Sin publicar",
+    "publishChanges": "Publicar cambios",
+    "publishing": "Publicando…",
+    "publishChangesLabel": "Publicar {count, plural, one {# cambio} other {# cambios}}",
+    "publishChangesTooltip": "{count, plural, one {# cambio aún no está} other {# cambios aún no están}} en la página publicada. Todavía muestra la revisión {number}. Publica para actualizarla en el mismo enlace."
   },
   "sourceEditor": {
     "source": "Código fuente del artefacto",
@@ -522,7 +527,12 @@
     "deleteTitle": "¿Eliminar artefacto?",
     "deleteMessage": "\"{title}\" se eliminará de forma permanente. No se puede deshacer.",
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
-    "changePublished": "Publicado"
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos.",
+    "frontendInsteadOfLive": "Esta vista previa muestra la app con los datos con los que se creó.",
+    "openLiveApp": "Abrir la app en vivo",
+    "publishedRevisionNote": "Publicado. La página en vivo ya muestra la revisión {number}.",
+    "publishedNote": "Publicado. La página en vivo está al día."
   },
   "artifactsView": {
     "sort": {
@@ -695,7 +705,8 @@
       "reading": "Leyendo el artefacto…",
       "writing": "Escribiendo el cambio…",
       "checking": "Comprobando la vista previa…",
-      "fixing": "Corrigiendo lo que encontró la comprobación…"
+      "fixing": "Corrigiendo lo que encontró la comprobación…",
+      "publishing": "Publicando el cambio…"
     },
     "handingOff": "Enviando al chat…",
     "applied": "Hecho.",

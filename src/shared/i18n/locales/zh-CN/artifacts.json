@@ -203,7 +203,12 @@
     "option": "修订版本 {number} · {summary}{current, select, yes {（当前）} other {}}",
     "discard": "放弃",
     "saveTooltip": "保存修订版本（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未发布",
+    "publishChanges": "发布更改",
+    "publishing": "正在发布…",
+    "publishChangesLabel": "发布 {count, plural, other {# 项更改}}",
+    "publishChangesTooltip": "{count, plural, other {# 项更改}}尚未显示在已发布的页面上。该页面仍显示修订版 {number}。发布后会在同一链接更新。"
   },
   "sourceEditor": {
     "source": "产物源代码",
@@ -522,7 +527,12 @@
     "deleteTitle": "删除产物？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
-    "changePublished": "已发布"
+    "changePublished": "已发布",
+    "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
+    "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
+    "openLiveApp": "打开实时应用",
+    "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
+    "publishedNote": "已发布。已发布的页面已是最新。"
   },
   "artifactsView": {
     "sort": {
@@ -695,7 +705,8 @@
       "reading": "正在读取产物…",
       "writing": "正在写入修改…",
       "checking": "正在检查预览…",
-      "fixing": "正在修复检查发现的问题…"
+      "fixing": "正在修复检查发现的问题…",
+      "publishing": "正在发布更改…"
     },
     "handingOff": "正在发送到聊天…",
     "applied": "已完成。",

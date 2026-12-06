@@ -275,6 +275,31 @@ describe('ArtifactViewer quick edit bar', () => {
     expect(within(thread()).getByRole('button', { name: 'Undo' })).toBeEnabled();
   });
 
+  // MindsHub mode publishes a published artifact's change with it (the
+  // server's `published`): the thread says so, and shows the stage meanwhile.
+  it('says Published in the thread when the change went live with the edit', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays(
+      { type: 'progress', stage: 'publishing' },
+      { ...applied, published: true },
+    ));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(await within(thread()).findByText('Published. The live page is up to date.')).toBeInTheDocument();
+  });
+
+  it('says nothing about publishing for a draft', async () => {
+    workspaceApi.streamQuickEdit.mockImplementation(plays({ ...applied, published: null }));
+    renderViewer();
+    await screen.findByTitle('Launch brief');
+    ask('Make the title blue');
+
+    await within(thread()).findByText('Made the title blue.');
+    expect(within(thread()).queryByText(/^Published\./)).toBeNull();
+  });
+
   it('sends the earlier messages as history and the new head as the expected revision', async () => {
     workspaceApi.streamQuickEdit.mockImplementation(plays(applied));
     renderViewer();

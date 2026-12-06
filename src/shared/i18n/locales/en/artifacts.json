@@ -203,7 +203,12 @@
     "option": "Revision {number} · {summary}{current, select, yes { (current)} other {}}",
     "discard": "Discard",
     "saveTooltip": "Save revision (⌘S)",
-    "save": "Save"
+    "save": "Save",
+    "notPublished": "Not published",
+    "publishChanges": "Publish changes",
+    "publishing": "Publishing…",
+    "publishChangesLabel": "Publish {count, plural, one {# change} other {# changes}}",
+    "publishChangesTooltip": "{count, plural, one {# change isn't} other {# changes aren't}} on the published page yet. It still shows revision {number}. Publish to update it at the same link."
   },
   "sourceEditor": {
     "source": "Artifact source",
@@ -522,7 +527,12 @@
     "deleteTitle": "Delete artifact?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
-    "changePublished": "Published"
+    "changePublished": "Published",
+    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",
+    "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
+    "openLiveApp": "Open the live app",
+    "publishedRevisionNote": "Published. The live page now shows revision {number}.",
+    "publishedNote": "Published. The live page is up to date."
   },
   "artifactsView": {
     "sort": {
@@ -695,7 +705,8 @@
       "reading": "Reading the artifact…",
       "writing": "Writing the change…",
       "checking": "Checking the preview…",
-      "fixing": "Fixing what the check found…"
+      "fixing": "Fixing what the check found…",
+      "publishing": "Publishing the change…"
     },
     "handingOff": "Sending to the chat…",
     "applied": "Done.",

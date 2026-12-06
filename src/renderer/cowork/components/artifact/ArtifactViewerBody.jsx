@@ -355,8 +355,11 @@ export function ArtifactViewerBody({
             ) : showEditor ? sourceEditor : previewContent}
           </div>
           {/* The compact toolbar is for placing and revealing comments. It
-              shows with the inbox, and closing either turns Comments off. */}
-          {commentsOpen && commentsEnabled && (
+              shows with the inbox, and closing either turns Comments off.
+              Not over a published app: its frame holds only the app's own
+              code, with no comment layer to place a pin, so Comment would do
+              nothing; its comments are left in the inbox's composer. */}
+          {commentsOpen && commentsEnabled && previewKind !== 'published' && (
             <CommentsToolbar
               mode={layer.mode}
               onChangeMode={(on) => (layer.setPlacing ? layer.setPlacing(on) : layer.toggleMode())}

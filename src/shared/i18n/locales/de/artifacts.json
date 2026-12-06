@@ -203,7 +203,12 @@
     "option": "Revision {number} · {summary}{current, select, yes { (aktuell)} other {}}",
     "discard": "Verwerfen",
     "saveTooltip": "Revision speichern (⌘S)",
-    "save": "Speichern"
+    "save": "Speichern",
+    "notPublished": "Nicht veröffentlicht",
+    "publishChanges": "Änderungen veröffentlichen",
+    "publishing": "Wird veröffentlicht…",
+    "publishChangesLabel": "{count, plural, one {# Änderung} other {# Änderungen}} veröffentlichen",
+    "publishChangesTooltip": "{count, plural, one {# Änderung ist} other {# Änderungen sind}} noch nicht auf der veröffentlichten Seite. Sie zeigt noch Revision {number}. Veröffentliche, um sie unter demselben Link zu aktualisieren."
   },
   "sourceEditor": {
     "source": "Quelltext des Artefakts",
@@ -522,7 +527,12 @@
     "deleteTitle": "Artefakt löschen?",
     "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
-    "changePublished": "Veröffentlicht"
+    "changePublished": "Veröffentlicht",
+    "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten.",
+    "frontendInsteadOfLive": "Diese Vorschau zeigt die App mit den Daten, mit denen sie erstellt wurde.",
+    "openLiveApp": "Live-App öffnen",
+    "publishedRevisionNote": "Veröffentlicht. Die Live-Seite zeigt jetzt Revision {number}.",
+    "publishedNote": "Veröffentlicht. Die Live-Seite ist aktuell."
   },
   "artifactsView": {
     "sort": {
@@ -695,7 +705,8 @@
       "reading": "Artefakt wird gelesen…",
       "writing": "Änderung wird geschrieben…",
       "checking": "Vorschau wird geprüft…",
-      "fixing": "Gefundene Fehler werden behoben…"
+      "fixing": "Gefundene Fehler werden behoben…",
+      "publishing": "Änderung wird veröffentlicht…"
     },
     "handingOff": "Wird an den Chat gesendet…",
     "applied": "Fertig.",

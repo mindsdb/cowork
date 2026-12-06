@@ -203,7 +203,12 @@
     "option": "リビジョン{number} · {summary}{current, select, yes {（現在）} other {}}",
     "discard": "破棄",
     "saveTooltip": "リビジョンを保存（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未公開",
+    "publishChanges": "変更を公開",
+    "publishing": "公開中…",
+    "publishChangesLabel": "{count, plural, other {# 件の変更}}を公開",
+    "publishChangesTooltip": "{count, plural, other {# 件の変更}}がまだ公開ページに反映されていません。公開ページはまだリビジョン {number} です。公開すると同じリンクで更新されます。"
   },
   "sourceEditor": {
     "source": "アーティファクトのソース",
@@ -522,7 +527,12 @@
     "deleteTitle": "アーティファクトを削除しますか？",
     "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
-    "changePublished": "公開しました"
+    "changePublished": "公開しました",
+    "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",
+    "frontendInsteadOfLive": "このプレビューは、作成時のデータでアプリを表示しています。",
+    "openLiveApp": "ライブのアプリを開く",
+    "publishedRevisionNote": "公開しました。公開ページはリビジョン {number} になりました。",
+    "publishedNote": "公開しました。公開ページは最新です。"
   },
   "artifactsView": {
     "sort": {
@@ -695,7 +705,8 @@
       "reading": "アーティファクトを読み込んでいます…",
       "writing": "変更を書き込んでいます…",
       "checking": "プレビューを確認しています…",
-      "fixing": "見つかった問題を修正しています…"
+      "fixing": "見つかった問題を修正しています…",
+      "publishing": "変更を公開しています…"
     },
     "handingOff": "チャットに送信しています…",
     "applied": "完了しました。",
