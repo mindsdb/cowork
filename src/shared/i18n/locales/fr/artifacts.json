@@ -522,7 +522,8 @@
     "deleteTitle": "Supprimer l’artefact ?",
     "deleteMessage": "« {title} » sera définitivement supprimé. Cette action est irréversible.",
     "changedElsewhere": "Cet artefact a changé. Recharger",
-    "changePublished": "Publié"
+    "changePublished": "Publié",
+    "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes."
   },
   "artifactsView": {
     "sort": {

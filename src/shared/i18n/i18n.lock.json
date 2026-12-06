@@ -30531,6 +30531,40 @@
       "text": "5e0cb206d461"
     }
   },
+  "artifacts:viewer.frontendBeforePublish": {
+    "de": {
+      "from": "22ecbc3b140f",
+      "text": "943f9d1323c5"
+    },
+    "es": {
+      "from": "22ecbc3b140f",
+      "text": "8ecbd34449ea"
+    },
+    "fr": {
+      "from": "22ecbc3b140f",
+      "text": "364e93248923"
+    },
+    "it": {
+      "from": "22ecbc3b140f",
+      "text": "495129c5f212"
+    },
+    "ja": {
+      "from": "22ecbc3b140f",
+      "text": "b77686b6331b"
+    },
+    "ko": {
+      "from": "22ecbc3b140f",
+      "text": "a00a06d5a6fc"
+    },
+    "pt-BR": {
+      "from": "22ecbc3b140f",
+      "text": "8d755352da3a"
+    },
+    "zh-CN": {
+      "from": "22ecbc3b140f",
+      "text": "c0489ccd350f"
+    }
+  },
   "artifacts:viewer.keepEditing": {
     "de": {
       "from": "e76fd2add010",

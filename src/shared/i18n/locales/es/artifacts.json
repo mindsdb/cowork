@@ -522,7 +522,8 @@
     "deleteTitle": "¿Eliminar artefacto?",
     "deleteMessage": "\"{title}\" se eliminará de forma permanente. No se puede deshacer.",
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
-    "changePublished": "Publicado"
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos."
   },
   "artifactsView": {
     "sort": {

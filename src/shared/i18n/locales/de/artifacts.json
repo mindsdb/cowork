@@ -522,7 +522,8 @@
     "deleteTitle": "Artefakt löschen?",
     "deleteMessage": "„{title}“ wird endgültig gelöscht. Dies kann nicht rückgängig gemacht werden.",
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
-    "changePublished": "Veröffentlicht"
+    "changePublished": "Veröffentlicht",
+    "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten."
   },
   "artifactsView": {
     "sort": {

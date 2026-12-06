@@ -144,6 +144,7 @@ function withFlags(url, cacheVersion, withCommentLayer) {
  *   Only the viewer passes it; its frame keeps the app's own origin.
  * @returns {Promise<{
  *   kind: 'static' | 'proxy' | 'published',
+ *   awaitingPublish: boolean,
  *   url: string,
  *   doc: string,
  *   port: number | null,
@@ -162,14 +163,21 @@ export async function loadHtmlPreview({
 }) {
   const draftPreviewUrl = artifact?.draftUrl || '';
   const isBackend = BACKEND_ARTIFACT_TYPES.has(artifact?.type);
-  const result = (fields) => ({ kind: 'static', url: '', doc: '', port: null, expiresAt: null, ...fields });
+  // An org fullstack app not published yet (ENG-5126): its frontend is a page
+  // like any other, so it previews from its draft. Its `api()` calls have no
+  // backend there, so it shows the data it was built with until it's
+  // published; the viewer says so.
+  const awaitingPublish = isBackend && !!publishedApp && !publishedAppUrl(publishedApp.url) && !!draftPreviewUrl;
+  const result = (fields) => ({
+    kind: 'static', url: '', doc: '', port: null, expiresAt: null, awaitingPublish, ...fields,
+  });
 
   // An org deployment can't start a fullstack app's backend (preview-mount is
   // desktop-only), but the app runs on its artifact host once published. The
   // frame loads that host with a credential from the view host, so a
   // restricted app opens signed in. An address that isn't an https page, or a
   // refusal, is no preview.
-  if (isBackend && publishedApp) {
+  if (isBackend && publishedApp && !awaitingPublish) {
     if (!publishedAppUrl(publishedApp.url)) {
       throw new HtmlPreviewError(tr('viewer.appNotPublishedYet'), { stage: 'published' });
     }
@@ -184,7 +192,7 @@ export async function loadHtmlPreview({
     return result({ kind: 'published', url, expiresAt: frame.exp });
   }
 
-  if (draftPreviewUrl && (!isBackend || !hasActionPath)) {
+  if (draftPreviewUrl && (!isBackend || !hasActionPath || awaitingPublish)) {
     const linkRef = draftLinkEnabled ? artifactWorkspaceRef(artifact) : null;
     if (linkRef) {
       // A new link on every load: each expires (the caller reads `expiresAt`).

@@ -522,7 +522,8 @@
     "deleteTitle": "아티팩트를 삭제할까요?",
     "deleteMessage": "‘{title}’이(가) 영구적으로 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "changedElsewhere": "이 아티팩트가 변경되었습니다. 다시 불러오기",
-    "changePublished": "게시됨"
+    "changePublished": "게시됨",
+    "frontendBeforePublish": "페이지를 만들 때의 데이터로 표시하고 있습니다. 실시간 데이터는 앱이 게시된 후 몇 분 안에 시작됩니다."
   },
   "artifactsView": {
     "sort": {

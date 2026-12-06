@@ -160,7 +160,7 @@ describe('loadHtmlPreview: a published full-stack app', () => {
   it('frames the app on its artifact host with a token, and reports when it expires', async () => {
     publishedFrameCredential.mockResolvedValue({ origin: ORIGIN, credential: 'v1.p.s', exp: 1_900_000_000 });
     expect(await load()).toEqual({
-      kind: 'published', url: `${ORIGIN}/_t/v1.p.s/`, doc: '', port: null, expiresAt: 1_900_000_000,
+      kind: 'published', url: `${ORIGIN}/_t/v1.p.s/`, doc: '', port: null, expiresAt: 1_900_000_000, awaitingPublish: false,
     });
     expect(publishedFrameCredential).toHaveBeenCalledWith(PUBLISHED, expect.any(Function), signal);
     expect(mountArtifactPreview).not.toHaveBeenCalled();
@@ -181,6 +181,21 @@ describe('loadHtmlPreview: a published full-stack app', () => {
     expect(error.stage).toBe('published');
     expect(error.reason).toBe(reason);
     expect(error.message).not.toBe('');
+  });
+
+  it('previews the frontend from its draft until the app is published, and says so (ENG-5126)', async () => {
+    const drafted = { ...app, draftUrl: '/api/v1/artifacts/drafts/p/app/static/index.html' };
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<p>As of 14:05</p>' });
+    inlineHtmlFromApi.mockImplementation(async (html) => html);
+    const out = await loadHtmlPreview({ ...base, hasActionPath: false, artifact: drafted, publishedApp: { url: '' } });
+    expect(out.awaitingPublish).toBe(true);
+    expect(out.kind).toBe('static');
+    expect(out.doc || out.url).toBeTruthy();
+    expect(publishedFrameCredential).not.toHaveBeenCalled();
+    // Once published, the same app frames its artifact host again.
+    publishedFrameCredential.mockResolvedValue({ origin: ORIGIN, credential: 'v1.p.s', exp: 1_900_000_000 });
+    const live = await loadHtmlPreview({ ...base, hasActionPath: false, artifact: drafted, publishedApp: { url: PUBLISHED } });
+    expect(live).toMatchObject({ kind: 'published', awaitingPublish: false });
   });
 
   it('says it shows once published, and asks nothing, without an https address', async () => {

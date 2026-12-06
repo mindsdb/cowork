@@ -212,17 +212,31 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     expect(publishedFrameCredential).toHaveBeenCalledWith(LIVE, getAccessToken, expect.any(AbortSignal));
   });
 
-  it('says it shows once published instead of erroring, when it has no address yet', async () => {
+  // ENG-5126: its frontend is a page like any other, so until the app is
+  // published it previews from its draft, showing the data it was built
+  // with, and says live data follows.
+  it('previews the frontend from its draft until the app is published, and says so', async () => {
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA as of 14:05</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
-    expect(screen.queryByTitle('Team Shared Todo')).toBeNull();
+    expect(await screen.findByText(/Live data starts once the app is published/)).toBeInTheDocument();
+    expect(await frameOf()).toBeInTheDocument();
+    expect(screen.queryByText(/This app shows here once it's published/)).toBeNull();
     expect(publishedFrameCredential).not.toHaveBeenCalled();
   });
 
-  it('frames nothing but an https page', async () => {
+  it('frames nothing but an https page as the published app', async () => {
     published.url = 'javascript:alert(1)';
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/Live data starts once the app is published/)).toBeInTheDocument();
+    expect((await frameOf()).getAttribute('src') || '').not.toContain('javascript:');
+    expect(publishedFrameCredential).not.toHaveBeenCalled();
+  });
+
+  it('still says it shows once published when there is no draft to preview', async () => {
+    render(<ArtifactViewer open artifact={{ ...app, draftUrl: '' }} onClose={vi.fn()} />);
 
     expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
     expect(publishedFrameCredential).not.toHaveBeenCalled();

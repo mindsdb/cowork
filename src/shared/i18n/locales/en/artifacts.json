@@ -522,7 +522,8 @@
     "deleteTitle": "Delete artifact?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
-    "changePublished": "Published"
+    "changePublished": "Published",
+    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes."
   },
   "artifactsView": {
     "sort": {

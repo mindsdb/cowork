@@ -522,7 +522,8 @@
     "deleteTitle": "Eliminare l’artefatto?",
     "deleteMessage": "«{title}» verrà eliminato definitivamente. L’operazione non può essere annullata.",
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
-    "changePublished": "Pubblicato"
+    "changePublished": "Pubblicato",
+    "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti."
   },
   "artifactsView": {
     "sort": {

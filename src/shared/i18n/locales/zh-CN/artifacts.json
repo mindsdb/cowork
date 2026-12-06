@@ -522,7 +522,8 @@
     "deleteTitle": "删除产物？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
-    "changePublished": "已发布"
+    "changePublished": "已发布",
+    "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。"
   },
   "artifactsView": {
     "sort": {

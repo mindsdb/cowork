@@ -522,7 +522,8 @@
     "deleteTitle": "Excluir artefato?",
     "deleteMessage": "\"{title}\" será excluído permanentemente. Não é possível desfazer.",
     "changedElsewhere": "Este artefato mudou. Recarregar",
-    "changePublished": "Publicado"
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Mostrando a página com os dados com que foi criada. Os dados ao vivo começam quando o app for publicado, em alguns minutos."
   },
   "artifactsView": {
     "sort": {

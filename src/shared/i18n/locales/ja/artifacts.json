@@ -522,7 +522,8 @@
     "deleteTitle": "アーティファクトを削除しますか？",
     "deleteMessage": "「{title}」は完全に削除されます。この操作は取り消せません。",
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
-    "changePublished": "公開しました"
+    "changePublished": "公開しました",
+    "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。"
   },
   "artifactsView": {
     "sort": {

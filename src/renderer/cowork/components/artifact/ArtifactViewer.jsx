@@ -232,6 +232,8 @@ export function ArtifactViewer({
   // reason from publishedFrameCredential and the error it showed), and whether
   // its frame token is past the deadline, after which its requests fail.
   const [publishedFailure, setPublishedFailure] = useState(null);
+  // An org fullstack app showing its frontend before it's published (loadHtmlPreview).
+  const [awaitingPublish, setAwaitingPublish] = useState(false);
   const [publishedSessionEnded, setPublishedSessionEnded] = useState(false);
   const publishedDeadlineRef = useRef(0);
   const [backendPort, setBackendPort] = useState(null);
@@ -968,6 +970,7 @@ export function ArtifactViewer({
       .then((source) => {
         if (cancelled) return;
         setPreviewKind(source.kind);
+        setAwaitingPublish(!!source.awaitingPublish);
         // A published app's frame never takes a comment layer, so there is
         // none to reload for when comments open or Live edit closes.
         if (source.kind === 'published') commentLayerMountedRef.current = true;
@@ -994,6 +997,7 @@ export function ArtifactViewer({
         // Links off reruns this effect, which then takes the srcdoc path.
         if (e?.stage === 'draft-link' && await withdrawDraftLinks(e.cause)) return;
         if (cancelled) return;
+        setAwaitingPublish(false);
         if (e?.stage === 'published' && e.reason) setPublishedFailure({ reason: e.reason, message: e.message });
         setErr(e?.message || t('viewer.loadFailed'));
       })
@@ -1949,6 +1953,11 @@ export function ArtifactViewer({
         <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>
           {Ico.reload(14)} <span>{t('viewer.changedElsewhere')}</span>
         </button>
+      )}
+      {awaitingPublish && (
+        <div className="artifact-feedback-notice is-status" role="status">
+          {Ico.clock(14)} <span>{t('viewer.frontendBeforePublish')}</span>
+        </div>
       )}
       {draftLinkExpired && (
         <button type="button" className="artifact-feedback-notice" onClick={onReload}>
