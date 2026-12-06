@@ -246,6 +246,9 @@ export function useQuickEdit(artifact, {
             previewFresh,
             edit: { replyId, revisionId: done.revisionId || null, previousRevisionId: done.previousRevisionId || null },
           });
+          // MindsHub mode publishes a published artifact's change with it:
+          // the thread says it's live, as Publish changes does.
+          if (done.published === true) note(i18n.t('viewer.publishedNote', { ns: 'artifacts' }));
           break;
         case 'noop':
           patchReply(replyId, { state: 'noop', summary });
@@ -378,7 +381,7 @@ export function useQuickEdit(artifact, {
       }
     }
     return true;
-  }, [artifact, direct, patchReply]);
+  }, [artifact, direct, note, patchReply]);
 
   // `options.expectedRevisionId`: the revision a save made just before sending;
   // `options.images`: the bar's pending images.

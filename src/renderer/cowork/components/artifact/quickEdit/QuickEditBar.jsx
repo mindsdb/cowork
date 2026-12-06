@@ -101,7 +101,7 @@ function useThreadHeight(innerRef, active) {
   }, [innerRef, active]);
   return height;
 }
-const KNOWN_STAGES = new Set(['reading', 'writing', 'checking', 'fixing']);
+const KNOWN_STAGES = new Set(['reading', 'writing', 'checking', 'fixing', 'publishing']);
 
 // The images a sent message carried, small, under its text.
 function SentImages({ images }) {

@@ -705,7 +705,8 @@
       "reading": "Leyendo el artefacto…",
       "writing": "Escribiendo el cambio…",
       "checking": "Comprobando la vista previa…",
-      "fixing": "Corrigiendo lo que encontró la comprobación…"
+      "fixing": "Corrigiendo lo que encontró la comprobación…",
+      "publishing": "Publicando el cambio…"
     },
     "handingOff": "Enviando al chat…",
     "applied": "Hecho.",

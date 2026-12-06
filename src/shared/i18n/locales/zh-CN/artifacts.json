@@ -705,7 +705,8 @@
       "reading": "正在读取产物…",
       "writing": "正在写入修改…",
       "checking": "正在检查预览…",
-      "fixing": "正在修复检查发现的问题…"
+      "fixing": "正在修复检查发现的问题…",
+      "publishing": "正在发布更改…"
     },
     "handingOff": "正在发送到聊天…",
     "applied": "已完成。",

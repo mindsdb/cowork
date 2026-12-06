@@ -25023,6 +25023,40 @@
       "text": "120baee06463"
     }
   },
+  "artifacts:quickEdit.stage.publishing": {
+    "de": {
+      "from": "02abdb751e64",
+      "text": "3c6b80197f08"
+    },
+    "es": {
+      "from": "02abdb751e64",
+      "text": "a18c2f692a2a"
+    },
+    "fr": {
+      "from": "02abdb751e64",
+      "text": "fe96c1d5f060"
+    },
+    "it": {
+      "from": "02abdb751e64",
+      "text": "74922e73c57d"
+    },
+    "ja": {
+      "from": "02abdb751e64",
+      "text": "affbe43a9520"
+    },
+    "ko": {
+      "from": "02abdb751e64",
+      "text": "8348068ae919"
+    },
+    "pt-BR": {
+      "from": "02abdb751e64",
+      "text": "1b54e057af4b"
+    },
+    "zh-CN": {
+      "from": "02abdb751e64",
+      "text": "5c9681aa33f6"
+    }
+  },
   "artifacts:quickEdit.stage.reading": {
     "de": {
       "from": "21847f36b5fc",

@@ -705,7 +705,8 @@
       "reading": "Artefakt wird gelesen…",
       "writing": "Änderung wird geschrieben…",
       "checking": "Vorschau wird geprüft…",
-      "fixing": "Gefundene Fehler werden behoben…"
+      "fixing": "Gefundene Fehler werden behoben…",
+      "publishing": "Änderung wird veröffentlicht…"
     },
     "handingOff": "Wird an den Chat gesendet…",
     "applied": "Fertig.",

@@ -705,7 +705,8 @@
       "reading": "Reading the artifact…",
       "writing": "Writing the change…",
       "checking": "Checking the preview…",
-      "fixing": "Fixing what the check found…"
+      "fixing": "Fixing what the check found…",
+      "publishing": "Publishing the change…"
     },
     "handingOff": "Sending to the chat…",
     "applied": "Done.",

@@ -705,7 +705,8 @@
       "reading": "Lecture de l'artefact…",
       "writing": "Écriture de la modification…",
       "checking": "Vérification de l'aperçu…",
-      "fixing": "Correction des problèmes détectés…"
+      "fixing": "Correction des problèmes détectés…",
+      "publishing": "Publication de la modification…"
     },
     "handingOff": "Envoi dans le chat…",
     "applied": "Terminé.",
