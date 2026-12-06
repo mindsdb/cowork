@@ -21,7 +21,8 @@
       "copyMessage": "Copia messaggio",
       "copyResponse": "Copia risposta",
       "agentFallback": "Agente",
-      "submittedData": "Dati inviati"
+      "submittedData": "Dati inviati",
+      "plan": "Piano"
     },
     "incomplete": {
       "spendCeiling": "Interrotta in anticipo: l’attività ha raggiunto il budget di token.",
