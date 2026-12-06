@@ -545,7 +545,16 @@ export function QuickEditBar({
             </Tooltip>
           </div>
           <div className="artifact-quick-edit-thread-inner" ref={threadInnerRef}>
-          {messages.map((m) => (m.role === 'user' ? (
+          {messages.map((m) => (m.role === 'note' ? (
+            <div
+              key={m.id}
+              className={`artifact-quick-edit-msg is-reply is-note${entryClass(m.id)}`}
+              role="status"
+              onAnimationEnd={() => entered(m.id)}
+            >
+              <span className="artifact-quick-edit-note">{Ico.check(14)} {m.text}</span>
+            </div>
+          ) : m.role === 'user' ? (
             <div
               key={m.id}
               className={`artifact-quick-edit-msg is-user${entryClass(m.id)}`}

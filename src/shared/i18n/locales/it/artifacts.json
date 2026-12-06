@@ -529,7 +529,10 @@
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
     "changePublished": "Pubblicato",
     "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti.",
-    "frontendInsteadOfLive": "L’app in tempo reale non può essere mostrata qui, quindi questa è la sua pagina con i dati con cui è stata creata. Ricarica per riprovare con l’app in tempo reale."
+    "frontendInsteadOfLive": "Questa anteprima mostra l’app con i dati con cui è stata creata.",
+    "openLiveApp": "Apri l’app in tempo reale",
+    "publishedRevisionNote": "Pubblicato. La pagina online ora mostra la revisione {number}.",
+    "publishedNote": "Pubblicato. La pagina online è aggiornata."
   },
   "artifactsView": {
     "sort": {

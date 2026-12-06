@@ -529,7 +529,10 @@
     "changedElsewhere": "このアーティファクトは変更されました。再読み込み",
     "changePublished": "公開しました",
     "frontendBeforePublish": "作成時のデータでページを表示しています。ライブデータはアプリの公開後（数分以内）に始まります。",
-    "frontendInsteadOfLive": "ここではライブのアプリを表示できないため、作成時のデータでページを表示しています。再読み込みすると、ライブのアプリをもう一度試します。"
+    "frontendInsteadOfLive": "このプレビューは、作成時のデータでアプリを表示しています。",
+    "openLiveApp": "ライブのアプリを開く",
+    "publishedRevisionNote": "公開しました。公開ページはリビジョン {number} になりました。",
+    "publishedNote": "公開しました。公開ページは最新です。"
   },
   "artifactsView": {
     "sort": {

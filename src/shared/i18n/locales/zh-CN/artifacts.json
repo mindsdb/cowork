@@ -529,7 +529,10 @@
     "changedElsewhere": "此产物已更改。重新加载",
     "changePublished": "已发布",
     "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
-    "frontendInsteadOfLive": "此处无法显示实时应用，因此显示的是用创建时数据生成的页面。重新加载可再次尝试实时应用。"
+    "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
+    "openLiveApp": "打开实时应用",
+    "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
+    "publishedNote": "已发布。已发布的页面已是最新。"
   },
   "artifactsView": {
     "sort": {

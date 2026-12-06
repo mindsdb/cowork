@@ -529,7 +529,10 @@
     "changedElsewhere": "This artifact changed. Reload",
     "changePublished": "Published",
     "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",
-    "frontendInsteadOfLive": "The live app can't be shown here, so this is its page with the data it was built with. Reload to try the live app again."
+    "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
+    "openLiveApp": "Open the live app",
+    "publishedRevisionNote": "Published. The live page now shows revision {number}.",
+    "publishedNote": "Published. The live page is up to date."
   },
   "artifactsView": {
     "sort": {

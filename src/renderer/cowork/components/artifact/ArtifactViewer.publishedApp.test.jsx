@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { getOrgMode, setOrgMode } from '../../../lib/orgMode';
 
@@ -260,23 +260,20 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA as of 14:05</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    expect(await screen.findByText(/The live app can't be shown here/)).toBeInTheDocument();
+    expect(await screen.findByText(/This preview shows the app with the data it was built with/)).toBeInTheDocument();
     expect(await frameOf()).toBeInTheDocument();
     expect(screen.queryByText(/needs a newer published link/)).toBeNull();
     expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull();
   });
 
-  it('tries the live app again from the note, once it can be framed', async () => {
+  it('opens the live app from the note', async () => {
     published.url = LIVE;
-    publishedFrameCredential.mockResolvedValueOnce({ error: 'retry' })
-      .mockResolvedValueOnce({ origin: ORIGIN, credential: 'v1.p.s', exp: null });
+    publishedFrameCredential.mockResolvedValue({ error: 'retry' });
     loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    const note = await screen.findByRole('button', { name: /The live app can't be shown here/ });
-    act(() => { note.click(); });
-    expect((await frameOf()).getAttribute('src')).toContain(`${ORIGIN}/_t/v1.p.s/`);
-    await waitFor(() => expect(screen.queryByText(/The live app can't be shown here/)).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the live app' }));
+    expect(host.openExternal).toHaveBeenCalledWith(LIVE);
   });
 
   it('says why there is no preview, with the published page', async () => {

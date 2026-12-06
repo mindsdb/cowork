@@ -1379,6 +1379,19 @@ export function ArtifactViewer({
     const timer = setTimeout(() => setChangePublished(false), PUBLISHED_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [changePublished]);
+  // "Published" goes in the bar's thread, where the change it puts live was
+  // asked for, with the revision the page now shows; the notice above the
+  // preview only where there is no bar.
+  const announcePublished = () => {
+    const number = workspace.currentRevision?.number;
+    if (canQuickEdit) {
+      quickEdit.note(Number.isFinite(number)
+        ? t('viewer.publishedRevisionNote', { number })
+        : t('viewer.publishedNote'));
+    } else {
+      setChangePublished(true);
+    }
+  };
   const reviewReplyId = reviewingPublish ? workspace.comparison.review?.replyId || null : null;
   const reviewReply = reviewReplyId ? quickEdit.messages.find((m) => m.id === reviewReplyId) : null;
   const publishReview = reviewingPublish ? {
@@ -1388,7 +1401,7 @@ export function ArtifactViewer({
       setPublishReviewFailed(false);
       if (await pub.update()) {
         workspace.setComparison(null);
-        setChangePublished(true);
+        announcePublished();
       } else {
         setPublishReviewFailed(true);
       }
@@ -1444,7 +1457,7 @@ export function ArtifactViewer({
     : null;
   const publishChanges = async () => {
     if (await pub.update()) {
-      setChangePublished(true);
+      announcePublished();
       // The live revision is the workspace load's to name again.
       if (!workspace.dirty) void workspace.load().catch(() => {});
     }
@@ -1988,9 +2001,16 @@ export function ArtifactViewer({
         </div>
       )}
       {draftNoteKind === 'fallback' && (
-        <button type="button" className="artifact-feedback-notice" onClick={onReload}>
-          {Ico.reload(14)} <span>{t('viewer.frontendInsteadOfLive')}</span>
-        </button>
+        <div className="artifact-feedback-notice is-status" role="status">
+          {Ico.eye(14)} <span>
+            {t('viewer.frontendInsteadOfLive')}
+            {publishedAddress && (
+              <button type="button" className="artifact-notice-action" onClick={() => { void host.openExternal(publishedAddress); }}>
+                {t('viewer.openLiveApp')}
+              </button>
+            )}
+          </span>
+        </div>
       )}
       {draftLinkExpired && (
         <button type="button" className="artifact-feedback-notice" onClick={onReload}>

@@ -529,7 +529,10 @@
     "changedElsewhere": "Dieses Artefakt wurde geändert. Neu laden",
     "changePublished": "Veröffentlicht",
     "frontendBeforePublish": "Die Seite zeigt die Daten, mit denen sie erstellt wurde. Live-Daten gibt es, sobald die App veröffentlicht ist, in wenigen Minuten.",
-    "frontendInsteadOfLive": "Die Live-App kann hier nicht angezeigt werden. Das ist ihre Seite mit den Daten, mit denen sie erstellt wurde. Lade neu, um die Live-App noch einmal zu versuchen."
+    "frontendInsteadOfLive": "Diese Vorschau zeigt die App mit den Daten, mit denen sie erstellt wurde.",
+    "openLiveApp": "Live-App öffnen",
+    "publishedRevisionNote": "Veröffentlicht. Die Live-Seite zeigt jetzt Revision {number}.",
+    "publishedNote": "Veröffentlicht. Die Live-Seite ist aktuell."
   },
   "artifactsView": {
     "sort": {

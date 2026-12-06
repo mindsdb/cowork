@@ -529,7 +529,10 @@
     "changedElsewhere": "Cet artefact a changé. Recharger",
     "changePublished": "Publié",
     "frontendBeforePublish": "La page affiche les données avec lesquelles elle a été créée. Les données en direct arrivent une fois l’app publiée, dans quelques minutes.",
-    "frontendInsteadOfLive": "L’app en direct ne peut pas s’afficher ici : voici sa page avec les données avec lesquelles elle a été créée. Rechargez pour réessayer l’app en direct."
+    "frontendInsteadOfLive": "Cet aperçu montre l’app avec les données avec lesquelles elle a été créée.",
+    "openLiveApp": "Ouvrir l’app en direct",
+    "publishedRevisionNote": "Publié. La page en ligne affiche maintenant la révision {number}.",
+    "publishedNote": "Publié. La page en ligne est à jour."
   },
   "artifactsView": {
     "sort": {

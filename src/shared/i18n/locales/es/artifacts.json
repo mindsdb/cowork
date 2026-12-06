@@ -529,7 +529,10 @@
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
     "changePublished": "Publicado",
     "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos.",
-    "frontendInsteadOfLive": "La app en vivo no se puede mostrar aquí, así que esta es su página con los datos con los que se creó. Recarga para volver a intentar con la app en vivo."
+    "frontendInsteadOfLive": "Esta vista previa muestra la app con los datos con los que se creó.",
+    "openLiveApp": "Abrir la app en vivo",
+    "publishedRevisionNote": "Publicado. La página en vivo ya muestra la revisión {number}.",
+    "publishedNote": "Publicado. La página en vivo está al día."
   },
   "artifactsView": {
     "sort": {

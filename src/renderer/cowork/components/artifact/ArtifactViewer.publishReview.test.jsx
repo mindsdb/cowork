@@ -226,7 +226,7 @@ describe('ArtifactViewer: a quick edit to a published artifact', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Publish this change' }));
 
-    expect(await screen.findByText('Published')).toBeInTheDocument();
+    expect(await screen.findByText(/^Published\. The live page/)).toBeInTheDocument();
     expect(publishMock.update).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog', { name: 'Review' })).toBeNull();
   });
@@ -391,7 +391,7 @@ describe('ArtifactViewer: opening an artifact with unshared changes', () => {
 
     fireEvent.click(within(review).getByRole('button', { name: 'Publish this change' }));
 
-    expect(await screen.findByText('Published')).toBeInTheDocument();
+    expect(await screen.findByText(/^Published\. The live page/)).toBeInTheDocument();
     expect(publishMock.update).toHaveBeenCalledTimes(1);
   });
 
@@ -469,7 +469,8 @@ describe('ArtifactViewer: the revision bar says when the published page is behin
 
     expect(publishMock.update).toHaveBeenCalledTimes(1);
     expect(workspaceMock.load).toHaveBeenCalled();
-    expect(await screen.findByText('Published')).toBeInTheDocument();
+    // In the bar's thread, with the revision the page now shows; not above the preview.
+    expect(await screen.findByText('Published. The live page now shows revision 3.')).toBeInTheDocument();
   });
 
   it.each([

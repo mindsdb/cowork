@@ -161,6 +161,14 @@ export function useQuickEdit(artifact, {
     };
   }, [enabled, artifact?.id, artifact?.projectId]);
 
+  // A line from the viewer itself, not the editor: something that happened
+  // to the artifact, such as its changes going live. It never goes to the
+  // model as history.
+  const note = useCallback((text) => {
+    if (!text) return;
+    setMessages((prev) => [...prev, { id: newId(), role: 'note', text }]);
+  }, []);
+
   const patchReply = useCallback((id, patch) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }, []);
@@ -462,7 +470,7 @@ export function useQuickEdit(artifact, {
   const queuedThreadIds = queue.map((entry) => entry.threadId).filter(Boolean);
 
   return {
-    messages, running, direct, send, askAgent, undo, undoableId, cancel,
+    messages, running, direct, send, askAgent, undo, undoableId, cancel, note,
     queue, removeQueued, runningThreadId, queuedThreadIds,
   };
 }
