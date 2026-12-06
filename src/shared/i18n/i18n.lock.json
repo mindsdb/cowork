@@ -44029,6 +44029,40 @@
       "text": "ca558fe8a023"
     }
   },
+  "chat:chatView.turn.plan": {
+    "de": {
+      "from": "fa8ed0bdabdd",
+      "text": "fa8ed0bdabdd"
+    },
+    "es": {
+      "from": "fa8ed0bdabdd",
+      "text": "fa8ed0bdabdd"
+    },
+    "fr": {
+      "from": "fa8ed0bdabdd",
+      "text": "fa8ed0bdabdd"
+    },
+    "it": {
+      "from": "fa8ed0bdabdd",
+      "text": "fa2bd181d8ba"
+    },
+    "ja": {
+      "from": "fa8ed0bdabdd",
+      "text": "5a025aa413db"
+    },
+    "ko": {
+      "from": "fa8ed0bdabdd",
+      "text": "b0fe4ea3ac5a"
+    },
+    "pt-BR": {
+      "from": "fa8ed0bdabdd",
+      "text": "6c55806376ab"
+    },
+    "zh-CN": {
+      "from": "fa8ed0bdabdd",
+      "text": "0f6b1949b093"
+    }
+  },
   "chat:chatView.turn.submittedData": {
     "de": {
       "from": "503121c23ee5",

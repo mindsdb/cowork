@@ -724,7 +724,34 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 
 // A tool's message to the user, rendered like an agent message. Memoised: the
 // live turn re-renders on every progress line, the message never changes.
-const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId }) {
+// The page builder's plan (generate_artifact's brief): a card open while the
+// turn works, folded once its answer is done. A person's own open or close
+// wins from then on.
+const PLAN_TOOL = 'generate_artifact';
+function PlanCard({ markdown, id, conversationId, finished }) {
+  const { t } = useTranslation('chat');
+  const [chosen, setChosen] = useState(null);
+  const open = chosen ?? !finished;
+  return (
+    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
+      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
+        <MarkdownContent
+          text={markdown}
+          id={id}
+          complete
+          conversationId={conversationId}
+          isAssistant
+          enableForms={false}
+        />
+      </Collapsible>
+    </div>
+  );
+}
+
+const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
+  if (toolName === PLAN_TOOL) {
+    return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
   return (
     <MarkdownContent
       text={markdown}
@@ -792,6 +819,8 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
             conversationId={conversationId}
+            toolName={seg.step.data?.toolName || ''}
+            finished={!live}
           />
         </div>,
       );

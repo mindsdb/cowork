@@ -21,7 +21,8 @@
       "copyMessage": "Copiar mensaje",
       "copyResponse": "Copiar respuesta",
       "agentFallback": "Agente",
-      "submittedData": "Datos enviados"
+      "submittedData": "Datos enviados",
+      "plan": "Plan"
     },
     "incomplete": {
       "spendCeiling": "Se detuvo antes: esta tarea alcanzó su presupuesto de tokens.",
