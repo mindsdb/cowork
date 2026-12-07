@@ -968,7 +968,7 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
     expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at/);
+    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
