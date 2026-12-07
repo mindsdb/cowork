@@ -3,8 +3,9 @@ import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
+import StartAttach from '../components/taskmodes/StartAttach';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
@@ -400,6 +401,11 @@ export default function HomeView({
   // untouched use case, nothing typed or attached, leaves the box, and the
   // use case buttons come back.
   useCaseLeaveRequest = 0,
+  // How the person chose to begin with a use case in the gallery: the use
+  // case's id and the start's id (its mode's `starts`). A new pick selects
+  // the use case in the box; while it is there, the start sets the box up.
+  useCaseStartMode = null,
+  useCaseStart = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -427,6 +433,17 @@ export default function HomeView({
     setSeenUseCaseLeave(useCaseLeaveRequest);
     if (isUseCase(taskMode) && releasesUseCase({ draft: getDraft('new'), attachmentCount: attachments?.length })) setTaskMode(null);
   }
+  const pickedStart = findStart(useCaseStartMode, useCaseStart);
+  const pickedStartKey = pickedStart ? `${useCaseStartMode}:${pickedStart.id}` : null;
+  // Only a pick made while Home is shown selects the use case: a start left
+  // from before a send does not come back when Home is opened again.
+  const [seenStartKey, setSeenStartKey] = useState(pickedStartKey);
+  if (pickedStartKey !== seenStartKey) {
+    setSeenStartKey(pickedStartKey);
+    const startMode = TASK_MODES.find((m) => m.id === useCaseStartMode);
+    if (pickedStart && taskMode !== startMode && !codingModeEnabled) setTaskMode(startMode);
+  }
+  const boxStart = pickedStart && taskMode?.id === useCaseStartMode ? pickedStart : null;
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -1072,8 +1089,9 @@ export default function HomeView({
               metaEnd={modeSwitch}
               modelControl={comparison.pickers}
               onSend={sendTracked}
-              placeholder={taskMode ? taskMode.placeholder : undefined}
+              placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
+              lead={boxStart?.attach && !attachments?.length ? <StartAttach start={boxStart} onAttachFiles={onAttachFiles} /> : null}
               onClearTaskMode={() => {
                 if (isUseCase(taskMode)) onUseCaseCleared?.();
                 setTaskMode(null);

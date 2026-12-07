@@ -545,7 +545,8 @@
     "makeSomethingNew": "Crie algo novo",
     "showingMode": "Caso de uso: {mode}",
     "clearMode": "Mostrar todos os casos de uso, não só {mode}",
-    "modeIntro": "Ideias para você começar com {mode}."
+    "modeIntro": "Ideias para você começar com {mode}.",
+    "howToStart": "Como você quer começar?"
   },
   "usageGauge": {
     "window": {

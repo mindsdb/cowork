@@ -545,7 +545,8 @@
     "makeSomethingNew": "创建新内容",
     "showingMode": "用例：{mode}",
     "clearMode": "显示所有用例，而不只是{mode}",
-    "modeIntro": "帮你开始使用{mode}的一些思路。"
+    "modeIntro": "帮你开始使用{mode}的一些思路。",
+    "howToStart": "你想怎么开始？"
   },
   "usageGauge": {
     "window": {

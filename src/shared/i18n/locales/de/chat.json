@@ -577,6 +577,27 @@
         "3": "Marktchancen für eine Produkteinführung recherchieren",
         "4": "Update dieser Woche auf Basis der letzten Woche entwerfen",
         "5": "Einen Bericht in eine Präsentation umwandeln"
+      },
+      "starts": {
+        "make": {
+          "label": "Neue Präsentation erstellen",
+          "description": "Aus einer Idee oder ein paar Notizen",
+          "placeholder": "Worum geht es in Ihrer Präsentation? Fügen Sie Notizen ein oder hängen Sie ein Dokument an"
+        },
+        "improve": {
+          "label": "Meine Präsentation verbessern",
+          "description": "Neu gestalten, kürzen oder Sprechernotizen hinzufügen",
+          "placeholder": "Was soll sich ändern? Zum Beispiel: ein klareres Design, auf 10 Folien kürzen, Sprechernotizen hinzufügen",
+          "attachTitle": "Präsentation anhängen",
+          "attachHint": "PowerPoint oder PDF"
+        },
+        "document": {
+          "label": "Dokument in Folien umwandeln",
+          "description": "Aus einem Bericht, Dokument oder Artikel",
+          "placeholder": "Fügen Sie Ihr Dokument hier ein oder hängen Sie es an, und sagen Sie, für wen der Vortrag ist",
+          "attachTitle": "Dokument anhängen",
+          "attachHint": "Word, PDF oder Text, oder fügen Sie es in das Feld ein"
+        }
       }
     },
     "website": {
@@ -681,7 +702,8 @@
     "own-work": {
       "chipLabel": "Ihre Arbeit",
       "placeholder": "Fügen Sie Text oder einen Link ein oder hängen Sie eine Datei an"
-    }
+    },
+    "chooseFile": "Datei auswählen"
   },
   "taskRows": {
     "openProject": "{project} öffnen",

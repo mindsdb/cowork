@@ -9,6 +9,7 @@ import {
 } from './galleryRules';
 import {
   trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable,
+  trackUseCaseStartPicked,
 } from '../../lib/analytics';
 
 const OFFERED = galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell });
@@ -143,10 +144,29 @@ export function useHomeGallery({
     return onUseCase;
   }, [place.mode, hide, clearMode]);
 
+  // A start the column was opened with came from a link; one picked in the
+  // column is recorded as it is clicked. Each is recorded once.
+  const recordedStartRef = useRef(null);
+  useEffect(() => {
+    const key = place.mode && pickedStart ? `${place.mode}:${pickedStart}` : null;
+    if (key && key !== recordedStartRef.current) trackUseCaseStartPicked(place.mode, pickedStart, { fromLink: true });
+    recordedStartRef.current = key;
+  }, [place.mode, pickedStart]);
+
+  // The person picked how to begin with the use case the column is on.
+  const pickStart = useCallback((startId) => {
+    if (!place.mode) return;
+    recordedStartRef.current = `${place.mode}:${startId}`;
+    trackUseCaseStartPicked(place.mode, startId, { fromLink: false });
+    setPickedStart(startId);
+  }, [place.mode]);
+
   // `send` is what the click decided (startsNow), carried with the pick so a
-  // pick that waits (Home still loading) does what the button said.
+  // pick that waits (Home still loading) does what the button said. An example
+  // is a start of its own, so it replaces a picked one.
   const start = useCallback((entry, send = sendsAtOnce(entry)) => {
     trackGalleryExampleStarted(entry.id, send);
+    setPickedStart(null);
     setPick({ entry, send, bump: Date.now() });
     hide('started');
   }, [hide]);
@@ -179,6 +199,7 @@ export function useHomeGallery({
     retry: load,
     show,
     showFor,
+    pickStart,
     clearMode,
     close,
     hide,

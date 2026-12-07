@@ -21,6 +21,12 @@
 // sample can set its own `ownData` to differ from its mode. Games, websites
 // and apps make something new and have nothing of the person's to swap in.
 //
+// `starts` (optional) are the ways to begin with a use case, offered in the
+// Use Case Gallery when it is opened on that use case. Picking one selects the
+// use case in the box and gives the box that start's placeholder; a start
+// with `attach` puts an attach area in the box first. `accept` only narrows
+// the file picker: any file can still be dropped or pasted. Nothing is sent.
+//
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
 // sample cards under a heading, the rest render plain rows. `chipNoun`
@@ -41,6 +47,39 @@ export const TASK_MODES = [
     placeholder: 'Describe your presentation topic',
     instruction: 'Create a slide presentation.',
     samplesVariant: 'cards',
+    starts: [
+      {
+        id: 'make',
+        icon: 'sparkle',
+        label: 'Make a new deck',
+        description: 'From an idea or a few notes',
+        placeholder: "What's your presentation about? Paste notes or attach a document",
+      },
+      {
+        id: 'improve',
+        icon: 'presentation',
+        label: 'Improve my deck',
+        description: 'Redesign, shorten or add speaker notes',
+        placeholder: 'What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes',
+        attach: {
+          title: 'Attach your deck',
+          hint: 'PowerPoint or PDF',
+          accept: '.ppt,.pptx,.pdf',
+        },
+      },
+      {
+        id: 'document',
+        icon: 'doc',
+        label: 'Turn a document into slides',
+        description: 'From a report, doc or article',
+        placeholder: 'Paste your document here or attach it, and say who the talk is for',
+        attach: {
+          title: 'Attach your document',
+          hint: 'Word, PDF or text, or paste it into the box',
+          accept: '.doc,.docx,.pdf,.txt,.md,.rtf',
+        },
+      },
+    ],
     samples: [
       {
         label: 'Build quarterly sales performance dashboard',
@@ -525,6 +564,30 @@ for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
       get: () => i18n.t(`taskModes.${mode.id}.${field}`, { ns: 'chat', defaultValue: english }),
     });
   }
+}
+// A start's words, the same way: taskModes.<mode id>.starts.<start id>.<field>.
+const translated = (target, field, key) => {
+  const english = target[field];
+  Object.defineProperty(target, field, {
+    enumerable: true,
+    get: () => i18n.t(key, { ns: 'chat', defaultValue: english }),
+  });
+};
+for (const mode of TASK_MODES) {
+  for (const start of mode.starts ?? []) {
+    const key = `taskModes.${mode.id}.starts.${start.id}`;
+    for (const field of ['label', 'description', 'placeholder']) translated(start, field, `${key}.${field}`);
+    if (start.attach) {
+      translated(start.attach, 'title', `${key}.attachTitle`);
+      translated(start.attach, 'hint', `${key}.attachHint`);
+    }
+  }
+}
+
+/** A use case's start by id, or null. */
+export function findStart(modeId, startId) {
+  const mode = TASK_MODES.find((m) => m.id === modeId);
+  return mode?.starts?.find((s) => s.id === startId) ?? null;
 }
 
 /** A sample's label in the current language: built-in samples by their mode

@@ -1,0 +1,265 @@
+// A start picked for a use case (the gallery's "How do you want to start?")
+// sets up Home's box: the use case selected, the start's placeholder, and an
+// attach area first for a start that begins from the person's file. Nothing
+// is sent.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import HomeView from './HomeView';
+import GalleryColumn from '../components/gallery/GalleryColumn';
+import { useHomeGallery } from '../components/gallery/useHomeGallery';
+import { releasesUseCase } from '../components/gallery/galleryRules';
+import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
+import { TASK_MODES } from '../components/taskmodes/taskModes';
+
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, fetchSkills: vi.fn(async () => []) };
+});
+
+const slides = TASK_MODES.find((m) => m.id === 'slides');
+const MAKE = "What's your presentation about? Paste notes or attach a document";
+const IMPROVE = 'What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes';
+const DOCUMENT = 'Paste your document here or attach it, and say who the talk is for';
+
+const baseProps = () => ({
+  onSend: vi.fn(async () => {}),
+  activeTasks: [],
+  onSelectTask: vi.fn(),
+  onClearActive: vi.fn(),
+  project: { name: 'general' },
+  projects: [{ name: 'general' }],
+  models: [],
+  onProjectChange: vi.fn(),
+  onModelChange: vi.fn(),
+  configReady: true,
+  serverOnline: true,
+  skipIntro: true,
+  onPrefill: vi.fn(),
+  onShowUseCase: vi.fn(),
+  onUseCaseCleared: vi.fn(),
+  onAttachFiles: vi.fn(),
+});
+
+const renderHome = (overrides = {}) => {
+  const props = { ...baseProps(), ...overrides };
+  const view = render(<HomeView {...props} />);
+  let current = props;
+  return {
+    ...props,
+    rerender: (next) => {
+      current = { ...current, ...next };
+      view.rerender(<HomeView {...current} />);
+    },
+  };
+};
+
+const attachArea = () => screen.queryByTestId('start-attach');
+
+beforeEach(() => {
+  window.localStorage.clear();
+  __resetDraftsForTests();
+});
+
+describe('HomeView with a use case start', () => {
+  it('a picked start selects the use case in the box and gives it the start\'s placeholder', () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'make' });
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    expect(attachArea()).toBeNull();
+    expect(home.onSend).not.toHaveBeenCalled();
+  });
+
+  it('Improve my deck puts an attach area for the deck first, and the file goes to the box\'s attachments', async () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+    const area = attachArea();
+    expect(within(area).getByText('Attach your deck')).toBeInTheDocument();
+    expect(within(area).getByText('PowerPoint or PDF')).toBeInTheDocument();
+    expect(area.textContent).not.toMatch(/Google/);
+    const input = screen.getByTestId('start-attach-input');
+    expect(input.getAttribute('accept')).toBe('.ppt,.pptx,.pdf');
+    // It sits inside the box, above the text.
+    const textarea = screen.getByPlaceholderText(IMPROVE);
+    expect(area.compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const file = new File(['deck'], 'q3.pptx');
+    await userEvent.setup().upload(input, file);
+    expect(home.onAttachFiles).toHaveBeenCalledTimes(1);
+    expect(home.onAttachFiles.mock.calls[0][0][0]).toBe(file);
+    expect(home.onSend).not.toHaveBeenCalled();
+  });
+
+  it('Turn a document into slides asks for the document, Word included', () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'document' });
+    expect(screen.getByPlaceholderText(DOCUMENT)).toBeInTheDocument();
+    expect(within(attachArea()).getByText('Attach your document')).toBeInTheDocument();
+    expect(within(attachArea()).getByText('Word, PDF or text, or paste it into the box')).toBeInTheDocument();
+    expect(screen.getByTestId('start-attach-input').getAttribute('accept')).toContain('.docx');
+  });
+
+  it('switching start changes the box to match', () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    expect(attachArea()).not.toBeNull();
+    home.rerender({ useCaseStart: 'make' });
+    expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    expect(attachArea()).toBeNull();
+  });
+
+  it('stops asking for a file once one is attached', () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    home.rerender({ attachments: [{ id: 'a1', name: 'q3.pptx', kind: 'file' }] });
+    expect(attachArea()).toBeNull();
+    expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+  });
+
+  it('keeps the start\'s words out of the box once the use case is taken out of it', async () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(home.onUseCaseCleared).toHaveBeenCalledTimes(1);
+    expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+    expect(attachArea()).toBeNull();
+  });
+
+  it('does not bring back a start left from before when Home opens again', () => {
+    renderHome({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(attachArea()).toBeNull();
+    expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+  });
+
+  it('ignores a start the use case does not have', () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'unknown' });
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    home.rerender({ useCaseStartMode: 'spreadsheet', useCaseStart: 'make' });
+    expect(screen.queryByRole('button', { name: /Remove .* mode/ })).toBeNull();
+  });
+});
+
+/* Home and the gallery wired as the app wires them. */
+const LIST = {
+  version: 1,
+  sections: [{ category: 'Presentations', line: '', ids: ['turn-a-report-into-a-presentation'] }],
+  startHere: [],
+  entries: [{
+    id: 'turn-a-report-into-a-presentation', mode: 'slides', title: 'Turn a report into a presentation', category: 'Presentations',
+    thumbnail: '/gallery-examples/thumbs/r.webp', example: { src: '/gallery-examples/r.html' },
+  }],
+};
+
+function HomeWithGallery({ props, linkStart = null }) {
+  const gallery = useHomeGallery({ onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true });
+  const [clearRequest, setClearRequest] = useState(0);
+  const [leaveRequest, setLeaveRequest] = useState(0);
+  const [arrived, setArrived] = useState(false);
+  if (linkStart && gallery.available && !arrived) {
+    setArrived(true);
+    gallery.showFor('slides', { start: linkStart });
+  }
+  return (
+    <>
+      <HomeView
+        {...props}
+        onShowUseCase={gallery.available ? gallery.showFor : null}
+        onUseCaseCleared={gallery.clearMode}
+        useCaseClearRequest={clearRequest}
+        useCaseLeaveRequest={leaveRequest}
+        useCaseStartMode={gallery.place.mode}
+        useCaseStart={gallery.pickedStart}
+      />
+      {gallery.open && (
+        <GalleryColumn
+          manifest={gallery.manifest}
+          onHide={(how) => {
+            const untouched = releasesUseCase({ draft: getDraft('new'), attachmentCount: 0 });
+            if (gallery.close(how, { untouched })) setLeaveRequest((n) => n + 1);
+          }}
+          onStart={gallery.start}
+          place={gallery.place}
+          onPlaceChange={gallery.setPlace}
+          onClearMode={() => setClearRequest((n) => n + 1)}
+          pickedStart={gallery.pickedStart}
+          onPickStart={gallery.pickStart}
+        />
+      )}
+    </>
+  );
+}
+
+describe('Home and the gallery with starts', () => {
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => LIST }))));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('picking Slides offers the starts beside Home, and a start sets up the box without sending', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument());
+    // The list has to load before a use case opens the gallery.
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(screen.getByPlaceholderText(slides.placeholder)).toBeInTheDocument();
+
+    await user.click(within(group).getByRole('radio', { name: /Improve my deck/ }));
+    expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+    expect(within(attachArea()).getByText('Attach your deck')).toBeInTheDocument();
+
+    await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
+    expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    expect(attachArea()).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('a link\'s start arrives picked, with Slides in the box', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="improve" />);
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(within(group).getByRole('radio', { name: /Improve my deck/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('closing the gallery before typing lets Slides and its start go, as the gallery does today', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="improve" />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Hide the gallery' }));
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+    expect(attachArea()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('closing the gallery after typing keeps Slides and the start', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="improve" />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(IMPROVE), 'Cut it to 10 slides');
+    await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(within(attachArea()).getByText('Attach your deck')).toBeInTheDocument();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('clearing Slides in the gallery takes it and the start out of the box', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="document" />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(attachArea()).toBeNull();
+  });
+});

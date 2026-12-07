@@ -229,6 +229,8 @@ export default function Composer({
   // (and the matching placeholder); `onClearTaskMode` removes it.
   taskMode = null,
   onClearTaskMode,
+  // Drawn inside the box above the text, such as a start's attach area.
+  lead = null,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
@@ -1170,6 +1172,7 @@ export default function Composer({
               })}
             </div>
           )}
+          {lead}
           {attachments.length > 0 && (
             <div className="attachment-strip">
               {attachments.map((attachment) => (

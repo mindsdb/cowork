@@ -80,6 +80,7 @@ const EVENTS = {
   HOME_GALLERY_EXAMPLE_STARTED: 'home_gallery_example_started', // { example_id, sends_at_once } — Try this example (start 'send': sent at once) or Start from this example (composer filled, nothing sent)
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
+  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click
   // A finished task on Home (lib/finishedTasks, ENG-5106), a task that
   // finished since the person last had it open. The names are kept from the
   // Continue card it replaced, so its dashboards carry on. `state` is how the
@@ -1075,6 +1076,10 @@ export function trackGallerySearched(queryLength, results) {
 
 export function trackGalleryUnavailable(reason) {
   capture(EVENTS.HOME_GALLERY_UNAVAILABLE, { reason });
+}
+
+export function trackUseCaseStartPicked(useCase, start, { fromLink = false, where = 'gallery' } = {}) {
+  capture(EVENTS.USE_CASE_START_PICKED, { use_case: useCase, start, from_link: Boolean(fromLink), where });
 }
 
 export function trackExamplePicked(exampleId, list) {

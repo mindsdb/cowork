@@ -577,6 +577,27 @@
         "3": "Valuta l’opportunità di mercato per il lancio di un prodotto",
         "4": "Prepara l’aggiornamento di questa settimana partendo da quello della scorsa",
         "5": "Trasforma un report in una presentazione"
+      },
+      "starts": {
+        "make": {
+          "label": "Crea una nuova presentazione",
+          "description": "Da un’idea o da qualche appunto",
+          "placeholder": "Di cosa parla la tua presentazione? Incolla gli appunti o allega un documento"
+        },
+        "improve": {
+          "label": "Migliora la mia presentazione",
+          "description": "Ridisegnala, accorciala o aggiungi le note del relatore",
+          "placeholder": "Cosa deve cambiare? Ad esempio: un design più pulito, ridurla a 10 slide, aggiungere le note del relatore",
+          "attachTitle": "Allega la tua presentazione",
+          "attachHint": "PowerPoint o PDF"
+        },
+        "document": {
+          "label": "Trasforma un documento in slide",
+          "description": "Da un report, un documento o un articolo",
+          "placeholder": "Incolla qui il documento o allegalo, e indica a chi è rivolto l’intervento",
+          "attachTitle": "Allega il tuo documento",
+          "attachHint": "Word, PDF o testo, oppure incollalo nella casella"
+        }
       }
     },
     "website": {
@@ -681,7 +702,8 @@
     "own-work": {
       "chipLabel": "Il tuo lavoro",
       "placeholder": "Incolla un testo o un link, oppure allega un file"
-    }
+    },
+    "chooseFile": "Scegli file"
   },
   "taskRows": {
     "openProject": "Apri {project}",

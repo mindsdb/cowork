@@ -10,6 +10,7 @@ import { ALL_CATEGORIES, filterGallery, nameOfUseCase } from './galleryFilter';
 import { TASK_MODES, sampleLabel } from '../taskmodes/taskModes';
 import { Icon } from '../ui/Icon';
 import { samplePicture } from './samplePictures';
+import UseCaseStarts from './UseCaseStarts';
 
 /* What a card reads, in the reader's language. A sample's own words are
    Cowork's and translated (sampleLabel, the use case's name). An example's
@@ -224,6 +225,9 @@ export default function GalleryColumn({
   onClearMode = null,
   // Keeps the bottom-right corner clear for the app's Appearance button.
   reserveCorner = false,
+  // How the person begins with the use case the column is on (its mode's
+  // `starts`): the picked one's id, and the pick.
+  pickedStart = null, onPickStart = null,
 }) {
   const { t } = useTranslation('shell');
   const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
@@ -298,7 +302,8 @@ export default function GalleryColumn({
     [manifest, query, category, mode],
   );
   // The use case the column was opened on, when it was (useHomeGallery.showFor).
-  const modeLabel = mode ? nameOfUseCase(TASK_MODES.find((m) => m.id === mode)) || null : null;
+  const useCase = mode ? TASK_MODES.find((m) => m.id === mode) ?? null : null;
+  const modeLabel = useCase ? nameOfUseCase(useCase) || null : null;
 
   // One search is one event: keyed on the text alone, so a tab clicked while
   // searching does not record it again. The count is the one at settle time.
@@ -443,6 +448,9 @@ export default function GalleryColumn({
           )}
         </div>
         <div ref={listRef} className={`flex-1 min-h-0 overflow-y-auto px-2 pt-3 flex flex-col gap-1 ${reserveCorner ? 'pb-14' : 'pb-3'}`}>
+          {useCase && onPickStart && !view?.searching && (
+            <UseCaseStarts mode={useCase} picked={pickedStart} onPick={onPickStart} />
+          )}
           {!manifest && (
             <div ref={statusRef} tabIndex={-1} role="status" className="px-2 flex flex-col items-start gap-2 outline-none">
               <p className="m-0 text-[13px] text-ink-2">{failure ? t('gallery.unavailable') : t('gallery.loading')}</p>

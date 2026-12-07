@@ -577,6 +577,27 @@
         "3": "Investigar la oportunidad de mercado para un lanzamiento",
         "4": "Redactar la actualización de esta semana a partir de la anterior",
         "5": "Convertir un informe en una presentación"
+      },
+      "starts": {
+        "make": {
+          "label": "Crear una presentación nueva",
+          "description": "A partir de una idea o unas notas",
+          "placeholder": "¿De qué trata tu presentación? Pega tus notas o adjunta un documento"
+        },
+        "improve": {
+          "label": "Mejorar mi presentación",
+          "description": "Rediseñarla, acortarla o añadir notas del orador",
+          "placeholder": "¿Qué debería cambiar? Por ejemplo: un diseño más limpio, reducirla a 10 diapositivas, añadir notas del orador",
+          "attachTitle": "Adjunta tu presentación",
+          "attachHint": "PowerPoint o PDF"
+        },
+        "document": {
+          "label": "Convertir un documento en diapositivas",
+          "description": "A partir de un informe, documento o artículo",
+          "placeholder": "Pega aquí tu documento o adjúntalo, y di para quién es la charla",
+          "attachTitle": "Adjunta tu documento",
+          "attachHint": "Word, PDF o texto, o pégalo en el cuadro"
+        }
       }
     },
     "website": {
@@ -681,7 +702,8 @@
     "own-work": {
       "chipLabel": "Tu trabajo",
       "placeholder": "Pega texto o un enlace, o adjunta un archivo"
-    }
+    },
+    "chooseFile": "Elegir archivo"
   },
   "taskRows": {
     "openProject": "Abrir {project}",

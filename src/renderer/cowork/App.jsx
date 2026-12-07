@@ -5931,6 +5931,8 @@ function AppCore() {
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
       onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
+      pickedStart={gallery.pickedStart}
+      onPickStart={gallery.pickStart}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -8006,6 +8008,8 @@ function AppCore() {
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}
+            useCaseStartMode={gallery.place.mode}
+            useCaseStart={gallery.pickedStart}
             codingModeEnabled={false}
           />
         ))}
