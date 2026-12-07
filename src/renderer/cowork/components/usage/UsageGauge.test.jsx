@@ -84,6 +84,20 @@ describe('UsageGaugeRail', () => {
     expect(analyticsMock.trackUsagePanelAction).toHaveBeenCalledWith('manage_usage', 'plus');
   });
 
+  it('explains no session or weekly limit when the read carries only the Free allowance', async () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 1000, remaining: 600 },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Your Free allowance')).toBeInTheDocument();
+    expect(screen.getByText('Free allowance')).toBeInTheDocument();
+    expect(screen.queryByText(/counts your last 5 hours/)).toBeNull();
+  });
+
   it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
     renderRail(plusRead(30, 85));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));

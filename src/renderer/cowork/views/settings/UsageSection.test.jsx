@@ -288,6 +288,13 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
   });
 
+  it('explains no limits on a plan card that shows none', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [] }) }));
+    expect(screen.getByText('Plus plan')).toBeInTheDocument();
+    expect(screen.queryByText(/^The session limit counts your last 5 hours of use/)).toBeNull();
+  });
+
   it('on a failed renewal, flags the payment and says how to keep the plan', () => {
     personal();
     renderWith(usage({ plan: plan('plus', { status: 'past_due' }) }));

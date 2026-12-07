@@ -126,7 +126,7 @@ function PlanCard({ plan, upgrade }) {
       {periodLine && <div className="text-[12px] text-ink-3">{periodLine}</div>}
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} />)}
-      <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh')}</div>
+      {plan.windows.length > 0 && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh')}</div>}
       {billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
       {upgrade.eligible && (
         <div className="flex flex-wrap gap-2 mt-3">

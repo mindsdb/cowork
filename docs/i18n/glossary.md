@@ -60,7 +60,7 @@ Anton · MindsHub · Cowork · a deployment's brand name · model and provider n
 | Version history | Historial de versiones | Histórico de versões | |
 | Plan (Free / Plus / Pro) | Plan | Plano | Subscription tier (ENG-4186). FR *forfait*, DE *Plan*, IT *piano*, JA プラン, KO 플랜, ZH 套餐 |
 | Plan allowance (5-hour / weekly) | Cupo (de 5 horas / semanal) | Cota (de 5 horas / semanal) | A plan's rolling window. Same word as the free allowance in each locale; JA uses 利用枠 here (無料枠 stays for the free one) |
-| Session limit / Weekly limit (the gauge's names for the 5-hour and 7-day windows) | Límite de sesión / Límite semanal | Limite da sessão / Limite semanal | Never name the 5-hour window by its length in a label: "5-hour limit · 99% left" reads as time left. FR *Limite de session*, DE *Sitzungslimit*, IT *Limite di sessione*, JA セッションの上限, KO 세션 한도, ZH 会话限额 |
+| Session limit / Weekly limit (the gauge's names for the 5-hour and 7-day windows) | Límite de sesión / Límite semanal | Limite da sessão / Limite semanal | Never name the 5-hour window by its length in a label: "5-hour limit · 99% left" reads as time left. FR *Limite de session*, DE *Sitzungslimit*, IT *Limite di sessione*, JA セッションの上限, KO 세션 한도, ZH 短时限额 (not 会话, which already means the sign-in session and a conversation) |
 | Wallet (pay-as-you-go funds) | Saldo | Saldo | Always the locale's word for *balance*, never a separate "wallet" term |
 | API rates | Tarifas de API | Preços de API | FR *tarifs API*, DE *API-Preise*, IT *tariffe API*, JA API料金, KO API 요금, ZH API 价格 |
 | Free models (the ones the free allowance covers) | Modelos gratuitos | Modelos gratuitos | FR *modèles gratuits*, DE *kostenlose Modelle*, IT *modelli gratuiti*, JA 無料モデル, KO 무료 모델, ZH 免费模型 |
