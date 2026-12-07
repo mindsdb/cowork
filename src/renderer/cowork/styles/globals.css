@@ -1050,6 +1050,21 @@ button.meta-pill:active { background: var(--ghost-press); }
   box-shadow: none;
 }
 .send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+/* Send and the voice call share one slot (ENG-5106): the voice call while
+   nothing is written, Send once something is, cross-fading with a turn and
+   a scale so the swap reads as one button changing. */
+.send-slot { display: inline-grid; flex-shrink: 0; }
+.send-slot > *, .send-slot > * > .send-btn { grid-area: 1 / 1; }
+.send-slot .send-btn {
+  transition: background var(--dur-hover), opacity var(--dur-layout) var(--ease-out), transform var(--dur-layout) var(--ease-out);
+}
+.send-slot .send-btn.is-swapped-out { opacity: 0; transform: scale(0.6) rotate(-45deg); pointer-events: none; }
+.voice-send-btn.is-live { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.voice-send-btn:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .send-slot .send-btn { transition: background var(--dur-hover), opacity var(--dur-hover); }
+  .send-slot .send-btn.is-swapped-out { transform: none; }
+}
 /* Dictate (ENG-4630): the mic between the model picker and Send. Quiet at
    rest, like the toolbar's pills; accent while it listens. */
 .dictate-btn {
@@ -2057,6 +2072,156 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
+/* Collapsed sidebar: a slim rail of icons (ENG-4923). */
+.sidebar-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 0 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.sidebar-rail::-webkit-scrollbar { display: none; }
+/* Room for the macOS traffic lights over the rail's top. */
+.sidebar-rail__lights { align-self: stretch; height: 34px; flex-shrink: 0; }
+.app-sidebar .sidebar-rail__btn {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+.app-sidebar .sidebar-rail__btn:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+/* Same "where you are" fill as .app-sidebar .nav-item.active. */
+.app-sidebar .sidebar-rail__btn.active {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+.app-sidebar .sidebar-rail__btn:disabled { opacity: 0.45; cursor: default; }
+/* The rail's New task, in the full sidebar's tinted New task treatment. */
+.app-sidebar .sidebar-rail__btn--primary {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.app-sidebar .sidebar-rail__btn--primary:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--accent-bg));
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--sh-1);
+}
+/* The usage gauge: a ring for the tighter limit, a "$" badge while
+   the balance pays, and the coin alone for an account with no limits. Colour
+   follows "the next task is likely to stop", never the share alone. */
+.usage-gauge__icon { position: relative; display: inline-flex; }
+.usage-gauge__ring.is-loading { animation: usage-gauge-pulse 1.4s ease-in-out infinite; }
+@keyframes usage-gauge-pulse { 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .usage-gauge__ring.is-loading { animation: none; } }
+.usage-gauge__badge {
+  position: absolute;
+  right: -6px;
+  top: -6px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid var(--sidebar-bg, var(--surface));
+  box-sizing: content-box;
+  font: 700 9.5px/15px var(--font-sans);
+  text-align: center;
+  color: var(--surface);
+  background: var(--ink-2);
+}
+.usage-gauge__badge.is-inline { position: static; border: 0; width: 16px; height: 16px; line-height: 16px; flex: none; }
+.usage-gauge__coin {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.8px solid var(--ink-2);
+  font: 700 11px/16.4px var(--font-sans);
+  text-align: center;
+  color: var(--ink-2);
+  background: var(--surface-3);
+}
+.usage-gauge__badge.is-warn { background: var(--warning); }
+.usage-gauge__badge.is-danger { background: var(--danger); }
+.usage-gauge__coin.is-warn { border-color: var(--warning); color: var(--warning-text); background: var(--warning-bg); }
+.usage-gauge__coin.is-danger { border-color: var(--danger); color: var(--danger-text); background: var(--danger-bg); }
+.usage-gauge__coin.is-error { border-style: dashed; border-color: var(--ink-3); color: var(--ink-3); background: transparent; }
+.usage-gauge__bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.usage-gauge__bar:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.usage-gauge__bar:focus-visible, .usage-gauge__rail-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sidebar-rail__divider {
+  width: 20px;
+  height: 1px;
+  margin: 6px 0;
+  flex-shrink: 0;
+  background: var(--line);
+}
+.sidebar-rail__update { position: relative; display: inline-flex; }
+/* The rail's top (ENG-4923): the logo, which turns into the expand control
+   on hover or keyboard focus. The two cross-fade in place, the logo easing
+   down as the arrow eases in. */
+.sidebar-rail__brand { position: relative; display: flex; flex-shrink: 0; }
+.sidebar-rail__brand-btn { position: relative; color: var(--ink); }
+.sidebar-rail__brand-logo,
+.sidebar-rail__brand-expand {
+  position: absolute; inset: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  transition: opacity 180ms var(--ease-out, ease), transform 220ms var(--ease-out, ease);
+}
+.sidebar-rail__brand-logo img { width: 22px; height: 22px; object-fit: contain; border-radius: 5px; }
+.sidebar-rail__brand-expand { opacity: 0; transform: scale(0.7) translateX(-3px); color: var(--ink-2); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-logo,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-logo { opacity: 0; transform: scale(0.7); }
+.sidebar-rail__brand:hover .sidebar-rail__brand-expand,
+.sidebar-rail__brand-btn:focus-visible .sidebar-rail__brand-expand { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-rail__brand-logo, .sidebar-rail__brand-expand { transition: opacity 1ms; transform: none !important; }
+}
+/* Unread notices: a count on the logo's corner that opens their list. */
+.sidebar-rail__inbox {
+  position: absolute; top: -4px; right: -6px;
+  min-width: 17px; height: 17px; padding: 0 4px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 2px solid var(--sidebar-bg, var(--surface)); border-radius: 999px;
+  background: var(--accent); color: #fff;
+  font: 600 9.5px/1 var(--font-body); cursor: pointer;
+  transition: transform 160ms var(--ease-out, ease);
+}
+.sidebar-rail__inbox:hover { transform: scale(1.08); }
+.sidebar-rail__inbox:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
+.sidebar-rail__update-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sage-500, #5D9287);
+}
+
 /* Section labels */
 .app-sidebar .section-label {
   /* More space above than below, so each heading groups with the rows it
@@ -2064,24 +2229,6 @@ body .first-artifact-tip .btn:focus-visible { box-shadow: 0 0 0 2px var(--surfac
      inset) starts the text where the row icons and titles start. */
   padding: 16px 20px 4px;
   margin: 0;
-}
-
-/* Recents heading "View all →" — visibility now driven by JS
-   `onMouseEnter`/`onMouseLeave` on the heading <div> itself, so
-   the rule below only carries the transition and color treatment.
-   Inline opacity/transform/pointer-events on the button do the
-   actual show/hide work; this lets the hover hit area stay
-   strictly bounded to the heading row even if some surrounding
-   CSS would otherwise let `:hover` propagate. */
-.recents-heading .recents-viewall {
-  color: var(--ink-3);
-  transition:
-    opacity var(--dur-hover) var(--ease-out),
-    transform var(--dur-layout) var(--ease-out),
-    color var(--dur-hover) ease;
-}
-.recents-heading .recents-viewall:hover {
-  color: var(--accent);
 }
 
 /* Recent row — same shape, mono meta on the right */
@@ -2322,6 +2469,15 @@ body[data-theme="dark"] .chrome-btn--small.is-on {
   right: 60px;
   bottom: auto;
 }
+/* The new-task screens' Cowork | Compare | Code switch (ENG-4923). */
+.code-start-mode-row { display: flex; justify-content: flex-end; margin-top: -4px; }
+/* Switching mode fades the new view in rather than cutting to it. Opacity
+   only: a transform here would trap the views' fixed-position overlays. */
+@keyframes mode-enter { from { opacity: 0; } to { opacity: 1; } }
+.workspace-mode-panel:not([hidden]),
+.mode-enter { animation: mode-enter 240ms var(--ease-out, ease) both; }
+@media (prefers-reduced-motion: reduce) { .workspace-mode-panel:not([hidden]), .mode-enter { animation: none; } }
+
 .floating-toggle {
   width: 32px;
   height: 32px;
@@ -2767,7 +2923,7 @@ body[data-theme="dark"] .orbit-morph[data-state="done"] {
 
 /* The drawer's newest chats, under its Chat row: a Recents line with See
    all at its end, then the chats as subitems on a guide line. */
-.mshell-recents { margin: 6px 0 10px 24px; }
+.mshell-recents { margin: 6px 0 10px 14px; }
 .mshell-recents__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 4px 4px 6px 14px; }
 .mshell-recents__label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); }
 .mshell-recents__more {
@@ -4398,23 +4554,6 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
     opacity calc(var(--dur-layout) * 0.9) var(--ease-out);
 }
 
-/* Compare models: the two contenders on the start screen. A slow, faint glow
-   on each side, offset in time, so the head-to-head reads as live without
-   drawing the eye away from the prompt. Off when the user asks for less
-   motion. */
-.compare-vs-orb {
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
-  animation: compare-vs-glow 3.2s ease-in-out infinite;
-}
-.compare-vs-orb--right { animation-delay: 1.6s; }
-@keyframes compare-vs-glow {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
-  50%      { box-shadow: 0 0 22px 2px color-mix(in srgb, var(--accent) 28%, transparent); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .compare-vs-orb { animation: none; }
-}
-
 /* A phone's task: the voice call's card and the docked browser above the
    chat (ChatView phoneDock). */
 .chat-phone-dock { display: flex; flex-direction: column; min-width: 0; }
@@ -4581,3 +4720,58 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 @keyframes up-to-date-in { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .up-to-date-tag { animation: up-to-date-in 180ms var(--ease-out, ease-out); }
 @media (prefers-reduced-motion: reduce) { .up-to-date-tag { animation: none; } }
+
+/* A row of Use Case Gallery examples under an empty page (ENG-4923), after
+   Claude Cowork's "Make something new": a picture per example, its title
+   under it, and a slim "+" that opens the whole gallery. Scrolls sideways
+   rather than wrapping, so it stays one row. */
+.gallery-starters { margin: 0 32px 40px; display: flex; flex-direction: column; gap: 12px; }
+.gallery-starters__heading { margin: 0; font: 500 13px/1.3 var(--font-body); color: var(--ink-3); }
+.gallery-starters__row { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.gallery-starters__tile {
+  flex: 0 0 200px; display: flex; flex-direction: column; gap: 8px;
+  padding: 0; border: 0; background: none; text-align: left; cursor: pointer; font: inherit; color: var(--ink);
+}
+.gallery-starters__thumb {
+  height: 128px; border-radius: 12px; overflow: hidden;
+  display: grid; place-items: center; color: var(--ink-3);
+  background: var(--surface-3); border: 1px solid var(--line);
+  transition: transform 180ms var(--ease-out, ease), box-shadow 180ms var(--ease-out, ease);
+}
+.gallery-starters__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gallery-starters__tile:hover .gallery-starters__thumb,
+.gallery-starters__tile:focus-visible .gallery-starters__thumb { transform: translateY(-2px); box-shadow: var(--sh-2); }
+.gallery-starters__tile:focus-visible { outline: none; }
+.gallery-starters__tile:focus-visible .gallery-starters__thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gallery-starters__title { font-size: 13.5px; font-weight: 500; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gallery-starters__desc { font-size: 12.5px; line-height: 1.4; color: var(--ink-3); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+/* A schedule idea's picture: its icon over when it would run. */
+.schedule-starter__thumb { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 0 12px; text-align: center; color: var(--accent); }
+.schedule-starter__when { font-size: 12px; line-height: 1.3; color: var(--ink-3); }
+.gallery-starters__more {
+  flex: 0 0 56px; height: 128px; border-radius: 12px; cursor: pointer;
+  display: grid; place-items: center; color: var(--ink-3);
+  background: var(--surface-2); border: 1px solid var(--line);
+  transition: color 160ms ease, background 160ms ease;
+}
+.gallery-starters__more:hover { color: var(--ink); background: var(--surface-3); }
+@media (prefers-reduced-motion: reduce) { .gallery-starters__thumb { transition: none; } .gallery-starters__tile:hover .gallery-starters__thumb { transform: none; } }
+body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery-starters__more { border-radius: 0; border-width: 2px; }
+
+/* A connection just made, back on Connect Apps and Data (ENG-5106): an
+   accent ring that breathes once and fades, 3.2s (JUST_CONNECTED_MS). */
+@keyframes just-connected {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  15% { box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  70% { box-shadow: 0 0 0 2px var(--accent), 0 0 10px 0 color-mix(in srgb, var(--accent) 20%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+[data-just-connected] {
+  animation: just-connected 3.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-just-connected] {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}

@@ -46,7 +46,6 @@ const SURFACES = [
   // -- so there is no `.name` anywhere for the rules above to catch, and no
   // project object to hand `projectLabel`. `projectLabelByName` resolves them.
   ['skills scope picker + row + detail', 'cowork/views/SkillsView.jsx'],
-  ['recents modal', 'cowork/components/RecentsModal.jsx'],
   ['rail context card heading', 'cowork/components/rail/ContextCard.jsx'],
   ['utilities / memory headings', 'cowork/views/UtilitiesView.jsx'],
   // Found only by running the rules across the whole renderer rather than

@@ -37,6 +37,7 @@ on:
           absent main falls back on build_kind while the renderer, which cannot see
           the build kind, falls back to prod. The app then runs Keycloak against one
           environment and the session against the other, and login can never succeed.
+          Preview builds may also specify the HTTPS API origin of the calling Cowork PR.
         type: string
         required: true
       server_ref:

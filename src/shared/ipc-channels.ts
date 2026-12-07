@@ -45,6 +45,11 @@ export const IPC = {
   // launch.
   UPDATE_JOURNAL_DRAIN: 'update:journal-drain',
   UPDATE_JOURNAL_ACK: 'update:journal-ack',
+  // The coordinator's state and apply. The channels above keep emitting for
+  // older renderers.
+  UPDATE_STATE: 'update:state',
+  UPDATE_STATE_GET: 'update:state-get',
+  UPDATE_APPLY: 'update:apply',
 
   // Renderer reports whether a scheduled run is in flight or about to fire;
   // main holds off system sleep while it is (the display may still sleep).
@@ -126,6 +131,7 @@ export const IPC = {
   // which is what the gateway reads to decide whose credits a turn spends.
   MINDSHUB_LIST_ORGS: 'mindshub:list-orgs',
   MINDSHUB_SWITCH_ORG: 'mindshub:switch-org',
+  MINDSHUB_ARTIFACT_SHARE_PERMISSION: 'mindshub:artifact-share-permission',
   // The org's logo and icon: the renderer sends the URLs it got
   // from org-branding, main returns them as data: URIs and sets the app icon.
   MINDSHUB_BRAND_IMAGES: 'mindshub:brand-images',

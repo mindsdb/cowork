@@ -44,10 +44,29 @@ export function newAppChallenge(): string {
   return crypto.randomBytes(32).toString('hex');
 }
 
-function proofMatches(challenge: string, proof: unknown): boolean {
+function proofMatches(message: string, proof: unknown): boolean {
   if (!secret || typeof proof !== 'string' || !/^[0-9a-f]{64}$/.test(proof)) return false;
-  const expected = crypto.createHmac('sha256', secret).update(challenge).digest();
+  const expected = crypto.createHmac('sha256', secret).update(message).digest();
   return crypto.timingSafeEqual(expected, Buffer.from(proof, 'hex'));
+}
+
+/**
+ * The pid a /health answer to `challenge` bound into its proof, or null.
+ *
+ * A server that holds this launch's secret sends `server_pid` and
+ * `app_secret_pid_proof`, the HMAC of `<challenge>:<server_pid>` under the
+ * secret. Only the process main handed the secret to can make it, so the pid
+ * names the process that holds the secret, and the start then requires it to
+ * be the only listener on the port. An older server sends neither, and a
+ * stand-in can't forge them.
+ */
+export function provenServerPid(
+  health: { serverPid?: unknown; appSecretPidProof?: unknown },
+  challenge: string,
+): number | null {
+  const pid = health.serverPid;
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 1) return null;
+  return proofMatches(`${challenge}:${pid}`, health.appSecretPidProof) ? pid : null;
 }
 
 /**

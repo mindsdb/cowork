@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.decide.outputs.run }}
+      windows_signing_sha: ${{ steps.authorize-windows.outputs.sha }}
     steps:
       - name: Decide whether this PR needs the cluster-side pipeline
         id: decide
@@ -70,6 +71,35 @@ jobs:
           else
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Authorize Windows signing for the labeled PR head
+        id: authorize-windows
+        if: steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELER: ${{ github.event.sender.login }}
+          LABELED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if ! permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$LABELER/permission" --jq .permission); then
+            echo "::warning::Could not verify the labeler's repository permission. Windows signing was skipped."
+            exit 0
+          fi
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "::notice::Windows signing requires a labeler with write access."; exit 0 ;;
+          esac
+          # actions/checkout uses the event's immutable merge SHA for a pull_request.
+          if ! head=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '.parents[1].sha'); then
+            echo "::warning::Could not verify the labeled head of the merge commit. Windows signing was skipped."
+            exit 0
+          fi
+          if [[ -z "$LABELED_HEAD" || "$head" != "$LABELED_HEAD" ]]; then
+            echo "::warning::The merge commit does not contain the labeled PR head. Windows signing was skipped."
+            exit 0
+          fi
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          echo "Windows signing authorized for PR head $LABELED_HEAD at merge commit $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
 
   run-unit-tests:
     # Deliberately ungated: ubuntu-latest, no secrets, so a fork contributor gets
@@ -169,7 +199,7 @@ jobs:
     if: >-
       ${{ needs.gate.outputs.run == 'true'
           && (contains(github.event.pull_request.labels.*.name, 'signed-macos-pkg')
-              || contains(github.event.pull_request.labels.*.name, 'signed-windows-ev')
+              || needs.gate.outputs.windows_signing_sha == github.sha
               || contains(github.event.pull_request.labels.*.name, 'build-linux-deb')) }}
     uses: ./.github/workflows/build-installers.yml
     with:
@@ -185,7 +215,7 @@ jobs:
       anton_ref: staging
       server_channel: pypi
       macos: ${{ contains(github.event.pull_request.labels.*.name, 'signed-macos-pkg') }}
-      windows: ${{ contains(github.event.pull_request.labels.*.name, 'signed-windows-ev') }}
+      windows: ${{ needs.gate.outputs.windows_signing_sha == github.sha }}
       # Stated rather than left to default:true — an omitted platform input
       # publishes on every push. One label covers both arches.
       linux_amd64: ${{ contains(github.event.pull_request.labels.*.name, 'build-linux-deb') }}

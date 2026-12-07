@@ -1420,7 +1420,9 @@
     "moreOptions": "옵션 더 보기",
     "dismiss": "닫기",
     "viewBudgets": "예산 보기",
-    "allowWrites": "편집 허용"
+    "allowWrites": "편집 허용",
+    "upgrade": "{tier, select, plus {Plus 시작} pro {Pro로 업그레이드} other {업그레이드}}",
+    "viewUsage": "사용량 보기"
   },
   "composerNotices": {
     "thisModel": "이 모델",
@@ -1633,6 +1635,7 @@
       "label": "기본값",
       "title": "각 작업의 폴더와 컴퓨터에 따라 {product}에서 선택합니다."
     },
+    "initializeAndStart": "Git 초기화 후 작업 시작",
     "initializeGit": "Git 초기화",
     "initializeFailed": "Git을 초기화하지 못했습니다. 다시 시도하세요.",
     "unavailable": "이 폴더에서 사용할 수 있는 작업 공간 모드가 없습니다.",

@@ -60,12 +60,15 @@
         "availableHint": "Das Update kann heruntergeladen werden.",
         "workingHint": "Sie können weiterarbeiten, während {product} das Update vorbereitet.",
         "download": "Update herunterladen",
-        "retry": "Erneut versuchen"
+        "retry": "Erneut versuchen",
+        "readyHintWith": "Starten Sie {product} neu, um die Installation des heruntergeladenen Updates abzuschließen ({changes}).",
+        "checkFailedPassive": "Die letzte Suche nach einem App-Update ist fehlgeschlagen{hasMessage, select, yes { ({message})} other {}}. Sie wird automatisch wiederholt."
       },
       "newAppVersion": "Neue App-Version {version}",
       "downloadAgain": "Erneut herunterladen",
       "downloadInstaller": "Installationsprogramm herunterladen",
-      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut."
+      "applyFailed": "Das Update konnte nicht übernommen werden. Bitte versuchen Sie es erneut.",
+      "applyFailedRetry": "Das Update konnte nicht übernommen werden. Versuchen Sie es erneut, um neu zu starten."
     }
   },
   "backend": {
@@ -168,14 +171,13 @@
     "free": {
       "title": "Gratiskontingent",
       "badge": "Nur kostenlose Modelle",
-      "resetsAt": "Nächste Zurücksetzung: {time}",
+      "resetsAt": "Mehr verfügbar um {time}",
       "unlimited": "Unbegrenzt für dieses Konto.",
-      "used": "{percent} Ihres Kontingents verbraucht",
-      "left": "{percent} übrig",
-      "meterLabel": "Verbrauchtes Gratiskontingent",
-      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle werden jetzt von Ihrem Guthaben abgerechnet, bis das Kontingent um {time} zurückgesetzt wird.",
-      "usedUp": "Aufgebraucht. Kostenlose Modelle werden jetzt von Ihrem Guthaben abgerechnet, bis das Kontingent zurückgesetzt wird.",
-      "afterUntil": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis das Kontingent um {time} zurückgesetzt wird.",
+      "leftOfAllowance": "{percent} Ihres Kontingents übrig",
+      "meterLabel": "Verbleibendes Gratiskontingent",
+      "usedUpUntil": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
+      "usedUp": "Aufgebraucht. Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis wieder mehr verfügbar ist.",
+      "afterUntil": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
       "after": "Danach nutzen kostenlose Modelle Ihr Guthaben."
     },
     "autoTopUp": {
@@ -229,11 +231,14 @@
       "ending": "Läuft aus",
       "pastDue": "Zahlung fehlgeschlagen",
       "pastDueBody": "Ihr Plan konnte nicht verlängert werden. Aktualisieren Sie Ihre Karte unter „Verwalten“, um ihn zu behalten.",
-      "windowName": "{window, select, 7d {Wochenkontingent} other {5-Stunden-Kontingent}}",
-      "windowUsed": "{percent} verbraucht",
-      "windowUsedResets": "{percent} verbraucht · wird um {time} zurückgesetzt",
-      "windowMeterLabel": "{window, select, 7d {Wochenkontingent verbraucht} other {5-Stunden-Kontingent verbraucht}}",
-      "afterCap": "Ist eines der Kontingente aufgebraucht, nutzen Aufgaben Ihr Guthaben zu API-Preisen oder pausieren bis zum Zurücksetzen.",
+      "windowName": "{window, select, 7d {Wochenlimit} other {5-Stunden-Limit}}",
+      "windowLeft": "{percent} übrig",
+      "windowLeftMore": "{percent} übrig · Mehr verfügbar um {time}",
+      "windowUsedUp": "Aufgebraucht",
+      "windowUsedUpMore": "Aufgebraucht · Mehr verfügbar um {time}",
+      "windowMeterLabel": "{window, select, 7d {Verbleibendes Wochenlimit} other {Verbleibendes 5-Stunden-Limit}}",
+      "afterCap": "Nach einem der beiden Limits laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
+      "refresh": "Beide Limits erneuern sich laufend: Nutzung zählt 5 Stunden bzw. 7 Tage, nachdem sie angefallen ist, nicht mehr mit.",
       "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
       "manage": "Verwalten"
     }

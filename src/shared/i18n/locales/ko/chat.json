@@ -21,7 +21,8 @@
       "copyMessage": "메시지 복사",
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
-      "submittedData": "보낸 데이터"
+      "submittedData": "보낸 데이터",
+      "plan": "계획"
     },
     "incomplete": {
       "spendCeiling": "조기 중단됨: 이 작업이 토큰 예산에 도달했습니다.",
@@ -127,15 +128,17 @@
       "windowPausedUntil": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
       "windowPaused": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. 초기화될 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
       "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. {time}까지 일시 중지됩니다.",
-      "windowPausedMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다."
+      "windowPausedMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다.",
+      "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
+      "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
     },
     "usageAlert": {
       "freeLow": "무료 제공량 {percent} 남음",
-      "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 초기화",
+      "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "freeUsed": "무료 제공량 모두 사용 · 이제 잔액에서 차감됨",
       "freeUsedUntil": "무료 제공량 모두 사용 · {time}까지 잔액에서 차감됨",
-      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량의 {percent} 사용함",
-      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량의 {percent} 사용함 · {time}에 초기화",
+      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
+      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "windowUsed": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
       "windowUsedUntil": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · {time}까지 일시 중지",
       "windowOnWallet": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 잔액에서 API 요금으로 차감 중"
@@ -662,7 +665,8 @@
     "delete": "삭제",
     "scheduledTask": "예약된 작업",
     "runs": "{count, plural, other {#회 실행}}",
-    "openLatestRun": "최근 실행 열기"
+    "openLatestRun": "최근 실행 열기",
+    "select": "{title} 선택"
   },
   "taskList": {
     "title": "작업",
@@ -814,7 +818,10 @@
     "allowMicrophone": "음성 통화를 시작하려면 브라우저에서 마이크를 허용하세요.",
     "noMicrophone": "마이크를 찾을 수 없습니다.",
     "couldNotStart": "음성 통화를 시작할 수 없습니다.",
-    "endedReason": "통화가 종료되었습니다({reason})."
+    "endedReason": "통화가 종료되었습니다({reason}).",
+    "needsCredits": "음성 모드를 사용하려면 계정에 크레딧을 추가해야 합니다.",
+    "needsCreditsMobile": "음성 모드를 사용하려면 계정에 크레딧이 필요합니다.",
+    "addCredits": "크레딧 추가"
   },
   "connectorDraft": {
     "notSaved": "커넥터 템플릿 · 저장되지 않음",

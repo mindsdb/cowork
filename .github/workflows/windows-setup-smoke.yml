@@ -30,6 +30,10 @@ on:
         description: Independently recorded SHA-256 for that historical snapshot
         type: string
         default: ''
+      expect-unsigned-app:
+        description: Test rejection of a pinned historical Stable build with an unsigned installed app
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,6 +55,7 @@ jobs:
           CHANNELS: ${{ inputs.channels || 'prod,stable' }}
           EXPECTED_URL: ${{ inputs.expected-url }}
           EXPECTED_VERSION: ${{ inputs.expected-version }}
+          EXPECT_UNSIGNED_APP: ${{ inputs.expect-unsigned-app }}
           SNAPSHOT_URL: ${{ inputs.snapshot-url }}
           SNAPSHOT_SHA256: ${{ inputs.snapshot-sha256 }}
         run: |
@@ -60,6 +65,9 @@ jobs:
           const selected = channels(process.env.CHANNELS);
           if (selected.length !== 1 && (process.env.EXPECTED_URL || process.env.EXPECTED_VERSION || process.env.SNAPSHOT_URL)) {
             throw new Error('A pinned installer requires exactly one channel.');
+          }
+          if (process.env.EXPECT_UNSIGNED_APP === 'true' && (!process.env.SNAPSHOT_URL || selected.join() !== 'stable')) {
+            throw new Error('An unsigned-app regression run requires a pinned Stable snapshot.');
           }
           if (Boolean(process.env.SNAPSHOT_URL) !== Boolean(process.env.SNAPSHOT_SHA256)) {
             throw new Error('Historical snapshots require both a URL and checksum.');
@@ -91,13 +99,32 @@ jobs:
         with:
           command: npm ci --ignore-scripts
       - name: Install the published installer and run its setup
+        id: smoke
+        continue-on-error: ${{ github.event_name == 'workflow_dispatch' && inputs.expect-unsigned-app == true }}
         env:
+          COWORK_WIN_PUBLISHER_CN: ${{ vars.WINDOWS_PUBLISHER_CN }}
           WINDOWS_SETUP_CHANNEL: ${{ matrix.channel }}
           WINDOWS_SETUP_EXPECTED_URL: ${{ inputs.expected-url }}
           WINDOWS_SETUP_EXPECTED_VERSION: ${{ inputs.expected-version }}
           WINDOWS_SETUP_SNAPSHOT_URL: ${{ inputs.snapshot-url }}
           WINDOWS_SETUP_SNAPSHOT_SHA256: ${{ inputs.snapshot-sha256 }}
         run: npm run test:windows-setup
+      - name: Confirm the smoke rejected the installed app in the historical fixture
+        if: github.event_name == 'workflow_dispatch' && inputs.expect-unsigned-app == true
+        shell: pwsh
+        env:
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+        run: |
+          $dir = 'test-results/windows-setup-stable'
+          $result = Get-Content "$dir/result.json" -Raw | ConvertFrom-Json
+          $install = Get-Content "$dir/install.json" -Raw | ConvertFrom-Json
+          $files = Get-Content "$dir/installed-signatures.json" -Raw | ConvertFrom-Json
+          $app = $files | Where-Object { $_.file -eq $install.executablePath }
+          if ($env:SMOKE_OUTCOME -ne 'failure' -or $result.failingStep -ne 'Verify installed signatures' -or
+              $app.status -ne 'NotSigned' -or $result.error -ne "$($app.file): Authenticode status is NotSigned.") {
+            throw 'Expected the signed installer to be accepted and its unsigned installed app to be refused.'
+          }
+          "Expected refusal verified: $($result.error)" >> $env:GITHUB_STEP_SUMMARY
       # The runner reports the job's end over Windows TLS, so it needs the roots the
       # smoke removed back before the job ends, or it stalls until GitHub cancels it.
       - name: Restore the runner's root store
@@ -129,7 +156,7 @@ jobs:
 
   summarize:
     needs: [select, install]
-    if: ${{ !cancelled() && needs.select.result == 'success' }}
+    if: ${{ !cancelled() && needs.select.result == 'success' && !(github.event_name == 'workflow_dispatch' && inputs.expect-unsigned-app == true && needs.install.result == 'success') }}
     runs-on: ubuntu-latest
     outputs:
       failed: ${{ steps.summary.outputs.failed }}
