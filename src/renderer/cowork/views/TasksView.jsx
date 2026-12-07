@@ -1,6 +1,6 @@
-// All-tasks page. Reached via the sidebar's Recents → "View all →"
-// affordance. Replaces the previous RecentsModal which capped at 100
-// rows and didn't surface filtering / sorting.
+// All-tasks page. Reached from the All tasks row under the sidebar's
+// Recent tasks, and the folded sidebar's matching button. Lists every task,
+// with filtering and sorting.
 //
 // Rows only, the shared TaskRow (components/task). Every run of one schedule
 // collapses into a single group row that opens the schedule.

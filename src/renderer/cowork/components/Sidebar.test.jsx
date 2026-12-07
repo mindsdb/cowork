@@ -192,14 +192,14 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     const onOpenSearch = vi.fn();
     render(<Sidebar {...baseProps} collapsed showCompare onToggleCollapsed={vi.fn()} onNavigate={onNavigate} onOpenSearch={onOpenSearch} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    for (const name of ['Search', 'Memories', 'Skills library', 'Compare Models']) {
+    for (const name of ['Search', 'Memories', 'Skills', 'Compare Models']) {
       expect(within(rail).queryByRole('button', { name })).toBeNull();
     }
     const names = within(rail).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
     expect(names.indexOf('View all tasks and conversations')).toBe(names.indexOf('More') + 1);
 
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
-    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills library', 'Compare Models']);
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent.replace(/⌘K|Ctrl\+K/, ''))).toEqual(['Search', 'Memories', 'Skills', 'Compare Models']);
     fireEvent.click(screen.getByRole('menuitem', { name: /Memories/ }));
     expect(onNavigate).toHaveBeenCalledWith('memory');
     fireEvent.click(within(rail).getByRole('button', { name: 'More' }));
@@ -576,16 +576,14 @@ describe('Sidebar — footer user menu when signed in (ENG-1408)', () => {
     expect(screen.queryByRole('button', { name: /Hazem Ahmed/ })).toBeNull();
   });
 
-  it('puts the voice call button in the collapsed rail, above the account avatar (ENG-4923)', async () => {
+  /* ENG-5106: the voice call starts from the composer, in Send's place,
+     not from the sidebar. */
+  it('keeps no voice call button in the collapsed rail', async () => {
     hostMock.isWeb = false;
-    const onClick = vi.fn();
-    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} railCall={{ label: 'Call Anton', onClick }} />);
+    render(<Sidebar {...baseProps} serverOnline collapsed onToggleCollapsed={vi.fn()} />);
     const rail = screen.getByRole('navigation', { name: 'Navigation' });
-    const avatar = await within(rail).findByRole('button', { name: 'Account' });
-    const call = within(rail).getByRole('button', { name: 'Call Anton' });
-    expect(call.compareDocumentPosition(avatar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(call);
-    expect(onClick).toHaveBeenCalledOnce();
+    await within(rail).findByRole('button', { name: 'Account' });
+    expect(within(rail).queryByRole('button', { name: /^Call / })).toBeNull();
   });
 
   it('ends the collapsed rail with the account avatar instead of the cog, its menu holding Settings and Appearance (ENG-4923)', async () => {
@@ -858,21 +856,26 @@ describe('Sidebar — task row titles', () => {
   });
 });
 
-// App decides whether the build offers Compare Models (compareAvailable); the
-// entry follows it.
-describe('Sidebar — Compare models entry', () => {
-  it.each([[true], [false]])('is shown when App offers it: %s', (shown) => {
-    render(<Sidebar {...baseProps} showCompare={shown} />);
-    expect(!!screen.queryByRole('button', { name: 'Compare Models' })).toBe(shown);
+/* ENG-5106: the Memory & Skills group (Memories, Skills) starts
+   closed, so the person's tasks get the room, and opens by itself when one
+   of its pages is the one showing. Compare Models is not in it: it is an
+   option of the switch under the new-task box. */
+describe('Sidebar — the Memory & Skills group', () => {
+  it('starts closed, and opens and closes from its heading', () => {
+    render(<Sidebar {...baseProps} showCompare />);
+    const heading = screen.getByRole('button', { name: 'Memory & Skills' });
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Memories' })).toBeNull();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Memories' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Skills' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Compare Models' })).toBeNull();
   });
-});
 
-describe('Sidebar — Compare models', () => {
-  it('sits in the Agent group and opens the compare route', () => {
-    const onNavigate = vi.fn();
-    render(<Sidebar {...baseProps} showCompare onNavigate={onNavigate} />);
-    screen.getByRole('button', { name: 'Compare Models' }).click();
-    expect(onNavigate).toHaveBeenCalledWith('compare');
+  it.each(['memory', 'skills'])('starts open on its own %s page', (route) => {
+    render(<Sidebar {...baseProps} showCompare activeRoute={route} />);
+    expect(screen.getByRole('button', { name: 'Memory & Skills' })).toHaveAttribute('aria-expanded', 'true');
   });
 });
 
@@ -899,3 +902,41 @@ describe('Sidebar — a schedule’s runs fold into one Recents row', () => {
     expect(screen.getByText('Chat')).toBeInTheDocument();
   });
 });
+
+/* ENG-5106: Recent tasks is open by default and collapsible from its
+   heading, with View all beside the heading. */
+describe('Sidebar — Recent tasks', () => {
+  const task = { id: 't1', title: 'Quarterly review', messages: [], updatedAt: new Date().toISOString() };
+
+  it('starts open, and collapses and opens from its heading', () => {
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" />);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Quarterly review' })).toBeNull();
+    fireEvent.click(heading);
+    expect(screen.getByRole('button', { name: 'Quarterly review' })).toBeInTheDocument();
+  });
+
+  /* View all sits beside the Recent tasks heading, as before ENG-5106:
+     right after the title, outside the heading's toggle. */
+  it('offers View all beside the heading, and it opens the task list', () => {
+    const onNavigate = vi.fn();
+    render(<Sidebar {...baseProps} tasks={[task]} tasksStatus="ready" onNavigate={onNavigate} />);
+    const heading = screen.getByRole('button', { name: 'Recent tasks' });
+    const viewAll = screen.getByRole('button', { name: 'View all →' });
+    // Not inside the toggle, so a click on it never folds the list.
+    expect(heading.contains(viewAll)).toBe(false);
+    fireEvent.click(viewAll);
+    expect(onNavigate).toHaveBeenCalledWith('tasks');
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    // The heading still opens and closes the list.
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+    // No navigation row for it any more.
+    expect(screen.queryByRole('button', { name: /^All tasks and conversations/ })).toBeNull();
+  });
+});
+

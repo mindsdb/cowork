@@ -117,7 +117,7 @@ export default function MobileShell({
   showThemeToggle = true,
   onToggleTheme,
   // The voice call icon beside the browser's ({label, onClick, live,
-  // disabled}, as VoiceLauncher's `call`); null hides it.
+  // disabled}, as the composer's voiceCall); null hides it.
   callShortcut = null,
   // The account's wallet can pay for voice (usageWarnings.walletCanPay): the
   // big round button starts a call instead of opening New task (ENG-4923).

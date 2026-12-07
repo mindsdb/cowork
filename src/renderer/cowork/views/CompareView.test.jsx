@@ -77,7 +77,8 @@ const analytics = vi.hoisted(() => ({
 }));
 vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), ...analytics }));
 
-import CompareView, { EXAMPLES, SETTLE_REREAD_MS, filterComparisons } from './CompareView';
+import { useState } from 'react';
+import CompareView, { SETTLE_REREAD_MS, filterComparisons, startComparison as beginComparison, useNewComparison } from './CompareView';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import UsageBar from '../components/UsageBar';
 import { resetUsageBarDismissForTests } from '../lib/usageBarDismiss';
@@ -117,6 +118,28 @@ const mockHistory = (comparisons, hasMore = false) => api.fetchComparisons.mockR
 );
 const withUsage = (value, ui) => <HubUsageContext.Provider value={value}>{ui}</HubUsageContext.Provider>;
 const projects = [{ id: 'p-real', name: 'reports', display_name: 'Reports' }];
+
+// New task in Compare (ENG-5106), reduced to what starting a comparison
+// needs: its box and files stand in for the composer's, around the real two
+// pickers, credit notice and start, and the comparison then opens as App
+// opens it.
+function NewComparison({ modelMeta, projectId = null }) {
+  const start = useNewComparison(true, { models, modelMeta });
+  const [text, setText] = useState('');
+  const [files, setFiles] = useState([]);
+  const [opened, setOpened] = useState(null);
+  if (opened) return <CompareView models={models} modelMeta={modelMeta} projects={projects} open={opened} />;
+  const begin = async () => setOpened(await beginComparison({ text, files, sides: start.sides, projectId }));
+  return (
+    <div>
+      <textarea aria-label="Task for both models" value={text} onChange={(e) => setText(e.target.value)} />
+      <input type="file" multiple onChange={(e) => setFiles([...e.target.files])} />
+      {start.pickers}
+      {start.notice}
+      <button type="button" disabled={!start.ready || !text.trim()} onClick={begin}>Start comparison</button>
+    </div>
+  );
+}
 
 function comparison(overrides = {}) {
   return {
@@ -220,21 +243,17 @@ describe('CompareView', () => {
     expect(screen.queryByRole('button', { name: 'Show older comparisons' })).toBeNull();
   });
 
-  it('opens on the start screen while there is no history yet', async () => {
+  it('sends the person to New task while there is no history yet', async () => {
     mockHistory([]);
-    render(<CompareView models={models} projects={projects} />);
-    expect(await screen.findByRole('heading', { name: 'Compare two models' })).toBeTruthy();
-    expect(screen.queryByText('Comparisons')).toBeNull();
+    const onNewComparison = vi.fn();
+    render(<CompareView models={models} projects={projects} onNewComparison={onNewComparison} />);
+    await screen.findByText('Compare two models');
+    expect(screen.queryByLabelText('Task for both models')).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: /New comparison/ })[0]);
+    expect(onNewComparison).toHaveBeenCalledTimes(1);
   });
 
-  it('protects work typed in either Compare composer from organization landing', async () => {
-    __resetWorkStartedForTests();
-    mockHistory([]);
-    const start = render(<CompareView models={models} projects={projects} />);
-    fireEvent.input(await screen.findByLabelText('Task for both models'), { target: { value: 'Compare costs' } });
-    expect(hasWorkStarted()).toBe(true);
-    start.unmount();
-
+  it('protects work typed in the follow-up composer from organization landing', async () => {
     __resetWorkStartedForTests();
     await openDetail(comparison(), { 'conv-a': session('conv-a', finishedTurn('p')), 'conv-b': session('conv-b', finishedTurn('p')) });
     fireEvent.input(await screen.findByLabelText('Follow-up message'), { target: { value: 'Include shipping' } });
@@ -243,35 +262,20 @@ describe('CompareView', () => {
 
   // The card around a composer (border, radius, shadow, focus) is the shared
   // ComposerFrame's, as in chat; without it the box loses its outline.
-  it('frames both the start prompt and the follow-up box like the chat composer', async () => {
-    mockHistory([]);
-    render(<CompareView models={models} projects={projects} />);
-    const prompt = await screen.findByLabelText('Task for both models');
-    expect(prompt.closest('.composer-frame')).toBeTruthy();
-
+  it('frames the follow-up box like the chat composer', async () => {
     await openDetail(comparison(), { 'conv-a': session('conv-a', finishedTurn('p')), 'conv-b': session('conv-b', finishedTurn('p')) });
     const followUp = await screen.findByRole('textbox', { name: 'Follow-up message' });
     expect(followUp.closest('.composer-frame')).toBeTruthy();
   });
 
-  it('swaps the two sides and fills the prompt from an example', async () => {
-    mockHistory([]);
-    render(<CompareView models={models} projects={projects} />);
-    const [modelA, modelB] = await screen.findAllByLabelText('model');
+  it('swaps the two sides', async () => {
+    render(<NewComparison />);
+    const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     fireEvent.click(screen.getByRole('button', { name: 'Swap sides' }));
     const [afterA, afterB] = screen.getAllByLabelText('model');
     expect([afterA.value, afterB.value]).toEqual(['qwen', 'kimi']);
-
-    const examples = screen.getByRole('group', { name: 'Example comparisons' });
-    // Every example must work with nothing attached: most comparisons start empty.
-    const pills = within(examples).getAllByRole('button');
-    expect(pills.length).toBeGreaterThanOrEqual(6);
-    fireEvent.click(within(examples).getByText('Build website'));
-    expect(screen.getByLabelText('Task for both models').value).toMatch(/^Build a landing page/);
-    // Examples step aside once there is a prompt.
-    expect(screen.queryByRole('group', { name: 'Example comparisons' })).toBeNull();
   });
 
   it('counts a working side up live', async () => {
@@ -306,7 +310,7 @@ describe('CompareView', () => {
     deployment.PLATFORM_UI = !mode;
     try {
       mockHistory([]);
-      render(<CompareView models={models} modelMeta={{ modelEnabled: { qwen: false } }} projects={projects} />);
+      render(<NewComparison modelMeta={{ modelEnabled: { qwen: false } }} />);
       const [modelA] = await screen.findAllByLabelText('model');
       const values = [...modelA.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
       expect(values).toEqual(offered);
@@ -319,7 +323,7 @@ describe('CompareView', () => {
   it('re-checks model availability when a side picker opens', async () => {
     mockHistory([]);
     const onRefresh = vi.fn().mockResolvedValue(undefined);
-    render(<CompareView models={models} modelMeta={{ modelEnabled: {}, onRefresh }} projects={projects} />);
+    render(<NewComparison modelMeta={{ modelEnabled: {}, onRefresh }} />);
     const [modelA] = await screen.findAllByLabelText('model');
     fireEvent.focus(modelA);
     expect(onRefresh).toHaveBeenCalledTimes(1);
@@ -327,14 +331,14 @@ describe('CompareView', () => {
 
   it('will not start a comparison a side could not pay for', async () => {
     mockHistory([]);
-    render(withUsage(usage(EMPTY), <CompareView models={models} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(usage(EMPTY), <NewComparison />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.getByText('Balance empty')).toBeTruthy();
     // Both the card's send arrow and the button below it.
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true, true]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true]);
     expect(screen.getAllByRole('button', { name: /Add funds/ }).length).toBeGreaterThan(0);
     // The notice names the session's organization, so the console tops up this one (ENG-4333).
     fireEvent.click(screen.getAllByRole('button', { name: /Add funds/ })[0]);
@@ -354,7 +358,7 @@ describe('CompareView', () => {
           plan: { tier: 'free', status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [] },
         },
       };
-      render(withUsage(spentFree, <CompareView models={models} modelMeta={PLUS_COVERS_BOTH} projects={projects} />));
+      render(withUsage(spentFree, <NewComparison modelMeta={PLUS_COVERS_BOTH} />));
       const [modelA, modelB] = await screen.findAllByLabelText('model');
       fireEvent.change(modelA, { target: { value: 'kimi' } });
       fireEvent.change(modelB, { target: { value: 'qwen' } });
@@ -368,58 +372,58 @@ describe('CompareView', () => {
   it('starts two picks the Free tier covers on an empty wallet while the allowance has room', async () => {
     mockHistory([]);
     const freeCoversBoth = { modelEnabled: {}, modelCoveredByTier: { kimi: 'free', qwen: 'free' } };
-    render(withUsage(usage(EMPTY), <CompareView models={models} modelMeta={freeCoversBoth} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(usage(EMPTY), <NewComparison modelMeta={freeCoversBoth} />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.queryByText('Balance empty')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false, false]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false]);
   });
 
   it('will not start a side only Plus covers on an empty wallet without a paid plan', async () => {
     mockHistory([]);
     const freeCoversOne = { modelEnabled: {}, modelCoveredByTier: { kimi: 'free', qwen: 'plus' } };
-    render(withUsage(usage(EMPTY), <CompareView models={models} modelMeta={freeCoversOne} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(usage(EMPTY), <NewComparison modelMeta={freeCoversOne} />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.getByText('Balance empty')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true, true]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true]);
   });
 
   it('on a plan, will not start a side the plan does not cover and the wallet cannot pay for', async () => {
     mockHistory([]);
-    render(withUsage(onPlus(EMPTY), <CompareView models={models} modelMeta={PLUS_COVERAGE} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(onPlus(EMPTY), <NewComparison modelMeta={PLUS_COVERAGE} />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.getByText('Balance empty')).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true, true]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true]);
   });
 
   it('on a plan, starts two covered picks on an empty wallet while the window has room', async () => {
     mockHistory([]);
-    render(withUsage(onPlus(EMPTY), <CompareView models={models} modelMeta={PLUS_COVERS_BOTH} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(onPlus(EMPTY), <NewComparison modelMeta={PLUS_COVERS_BOTH} />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.queryByText('Balance empty')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false, false]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false]);
   });
 
   it('on a plan, will not start covered picks once the window is used up and the wallet is empty', async () => {
     mockHistory([]);
-    render(withUsage(onPlus(EMPTY, 100), <CompareView models={models} modelMeta={PLUS_COVERS_BOTH} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(onPlus(EMPTY, 100), <NewComparison modelMeta={PLUS_COVERS_BOTH} />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.getByText(/5-hour allowance used up/)).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true, true]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([true]);
     // The notice is the only explanation for the disabled Start, so it has no close.
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
@@ -428,8 +432,8 @@ describe('CompareView', () => {
     hostMock.isMobileShell = true;
     try {
       mockHistory([]);
-      render(withUsage(usage(EMPTY), <CompareView models={models} projects={projects} />));
-      fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+      render(withUsage(usage(EMPTY), <NewComparison />));
+      fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
       const [modelA, modelB] = screen.getAllByLabelText('model');
       fireEvent.change(modelA, { target: { value: 'kimi' } });
       fireEvent.change(modelB, { target: { value: 'qwen' } });
@@ -458,19 +462,19 @@ describe('CompareView', () => {
 
   it('warns that a comparison spends about twice a task on a low balance, and still starts', async () => {
     mockHistory([]);
-    render(withUsage(usage(LOW), <CompareView models={models} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(usage(LOW), <NewComparison />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.getByText(/uses about twice the credits of one task/)).toBeTruthy();
-    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false, false]);
+    expect(screen.getAllByRole('button', { name: 'Start comparison' }).map((b) => b.disabled)).toEqual([false]);
   });
 
   it('closes a low-balance warning, and the composer bar stays closed with it', async () => {
     mockHistory([]);
-    const { unmount } = render(withUsage(usage(LOW), <CompareView models={models} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    const { unmount } = render(withUsage(usage(LOW), <NewComparison />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
@@ -485,8 +489,8 @@ describe('CompareView', () => {
 
   it('offers no close on the notice that explains a disabled Start', async () => {
     mockHistory([]);
-    render(withUsage(usage(EMPTY), <CompareView models={models} projects={projects} />));
-    fireEvent.change(await screen.findByLabelText('Task for both models'), { target: { value: 'go' } });
+    render(withUsage(usage(EMPTY), <NewComparison />));
+    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
@@ -707,14 +711,13 @@ describe('CompareView', () => {
     expect(screen.queryByRole('button', { name: 'Open comparison: Task 0' })).toBeNull();
   });
 
-  it('starts a comparison and sends the prompt to both sides on their own settings', async () => {
+  it('starts a comparison from New task and sends the prompt to both sides on their own settings', async () => {
     mockHistory([]);
     api.createComparison.mockResolvedValue(comparison());
     api.fetchComparison.mockResolvedValue(comparison());
     api.fetchSession.mockImplementation(async (id) => session(id));
-    render(<CompareView models={models} projects={projects} />);
+    render(<NewComparison projectId="p-real" />);
 
-    fireEvent.click((await screen.findAllByText('New comparison'))[0]);
     const start = screen.getByText('Start comparison');
     expect(start.closest('button').disabled).toBe(true);
 
@@ -727,11 +730,6 @@ describe('CompareView', () => {
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     fireEvent.change(screen.getAllByLabelText('effort')[1], { target: { value: 'xhigh' } });
-    // Home's project picker: search, pick, and "No project" to clear it.
-    fireEvent.click(screen.getByRole('button', { name: 'Choose project' }));
-    expect(screen.getByRole('button', { name: /No project/ })).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: /Reports/ }));
-    expect(screen.getByRole('button', { name: 'Choose project' }).textContent).toMatch(/Reports/);
     expect(start.closest('button').disabled).toBe(false);
     fireEvent.click(start);
 
@@ -749,8 +747,7 @@ describe('CompareView', () => {
   });
 
   async function startComparison({ files = [] } = {}) {
-    render(<CompareView models={models} projects={projects} />);
-    fireEvent.click((await screen.findAllByText('New comparison'))[0]);
+    render(<NewComparison />);
     fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
@@ -1196,8 +1193,7 @@ describe('CompareView', () => {
     api.createComparison.mockResolvedValue(comparison({ id: 'cmp-once' }));
     api.fetchComparison.mockResolvedValue(comparison({ id: 'cmp-once' }));
     api.fetchSession.mockImplementation(async (id) => session(id));
-    render(<CompareView models={models} projects={projects} />);
-    fireEvent.click((await screen.findAllByText('New comparison'))[0]);
+    render(<NewComparison />);
     fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
@@ -1512,23 +1508,17 @@ describe('CompareView', () => {
       },
     };
 
-    it('records opening the screen and starting a comparison, from an example, with no prompt text', async () => {
+    it('records opening the screen, and starting a comparison from New task with no prompt text', async () => {
       mockHistory([]);
+      render(<CompareView models={models} projects={projects} />);
+      expect(analytics.trackCompareViewOpened).toHaveBeenCalledTimes(1);
       api.createComparison.mockResolvedValue(comparison());
       api.fetchComparison.mockResolvedValue(comparison());
       api.fetchSession.mockImplementation(async (id) => session(id));
-      render(<CompareView models={models} projects={projects} />);
-      expect(analytics.trackCompareViewOpened).toHaveBeenCalledTimes(1);
-      fireEvent.click((await screen.findAllByText('New comparison'))[0]);
-      fireEvent.click(screen.getByRole('button', { name: /Build website/ }));
-      const [modelA, modelB] = screen.getAllByLabelText('model');
-      fireEvent.change(modelA, { target: { value: 'kimi' } });
-      fireEvent.change(modelB, { target: { value: 'qwen' } });
-      fireEvent.click(screen.getByText('Start comparison'));
-      await waitFor(() => expect(analytics.trackComparisonStarted).toHaveBeenCalledTimes(1));
+      await beginComparison({ text: 'Build a landing page', sides: { a: { model: 'kimi' }, b: { model: 'qwen' } } });
       const [created, details] = analytics.trackComparisonStarted.mock.calls[0];
       expect(created.id).toBe('cmp-1');
-      expect(details).toEqual({ fileCount: 0, exampleId: 'website' });
+      expect(details).toEqual({ fileCount: 0 });
     });
 
     it('records a follow-up with its target and turn, and a verdict with both costs', async () => {
@@ -1771,12 +1761,3 @@ describe('filterComparisons', () => {
 });
 
 
-describe('example prompts', () => {
-  it('stand alone, with nothing attached, and each names what it compares', () => {
-    expect(EXAMPLES.length).toBeGreaterThanOrEqual(6);
-    for (const example of EXAMPLES) {
-      expect(example.prompt).not.toMatch(/attach/i);
-      expect(example.hint).toMatch(/^Compares /);
-    }
-  });
-});

@@ -203,7 +203,12 @@
     "option": "Revisione {number} · {summary}{current, select, yes { (attuale)} other {}}",
     "discard": "Scarta",
     "saveTooltip": "Salva revisione (⌘S)",
-    "save": "Salva"
+    "save": "Salva",
+    "notPublished": "Non pubblicato",
+    "publishChanges": "Pubblica modifiche",
+    "publishing": "Pubblicazione…",
+    "publishChangesLabel": "Pubblica {count, plural, one {# modifica} other {# modifiche}}",
+    "publishChangesTooltip": "{count, plural, one {# modifica non è} other {# modifiche non sono}} ancora nella pagina pubblicata. Mostra ancora la revisione {number}. Pubblica per aggiornarla allo stesso link."
   },
   "sourceEditor": {
     "source": "Sorgente dell’artefatto",
@@ -522,7 +527,12 @@
     "deleteTitle": "Eliminare l’artefatto?",
     "deleteMessage": "«{title}» verrà eliminato definitivamente. L’operazione non può essere annullata.",
     "changedElsewhere": "Questo artefatto è cambiato. Ricarica",
-    "changePublished": "Pubblicato"
+    "changePublished": "Pubblicato",
+    "frontendBeforePublish": "La pagina mostra i dati con cui è stata creata. I dati in tempo reale arrivano quando l’app viene pubblicata, tra pochi minuti.",
+    "frontendInsteadOfLive": "Questa anteprima mostra l’app con i dati con cui è stata creata.",
+    "openLiveApp": "Apri l’app in tempo reale",
+    "publishedRevisionNote": "Pubblicato. La pagina online ora mostra la revisione {number}.",
+    "publishedNote": "Pubblicato. La pagina online è aggiornata."
   },
   "artifactsView": {
     "sort": {
@@ -625,18 +635,9 @@
     "modelSide": "Modello {side}",
     "chooseModel": "Scegli un modello",
     "startFailed": "Impossibile avviare il confronto.",
-    "vs": "VS",
     "newTitle": "Confronta due modelli",
     "newSubtitle": "Assegna la stessa attività a due modelli e confronta risposte e velocità fianco a fianco.",
-    "taskPlaceholder": "Cosa devono fare entrambi i modelli?",
-    "taskAria": "Attività per entrambi i modelli",
-    "addFiles": "Aggiungi file",
-    "files": "{count, plural, one {# file} other {# file}}",
-    "noProject": "Nessun progetto",
-    "start": "Avvia confronto",
     "swap": "Inverti i lati",
-    "isolationNote": "Ogni modello lavora sulla propria copia dei file. Nulla viene pubblicato o inviato tramite app di messaggistica finché non prosegui con uno dei due lati.",
-    "examplesLabel": "Esempi di confronto",
     "loadSideFailed": "Impossibile caricare questo lato.",
     "loadOneFailed": "Impossibile caricare questo confronto.",
     "attachFailed": "Impossibile allegare i file.",
@@ -687,49 +688,7 @@
     "continueBody": "Questo lato diventa una normale attività nel progetto che scegli, con la sua cronologia e i suoi artefatti. I file che ha creato o modificato finiscono in una nuova cartella, con il nome di questo confronto e di {name}, così nulla di ciò che è già nel progetto viene sovrascritto. Il confronto conserva ciò che è stato confrontato.",
     "projectToContinue": "Progetto in cui proseguire",
     "openTask": "Apri l’attività",
-    "continueFailed": "Impossibile proseguire con questo modello.",
-    "examples": {
-      "website": {
-        "pillLabel": "Crea un sito web",
-        "hint": "Confronta gusto estetico e cura del design",
-        "prompt": "Crea una landing page per un abbonamento al caffè inventato chiamato Night Owl Roasters, in un unico file HTML: una sezione hero con una call to action chiara, tre piani con i prezzi, citazioni dei clienti e una sezione FAQ. Deve sembrare un prodotto vero lanciato quest’anno."
-      },
-      "games": {
-        "pillLabel": "Crea giochi",
-        "hint": "Confronta la programmazione creativa e se il gioco funziona davvero",
-        "prompt": "Crea un piccolo gioco per browser in un unico file HTML: il giocatore schiva ostacoli che cadono, la velocità aumenta nel tempo e ci sono un punteggio e un pulsante per ricominciare. Mantieni il codice essenziale e assicurati che sia giocabile."
-      },
-      "visualization": {
-        "pillLabel": "Visualizzazione",
-        "hint": "Confronta la scelta dei grafici e gli insight ricavati dai dati",
-        "prompt": "Inventa un anno realistico di dati di vendita mensili per un negozio online in tre regioni e quattro linee di prodotto, poi crea una dashboard di una pagina con i grafici che raccontano meglio la sua storia. Concludi con i tre insight più importanti."
-      },
-      "spreadsheet": {
-        "pillLabel": "Foglio di calcolo",
-        "hint": "Confronta la correttezza numerica",
-        "prompt": "Crea un foglio di calcolo che preveda tre anni di ricavi per un prodotto SaaS che parte da 200 clienti a 49 $ al mese, con crescita, abbandono e un aumento di prezzo nel secondo anno come ipotesi esplicite. Aggiungi un foglio che verifichi la quadratura dei totali."
-      },
-      "research": {
-        "pillLabel": "Ricerca ampia",
-        "hint": "Confronta accuratezza e fonti",
-        "prompt": "Fai una ricerca sullo stato attuale delle batterie allo stato solido per le auto elettriche: chi è più vicino alla produzione di massa, cosa resta irrisolto e quali tempistiche sono realistiche. Cita le fonti e indica chiaramente cosa è incerto."
-      },
-      "slides": {
-        "pillLabel": "Crea slide",
-        "hint": "Confronta struttura e storytelling",
-        "prompt": "Crea una presentazione per investitori di sei slide per un’app immaginaria che aiuta i piccoli ristoranti a ridurre gli sprechi alimentari: il problema, la soluzione, come funziona, il mercato, il modello di business e la richiesta."
-      },
-      "reasoning": {
-        "pillLabel": "Ragionamento",
-        "hint": "Confronta la capacità di ragionare su un problema",
-        "prompt": "Cinque persone devono tenere ciascuna un intervento di 30 minuti tra le 9:00 e le 12:00 in due sale. Ana e Ben non possono sovrapporsi, Carla deve parlare prima di Ben, Dev solo dopo le 10:30 ed Eli ha bisogno della stessa sala di Ana. Trova un programma, spiega il ragionamento e verificalo rispetto a ogni regola."
-      },
-      "writing": {
-        "pillLabel": "Scrittura",
-        "hint": "Confronta il tono e il rispetto delle istruzioni",
-        "prompt": "Scrivi l’annuncio del lancio di una nuova modalità scura in un’app per prendere appunti, in tre versioni: un tweet di meno di 280 caratteri, un’email cordiale di meno di 120 parole e una voce di changelog di meno di 50 parole. Ognuna deve avere il tono giusto per il proprio canale."
-      }
-    }
+    "continueFailed": "Impossibile proseguire con questo modello."
   },
   "quickEdit": {
     "ariaLabel": "Modifica rapida",
@@ -746,7 +705,8 @@
       "reading": "Lettura dell'artefatto…",
       "writing": "Scrittura della modifica…",
       "checking": "Verifica dell'anteprima…",
-      "fixing": "Correzione dei problemi trovati…"
+      "fixing": "Correzione dei problemi trovati…",
+      "publishing": "Pubblicazione della modifica…"
     },
     "handingOff": "Invio alla chat…",
     "applied": "Fatto.",

@@ -240,6 +240,8 @@ export function everyoneAtLabel(orgName) {
 /** The second line under "Everyone at ‹org›", wherever it shows. */
 export const EVERYONE_AT_DESC = 'Anyone in your organization';
 export const everyoneAtDesc = () => tr('everyoneAtDesc');
+/** A restricted tag's hover when the caller isn't told who it reaches. */
+export const restrictedDesc = () => tr('restrictedDesc');
 
 /** The org's name for running text, or "your organization". */
 export function orgNameOrGeneric(orgName) {
@@ -455,58 +457,53 @@ export function skillOwnerEmail(skill) {
   return typeof email === 'string' && email.trim() ? email.trim() : null;
 }
 
-/**
- * The small badge on a skill row. Null for Only me.
- *
- * @param {object} skill
- * @param {{ teams?: Array<{ id: string, display_name: string }>, orgName?: string | null }} context
- */
-export function skillAudienceBadge(skill, { teams = [], orgName = null } = {}) {
-  const access = skillAccess(skill);
-  // The default team is everyone at the org.
-  if (access.orgAllowed || namesDefaultTeam(access.allowedTeamIds, teams)) return everyoneAtLabel(orgName);
-  const parts = [];
-  const teamIds = access.allowedTeamIds;
-  if (teamIds.length === 1) {
-    const team = teams.find((t) => t.id === teamIds[0]);
-    parts.push(team ? tr('teamBadge', { team: team.display_name }) : plural(1, 'teams'));
-  } else if (teamIds.length > 1) {
-    parts.push(plural(teamIds.length, 'teams'));
-  }
-  const people = access.allowedUserIds.length;
-  if (people) parts.push(plural(people, 'people'));
-  return parts.length ? parts.join(' · ') : null;
+/** Whether the skill is the caller's own: the server's `owner.isOwner`,
+    else (an older server) whether it sent the owner's email, which it sends
+    only to the owner. */
+export function isOwnSkill(skill) {
+  const flag = skill?.owner?.isOwner;
+  if (typeof flag === 'boolean') return flag;
+  return Boolean(skillOwnerEmail(skill));
 }
 
-/* Sections follow who a skill reaches, the caller's own included (the
-   server's `section`): everyone, else a team, else "Yours" (the caller's own,
-   shared with nobody or only with people), else "Shared with me". */
-const SECTION_TITLES = {
+/**
+ * Who a skill reaches, as an artifact's and a project's tag says it
+ * (ENG-5106): everyone at the org (or its default team), else chosen teams
+ * and people, else only its owner. Someone else's skill reached the caller,
+ * so it is never "only you", even when the caller isn't told who else.
+ */
+export function skillAudienceChoice(skill, { teams = [] } = {}) {
+  const access = skillAccess(skill);
+  if (access.orgAllowed || namesDefaultTeam(access.allowedTeamIds, teams)) return AUDIENCE_CHOICE.ORG;
+  if (access.allowedTeamIds.length || access.allowedUserIds.length || !isOwnSkill(skill)) return AUDIENCE_CHOICE.SPECIFIC;
+  return AUDIENCE_CHOICE.PRIVATE;
+}
+
+// The Skills page's order, as the Artifacts page groups (ENG-5106): the
+// caller's own, what others shared, then the built-ins.
+const SKILL_OWNER_SECTIONS = {
   mine: () => tr('sections.mine'),
-  shared_with_me: () => tr('sections.sharedWithMe'),
-  team: () => tr('sections.team'),
-  org: (orgName) => everyoneAtLabel(orgName),
+  shared_with_me: () => tr('sections.sharedByOthers'),
+  builtin: () => tr('sections.builtin'),
 };
 
 /**
- * The Skills page's groups, in page order, empty ones left out. Built-ins
- * carry no audience, so they keep a group of their own at the end.
+ * The Skills page's groups: whose a skill is, as the Artifacts page groups
+ * artifacts, and nothing else; who it reaches is its tag
+ * (skillAudienceChoice). Built-ins, nobody's, keep a group of their own at
+ * the end. Empty groups are left out; each keeps the order it was given.
  *
- * @returns {Array<{ id: string, title: string, skills: object[] }>}
+ * @returns {Array<{ id: 'mine' | 'shared_with_me' | 'builtin', title: string, skills: object[] }>}
  */
-export function groupSkillsBySection(skills, { orgName = null } = {}) {
-  const buckets = { mine: [], shared_with_me: [], team: [], org: [], builtin: [] };
+export function groupSkillsByOwner(skills) {
+  const buckets = { mine: [], shared_with_me: [], builtin: [] };
   for (const skill of skills || []) {
     if (skill?.isBuiltin) buckets.builtin.push(skill);
-    else buckets[skillSection(skill)].push(skill);
+    else buckets[isOwnSkill(skill) ? 'mine' : 'shared_with_me'].push(skill);
   }
-  const groups = SKILL_SECTIONS.map((id) => ({
-    id,
-    title: SECTION_TITLES[id](orgName),
-    skills: buckets[id],
-  }));
-  groups.push({ id: 'builtin', title: tr('sections.builtin'), skills: buckets.builtin });
-  return groups.filter((group) => group.skills.length > 0);
+  return Object.keys(SKILL_OWNER_SECTIONS)
+    .map((id) => ({ id, title: SKILL_OWNER_SECTIONS[id](), skills: buckets[id] }))
+    .filter((group) => group.skills.length > 0);
 }
 
 /**

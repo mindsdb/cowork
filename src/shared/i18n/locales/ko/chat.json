@@ -21,7 +21,8 @@
       "copyMessage": "메시지 복사",
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
-      "submittedData": "보낸 데이터"
+      "submittedData": "보낸 데이터",
+      "plan": "계획"
     },
     "incomplete": {
       "spendCeiling": "조기 중단됨: 이 작업이 토큰 예산에 도달했습니다.",

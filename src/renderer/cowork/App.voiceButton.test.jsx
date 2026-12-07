@@ -5,6 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
@@ -127,7 +128,27 @@ afterEach(() => {
   window.happyDOM.settings.disableIframePageLoading = iframeLoading;
 });
 
-const callButton = () => document.querySelector('.voice-launcher__button');
+function savedTask(id, messages) {
+  return { id, title: `Task ${id}`, status: 'idle', projectName: 'general', hasMoreMessages: false, messagesCursor: null, messages };
+}
+
+/* Opens a task, so App has seen the backend online, then goes Home, where
+   HomeView mounts straight at its composer. */
+async function openHomeComposer(user) {
+  spies.fetchSessions.mockResolvedValue([{ id: 'conv-a', title: 'Alpha task', messages: [], status: 'idle', projectName: 'general' }]);
+  spies.fetchSessionResult.mockResolvedValue({ status: 'ok', task: savedTask('conv-a', []) });
+  render(<App />);
+  await user.click(await screen.findByText('Alpha task'));
+  await user.click(screen.getByRole('button', { name: /new task/i }));
+  return waitFor(() => {
+    const ta = document.querySelector('textarea');
+    if (!ta) throw new Error('composer not mounted');
+    return ta;
+  });
+}
+
+// In Send's place while the box is empty (ENG-5106).
+const callButton = () => document.querySelector('.voice-send-btn');
 
 describe("the voice call's button through App", () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -135,10 +156,12 @@ describe("the voice call's button through App", () => {
   it('shows no button, not a disabled one, where live voice is not served', async () => {
     spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
     spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: false });
-    render(<App />);
+    await openHomeComposer(userEvent.setup());
     await waitFor(() => expect(spies.fetchVoiceStatus).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(callButton()).toBeNull();
+    // Send keeps its place.
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
     expect(screen.queryByLabelText(/available here yet/)).toBeNull();
   });
 
@@ -148,7 +171,7 @@ describe("the voice call's button through App", () => {
     let served = false;
     spies.fetchVoiceStatus.mockReset()
       .mockImplementation(async () => (served ? { available: true } : { available: false, failed: true }));
-    render(<App />);
+    await openHomeComposer(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
     await waitFor(() => expect(spies.fetchVoiceStatus).toHaveBeenCalled());
     await act(async () => { await Promise.resolve(); });
     expect(callButton()).toBeNull();
@@ -158,5 +181,33 @@ describe("the voice call's button through App", () => {
     expect(spies.fetchVoiceStatus.mock.calls.length).toBeGreaterThan(asked);
     await waitFor(() => expect(callButton()).not.toBeNull());
     expect(callButton()).not.toHaveAttribute('aria-disabled');
+  });
+
+  /* ENG-5106: as ChatGPT's, the call sits in Send's place while nothing is
+     written, and Send comes back as soon as something is. */
+  it("swaps the call for Send once something is typed, and back once it's cleared", async () => {
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    const user = userEvent.setup();
+    const composer = await openHomeComposer(user);
+    await waitFor(() => expect(callButton()).not.toBeNull());
+    expect(callButton()).not.toHaveAttribute('aria-hidden');
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+
+    await user.type(composer, 'Draft the agenda');
+    expect(callButton()).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+
+    await user.clear(composer);
+    expect(callButton()).not.toHaveAttribute('aria-hidden');
+  });
+
+  it('keeps no call button in the sidebar', async () => {
+    spies.fetchBrowseStatus.mockResolvedValue(AVAILABLE);
+    spies.fetchVoiceStatus.mockReset().mockResolvedValue({ available: true });
+    await openHomeComposer(userEvent.setup());
+    await waitFor(() => expect(callButton()).not.toBeNull());
+    expect(document.querySelectorAll('.voice-send-btn')).toHaveLength(1);
+    expect(document.querySelector('.app-sidebar .voice-send-btn')).toBeNull();
   });
 });

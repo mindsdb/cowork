@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
+import { AccessTag } from '../components/AccessTag';
 import { projectLabelByName } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import {
@@ -25,10 +27,12 @@ import {
   alwaysOnBadge,
   alwaysOnBadgeHint,
   canEditSkill,
-  groupSkillsBySection,
+  groupSkillsByOwner,
   isOrgSharingOn,
   isSkillAlwaysOn,
-  skillAudienceBadge,
+  skillAccess,
+  skillAudienceChoice,
+  SHARED_KIND,
   skillOwnerEmail,
 } from '../lib/orgSharing';
 import { LOAD_STATUS } from '../lib/sharingContract';
@@ -165,15 +169,29 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
   /* `shared: true` marks the creator's own shared skill and one someone else
      shares alike; the detail view's actions tell the two apart. */
   const shared = !orgSharingOn && isSharedSkill(skill);
-  const audience = orgSharingOn ? skillAudienceBadge(skill, { teams, orgName }) : null;
+  // Who it reaches, as an artifact's tag says it (ENG-5106). Built-ins are
+  // everyone's and say so with their own badge.
+  const audience = orgSharingOn && !skill.isBuiltin ? skillAudienceChoice(skill, { teams }) : null;
+  const reach = audience ? skillAccess(skill) : null;
   const alwaysOn = orgSharingOn && isSkillAlwaysOn(skill);
-  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || audience || alwaysOn || sharedBy;
+  const hasBadges = disabled || disabledForEveryone || skill.isBuiltin || shared || alwaysOn || sharedBy;
   return (
     <ListItem
       as="article"
       aria-label={skill.label}
       leading={<SkillTile skill={skill} />}
       title={skill.label}
+      // Who can use it, beside its name as on a project (ENG-5106).
+      badges={audience ? (
+        <AccessTag
+          choice={audience}
+          teamIds={reach.allowedTeamIds}
+          userIds={reach.allowedUserIds}
+          orgName={orgName}
+          kind={SHARED_KIND.SKILL}
+          testId="skill-access-tag"
+        />
+      ) : undefined}
       description={skill.description || skill.declarative?.slice(0, 120) || '—'}
       onActivate={() => onClick(skill)}
       meta={(
@@ -195,7 +213,6 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
             : disabled && <Badge variant="muted" size="sm">{t('skillDetail.disabled')}</Badge>}
           {skill.isBuiltin && <Badge variant="muted" size="sm">{t('skillDetail.builtIn')}</Badge>}
           {shared && <Badge variant="muted" size="sm">{t('share.shared')}</Badge>}
-          {audience && <Badge variant="default" size="sm">{audience}</Badge>}
           {alwaysOn && (
             <Tooltip content={alwaysOnBadgeHint()}>
               <span className="relative z-10 inline-flex"><Badge variant="accent" size="sm">{alwaysOnBadge()}</Badge></span>
@@ -212,27 +229,20 @@ function SkillRow({ skill, onClick, projects = [], capabilities = null, orgName 
 // row, and always where there is no hover (touch).
 const REVEAL_ACTIONS = 'flex items-center gap-1 opacity-0 transition-opacity duration-hover group-hover/item:opacity-100 group-focus-within/item:opacity-100 [@media(hover:none)]:opacity-100';
 
-// Section headers: an icon, the title and how many skills it holds.
-const SECTION_ICONS = {
-  mine: Ico.lock,
-  shared_with_me: Ico.user,
-  team: Ico.people,
-  org: Ico.building,
-  builtin: Ico.cube,
-};
-
 // Page margin of the row group, shared with its loading skeleton so loading
 // does not shift the layout.
 const LIST_CLASS = 'mx-8 mb-[60px]';
 
-/* Whether the Built-in section is open. It starts folded; storage may be
-   missing or refuse (a private window), and then it simply stays folded. */
+/* Whether the person opened or folded the Built-in section: true, false, or
+   null when they never chose (the page then decides, see builtinOpen). Storage
+   may be missing or refuse (a private window); that reads as no choice. */
 const BUILTIN_OPEN_KEY = 'anton:skills-builtin-open';
 function readBuiltinOpen() {
   try {
-    return localStorage.getItem(BUILTIN_OPEN_KEY) === 'true';
+    const stored = localStorage.getItem(BUILTIN_OPEN_KEY);
+    return stored === 'true' ? true : stored === 'false' ? false : null;
   } catch {
-    return false;
+    return null;
   }
 }
 function writeBuiltinOpen(open) {
@@ -258,7 +268,7 @@ function BuiltinSection({ count, open, onToggle, children }) {
           onClick={onToggle}
           className="inline-flex min-w-0 cursor-pointer items-center gap-2 rounded-[6px] border-0 bg-transparent p-0 font-body text-base font-semibold text-ink focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
         >
-          <span className="inline-flex text-ink-4" aria-hidden="true">{SECTION_ICONS.builtin(14)}</span>
+          <span className="inline-flex text-ink-4" aria-hidden="true">{Ico.cube(14)}</span>
           <span>{t('skillDetail.builtIn')}</span>
           <span className="text-sm font-normal text-ink-4">
             · <span data-testid="section-count">{count}</span>
@@ -450,12 +460,9 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   const [forMePending, setForMePending] = useState(() => new Map());
   // Skill awaiting the "Disable for everyone" confirmation.
   const [disablingForEveryone, setDisablingForEveryone] = useState(null);
-  // The Built-in section starts folded; opening it is remembered.
-  const [builtinOpen, setBuiltinOpen] = useState(readBuiltinOpen);
-  const toggleBuiltin = () => setBuiltinOpen((open) => {
-    writeBuiltinOpen(!open);
-    return !open;
-  });
+  // The person's own choice for the Built-in section, remembered; null until
+  // they make one (see builtinOpen below).
+  const [builtinChoice, setBuiltinChoice] = useState(readBuiltinOpen);
 
   // type: 'success' | 'error' (mapped to the shared Toast's 'danger').
   const showToast = (msg, type = 'error') => toastManager.add({ title: msg, type: type === 'error' ? 'danger' : type });
@@ -762,6 +769,15 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
   // at the end.
   const ownSkills = sorted.filter((skill) => !skill.isBuiltin);
   const builtinSkills = sorted.filter((skill) => skill.isBuiltin);
+  // Folded by default, so the person's own skills lead; open when the built-ins
+  // are all there is (ENG-5106), so the page isn't a lone folded header. The
+  // whole list decides, not a search. A choice the person made wins.
+  const onlyBuiltins = (skills ?? []).length > 0 && (skills ?? []).every((skill) => skill.isBuiltin);
+  const builtinOpen = builtinChoice ?? onlyBuiltins;
+  const toggleBuiltin = () => {
+    writeBuiltinOpen(!builtinOpen);
+    setBuiltinChoice(!builtinOpen);
+  };
   const skillRow = (skill) => (
     <SkillRow
       key={skill.label}
@@ -896,7 +912,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                 <div className={`${LIST_CLASS} flex flex-col gap-6`}>
                   {/* Only the sections that hold a skill; an empty list keeps
                       CollectionState's one empty state. */}
-                  {groupSkillsBySection(sorted, { orgName }).map((group) => (group.id === 'builtin' ? (
+                  {groupSkillsByOwner(sorted).map((group) => (group.id === 'builtin' ? (
                     <BuiltinSection key={group.id} count={group.skills.length} open={builtinOpen} onToggle={toggleBuiltin}>
                       {group.skills.map(skillRow)}
                     </BuiltinSection>
@@ -904,12 +920,7 @@ export default function SkillsView({ onCreateWithCowork, onTryInChat }) {
                     <ListGroup
                       key={group.id}
                       aria-label={group.title}
-                      title={(
-                        <h2 className="flex items-center gap-2">
-                          <span className="inline-flex text-ink-4" aria-hidden="true">{SECTION_ICONS[group.id](14)}</span>
-                          {group.title}
-                        </h2>
-                      )}
+                      title={<SharingSectionTitle section={group} />}
                       description={<span data-testid="section-count">{group.skills.length}</span>}
                     >
                       {group.skills.map(skillRow)}

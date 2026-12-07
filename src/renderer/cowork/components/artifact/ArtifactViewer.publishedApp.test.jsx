@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { getOrgMode, setOrgMode } from '../../../lib/orgMode';
 
@@ -125,7 +125,7 @@ vi.mock('./comments', () => ({
     };
   },
   CommentsPanel: () => null,
-  CommentsToolbar: () => null,
+  CommentsToolbar: () => <div data-testid="comments-toolbar" />,
 }));
 vi.mock('./workspace/useArtifactWorkspace', () => ({
   useArtifactWorkspace: () => workspaceMock,
@@ -146,7 +146,7 @@ vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 
 import { ArtifactViewer } from './ArtifactViewer';
 import { publishedAppUrl } from './htmlPreviewSource';
-import { mountArtifactPreview } from '../../api';
+import { mountArtifactPreview, previewArtifact } from '../../api';
 import { host } from '../../../platform/host';
 
 // A full-stack app on an org deployment (ENG-4687): the server can't start its
@@ -212,11 +212,16 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     expect(publishedFrameCredential).toHaveBeenCalledWith(LIVE, getAccessToken, expect.any(AbortSignal));
   });
 
-  it('says it shows once published instead of erroring, when it has no address yet', async () => {
+  // ENG-5126: its frontend is a page like any other, so until the app is
+  // published it previews from its draft, showing the data it was built
+  // with, and says live data follows.
+  it('previews the frontend from its draft until the app is published, and says so', async () => {
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA as of 14:05</p>' });
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
-    expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
-    expect(screen.queryByTitle('Team Shared Todo')).toBeNull();
+    expect(await screen.findByText(/Live data starts once the app is published/)).toBeInTheDocument();
+    expect(await frameOf()).toBeInTheDocument();
+    expect(screen.queryByText(/This app shows here once it's published/)).toBeNull();
     expect(publishedFrameCredential).not.toHaveBeenCalled();
   });
 
@@ -225,7 +230,50 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
 
     expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
+    expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull();
     expect(publishedFrameCredential).not.toHaveBeenCalled();
+  });
+
+  it('drops the note when the viewer moves to another file', async () => {
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
+    vi.mocked(previewArtifact).mockResolvedValue({ content: 'notes' });
+    const view = render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+    await screen.findByText(/Live data starts once the app is published/);
+
+    view.rerender(<ArtifactViewer open artifact={{ ...app, id: 'b', path: '/artifacts/other/notes.txt', type: 'document', ext: '.txt', draftUrl: '' }} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull());
+  });
+
+  it('still says it shows once published when there is no draft to preview', async () => {
+    render(<ArtifactViewer open artifact={{ ...app, draftUrl: '' }} onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/This app shows here once it's published/)).toBeInTheDocument();
+    expect(publishedFrameCredential).not.toHaveBeenCalled();
+  });
+
+  // Where the published app can't be framed (a PR environment, or a view
+  // host that can't resolve an old address), its page from the draft beats a
+  // dead end, and the note says the live app is on the published page.
+  it("shows the app's page from its draft, and says so, when the live app can't be framed", async () => {
+    published.url = LIVE;
+    publishedFrameCredential.mockResolvedValue({ error: 'update_needed' });
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA as of 14:05</p>' });
+    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    expect(await screen.findByText(/This preview shows the app with the data it was built with/)).toBeInTheDocument();
+    expect(await frameOf()).toBeInTheDocument();
+    expect(screen.queryByText(/needs a newer published link/)).toBeNull();
+    expect(screen.queryByText(/Live data starts once the app is published/)).toBeNull();
+  });
+
+  it('opens the live app from the note', async () => {
+    published.url = LIVE;
+    publishedFrameCredential.mockResolvedValue({ error: 'retry' });
+    loadArtifactDraftDocument.mockResolvedValue({ isHtml: true, content: '<!doctype html><p>NVDA</p>' });
+    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Open the live app' }));
+    expect(host.openExternal).toHaveBeenCalledWith(LIVE);
   });
 
   it('says why there is no preview, with the published page', async () => {
@@ -240,7 +288,7 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
 
   it('shows a later, unrelated error as itself, not inside the published app notice', async () => {
     published.url = LIVE;
-    publishedFrameCredential.mockResolvedValue({ error: 'retry' });
+    publishedFrameCredential.mockResolvedValue({ error: 'no_access' });
     vi.mocked(host.openExternal).mockRejectedValueOnce(new Error('Popup blocked'));
     render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
     await screen.findByRole('button', { name: /Open the published page/ });
@@ -285,7 +333,7 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     published.url = LIVE;
     publishedFrameCredential.mockResolvedValueOnce({ error: 'retry' })
       .mockResolvedValueOnce({ origin: ORIGIN, credential: 'v1.p.s', exp: null });
-    render(<ArtifactViewer open artifact={app} onClose={vi.fn()} />);
+    render(<ArtifactViewer open artifact={{ ...app, draftUrl: '' }} onClose={vi.fn()} />);
 
     const reload = await screen.findByRole('button', { name: /Reload preview/ });
     act(() => { reload.click(); });
@@ -332,6 +380,9 @@ describe('ArtifactViewer: a full-stack app on an org deployment', () => {
     await waitFor(() => expect(headerProps.current.review.open).toBe(true));
     expect(hooks.enabled.comments).toBe(false);
     expect(publishedFrameCredential).toHaveBeenCalledTimes(1);
+    // No Navigate / Comment switch over the app: with no comment layer in its
+    // frame, Comment would do nothing. Comments go in the inbox's composer.
+    expect(screen.queryByTestId('comments-toolbar')).toBeNull();
   });
 
   describe('when the token is about to expire', () => {

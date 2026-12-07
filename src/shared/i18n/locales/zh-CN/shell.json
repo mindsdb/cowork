@@ -291,14 +291,7 @@
     "toClose": "关闭"
   },
   "recents": {
-    "untitled": "未命名",
-    "deleteTask": "删除此任务",
-    "searchPlaceholder": "搜索最近任务…",
-    "searchAriaLabel": "搜索最近任务",
-    "count": "{shown}/{total}",
-    "noMatch": "没有匹配的任务。",
-    "empty": "暂无最近任务。",
-    "noProject": "（无项目）"
+    "untitled": "未命名"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "连接器",
       "skills": "技能",
       "memories": "记忆",
-      "skillsLibrary": "技能库",
       "compare": "对比模型"
     },
-    "agent": "智能体",
+    "agent": "记忆与技能",
     "pinned": "已置顶",
     "viewAllTasks": "查看所有任务和对话",
-    "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
     "noTasks": "暂无任务",
-    "showMore": "显示更多",
     "update": {
       "manualTooltip": "{product} 有新版本可用。请下载安装程序，退出应用后{step}",
       "manualTooltipVersion": "{product} 有新版本可用（{version}）。请下载安装程序，退出应用后{step}",
@@ -402,7 +392,8 @@
     },
     "settings": "设置",
     "openSettings": "打开设置",
-    "more": "更多"
+    "more": "更多",
+    "viewAll": "查看全部 →"
   },
   "mobile": {
     "tasks": "任务",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "来，先搞定待办清单上的一件事",
-    "active": "进行中",
-    "clearActive": "清除进行中",
+    "active": "你的任务",
+    "clearActive": "清除",
     "connectProvider": {
       "title": "连接提供商，开始对话",
       "operatorTitle": "需要设置提供商",
@@ -481,27 +472,15 @@
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
-    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。",
-    "continue": {
-      "label": "从上次中断的地方继续",
-      "dismiss": "关闭",
-      "open": "打开任务",
-      "allTasks": "全部任务（{count}）",
+    "galleryHint": "基于“{title}”。可随意修改，然后点击发送。",
+    "finished": {
+      "done": "已完成",
+      "made": "已完成 · 创建了 {title}",
       "waiting": "正在等待你的回答",
       "stopped": "你在这个任务完成前停止了它。",
-      "failed": "这个任务没有完成。",
-      "noAllowance": "你的免费额度已用完，所以暂时无法运行下一步。你的任务仍在这里。",
-      "step": {
-        "ownData": "用我自己的数据做同样的事",
-        "anotherFile": "对另一个文件做同样的事",
-        "makePage": "做成一个页面",
-        "share": "分享",
-        "keepGoing": "继续",
-        "answer": "回答",
-        "resume": "从停止的地方继续",
-        "retry": "重试"
-      }
-    }
+      "failed": "这个任务没有完成。"
+    },
+    "compareHelp": "比较会把你的任务同时交给两个模型。它们各自在文件副本上并排工作，方便你看出哪个做得更好。选好两个模型后再发送。"
   },
   "logout": {
     "title": "退出 {product} 登录？",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "用例库",
     "title": "用例库",
-    "welcomeTitle": "欢迎使用 {product}",
-    "welcomeIntro": "不知道从哪里开始？这些都是 {product} 根据一条消息完成的。打开一个查看结果，再从它开始。",
     "intro": "没有灵感了？这些都是 {product} 根据一条消息完成的。打开一个查看结果，再从它开始。",
     "hide": "隐藏用例库",
     "searchLabel": "搜索示例",
@@ -562,7 +539,10 @@
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
-    "makeSomethingNew": "创建新内容"
+    "makeSomethingNew": "创建新内容",
+    "showingMode": "用例：{mode}",
+    "clearMode": "显示所有用例，而不只是{mode}",
+    "modeIntro": "帮你开始使用{mode}的一些思路。"
   },
   "usageGauge": {
     "window": {

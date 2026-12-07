@@ -71,6 +71,7 @@ import { useArtifactComments, useArtifactCommentLayer } from './comments';
 // posting and image upload, which used to live in this file.
 import { useCommentActions } from './comments/useCommentActions';
 import { ArtifactRevisionBar } from './workspace/ArtifactRevisionBar';
+import { unpublishedChanges } from './workspace/unpublishedChanges';
 import { useArtifactWorkspace } from './workspace/useArtifactWorkspace';
 import { ArtifactViewerHeader } from './ArtifactViewerHeader';
 import { ArtifactViewerBody } from './ArtifactViewerBody';
@@ -230,6 +231,11 @@ export function ArtifactViewer({
   // reason from publishedFrameCredential and the error it showed), and whether
   // its frame token is past the deadline, after which its requests fail.
   const [publishedFailure, setPublishedFailure] = useState(null);
+  // An org fullstack app showing its frontend from the draft (loadHtmlPreview),
+  // before it's published ('awaiting') or where its published app can't be
+  // framed ('fallback'): the note's kind and the artifact it was loaded for,
+  // so the note never outlives that load when the viewer moves to another file.
+  const [draftNote, setDraftNote] = useState(null);
   const [publishedSessionEnded, setPublishedSessionEnded] = useState(false);
   const publishedDeadlineRef = useRef(0);
   const [backendPort, setBackendPort] = useState(null);
@@ -311,6 +317,9 @@ export function ArtifactViewer({
   // What a full-stack app's preview loads from in org mode, and nothing for
   // any other artifact, so publishing a draft never reloads its preview.
   const publishedFrameAddress = orgMode && isBackendArtifact ? publishedAddress : '';
+  const draftNoteKind = !!artifact?.path && draftNote?.for === `${artifact.path}|${publishedFrameAddress}`
+    ? draftNote.kind
+    : '';
   const workspace = useArtifactWorkspace(artifact, {
     open,
     onChange: reportChange,
@@ -966,6 +975,8 @@ export function ArtifactViewer({
       .then((source) => {
         if (cancelled) return;
         setPreviewKind(source.kind);
+        const noteKind = source.awaitingPublish ? 'awaiting' : source.publishedFallback ? 'fallback' : '';
+        setDraftNote(noteKind ? { for: `${artifact?.path}|${publishedFrameAddress}`, kind: noteKind } : null);
         // A published app's frame never takes a comment layer, so there is
         // none to reload for when comments open or Live edit closes.
         if (source.kind === 'published') commentLayerMountedRef.current = true;
@@ -992,6 +1003,7 @@ export function ArtifactViewer({
         // Links off reruns this effect, which then takes the srcdoc path.
         if (e?.stage === 'draft-link' && await withdrawDraftLinks(e.cause)) return;
         if (cancelled) return;
+        setDraftNote(null);
         if (e?.stage === 'published' && e.reason) setPublishedFailure({ reason: e.reason, message: e.message });
         setErr(e?.message || t('viewer.loadFailed'));
       })
@@ -1365,6 +1377,19 @@ export function ArtifactViewer({
     const timer = setTimeout(() => setChangePublished(false), PUBLISHED_NOTICE_MS);
     return () => clearTimeout(timer);
   }, [changePublished]);
+  // "Published" goes in the bar's thread, where the change it puts live was
+  // asked for, with the revision the page now shows; the notice above the
+  // preview only where there is no bar.
+  const announcePublished = () => {
+    const number = workspace.currentRevision?.number;
+    if (canQuickEdit) {
+      quickEdit.note(Number.isFinite(number)
+        ? t('viewer.publishedRevisionNote', { number })
+        : t('viewer.publishedNote'));
+    } else {
+      setChangePublished(true);
+    }
+  };
   const reviewReplyId = reviewingPublish ? workspace.comparison.review?.replyId || null : null;
   const reviewReply = reviewReplyId ? quickEdit.messages.find((m) => m.id === reviewReplyId) : null;
   const publishReview = reviewingPublish ? {
@@ -1374,7 +1399,7 @@ export function ArtifactViewer({
       setPublishReviewFailed(false);
       if (await pub.update()) {
         workspace.setComparison(null);
-        setChangePublished(true);
+        announcePublished();
       } else {
         setPublishReviewFailed(true);
       }
@@ -1418,6 +1443,23 @@ export function ArtifactViewer({
     unsharedShownRef.current = unsharedKey;
     reviewUnshared();
   }, [canReviewUnshared, unsharedKey, workspace.comparison, workspace.dirty, quickEdit.running, reviewUnshared]);
+
+  // What the revision bar says about the published page: how many saved
+  // revisions it is behind, and Publish changes to catch it up. Read from the
+  // revision the server names as live (`publishedRevision`), so it holds on
+  // every deployment, including org mode, where `pub.modified` is never set
+  // because autopublish is meant to follow every change. A publish that is
+  // slow or failed would otherwise leave the bar saying "Up to date".
+  const unpublished = open && canManage && publishable && !!pub.publishedUrl
+    ? unpublishedChanges({ head: workspace.currentRevision, live: workspace.publishedRevision, revisions: workspace.revisions })
+    : null;
+  const publishChanges = async () => {
+    if (await pub.update()) {
+      announcePublished();
+      // The live revision is the workspace load's to name again.
+      if (!workspace.dirty) void workspace.load().catch(() => {});
+    }
+  };
 
   // Live edit (`source`): the code editor, in the preview's place at any
   // width. Turning it off with unsaved text asks first.
@@ -1931,6 +1973,9 @@ export function ArtifactViewer({
           onDiscard={workspace.discard}
           onCompare={workspace.compareRevision}
           saveInEditor={sourceOn}
+          unpublished={unpublished}
+          onPublishChanges={publishChanges}
+          publishing={pub.phase === 'updating'}
         />
       )}
       {(workspace.error || workspace.conflict) && (
@@ -1947,6 +1992,23 @@ export function ArtifactViewer({
         <button type="button" className="artifact-feedback-notice" onClick={reloadChangedElsewhere}>
           {Ico.reload(14)} <span>{t('viewer.changedElsewhere')}</span>
         </button>
+      )}
+      {draftNoteKind === 'awaiting' && (
+        <div className="artifact-feedback-notice is-status" role="status">
+          {Ico.clock(14)} <span>{t('viewer.frontendBeforePublish')}</span>
+        </div>
+      )}
+      {draftNoteKind === 'fallback' && (
+        <div className="artifact-feedback-notice is-status" role="status">
+          {Ico.eye(14)} <span>
+            {t('viewer.frontendInsteadOfLive')}
+            {publishedAddress && (
+              <button type="button" className="artifact-notice-action" onClick={() => { void host.openExternal(publishedAddress); }}>
+                {t('viewer.openLiveApp')}
+              </button>
+            )}
+          </span>
+        </div>
       )}
       {draftLinkExpired && (
         <button type="button" className="artifact-feedback-notice" onClick={onReload}>
