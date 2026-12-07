@@ -491,7 +491,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "이 계정에 구성된 모델로 자동 라우팅합니다"
+        "desc": "이 계정에 구성된 모델로 자동 라우팅합니다",
+        "fallback": "{running} · {model} {reason, select, restricted {은(는) 제한되어 있습니다} budget {은(는) 예산을 초과했습니다} unavailable {은(는) 사용할 수 없습니다} other {에는 크레딧이 필요합니다}}"
       },
       "operatorDefault": "운영자 기본값",
       "restricted": {

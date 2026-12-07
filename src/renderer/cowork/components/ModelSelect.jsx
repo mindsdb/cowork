@@ -511,6 +511,11 @@ export function ModelSelect({
     ];
   }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink]);
 
+  // A row with a `detail` (Model Router: the model it will run) stacks it
+  // under the label on the closed pill, which then grows to two lines.
+  const selectedOption = options.find((o) => o && o.value === rest.value) || null;
+  const selectedDetail = selectedOption?.detail || null;
+
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick
   // needs a `close()` to call, which Base UI won't grant it for free since
@@ -673,7 +678,15 @@ export function ModelSelect({
       // Match on the display label OR the raw id — "opus" finds Claude Opus
       // whether typed as alias or name. Pinned entries bypass the filter.
       filter={(item, query, contains) => !!item?.pin || contains(item?.label ?? '', query) || contains(item?.value ?? '', query)}
-      renderValue={(selected) => (
+      renderValue={(selected) => (selected?.detail ? (
+        <>
+          <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />
+          <span className="flex flex-col items-start min-w-0 leading-[1.25]">
+            <span className="max-w-full truncate">{selected.label}</span>
+            <span className="max-w-full truncate text-[11.5px] text-ink-3">{selected.detail}</span>
+          </span>
+        </>
+      ) : (
         <>
           {selected && <ProviderIcon maker={makerKeyFor(selected)} className="text-ink-2" />}
           <span className={cn('truncate', !selected && 'text-ink-4')}>
@@ -689,7 +702,7 @@ export function ModelSelect({
             )}
           </span>
         </>
-      )}
+      ))}
       footer={showEffortFooter ? (
         <EffortFooter
           valueLabel={effortLabel(t, resolvedEffort)}
@@ -716,6 +729,12 @@ export function ModelSelect({
         </div>
       ) : undefined)}
       {...rest}
+      className={cn(rest.className, selectedDetail && 'meta-pill-stacked')}
+      {...(selectedDetail ? {
+        'aria-description': `${selectedOption.label}: ${selectedDetail}`,
+        // The line truncates on a narrow composer; hover reads it whole.
+        title: selectedDetail,
+      } : {})}
       open={comboboxOpen}
       onOpenChange={comboboxOnOpenChange}
       onValueChange={comboboxOnValueChange}

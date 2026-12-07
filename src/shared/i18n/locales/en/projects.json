@@ -491,7 +491,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "Routes to this account's configured model automatically"
+        "desc": "Routes to this account's configured model automatically",
+        "fallback": "{running} · {model} {reason, select, restricted {is restricted} budget {is over budget} unavailable {is unavailable} other {needs credits}}"
       },
       "operatorDefault": "Operator default",
       "restricted": {

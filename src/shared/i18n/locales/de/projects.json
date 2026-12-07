@@ -491,7 +491,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "Leitet automatisch an das für dieses Konto konfigurierte Modell weiter"
+        "desc": "Leitet automatisch an das für dieses Konto konfigurierte Modell weiter",
+        "fallback": "{running} · {model} {reason, select, restricted {ist eingeschränkt} budget {hat das Budget überschritten} unavailable {ist nicht verfügbar} other {braucht Guthaben}}"
       },
       "operatorDefault": "Standard des Betreibers",
       "restricted": {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildModelPickerOptions, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, offeredModelId, offeredModels, withModelPickerFallback } from './modelPickerOptions';
+import { host } from '../../platform/host';
 import { MODEL_ROUTER_ID } from './modelCatalog';
 
 describe('buildModelPickerOptions', () => {
@@ -154,5 +155,92 @@ describe('offeredModelId', () => {
     expect(offeredModelId(null, offered)).toBeNull();
     expect(offeredModelId(undefined, offered)).toBeNull();
     expect(offeredModelId(MODEL_ROUTER_ID, [])).toBe(MODEL_ROUTER_ID);
+  });
+});
+
+describe('modelRouterDetail', () => {
+  const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
+  const air = { id: 'mindshub_air', name: 'MindsHub Air' };
+  const models = [air, astra];
+  const efforts = { [astra.id]: { efforts: ['low', 'medium', 'high'], default: 'high' } };
+
+  it('names the planning model and the effort saved beside it', () => {
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'medium',
+    })).toBe('GPT-6 Astra · Medium');
+  });
+
+  it("falls back to the model's own default effort when none is saved, or the saved one isn't offered", () => {
+    expect(modelRouterDetail(models, { planningModel: astra.id, modelEfforts: efforts })).toBe('GPT-6 Astra · High');
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'xhigh',
+    })).toBe('GPT-6 Astra · High');
+  });
+
+  it('names a model with no effort levels alone', () => {
+    expect(modelRouterDetail(models, { planningModel: air.id, modelEfforts: efforts })).toBe('MindsHub Air');
+  });
+
+  it("says why the planning model can't run instead of an effort", () => {
+    const enabled = { [astra.id]: false };
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'medium', modelEnabled: enabled,
+    })).toBe('GPT-6 Astra · Needs credits');
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEnabled: enabled, modelDisabledReasons: { [astra.id]: 'model_restricted' },
+    })).toBe('GPT-6 Astra · Restricted');
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEnabled: enabled, modelDisabledReasons: { [astra.id]: 'budget_exceeded' },
+    })).toBe('GPT-6 Astra · Budget reached');
+  });
+
+  it('names the model that answers instead when another one can still run, in the map\'s order', () => {
+    const locked = { [astra.id]: false, [air.id]: true };
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'medium', modelEnabled: locked,
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+    const blaze = { id: 'mindshub_blaze', name: 'MindsHub Blaze' };
+    expect(modelRouterDetail([air, blaze, astra], {
+      planningModel: astra.id, modelEnabled: { [astra.id]: false, [blaze.id]: true, [air.id]: true },
+    })).toBe('MindsHub Blaze · GPT-6 Astra needs credits');
+  });
+
+  it('says why in the fallback line for a restricted or over-budget model', () => {
+    const locked = { [astra.id]: false, [air.id]: true };
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEnabled: locked, modelDisabledReasons: { [astra.id]: 'model_restricted' },
+    })).toBe('MindsHub Air · GPT-6 Astra is restricted');
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEnabled: locked, modelDisabledReasons: { [astra.id]: 'budget_exceeded' },
+    })).toBe('MindsHub Air · GPT-6 Astra is over budget');
+  });
+
+  it('never names an image model as the one that answers', () => {
+    expect(modelRouterDetail(models, {
+      planningModel: astra.id, modelEnabled: { 'gpt-image-2': true, [astra.id]: false },
+    })).toBe('GPT-6 Astra · Needs credits');
+  });
+
+  it('inside the mobile app, says Unavailable rather than naming a purchase', () => {
+    host.isMobileShell = true;
+    try {
+      expect(modelRouterDetail(models, {
+        planningModel: astra.id, modelEnabled: { [astra.id]: false },
+      })).toBe('GPT-6 Astra · Unavailable');
+      expect(modelRouterDetail(models, {
+        planningModel: astra.id, modelEnabled: { [astra.id]: false, [air.id]: true },
+      })).toBe('MindsHub Air · GPT-6 Astra is unavailable');
+    } finally {
+      host.isMobileShell = false;
+    }
+  });
+
+  it('shows a planning model missing from the catalog by its id', () => {
+    expect(modelRouterDetail(models, { planningModel: 'my-custom-model' })).toBe('my-custom-model');
+  });
+
+  it('shows nothing with no planning model, or before the catalog loads', () => {
+    expect(modelRouterDetail(models, {})).toBeNull();
+    expect(modelRouterDetail([], { planningModel: astra.id })).toBeNull();
   });
 });

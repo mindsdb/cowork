@@ -1,5 +1,8 @@
 import { MODEL_ROUTER_ID, isModelLocked, latestAliasIds, orderByFamily, unavailableModelFields } from './modelCatalog';
 import type { CoveringTier, ModelDisabledReason } from './modelCatalog';
+import { effortLabel, effortLevelsFor, resolveEffort } from '../code/reasoning';
+import { offersBilling } from './billingLinks';
+import i18n from '../../lib/i18n';
 
 
 export interface ModelPickerSource {
@@ -19,6 +22,10 @@ export interface ModelPickerMeta {
   modelCoveredByTier?: Record<string, CoveringTier>;
   /** Per-model reasoning effort levels the gateway advertises: id → { efforts, default }. */
   modelEfforts?: Record<string, { efforts: string[]; default?: string }>;
+  /** Settings → Model Router → Planning model: what a send on Model Router runs. */
+  planningModel?: string;
+  /** The effort saved beside the planning model; the server applies it to a send that names none. */
+  planningReasoningEffort?: string;
   onRefresh?: () => Promise<unknown> | unknown;
   /** The MindsHub list is empty while App re-fetches it; the composer's model pill reads "Loading models". */
   modelsLoading?: boolean;
@@ -50,6 +57,8 @@ export interface ModelPickerOption {
   coveredByTier?: CoveringTier;
   /** Row tooltip. */
   title?: string;
+  /** A second line under the label on the closed pill only. */
+  detail?: string;
 }
 
 /** Keep a configured/current model usable while a live catalog is empty or no
@@ -131,4 +140,66 @@ export function offeredModelId(
 ): string | null {
   if (!modelId || modelId === MODEL_ROUTER_ID) return modelId || null;
   return offered.some((model) => model.id === modelId) ? modelId : MODEL_ROUTER_ID;
+}
+
+
+/* The chat model the server falls back to: the first one the availability
+   map marks enabled, in the map's order (the gateway's ranking). Only chat
+   models count; the map also carries image models. */
+function firstRunnableModel(
+  list: ModelPickerSource[],
+  modelEnabled: Record<string, boolean> = {},
+): ModelPickerSource | null {
+  const byId = new Map(list.map((model) => [model.id, model]));
+  for (const [id, enabled] of Object.entries(modelEnabled || {})) {
+    if (enabled === true && byId.has(id)) return byId.get(id) as ModelPickerSource;
+  }
+  return null;
+}
+
+/**
+ * What a send on Model Router will run, for the line under its pill: the
+ * planning model and the effort the server applies to it ("GPT-6 Astra ·
+ * Medium"). When that model can't run, the model that answers instead and
+ * why ("MindsHub Air · GPT-6 Astra needs credits"), or, with nothing left
+ * that can run, the model and why ("GPT-6 Astra · Needs credits"). So the
+ * pill never shows a model as ready when it isn't. A
+ * planning model missing from the catalog, such as a custom id typed for
+ * one's own provider, shows as its id. Null when no planning model is known
+ * or the catalog hasn't loaded.
+ */
+export function modelRouterDetail(
+  models: ModelPickerSource[] = [],
+  modelMeta: ModelPickerMeta = {},
+): string | null {
+  const id = modelMeta?.planningModel;
+  const list = (models || []).filter(Boolean);
+  // Before the catalog loads, a raw id would flash in place of the name.
+  if (!id || list.length === 0) return null;
+  const name = list.find((model) => model.id === id)?.name || id;
+  const lock = unavailableModelFields(
+    modelMeta.modelEnabled, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier,
+  ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean };
+  if (lock.tag) {
+    // The mobile app names no purchase, as on the picker row.
+    const unbillable = !offersBilling() && (lock.locked || lock.budgetReached);
+    // The server doesn't refuse a Model Router send on a model that can't run:
+    // it answers with the first model in the availability map that can
+    // (cowork-server `_resolved_model`, wallet_aware), so name that one.
+    const running = firstRunnableModel(list, modelMeta.modelEnabled);
+    if (running) {
+      const reason = lock.restricted ? 'restricted'
+        : unbillable ? 'unavailable'
+        : lock.budgetReached ? 'budget'
+        : 'credits';
+      return i18n.t('messages.modelCatalog.modelRouter.fallback', {
+        ns: 'projects', running: running.name, model: name, reason,
+      });
+    }
+    const tag = unbillable ? i18n.t('picker.unavailable', { ns: 'models' }) : lock.tag;
+    return `${name} · ${tag}`;
+  }
+  const levels = effortLevelsFor(id, modelMeta.modelEfforts);
+  const effort = levels ? resolveEffort(null, modelMeta.planningReasoningEffort, levels) : null;
+  return effort ? `${name} · ${effortLabel(effort)}` : name;
 }

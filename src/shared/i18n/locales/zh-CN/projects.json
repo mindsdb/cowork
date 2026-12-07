@@ -491,7 +491,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "自动路由到此账户配置的模型"
+        "desc": "自动路由到此账户配置的模型",
+        "fallback": "{running} · {model} {reason, select, restricted {已受限} budget {已超出预算} unavailable {不可用} other {需要积分}}"
       },
       "operatorDefault": "运营方默认",
       "restricted": {

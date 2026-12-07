@@ -16,7 +16,7 @@ import Select from './ui/Select.jsx';
 import {
   MODEL_ROUTER_ID, modelRouterLabel, operatorDefaultLabel,
 } from '../lib/modelCatalog';
-import { buildModelPickerOptions, offeredModels } from '../lib/modelPickerOptions';
+import { buildModelPickerOptions, modelRouterDetail, offeredModels } from '../lib/modelPickerOptions';
 import {
   MODEL_DEFAULT_VALUE, effortLevelsFor, effortOptions, operatorEffortOptions,
 } from '../code/reasoning';
@@ -74,7 +74,13 @@ export function ModelEffortPicker({
       ];
     }
     return [
-      { value: MODEL_ROUTER_ID, label: modelRouterLabel(), maker: 'mindshub', title: t('composer.model.routerTitle') },
+      {
+        value: MODEL_ROUTER_ID,
+        label: modelRouterLabel(),
+        maker: 'mindshub',
+        title: t('composer.model.routerTitle'),
+        detail: modelRouterDetail(models || [], modelMeta) || undefined,
+      },
       ...buildModelPickerOptions(models || [], modelMeta),
     ];
   }, [operatorPicker, operatorModels, models, modelMeta, t]);
