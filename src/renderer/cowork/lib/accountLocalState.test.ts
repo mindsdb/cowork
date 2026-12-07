@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -470,6 +470,35 @@ describe('clearAccountScopedStateForSignOut', () => {
     for (const [key, value] of Object.entries(UNRELATED_KEYS)) {
       expect(localStorage.getItem(key)).toBe(value);
     }
+  });
+
+  describe('when browser storage is unavailable', () => {
+    afterEach(() => {
+      vi.unstubAllGlobals();
+    });
+
+    it('removes nothing and does not throw when storage is missing', () => {
+      vi.stubGlobal('localStorage', undefined);
+      vi.stubGlobal('sessionStorage', undefined);
+      expect(clearAccountScopedStateForSignOut()).toBe(0);
+    });
+
+    it('removes nothing and does not throw when reading storage throws', () => {
+      const names = ['localStorage', 'sessionStorage'] as const;
+      const originals = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
+      for (const name of names) {
+        Object.defineProperty(globalThis, name, { configurable: true, get: () => { throw new Error('denied'); } });
+      }
+      try {
+        expect(clearAccountScopedStateForSignOut()).toBe(0);
+      } finally {
+        names.forEach((name, i) => {
+          const original = originals[i];
+          if (original) Object.defineProperty(globalThis, name, original);
+          else delete (globalThis as Record<string, unknown>)[name];
+        });
+      }
+    });
   });
 
   it('lets the same account sign back in to an empty cache', () => {
