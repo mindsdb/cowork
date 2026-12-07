@@ -1386,6 +1386,22 @@ describe('deriveComposerWarning for a member who may not read the wallet', () =>
     expect(stopped.actions.map((a) => a.key)).not.toContain('addFunds');
   });
 
+  it('keeps the wallet controls for an owner whose wallet read failed', () => {
+    const w = deriveComposerWarning(member({ isBillingOwner: true, freeTokens: at(0), walletCanConsume: false }), {
+      model: 'model-router',
+    });
+    expect(w.kind).toBe('balance_empty');
+    expect(w.actions.map((a) => a.key)).toContain('addFunds');
+  });
+
+  it('keeps the wallet controls for a delegated billing admin, who reads the wallet without owning the org', () => {
+    const w = deriveComposerWarning(usage({
+      isBillingOwner: false, freeTokens: at(0), balance: { usd: 0, canConsume: false, alert: 'depleted' },
+    }), { model: 'model-router' });
+    expect(w.kind).toBe('balance_empty');
+    expect(w.actions.map((a) => a.key)).toContain('addFunds');
+  });
+
   it('keeps every wallet control for an owner, whose read carries walletCanConsume too', () => {
     const owner = usage({ freeTokens: at(0), balance: SHORT, walletCanConsume: true });
     const w = deriveComposerWarning(owner, { model: 'model-router' });
