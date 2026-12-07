@@ -270,6 +270,7 @@ jobs:
         run: |
           npm run test:fixtures -- --reporter=list,junit
           python3 scripts/check-native-results.py browser-fixtures.xml \
+            --case 'repository picker accessibility with results and manual URL entry visible' \
             --case 'picks made in the card and the viewer hold, and the state settles (index)' \
             --case 'picks made in the card and the viewer hold, and the state settles (count)' \
             --case 'picks made in the card and the viewer hold, and the state settles (echo)'

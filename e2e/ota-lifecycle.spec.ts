@@ -157,7 +157,8 @@ const applyUpdate = (page: Page) =>
 const fireApply = (page: Page) =>
   page.evaluate(() => { void (window as unknown as { antontron: { applyUpdate: () => Promise<boolean> } }).antontron.applyUpdate(); });
 
-test.afterEach(async ({}, testInfo) => {
+test.afterEach(async () => {
+  const testInfo = test.info();
   if (sandbox && testInfo.status !== testInfo.expectedStatus) {
     const journal = path.join(sandbox.ud, 'update-journal.json');
     if (fs.existsSync(journal)) {
@@ -288,6 +289,9 @@ test.describe('OTA lifecycle (live)', () => {
     await page.waitForLoadState('load');
 
     await fireApply(page);
+    await expect.poll(() => server!.hangRequested, {
+      message: 'the activated page requested its blocking fixture script', timeout: 15_000,
+    }).toBe(true);
     // activate (fast) + 15s health timeout + rollback → rejected.json appears.
     const quarantined = await poll(() => readRejectedVersion(sandbox!.cacheDir) === NEWER, 35_000);
     expect(quarantined, 'failed post-update version should be quarantined').toBe(true);

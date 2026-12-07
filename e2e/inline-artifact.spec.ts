@@ -83,6 +83,7 @@ const stateReports = (page: Page) => page.evaluate(() => (window as any).__inlin
 for (const variant of ['index', 'count', 'echo']) {
   test(`picks made in the card and the viewer hold, and the state settles (${variant})`, async ({ page }) => {
     const server = await fakeServer(page);
+    const openViewer = page.getByRole('button', { name: 'Contacts to reach', exact: true });
     try {
       await page.goto(`/?page=${variant}`);
       await expect(inline(page).getByText('Ana Ruiz, Acme')).toBeVisible();
@@ -93,7 +94,7 @@ for (const variant of ['index', 'count', 'echo']) {
       await expect.poll(() => server.state).toBe('{"picked":["li","zo"]}');
 
       await mark(page, '---- Preview ----');
-      await page.getByRole('button', { name: 'Preview', exact: true }).first().click();
+      await openViewer.click();
       await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
       await expect.poll(() => picked(viewer(page))).toBe('li,zo');
       // Long enough for a restore to replay and the state to bounce.
@@ -110,7 +111,7 @@ for (const variant of ['index', 'count', 'echo']) {
       await page.getByRole('button', { name: 'Close', exact: true }).click();
       await inline(page).getByText('Li Wei, Globex').click({ timeout: 5000 });
       await expect.poll(() => server.state).toBe('{"picked":[]}');
-      await page.getByRole('button', { name: 'Preview', exact: true }).first().click();
+      await openViewer.click();
       await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
       await page.waitForTimeout(2500);
       expect(await picked(viewer(page))).toBe('');
