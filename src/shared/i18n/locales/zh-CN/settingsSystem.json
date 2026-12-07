@@ -231,14 +231,14 @@
       "ending": "即将结束",
       "pastDue": "付款失败",
       "pastDueBody": "我们无法续订你的套餐。请在“管理”中更新银行卡以保留套餐。",
-      "windowName": "{window, select, 7d {每周限额} other {5 小时限额}}",
+      "windowName": "{window, select, 7d {每周限额} other {会话限额}}",
       "windowLeft": "剩余 {percent}",
       "windowLeftMore": "剩余 {percent} · {time} 有更多可用",
       "windowUsedUp": "已用完",
       "windowUsedUpMore": "已用完 · {time} 有更多可用",
-      "windowMeterLabel": "{window, select, 7d {每周限额剩余} other {5 小时限额剩余}}",
+      "windowMeterLabel": "{window, select, 7d {每周限额剩余} other {会话限额剩余}}",
       "afterCap": "超出任一限额后，任务将按 API 价格从余额继续，或暂停到有更多可用时。",
-      "refresh": "两个限额都会持续恢复：用量在 5 小时或 7 天后不再计入。",
+      "refresh": "会话限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。",
       "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
       "manage": "管理"
     }

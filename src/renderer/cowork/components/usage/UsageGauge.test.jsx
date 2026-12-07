@@ -74,8 +74,9 @@ describe('UsageGaugeRail', () => {
     const onManage = renderRail(plusRead(30, 85, 3.2));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     expect(await screen.findByText('Your Plus plan')).toBeInTheDocument();
-    expect(screen.getByText('5-hour limit')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText(/counts your last 5 hours of use, the weekly limit your last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('$3.20')).toBeInTheDocument();
     expect(analyticsMock.trackUsagePanelOpened).toHaveBeenCalledWith(expect.objectContaining({ tier: 'plus', from: 'rail', balancePays: false }));
     await userEvent.click(screen.getByRole('button', { name: 'Manage usage' }));

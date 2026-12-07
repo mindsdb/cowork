@@ -231,14 +231,14 @@
       "ending": "Ending",
       "pastDue": "Payment failed",
       "pastDueBody": "We couldn't renew your plan. Update your card under Manage to keep it.",
-      "windowName": "{window, select, 7d {Weekly limit} other {5-hour limit}}",
+      "windowName": "{window, select, 7d {Weekly limit} other {Session limit}}",
       "windowLeft": "{percent} left",
       "windowLeftMore": "{percent} left · More available at {time}",
       "windowUsedUp": "Used up",
       "windowUsedUpMore": "Used up · More available at {time}",
-      "windowMeterLabel": "{window, select, 7d {Weekly limit left} other {5-hour limit left}}",
+      "windowMeterLabel": "{window, select, 7d {Weekly limit left} other {Session limit left}}",
       "afterCap": "Past either limit, tasks continue from your balance at API rates, or pause until more is available.",
-      "refresh": "Both limits refresh continuously: usage stops counting 5 hours, or 7 days, after it happens.",
+      "refresh": "The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.",
       "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
       "manage": "Manage"
     }

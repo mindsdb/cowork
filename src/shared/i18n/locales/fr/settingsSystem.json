@@ -231,14 +231,14 @@
       "ending": "Se termine",
       "pastDue": "Échec du paiement",
       "pastDueBody": "Nous n’avons pas pu renouveler votre forfait. Mettez à jour votre carte dans Gérer pour le conserver.",
-      "windowName": "{window, select, 7d {Limite hebdomadaire} other {Limite sur 5 heures}}",
+      "windowName": "{window, select, 7d {Limite hebdomadaire} other {Limite de session}}",
       "windowLeft": "{percent} restant",
       "windowLeftMore": "{percent} restant · Plus disponible à {time}",
       "windowUsedUp": "Épuisé",
       "windowUsedUpMore": "Épuisé · Plus disponible à {time}",
-      "windowMeterLabel": "{window, select, 7d {Limite hebdomadaire restante} other {Limite sur 5 heures restante}}",
+      "windowMeterLabel": "{window, select, 7d {Limite hebdomadaire restante} other {Limite de session restante}}",
       "afterCap": "Au-delà de l'une ou l'autre limite, les tâches continuent sur votre solde au tarif API, ou se mettent en pause jusqu'à ce que plus soit disponible.",
-      "refresh": "Les deux limites se renouvellent en continu : l'utilisation cesse de compter 5 heures, ou 7 jours, après avoir eu lieu.",
+      "refresh": "La limite de session compte votre utilisation des 5 dernières heures, la limite hebdomadaire celle des 7 derniers jours. Aucune ne se réinitialise à jour fixe.",
       "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
       "manage": "Gérer"
     }

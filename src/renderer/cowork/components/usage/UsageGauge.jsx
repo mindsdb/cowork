@@ -196,6 +196,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           {gauge.limits.map((limit) => (
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
+          {gauge.limits.some((limit) => limit.window !== 'allowance') && (
+            <div className="text-[11.5px] leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained')}</div>
+          )}
         </div>
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (

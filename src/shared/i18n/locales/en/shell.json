@@ -546,7 +546,7 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "5-hour limit",
+      "5h": "Session limit",
       "7d": "Weekly limit",
       "allowance": "Free allowance"
     },
@@ -554,6 +554,7 @@
     "usedUp": "Used up",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
+    "limitsExplained": "The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.",
     "payingFromBalance": "Paying from your balance · {usd} left",
     "payingFromBalanceNoAmount": "Paying from your balance",
     "payingFromOrgBalance": "Paying from your organization's balance",

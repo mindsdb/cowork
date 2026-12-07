@@ -231,14 +231,14 @@
       "ending": "In scadenza",
       "pastDue": "Pagamento non riuscito",
       "pastDueBody": "Non siamo riusciti a rinnovare il tuo piano. Aggiorna la carta in Gestisci per mantenerlo.",
-      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di 5 ore}}",
+      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di sessione}}",
       "windowLeft": "{percent} rimanente",
       "windowLeftMore": "{percent} rimanente · Altro disponibile alle {time}",
       "windowUsedUp": "Esaurito",
       "windowUsedUpMore": "Esaurito · Altro disponibile alle {time}",
-      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di 5 ore rimanente}}",
+      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di sessione rimanente}}",
       "afterCap": "Superato uno dei due limiti, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
-      "refresh": "Entrambi i limiti si rinnovano di continuo: l'utilizzo smette di contare 5 ore, o 7 giorni, dopo che è avvenuto.",
+      "refresh": "Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.",
       "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
       "manage": "Gestisci"
     }

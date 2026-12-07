@@ -546,7 +546,7 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "5-Stunden-Limit",
+      "5h": "Sitzungslimit",
       "7d": "Wochenlimit",
       "allowance": "Gratiskontingent"
     },
@@ -554,6 +554,7 @@
     "usedUp": "Aufgebraucht",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
+    "limitsExplained": "Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.",
     "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
     "payingFromBalanceNoAmount": "Zahlung aus Ihrem Guthaben",
     "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",

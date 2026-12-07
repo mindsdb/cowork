@@ -546,7 +546,7 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "Limite sur 5 heures",
+      "5h": "Limite de session",
       "7d": "Limite hebdomadaire",
       "allowance": "Quota gratuit"
     },
@@ -554,6 +554,7 @@
     "usedUp": "Épuisé",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Plus disponible à {time}",
+    "limitsExplained": "La limite de session compte votre utilisation des 5 dernières heures, la limite hebdomadaire celle des 7 derniers jours. Aucune ne se réinitialise à jour fixe.",
     "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
     "payingFromBalanceNoAmount": "Paiement depuis votre solde",
     "payingFromOrgBalance": "Paiement depuis le solde de votre organisation",

@@ -546,7 +546,7 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "5時間の上限",
+      "5h": "セッションの上限",
       "7d": "週間の上限",
       "allowance": "無料枠"
     },
@@ -554,6 +554,7 @@
     "usedUp": "使い切りました",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time}にさらに利用可能",
+    "limitsExplained": "セッションの上限は直近5時間、週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。",
     "payingFromBalance": "残高から支払い中 · 残り{usd}",
     "payingFromBalanceNoAmount": "残高から支払い中",
     "payingFromOrgBalance": "組織の残高から支払い中",

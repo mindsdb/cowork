@@ -546,7 +546,7 @@
   },
   "usageGauge": {
     "window": {
-      "5h": "5 小时限额",
+      "5h": "会话限额",
       "7d": "每周限额",
       "allowance": "免费额度"
     },
@@ -554,6 +554,7 @@
     "usedUp": "已用完",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
+    "limitsExplained": "会话限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。",
     "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
     "payingFromBalanceNoAmount": "正在从余额支付",
     "payingFromOrgBalance": "正在从你所在组织的余额支付",
