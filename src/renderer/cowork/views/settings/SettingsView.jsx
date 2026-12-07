@@ -2069,6 +2069,7 @@ export default function SettingsView({
                           <UnavailableModelHint
                             label={displayModelLabel(curModel, settings.modelLabels || {})}
                             restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
+                            zdr={isModelZdrRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
                             budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, curModel)}
                             isBillingOwner={isBillingOwner}
                           />

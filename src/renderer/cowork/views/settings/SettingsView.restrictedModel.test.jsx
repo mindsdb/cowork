@@ -152,6 +152,23 @@ describe('SettingsView: a model zero data retention blocks', () => {
     expect(screen.queryByRole('button', { name: 'Top up your balance' })).toBeNull();
   });
 
+  it('names ZDR, not an admin, under a blocked image model', async () => {
+    render(<Harness initialSettings={settingsWith({
+      modelLabels: { 'gpt-5.6-sol': 'GPT-5.6 Sol', 'gpt-image-flare': 'Image Flare' },
+      imageModels: ['gpt-image-flare'],
+      imageModel: 'gpt-image-flare',
+      modelEnabled: { 'gpt-image-flare': false },
+      modelDisabledReasons: { 'gpt-image-flare': 'zdr_restricted' },
+    })} />);
+
+    await waitFor(() => expect(
+      screen.getAllByText(
+        'Image Flare is not ZDR-compliant, and zero data retention is on for your organization. Choose another model.',
+      ).length,
+    ).toBeGreaterThan(0));
+    expect(screen.queryByText(/is restricted by an admin/)).toBeNull();
+  });
+
   it('tags a ZDR-blocked row in the picker without an Add credits button', async () => {
     const user = userEvent.setup();
     render(<Harness initialSettings={settingsWith({
