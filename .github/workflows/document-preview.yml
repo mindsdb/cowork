@@ -4,10 +4,6 @@ name: Document preview
 #   web       Chromium against the preview harness, one spec per document type.
 #   electron  The desktop isolation spec against the built app, under xvfb.
 #
-# Each job allows zero specs only until the code its specs cover exists (the
-# preview runtime for web, the preload flag for electron). After that, a run
-# that finds no specs fails.
-#
 # `workflow_call` only, like tests-unit.yml: the pull-request, staging and prod
 # pipelines each call it, so every event lands in one run tree. Concurrency
 # belongs to the callers.
@@ -37,13 +33,7 @@ jobs:
       - name: Build web
         run: npm run build:web
       - name: Run the web project
-        run: |
-          if [ -d src/renderer/cowork/preview/runtime ] || [ -e e2e/document-preview/vite.config.ts ]; then
-            allow_no_tests=
-          else
-            allow_no_tests=--pass-with-no-tests
-          fi
-          npx playwright test --config playwright.document-preview.config.ts --project web $allow_no_tests
+        run: npx playwright test --config playwright.document-preview.config.ts --project web
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -56,6 +46,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Verify required-case reporting
+        run: python3 -m unittest discover -s scripts -p test_check_native_results.py -v
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -73,14 +65,13 @@ jobs:
         run: npm run build
       - name: Install Electron Linux runtime deps
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-0
+      - name: Real Electron quit signals
+        run: xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts --reporter=list,junit
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: quit-signals.xml
+      - run: python3 scripts/check-native-results.py quit-signals.xml --case 'stops the sidecar and exits cleanly when Ctrl-C arrives as several signals'
       - name: Run the electron project (headless via xvfb)
-        run: |
-          if grep -q supportsDocumentPreview src/main/preload.ts; then
-            allow_no_tests=
-          else
-            allow_no_tests=--pass-with-no-tests
-          fi
-          xvfb-run --auto-servernum -- npx playwright test --config playwright.document-preview.config.ts --project electron $allow_no_tests
+        run: xvfb-run --auto-servernum -- npx playwright test --config playwright.document-preview.config.ts --project electron
         env:
           # Surface the Electron main process stdout/stderr in the CI log; a
           # main-process crash otherwise reads as a bare firstWindow timeout.
@@ -91,3 +82,61 @@ jobs:
           name: document-preview-electron-traces
           path: test-results/
           retention-days: 7
+
+  macos-native:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci
+      - name: Real quarantine attribute and case-insensitive file paths
+        run: |
+          npx vitest run --project main src/main/download-quarantine.test.ts src/main/html-lint-runner.test.ts --reporter=default --reporter=junit --outputFile.junit=macos-vitest.xml
+          python3 scripts/check-native-results.py macos-vitest.xml \
+            --case 'leaves the mark Gatekeeper reads' \
+            --case 'serves a target whose folder the caller spells in another case than the disk'
+          node --test --test-reporter=junit scripts/inspectable-copy.test.mjs > macos-node.xml
+          python3 scripts/check-native-results.py macos-node.xml --case 'a copy inside the installed app is refused when the path differs only in case'
+      - name: Download Electron binary
+        uses: ./.github/actions/retry
+        with:
+          command: npx install-electron --no
+      - name: Build the shell with a fixed version for the OTA fixtures
+        env:
+          VITE_APP_VERSION: '1.26.12.7.1'
+        run: npm run build
+      - name: Native document preview sandbox
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-sandbox.xml
+        run: |
+          npx playwright test --config playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,junit
+          python3 scripts/check-native-results.py macos-sandbox.xml --case 'runs the frame in an OS-sandboxed process on macOS'
+      - name: OTA lifecycle with real cache directories
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-ota.xml
+        run: |
+          npx playwright test e2e/ota-lifecycle.spec.ts --reporter=list,junit
+          python3 scripts/check-native-results.py macos-ota.xml --all 10 \
+            --case 'serves a fresh unconstrained cache newer than the bundled renderer' \
+            --case 'deletes an unsigned cache left by a shell from before signing, and serves bundled' \
+            --case 'refuses at relaunch a cached bundle with one byte changed after quit' \
+            --case 'does not serve a cache older than the bundled renderer (no downgrade)' \
+            --case 'boot self-heal: a hanging activated bundle rolls back to bundled and is quarantined' \
+            --case 'applies + serves a healthy bundle from the manifest (post-update success)' \
+            --case 'offers and applies nothing from a latest.json without a signature' \
+            --case 'rolls back + quarantines a broken bundle after a failed post-update reload' \
+            --case 'withholds a bundle whose min_server_version the running server cannot satisfy' \
+            --case 'quarantine skips the failed version until the manifest advances'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-native-results
+          path: macos-*.xml

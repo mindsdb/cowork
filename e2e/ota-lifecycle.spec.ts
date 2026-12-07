@@ -105,7 +105,10 @@ let app: ElectronApplication | null = null;
 let server: FixtureServer | null = null;
 let sandbox: Sandbox | null = null;
 
-async function launch(sb: Sandbox, manifestUrl?: string): Promise<Page> {
+async function launch(sb: Sandbox): Promise<Page> {
+  // Cache-only scenarios have no published update. Give those the fixture's
+  // empty manifest too, including across a relaunch.
+  server ??= await startFixtureServer(KEY);
   // ELECTRON_RUN_AS_NODE leaks from IDE shells and makes the binary behave as
   // plain Node — strip it (same as boot.spec).
   const { ELECTRON_RUN_AS_NODE: _drop, ...clean } = process.env;
@@ -121,8 +124,9 @@ async function launch(sb: Sandbox, manifestUrl?: string): Promise<Page> {
       // this unpackaged lifecycle suite exercises.
       COWORK_BUILD_KIND: 'prod',
       OTA_UI: 'on', // force the build-channel gate on for this unpackaged build
+      COWORK_SERVER_DISABLE_AUTOUPDATE: '1', // UI scenarios have no installed sidecar to update
       COWORK_OTA_TEST_PUBLIC_KEY: KEY.publicKeyBase64, // trusted only because this run is unpackaged
-      ...(manifestUrl ? { COWORK_OTA_MANIFEST_URL: manifestUrl } : {}),
+      COWORK_OTA_MANIFEST_URL: server.manifestUrl,
       ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
     },
   });
@@ -243,7 +247,7 @@ test.describe('OTA lifecycle (live)', () => {
     test.setTimeout(90_000);
     sandbox = makeSandbox();
     server = await startFixtureServer(KEY, { version: NEWER });
-    const page = await launch(sandbox, server.manifestUrl);
+    const page = await launch(sandbox);
     await waitForBridge(page);
 
     await fireApply(page); // navigates on the health-checked reload
@@ -257,7 +261,7 @@ test.describe('OTA lifecycle (live)', () => {
   test('offers and applies nothing from a latest.json without a signature', async () => {
     sandbox = makeSandbox();
     server = await startFixtureServer(KEY, { version: NEWER, unsigned: true });
-    const page = await launch(sandbox, server.manifestUrl);
+    const page = await launch(sandbox);
     await waitForBridge(page);
 
     expect((await checkUpdate(page)).uiUpdateAvailable).toBe(false);
@@ -270,7 +274,7 @@ test.describe('OTA lifecycle (live)', () => {
     sandbox = makeSandbox();
     server = await startFixtureServer(KEY);
     server.setFixture({ version: NEWER, html: stallingHtml(`${server.origin}${HANG_PATH}`) });
-    const page = await launch(sandbox, server.manifestUrl);
+    const page = await launch(sandbox);
     await waitForBridge(page);
 
     await fireApply(page);
@@ -288,7 +292,7 @@ test.describe('OTA lifecycle (live)', () => {
     // Floor declared, but no server is installed in the sandbox → /health is
     // unreachable → server version unknown → fail closed (withheld).
     server = await startFixtureServer(KEY, { version: NEWER, minServerVersion: NEWER });
-    const page = await launch(sandbox, server.manifestUrl);
+    const page = await launch(sandbox);
     await waitForBridge(page);
 
     const checked = await checkUpdate(page);
@@ -309,7 +313,7 @@ test.describe('OTA lifecycle (live)', () => {
     fs.mkdirSync(sandbox.cacheDir, { recursive: true });
     fs.writeFileSync(path.join(sandbox.cacheDir, 'rejected.json'), JSON.stringify({ version: NEWER }));
     server = await startFixtureServer(KEY, { version: NEWER });
-    const page = await launch(sandbox, server.manifestUrl);
+    const page = await launch(sandbox);
     await waitForBridge(page);
 
     // Same version as the quarantine → withheld.

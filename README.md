@@ -148,6 +148,12 @@ npm run dev:web
 
 In dev mode the server runs from source (`uv run cowork-server`), so local Python edits are picked up immediately.
 
+#### Lint and accessibility
+
+`npm run lint` runs ESLint on the application, scripts, Playwright suites, test helpers, and release smoke tests. It also runs the recommended JSX accessibility rules on the renderer with Oxlint. The CI lint job compares the suppression count for each file and rule with the PR base. After fixing an existing violation, run `npm run lint:prune` and include the updated baselines in the same change.
+
+The repository picker browser fixture scans the rendered controls with axe after loading the repository list and opening the URL field. Run `npx playwright test -c playwright.repository-picker.config.ts --grep accessibility` to check those states locally.
+
 #### Environment variables
 
 Copy `.env.example` to `.env` and fill in any optional tokens (e.g. `VITE_POSTHOG_MINDSHUB_MAIN_PROJECT_TOKEN` for analytics). Vite auto-loads `.env` at build/dev time. The `.env` file is gitignored.
@@ -1473,9 +1479,22 @@ The copy can't stand in for everything. On macOS it no longer carries MindsDB's 
 
 ## CI/CD
 
-> Relevant for maintainers shipping desktop releases.
+### Test runners
+
+The macOS job runs the quarantine attribute and case-insensitive path tests, checks the native preview sandbox, and builds a fixed CalVer shell for the ten OTA lifecycle tests. The job checks the reported case outcomes so a skipped native assertion fails the job. Linux runs the real Electron quit test with `xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts` after `npm ci` and `npx install-electron --no`.
+
+The inline artifact browser fixtures load the HTML injector from a pinned public cowork-server checkout. Locally, set `COWORK_SERVER_SOURCE` to that checkout before running `npm run test:fixtures`, or put it at `../cowork-server`. The injector uses Python 3 and the server's own preview shim and PDF helpers. All three fixture variants require it.
+
+PRs that change mobile files run the session tests on a fresh Android emulator with networking disabled. Mobile smoke builds the staging shell and verifies both APK package IDs before installing the isolated `.sessiontest` app. The restart test saves its session in one process and restores it after a force-stop. To run the same checks on a disposable offline emulator, point `ANDROID_HOME` to your SDK, sync Android with `COWORK_ENV=staging npx cap sync android` in `mobile`, then run these commands from `mobile/android`.
+
+```sh
+./gradlew -PcoworkTestApplicationId :app:assembleDebug :app:assembleDebugAndroidTest
+bash run-device-tests.sh
+```
 
 ### Installer build flow
+
+> Relevant for maintainers shipping desktop releases.
 
 Installers are built on GitHub-hosted runners (required for Apple notarization and SSL.com signing) and uploaded to S3 from a GitHub-hosted runner too.
 
