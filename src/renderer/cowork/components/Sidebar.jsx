@@ -428,6 +428,8 @@ export default function Sidebar({
   // wordmark; null/empty falls back to the default (text-only, no logo).
   navTitle = null,
   navLogo = null,
+  // The collapsed rail's square mark (orgBranding's railIcon); null: the logo.
+  navRailIcon = null,
   // The org's logo is a wordmark, not a square icon, so it gets a
   // wider box than a logo uploaded in Settings.
   navLogoWide = false,
@@ -617,7 +619,7 @@ export default function Sidebar({
           and draggable like the full sidebar's chrome row. */}
       {hasTrafficLights && <div className="sidebar-rail__lights drag-region" aria-hidden="true" />}
       <RailBrand
-        logo={navLogo || brandLogoUrl()}
+        logo={navRailIcon || navLogo || brandLogoUrl()}
         onExpand={onToggleCollapsed}
         expandTooltip={`${t('sidebar.expand')}  (${shortcut('B')})`}
         notices={notices}
