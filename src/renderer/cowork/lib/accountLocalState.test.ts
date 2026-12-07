@@ -7,6 +7,7 @@ import * as path from 'path';
 // switch. The cases that matter are: a real switch purges, a same-account boot
 // does not, and unrelated keys are never touched.
 import {
+  clearAccountScopedStateForSignOut,
   legacyVerdictForSession,
   purgeOrganizationScopedState,
   purgeStaleAccountState,
@@ -439,5 +440,44 @@ describe('shouldReloadForAccountChange', () => {
     // The ordinary boot: storage already names this account, so the purge
     // removes nothing and there is nothing on screen that belongs elsewhere.
     expect(shouldReloadForAccountChange(null, 'acct-a', false)).toBe(false);
+  });
+});
+
+describe('clearAccountScopedStateForSignOut', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+  });
+
+  it('removes account data at once, without waiting for another account', () => {
+    purgeStaleAccountState(ACCOUNT_A, 'keep');
+    purgeOrganizationScopedState('org-a');
+    seed();
+    sessionStorage.setItem('cowork.artifactAudiences.v1', '{"a1":{"names":["Ada"]}}');
+
+    expect(clearAccountScopedStateForSignOut()).toBeGreaterThan(0);
+
+    for (const key of Object.keys(ACCOUNT_KEYS)) {
+      expect(localStorage.getItem(key)).toBeNull();
+    }
+    expect(localStorage.getItem('anton.lastAccount')).toBeNull();
+    expect(localStorage.getItem('anton.lastOrganization')).toBeNull();
+    expect(sessionStorage.getItem('cowork.artifactAudiences.v1')).toBeNull();
+  });
+
+  it('leaves unrelated keys alone', () => {
+    seed();
+    clearAccountScopedStateForSignOut();
+    for (const [key, value] of Object.entries(UNRELATED_KEYS)) {
+      expect(localStorage.getItem(key)).toBe(value);
+    }
+  });
+
+  it('lets the same account sign back in to an empty cache', () => {
+    purgeStaleAccountState(ACCOUNT_A, 'keep');
+    seed();
+    clearAccountScopedStateForSignOut();
+
+    expect(purgeStaleAccountState(ACCOUNT_A, 'keep')).toBe(false);
+    expect(localStorage.getItem('anton.lastAccount')).toBe(ACCOUNT_A);
   });
 });
