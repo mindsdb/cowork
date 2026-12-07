@@ -554,7 +554,7 @@
     "usedUp": "Épuisé",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Plus disponible à {time}",
-    "limitsExplained": "La limite de session compte votre utilisation des 5 dernières heures, la limite hebdomadaire celle des 7 derniers jours. Aucune ne se réinitialise à jour fixe.",
+    "limitsExplained": "{windows, select, 5h {La limite de session compte votre utilisation des 5 dernières heures. Elle ne se réinitialise pas à jour fixe.} 7d {La limite hebdomadaire compte votre utilisation des 7 derniers jours. Elle ne se réinitialise pas à jour fixe.} other {La limite de session compte votre utilisation des 5 dernières heures, la limite hebdomadaire celle des 7 derniers jours. Aucune ne se réinitialise à jour fixe.}}",
     "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
     "payingFromBalanceNoAmount": "Paiement depuis votre solde",
     "payingFromOrgBalance": "Paiement depuis le solde de votre organisation",

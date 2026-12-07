@@ -98,6 +98,17 @@ describe('UsageGaugeRail', () => {
     expect(screen.queryByText(/counts your last 5 hours/)).toBeNull();
   });
 
+  it('explains only the session limit when the read carries only that window', async () => {
+    const read = plusRead(30, 0);
+    read.plan.windows = read.plan.windows.filter((w) => w.window === '5h');
+    renderRail(read);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Session limit')).toBeInTheDocument();
+    expect(screen.queryByText('Weekly limit')).toBeNull();
+    expect(screen.getByText("The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+    expect(screen.queryByText(/weekly limit your last 7 days/)).toBeNull();
+  });
+
   it('offers Pro to a Plus owner of a personal organization, and opens the plan confirm', async () => {
     renderRail(plusRead(30, 85));
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));

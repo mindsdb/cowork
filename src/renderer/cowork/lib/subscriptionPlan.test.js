@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   planOf, isPaidPlan, nextUpgradeTier, tierCovers, cleanRequiredTier, cleanAllowanceWindow,
-  planFailureFields, windowWarnStep, windowState,
+  planFailureFields, windowWarnStep, windowState, shownWindows,
 } from './subscriptionPlan';
 
 const read = (plan, over = {}) => ({ reachable: true, plan, ...over });
@@ -78,6 +78,17 @@ describe('tiers', () => {
     expect(planFailureFields({ window: '5h', required_tier: 'plus' })).toEqual({ allowanceWindow: '5h', requiredTier: 'plus' });
     expect(planFailureFields({ requiredTier: 'pro' })).toEqual({ allowanceWindow: null, requiredTier: 'pro' });
     expect(planFailureFields(null)).toEqual({ allowanceWindow: null, requiredTier: null });
+  });
+});
+
+describe('shownWindows', () => {
+  it('names the limits a surface shows, so its explanation covers only those', () => {
+    expect(shownWindows([{ window: '5h' }, { window: '7d' }])).toBe('both');
+    expect(shownWindows([{ window: '5h' }])).toBe('5h');
+    expect(shownWindows([{ window: '7d' }])).toBe('7d');
+    expect(shownWindows([{ window: 'allowance' }])).toBeNull();
+    expect(shownWindows([])).toBeNull();
+    expect(shownWindows(undefined)).toBeNull();
   });
 });
 

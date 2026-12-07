@@ -143513,6 +143513,40 @@
       "text": "61b006d615da"
     }
   },
+  "projects:messages.usage.window.rolling": {
+    "de": {
+      "from": "b2a5e6c019f3",
+      "text": "39446e582d4a"
+    },
+    "es": {
+      "from": "b2a5e6c019f3",
+      "text": "a1545f63f58f"
+    },
+    "fr": {
+      "from": "b2a5e6c019f3",
+      "text": "0f8f25bec6c0"
+    },
+    "it": {
+      "from": "b2a5e6c019f3",
+      "text": "0528529729d3"
+    },
+    "ja": {
+      "from": "b2a5e6c019f3",
+      "text": "6ca4085a7806"
+    },
+    "ko": {
+      "from": "b2a5e6c019f3",
+      "text": "8bb3487c0ad4"
+    },
+    "pt-BR": {
+      "from": "b2a5e6c019f3",
+      "text": "725ccd79620f"
+    },
+    "zh-CN": {
+      "from": "b2a5e6c019f3",
+      "text": "e178a1c121b4"
+    }
+  },
   "projects:messages.usage.window.usedUpTitle": {
     "de": {
       "from": "41db5ec89c78",
@@ -174761,36 +174795,36 @@
   },
   "settingsSystem:usage.plan.refresh": {
     "de": {
-      "from": "00804cac2247",
-      "text": "99daf09925d6"
+      "from": "8bbe44679b63",
+      "text": "be66cd6551eb"
     },
     "es": {
-      "from": "00804cac2247",
-      "text": "3a720ff5aa81"
+      "from": "8bbe44679b63",
+      "text": "0a0f1ba09f67"
     },
     "fr": {
-      "from": "00804cac2247",
-      "text": "bcc4cf9756cb"
+      "from": "8bbe44679b63",
+      "text": "edcd55e343f5"
     },
     "it": {
-      "from": "00804cac2247",
-      "text": "4f6f57457a60"
+      "from": "8bbe44679b63",
+      "text": "8d19dd80613b"
     },
     "ja": {
-      "from": "00804cac2247",
-      "text": "9e3dabb1910e"
+      "from": "8bbe44679b63",
+      "text": "5576b8e03e50"
     },
     "ko": {
-      "from": "00804cac2247",
-      "text": "c6262a60ff5e"
+      "from": "8bbe44679b63",
+      "text": "30b1f47e1a74"
     },
     "pt-BR": {
-      "from": "00804cac2247",
-      "text": "35fbfb14be98"
+      "from": "8bbe44679b63",
+      "text": "7b0bc4912fdc"
     },
     "zh-CN": {
-      "from": "00804cac2247",
-      "text": "2d94981d6310"
+      "from": "8bbe44679b63",
+      "text": "bc6e5fe14275"
     }
   },
   "settingsSystem:usage.plan.renewsOn": {
@@ -200499,36 +200533,36 @@
   },
   "shell:usageGauge.limitsExplained": {
     "de": {
-      "from": "00804cac2247",
-      "text": "99daf09925d6"
+      "from": "8bbe44679b63",
+      "text": "be66cd6551eb"
     },
     "es": {
-      "from": "00804cac2247",
-      "text": "3a720ff5aa81"
+      "from": "8bbe44679b63",
+      "text": "0a0f1ba09f67"
     },
     "fr": {
-      "from": "00804cac2247",
-      "text": "bcc4cf9756cb"
+      "from": "8bbe44679b63",
+      "text": "edcd55e343f5"
     },
     "it": {
-      "from": "00804cac2247",
-      "text": "4f6f57457a60"
+      "from": "8bbe44679b63",
+      "text": "8d19dd80613b"
     },
     "ja": {
-      "from": "00804cac2247",
-      "text": "9e3dabb1910e"
+      "from": "8bbe44679b63",
+      "text": "5576b8e03e50"
     },
     "ko": {
-      "from": "00804cac2247",
-      "text": "c6262a60ff5e"
+      "from": "8bbe44679b63",
+      "text": "30b1f47e1a74"
     },
     "pt-BR": {
-      "from": "00804cac2247",
-      "text": "35fbfb14be98"
+      "from": "8bbe44679b63",
+      "text": "7b0bc4912fdc"
     },
     "zh-CN": {
-      "from": "00804cac2247",
-      "text": "2d94981d6310"
+      "from": "8bbe44679b63",
+      "text": "bc6e5fe14275"
     }
   },
   "shell:usageGauge.loading": {

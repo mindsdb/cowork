@@ -554,7 +554,7 @@
     "usedUp": "Agotado",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Más disponible a las {time}",
-    "limitsExplained": "El límite de sesión cuenta lo que usaste en las últimas 5 horas, y el semanal, en los últimos 7 días. Ninguno se reinicia en un día fijo.",
+    "limitsExplained": "{windows, select, 5h {El límite de sesión cuenta lo que usaste en las últimas 5 horas. No se reinicia en un día fijo.} 7d {El límite semanal cuenta lo que usaste en los últimos 7 días. No se reinicia en un día fijo.} other {El límite de sesión cuenta lo que usaste en las últimas 5 horas, y el semanal, en los últimos 7 días. Ninguno se reinicia en un día fijo.}}",
     "payingFromBalance": "Pagando con tu saldo · quedan {usd}",
     "payingFromBalanceNoAmount": "Pagando con tu saldo",
     "payingFromOrgBalance": "Pagando con el saldo de tu organización",

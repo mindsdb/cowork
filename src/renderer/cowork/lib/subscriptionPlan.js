@@ -18,6 +18,18 @@ export const PLAN_TIERS = Object.freeze(['free', 'plus', 'pro']);
 export const PAID_PLAN_TIERS = Object.freeze(['plus', 'pro']);
 export const ALLOWANCE_WINDOWS = Object.freeze(['5h', '7d']);
 
+/** Which of the plan's limits a surface shows, so its explanation names only
+ *  those: '5h', '7d', 'both', or null when it shows neither. */
+export function shownWindows(windows) {
+  const keys = new Set((windows || []).map((w) => w.window));
+  const five = keys.has('5h');
+  const week = keys.has('7d');
+  if (five && week) return 'both';
+  if (five) return '5h';
+  if (week) return '7d';
+  return null;
+}
+
 /* At this share of a window used, the bar and a running task say so. The
    console warns at the same mark. */
 export const WINDOW_WARN_PERCENT = 80;

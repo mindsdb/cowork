@@ -20,7 +20,7 @@ import {
 import { SettingsSectionPanel } from './settingsLayout';
 import { useTranslation } from '../../../lib/i18n';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
-import { isPaidPlan, WINDOW_WARN_PERCENT } from '../../lib/subscriptionPlan';
+import { isPaidPlan, shownWindows, WINDOW_WARN_PERCENT } from '../../lib/subscriptionPlan';
 import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
 
 /* Settings → Usage (ENG-1782). The lightweight view of what the console's
@@ -126,7 +126,7 @@ function PlanCard({ plan, upgrade }) {
       {periodLine && <div className="text-[12px] text-ink-3">{periodLine}</div>}
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} />)}
-      {plan.windows.length > 0 && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh')}</div>}
+      {shownWindows(plan.windows) && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows: shownWindows(plan.windows) })}</div>}
       {billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
       {upgrade.eligible && (
         <div className="flex flex-wrap gap-2 mt-3">
@@ -190,7 +190,7 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
               <Meter value={fractionLeft} tone={exhausted ? 'danger' : low ? 'warning' : 'accent'} label={t('usage.free.meterLabel')} />
             </>
           )}
-          {windows.length > 0 && <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh')}</div>}
+          {shownWindows(windows) && <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh', { windows: shownWindows(windows) })}</div>}
           {offersBilling() && <div className="text-[12px] text-ink-3 mt-1">
             {/* A time only once it matters, as everywhere else: when the
                 allowance is low or used up. */}

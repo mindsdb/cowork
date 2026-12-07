@@ -554,7 +554,7 @@
     "usedUp": "Aufgebraucht",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
-    "limitsExplained": "Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.",
+    "limitsExplained": "{windows, select, 5h {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden. Es wird nicht an einem festen Tag zurückgesetzt.} 7d {Das Wochenlimit zählt Ihre Nutzung der letzten 7 Tage. Es wird nicht an einem festen Tag zurückgesetzt.} other {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.}}",
     "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
     "payingFromBalanceNoAmount": "Zahlung aus Ihrem Guthaben",
     "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",

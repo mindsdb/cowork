@@ -288,6 +288,14 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
   });
 
+  it('explains only the weekly limit on a plan card that shows only that one', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [{ window: '7d', percentUsed: 40, resetsAt: IN_2H }] }) }));
+    expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.queryByText('Session limit')).toBeNull();
+    expect(screen.getByText("The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+  });
+
   it('explains no limits on a plan card that shows none', () => {
     personal();
     renderWith(usage({ plan: plan('plus', { windows: [] }) }));

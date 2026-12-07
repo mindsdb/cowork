@@ -554,7 +554,7 @@
     "usedUp": "Used up",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
-    "limitsExplained": "The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.",
+    "limitsExplained": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",
     "payingFromBalance": "Paying from your balance · {usd} left",
     "payingFromBalanceNoAmount": "Paying from your balance",
     "payingFromOrgBalance": "Paying from your organization's balance",

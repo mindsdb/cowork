@@ -238,7 +238,7 @@
       "windowUsedUpMore": "Esgotado · Mais disponível às {time}",
       "windowMeterLabel": "{window, select, 7d {Limite semanal restante} other {Limite da sessão restante}}",
       "afterCap": "Depois de qualquer um dos limites, as tarefas continuam com seu saldo a preços de API, ou pausam até haver mais disponível.",
-      "refresh": "O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.",
+      "refresh": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",
       "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
       "manage": "Gerenciar"
     }
