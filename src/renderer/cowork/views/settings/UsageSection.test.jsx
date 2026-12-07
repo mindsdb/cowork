@@ -61,9 +61,9 @@ describe('UsageSection', () => {
     expect(screen.getByText(/of your allowance left/)).toBeInTheDocument();
     // Plenty left, so the header names no time; the line below still does.
     expect(screen.queryByText(/^More available at/)).toBeNull();
-    // Plenty left: no time yet, and the limits are explained.
+    // Plenty left: no time yet. One allowance, no session or weekly limit to explain.
     expect(screen.getByText('After that, free models use your balance.')).toBeInTheDocument();
-    expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
+    expect(screen.queryByText(/^The session limit counts your last 5 hours of use/)).toBeNull();
     expect(screen.getByText('$99.63')).toBeInTheDocument();
     expect(screen.getByText('$0.37')).toBeInTheDocument();
     expect(screen.getByText(/credit spent Aug 1 to Sep 1/)).toBeInTheDocument();
@@ -285,6 +285,7 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
     expect(screen.getByText('95% left')).toBeInTheDocument();
     expect(screen.queryByText(/of your allowance left/)).toBeNull();
+    expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
   });
 
   it('on a failed renewal, flags the payment and says how to keep the plan', () => {

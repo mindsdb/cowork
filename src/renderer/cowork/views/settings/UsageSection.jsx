@@ -190,7 +190,7 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
               <Meter value={fractionLeft} tone={exhausted ? 'danger' : low ? 'warning' : 'accent'} label={t('usage.free.meterLabel')} />
             </>
           )}
-          <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh')}</div>
+          {windows.length > 0 && <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh')}</div>}
           {offersBilling() && <div className="text-[12px] text-ink-3 mt-1">
             {/* A time only once it matters, as everywhere else: when the
                 allowance is low or used up. */}
