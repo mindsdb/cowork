@@ -443,13 +443,17 @@ export function deriveUsageWarning(usage, {
      either, so both resources matter for it. */
   const isPaidModel = isExplicitPaidModel(model, coveredByTier, plan);
   const f = freeState(free);
-  const balanceEmpty = isBalanceEmpty(balance);
+  // A member without billing access gets no balance, but `/me` still says
+  // whether the wallet can pay. That answer stands in for the balance, so a
+  // funded org is not warned as if the wallet were unknown.
+  const walletHidden = !balance && typeof usage.walletCanConsume === 'boolean';
+  const balanceEmpty = walletHidden ? !usage.walletCanConsume : isBalanceEmpty(balance);
   // A wallet the next task falls through to once the allowance is gone.
   const balanceUsable = isBalanceUsable(balance);
   // The bar speaks only when the next task is likely to stop (ENG-4719): the
   // wallet can't carry it (under BALANCE_WARN_USD, no working auto top
   // up) AND no allowance can either. An explicit paid pick has only the wallet.
-  const balanceCarries = balanceCarriesNextTask(balance, auto);
+  const balanceCarries = walletHidden ? usage.walletCanConsume : balanceCarriesNextTask(balance, auto);
   const balanceShort = !!balance && !balanceEmpty && !balanceCarries;
   const freeInUse = !isPaidModel;
   // An empty balance only stops the next task when nothing else can pay for
@@ -541,9 +545,10 @@ export function deriveUsageWarning(usage, {
   // A healthy wallet just carries Air until the refill: no bar (ENG-4188).
   if (freeInUse && f.out && balanceCarries) return null;
 
-  // Only a read with no balance gets here, so the note names no wallet figure:
-  // an empty wallet stopped above, a short one said so, and one that carries
-  // the next task says nothing.
+  // Only a read that says nothing about the wallet gets here (no balance and no
+  // `walletCanConsume`), so the note names no wallet figure: an empty wallet
+  // stopped above, a short one said so, and one that carries the next task
+  // says nothing.
   if (freeInUse && f.out) {
     return {
       kind: 'free_used',
