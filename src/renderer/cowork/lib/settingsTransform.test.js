@@ -1547,4 +1547,23 @@ describe('routerPlanningModel', () => {
       modelEnabled: { mindshub_air: true, kimi: true },
     })).toBe('MindsHub Air');
   });
+
+  it("shows the start model's own default effort, not the saved one, when nothing is stored", () => {
+    const settings = transformSettingsRows([
+      { key: 'planning_model', value: null, is_set: false, is_sensitive: false },
+      { key: 'planning_reasoning_effort', value: 'low', is_set: true, is_sensitive: false },
+    ]);
+    settings.recommendedPair = { 'minds-cloud': ['kimi', 'kimi', 'kimi'] };
+    const meta = (s) => ({
+      planningModel: routerPlanningModel(s),
+      planningProvider: effectiveRoleProvider(s, 'planning'),
+      planningModelStored: !!effectiveRoleModel(s, 'planning'),
+      planningReasoningEffort: s.planningReasoningEffort,
+      modelEnabled: { kimi: true },
+      modelEfforts: { kimi: { efforts: ['low', 'medium', 'high'], default: 'high' } },
+    });
+    const models = [{ id: 'kimi', name: 'Kimi' }];
+    expect(modelRouterDetail(models, meta(settings))).toBe('Kimi · High');
+    expect(modelRouterDetail(models, meta({ ...settings, planningModel: 'kimi' }))).toBe('Kimi · Low');
+  });
 });

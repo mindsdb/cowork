@@ -26,6 +26,8 @@ export interface ModelPickerMeta {
   planningModel?: string;
   /** The planning role's provider type ('minds-cloud' for MindsHub). */
   planningProvider?: string;
+  /** False when `planningModel` is the role's start model, not a stored pick. */
+  planningModelStored?: boolean;
   /** The effort saved beside the planning model; the server applies it to a send that names none. */
   planningReasoningEffort?: string;
   onRefresh?: () => Promise<unknown> | unknown;
@@ -210,6 +212,9 @@ export function modelRouterDetail(
     return `${name} · ${tag}`;
   }
   const levels = effortLevelsFor(id, modelMeta.modelEfforts);
-  const effort = levels ? resolveEffort(null, modelMeta.planningReasoningEffort, levels) : null;
+  // The saved effort belongs to the stored pick: the server applies it only
+  // while that pick is the model running, else the model's own default.
+  const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
+  const effort = levels ? resolveEffort(null, saved, levels) : null;
   return effort ? `${name} · ${effortLabel(effort)}` : name;
 }
