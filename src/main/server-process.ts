@@ -1006,9 +1006,9 @@ async function startServerUnlocked(opts: { port?: number; readyTimeoutMs?: numbe
       // shipped product binary), with no app.isPackaged branching needed.
       ANTON_HTML_LINT_BROWSER: process.execPath,
       // The agent's code runs under macOS Seatbelt, kept from Cowork's data,
-      // keychains and the server's environment. Non-prod builds first; launching
-      // the app with COWORK_DESKTOP_SANDBOX=off is the support switch.
-      ...(process.platform === 'darwin' && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+      // keychains and the server's environment. Launching the app with
+      // COWORK_DESKTOP_SANDBOX=off is the support switch.
+      ...(process.platform === 'darwin' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
         ? { COWORK_DESKTOP_SANDBOX: 'on' }
         : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
