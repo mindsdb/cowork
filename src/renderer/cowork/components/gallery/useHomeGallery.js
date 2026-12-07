@@ -43,6 +43,10 @@ export function useHomeGallery({
   const [focusSearch, setFocusSearch] = useState(0);
   const [pick, setPick] = useState(null);
   const [place, setPlace] = useState(START_PLACE);
+  // How the person wants to begin with the use case the column was opened on
+  // (a website link's `start`, such as 'make'), or null. Cleared with the use
+  // case.
+  const [pickedStart, setPickedStart] = useState(null);
   const requestedRef = useRef(false);
   const openRef = useRef(false);
   openRef.current = offered && open;
@@ -90,14 +94,17 @@ export function useHomeGallery({
 
   // A use case picked under Home's box opens the column on it: its finished
   // examples and its sample prompts (galleryFilter.filterGallery's `mode`).
-  const showFor = useCallback((modeId) => {
+  // `start` is how to begin with it, when the opening named one.
+  const showFor = useCallback((modeId, { start = null } = {}) => {
     setPlace({ ...START_PLACE, mode: modeId });
+    setPickedStart(typeof start === 'string' && start ? start : null);
     show('mode');
   }, [show]);
 
   // The use case was taken out of Home's box: the column shows every one again.
   const clearMode = useCallback(() => {
     setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
+    setPickedStart(null);
   }, []);
 
   // The person closed the column (its button or Escape). On a use case that
@@ -158,5 +165,6 @@ export function useHomeGallery({
     focusSearch,
     place,
     setPlace,
+    pickedStart,
   };
 }

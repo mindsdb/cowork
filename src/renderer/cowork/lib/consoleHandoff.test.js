@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
   captureConsoleHandoff, takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded,
-  findSample, sampleId, isUntouchedSample,
+  findSample, sampleId, isUntouchedSample, siteArrivalOpens, siteArrivalProps,
 } from './consoleHandoff';
+import { captureSignupWelcome, takeSignupWelcome } from './signupWelcome';
 import { OWN_WORK_MODE } from '../components/taskmodes/taskModes';
 
 const at = (search, pathname = '/') => ({ search, pathname, hash: '' });
@@ -198,5 +199,145 @@ describe('console handoff', () => {
     const retired = 'I\'d like to start with something real from my work. Ask me one question about what I\'m working on, and give me two or three small examples to jump-start it, like a report to update, a spreadsheet to clean, or a thread to answer. Tell me I can attach a file, paste notes or a link, or connect Gmail, and say you\'ll take the first step once I answer.';
     expect(isUntouchedSample(retired)).toBe(true);
     expect(isUntouchedSample(`${retired} My notes.`)).toBe(false);
+  });
+});
+
+// The website's sign-up and sign-in buttons send what the visitor came for.
+describe('website handoff', () => {
+  const FULL = '?from=site&usecase=slides&start=make&landing=slides-maker&campaign=pres_q4.v2&content=ad~7';
+  const land = (search) => {
+    window.history.replaceState(null, '', `/${search}`);
+    captureConsoleHandoff();
+  };
+
+  it('keeps the use case, start, landing page, campaign and content, and clears them from the address bar', () => {
+    land(FULL);
+    expect(window.location.search).toBe('');
+    const handoff = takeConsoleHandoff();
+    expect(handoff).toMatchObject({
+      entrySource: 'site', sample: null, start: 'make', placement: null,
+      landing: 'slides-maker', campaign: 'pres_q4.v2', content: 'ad~7', recorded: false,
+    });
+    expect(handoff.mode.id).toBe('slides');
+  });
+
+  it('leaves the sign-in code and state Keycloak added, and any other param', () => {
+    land(`${FULL}&code=abc&state=xyz&ci=1`);
+    expect(new URLSearchParams(window.location.search).toString()).toBe('code=abc&state=xyz&ci=1');
+    expect(takeConsoleHandoff().mode.id).toBe('slides');
+  });
+
+  it('keeps a link that names only the use case', () => {
+    land('?from=site&usecase=slides');
+    expect(takeConsoleHandoff()).toMatchObject({
+      entrySource: 'site', start: null, landing: null, campaign: null, content: null,
+    });
+  });
+
+  it.each(['improve', 'document'])('keeps the %s start', (start) => {
+    land(`?from=site&usecase=slides&start=${start}`);
+    expect(takeConsoleHandoff().start).toBe(start);
+  });
+
+  it.each([
+    ['start', 'own-work'],
+    ['start', 'MAKE'],
+    ['landing', '../../etc'],
+    ['landing', '<script>alert(1)</script>'],
+    ['campaign', 'a'.repeat(65)],
+    ['campaign', 'spring sale'],
+    ['content', 'añadir'],
+    ['content', ''],
+  ])('drops a %s of %j and keeps the rest', (key, value) => {
+    const params = new URLSearchParams('from=site&usecase=slides&start=make&landing=l&campaign=c&content=x');
+    params.set(key, value);
+    land(`?${params}`);
+    expect(window.sessionStorage.getItem('anton.consoleHandoff')).not.toContain(value || '"content":""');
+    const handoff = takeConsoleHandoff();
+    expect(handoff[key]).toBeNull();
+    expect(handoff.mode.id).toBe('slides');
+    const kept = { start: 'make', landing: 'l', campaign: 'c', content: 'x' };
+    delete kept[key];
+    expect(handoff).toMatchObject(kept);
+  });
+
+  it('keeps a slug of exactly 64 characters', () => {
+    land(`?from=site&usecase=slides&campaign=${'a'.repeat(64)}`);
+    expect(takeConsoleHandoff().campaign).toBe('a'.repeat(64));
+  });
+
+  it.each(['unknown', 'own-work', 'examples', '', '<script>'])(
+    'ignores the whole link for a use case of %j, and still clears it from the address bar',
+    (usecase) => {
+      land(`?from=site&usecase=${encodeURIComponent(usecase)}&start=make&campaign=c`);
+      expect(window.location.search).toBe('');
+      expect(window.sessionStorage.getItem('anton.consoleHandoff')).toBeNull();
+      expect(takeConsoleHandoff()).toBeNull();
+    },
+  );
+
+  it('ignores a link with no use case', () => {
+    land('?from=site&start=make');
+    expect(takeConsoleHandoff()).toBeNull();
+  });
+
+  it('lets an ignored link replace one still waiting, so the latest link decides', () => {
+    land(FULL);
+    land('?from=site&usecase=nope');
+    expect(takeConsoleHandoff()).toBeNull();
+  });
+
+  it('survives the login round trip and applies once', () => {
+    land(FULL);
+    // Keycloak returns to the bare pathname.
+    land('');
+    expect(takeConsoleHandoff().mode.id).toBe('slides');
+    expect(takeConsoleHandoff()).toBeNull();
+  });
+
+  it('expires a link abandoned mid-login', () => {
+    land(FULL);
+    expect(takeConsoleHandoff(window.sessionStorage, Date.now() + 11 * 60 * 1000)).toBeNull();
+  });
+
+  it('checks the stored values again when it reads them', () => {
+    window.sessionStorage.setItem('anton.consoleHandoff', JSON.stringify({
+      entrySource: 'site', modeId: 'slides', start: 'delete', landing: '<b>', campaign: 'ok', content: 7, at: Date.now(),
+    }));
+    expect(takeConsoleHandoff()).toMatchObject({ start: null, landing: null, campaign: 'ok', content: null });
+    window.sessionStorage.setItem('anton.consoleHandoff', JSON.stringify({
+      entrySource: 'site', modeId: 'nope', at: Date.now(),
+    }));
+    expect(takeConsoleHandoff()).toBeNull();
+  });
+
+  it('leaves the console link as it was: its own params only, never a use case', () => {
+    land('?from=console&mode=games&sample=classic-snake-game&usecase=slides&campaign=c');
+    expect(new URLSearchParams(window.location.search).toString()).toBe('usecase=slides&campaign=c');
+    const handoff = takeConsoleHandoff();
+    expect(handoff.entrySource).toBe('console');
+    expect(handoff).not.toHaveProperty('campaign');
+    expect(siteArrivalProps(handoff)).toBeNull();
+  });
+
+  it('leaves a new account\'s welcome marker for the sign-up landing to read', () => {
+    window.history.replaceState(null, '', '/?welcome=1&from=site&usecase=slides&start=document');
+    captureConsoleHandoff();
+    captureSignupWelcome();
+    expect(window.location.search).toBe('');
+    expect(takeConsoleHandoff()).toMatchObject({ entrySource: 'site', start: 'document' });
+    expect(takeSignupWelcome()).toEqual({ from: 'web' });
+  });
+
+  it('gives analytics the use case and the checked values', () => {
+    land(FULL);
+    expect(siteArrivalProps(takeConsoleHandoff())).toEqual({
+      useCase: 'slides', start: 'make', landing: 'slides-maker', campaign: 'pres_q4.v2', content: 'ad~7',
+    });
+  });
+
+  it('opens the use case in the gallery where it is offered, and on Home alone where it is not', () => {
+    expect(siteArrivalOpens({ galleryOffered: true })).toBe('gallery');
+    expect(siteArrivalOpens({ galleryOffered: false })).toBe('home');
   });
 });

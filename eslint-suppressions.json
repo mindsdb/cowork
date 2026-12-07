@@ -1640,7 +1640,7 @@
   },
   "src/renderer/cowork/lib/consoleHandoff.js": {
     "no-empty": {
-      "count": 3
+      "count": 2
     },
     "no-useless-assignment": {
       "count": 1

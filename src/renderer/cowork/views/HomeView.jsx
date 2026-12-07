@@ -19,7 +19,7 @@ import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackConti
 import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
 import {
   takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
-  RETIRED_PROMPTS,
+  RETIRED_PROMPTS, SITE_ENTRY_SOURCE, SITE_OPENS_GALLERY, siteArrivalOpens, siteArrivalProps,
 } from '../lib/consoleHandoff';
 import { takeSignupWelcome, SIGNUP_FROM_DESKTOP } from '../lib/signupWelcome';
 import { productName } from '../../lib/deploymentBrand';
@@ -367,6 +367,9 @@ export default function HomeView({
   // sample prompts it then lists; null where the gallery is not available,
   // and the samples show under the box instead.
   onShowUseCase = null,
+  // Whether the gallery exists here at all (not on a phone, the mobile app or
+  // a self-hosted web build), apart from whether its list has loaded yet.
+  galleryOffered = false,
   // The box's use case and the gallery's stay one: taking it out of the box
   // clears the gallery's (onUseCaseCleared), and clearing the gallery's
   // (useCaseClearRequest, a count that changes) takes it out of the box.
@@ -731,8 +734,44 @@ export default function HomeView({
     const exampleId = handoff.sample
       ? sampleId(handoff.sample.label)
       : (handoff.start === OWN_WORK_START ? OWN_WORK_START : null);
-    trackComposerReady(handoff.entrySource, exampleId, false, handoff.placement, { blocked: true });
+    const arrival = siteArrivalProps(handoff);
+    trackComposerReady(handoff.entrySource, exampleId, false, handoff.placement, {
+      blocked: true, ...(arrival ? { arrival } : {}),
+    });
   }, [blocked, blockedSettled]);
+
+  // A website link selects its use case in the box, and nothing is placed or
+  // sent. Where the gallery is offered it then opens on that use case once its
+  // list has loaded, with the link's start; where it is not (a phone), the use
+  // case stays in the box alone, and `siteArrival.opens` says so.
+  const [siteArrival, setSiteArrival] = useState(null);
+  const siteGalleryDoneRef = useRef(false);
+  const applySiteArrival = (handoff) => {
+    const arrival = siteArrivalProps(handoff);
+    if (!codingModeEnabled && !ownWorkRequest) {
+      // An example left from an earlier visit is not the person's text and
+      // would go out under this use case; their own draft stays.
+      const draft = getDraft('new');
+      if (draft && isUntouchedSample(draft)) onPrefill?.('');
+      setPickedSample(null);
+      setHandoffHint(false);
+      setTaskMode(handoff.mode);
+      setSiteArrival({ modeId: handoff.mode.id, start: handoff.start, opens: siteArrivalOpens({ galleryOffered }) });
+    }
+    setEntryAttribution(SITE_ENTRY_SOURCE, null, null, arrival);
+    if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
+  };
+  useEffect(() => {
+    if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;
+    // The person moved on (another use case, a send) before the list loaded.
+    if (taskMode?.id !== siteArrival.modeId) {
+      siteGalleryDoneRef.current = true;
+      return;
+    }
+    if (!onShowUseCase || !active) return;
+    siteGalleryDoneRef.current = true;
+    onShowUseCase(siteArrival.modeId, { start: siteArrival.start });
+  }, [siteArrival, taskMode, onShowUseCase, active]);
 
   const handoffTakenRef = useRef(false);
   useEffect(() => {
@@ -740,6 +779,10 @@ export default function HomeView({
     handoffTakenRef.current = true;
     const handoff = takeConsoleHandoff();
     if (!handoff) return;
+    if (handoff.entrySource === SITE_ENTRY_SOURCE) {
+      applySiteArrival(handoff);
+      return;
+    }
     const { sample } = handoff;
     // The own-work start opens the own-work mode and places nothing.
     const ownWorkOpened = !sample && handoff.start === OWN_WORK_START && Boolean(onPrefill) && !codingModeEnabled;

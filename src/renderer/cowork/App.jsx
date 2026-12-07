@@ -7926,6 +7926,7 @@ function AppCore() {
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
             onShowUseCase={gallery.available ? gallery.showFor : null}
+            galleryOffered={gallery.offered}
             onUseCaseCleared={gallery.clearMode}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
