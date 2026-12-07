@@ -12,7 +12,7 @@ jobs:
       ((github.head_ref == 'staging' && github.base_ref == 'main') ||
        github.event.action == 'labeled' || github.event.action == 'unlabeled')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 28
     permissions:
       actions: read
       contents: read
@@ -38,7 +38,7 @@ jobs:
             --runner 'run-unit-tests / windows-signing-contract=windows-latest' \
             --group 'run-unit-tests / locked-server-install' \
             --group 'run-unit-tests / test' \
-            --pr-workflow dev-build-deploy.yml --pr-group 'PR tests'
+            --pr-workflow dev-build-deploy.yml --pr-group 'PR tests' --ordinary-wait-seconds 1500
 
   run-unit-tests:
     needs: evidence

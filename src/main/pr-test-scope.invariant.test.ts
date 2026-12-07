@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 
 interface WorkflowJob {
   'runs-on'?: string;
+  'timeout-minutes'?: number;
   if?: string;
   name?: string;
   needs?: string;
@@ -54,6 +55,8 @@ describe('PR tests', () => {
       expect(overrides.find(entry => entry.startsWith(name + '=')) ?? `${name}=ubuntu-latest`).toBe(`${name}=${runner}`);
     }
     expect(values('--pr-group')).toEqual([pipeline['pr-tests'].name]);
+    expect(values('--ordinary-wait-seconds')).toEqual(['1500']);
+    expect(suite.evidence['timeout-minutes']).toBeGreaterThan(25);
     expect(unit['release-server-install'].if).toBeUndefined();
     expect(unit['nginx-logging'].if).toBeUndefined();
     expect(unit['spa-wrapper'].if).toBeUndefined();
