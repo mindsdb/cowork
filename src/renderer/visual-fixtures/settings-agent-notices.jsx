@@ -144,14 +144,14 @@ const ROW_CASES = [
 ];
 
 /* The picker catalog: one model an admin restricted, one the wallet closes,
-   one a spent budget stops, and one that runs. */
-const MODEL_LIST = ['mindshub_air', 'claude-opus-4-8', 'gpt-5.6-sol', 'claude-sonnet-5'];
-const MODEL_LABELS = { mindshub_air: 'MindsHub Air', 'claude-opus-4-8': 'Claude Opus 4.8', 'gpt-5.6-sol': 'GPT-5.6 Sol', 'claude-sonnet-5': 'Claude Sonnet 5' };
-const MODEL_ENABLED = { mindshub_air: true, 'claude-opus-4-8': false, 'gpt-5.6-sol': false, 'claude-sonnet-5': false };
-const MODEL_DISABLED_REASONS = { 'claude-opus-4-8': 'model_restricted', 'gpt-5.6-sol': 'wallet_empty', 'claude-sonnet-5': 'budget_exceeded' };
+   one a spent budget stops, one ZDR blocks, and one that runs. */
+const MODEL_LIST = ['mindshub_air', 'claude-opus-4-8', 'gpt-5.6-sol', 'claude-sonnet-5', 'gemini-3-pro'];
+const MODEL_LABELS = { mindshub_air: 'MindsHub Air', 'claude-opus-4-8': 'Claude Opus 4.8', 'gpt-5.6-sol': 'GPT-5.6 Sol', 'claude-sonnet-5': 'Claude Sonnet 5', 'gemini-3-pro': 'Gemini 3 Pro' };
+const MODEL_ENABLED = { mindshub_air: true, 'claude-opus-4-8': false, 'gpt-5.6-sol': false, 'claude-sonnet-5': false, 'gemini-3-pro': false };
+const MODEL_DISABLED_REASONS = { 'claude-opus-4-8': 'model_restricted', 'gpt-5.6-sol': 'wallet_empty', 'claude-sonnet-5': 'budget_exceeded', 'gemini-3-pro': 'zdr_restricted' };
 const PICKER_OPTIONS = buildModelOptions(
   'mindshub_air', MODEL_LIST, false, false, MODEL_ENABLED, MODEL_LABELS,
-  { modelProviders: { mindshub_air: 'openai', 'claude-opus-4-8': 'anthropic', 'gpt-5.6-sol': 'openai', 'claude-sonnet-5': 'anthropic' }, modelDisabledReasons: MODEL_DISABLED_REASONS },
+  { modelProviders: { mindshub_air: 'openai', 'claude-opus-4-8': 'anthropic', 'gpt-5.6-sol': 'openai', 'claude-sonnet-5': 'anthropic', 'gemini-3-pro': 'google' }, modelDisabledReasons: MODEL_DISABLED_REASONS },
 );
 
 const noop = () => {};
@@ -213,8 +213,8 @@ createRoot(document.getElementById('root')).render(
       {/* First on the page, with room below, because the open list is a
           popover that opens under its trigger only while the trigger sits in
           the viewport. Hover the restricted row for its tooltip. */}
-      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached, neither with an Add credits button; the wallet row keeps Needs credits and its button.">
-        <div style={{ width: 320, paddingBottom: 260 }}>
+      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached and the ZDR row ZDR restricted, none with an Add credits button; the wallet row keeps Needs credits and its button.">
+        <div style={{ width: 320, paddingBottom: 300 }}>
           <ModelSelect value="mindshub_air" options={PICKER_OPTIONS} open onOpenChange={noop} onValueChange={noop} />
         </div>
       </Case>
@@ -222,6 +222,9 @@ createRoot(document.getElementById('root')).render(
       {ROW_CASES.map((c) => <RowCase key={c.id} {...c} />)}
       <Case id="hint-restricted" label="The current model is one an admin restricted: no billing link.">
         <UnavailableModelHint label="Claude Opus 4.8" restricted />
+      </Case>
+      <Case id="hint-zdr-restricted" label="The current model is one ZDR blocks: the ZDR reason, not the admin one, and no billing link.">
+        <UnavailableModelHint label="Gemini 3 Pro" restricted zdr />
       </Case>
       <Case id="hint-budget-reached" label="The current model is one a spent budget stops: a View budgets link, no credits.">
         <UnavailableModelHint label="Claude Sonnet 5" budgetReached />
