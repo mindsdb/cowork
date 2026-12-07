@@ -1,0 +1,252 @@
+name: Desktop test benchmark pair
+on:
+  workflow_call:
+    inputs:
+      sample:
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  select:
+    if: github.repository == 'mindsdb/cowork' && github.ref == 'refs/heads/ci/eng-3811-pr-test-execution' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      sha: ${{ steps.select.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/benchmarks/desktop
+      - id: select
+        env:
+          SAMPLE: ${{ inputs.sample }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, re
+          cohort = json.loads(pathlib.Path('.github/benchmarks/desktop/cohort.json').read_text())
+          row, = (r for r in cohort if r['run'] == os.environ['SAMPLE'])
+          assert re.fullmatch('[0-9a-f]{40}', row['merge'])
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('sha=' + row['merge'], file=f)
+          PY
+
+  baseline:
+    needs: select
+    name: ${{ inputs.sample }} / serial
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MODE: serial
+      COWORK_SERVER_CHANNEL: ''
+      ANTHROPIC_API_KEY: ''
+      OPENAI_API_KEY: ''
+      SAMPLE_SHA: ${{ needs.select.outputs.sha }}
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/benchmarks/desktop
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - name: Verify checkout and record runner class
+        run: |
+          test "$(git rev-parse HEAD)" = "$SAMPLE_SHA"
+          nproc
+          uname -m
+          mkdir -p "$GITHUB_WORKSPACE/results"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - uses: ./source/.github/actions/retry
+        with:
+          command: npm ci
+          working-directory: source
+      - name: Typecheck and Node contracts
+        run: |
+          npm run typecheck
+          npm run test:macos-setup-contract
+          npm run test:windows-setup-contract
+          npm run test:sign-ui-bundle
+          npm run test:inspectable-copy
+          npm run check:cowork-purity
+          npm run check:i18n
+          npm run test:i18n-check
+      - name: Baseline Vitest and coverage
+        run: |
+          export INVENTORY_FILE="$GITHUB_WORKSPACE/results/inventory.json"
+          npm run test:coverage -- --reporter=default --reporter="$GITHUB_WORKSPACE/harness/.github/benchmarks/desktop/inventory.mjs" --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary --coverage.reporter=json
+          cp coverage/coverage-final.json coverage/coverage-summary.json "$GITHUB_WORKSPACE/results/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}-serial
+          path: results/
+          retention-days: 5
+          if-no-files-found: error
+
+  shards:
+    needs: select
+    name: ${{ inputs.sample }} / ${{ matrix.mode }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        mode: [shard-1, shard-2]
+    env:
+      MODE: ${{ matrix.mode }}
+      COWORK_SERVER_CHANNEL: ''
+      ANTHROPIC_API_KEY: ''
+      OPENAI_API_KEY: ''
+      SAMPLE_SHA: ${{ needs.select.outputs.sha }}
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/benchmarks/desktop
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - name: Verify checkout and record runner class
+        run: |
+          test "$(git rev-parse HEAD)" = "$SAMPLE_SHA"
+          nproc
+          uname -m
+          mkdir -p "$GITHUB_WORKSPACE/results"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - uses: ./source/.github/actions/retry
+        with:
+          command: npm ci
+          working-directory: source
+      - name: Typecheck and Node contracts
+        if: matrix.mode == 'shard-1'
+        run: |
+          npm run typecheck
+          npm run test:macos-setup-contract
+          npm run test:windows-setup-contract
+          npm run test:sign-ui-bundle
+          npm run test:inspectable-copy
+          npm run check:cowork-purity
+          npm run check:i18n
+          npm run test:i18n-check
+      - name: Shard Vitest and coverage blob
+        run: |
+          cp "$GITHUB_WORKSPACE/harness/.github/benchmarks/desktop/shard.config.ts" .vitest-bench.config.ts
+          export INVENTORY_FILE="$GITHUB_WORKSPACE/results/inventory.json"
+          shard="${MODE#shard-}"
+          npm run test:coverage -- --config=.vitest-bench.config.ts --maxWorkers=3 --shard="$shard/2" --reporter=blob --reporter="$GITHUB_WORKSPACE/harness/.github/benchmarks/desktop/inventory.mjs" --outputFile.blob="$GITHUB_WORKSPACE/results/blob-$shard.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}-${{ matrix.mode }}
+          path: results/
+          retention-days: 5
+          if-no-files-found: error
+
+  merge:
+    needs: [select, shards]
+    name: ${{ inputs.sample }} / merged report
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/benchmarks/desktop
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: source
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: source/package-lock.json
+      - uses: ./source/.github/actions/retry
+        with:
+          command: npm ci
+          working-directory: source
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}-shard-*
+          path: artifacts/
+      - name: Merge shard reports and apply the revision's original thresholds
+        env:
+          SAMPLE: ${{ inputs.sample }}
+        run: |
+          set -eu
+          prefix="$GITHUB_WORKSPACE/artifacts/desktop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$SAMPLE"
+          mkdir "$GITHUB_WORKSPACE/blobs" "$GITHUB_WORKSPACE/merged"
+          cp "$prefix-shard-1/blob-1.json" "$prefix-shard-2/blob-2.json" "$GITHUB_WORKSPACE/blobs/"
+          export INVENTORY_FILE="$GITHUB_WORKSPACE/merged/inventory.json"
+          ./node_modules/.bin/vitest --merge-reports="$GITHUB_WORKSPACE/blobs" --coverage.enabled --coverage.reporter=text --coverage.reporter=html --coverage.reporter=json-summary --coverage.reporter=json --reporter="$GITHUB_WORKSPACE/harness/.github/benchmarks/desktop/inventory.mjs"
+          cp coverage/coverage-final.json coverage/coverage-summary.json "$GITHUB_WORKSPACE/merged/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-merged-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}
+          path: merged/
+          retention-days: 5
+          if-no-files-found: error
+
+  compare:
+    needs: [baseline, merge]
+    name: ${{ inputs.sample }} / compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: source
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: harness
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/benchmarks/desktop
+          persist-credentials: false
+      - run: mkdir -p source
+        working-directory: .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}-*
+          path: artifacts/
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-merged-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.sample }}
+          path: merged/
+      - name: Compare tests and coverage with baseline
+        env:
+          SAMPLE: ${{ inputs.sample }}
+        run: |
+          set -euo pipefail
+          prefix="$GITHUB_WORKSPACE/artifacts/desktop-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$SAMPLE"
+          helpers="$GITHUB_WORKSPACE/harness/.github/benchmarks/desktop"
+          jq --arg sample "$SAMPLE" '.[] | select(.run == $sample)' "$helpers/cohort.json" > "$GITHUB_WORKSPACE/merged/sample.json"
+          python3 "$helpers/compare.py" "$prefix-serial" "$prefix-shard-1" "$prefix-shard-2" "$GITHUB_WORKSPACE/merged" "$GITHUB_WORKSPACE/merged/sample.json" | tee -a "$GITHUB_STEP_SUMMARY"

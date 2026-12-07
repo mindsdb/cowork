@@ -1,0 +1,24 @@
+name: Desktop test sharding benchmark
+on:
+  push:
+    branches: [ci/eng-3811-pr-test-execution]
+    paths:
+      - '.github/workflows/eng-3811-desktop-trial.yml'
+      - '.github/workflows/eng-3811-desktop-pair.yml'
+      - '.github/benchmarks/desktop/**'
+permissions:
+  contents: read
+concurrency:
+  group: desktop-shard-benchmark-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.repository == 'mindsdb/cowork'
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        sample: ["47712539741"]
+    uses: ./.github/workflows/eng-3811-desktop-pair.yml
+    with:
+      sample: ${{ matrix.sample }}
