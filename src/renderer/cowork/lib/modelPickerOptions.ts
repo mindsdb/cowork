@@ -24,6 +24,8 @@ export interface ModelPickerMeta {
   modelEfforts?: Record<string, { efforts: string[]; default?: string }>;
   /** Settings → Model Router → Planning model: what a send on Model Router runs. */
   planningModel?: string;
+  /** The planning role's provider type ('minds-cloud' for MindsHub). */
+  planningProvider?: string;
   /** The effort saved beside the planning model; the server applies it to a send that names none. */
   planningReasoningEffort?: string;
   onRefresh?: () => Promise<unknown> | unknown;
@@ -163,23 +165,31 @@ function firstRunnableModel(
  * Medium"). When that model can't run, the model that answers instead and
  * why ("MindsHub Air · GPT-6 Astra needs credits"), or, with nothing left
  * that can run, the model and why ("GPT-6 Astra · Needs credits"). So the
- * pill never shows a model as ready when it isn't. A
- * planning model missing from the catalog, such as a custom id typed for
- * one's own provider, shows as its id. Null when no planning model is known
- * or the catalog hasn't loaded.
+ * pill never shows a model as ready when it isn't. A custom id typed for
+ * one's own provider shows as its id; on MindsHub, an id the availability
+ * map doesn't list can't run, as the server treats it. Null when no planning
+ * model is known or the catalog hasn't loaded.
  */
 export function modelRouterDetail(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},
 ): string | null {
-  const id = modelMeta?.planningModel;
+  const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
   // Before the catalog loads, a raw id would flash in place of the name.
-  if (!id || list.length === 0) return null;
+  if (!stored || list.length === 0) return null;
+  // Login-era pins carry a retired "latest:" prefix; the server probes them bare.
+  const id = stored.replace(/^latest:/, '');
   const name = list.find((model) => model.id === id)?.name || id;
-  const lock = unavailableModelFields(
-    modelMeta.modelEnabled, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier,
-  ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean };
+  const enabledMap = modelMeta.modelEnabled || {};
+  // On MindsHub the server treats an id missing from a non-empty availability
+  // map as not served (a stale or foreign pin) and answers with another model.
+  const notServed = modelMeta.planningProvider === 'minds-cloud'
+    && Object.keys(enabledMap).length > 0 && !(id in enabledMap);
+  const lock = (notServed
+    ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
+    : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier)
+  ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean; unserved?: boolean };
   if (lock.tag) {
     // The mobile app names no purchase, as on the picker row.
     const unbillable = !offersBilling() && (lock.locked || lock.budgetReached);
@@ -189,7 +199,7 @@ export function modelRouterDetail(
     const running = firstRunnableModel(list, modelMeta.modelEnabled);
     if (running) {
       const reason = lock.restricted ? 'restricted'
-        : unbillable ? 'unavailable'
+        : (unbillable || lock.unserved) ? 'unavailable'
         : lock.budgetReached ? 'budget'
         : 'credits';
       return i18n.t('messages.modelCatalog.modelRouter.fallback', {

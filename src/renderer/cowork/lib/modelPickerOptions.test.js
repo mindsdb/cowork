@@ -244,3 +244,33 @@ describe('modelRouterDetail', () => {
     expect(modelRouterDetail([], { planningModel: astra.id })).toBeNull();
   });
 });
+
+describe('modelRouterDetail on a stored pin MindsHub does not serve', () => {
+  const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
+  const air = { id: 'mindshub_air', name: 'MindsHub Air' };
+  const models = [air, astra];
+  const minds = { planningProvider: 'minds-cloud' };
+
+  it('probes a latest: pin bare, by name, and follows its availability', () => {
+    expect(modelRouterDetail(models, {
+      ...minds, planningModel: 'latest:gpt-6-astra', modelEnabled: { [astra.id]: true, [air.id]: true },
+    })).toBe('GPT-6 Astra');
+    expect(modelRouterDetail(models, {
+      ...minds, planningModel: 'latest:gpt-6-astra', modelEnabled: { [astra.id]: false, [air.id]: true },
+    })).toBe('MindsHub Air · GPT-6 Astra needs credits');
+  });
+
+  it('names the model that answers instead of an id the availability map does not list', () => {
+    expect(modelRouterDetail(models, {
+      ...minds, planningModel: 'claude-opus-4-8', modelEnabled: { [astra.id]: true, [air.id]: true },
+    })).toBe('GPT-6 Astra · claude-opus-4-8 is unavailable');
+  });
+
+  it('keeps an id it cannot judge: on your own provider, or with no availability map', () => {
+    expect(modelRouterDetail(models, {
+      planningProvider: 'anthropic', planningModel: 'claude-opus-4-8', modelEnabled: { [air.id]: true },
+    })).toBe('claude-opus-4-8');
+    expect(modelRouterDetail(models, { ...minds, planningModel: 'claude-opus-4-8', modelEnabled: {} }))
+      .toBe('claude-opus-4-8');
+  });
+});

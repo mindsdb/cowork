@@ -164,6 +164,19 @@ export function effectiveRoleModel(settings, role) {
   return s.codingModel ?? '';
 }
 
+/**
+ * The planning model a send on Model Router runs: the stored pick, else the
+ * model the server starts the planning role on (`recommendedPair`, which it
+ * builds from the same availability-adjusted default resolution uses). The
+ * same fallback the Settings planning row shows when nothing is stored.
+ */
+export function routerPlanningModel(settings) {
+  const stored = effectiveRoleModel(settings, 'planning');
+  if (stored) return stored;
+  const pair = (settings?.recommendedPair || {})[effectiveRoleProvider(settings, 'planning')] || [];
+  return pair[0] || pair[1] || '';
+}
+
 export function effectiveRoleProvider(settings, role) {
   const s = settings || {};
   const raw = role === 'planning' ? s.planningProvider
