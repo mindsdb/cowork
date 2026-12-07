@@ -1,7 +1,7 @@
 name: Desktop test sharding benchmark
 on:
   push:
-    branches: [ci/eng-3811-pr-test-execution]
+    branches: [ci/eng-3811-desktop-benchmark-recovery]
     paths:
       - '.github/workflows/eng-3811-desktop-trial.yml'
       - '.github/workflows/eng-3811-desktop-pair.yml'
@@ -18,7 +18,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        sample: ["47705981843", "47700987256", "47693064930", "47640743728", "47541695184", "47439572822", "47419922697", "47419577377", "47415693623"]
+        sample: ["47705981843"]
     uses: ./.github/workflows/eng-3811-desktop-pair.yml
     with:
       sample: ${{ matrix.sample }}

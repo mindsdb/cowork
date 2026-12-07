@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   select:
-    if: github.repository == 'mindsdb/cowork' && github.ref == 'refs/heads/ci/eng-3811-pr-test-execution' && github.event_name == 'push'
+    if: github.repository == 'mindsdb/cowork' && github.ref == 'refs/heads/ci/eng-3811-desktop-benchmark-recovery' && github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
