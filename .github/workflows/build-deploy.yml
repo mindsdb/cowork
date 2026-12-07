@@ -45,6 +45,9 @@ on:
           off the pipeline result advertises a URL for an environment nobody
           created.
         value: ${{ jobs.deploy-pr-env.outputs.deployed }}
+      pr-env-obsolete:
+        description: The queued revision or its deploy label changed before rollout.
+        value: ${{ jobs.deploy-pr-env.outputs.obsolete }}
 
 defaults:
   run:
@@ -138,13 +141,34 @@ jobs:
     if: inputs.pr-environment && contains(github.event.pull_request.labels.*.name, 'deploy')
     outputs:
       deployed: ${{ steps.rollout.outputs.deployed }}
+      obsolete: ${{ steps.current.outputs.obsolete }}
     steps:
+      - name: Check that the queued build still owns the PR environment
+        id: current
+        env:
+          GH_TOKEN: ${{ secrets.GH_PULL_REQUEST_READ_TOKEN || github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR")
+          if jq -e --arg head "$HEAD_SHA" --arg merge "$GITHUB_SHA" '
+            .state == "open" and .head.sha == $head and .merge_commit_sha == $merge
+            and any(.labels[]; .name == "deploy")
+          ' <<< "$pr" >/dev/null; then
+            echo "obsolete=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "obsolete=true" >> "$GITHUB_OUTPUT"
+            echo "The PR revision or deploy label changed while this build was queued." >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Assume the ECR push role
+        if: steps.current.outputs.obsolete == 'false'
         uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
         with:
           role-to-assume: ${{ vars.ECR_PUSH_ROLE_ARN }}
           aws-region: us-east-1
       - name: Mint a token for argocd-state
+        if: steps.current.outputs.obsolete == 'false'
         id: release-train
         uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3.2.0
         with:
@@ -154,10 +178,12 @@ jobs:
           repositories: argocd-state
           permission-contents: write
       - uses: mindsdb/github-actions/argocd-pr-env-deploy@main
+        if: steps.current.outputs.obsolete == 'false'
         with:
           state-token: ${{ steps.release-train.outputs.token }}
           gh-token: ${{ secrets.GH_PULL_REQUEST_READ_TOKEN }}
       - name: Record that the environment is up
+        if: steps.current.outputs.obsolete == 'false'
         id: rollout
         run: echo "deployed=true" >> "$GITHUB_OUTPUT"
 

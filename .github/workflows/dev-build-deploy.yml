@@ -1,12 +1,5 @@
 name: Dev - Build and Deploy on PR
-
-# THE pull-request pipeline. Everything a PR triggers lands in this one run tree:
-# unit tests, the web SPA image, the per-PR environment, and — when the PR asks for
-# them by label — the signed desktop installers.
-#
-# It used to be three separate runs on the same event (this file, tests-unit.yml,
-# and dev-build-installer.yml), so "did this commit pass" had three answers in three
-# places and the installers finished with nobody told.
+run-name: PR ${{ github.event.pull_request.number }} ${{ github.sha }} ${{ github.event.action }}
 
 on:
   pull_request:
@@ -15,149 +8,54 @@ on:
 permissions:
   contents: read
 
-defaults:
-  run:
-    shell: bash
-
-# Cancel any existing runs of this workflow on the same branch/pr
-# We always want to build/deploy/test a new commit over an older one
-concurrency:
-  group: ${{ github.workflow_ref }}
-  cancel-in-progress: true
-
 jobs:
-  # One gate answering "should the cluster-side pipeline run at all", for two
-  # reasons that were previously handled in different places or not at all.
-  #
-  # FORK PRs. This repo is PUBLIC. The image and installer builds need
-  # credentials a pull request from a fork is never given, so they are skipped
-  # for one.
-  #
-  # PROMOTION PRs. A `staging` -> `main` PR promotes commits the staging pipeline
-  # already built. This cannot be a trigger filter: for `pull_request`, GitHub's
-  # `branches` filters match the pull request's BASE branch, and the only lever on
-  # the head branch is a job-level conditional.
-  gate:
+  test-suite:
+    # A label run can wait on a revision's tests. It must not cancel them.
+    concurrency:
+      group: pr-tests-${{ github.event.pull_request.number }}-${{ (github.event.action == 'labeled' || github.event.action == 'unlabeled') && github.run_id || 'revision' }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/pr-test-suite.yml
+
+  pr-tests:
+    name: PR tests
+    needs: test-suite
+    if: always()
     runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.decide.outputs.run }}
-      windows_signing_sha: ${{ steps.authorize-windows.outputs.sha }}
     steps:
-      - name: Decide whether this PR needs the cluster-side pipeline
-        id: decide
+      - name: Require the test suite to pass
         env:
-          HEAD_REF: ${{ github.head_ref }}
-          BASE_REF: ${{ github.base_ref }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          THIS_REPO: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-          if [ "$HEAD_REPO" != "$THIS_REPO" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### Build skipped: fork pull request"
-              echo
-              echo "The image and installer builds need credentials a pull request from a"
-              echo "fork is not given. The unit tests below still run."
-            } >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$HEAD_REF" = "staging" ] || [ "$HEAD_REF" = "main" ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "### Build skipped: promotion PR"
-              echo
-              echo "\`$HEAD_REF\` -> \`$BASE_REF\` promotes commits the \`$HEAD_REF\`"
-              echo "pipeline already built and tested."
-            } >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          fi
+          RESULT: ${{ needs.test-suite.result }}
+        run: test "$RESULT" = success
 
-      - name: Authorize Windows signing for the labeled PR head
-        id: authorize-windows
-        if: steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LABELER: ${{ github.event.sender.login }}
-          LABELED_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          if ! permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$LABELER/permission" --jq .permission); then
-            echo "::warning::Could not verify the labeler's repository permission. Windows signing was skipped."
-            exit 0
-          fi
-          case "$permission" in
-            admin|maintain|write) ;;
-            *) echo "::notice::Windows signing requires a labeler with write access."; exit 0 ;;
-          esac
-          # actions/checkout uses the event's immutable merge SHA for a pull_request.
-          if ! head=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '.parents[1].sha'); then
-            echo "::warning::Could not verify the labeled head of the merge commit. Windows signing was skipped."
-            exit 0
-          fi
-          if [[ -z "$LABELED_HEAD" || "$head" != "$LABELED_HEAD" ]]; then
-            echo "::warning::The merge commit does not contain the labeled PR head. Windows signing was skipped."
-            exit 0
-          fi
-          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-          echo "Windows signing authorized for PR head $LABELED_HEAD at merge commit $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
-
-  run-unit-tests:
-    # Deliberately ungated: ubuntu-latest, no secrets, so a fork contributor gets
-    # the CI that matters to them.
-    uses: ./.github/workflows/tests-unit.yml
-    secrets: inherit
-
-  document-preview:
-    # Ungated for the same reason as the unit tests; it needs no secrets.
-    uses: ./.github/workflows/document-preview.yml
-
-  # The mobile shell (mobile/, ENG-4023) only needs its native smoke build when
-  # the PR touches it. A path filter on a second `pull_request` workflow would be
-  # a second run tree, so the filter is a job here instead.
-  mobile-changes:
-    runs-on: ubuntu-latest
+  installers:
+    # Every PR event revokes any outstanding approval for an earlier labeling.
+    concurrency:
+      group: pr-installers-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     permissions:
       contents: read
-      pull-requests: read
-    outputs:
-      changed: ${{ steps.diff.outputs.changed }}
-    steps:
-      - name: Does this PR touch mobile/?
-        id: diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          files="$(gh api "repos/$REPO/pulls/$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')"
-          if grep -qE '^(mobile/|\.github/workflows/(mobile-smoke|build-android)\.yml$)' <<< "$files"; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-  mobile-smoke:
-    # Ungated like the unit tests: GitHub-hosted runners, no secrets.
-    needs: [mobile-changes]
-    if: needs.mobile-changes.outputs.changed == 'true'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/mobile-smoke.yml
-
-  workflow-lint:
-    # actionlint, the caller/callee permission check, and a zizmor audit, shared
-    # with every other service repo. Ungated for the same reason as the tests.
-    permissions:
-      contents: read
-    uses: mindsdb/github-actions/.github/workflows/workflow-lint.yml@main
-    with:
-      default-permissions: read
+      actions: read
+      id-token: write
+      pull-requests: write
+    uses: ./.github/workflows/pr-installers.yml
     secrets: inherit
 
   build-deploy:
-    needs: [gate]
-    if: needs.gate.outputs.run == 'true'
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref != 'staging' && github.head_ref != 'main' &&
+      (github.event.action != 'labeled' && github.event.action != 'unlabeled' ||
+       github.event.action == 'labeled' && github.event.label.name == 'deploy' ||
+       (startsWith(github.event.label.name, 'argocd-envs:') || startsWith(github.event.label.name, 'customer:')) &&
+       contains(github.event.pull_request.labels.*.name, 'deploy'))
+    # Acquire the queue before the image build so an old, slow build cannot
+    # displace the newest pending revision. An active rollout runs to completion.
+    concurrency:
+      group: pr-build-deploy-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # the build's ECR role, assumed over OIDC
@@ -174,8 +72,12 @@ jobs:
     #
     # This repo is PUBLIC, so the shared reusable drops the runbook link and the
     # notes by itself; the hosts stay because they are what a reviewer came for.
-    needs: [gate, build-deploy]
-    if: ${{ !cancelled() && needs.gate.outputs.run == 'true' }}
+    needs: build-deploy
+    if: >-
+      !cancelled() && github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref != 'staging' && github.head_ref != 'main' &&
+      (needs.build-deploy.result == 'success' && needs.build-deploy.outputs.pr-env-obsolete != 'true' ||
+       (github.event.action == 'unlabeled' && github.event.label.name == 'deploy'))
     permissions:
       contents: read
       pull-requests: write
@@ -183,93 +85,4 @@ jobs:
     with:
       env-name: pr-cowork-${{ github.event.pull_request.number }}
       status: ${{ needs.build-deploy.outputs.pr-env-deployed == 'true' && 'up' || 'absent' }}
-    secrets: inherit
-
-  # Installers, per platform, by label. Not only a build-cost question: the
-  # upload jobs carry no `if:` of their own, so a platform's label is also what
-  # stops `upload-installer-to-s3.yml` writing a
-  # preview build into the production installer bucket and posting its public
-  # URL on the PR. So every platform opts in, linux included.
-  build-installers:
-    needs: [gate]
-    permissions:
-      contents: read
-      actions: read # reusable workflow permission ceiling; setup skips preview builds
-      id-token: write # the installer upload's AWS role, assumed over OIDC
-    if: >-
-      ${{ needs.gate.outputs.run == 'true'
-          && (contains(github.event.pull_request.labels.*.name, 'signed-macos-pkg')
-              || needs.gate.outputs.windows_signing_sha == github.sha
-              || contains(github.event.pull_request.labels.*.name, 'build-linux-deb')) }}
-    uses: ./.github/workflows/build-installers.yml
-    with:
-      build_kind: preview
-      # A PR build tests staging. Stating it keeps main and the renderer on one
-      # environment; leaving it to the default splits them and login can never
-      # succeed.
-      minds_api_url: https://api.staging.mindshub.ai
-      # Kept for machines already carrying a GIT install of cowork-server (the
-      # updater is source-aware). Fresh installs follow the PyPI rc stream that
-      # build_kind implies.
-      server_ref: staging
-      anton_ref: staging
-      server_channel: pypi
-      macos: ${{ contains(github.event.pull_request.labels.*.name, 'signed-macos-pkg') }}
-      windows: ${{ needs.gate.outputs.windows_signing_sha == github.sha }}
-      # Stated rather than left to default:true — an omitted platform input
-      # publishes on every push. One label covers both arches.
-      linux_amd64: ${{ contains(github.event.pull_request.labels.*.name, 'build-linux-deb') }}
-      linux_arm64: ${{ contains(github.event.pull_request.labels.*.name, 'build-linux-deb') }}
-    secrets: inherit
-
-  # The installers are the deliverable on a desktop PR, and they used to land in an
-  # S3 bucket whose URL was written only into a job summary. Put them in front of
-  # the reviewer.
-  #
-  # Split in two because a `uses:` job cannot have steps: this composes the link
-  # list (either platform may be absent), the next posts it.
-  compose-installer-links:
-    needs: [build-installers]
-    if: ${{ !cancelled() && needs.build-installers.result == 'success' }}
-    runs-on: ubuntu-latest
-    outputs:
-      links: ${{ steps.compose.outputs.links }}
-    steps:
-      - id: compose
-        env:
-          MAC_URL: ${{ needs.build-installers.outputs.macos_download_url }}
-          WIN_URL: ${{ needs.build-installers.outputs.windows_download_url }}
-          LINUX_AMD64_URL: ${{ needs.build-installers.outputs.linux_amd64_download_url }}
-          LINUX_ARM64_URL: ${{ needs.build-installers.outputs.linux_arm64_download_url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          set -euo pipefail
-          # jq builds it, so a file name carrying a quote or a space cannot produce
-          # malformed JSON the comment job would then fail to parse.
-          jq -cn \
-            --arg mac "${MAC_URL:-}" --arg win "${WIN_URL:-}" \
-            --arg linux_amd64 "${LINUX_AMD64_URL:-}" --arg linux_arm64 "${LINUX_ARM64_URL:-}" \
-            --arg run "$RUN_URL" '
-              [ ( if $mac != "" then {label: "macOS installer (.pkg)", url: $mac} else empty end ),
-                ( if $win != "" then {label: "Windows installer (.exe)", url: $win} else empty end ),
-                ( if $linux_amd64 != "" then {label: "Linux installer (.deb, amd64)", url: $linux_amd64} else empty end ),
-                ( if $linux_arm64 != "" then {label: "Linux installer (.deb, arm64)", url: $linux_arm64} else empty end ),
-                {label: "Build run", url: $run} ]
-            ' | tee links.json
-          echo "links=$(cat links.json)" >> "$GITHUB_OUTPUT"
-
-  installer-comment:
-    needs: [compose-installer-links]
-    permissions:
-      contents: read
-      pull-requests: write
-    uses: mindsdb/github-actions/.github/workflows/pr-env-comment.yml@main
-    with:
-      heading: "Installers built"
-      env-name: preview
-      # Not an environment: no service table, no default-tag note.
-      standard-links: false
-      # Its own marker, so it rolls independently of the environment comment.
-      marker: pr-installer-artifacts
-      links: ${{ needs.compose-installer-links.outputs.links }}
     secrets: inherit

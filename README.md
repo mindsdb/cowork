@@ -1475,6 +1475,14 @@ The copy can't stand in for everything. On macOS it no longer carries MindsDB's 
 
 > Relevant for maintainers shipping desktop releases.
 
+### What the PR test result covers
+
+Open **PR tests** for the result on the PR's merge revision. On an ordinary PR, a label change can reuse an earlier passing result for the same revision. If that revision is still running, CI waits up to 15 minutes for its test result before running fresh tests. New commits cancel superseded revision tests. Forks run their own tests.
+
+On a `staging` to `main` PR in this repository, CI can use matching staging results for Vitest, Windows signing contracts, and the locked-server installer. The evidence step links the source run attempt and checks each expected job and runner. Missing or incomplete evidence starts fresh tests immediately. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
+
+An installer label requests its own platform. A later PR event revokes an outstanding installer approval. PR environment builds and deploys share a per-PR queue. A deploy that has started can finish, and a queued build checks its revision and the live `deploy` label before updating the environment. [PR pipeline](.github/workflows/dev-build-deploy.yml)
+
 ### Installer build flow
 
 Installers are built on GitHub-hosted runners (required for Apple notarization and SSL.com signing) and uploaded to S3 from a GitHub-hosted runner too.

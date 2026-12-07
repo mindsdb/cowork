@@ -21,7 +21,7 @@ import yaml from 'js-yaml';
 // Both failures are invisible in a green CI run, hence a test.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const CALLER = path.join(REPO, '.github/workflows/dev-build-deploy.yml');
+const CALLER = path.join(REPO, '.github/workflows/pr-installers.yml');
 const ORCHESTRATOR = path.join(REPO, '.github/workflows/build-installers.yml');
 const SIGNER = path.join(REPO, '.github/workflows/build-windows-installer.yml');
 const windowsApproval = 'needs.gate.outputs.windows_signing_sha == github.sha';
@@ -51,32 +51,46 @@ describe('every PR installer platform is gated by a label', () => {
   // THE regression: an omitted input inherits `default: true` and publishes.
   it('passes a label-derived value for each, including the approved Windows commit', () => {
     const block = callerBlock();
-    const ungated = platformInputs().filter((name) => name !== 'windows').filter(
-      (name) => !new RegExp(`^\\s*${name}:\\s*\\$\\{\\{\\s*contains\\(`, 'm').test(block),
-    );
-    expect(
-      ungated,
-      'these inherit default:true, so a PR push builds AND publishes them from the prod bucket',
-    ).toEqual([]);
+    for (const [input, decision] of Object.entries({
+      macos: 'macos', linux_amd64: 'linux', linux_arm64: 'linux',
+    })) {
+      expect(block).toContain(input + ": ${{ needs.gate.outputs." + decision + " == 'true' }}");
+    }
     expect(block).toContain('windows: ${{ ' + windowsApproval + ' }}');
   });
 
-  // The job itself must still skip when no installer was asked for, or the
-  // reusable workflow spins up only to skip every job inside it.
-  it('skips the whole job unless some installer label is present', () => {
-    const text = readFileSync(CALLER, 'utf8');
-    const gate = text.slice(text.indexOf('  build-installers:'), text.indexOf('uses:', text.indexOf('  build-installers:')));
-    for (const request of ['signed-macos-pkg', windowsApproval, 'build-linux-deb']) {
-      expect(gate, `job-level if: does not mention ${request}`).toContain(request);
+  it('runs the installer workflow only for a requested platform', () => {
+    const block = callerBlock().split('uses:')[0];
+    for (const condition of ["needs.gate.outputs.macos == 'true'", "needs.gate.outputs.linux == 'true'", windowsApproval]) {
+      expect(block).toContain(condition);
     }
   });
 
-  // Every label the caller names must be spelled the same in both places, so a
-  // typo cannot leave a platform permanently unbuilt.
-  it('uses the same label names in the job gate and the inputs', () => {
-    const block = callerBlock();
-    const inGate = new Set([...block.matchAll(/labels\.\*\.name,\s*'([^']+)'/g)].map((m) => m[1]));
-    expect([...inGate].sort()).toEqual(['build-linux-deb', 'signed-macos-pkg']);
+  it.skipIf(process.platform === 'win32').each([
+    ['synchronize', '', true, true],
+    ['labeled', 'signed-macos-pkg', true, false],
+    ['labeled', 'build-linux-deb', false, true],
+    ['labeled', 'signed-windows-ev', false, false],
+    ['labeled', 'documentation', false, false],
+    ['unlabeled', 'signed-macos-pkg', false, false],
+  ] as const)('selects only the requested platforms on %s %s', (action, label, macos, linux) => {
+    const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
+      jobs: { gate: { steps: { id: string; run: string }[] } };
+    };
+    const select = workflow.jobs.gate.steps.find(step => step.id === 'platforms')!;
+    const folder = mkdtempSync(path.join(tmpdir(), 'installer-platforms-'));
+    const output = path.join(folder, 'output');
+    try {
+      execFileSync('bash', ['-ec', select.run], {
+        env: {
+          PATH: process.env.PATH, ACTION: action, LABEL: label, LABELS: '["signed-macos-pkg","build-linux-deb"]',
+          GITHUB_OUTPUT: output,
+        },
+      });
+      expect(readFileSync(output, 'utf8').trim().split('\n')).toEqual([`macos=${macos}`, `linux=${linux}`]);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   });
 });
 
@@ -114,7 +128,9 @@ describe('Windows preview signing approval', () => {
   });
 
   it('checks who applied the Windows label only on a new eligible labeling event', () => {
-    expect(authorize.if).toBe("steps.decide.outputs.run == 'true' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");
+    expect(gate.outputs.macos).toBe('${{ steps.platforms.outputs.macos }}');
+    expect(gate.outputs.linux).toBe('${{ steps.platforms.outputs.linux }}');
+    expect(authorize.if).toBe("steps.platforms.outcome == 'success' && github.event.action == 'labeled' && github.event.label.name == 'signed-windows-ev'");
     expect(gate.outputs.windows_signing_sha).toBe('${{ steps.authorize-windows.outputs.sha }}');
   });
 
