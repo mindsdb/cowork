@@ -7779,6 +7779,7 @@ function AppCore() {
           showCounters={appearanceSettings.showCounters === true}
           navTitle={look.navTitle}
           navLogo={look.logo}
+          navRailIcon={look.railIcon}
           navLogoWide={look.logoSource === 'org'}
           navTitleHidden={look.navTitleHidden}
           updateBanner={updateBanner}

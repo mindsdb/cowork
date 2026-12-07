@@ -235,6 +235,11 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
     expect(showList).toHaveBeenCalledOnce();
     expect(screen.getByText('No notifications')).toBeInTheDocument();
 
+    // The org's square icon, when it set one, tops the rail rather than its
+    // wide logo.
+    rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={notices} navLogo="/org.png" navRailIcon="/org-icon.png" />);
+    expect(container.querySelector('.sidebar-rail__brand-logo img')).toHaveAttribute('src', '/org-icon.png');
+
     // No organization logo: the MindsHub mark. Nothing unread: no count.
     rerender(<Sidebar {...baseProps} collapsed onToggleCollapsed={onToggleCollapsed} notices={{ ...notices, unreadCount: 0 }} />);
     expect(container.querySelector('.sidebar-rail__brand-logo svg')).not.toBeNull();
