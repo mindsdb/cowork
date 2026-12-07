@@ -157,7 +157,13 @@ const applyUpdate = (page: Page) =>
 const fireApply = (page: Page) =>
   page.evaluate(() => { void (window as unknown as { antontron: { applyUpdate: () => Promise<boolean> } }).antontron.applyUpdate(); });
 
-test.afterEach(async () => {
+test.afterEach(async ({}, testInfo) => {
+  if (sandbox && testInfo.status !== testInfo.expectedStatus) {
+    const journal = path.join(sandbox.ud, 'update-journal.json');
+    if (fs.existsSync(journal)) {
+      await testInfo.attach('OTA update journal', { path: journal, contentType: 'application/json' });
+    }
+  }
   await app?.close().catch(() => {});
   await server?.close().catch(() => {});
   app = null;
@@ -276,6 +282,10 @@ test.describe('OTA lifecycle (live)', () => {
     server.setFixture({ version: NEWER, html: stallingHtml(`${server.origin}${HANG_PATH}`) });
     const page = await launch(sandbox);
     await waitForBridge(page);
+    // The preload exposes the bridge before the bundled page finishes loading.
+    // Exercise the update from a running renderer, as a user would.
+    await expect(page.locator('#root > *').first()).toBeAttached();
+    await page.waitForLoadState('load');
 
     await fireApply(page);
     // activate (fast) + 15s health timeout + rollback → rejected.json appears.
