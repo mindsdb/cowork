@@ -21,6 +21,7 @@ import { CodeSidebarSessions } from '../code/CodeSidebarSessions';
 import WorkspaceModeSwitch from './WorkspaceModeSwitch';
 import DesktopOfferModal from './DesktopOfferModal';
 import { UsageGaugeBar, UsageGaugeRail } from './usage/UsageGauge';
+import RailRecentTasks, { railRecents } from './RailRecentTasks';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { surfaceCopy } from '../lib/surface';
 import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
@@ -662,7 +663,17 @@ export default function Sidebar({
               showCompare && { icon: Ico.columns(14), label: t('sidebar.nav.compare'), onClick: () => onNavigate('compare') },
             ].filter(Boolean)}
           />
-          <RailButton icon={Ico.chats(16)} label={t('sidebar.viewAllTasks')} onClick={() => onNavigate('tasks')} active={activeRoute === 'tasks'} />
+          <RailRecentTasks
+            icon={Ico.chats(16)}
+            label={t('sidebar.viewAllTasks')}
+            active={activeRoute === 'tasks'}
+            tasks={railRecents(pinnedTasks, recentsAll)}
+            selectedId={activeTaskId}
+            onViewAll={() => onNavigate('tasks')}
+            onOpenTask={(task) => (task._scheduleGroup
+              ? onOpenSchedule?.(task._scheduleGroup.scheduleId)
+              : onSelectTask(task.id))}
+          />
         </>
       )}
       <div className="flex-1" />
