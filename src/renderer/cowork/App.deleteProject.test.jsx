@@ -83,7 +83,6 @@ vi.mock('../platform/host', async (importOriginal) => {
       onUpdateStatus: () => () => {},
       onOAuthRefreshError: () => () => {},
       onMindsHubAuthChanged: () => () => {},
-      getKeychainPref: vi.fn(async () => false),
       serverDiagnostics: vi.fn(async () => ({})),
       getShellUpdate: vi.fn(async () => null),
       removeCodingTask: vi.fn(async () => ({})),
@@ -174,7 +173,7 @@ describe('project delete authorization failure', () => {
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     expect(screen.getByText(`Project: ${project.name}`)).toBeInTheDocument();
     expect(screen.getByText(`Task: ${task.title}`)).toBeInTheDocument();
     expect(getDraft(`project:${project.id}`)).toBe('unsent project prompt');
@@ -220,7 +219,7 @@ describe('project delete authorization failure', () => {
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await waitFor(() => {
       expect(screen.queryByText(`Deleting project: ${project.name}`)).not.toBeInTheDocument();
     });
@@ -244,7 +243,7 @@ describe('project delete authorization failure', () => {
 
     await user.click(screen.getByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
 
     await user.click(screen.getByRole('button', { name: `Open project ${otherProject.name}` }));
     expect(screen.getByText(`Selected project: ${otherProject.name}`)).toBeInTheDocument();
@@ -277,7 +276,7 @@ describe('project delete authorization failure', () => {
     await user.click(screen.getByRole('button', { name: 'Projects' }));
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await user.click(screen.getByRole('button', { name: `Open task ${otherTask.title}` }));
     expect(await screen.findByText(`Chat task: ${otherTask.title}`)).toBeInTheDocument();
 
@@ -289,5 +288,41 @@ describe('project delete authorization failure', () => {
       expect(screen.getByText(`Chat task: ${otherTask.title}`)).toBeInTheDocument();
       expect(screen.queryByText(`Chat task: ${unrelatedTask.title}`)).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('project delete confirmation title', () => {
+  // The slug keeps only ASCII words, and a name with none becomes untitled-project.
+  it.each([
+    { slug: 'QA1107', displayName: 'Проект QA1107 тест' },
+    { slug: 'untitled-project', displayName: 'Мой проект' },
+  ])('names the project $displayName by its display name, not the slug $slug', async ({ slug, displayName }) => {
+    const user = userEvent.setup();
+    const cyrillicProject = {
+      ...project,
+      id: 'project-4',
+      name: slug,
+      display_name: displayName,
+      path: `/projects/${slug}`,
+    };
+    spies.fetchProjects.mockResolvedValue([{ ...cyrillicProject }]);
+    spies.fetchSessions.mockResolvedValue([]);
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: `Request deletion for ${slug}` }));
+
+    expect(await screen.findByText(`Delete project "${displayName}"?`)).toBeInTheDocument();
+    expect(screen.queryByText(`Delete project "${slug}"?`)).not.toBeInTheDocument();
+  });
+
+  it('falls back to the slug for projects created before display names existed', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole('button', { name: 'Projects' }));
+    await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
+
+    expect(await screen.findByText(`Delete project "${project.name}"?`)).toBeInTheDocument();
   });
 });

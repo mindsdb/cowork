@@ -4,7 +4,10 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Ico from '../Icons';
-import { TASK_MODES, composeModeMessage } from './taskModes';
+import { TASK_MODES, FEATURED_EXAMPLES_MODE, composeModeMessage, modeMessage, resemblesSample } from './taskModes';
+import { sampleId } from '../../lib/consoleHandoff';
+import { HABIT_TRACKER_PROMPT } from '../onboarding/steps';
+import enChat from '../../../../shared/i18n/locales/en/chat.json';
 import TaskModePills from './TaskModePills';
 import TaskModeSamples from './TaskModeSamples';
 
@@ -13,6 +16,14 @@ describe('TASK_MODES data', () => {
     expect(TASK_MODES.map((m) => m.id)).toEqual([
       'slides', 'website', 'apps', 'spreadsheet', 'visualization', 'wide-research', 'games',
     ]);
+  });
+
+  it('every sample label has its English catalog entry, so every language can translate it', () => {
+    for (const m of TASK_MODES) {
+      m.samples.forEach((s, i) => {
+        expect(enChat.taskModes[m.id]?.samples?.[String(i)], `${m.id} sample ${i}`).toBe(s.label);
+      });
+    }
   });
 
   it('every mode is complete and its icon key exists', () => {
@@ -32,10 +43,148 @@ describe('TASK_MODES data', () => {
     }
   });
 
+  // A console link names a sample by an id derived from its label, so two
+  // samples with the same id would make a link open the wrong one.
+  it('every sample has its own id across all modes', () => {
+    const ids = TASK_MODES.flatMap((m) => m.samples.map((s) => `${m.id}/${sampleId(s.label)}`));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('keeps the habit tracker as an Apps example, with the prompt the onboarding step recognizes', () => {
+    const apps = TASK_MODES.find((m) => m.id === 'apps');
+    expect(apps.samples.find((s) => s.label === 'Build a habit tracker')?.prompt).toBe(HABIT_TRACKER_PROMPT);
+  });
+
+  it('features the cheap, reliable games first', () => {
+    const games = TASK_MODES.find((m) => m.id === 'games');
+    expect(games.samples.slice(0, 2).map((s) => s.label)).toEqual(['Classic snake game', 'Neon falling blocks']);
+  });
+
+  it('offers examples that start from the person\'s own file, notes or inbox', () => {
+    const labels = TASK_MODES.flatMap((m) => m.samples.map((s) => s.label));
+    expect(labels).toEqual(expect.arrayContaining([
+      "Draft this week's update from last week's",
+      'Summarize a document and draft my reply',
+      'Clean up my spreadsheet and chart it',
+      'Review what is on my plate this week',
+    ]));
+  });
+
+  it('featured examples are existing samples, so their ids and prompts are the ones everywhere else', () => {
+    const all = TASK_MODES.flatMap((m) => m.samples);
+    expect(FEATURED_EXAMPLES_MODE.samples).toHaveLength(7);
+    for (const sample of FEATURED_EXAMPLES_MODE.samples) expect(all).toContain(sample);
+    expect(TASK_MODES.map((m) => m.id)).not.toContain(FEATURED_EXAMPLES_MODE.id);
+    expect(typeof Ico[FEATURED_EXAMPLES_MODE.icon]).toBe('function');
+  });
+
+  it('adds nothing to what is sent from the featured examples, edited or not', () => {
+    const [first] = FEATURED_EXAMPLES_MODE.samples;
+    expect(composeModeMessage(FEATURED_EXAMPLES_MODE, first.prompt)).toBe(first.prompt);
+    expect(composeModeMessage(FEATURED_EXAMPLES_MODE, 'my own task')).toBe('my own task');
+  });
+
+  it('sends a picked plain example as written, wherever the person edited it', () => {
+    const mode = TASK_MODES.find((m) => m.instruction && m.samples.some((x) => x.plain));
+    const sample = mode.samples.find((x) => x.plain);
+    const middle = sample.prompt.replace(/\b\w{4,}\b/, 'changed');
+    expect(middle).not.toBe(sample.prompt);
+    expect(composeModeMessage(mode, middle, sample)).toBe(middle);
+    // Without the pick, the instruction is still added.
+    expect(composeModeMessage(mode, middle)).toBe(`${middle}\n\n${mode.instruction}`);
+  });
+
+  it('stops treating a picked plain example as one once the text is something else', () => {
+    const mode = TASK_MODES.find((m) => m.instruction && m.samples.some((x) => x.plain));
+    const sample = mode.samples.find((x) => x.plain);
+    expect(resemblesSample(sample, sample.prompt.replace(/\b\w{4,}\b/, 'changed'))).toBe(true);
+    expect(resemblesSample(sample, 'AI in 2026')).toBe(false);
+    expect(resemblesSample(sample, '')).toBe(false);
+  });
+
+  it('adds no instruction when a placed example is replaced by the person\'s own request', () => {
+    // Every example of every mode, plain or not: what was sent is the person's
+    // request, not the example's, so the mode's line would describe a request
+    // they did not make.
+    for (const mode of TASK_MODES.filter((m) => m.instruction)) {
+      for (const sample of mode.samples) {
+        expect(modeMessage(mode, 'plan a birthday party', sample)).toEqual({ text: 'plan a birthday party', modeLine: 'replaced_example' });
+      }
+    }
+  });
+
+  it('adds the instruction to a placed example only while the example is all still there', () => {
+    const viz = TASK_MODES.find((m) => m.id === 'visualization');
+    const heatmap = viz.samples.find((s) => s.label === 'Show weekly sales activity via heatmap');
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    const weekly = slides.samples.find((s) => s.label === 'Automate weekly team status reporting');
+    const replaced = (mode, sample, text) => expect(modeMessage(mode, text, sample))
+      .toEqual({ text, modeLine: 'replaced_example' });
+
+    // Different requests that keep most of the example's words, even its opening.
+    replaced(viz, heatmap, 'Write an email about weekly sales activity across regions and product categories, '
+      + 'and highlight the peaks and the weak spots. Do not create a chart.');
+    replaced(slides, weekly, 'Create a weekly email for my team covering milestones, completed tasks, blockers, '
+      + 'and upcoming priorities. Keep it short. No slides.');
+    // Any edit inside the example sends it as the person's own request, without the line.
+    replaced(slides, weekly, weekly.prompt.replace('presentation template with slides', 'email'));
+    replaced(viz, heatmap, heatmap.prompt.replace('regions', 'the EMEA regions'));
+    replaced(slides, weekly, '');
+
+    // Text added before or after the example keeps the line.
+    const after = `${weekly.prompt} Ten slides.`;
+    expect(modeMessage(slides, after, weekly)).toEqual({ text: `${after}\n\n${slides.instruction}`, modeLine: 'appended' });
+    const before = `For the EMEA team: ${weekly.prompt}`;
+    expect(modeMessage(slides, before, weekly)).toEqual({ text: `${before}\n\n${slides.instruction}`, modeLine: 'appended' });
+  });
+
+  it('still adds the instruction to an edited ordinary example, and says what it did', () => {
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    const ordinary = slides.samples.find((s) => !s.plain);
+    const edited = `${ordinary.prompt} Ten slides.`;
+    expect(modeMessage(slides, edited, ordinary)).toEqual({ text: `${edited}\n\n${slides.instruction}`, modeLine: 'appended' });
+    expect(modeMessage(slides, ordinary.prompt, ordinary)).toEqual({ text: ordinary.prompt, modeLine: 'example' });
+    expect(modeMessage(slides, 'my own deck')).toEqual({ text: `my own deck\n\n${slides.instruction}`, modeLine: 'appended' });
+    expect(modeMessage(null, 'hello')).toEqual({ text: 'hello', modeLine: null });
+    expect(modeMessage(FEATURED_EXAMPLES_MODE, 'hello')).toEqual({ text: 'hello', modeLine: null });
+  });
+
   it('composeModeMessage APPENDS the instruction (titles derive from the message head)', () => {
     const slides = TASK_MODES[0];
     expect(composeModeMessage(slides, 'AI in 2026')).toBe('AI in 2026\n\nCreate a slide presentation.');
     expect(composeModeMessage(null, 'hello')).toBe('hello');
+  });
+
+  it('keeps a plain sample as written when the person adds a paste or details', () => {
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    const update = slides.samples.find((s) => s.label === "Draft this week's update from last week's");
+    expect(update.plain).toBe(true);
+    const sent = `${update.prompt}\n\nWeek 42: shipped the export.`;
+    // A weekly update is not a slide deck, so the mode's line must not be added.
+    expect(composeModeMessage(slides, sent)).toBe(sent);
+  });
+
+  it('still adds the instruction to text typed from scratch in a mode, and to an edited ordinary sample', () => {
+    const slides = TASK_MODES.find((m) => m.id === 'slides');
+    expect(composeModeMessage(slides, 'my own deck')).toBe(`my own deck\n\n${slides.instruction}`);
+    const ordinary = slides.samples[0];
+    expect(ordinary.plain).toBeUndefined();
+    expect(composeModeMessage(slides, `${ordinary.prompt} More.`)).toBe(`${ordinary.prompt} More.\n\n${slides.instruction}`);
+  });
+
+  it('marks exactly the examples that sit in a mode their instruction does not fit', () => {
+    const plain = TASK_MODES.flatMap((m) => m.samples.filter((s) => s.plain).map((s) => s.label));
+    expect(plain.sort()).toEqual([
+      "Draft this week's update from last week's",
+      'Choose a local model that fits my computer',
+      'Explain an error and suggest a fix',
+      'Review what is on my plate this week',
+      'Summarize a document and draft my reply',
+      'Pull key terms out of a contract',
+      'Coach me on a deal from a call transcript',
+      'Turn meeting notes into action items',
+      'Make a study guide from course material',
+    ].sort());
   });
 
   it('composeModeMessage skips the instruction for an untouched sample prompt (no doubled signal)', () => {

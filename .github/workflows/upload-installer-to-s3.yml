@@ -32,7 +32,11 @@ defaults:
 
 jobs:
   upload:
-    runs-on: mdb-prod
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The OIDC token configure-aws-credentials exchanges for the upload role.
+      id-token: write
     outputs:
       download_url: ${{ steps.s3.outputs.download_url }}
     steps:
@@ -44,7 +48,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Download installer artifact
         uses: actions/download-artifact@v4
@@ -93,6 +97,14 @@ jobs:
             }
             console.log(`Windows signing report OK: ${r.file} signer=${r.signerSubject} sha256=${r.sha256}`);
           ' "$REPORT_JSON"
+
+      - name: Assume the installer upload role
+        # github-cowork-installer from terraform's newprod eks-oidc-roles
+        # stack: read and write on the anton-installer bucket.
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708 # v5.1.1
+        with:
+          role-to-assume: arn:aws:iam::065786718370:role/github-cowork-installer
+          aws-region: us-east-1
 
       - name: Upload to S3
         id: s3

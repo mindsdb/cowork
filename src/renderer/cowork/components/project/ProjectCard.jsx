@@ -7,7 +7,7 @@
 // click, Enter or Space anywhere outside the actions.
 
 import { useEffect, useRef, useState } from 'react';
-import { projectLabel } from '../../lib/projectLabel';
+import { projectEditableName, projectLabel } from '../../lib/projectLabel';
 import Ico from '../Icons';
 import { Button, Tooltip } from '../ui';
 import { cn } from '../../lib/cn';
@@ -17,7 +17,8 @@ import { relativeAge } from '../../lib/formatTime';
 import { belongsToProject } from '../../lib/artifactProject';
 import SharedResourceAttribution from '../SharedResourceAttribution';
 import SharedProjectReference from './SharedProjectReference';
-import { isReservedProjectName } from '../../lib/sharedResourceAccess';
+import { isReservedProject } from '../../lib/sharedResourceAccess';
+import i18n, { useTranslation } from '../../../lib/i18n';
 
 function tasksFor(project, tasks) {
   if (project?.shared) return [];
@@ -50,7 +51,7 @@ function activitySummary(project, tasks) {
   });
   const top = sorted[0];
   return {
-    text: top?.title || 'Untitled task',
+    text: top?.title || i18n.t('projectCard.untitledTask', { ns: 'projects' }),
     time: relativeAge(top?.updatedAt) || top?.subtitle || '',
   };
 }
@@ -90,14 +91,9 @@ function useProjectStats(project, { tasks = [], scheduled = [] }) {
 }
 
 // Full-word pluralized labels for the stats row, keyed the same as the
-// `useProjectStats` shape. Pure — exported so the pluralization + zero-
-// filtering logic can be unit-tested without mounting the card.
-const STAT_LABELS = {
-  tasks:     ['task', 'tasks'],
-  memories:  ['memory', 'memories'],
-  schedules: ['schedule', 'schedules'],
-  artifacts: ['artifact', 'artifacts'],
-};
+// `useProjectStats` shape (catalog keys projectCard.stats.<key>, ICU plurals).
+// Pure — exported so the pluralization + zero-filtering logic can be
+// unit-tested without mounting the card.
 
 // Zero/undefined stats are omitted entirely (not dimmed) — a quieter
 // take on "nothing here yet" than the old D1Stat's ink-5 treatment.
@@ -106,8 +102,7 @@ export function visibleStats(stats = {}) {
   for (const key of ['tasks', 'memories', 'schedules', 'artifacts']) {
     const value = Number(stats?.[key]) || 0;
     if (value <= 0) continue;
-    const [singular, plural] = STAT_LABELS[key];
-    out.push({ key, label: `${value} ${value === 1 ? singular : plural}` });
+    out.push({ key, label: i18n.t(`projectCard.stats.${key}`, { ns: 'projects', count: value }) });
   }
   return out;
 }
@@ -133,7 +128,13 @@ function useProjectSlots({
   onMenuOpen,
   onRenameSubmit,
   onRenameCancel,
+  // Who can see it, in MindsHub mode (ENG-4943): the access tag on the
+  // caller's own project, or who shared someone else's. Null otherwise.
+  sharingTag = null,
+  // The signed-in person's email: their own project reads "Created by you".
+  viewerEmail = null,
 }) {
+  const { t } = useTranslation('projects');
   const stats = useProjectStats(project, { tasks, scheduled });
   const cardStats = visibleStats(stats);
   const summary = activitySummary(project, tasks);
@@ -143,7 +144,7 @@ function useProjectSlots({
   const running = tasksFor(project, tasks).filter((t) => t.status === 'active').length;
   const triggerRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
 
   // When entering edit mode, focus + select the entire name on the
   // next paint so the user can type immediately to replace it (or
@@ -160,7 +161,7 @@ function useProjectSlots({
   }, [editing]);
 
   const submitRename = () => {
-    const next = renameInputRef.current?.value ?? projectLabel(project);
+    const next = renameInputRef.current?.value ?? projectEditableName(project);
     onRenameSubmit?.(next);
   };
 
@@ -168,7 +169,7 @@ function useProjectSlots({
     <input
       ref={renameInputRef}
       type="text"
-      defaultValue={projectLabel(project)}
+      defaultValue={projectEditableName(project)}
       onClick={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -193,14 +194,14 @@ function useProjectSlots({
   // a reserved project, so no stylesheet can revive a control that must not fire.
   const actions = !deleting && (
     <>
-      <Tooltip content={pinned ? 'Unpin project' : 'Pin project'}>
+      <Tooltip content={pinned ? t('projectCard.unpin') : t('projectCard.pin')}>
         <Button
           icon
           size="sm"
           variant="subtle"
           onClick={(e) => { e.stopPropagation(); onTogglePin?.(project, !pinned); }}
           onKeyDown={(e) => e.stopPropagation()}
-          aria-label={pinned ? 'Unpin project' : 'Pin project'}
+          aria-label={pinned ? t('projectCard.unpin') : t('projectCard.pin')}
           aria-pressed={pinned}
           className={ACTION_TRIGGER}
         >
@@ -209,7 +210,7 @@ function useProjectSlots({
         </Button>
       </Tooltip>
       {!isReserved && (
-        <Tooltip content="Project menu">
+        <Tooltip content={t('projectCard.menu')}>
           <Button
             ref={triggerRef}
             icon
@@ -220,7 +221,7 @@ function useProjectSlots({
               onMenuOpen?.(project, triggerRef.current?.getBoundingClientRect());
             }}
             onKeyDown={(e) => e.stopPropagation()}
-            aria-label="Project menu"
+            aria-label={t('projectCard.menu')}
             className={ACTION_TRIGGER}
           >
             {Ico.moreVert(16)}
@@ -236,23 +237,24 @@ function useProjectSlots({
     leading: Ico.folder(14),
     title,
     actions: actions || undefined,
+    badges: sharingTag || undefined,
     selected: isSelected || editing,
     busy: deleting,
     onActivate: editing ? undefined : () => onOpen?.(project),
-    description: deleting ? 'Deleting…'
-      : project.shared ? 'Shared with you · Read only'
+    description: deleting ? t('projectCard.deleting')
+      : project.shared ? t('projectCard.sharedReadOnly')
       : summary ? summary.text
-      : <span className="italic text-ink-4">No activity yet</span>,
-    children: <>
-      <SharedProjectReference project={project} />
-      <SharedResourceAttribution resource={project} />
-    </>,
+      : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
+    children: <SharedProjectReference project={project} />,
+    // One quiet line, dot separated (ENG-5106): last activity, what runs, the
+    // counts, then who made it and when, in the same type.
     meta: (
-      <>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
-        {running > 0 && <span className="whitespace-nowrap text-accent">{running} running</span>}
-        {cardStats.length > 0 && <span className="truncate">{cardStats.map((s) => s.label).join(' · ')}</span>}
-      </>
+        {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
+        {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}
+        <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} leadingSeparator inline />
+      </span>
     ),
   };
 }

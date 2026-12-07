@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
 vi.mock('../../../lib/deployment', () => ({ PLATFORM_UI: false }));
@@ -8,6 +8,9 @@ vi.mock('../../api', () => ({
   revealSettingKey: vi.fn(async () => ''),
   fetchRecommendedModels: vi.fn(async () => ({})),
   testProviders: vi.fn(async () => ({})),
+  // No answer: the shared browser's group stays away unless a test offers it.
+  fetchBrowseStatus: vi.fn(async () => undefined),
+  updateSettings: vi.fn(async () => ({})),
 }));
 vi.mock('../../../platform/host', () => ({
   host: { isWeb: true, isElectron: false, isMac: () => false, openExternal: vi.fn() },
@@ -18,6 +21,7 @@ vi.mock('../../lib/analytics', () => ({ resetDeviceIdentity: vi.fn(), trackBilli
 vi.mock('../ChannelsView', () => ({ default: () => <div>Channels</div> }));
 
 import SettingsView, { MindsProbeNotice, UnavailableModelHint } from './SettingsView';
+import { fetchBrowseStatus } from '../../api';
 import { navItemsForHost } from './settingsNavigation';
 
 const minds = { type: 'minds-cloud', apiKey: '***', mindsUrl: 'https://api.mindshub.ai' };
@@ -40,6 +44,8 @@ function renderSettings(data = settings, onSave = vi.fn(async () => ({})), secti
 
 it('offers Agent, Appearance and Channels and rejects an old Usage deep link', () => {
   expect(navItemsForHost(true, true, true).map(({ id }) => id)).toEqual(['agent', 'appearance', 'channels']);
+  // No MindsHub platform, no MindsHub account to delete, even inside the mobile app.
+  expect(navItemsForHost(true, true, true, { mobileShell: true }).map(({ id }) => id)).not.toContain('account');
   renderSettings(settings, undefined, 'usage');
   expect(screen.getByRole('heading', { name: 'Memory', exact: true })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Usage' })).not.toBeInTheDocument();
@@ -77,6 +83,18 @@ it('saves a retained setting without changing hidden providers or models', async
   expect(save).toHaveBeenCalledWith({ actFirst: false });
 });
 
+it('offers the inline charts and widgets toggle, on by default, and saves it off (ENG-4904)', async () => {
+  const save = vi.fn(async () => ({}));
+  const { inlineVisuals: _unset, ...withoutIt } = settings;
+  renderSettings(withoutIt, save);
+  const toggle = screen.getByRole('switch', { name: 'Inline charts and widgets' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+  await waitFor(() => expect(save).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({ inlineVisuals: false });
+});
+
 it.each(['no_credits', 'allowance_used', 'paused', 'slow_down', 'billing_unavailable'])('keeps provider refusals neutral: %s', (kind) => {
   render(<><MindsProbeNotice notice={{ kind }} /><UnavailableModelHint label="Configured model" /></>);
   expect(screen.getByText(/configured provider is unavailable/)).toBeInTheDocument();
@@ -88,4 +106,16 @@ it.each(['no_credits', 'allowance_used', 'paused', 'slow_down', 'billing_unavail
 it('keeps "Show where figures came from" in Appearance on a build without the platform UI', () => {
   renderSettings({ ...settings, showFigureSources: true }, undefined, 'appearance');
   expect(screen.getByLabelText('Show where figures came from')).toBeChecked();
+});
+
+it('puts the shared browser in its own group after Memory, not inside it', async () => {
+  fetchBrowseStatus.mockResolvedValueOnce({ enabled: true, available: true, status: 'running' });
+  // The web offers the browser only where MindsHub is the LLM provider.
+  renderSettings({ ...settings, planningProvider: 'minds-cloud' });
+  const toggle = await screen.findByRole('switch', { name: 'Browser mode' });
+  const memory = screen.getByRole('heading', { name: 'Memory', exact: true }).parentElement;
+  expect(within(memory).queryByRole('switch', { name: 'Browser mode' })).not.toBeInTheDocument();
+  const group = screen.getByRole('heading', { level: 2, name: 'Browser mode' }).parentElement;
+  expect(within(group).getByRole('switch', { name: 'Browser mode' })).toBe(toggle);
+  expect(memory.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

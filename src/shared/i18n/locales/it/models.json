@@ -1,0 +1,34 @@
+{
+  "picker": {
+    "placeholder": "Seleziona un modello",
+    "empty": "Nessun modello trovato",
+    "searchAriaLabel": "Cerca modelli",
+    "unavailable": "Non disponibile",
+    "addCredits": "Aggiungi crediti",
+    "addCreditsTooltip": "Aggiungi crediti per usare questo modello",
+    "upgrade": "Upgrade",
+    "upgradeTooltip": "{tier, select, plus {Passa a Plus per includere questo modello} pro {Passa a Pro per includere questo modello} other {Cambia piano per includere questo modello}}",
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Piano}}",
+    "includedIn": "{tier, select, plus {Incluso in Plus} pro {Incluso in Pro} other {Incluso in un piano}}"
+  },
+  "groups": {
+    "openWeight": "Pesi aperti",
+    "other": "Altro"
+  },
+  "effort": {
+    "label": "Ragionamento",
+    "description": "Un ragionamento più approfondito dà risposte più accurate, ma richiede più tempo e consuma più in fretta i tuoi limiti.",
+    "default": "Predefinito",
+    "levels": {
+      "none": "Nessuno",
+      "minimal": "Minimo",
+      "low": "Basso",
+      "medium": "Medio",
+      "high": "Alto",
+      "xhigh": "Molto alto",
+      "max": "Massimo",
+      "fast": "Veloce",
+      "slow": "Lento"
+    }
+  }
+}

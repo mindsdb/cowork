@@ -32,12 +32,15 @@ export interface MarkdownContentProps {
   complete?: boolean;
   conversationId?: string;
   dense?: boolean;
+  /* 'steps' is a note in the steps list: the step rows' size and colour. */
+  size?: 'default' | 'dense' | 'steps';
   variant?: string;
   enableForms?: boolean;
   enableCharts?: boolean;
   animateStreamingWords?: boolean;
   isAssistant?: boolean;
   softBreaks?: boolean;
+  codeOverflowCue?: boolean;
   neutralizeLoopback?: boolean;
   figureSources?: MarkdownFigure[] | null;
   onOpenFigureStep?: ((stepId: string) => void) | null;

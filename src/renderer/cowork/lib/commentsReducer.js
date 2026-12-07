@@ -1,4 +1,4 @@
-// Pure realtime-merge logic for artifact comment threads (Plan 5).
+// Pure realtime-merge logic for artifact comment threads.
 //
 // A thread is the inference row: { id, selector, status, version, updated_at,
 // payload: { author:{email}, text, replies:[{author:{email}, text, created_at}] } }.
@@ -58,6 +58,14 @@ export function viewerCanEdit(entry, viewer) {
 }
 export function isEdited(entry) {
   return !!(entry && entry.edited_at);
+}
+// Still to review: resolved and dismissed threads are done with.
+export function isOpenThread(t) {
+  return t.status !== 'resolved' && t.status !== 'dismissed';
+}
+// What a new thread from this viewer is: a reviewer reports issues.
+export function commentKindFor(viewer) {
+  return viewer?.role === 'reviewer' ? 'issue' : 'review';
 }
 
 // ISO8601 (inference) -> epoch seconds; numbers pass through. The on-artifact

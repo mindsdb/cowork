@@ -4,6 +4,8 @@ import { render, screen, waitFor, within, fireEvent } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 
 const hostSpies = vi.hoisted(() => ({ openExternal: vi.fn() }));
+const accountMock = vi.hoisted(() => ({ user: { orgId: 'org-1', sub: 'u1' } }));
+vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock.user }));
 vi.mock('../../platform/host', async (importOriginal) => {
   const actual = await importOriginal();
   return { ...actual, host: { ...actual.host, openExternal: hostSpies.openExternal } };
@@ -16,7 +18,12 @@ vi.mock('../lib/analytics', async (importOriginal) => {
 });
 
 import { ModelSelect } from './ModelSelect';
-import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
+import { host } from '../../platform/host';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, consoleUrlFor } from '../../lib/mindsUrls';
+
+// Console links name the session's organization and account (ENG-4333).
+const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
+import { HubUsageContext } from '../lib/hubUsageContext';
 import { buildModelPickerOptions } from '../lib/modelPickerOptions';
 
 const OPTIONS = [
@@ -33,6 +40,21 @@ function Harness({ initial = 'mindshub_air', options = OPTIONS, ...rest }) {
 }
 
 describe('ModelSelect', () => {
+  it('shows a "latest" note on the row but only the bare name on the closed trigger', async () => {
+    const user = userEvent.setup();
+    const options = buildModelPickerOptions([
+      { id: 'sonnet', name: 'Claude Sonnet' },
+      { id: 'sonnet-5-5', name: 'Claude Sonnet 5.5' },
+    ], { modelFamilies: { sonnet: 'sonnet', 'sonnet-5-5': 'sonnet' } });
+    render(<Harness initial="sonnet" options={options} />);
+    const trigger = screen.getByRole('combobox');
+    expect(trigger).toHaveTextContent('Claude Sonnet');
+    expect(trigger).not.toHaveTextContent('latest');
+    await user.click(trigger);
+    expect(await screen.findByRole('option', { name: 'Claude Sonnet (latest)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Claude Sonnet 5.5' })).toBeInTheDocument();
+  });
+
   it('shows the selected model label on the closed trigger', () => {
     render(<Harness />);
     expect(screen.getByRole('combobox')).toHaveTextContent('MindsHub Air');
@@ -245,13 +267,60 @@ describe('ModelSelect — the route to credits on a locked row', () => {
     const row = screen.getByRole('option', { name: /Claude Opus 5/ });
     await user.click(within(row).getByRole('button', { name: 'Add credits' }));
 
-    expect(hostSpies.openExternal).toHaveBeenCalledWith(MINDS_BILLING_URL);
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
     // Its own trigger, distinct from the no-credits notice and the top-up hint,
     // so the three are not read as one in the funnel.
     expect(analyticsSpies.trackBillingOpened).toHaveBeenCalledWith('locked_model_row');
     // Holds because the row is disabled, NOT because of the button's
     // stopPropagation — strip that and this still passes.
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+
+  it('sends a billing owner straight to the add-credits dialog', async () => {
+    const user = userEvent.setup();
+    hostSpies.openExternal.mockClear();
+    render(
+      <HubUsageContext.Provider value={{ usage: { isBillingOwner: true }, providerType: 'minds-cloud', refresh: () => {} }}>
+        <Harness options={LOCKED} />
+      </HubUsageContext.Provider>,
+    );
+
+    await user.click(screen.getByRole('combobox'));
+    const row = screen.getByRole('option', { name: /Claude Opus 5/ });
+    await user.click(within(row).getByRole('button', { name: 'Add credits' }));
+
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_ADD_FUNDS_URL));
+  });
+
+  it('sends a member to the billing page, where the dialog would be one they cannot submit', async () => {
+    const user = userEvent.setup();
+    hostSpies.openExternal.mockClear();
+    render(
+      <HubUsageContext.Provider value={{ usage: { isBillingOwner: false }, providerType: 'minds-cloud', refresh: () => {} }}>
+        <Harness options={LOCKED} />
+      </HubUsageContext.Provider>,
+    );
+
+    await user.click(screen.getByRole('combobox'));
+    const row = screen.getByRole('option', { name: /Claude Opus 5/ });
+    await user.click(within(row).getByRole('button', { name: 'Add credits' }));
+
+    expect(hostSpies.openExternal).toHaveBeenCalledWith(forOrg(MINDS_BILLING_URL));
+  });
+
+  it('inside the mobile app, shows a locked model as unavailable without a billing action', async () => {
+    const user = userEvent.setup();
+    host.isMobileShell = true;
+    try {
+      render(<Harness options={LOCKED} />);
+
+      await user.click(screen.getByRole('combobox'));
+      const row = screen.getByRole('option', { name: /Claude Opus 5/ });
+      expect(within(row).getByText('Unavailable')).toBeInTheDocument();
+      expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+    } finally {
+      host.isMobileShell = false;
+    }
   });
 
   it('leaves an affordable row without one', async () => {
@@ -275,6 +344,30 @@ describe('ModelSelect — the route to credits on a locked row', () => {
     await user.click(screen.getByRole('combobox'));
     const row = screen.getByRole('option', { name: /Claude Opus 5/ });
     expect(within(row).getByRole('button', { name: 'Router Settings' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+  });
+});
+
+/* A budget-stopped row is closed off too, and credits do not lift a budget. */
+describe('ModelSelect: a row a spent budget stops offers no credits', () => {
+  const OPTIONS = buildModelPickerOptions([
+    { id: 'mindshub_air', name: 'MindsHub Air' },
+    { id: 'opus', name: 'Claude Opus 5' },
+  ], {
+    modelEnabled: { mindshub_air: true, opus: false },
+    modelDisabledReasons: { opus: 'budget_exceeded' },
+  });
+
+  it('tags the row Budget reached, explains it on hover, and attaches no Add credits button', async () => {
+    const user = userEvent.setup();
+    render(<Harness options={OPTIONS} />);
+
+    await user.click(screen.getByRole('combobox'));
+    const row = screen.getByRole('option', { name: /Claude Opus 5/ });
+    expect(row).toHaveTextContent('Budget reached');
+    expect(row).not.toHaveTextContent('Needs credits');
+    expect(row).toHaveAttribute('title', "A budget covering this model is used up. An administrator can raise it in Budgets.");
+    expect(row).toHaveAttribute('aria-disabled', 'true');
     expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
   });
 });

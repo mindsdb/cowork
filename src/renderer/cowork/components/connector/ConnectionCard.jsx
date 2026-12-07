@@ -5,46 +5,88 @@
 import { useState } from 'react';
 import { Badge, Button } from '../ui';
 import { ItemActions, ItemCard, ListItem, StatusDot } from '../collection';
-import { connectionIdentity, humanLabel } from '../../lib/connectionIdentity';
+import { connectionIdentity, connectorInitials, humanLabel, isLegacyEngine } from '../../lib/connectionIdentity';
+import { isDatasourceRow } from '../../lib/datasourceConnectionRows';
+import { isCustomMcp } from '../../lib/customMcp';
+import { useConfirm } from '../ConfirmModal';
+import Ico from '../Icons';
+import i18n, { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
-function ConnectionLogo({ engine, label }) {
+const ACCESS_LABEL_KEYS = {
+  read: 'skillCard.readOnly',
+  write: 'connections.toolAccess.write',
+  none: 'connections.toolAccess.none',
+};
+
+export function ConnectionLogo({ engine, label, custom, logoColor, size = 24 }) {
   const [failed, setFailed] = useState(null);
+  const box = { width: size, height: size };
+  if (custom) {
+    return (
+      <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-[13px] font-semibold" style={{ ...box, color: logoColor || 'var(--ink-2)' }}>
+        {connectorInitials(label)}
+      </span>
+    );
+  }
   // Reuse public assets without emitting a second, hashed copy. Only safe
   // connector IDs can form a local path; missing logos fall back to an initial.
-  const src = /^[a-z0-9_]+$/.test(engine) ? `logos/${engine}.svg` : null;
+  const src = /^[a-z0-9_]+$/.test(engine) ? publicAsset(`logos/${engine}.svg`) : null;
   return (
-    <span aria-hidden="true" className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-sm font-semibold text-ink-2">
+    <span aria-hidden="true" className="inline-flex shrink-0 items-center justify-center text-sm font-semibold text-ink-2" style={box}>
       {src && failed !== src
-        ? <img src={src} alt="" className="h-6 w-6 object-contain dark:brightness-0 dark:invert" onError={() => setFailed(src)} />
+        ? <img src={src} alt="" className="object-contain dark:brightness-0 dark:invert" style={box} onError={() => setFailed(src)} />
         : label.slice(0, 1).toUpperCase()}
     </span>
   );
 }
 
-/* The confirm text before a delete. `shared` is the caller's own connection
-   that others use: they read it live from its creator's vault (cowork-server's
-   LayeredDataVault), so deleting it removes it for them too. The operator's
-   share stays listed under its name, and cowork-server refuses a new
-   connection under that name until the operator stops sharing it. */
-export function disconnectPrompt({ engine, name, shared }) {
-  const question = `Disconnect ${engine}/${name}?`;
-  return shared
-    ? `${question}\n\nIt's shared, so everyone it's shared with loses it too. A new connection can't use its name until your operator stops sharing it.`
-    : question;
+/* A connection named as its card names it, for lists that pick connections
+   rather than manage them. Callers pass the names so a control's own label
+   can reuse them. */
+export function ConnectionLabel({ connection, title, subtitle }) {
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      <ConnectionLogo engine={connection.engine || 'unknown'} label={title} custom={connection.custom} logoColor={connection.logo_color} size={18} />
+      <span className="flex min-w-0 flex-col">
+        <span className="truncate text-[13px] font-medium text-ink">{title}</span>
+        {subtitle && <span className="truncate text-xs text-ink-3">{subtitle}</span>}
+      </span>
+    </span>
+  );
 }
 
-function useConnectionSlots({ connection, onDelete, onModify }) {
+/* The confirm dialog's title and message before a delete. `shared` is the
+   caller's own connection that others use: they read it live from its
+   creator's vault (cowork-server's LayeredDataVault), so deleting it removes
+   it for them too. The operator's share stays listed under its name, and
+   cowork-server refuses a new connection under that name until the operator
+   stops sharing it. */
+export function disconnectPrompt({ engine, name, shared }) {
+  const title = i18n.t('connectionCard.disconnectTitle', { ns: 'library', engine, name });
+  return shared
+    ? { title, message: i18n.t('connectionCard.disconnectShared', { ns: 'library' }) }
+    : { title };
+}
+
+function useConnectionSlots({ connection, onDelete, onModify, justConnected = false }) {
+  const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmModal] = useConfirm();
   const engine = connection.engine || 'unknown';
   const name = connection.name || connection.slug || 'unnamed';
   const { title, subtitle } = connectionIdentity(connection);
+  const legacy = isLegacyEngine(engine);
+  // The activator's own label is all a screen reader hears for the item.
+  const describedTitle = connection.custom ? t('connectionCard.customTitle', { title }) : title;
+  const repairHint = legacy ? t('connectionCard.repairHint') : '';
   const needsReconnect = connection.status === 'needs_reconnect';
   // The summary API omits status for healthy saved connections. Do not paint
   // an unfamiliar explicit status green as if we had checked it successfully
   // — a blank-but-present status ('') is unfamiliar too, not "no status".
   const connected = connection.status == null || connection.status === 'connected';
-  const statusLabel = needsReconnect ? 'Reconnect needed'
-    : connected ? 'Connected' : humanLabel(connection.status);
+  const statusLabel = needsReconnect ? t('connectionCard.reconnectNeeded')
+    : connected ? t('connections.connected') : humanLabel(connection.status);
   /* Only an explicit `managed: true` from the server makes the card read-only;
      a connection without the field keeps its Disconnect button. An explicit
      `shared: true` badges it Shared, whether someone else shares it with the
@@ -53,10 +95,23 @@ function useConnectionSlots({ connection, onDelete, onModify }) {
      provides, which no person created. */
   const managed = connection.managed === true;
   const shared = connection.shared === true;
-  const badge = shared ? 'Shared' : managed ? 'Managed' : null;
+  const badge = shared ? t('share.shared') : managed ? t('connectionCard.managed') : null;
+  // An MCP connection's tool access, or the access the server reports for
+  // another sign-in (Slack over REST always reads and writes); a missing MCP
+  // mode runs as read. A custom MCP connection runs the tools the user
+  // picked, so it has none.
+  const hasAccessMode = (connection.method === 'mcp' || Boolean(connection.access_mode)) && !isCustomMcp(engine);
+  const accessLabel = hasAccessMode
+    ? t(ACCESS_LABEL_KEYS[connection.access_mode] || ACCESS_LABEL_KEYS.read)
+    : null;
+  const openDetails = typeof onModify === 'function' ? () => onModify(connection) : undefined;
 
   const handleRemove = async () => {
-    if (!window.confirm(disconnectPrompt({ engine, name, shared }))) return;
+    const prompt = disconnectPrompt({ engine, name, shared });
+    const message = isDatasourceRow(connection)
+      ? t('connectionCard.removeDatasource', { name: subtitle })
+      : prompt.message;
+    if (!(await confirm({ ...prompt, message, confirmLabel: t('connectionCard.disconnect'), destructive: true }))) return;
     setBusy(true);
     try {
       await onDelete?.(connection);
@@ -66,15 +121,45 @@ function useConnectionSlots({ connection, onDelete, onModify }) {
   };
 
   return {
-    leading: <ConnectionLogo engine={engine} label={title} />,
+    leading: <ConnectionLogo engine={engine} label={title} custom={connection.custom} logoColor={connection.logo_color} />,
     title,
-    badges: badge ? <Badge variant="muted" size="sm">{badge}</Badge> : undefined,
+    badges: connection.custom || badge || accessLabel ? (
+      <>
+        {connection.custom && <Badge variant="accent" size="xs">{t('connectionCard.custom')}</Badge>}
+        {badge && <Badge variant="muted" size="sm">{badge}</Badge>}
+        {accessLabel && (
+          <Badge variant="muted" size="sm">{accessLabel}</Badge>
+        )}
+      </>
+    ) : undefined,
     description: subtitle,
-    onActivate: typeof onModify === 'function' ? () => onModify(connection) : undefined,
+    children: legacy
+      ? <span className="text-xs text-ink-4">{t('connectionCard.legacy')}</span>
+      : undefined,
+    onActivate: openDetails,
+    actions: openDetails ? (
+      <Button
+        icon
+        size="sm"
+        variant="subtle"
+        aria-label={t('connectionCard.settingsLabel', { title: describedTitle, subtitle })}
+        onClick={openDetails}
+        disabled={busy}
+      >
+        {Ico.settings(14)}
+      </Button>
+    ) : undefined,
     /* The details of a managed connection open read-only, with no Reconnect,
        so its name says View. */
-    activateLabel: `${managed ? 'View' : needsReconnect ? 'Reconnect' : 'Manage'} ${title}: ${subtitle}`,
+    activateLabel: t('connectionCard.activateLabel', {
+      action: managed ? 'view' : needsReconnect ? 'reconnect' : 'manage',
+      title: describedTitle,
+      subtitle,
+      hint: repairHint,
+    }),
     busy,
+    // Just connected, back from the connect flow (ENG-5106): a brief glow.
+    'data-just-connected': justConnected ? '' : undefined,
     className: needsReconnect ? 'bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))]' : undefined,
     meta: (
       <>
@@ -84,10 +169,11 @@ function useConnectionSlots({ connection, onDelete, onModify }) {
         {!managed && (
           <ItemActions className="ml-auto">
             <Button variant="subtle" size="sm" onClick={handleRemove} disabled={busy}>
-              {busy ? 'Removing…' : 'Disconnect'}
+              {busy ? t('connectionCard.removing') : t('connectionCard.disconnect')}
             </Button>
           </ItemActions>
         )}
+        {confirmModal}
       </>
     ),
   };

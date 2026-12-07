@@ -72,7 +72,7 @@ vi.mock('../../code/api', () => ({
       status: 'online',
       active_run_count: 0,
       last_seen_at: new Date().toISOString(),
-      capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'darwin', architecture: 'arm64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     computerRegistrationToken: vi.fn(async () => ({ registration_token: 'test-token', expires_in_seconds: 600 })),
     renameComputer: vi.fn(),
@@ -81,6 +81,7 @@ vi.mock('../../code/api', () => ({
 }));
 
 import SettingsView from './SettingsView';
+import { fetchRecommendedModels } from '../../api';
 
 beforeEach(() => {
   window.localStorage.setItem('mindshub.code.enabled.v1', 'true');
@@ -265,5 +266,15 @@ describe('SettingsView — Code Mode opt-in', () => {
     expect(await screen.findByRole('combobox', { name: 'Default terminal shell' })).toBeInTheDocument();
     expect(codingSpies.engines).toHaveBeenCalledOnce();
     expect(codingSpies.terminalShells).toHaveBeenCalledOnce();
+  });
+});
+
+describe('SettingsView — Coding agent model picker', () => {
+  it('re-checks model availability (refresh) when the picker opens', async () => {
+    const user = userEvent.setup();
+    fetchRecommendedModels.mockClear();
+    render(<Harness section="codingAgent" />);
+    await user.click(await screen.findByRole('combobox', { name: 'Coding agent model' }));
+    expect(fetchRecommendedModels).toHaveBeenCalledWith({ refresh: true });
   });
 });

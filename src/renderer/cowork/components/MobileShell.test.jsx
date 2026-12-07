@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 
 import MobileShell from './MobileShell';
+import { HubUsageContext } from '../lib/hubUsageContext';
 
 // The mobile chrome has no room for the desktop floating-toggle-row
 // (bottom-right, over the FAB) — the theme toggle moves into the top bar,
@@ -44,4 +45,73 @@ describe('MobileShell — top-bar theme toggle', () => {
     render(<MobileShell {...baseProps}>content</MobileShell>);
     expect(screen.queryByRole('button', { name: /coding mode/i })).toBeNull();
   });
+});
+
+describe('MobileShell — call button and recent chats', () => {
+  it('puts the browser and call buttons left of the theme toggle', () => {
+    const onClick = vi.fn();
+    const onShowBrowser = vi.fn();
+    render(<MobileShell {...baseProps} onShowBrowser={onShowBrowser} callShortcut={{ label: 'Call Anton', onClick }}>content</MobileShell>);
+    const order = [...document.querySelectorAll('.mshell__top button')].map((b) => b.getAttribute('aria-label'));
+    expect(order.slice(-3)).toEqual(['Show browser', 'Call Anton', 'Switch to light mode']);
+    screen.getByRole('button', { name: 'Call Anton' }).click();
+    screen.getByRole('button', { name: 'Show browser' }).click();
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(onShowBrowser).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists the 4 newest chats under Chat, and See all opens the rest in place', async () => {
+    const tasks = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, title: `Chat ${i}` }));
+    render(<MobileShell {...baseProps} tasks={tasks}>content</MobileShell>);
+    await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+    const chats = () => [...document.querySelectorAll('.mshell-recent-chat')];
+    expect(chats().map((n) => n.textContent)).toEqual(['Chat 0', 'Chat 1', 'Chat 2', 'Chat 3']);
+    await act(async () => { screen.getByRole('button', { name: 'See all 6' }).click(); });
+    expect(chats()).toHaveLength(6);
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('MobileShell — account footer', () => {
+  it('shows who is signed in and asks before logging out', async () => {
+    render(<MobileShell {...baseProps} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>);
+    await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+    expect(screen.getByText('jorge@mindsdb.com')).toBeInTheDocument();
+    await act(async () => { screen.getByRole('button', { name: 'Log out' }).click(); });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('shows what is left of the plan above the account, and Manage usage opens Settings → Usage', async () => {
+    const onNavigate = vi.fn();
+    const usage = {
+      reachable: true,
+      balance: { usd: 4, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+      plan: { tier: 'plus', status: 'active', windows: [{ window: '5h', percentUsed: 30, resetsAt: null }, { window: '7d', percentUsed: 10, resetsAt: null }] },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <MobileShell {...baseProps} onNavigate={onNavigate} accountUser={{ email: 'jorge@mindsdb.com' }}>content</MobileShell>
+      </HubUsageContext.Provider>,
+    );
+    await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+    await act(async () => { screen.getByRole('button', { name: /Usage: 5-hour limit · 70% left/ }).click(); });
+    await act(async () => { screen.getByRole('button', { name: 'Manage usage' }).click(); });
+    expect(onNavigate).toHaveBeenCalledWith('settings:usage');
+  });
+
+  it('has no footer when nobody is signed in', () => {
+    render(<MobileShell {...baseProps}>content</MobileShell>);
+    expect(screen.queryByRole('button', { name: 'Log out' })).toBeNull();
+  });
+});
+
+it('opens the schedules page from an empty mobile drawer', async () => {
+  const onNavigate = vi.fn();
+  render(<MobileShell {...baseProps} onNavigate={onNavigate}>content</MobileShell>);
+  await act(async () => { screen.getByRole('button', { name: /open menu/i }).click(); });
+  await act(async () => { screen.getByRole('button', { name: 'Scheduled Tasks' }).click(); });
+  expect(screen.getByText('No scheduled tasks.')).toBeInTheDocument();
+  await act(async () => { screen.getByRole('button', { name: 'All scheduled tasks' }).click(); });
+  expect(onNavigate).toHaveBeenCalledWith('scheduled');
 });

@@ -1,3 +1,6 @@
+import i18n from '../../lib/i18n';
+
+const tr = (key, vars) => i18n.t(`messages.artifactActions.${key}`, { ns: 'projects', ...vars });
 /*
  * Which artifact card actions exist, per deployment mode.
  *
@@ -13,7 +16,7 @@
  * disabled — there is nothing the user could do to enable it from the card.
  */
 
-const ORG_MODE_ALWAYS = new Set(['preview', 'delete']);
+const ORG_MODE_ALWAYS = new Set(['preview', 'delete', 'remove-from-project']);
 const ORG_MODE_NEEDS_URL = new Set(['open', 'copy-url']);
 const ORG_MODE_NEEDS_DRAFT = new Set(['download']);
 // Reveal reaches the local filesystem through the Electron bridge.
@@ -27,6 +30,7 @@ const NEEDS_BRIDGE_OR_FILE_URL = new Set(['download']);
 
 /** What a click shows once a file with no preview has downloaded. */
 export const NO_PREVIEW_DOWNLOADED_NOTE = 'No preview for this file type; downloaded instead.';
+export const noPreviewDownloadedNote = () => tr('noPreviewDownloaded');
 
 export function isArtifactActionAvailable(id, { orgMode, hasBridge, published, hasDraft, canDownload } = {}) {
   if (orgMode) {
@@ -81,10 +85,12 @@ export function isArtifactActionAvailable(id, { orgMode, hasBridge, published, h
  * every surface adds `canPreviewDocument` from `preview/kinds.js` to both.
  */
 export function artifactOpenTarget({
-  orgMode, published, canPreviewInline, canPreviewDraft, hasBridge, hasDraft, canDownload,
+  orgMode, published, canPreviewInline, canPreviewDraft, canPreviewPublished, hasBridge, hasDraft, canDownload,
 } = {}) {
   if (orgMode) {
-    if (canPreviewDraft) return 'preview';
+    // A full-stack app previews from its published address (the viewer frames
+    // it), so it gets Preview like a page, not the shared page in a tab.
+    if (canPreviewDraft || (canPreviewPublished && published)) return 'preview';
     if (published) return 'published';
     return hasDraft ? 'download' : null;
   }

@@ -1,0 +1,34 @@
+{
+  "picker": {
+    "placeholder": "Seleccionar modelo",
+    "empty": "No se encontraron modelos",
+    "searchAriaLabel": "Buscar modelos",
+    "unavailable": "No disponible",
+    "addCredits": "Agregar créditos",
+    "addCreditsTooltip": "Agrega créditos para usar este modelo",
+    "upgrade": "Mejorar",
+    "upgradeTooltip": "{tier, select, plus {Obtén Plus para incluir este modelo} pro {Mejora a Pro para incluir este modelo} other {Mejora tu plan para incluir este modelo}}",
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}",
+    "includedIn": "{tier, select, plus {Incluido en Plus} pro {Incluido en Pro} other {Incluido en un plan}}"
+  },
+  "groups": {
+    "openWeight": "Pesos abiertos",
+    "other": "Otros"
+  },
+  "effort": {
+    "label": "Esfuerzo",
+    "description": "Más esfuerzo significa respuestas más completas, pero tarda más y consume tus límites más rápido.",
+    "default": "Predeterminado",
+    "levels": {
+      "none": "Ninguno",
+      "minimal": "Mínimo",
+      "low": "Bajo",
+      "medium": "Medio",
+      "high": "Alto",
+      "xhigh": "Muy alto",
+      "max": "Máximo",
+      "fast": "Rápido",
+      "slow": "Lento"
+    }
+  }
+}

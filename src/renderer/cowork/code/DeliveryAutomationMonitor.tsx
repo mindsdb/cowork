@@ -8,6 +8,7 @@ import {
 } from './deliveryAutomation';
 import { isActiveStatus } from './presentation';
 import { isAppVisible, subscribeAppVisibility } from './useAppVisible';
+import i18n from '../../lib/i18n';
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -74,19 +75,19 @@ export async function executeDeliveryAutomationAction(
  */
 export function DeliveryAutomationMonitor({
   sessions,
-  onSessionsChange,
+  loadSessions,
   onError,
 }: {
   sessions: CodingSession[];
-  onSessionsChange: (sessions: CodingSession[]) => void;
+  loadSessions: () => Promise<CodingSession[]>;
   onError: (sessionId: string, message: string) => void;
 }) {
   const sessionsRef = useRef(sessions);
-  const callbacksRef = useRef({ onSessionsChange, onError });
+  const callbacksRef = useRef({ loadSessions, onError });
   const running = useRef(new Set<string>());
   const executed = useRef(new Map<string, Set<string>>());
   sessionsRef.current = sessions;
-  callbacksRef.current = { onSessionsChange, onError };
+  callbacksRef.current = { loadSessions, onError };
 
   const runSession = useCallback(async (session: CodingSession): Promise<boolean> => {
     if (running.current.has(session.id)) return false;
@@ -118,7 +119,7 @@ export function DeliveryAutomationMonitor({
       if (action) executed.current.get(session.id)?.delete(action.key);
       callbacksRef.current.onError(
         session.id,
-        reason instanceof Error ? reason.message : 'Delivery automation could not continue.',
+        reason instanceof Error ? reason.message : i18n.t('deliveryAutomation.error', { ns: 'code' }),
       );
       return false;
     } finally {
@@ -139,8 +140,7 @@ export function DeliveryAutomationMonitor({
     }
     if (!changed) return;
     try {
-      const page = await codingApi.sessions(true);
-      callbacksRef.current.onSessionsChange(page.items);
+      await callbacksRef.current.loadSessions();
     } catch {
       // The existing five-second task-list refresh is the recovery path.
     }

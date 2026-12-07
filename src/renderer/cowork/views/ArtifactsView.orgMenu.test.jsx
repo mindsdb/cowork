@@ -13,7 +13,14 @@
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
+// Sharing off and already known, so the page doesn't hold its skeleton
+// waiting for it (ENG-4585); these tests aren't about sections.
+vi.mock('../hooks/useOrgSharing', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useSharingCapabilities: () => ({ status: 'ready', capabilities: null, retry: () => {} }),
+}));
 vi.mock('../api', () => ({
   revealArtifact: vi.fn(),
   publishArtifact: vi.fn(),
@@ -98,6 +105,30 @@ function openKebab() {
 afterEach(() => {
   localStorage.clear();
   setOrgMode(false);
+});
+
+/* The status badge's hint is read at two sites too, the grid card and the
+   list row. A MindsHub mode card names no audience, so neither may claim
+   one. */
+describe.each([
+  ['grid', 'grid'],
+  ['list', 'list'],
+])('%s view status hint in MindsHub mode', (_name, view) => {
+  beforeEach(() => {
+    localStorage.setItem('anton:artifacts-view', view);
+    setOrgMode(true);
+  });
+
+  it('names no audience for a restricted card', async () => {
+    const card = {
+      ...published, accessMode: 'restricted', ownerOnly: false, orgAllowed: false,
+      allowedTeamIds: [], allowedUserIds: [], accessEmails: [],
+    };
+    render(<ArtifactsView artifacts={[card]} />);
+    await userEvent.hover(screen.getByText('Restricted'));
+    expect(await screen.findByText('Restricted. Open Share to see who can open the link.')).toBeInTheDocument();
+    expect(screen.queryByText(/the people you chose/)).toBeNull();
+  });
 });
 
 describe.each([
@@ -208,13 +239,30 @@ describe.each([
   });
 
   it('opens the shared page instead for a draft the viewer cannot render', () => {
+    // A file with no preview, published: its shared page is the one destination.
+    render(<ArtifactsView artifacts={[{
+      ...cloudDraft,
+      id: '44444444444444448444444444444444',
+      title: 'Data bundle',
+      type: 'file',
+      ext: '.zip',
+      path: '/proj/.anton/artifacts/bundle/data.zip',
+      draftUrl: '/api/v1/artifacts/drafts/project/id/data.zip',
+      publishedUrl: 'https://view.mindshub.ai/r/abc',
+    }]} />);
+    fireEvent.click(screen.getByText('Data bundle'));
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+    expect(host.openExternal).toHaveBeenCalledWith('https://view.mindshub.ai/r/abc');
+  });
+
+  it('previews a published full-stack app, which the viewer frames at its address (ENG-4687)', () => {
     render(<ArtifactsView artifacts={[{
       ...fullstackDraft,
       publishedUrl: 'https://view.mindshub.ai/r/abc',
     }]} />);
     fireEvent.click(screen.getByText('Ops Console'));
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(host.openExternal).toHaveBeenCalledWith('https://view.mindshub.ai/r/abc');
+    expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
+    expect(host.openExternal).not.toHaveBeenCalled();
   });
 
   it('does not offer delete to a reviewer', () => {

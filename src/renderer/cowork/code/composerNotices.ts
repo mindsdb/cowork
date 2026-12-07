@@ -1,11 +1,17 @@
 import type { CodingEvent, CodingSession } from './api';
+import type { RecreationPlan } from './useRecreationPlan';
 import { isActiveStatus } from './presentation';
+import i18n from '../../lib/i18n';
+import { budgetPeriodOf, budgetScopeOf, type BudgetPeriod, type BudgetScope } from '../lib/budgetScope';
 
 
 export interface FailureRecovery {
-  title: (modelName: string) => string;
-  body: string;
+  // `budgetScope` is only read by budget_exceeded, which names whose budget is spent and who can raise it.
+  title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod) => string;
+  body: (budgetScope: BudgetScope, budgetModelLabel: string | null) => string;
   addCredits?: boolean;
+  // A spent budget: credits do not lift it, so the action opens Budgets instead.
+  viewBudgets?: boolean;
   // A limit on the whole organization does not lift on another model.
   hideModelChoice?: boolean;
   // The turn stopped, but only until a short limit lifts. It reads as a wait,
@@ -16,40 +22,71 @@ export interface FailureRecovery {
   billingTrigger?: BillingTrigger;
 }
 
-export type BillingTrigger = 'token_limit' | 'included_allowance_exhausted' | 'free_serving_paused';
+export type BillingTrigger =
+  | 'usage_notice'
+  | 'token_limit'
+  | 'included_allowance_exhausted'
+  | 'free_serving_paused'
+  | 'window_allowance_exhausted'
+  | 'model_not_in_tier';
 
 export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   insufficient_credits: {
-    title: (modelName) => `${modelName} needs credits`,
-    body: 'Add credits or choose another model, then continue in this task.',
+    title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
+    body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'token_limit',
   },
   model_authentication_failed: {
-    title: () => 'Your sign-in does not match this server',
-    body: 'Sign in again, or switch back to the environment you signed into, then continue in this task.',
+    title: () => i18n.t('composerNotices.authFailed.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.authFailed.body', { ns: 'code' }),
   },
   model_unavailable: {
-    title: (modelName) => `${modelName} is not available`,
-    body: 'Choose another model, then continue in this task.',
+    title: (modelName) => i18n.t('composerNotices.modelUnavailable.title', { ns: 'code', model: modelName }),
+    body: () => i18n.t('composerNotices.modelUnavailable.body', { ns: 'code' }),
   },
   rate_limited: {
-    title: () => 'MindsHub is receiving requests too quickly',
-    body: 'This turn stopped. Wait a moment, then continue in this task.',
+    title: () => i18n.t('composerNotices.rateLimited.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.rateLimited.body', { ns: 'code' }),
     hideModelChoice: true,
     temporary: true,
   },
   included_allowance_exhausted: {
-    title: () => 'Your included allowance is used up',
-    body: 'Add credits to continue now, or wait for the allowance to refill, then continue in this task.',
+    title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'included_allowance_exhausted',
   },
   free_air_daily_spend_fuse_exceeded: {
-    title: () => 'Free MindsHub Air is paused',
-    body: 'It resumes when the daily budget resets. Add credits or choose another model to continue now.',
+    title: () => i18n.t('composerNotices.freeAirPaused.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.freeAirPaused.body', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'free_serving_paused',
+  },
+  // A Plus or Pro window is used up and the wallet is empty: the window is
+  // the plan's included allowance, so it reads like the free one running out.
+  window_allowance_exhausted: {
+    title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    addCredits: true,
+    billingTrigger: 'window_allowance_exhausted',
+  },
+  // The plan does not cover this model and the wallet is empty: credits pay
+  // for it at API rates, or a model the plan covers runs now.
+  model_not_in_tier: {
+    title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
+    body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
+    addCredits: true,
+    billingTrigger: 'model_not_in_tier',
+  },
+  // Credits do not lift it, but MindsHub Air may still run free.
+  budget_exceeded: {
+    title: (_modelName, budgetScope, budgetPeriod) =>
+      i18n.t('composerNotices.budgetExceeded.title', { ns: 'code', scope: budgetScope, period: budgetPeriod }),
+    body: (budgetScope, budgetModelLabel) => i18n.t('composerNotices.budgetExceeded.body', {
+      ns: 'code', scope: budgetScope, hasModel: budgetModelLabel ? 'true' : 'other', model: budgetModelLabel || '',
+    }),
+    viewBudgets: true,
   },
 };
 
@@ -60,7 +97,9 @@ const ACTIVE_RUNS = ['queued', 'preparing', 'ready', 'running', 'awaiting_approv
 
 /** A task on this computer whose workspace could not be prepared. */
 export function taskNeverStarted(session: CodingSession): boolean {
-  return session.run_status === 'failed' && session.computer_is_local !== false && !session.workspace_path;
+  return (session.run_status === 'failed' || session.run_status === 'interrupted')
+    && session.computer_is_local !== false
+    && !session.workspace_path;
 }
 
 
@@ -78,6 +117,10 @@ export interface TurnFailure {
   code: string;
   recovery: FailureRecovery;
   detail: string;
+  budgetScope: BudgetScope;
+  budgetPeriod: BudgetPeriod;
+  // A per-model budget's alias; null for a budget on every model.
+  budgetModel: string | null;
 }
 
 
@@ -96,7 +139,14 @@ export function accountFailure(
   const code = failure?.data.code;
   const recovery = typeof code === 'string' ? FAILURE_RECOVERY[code] : undefined;
   if (typeof code !== 'string' || !recovery) return null;
-  return { code, recovery, detail: failureDetail(session, failure) };
+  return {
+    code,
+    recovery,
+    detail: failureDetail(session, failure),
+    budgetScope: budgetScopeOf(failure?.data.budget_scope),
+    budgetPeriod: budgetPeriodOf(failure?.data.budget_period),
+    budgetModel: typeof failure?.data.budget_model === 'string' && failure.data.budget_model ? failure.data.budget_model : null,
+  };
 }
 
 
@@ -122,12 +172,21 @@ export interface ComposerNotice {
   detail?: string;
   chooseModel?: boolean;
   addCredits?: boolean;
+  viewBudgets?: boolean;
   billingTrigger?: BillingTrigger;
   /** The remote run stopped but kept its work; Reopen task restores it. */
   reopen?: boolean;
   reopening?: boolean;
+  /** The task reads only until the user lets it change the folder. */
+  allowWrites?: boolean;
+  /** Task controls cannot change while a turn runs. */
+  actionDisabled?: boolean;
   /** Queued follow-ups take the lip's place instead of a line of text. */
   queue?: boolean;
+  /** A plan the lip may offer: the usage warning's upgrade, already allowed for this session. */
+  upgradeTier?: 'plus' | 'pro';
+  /** Settings > Usage, from a usage warning. */
+  viewUsage?: boolean;
   dismissible?: boolean;
 }
 
@@ -144,18 +203,24 @@ function sentenceCase(text: string): string {
 }
 
 
-export function failureNotice(failure: TurnFailure | null, modelName: string): ComposerNotice | null {
+export function failureNotice(
+  failure: TurnFailure | null,
+  modelName: string,
+  // Catalog label for a model alias; the alias itself when the catalog has none.
+  labelFor: (id: string) => string = (id) => id,
+): ComposerNotice | null {
   if (!failure) return null;
   const { recovery } = failure;
   return {
     key: `failure:${failure.code}`,
     tone: recovery.temporary ? 'warning' : 'danger',
     icon: recovery.temporary ? 'clock' : 'warning',
-    title: sentenceCase(recovery.title(modelName || 'This model')),
-    body: recovery.body,
+    title: sentenceCase(recovery.title(modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod)),
+    body: recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null),
     detail: failure.detail,
     chooseModel: !recovery.hideModelChoice,
     addCredits: recovery.addCredits,
+    viewBudgets: recovery.viewBudgets,
     billingTrigger: recovery.billingTrigger,
   };
 }
@@ -170,31 +235,39 @@ export function recoveryNotice(
   latestSession: CodingEvent | undefined,
   latestError: CodingEvent | undefined,
   recovering = false,
+  recreation: RecreationPlan = null,
 ): ComposerNotice | null {
   if (!RECOVERABLE_RUNS.includes(session.run_status || '') || isActiveStatus(session.status)) return null;
   if (taskNeverStarted(session)) {
-    // There is no working copy to reopen; the agent never ran.
-    return {
+    const notice: ComposerNotice = {
       key: 'recovery:not-started',
       tone: 'danger',
       icon: 'warning',
-      title: 'Task did not start',
-      body: 'Its workspace could not be prepared, so the agent never ran. Start a new task once the problem is fixed.',
+      title: i18n.t('composerNotices.notStarted.title', { ns: 'code' }),
+    };
+    if (recreation === 'loading') return notice;
+    if (recreation === 'error') return { ...notice, body: i18n.t('codeView.recoveryOptionsFailed', { ns: 'code' }) };
+    if (recreation) {
+      return { ...notice, body: i18n.t('recovery.subtitle', { ns: 'code' }), reopen: true };
+    }
+    return {
+      ...notice,
+      body: i18n.t('composerNotices.notStarted.body', { ns: 'code' }),
       detail: failureDetail(session, failureEvent(latestSession, latestError)),
     };
   }
   if (accountFailure(session, latestSession, latestError, recovering)) return null;
   if (recovering || session.run_status === 'recovering') {
-    return { key: 'recovery:reopening', tone: 'neutral', icon: 'refresh', title: 'Reopening task', body: 'Reconnecting to the task files…', reopen: true, reopening: true };
+    return { key: 'recovery:reopening', tone: 'neutral', icon: 'refresh', title: i18n.t('composerNotices.reopening.title', { ns: 'code' }), body: i18n.t('composerNotices.reopening.body', { ns: 'code' }), reopen: true, reopening: true };
   }
   return {
     key: 'recovery:paused',
     tone: 'warning',
     icon: 'refresh',
-    title: 'Task paused',
+    title: i18n.t('composerNotices.paused.title', { ns: 'code' }),
     body: session.computer_status === 'offline'
-      ? 'The task computer disconnected. Your conversation is safe; reopen it there or choose another compatible computer.'
-      : 'The turn stopped before it completed. Reopening restores the working copy; send a message to continue the interrupted work.',
+      ? i18n.t('composerNotices.paused.offlineBody', { ns: 'code' })
+      : i18n.t('composerNotices.paused.interruptedBody', { ns: 'code' }),
     detail: failureDetail(session, failureEvent(latestSession, latestError)),
     reopen: true,
   };
@@ -206,9 +279,109 @@ export function queueNotice(session: CodingSession): ComposerNotice | null {
 }
 
 
+/**
+ * A task on a folder with no commit to review or undo against starts with a
+ * read-only sandbox. Full access never had one, and older servers omit the flag.
+ */
+export function writesNotice(session: CodingSession): ComposerNotice | null {
+  if (session.writes_allowed !== false || session.permission_mode === 'full_access') return null;
+  return {
+    key: 'writes-held',
+    tone: 'warning',
+    icon: 'warning',
+    title: '',
+    body: i18n.t('composerNotices.writesHeld.body', { ns: 'code' }),
+    allowWrites: true,
+    actionDisabled: isActiveStatus(session.status),
+    dismissible: true,
+  };
+}
+
+
 export function messageNotice(kind: 'error' | 'workspace', message: string): ComposerNotice | null {
   if (!message) return null;
   return kind === 'error'
     ? { key: `error:${message}`, tone: 'danger', icon: 'warning', title: '', body: message, dismissible: true }
     : { key: `workspace:${message}`, tone: 'warning', icon: 'warning', title: '', body: message, dismissible: true };
+}
+
+type ReleaseState = Pick<CodingSession, 'archived' | 'workspace_released_at' | 'workspace_kept_reason' | 'workspace_restore_error'>;
+
+/**
+ * What the task view says about a workspace put away to save disk: a failed
+ * rebuild first, since it needs the user, then that it is put away, then why
+ * an archived task kept its workspace. Older servers send none of these.
+ */
+export function releaseNotice(session: ReleaseState): ComposerNotice | null {
+  if (session.workspace_restore_error) {
+    return {
+      key: `release-error:${session.workspace_restore_error}`,
+      tone: 'danger',
+      icon: 'warning',
+      title: i18n.t('composerNotices.restoreError.title', { ns: 'code' }),
+      body: i18n.t('composerNotices.restoreError.body', { ns: 'code', error: session.workspace_restore_error }),
+      dismissible: false,
+    };
+  }
+  if (session.workspace_released_at) {
+    return {
+      key: `released:${session.workspace_released_at}`,
+      tone: 'warning',
+      icon: 'warning',
+      title: '',
+      body: i18n.t('composerNotices.released.body', { ns: 'code' }),
+      dismissible: true,
+    };
+  }
+  if (session.archived && session.workspace_kept_reason) {
+    return {
+      key: `kept:${session.workspace_kept_reason}`,
+      tone: 'warning',
+      icon: 'warning',
+      title: '',
+      body: i18n.t('composerNotices.kept.body', { ns: 'code', reason: session.workspace_kept_reason }),
+      dismissible: true,
+    };
+  }
+  return null;
+}
+
+
+/** A warning from the chat composer's usage rule (`deriveComposerWarning`). */
+export interface UsageWarning {
+  kind: string;
+  tone?: string;
+  title: string;
+  body?: string;
+  dismissKey?: string;
+  actions?: Array<{ key: string; tier?: string | null }>;
+}
+
+const WAIT_KINDS = new Set(['free_used', 'window_on_wallet', 'window_exhausted', 'window_low']);
+
+/**
+ * The composer's usage warning as a lip line, said before a Code task stops
+ * and by the same rule and copy as the chat composer's banner. `canUpgrade`
+ * says whether this session may buy the plan a warning offers; an upgrade it
+ * may not buy is left out.
+ */
+export function usageNotice(
+  warning: UsageWarning | null | undefined,
+  canUpgrade: (tier: string) => boolean = () => false,
+): ComposerNotice | null {
+  if (!warning) return null;
+  const keys = new Set((warning.actions || []).map((action) => action.key));
+  const offered = (warning.actions || []).find((action) => action.key === 'upgrade' && action.tier && canUpgrade(action.tier));
+  return {
+    key: `usage:${warning.dismissKey ?? warning.kind}`,
+    tone: warning.tone === 'danger' ? 'danger' : warning.tone === 'warning' ? 'warning' : 'neutral',
+    icon: WAIT_KINDS.has(warning.kind) ? 'clock' : 'warning',
+    title: warning.title,
+    body: warning.body || undefined,
+    addCredits: keys.has('addFunds') || undefined,
+    billingTrigger: keys.has('addFunds') ? 'usage_notice' : undefined,
+    upgradeTier: offered ? (offered.tier as 'plus' | 'pro') : undefined,
+    viewUsage: keys.has('viewUsage') || undefined,
+    dismissible: true,
+  };
 }

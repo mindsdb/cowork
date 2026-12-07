@@ -6,9 +6,9 @@
 // active theme automatically.
 
 import {
-  Children, cloneElement, createContext, isValidElement, useContext, useEffect, useMemo, useRef,
+  Children, cloneElement, createContext, isValidElement, memo, useContext, useEffect, useMemo, useRef,
 } from 'react';
-import Markdown from 'react-markdown';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
@@ -29,6 +29,10 @@ import { host } from '../../../platform/host';
 import { isArtifactLocalPath, isSafeExternalHref, openMarkdownHref } from './markdownLinks';
 import { useSkillNames } from '../../lib/skillsStore';
 import { carryFigure, hasFigureMarks, locateFigure, placeFigures } from '../../lib/figureSources';
+import i18n from '../../../lib/i18n';
+import { chartBlockToPngBlob } from './utils';
+import { downloadBlob } from '../../lib/browserDownload';
+import { diagnostic } from '../../../../shared/diagnostics';
 
 // Shared walk for the text-splitting remark plugins below: every `text` node
 // is replaced by the nodes `splitText(value, node)` returns (kept as-is when it
@@ -186,8 +190,6 @@ function FigureSourceMark({ index, children }) {
   return <FigureMark figure={figure} onOpenStep={onOpenStep} onViewFile={onViewFile}>{children}</FigureMark>;
 }
 
-const _ARTIFACT_LOCAL_LINK_TITLE =
-  'This file is in the Live Artifacts panel — open or download it there';
 
 // Rewrite a link targeting a local file path (or fabricated sandbox:/file: URL)
 // into an inert <span> — link text kept, tooltip pointing at the Live Artifacts
@@ -203,7 +205,7 @@ function remarkArtifactLocalLinks({ web = false } = {}) {
       hProperties: {
         ...((node.data && node.data.hProperties) || {}),
         className: ['artifact-local-link'],
-        title: _ARTIFACT_LOCAL_LINK_TITLE,
+        title: i18n.t('markdown.artifactLocalLinkTitle', { ns: 'chat' }),
       },
     };
   };
@@ -259,7 +261,7 @@ function remarkArtifactLocalLinks({ web = false } = {}) {
 
 // Allow the extra attributes our chart blocks need on <code>, and
 // permit the `engram:` URL scheme on links so the engram-comment
-// pre-processor (see `_renderEngramComments`) can route metadata
+// plugin (see `remarkHtmlComments`) can route metadata
 // through the `a` component override into a styled chip. The figure
 // marks remarkFigureSources creates pass through with their index.
 const sanitizeSchema = {
@@ -484,61 +486,64 @@ function _convertMathDelimiters(text) {
 //   `- CoinGecko rate-limits at 50 req/min <!-- topic:api ts:2026-02-27 -->`.
 // react-markdown drops HTML by default, so the comment normally
 // disappears entirely, taking the engram's provenance with it. We
-// transform each comment into a sequence of markdown links with a
-// special `engram:` URL scheme — those survive sanitization, and the
-// `a` component override below picks the scheme up and renders each
-// pair as a small chip.
+// transform each comment into a sequence of links with a special
+// `engram:` URL scheme — those survive sanitization, and the `a`
+// component override below picks the scheme up and renders each pair
+// as a small chip.
 //
 // The scanner below is intentionally narrow: it only rewrites comment
 // bodies that look like one or more `key:value` pairs (e.g. `topic:foo`,
 // `ts:2026-02-27`, `source:consolidation`). Plain authorship comments
-// like `<!-- TODO -->` or `<!-- not sure -->` are stripped.
+// like `<!-- TODO -->` or `<!-- not sure -->` are stripped. It runs on the
+// parsed tree (remarkHtmlComments), where code blocks and code spans hold
+// their text as a value, so a comment inside code stays exactly as written.
 const _ENGRAM_BODY_RE = /^\s*([a-z][a-z0-9_-]*:[^\s<>]+(?:\s+[a-z][a-z0-9_-]*:[^\s<>]+)*)\s*$/i;
 
 function _engramCommentChips(body) {
   const match = _ENGRAM_BODY_RE.exec(body);
-  if (!match) return '';
+  if (!match) return [];
 
   const pairs = match[1].trim().split(/\s+/);
   return pairs
     .map((pair) => {
       const idx = pair.indexOf(':');
-      if (idx <= 0) return '';
+      if (idx <= 0) return null;
       const key = pair.slice(0, idx);
       const val = pair.slice(idx + 1);
       // The link text is what the user sees; the href carries the
       // engram scheme so the renderer can distinguish it from real
       // links. Encode the value so spaces / special chars don't
       // break the URL portion.
-      return `[${key}: ${val}](engram:${encodeURIComponent(val)}?k=${encodeURIComponent(key)})`;
+      return {
+        type: 'link',
+        url: `engram:${encodeURIComponent(val)}?k=${encodeURIComponent(key)}`,
+        children: [{ type: 'text', value: `${key}: ${val}` }],
+      };
     })
-    .filter(Boolean)
-    .join(' ');
+    .filter(Boolean);
 }
 
-function _renderEngramComments(text) {
-  if (!text || typeof text !== 'string') return text;
-
-  let out = '';
+/* The nodes that stand in for one `html` node that opens with a comment:
+   chips for a `key:value` comment, nothing for any other comment, and the
+   text the node holds outside its comments (a comment that starts a line is
+   an HTML block, which runs to the end of the line the comment closes on).
+   An unclosed comment drops the rest of the node. */
+function _commentNodes(value) {
+  const out = [];
   let cursor = 0;
 
-  while (cursor < text.length) {
-    const start = text.indexOf('<!--', cursor);
-    if (start === -1) {
-      out += text.slice(cursor);
-      break;
-    }
+  while (cursor < value.length) {
+    const start = value.indexOf('<!--', cursor);
+    const text = value.slice(cursor, start === -1 ? value.length : start);
+    if (text.trim()) out.push({ type: 'text', value: text });
+    if (start === -1) break;
 
-    out += text.slice(cursor, start);
-    const end = text.indexOf('-->', start + 4);
-    if (end === -1) {
-      break;
-    }
+    const end = value.indexOf('-->', start + 4);
+    if (end === -1) break;
 
-    const chips = _engramCommentChips(text.slice(start + 4, end));
-    if (chips) {
+    for (const chip of _engramCommentChips(value.slice(start + 4, end))) {
       // Leading space keeps the chip from glomming onto the preceding word.
-      out += ` ${chips}`;
+      out.push({ type: 'text', value: ' ' }, chip);
     }
     cursor = end + 3;
   }
@@ -546,9 +551,43 @@ function _renderEngramComments(text) {
   return out;
 }
 
-// Density-scoped class strings. `dense` halves the rhythm and shaves
-// a step off every body-text role; used by memory previews where the
-// reading column is narrower and we want more lessons on screen.
+// Parents whose children are blocks, where a comment on its own line sits.
+const _FLOW_PARENTS = new Set(['root', 'blockquote', 'listItem', 'footnoteDefinition']);
+
+/* remark plugin: replace each HTML comment in prose with its chips (see
+   _commentNodes), in a paragraph of their own where the comment was a block.
+   Code blocks and code spans carry no children, so a comment inside code is
+   never reached. */
+function remarkHtmlComments() {
+  const walk = (node) => {
+    if (!Array.isArray(node.children)) return;
+    const next = [];
+    for (const child of node.children) {
+      if (child.type !== 'html' || !/^\s*<!--/.test(child.value)) {
+        walk(child);
+        next.push(child);
+        continue;
+      }
+      const nodes = _commentNodes(child.value);
+      if (!_FLOW_PARENTS.has(node.type)) next.push(...nodes);
+      else if (nodes.length > 0) next.push({ type: 'paragraph', children: nodes });
+    }
+    node.children = next;
+  };
+  return walk;
+}
+
+/* react-markdown empties a link to any scheme but http(s), irc(s), mailto and
+ * xmpp before the `a` override sees it, so the `engram:` links
+ * remarkHtmlComments writes would arrive empty and show as plain text.
+ * Keep them on links, and leave every other URL to react-markdown's check. */
+function _markdownUrlTransform(url, key) {
+  return key === 'href' && url.startsWith('engram:') ? url : defaultUrlTransform(url);
+}
+
+// Size-scoped class strings, picked by the `size` prop. `dense` halves the
+// rhythm and shaves a step off every body-text role; used by memory previews
+// where the reading column is narrower and we want more lessons on screen.
 const _SIZES = {
   default: {
     root: 'markdown-content space-y-3 break-words text-body text-ink-2',
@@ -559,6 +598,10 @@ const _SIZES = {
     ul: 'list-disc pl-5 my-3 text-body text-ink-2 space-y-1',
     ol: 'list-decimal pl-5 my-3 text-body text-ink-2 space-y-1',
     blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-3',
+    li: 'text-ink-2 marker:text-ink-4',
+    strong: 'font-semibold text-ink',
+    em: 'italic text-ink-2',
+    hr: 'my-5 border-t border-line opacity-25',
   },
   // `dense` is the memory-preview density. Trimmed one notch off
   // chat defaults (and a comfortable line-height) for an elegant
@@ -572,6 +615,38 @@ const _SIZES = {
     ul: 'list-disc pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
     ol: 'list-decimal pl-5 my-1.5 text-[12.5px] leading-[1.65] text-ink-2 space-y-1',
     blockquote: 'border-l-2 border-line pl-3 italic text-ink-3 my-2 text-[12.5px]',
+    li: 'text-ink-2 marker:text-ink-4',
+    strong: 'font-semibold text-ink',
+    em: 'italic text-ink-2',
+    hr: 'my-5 border-t border-line opacity-25',
+  },
+  // `steps` is Anton's note between steps in the steps list (ENG-4195): the
+  // step rows' 12.5px and line height, and no colour of its own, so a note
+  // takes the row's muted ink (ink-3, ink while in progress). Headings are
+  // bold body text and lists keep the rows' rhythm, so a note never dwarfs
+  // the steps around it. Code blocks and inline code are toned down by the
+  // `markdown-steps` root class in globals.css; tables are compact and
+  // scroll sideways; images are not rendered.
+  steps: {
+    root: 'markdown-content markdown-steps space-y-1 break-words text-[12.5px] leading-[1.5]',
+    p: 'my-0',
+    h1: 'text-[12.5px] font-semibold my-0',
+    h2: 'text-[12.5px] font-semibold my-0',
+    h3: 'text-[12.5px] font-semibold my-0',
+    ul: 'list-disc pl-4 my-0',
+    ol: 'list-decimal pl-5 my-0',
+    blockquote: 'border-l-2 border-line pl-2 italic my-0',
+    li: 'marker:text-ink-4',
+    strong: 'font-semibold',
+    em: 'italic',
+    hr: 'my-1.5 border-t border-line opacity-25',
+    table: {
+      wrap: 'my-0 overflow-x-auto',
+      table: 'border-collapse text-[12px] leading-[1.4]',
+      th: 'border-0 border-b border-solid border-line pl-0 pr-3 py-0.5 text-left font-semibold whitespace-nowrap',
+      td: 'border-0 border-solid border-line pl-0 pr-3 py-0.5 align-top',
+    },
+    images: false,
   },
 };
 
@@ -586,12 +661,20 @@ export function MarkdownPlainText({ children }) {
   );
 }
 
-export function MarkdownContent({
+// Memoized because react-markdown re-runs its whole parse pipeline on every
+// render: without it, each streamed event re-parses every message already in
+// the transcript. Props are primitives apart from the figure props, which
+// callers keep referentially stable for a settled message, so the shallow
+// compare is exact.
+export const MarkdownContent = memo(function MarkdownContent({
   text,
   id,
   complete = true,
   conversationId = null,
   dense = false,
+  /* The type scale: 'default' (chat), 'dense' (memory previews; what `dense`
+     picks) or 'steps' (a note in the steps list, see _SIZES.steps). */
+  size = dense ? 'dense' : 'default',
   // Variant + capability flags — assistant turns default to the full
   // feature set (forms, charts, engram chips). User turns pass
   // `variant="user"` with forms/charts off so a user typing
@@ -612,6 +695,10 @@ export function MarkdownContent({
   // Render single newlines as line breaks (remarkSoftBreaks). Off by
   // default; the ask_user card turns it on for agent-authored prompts.
   softBreaks = false,
+  /* Mark a code block whose line runs past its right edge (MarkdownCode's
+     overflowCue). The ask_user card turns it on: a person approving a
+     request has to see every line whole. */
+  codeOverflowCue = false,
   // Neutralise loopback links on web (see remarkArtifactLocalLinks below).
   // Follows `isAssistant` by default; agent-authored text that must not get
   // the assistant-only inline-code rewrite (the ask_user prompt) sets it
@@ -665,14 +752,13 @@ export function MarkdownContent({
       const source = variant === 'user' ? _dedentUserText(text) : text;
       const merged = isAssistant ? _mergeInlineCodeLines(source) : source;
       const formNormalized = enableForms ? _normalizeFormFences(merged) : merged;
-      const withEngrams = _renderEngramComments(formNormalized);
       // Applied to every variant so a formula pasted into the composer
       // renders too — not just assistant output.
-      return _normalizeMathDelimiters(withEngrams);
+      return _normalizeMathDelimiters(formNormalized);
     },
     [text, enableForms, isAssistant, variant],
   );
-  const sz = dense ? _SIZES.dense : _SIZES.default;
+  const sz = _SIZES[size] || _SIZES.default;
 
   // Skill names from the shared store → colour "/mention" tokens. useSkillNames
   // returns a stable Set rebuilt once per reload in the store, so all instances
@@ -687,6 +773,7 @@ export function MarkdownContent({
       remarkGfm,
       [remarkMath, { singleDollarTextMath: false }],
       ...(markFigures ? [[remarkFigureSources, { figures: figureSources, text }]] : []),
+      remarkHtmlComments,
       [remarkSkillMentions, skillNames],
       // Loopback neutralisation is scoped to AGENT output on web —
       // a user typing http://localhost:3000 in their own turn, or a Markdown
@@ -703,13 +790,48 @@ export function MarkdownContent({
   );
 
   // Delegated click listener — every anton-code-block ships a [data-copy-code]
-  // button rendered by MarkdownCode. A single listener at this root survives
+  // button rendered by MarkdownCode, and every chart/diagram block (ChartBlock)
+  // its [data-chart-action] buttons. A single listener at this root survives
   // streaming re-renders (blocks come and go as chunks arrive) without
   // attaching/detaching per-block handlers.
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
+    const flashDone = (btn, doneText, idleText) => {
+      const label = btn.querySelector('.anton-code-block-copy-label');
+      btn.classList.add('is-copied');
+      if (label) label.textContent = doneText;
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => {
+        if (label) label.textContent = idleText;
+        btn.classList.remove('is-copied');
+      }, 1200);
+    };
+    const onChartAction = (btn) => {
+      const action = btn.getAttribute('data-chart-action');
+      const block = btn.closest('[data-chart-block]');
+      const idleText = btn.getAttribute('aria-label') || '';
+      chartBlockToPngBlob(block).then((blob) => {
+        if (!blob) return;
+        if (action === 'download-png') {
+          const name = block.getAttribute('data-chart-block') === 'mermaid' ? 'diagram.png' : 'chart.png';
+          if (downloadBlob(blob, name)) flashDone(btn, idleText, idleText);
+          return;
+        }
+        const clip = navigator.clipboard;
+        if (!clip || typeof clip.write !== 'function' || typeof ClipboardItem === 'undefined') return;
+        clip.write([new ClipboardItem({ 'image/png': blob })])
+          .then(() => flashDone(btn, i18n.t('markdown.copied', { ns: 'chat' }), idleText), () => {});
+      }).catch((e) => {
+        diagnostic('renderer.cowork.components.markdown.MarkdownContent', 'ERROR', 'chart_export_error', '[MarkdownContent] chart export failed', e);
+      });
+    };
     const onClick = (event) => {
+      const chartBtn = event.target?.closest?.('[data-chart-action]');
+      if (chartBtn && root.contains(chartBtn)) {
+        onChartAction(chartBtn);
+        return;
+      }
       const btn = event.target?.closest?.('[data-copy-code]');
       if (!btn || !root.contains(btn)) return;
       const block = btn.closest('.anton-code-block');
@@ -718,16 +840,11 @@ export function MarkdownContent({
       // `data-source` carries the raw source captured at render time —
       // safer than reading the highlighted DOM's textContent.
       const source = codeEl.getAttribute('data-source') ?? codeEl.textContent ?? '';
-      const finish = () => {
-        const label = btn.querySelector('.anton-code-block-copy-label');
-        btn.classList.add('is-copied');
-        if (label) label.textContent = 'Copied';
-        clearTimeout(btn._copyTimer);
-        btn._copyTimer = setTimeout(() => {
-          if (label) label.textContent = 'Copy';
-          btn.classList.remove('is-copied');
-        }, 1200);
-      };
+      const finish = () => flashDone(
+        btn,
+        i18n.t('markdown.copied', { ns: 'chat' }),
+        i18n.t('markdown.copy', { ns: 'chat' }),
+      );
       // navigator.clipboard requires a secure context + clipboard-write
       // permission; Electron renderers can run in contexts where it's
       // unavailable OR rejects silently, which is why the original
@@ -790,15 +907,24 @@ export function MarkdownContent({
         variant={variant}
         enableForms={enableForms}
         enableCharts={enableCharts}
+        overflowCue={codeOverflowCue}
         {...props}
       />
     ),
-    table: (props) => <MarkdownTable {...props} />,
+    ...(sz.table ? {
+      table: ({ node, ...rest }) => (
+        <div className={sz.table.wrap}><table className={sz.table.table} {...rest} /></div>
+      ),
+      th: ({ node, ...rest }) => <th className={sz.table.th} {...rest} />,
+      td: ({ node, ...rest }) => <td className={sz.table.td} {...rest} />,
+    } : {
+      table: (props) => <MarkdownTable {...props} />,
+      th: TableHead,
+      td: TableCell,
+    }),
     thead: TableHeader,
     tbody: TableBody,
     tr: TableRow,
-    th: TableHead,
-    td: TableCell,
     // Inline body styling — keep paragraphs compact and consistent
     // with the rest of the chat column. During streaming, words are
     // individually wrapped so each new word fades in.
@@ -817,18 +943,18 @@ export function MarkdownContent({
     ul: (props) => <ul className={sz.ul} {...props} />,
     ol: (props) => <ol className={sz.ol} {...props} />,
     li: ({ children, node, ...rest }) => (
-      <li className="text-ink-2 marker:text-ink-4" {...rest}>{_animate ? _animate(children) : children}</li>
+      <li className={sz.li} {...rest}>{_animate ? _animate(children) : children}</li>
     ),
     a: (props) => {
       const href = props.href || '';
-      // Engram metadata chip — see _renderEngramComments above. We
+      // Engram metadata chip — see remarkHtmlComments above. We
       // intercept the synthetic `engram:` href and render a small
       // pill instead of a link. Keying off the URL scheme keeps real
       // links untouched.
       if (href.startsWith('engram:')) {
         return (
           <span
-            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-[10.5px] font-mono text-ink-3 leading-[1.4] no-underline"
+            className="inline-flex items-baseline gap-1 align-middle ml-1 mr-0.5 rounded-md border border-line bg-surface-2 px-1.5 py-[1px] text-xs text-ink-3 leading-[1.4] no-underline"
             // Strip the children's <a> wrapper styling — react-markdown
             // hands us the linkified text as plain text children, so
             // we render straight into the chip.
@@ -845,7 +971,7 @@ export function MarkdownContent({
       // Identification) in spirit.
       if (!isSafeExternalHref(href)) {
         return (
-          <span title="Link blocked: unsupported URL scheme">
+          <span title={i18n.t('markdown.linkBlocked', { ns: 'chat' })}>
             {props.children}
           </span>
         );
@@ -875,7 +1001,7 @@ export function MarkdownContent({
           }}
         >
           {props.children}
-          <span className="sr-only"> (opens in new window)</span>
+          <span className="sr-only">{i18n.t('markdown.opensInNewWindow', { ns: 'chat' })}</span>
         </a>
       );
     },
@@ -887,10 +1013,11 @@ export function MarkdownContent({
         <MarkdownImage src={src} alt={alt} title={title} loadImage={loadImage} />
       ),
     } : {}),
+    ...(sz.images === false ? { img: () => null } : {}),
     blockquote: (props) => <blockquote className={sz.blockquote} {...props} />,
-    strong: (props) => <strong className="font-semibold text-ink" {...props} />,
-    em: (props) => <em className="italic text-ink-2" {...props} />,
-    hr: () => <hr className="my-5 border-t border-line opacity-25" />,
+    strong: (props) => <strong className={sz.strong} {...props} />,
+    em: (props) => <em className={sz.em} {...props} />,
+    hr: () => <hr className={sz.hr} />,
     pre: (props) => {
       // Fenced code blocks with a language are handled by MarkdownCode,
       // which renders its own anton-code-block wrapper. We drop the outer
@@ -914,8 +1041,7 @@ export function MarkdownContent({
       return <pre className="my-2 overflow-x-auto" {...props} />;
     },
   };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, complete, conversationId, dense, variant, enableForms, enableCharts, animateStreamingWords, loadImage]);
+  }, [id, complete, conversationId, sz, variant, enableForms, enableCharts, codeOverflowCue, animateStreamingWords, loadImage]);
 
   return (
     <div ref={rootRef} className={`${sz.root}${streaming ? ' is-streaming' : ''}`}>
@@ -932,10 +1058,11 @@ export function MarkdownContent({
           [rehypeKatex, _KATEX_OPTIONS],
         ]}
         components={components}
+        urlTransform={_markdownUrlTransform}
       >
         {normalized || ''}
       </Markdown>
       </FigureSourcesContext.Provider>
     </div>
   );
-}
+});

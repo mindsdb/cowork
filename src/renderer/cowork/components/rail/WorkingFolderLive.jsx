@@ -1,3 +1,4 @@
+import { downloadUnavailableMessage } from '../../lib/browserDownload';
 // Artifacts rail card body.
 //
 // Strictly an "artifacts" surface: data source is `GET /v1/artifacts`
@@ -22,25 +23,37 @@ import {
   unpublishArtifact,
 } from '../../api';
 import { ArtifactViewer } from '../artifact';
+import { docPageTarget, isDocArtifact } from '../doc/docArtifact';
+import DocModal from '../doc/DocModal';
 import { OverflowMenu } from '../OverflowMenu';
 import { ConfirmModal } from '../ConfirmModal';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { useLiveApps } from '../../../lib/liveApps';
-import { NO_PREVIEW_DOWNLOADED_NOTE, artifactOpenTarget, needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
-import { SHARE_LIVE_APP_LABEL, canShareLiveApp, isLiveAppCard } from '../../lib/liveAppSharing';
+import { noPreviewDownloadedNote, artifactOpenTarget, needsClientUnpublishBeforeDelete } from '../../lib/artifactActions';
+import { shareLiveAppLabel, canShareLiveApp, isLiveAppCard } from '../../lib/liveAppSharing';
 import { liveAppLines, liveAppOpenAddress } from '../../lib/liveAppState';
 import { useLiveAppStates } from '../../hooks/useLiveAppStates';
 import { LiveAppShareDialog } from '../artifacts/LiveAppShareDialog';
-import { artifactAuthorship } from '../../lib/artifactAuthorship';
+import { useArtifactAuthorships } from '../../hooks/useArtifactAuthorship';
 import { railArtifactRows } from '../../lib/railArtifacts';
+import { RailShowMore } from './RailShowMore';
+import { useTranslation } from '../../../lib/i18n';
+
+// How many rows the Artifacts list shows before "+ N more".
+const RAIL_COLLAPSED_ROWS = 6;
 import {
   canDownloadArtifact, canDownloadOrgDraft, canPreviewLocally, canPreviewOrgDraft, canShowInBrowserTab,
-  isInlinePreviewable,
+  isBackendArtifact, isInlinePreviewable, isWidgetArtifact,
 } from '../../lib/artifactKinds';
 import { canPreviewDocument } from '../../preview/kinds';
 import { downloadArtifactFile } from '../../lib/artifactDownload';
-import { deleteArtifactAndSync } from '../../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactDeleted, onArtifactRenamed, revalidate } from '../../lib/artifactsStore';
+import { canRemoveFromProject } from '../../lib/orgSharing';
+import { RemoveArtifactDialog, REMOVE_ACTION } from '../project/RemoveArtifactDialog';
+import { withArtifactTitle } from '../../lib/artifactList';
+import { reportWithdrawal, shareSnapshot } from '../../lib/artifactShareAnalytics';
+import { stopSharingNotice } from '../artifact/publish/linkLeftLive';
 
 // Map a file extension to a glyph from `Icons.jsx`. Buckets group
 // extensions that read the same at glance — code files all get the
@@ -72,6 +85,7 @@ const EXT_ICON = {
 };
 
 function iconForRow(row) {
+  if (isDocArtifact(row)) return 'doc'; // stored as .json, but a document to the person
   const ext = String(row?.ext || '').replace(/^\./, '').toLowerCase();
   return EXT_ICON[ext] || 'doc';
 }
@@ -89,7 +103,10 @@ export function WorkingFolderLive({
   onProjectResolved,
   receivedCopy = null,
   onReceivedCopyShown,
+  onOpenDoc,
 }) {
+  const { t } = useTranslation('shell');
+  const { t: tp } = useTranslation('projects');
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   // Re-read when a turn starts or ends; the end is when the agent launches an app.
@@ -128,7 +145,15 @@ export function WorkingFolderLive({
     () => railArtifactRows(artifacts, conversationId),
     [artifacts, conversationId],
   );
-  const authorships = useMemo(() => rows.map((r) => artifactAuthorship(r.capabilities)), [rows]);
+  // Collapsed, the list shows this chat's artifacts and enough of the rest
+  // of the project to fill RAIL_COLLAPSED_ROWS.
+  const [expanded, setExpanded] = useState(false);
+  const collapsedCount = Math.max(RAIL_COLLAPSED_ROWS, currentCount);
+  const visibleRows = expanded ? rows : rows.slice(0, collapsedCount);
+  // Each colleague's artifact names its owner, all of them in one lookup
+  // (ENG-4455).
+  const authorshipOf = useArtifactAuthorships(rows.map((r) => r.capabilities));
+  const authorships = rows.map((r) => authorshipOf(r.capabilities));
   // Sticky per project: once any row needed the authorship column, keep
   // reserving it for this project even once a later poll's rows happen to be
   // owner-only. Recomputing straight from `rows` on every 3s poll made the
@@ -146,9 +171,14 @@ export function WorkingFolderLive({
 
   // The request is scoped server-side, so the response is already this
   // project's list; `railArtifactRows` picks what the rail shows.
+  // The streaming poll returns a fresh array every 3s; keep the current one
+  // when nothing in it changed, so the rail and its viewer sync do not re-run.
   const applyArtifacts = (list, ticket) => {
     if (ticket !== loadVersion.current) return;
-    setArtifacts(Array.isArray(list) ? list : []);
+    // A widget (ENG-4684) is not a deliverable: the server leaves it out of
+    // the list, and so does the rail.
+    const next = Array.isArray(list) ? list.filter((a) => !isWidgetArtifact(a)) : [];
+    setArtifacts((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   };
 
   // Must stay above the project-switch effect: on a move to another project's
@@ -178,9 +208,14 @@ export function WorkingFolderLive({
 
   /*
    * A copy duplicated from "Shared with you" into this project shows at once,
-   * and its row scrolls into view: the card's body scrolls, and the copy may
-   * land out of sight above or below where the person was looking.
+   * and its row scrolls into view: the rail scrolls, and the copy may land
+   * out of sight, or past the collapsed list's end, where it would be hidden.
    */
+  // A doc renamed in its editor, opened here or anywhere else: the rail does not refetch.
+  useEffect(() => onArtifactRenamed(({ id, title }) => {
+    setArtifacts((prev) => withArtifactTitle(prev, id, title));
+  }), []);
+
   const listRef = useRef(null);
   const [revealPath, setRevealPath] = useState(null);
   useEffect(() => {
@@ -188,6 +223,7 @@ export function WorkingFolderLive({
     onReceivedCopyShown?.();
     if (receivedCopy.projectId && receivedCopy.projectId !== effectiveProjectId) return;
     setArtifacts((prev) => [receivedCopy, ...prev.filter((r) => r.path !== receivedCopy.path)]);
+    setExpanded(true);
     setRevealPath(receivedCopy.path);
   }, [receivedCopy]);
   useEffect(() => {
@@ -255,8 +291,11 @@ export function WorkingFolderLive({
   // lifted-state pattern as the project-files / task-uploads deletes
   // in ContextCard and the task / project deletes in App.jsx.
   const [pendingDeleteArtifact, setPendingDeleteArtifact] = useState(null);
+  // Someone else's artifact the project's owner is removing (ENG-4943).
+  const [removeTarget, setRemoveTarget] = useState(null);
   // The live app whose "Share with…" dialog is open.
   const [shareTarget, setShareTarget] = useState(null);
+  const [docArt, setDocArt] = useState(null);
   const onOpen = async (path) => {
     try { await host.openPath(path); } catch {}
   };
@@ -300,7 +339,7 @@ export function WorkingFolderLive({
     return [
       // The document types preview first wherever the shared gate allows them.
       canPreviewDocument(a, host) && {
-        label: 'Preview',
+        label: t('rail.artifacts.preview'),
         icon: (Ico.eye?.(13) || Ico.sparkle(14)),
         disabled: busy,
         onClick: () => {
@@ -310,19 +349,19 @@ export function WorkingFolderLive({
         },
       },
       canOpenLocalFile && {
-        label: 'Open in OS',
+        label: t('rail.artifacts.openInOs'),
         icon: (Ico.externalLink || Ico.upload)(13),
         disabled: busy,
         onClick: () => openArtifactExternal(a),
       },
       canOpenTab && {
-        label: 'Open in new tab',
+        label: t('rail.artifacts.openInNewTab'),
         icon: (Ico.externalLink || Ico.upload)(13),
         disabled: busy,
         onClick: () => (liveAppAddress ? openLiveApp(liveAppAddress) : openArtifactExternal(a)),
       },
       canDownload && {
-        label: 'Download',
+        label: t('rail.artifacts.download'),
         icon: Ico.download(14),
         disabled: busy,
         /* Clears both lines as it starts, like a row click, so an earlier
@@ -330,11 +369,11 @@ export function WorkingFolderLive({
         onClick: async () => {
           setRowError('');
           setRowNote('');
-          if (!(await downloadArtifactFile(a))) setRowError('This artifact has no servable file yet.');
+          if (!(await downloadArtifactFile(a, { entry: 'rail' }))) setRowError(downloadUnavailableMessage(t('rail.artifacts.noServableFile')));
         },
       },
       canShareLiveApp(a, liveApps) && {
-        label: SHARE_LIVE_APP_LABEL,
+        label: shareLiveAppLabel(),
         icon: Ico.userPlus(14),
         disabled: busy,
         onClick: () => setShareTarget(a),
@@ -342,8 +381,15 @@ export function WorkingFolderLive({
       // Confirm first, like the project-file, upload, task and project deletes.
       a.capabilities?.canEdit !== false && { divider: true },
       a.capabilities?.canEdit !== false && {
-        label: 'Delete', icon: Ico.trash(14), danger: true, disabled: busy,
+        label: t('common.delete'), icon: Ico.trash(14), danger: true, disabled: busy,
         onClick: () => setPendingDeleteArtifact(a),
+      },
+      // Someone else's artifact in the caller's own project: delete it or
+      // give it back (ENG-4943).
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && { divider: true },
+      a.capabilities?.canEdit === false && canRemoveFromProject(a, effectiveProject) && {
+        label: tp('projectSharing.remove.menuItem'), icon: Ico.trash(14), danger: true, disabled: busy,
+        onClick: () => setRemoveTarget(a),
       },
     ].filter(Boolean);
   };
@@ -371,16 +417,17 @@ export function WorkingFolderLive({
       }
       /* Nothing to open and nothing to save: an unshared fullstack app, whose
          draft is only its shell index.html, or a card with no primary file. */
-      setRowError('This artifact has no servable file yet.');
+      setRowError(downloadUnavailableMessage(t('rail.artifacts.noServableFile')));
       return;
     }
     try {
-      const result = await host.openPath(a.path);
+      // Outside the app a doc is its rendered page, not its JSON.
+      const result = await host.openPath((docPageTarget(a) || a).path);
       if (result && result.ok === false) {
-        setRowError(result.reason || 'Could not open file.');
+        setRowError(result.reason || t('rail.artifacts.openFailed'));
       }
     } catch (e) {
-      setRowError(e?.message || 'Could not open file.');
+      setRowError(e?.message || t('rail.artifacts.openFailed'));
     }
   };
 
@@ -399,15 +446,22 @@ export function WorkingFolderLive({
       // Unpublish first so deletion never leaves an orphaned public copy.
       // The server enforces the same rule as a backstop. Skipped in org mode —
       // see needsClientUnpublishBeforeDelete.
-      if (needsClientUnpublishBeforeDelete({ orgMode, published: a.publishedUrl })) {
-        await unpublishArtifact(a.path);
+      let leftLive = '';
+      const clientUnpublishes = needsClientUnpublishBeforeDelete({ orgMode, published: a.publishedUrl });
+      if (clientUnpublishes) {
+        leftLive = stopSharingNotice(await unpublishArtifact(a.path));
+        reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a), leftLive: !!leftLive });
       }
       // Deletion is centralized through cowork-server (not shell.trashItem),
       // so it works in every shell and the server's unpublish-before-delete
       // guard always runs.
       await deleteArtifactAndSync(a);
+      // On Web that guard is the takedown, and the delete fails without it.
+      if (!clientUnpublishes && a.publishedUrl) reportWithdrawal(a, { entry: 'rail_delete', before: shareSnapshot(a) });
+      // The page itself is still open to anyone with its link.
+      if (leftLive) setRowNote(leftLive);
     } catch (e) {
-      setRowError(e?.message || 'Delete failed.');
+      setRowError(e?.message || t('rail.artifacts.deleteFailed'));
       // Restore the row on failure.
       setArtifacts((prev) => prev.find((r) => r.path === previous.path) ? prev : [previous, ...prev]);
     } finally {
@@ -420,6 +474,16 @@ export function WorkingFolderLive({
   // handler so the user's default app picks it up, or on web to a
   // download.
   const onOpenArtifact = async (artifact) => {
+    // A doc opens in the doc editor. Handed to the OS, its doc.cdoc.json
+    // opened in whatever edits .json (Xcode, on the QA Mac, which crashed).
+    // In a chat that is the pane beside it (`onOpenDoc`), as from the doc's
+    // card, with "Edit with agent" and the doc on the chat's messages;
+    // elsewhere a modal over the page.
+    if (isDocArtifact(artifact)) {
+      if (onOpenDoc) onOpenDoc(artifact);
+      else setDocArt(artifact);
+      return;
+    }
     /*
      * In org mode the viewer renders the authenticated draft instead of local
      * bytes, and an artifact whose draft it cannot render keeps the published
@@ -435,6 +499,7 @@ export function WorkingFolderLive({
       published: !!artifact.publishedUrl,
       canPreviewInline: (hasBridge ? isInlinePreviewable(artifact) : canPreviewLocally(artifact)) || canPreviewDoc,
       canPreviewDraft: canPreviewOrgDraft(artifact) || canPreviewDoc,
+      canPreviewPublished: isBackendArtifact(artifact),
       hasBridge,
       hasDraft: canDownloadOrgDraft(artifact),
       canDownload: canDownloadArtifact(artifact),
@@ -455,10 +520,10 @@ export function WorkingFolderLive({
     } else if (target === 'download') {
       /* Nothing here renders the file and nobody shared it: its bytes are
          still one request away, and the note says why it saved. */
-      if (await downloadArtifactFile(artifact)) {
-        setRowNote(NO_PREVIEW_DOWNLOADED_NOTE);
+      if (await downloadArtifactFile(artifact, { entry: 'rail' })) {
+        setRowNote(noPreviewDownloadedNote());
       } else {
-        setRowError('This artifact has no servable file yet.');
+        setRowError(downloadUnavailableMessage(t('rail.artifacts.noServableFile')));
       }
     } else if (target === 'os') {
       onOpen(artifact.path);
@@ -499,12 +564,11 @@ export function WorkingFolderLive({
       </div>
       {rows.length === 0 ? (
         <p className="text-sm text-ink-4 px-1 pb-1">
-          No artifacts yet — the agent will save dashboards, reports, and
-          datasets here as it produces them.
+          {t('rail.artifacts.empty')}
         </p>
       ) : (
         <div ref={listRef} className="flex flex-col gap-0.5">
-          {rows.map((a, i) => {
+          {visibleRows.map((a, i) => {
             const isPublished = !!a.publishedUrl;
             const menuOpen = openMenuPath === a.path;
             const authorship = authorships[i];
@@ -517,7 +581,7 @@ export function WorkingFolderLive({
                 {i > 0 && i === currentCount && (
                   <div
                     role="separator"
-                    aria-label="Other artifacts in this project"
+                    aria-label={t('rail.artifacts.otherInProject')}
                     className="h-px bg-[var(--border-0)] my-1 mx-1"
                   />
                 )}
@@ -532,7 +596,7 @@ export function WorkingFolderLive({
                       onOpenArtifact(a);
                     }
                   }}
-                  title={`${a.path}${isPublished ? ` · published` : ''}${authorship ? ` · ${authorship.label}` : ''}`}
+                  title={`${a.path}${isPublished ? ` · ${t('rail.artifacts.published')}` : ''}${authorship ? ` · ${authorship.label}` : ''}`}
                   className={clsx(
                     'group relative grid items-center gap-2 rounded-md px-1 py-1 text-left',
                     'cursor-pointer transition-colors hover:bg-surface-2',
@@ -600,7 +664,7 @@ export function WorkingFolderLive({
                       <OverflowMenu
                         open={menuOpen}
                         onOpenChange={(next) => setOpenMenuPath(next ? a.path : null)}
-                        ariaLabel="Artifact actions"
+                        ariaLabel={t('rail.artifacts.actionsAriaLabel')}
                         icon={Ico.moreVert(14)}
                         width={180}
                         items={menuItemsFor(a)}
@@ -620,6 +684,11 @@ export function WorkingFolderLive({
               </Fragment>
             );
           })}
+          <RailShowMore
+            hiddenCount={rows.length - collapsedCount}
+            expanded={expanded}
+            onToggle={() => setExpanded((open) => !open)}
+          />
         </div>
       )}
 
@@ -629,10 +698,10 @@ export function WorkingFolderLive({
 
       <ConfirmModal
         open={!!pendingDeleteArtifact}
-        title={`Delete "${pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop() || 'artifact'}"?`}
-        message="The artifact will be permanently deleted, and sharing will stop first if it's currently shared. This can't be undone."
-        confirmLabel="Delete"
-        cancelLabel="Keep"
+        title={t('rail.artifacts.deleteTitle', { name: pendingDeleteArtifact?.title || pendingDeleteArtifact?.path?.split('/').pop() || t('rail.artifacts.deleteFallbackName') })}
+        message={t('rail.artifacts.deleteMessage')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.keep')}
         destructive
         onClose={() => setPendingDeleteArtifact(null)}
         onConfirm={() => {
@@ -642,13 +711,29 @@ export function WorkingFolderLive({
         }}
       />
 
+      <RemoveArtifactDialog
+        artifact={removeTarget}
+        project={effectiveProject}
+        onClose={() => setRemoveTarget(null)}
+        onRemoved={(action) => {
+          const target = removeTarget;
+          setArtifacts((prev) => prev.filter((r) => r.path !== target?.path));
+          if (action === REMOVE_ACTION.DELETE && target) noteArtifactDeleted(target);
+          revalidate().catch(() => {});
+        }}
+      />
+
+      {docArt && <DocModal artifact={docArt} conversationId={conversationId} onClose={() => setDocArt(null)} />}
+
       <ArtifactViewer
         open={!!previewArt}
         artifact={previewArt}
         onClose={() => setPreviewArt(null)}
         onChange={(updated) => {
           setPreviewArt(updated);
-          setArtifacts((prev) => prev.map((a) => a.path === updated.path ? { ...a, publishedUrl: updated.publishedUrl } : a));
+          // The whole report: its access and page id too, which the rail's own
+          // Download and Delete read, and the rail does not refetch.
+          setArtifacts((prev) => prev.map((a) => a.path === updated.path ? { ...a, ...updated } : a));
         }}
         onDelete={(path) => {
           setArtifacts((prev) => prev.filter((a) => a.path !== path));

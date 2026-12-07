@@ -182,6 +182,46 @@ describe('CodeComposer', () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it('returns focus to the text box when the file dialog closes', async () => {
+    const user = userEvent.setup();
+    const { container } = renderComposer();
+    const input = container.querySelector('input[type=file]') as HTMLInputElement;
+    const textbox = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+    await user.click(screen.getByRole('button', { name: 'Add to prompt' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Files and folders' }));
+    fireEvent.change(input, { target: { files: [new File(['x'], 'notes.md', { type: 'text/markdown' })] } });
+    expect(textbox).toHaveFocus();
+
+    screen.getByRole('button', { name: 'Add to prompt' }).focus();
+    input.dispatchEvent(new Event('cancel'));
+    expect(textbox).toHaveFocus();
+  });
+
+  it('keeps the text box usable while a follow-up is being sent', async () => {
+    const user = userEvent.setup();
+    let fail: (error: Error) => void = () => {};
+    const onSend = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const props = {
+      session: baseSession, busy: false, onSend, onStop: vi.fn(async () => {}), commands,
+      onClientCommand: vi.fn(), onPermissionChange: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<CodeComposer {...props} />);
+    const textbox = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+    await user.type(textbox, 'first{Enter}');
+    rerender(<CodeComposer {...props} busy />);
+    expect(textbox).toBeEnabled();
+    expect(textbox).toHaveFocus();
+    await user.keyboard('second');
+    expect(textbox).toHaveValue('second');
+    await user.keyboard('{Enter}');
+    expect(onSend).toHaveBeenCalledOnce();
+
+    // A failed send puts its text back without dropping what was typed since.
+    fail(new Error('offline'));
+    rerender(<CodeComposer {...props} />);
+    await waitFor(() => expect(textbox).toHaveValue('first\nsecond'));
+  });
+
   it('puts searchable MindsHub skills ahead of agent commands', async () => {
     vi.spyOn(codingApi, 'skillLibrary').mockResolvedValue({
       sources: [],
@@ -325,6 +365,27 @@ describe('CodeComposer', () => {
     expect(onSend).toHaveBeenCalledWith('/status', 'turn', []);
   });
 
+  it('keeps text typed while a slash command is pending when the command fails', async () => {
+    let fail: (error: Error) => void = () => {};
+    const onSend = vi.fn(() => new Promise<void>((_, reject) => { fail = reject; }));
+    const props = {
+      session: { ...baseSession, status: 'completed' as const }, busy: false, onSend, onStop: vi.fn(async () => {}), commands,
+      onClientCommand: vi.fn(), onPermissionChange: vi.fn(async () => {}),
+    };
+    const { rerender } = render(<CodeComposer {...props} />);
+    const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+
+    fireEvent.change(input, { target: { value: '/status' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onSend).toHaveBeenCalledWith('/status', 'turn', []);
+    rerender(<CodeComposer {...props} busy />);
+    fireEvent.change(input, { target: { value: 'keep this draft' } });
+
+    fail(new Error('temporarily unavailable'));
+    rerender(<CodeComposer {...props} />);
+    await waitFor(() => expect(input).toHaveValue('/status\nkeep this draft'));
+  });
+
   it('queues messages by default while the agent is working', async () => {
     const { onSend } = renderComposer();
     fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), {
@@ -461,6 +522,21 @@ describe('CodeComposer drafts', () => {
     expect(screen.getByText('notes.md')).toBeInTheDocument();
   });
 
+  it('keeps the unsent text and attachments across a reload', async () => {
+    const first = renderComposer(completed, [], { id: 1, item: attachment });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { target: { value: 'survive a reload' } });
+    first.unmount();
+    window.dispatchEvent(new Event('pagehide'));
+
+    // A reload starts with fresh module state and only localStorage left.
+    vi.resetModules();
+    const { CodeComposer: Reloaded } = await import('./CodeComposer');
+    render(<Reloaded session={completed} busy={false} onSend={vi.fn(async () => {})} onStop={vi.fn(async () => {})}
+      commands={commands} onClientCommand={vi.fn()} onPermissionChange={vi.fn(async () => {})} />);
+    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('survive a reload');
+    expect(screen.getByText('notes.md')).toBeInTheDocument();
+  });
+
   it('forgets the draft once it has been sent', async () => {
     const first = renderComposer(completed);
     fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { target: { value: 'ship it' } });
@@ -472,8 +548,8 @@ describe('CodeComposer drafts', () => {
     expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('');
   });
 
-  it('blocks follow-ups on a local task whose workspace was never prepared', () => {
-    const view = renderComposer({ ...baseSession, status: 'failed', run_status: 'failed', workspace_path: '' });
+  it.each(['failed', 'interrupted'] as const)('blocks follow-ups when local workspace preparation ends as %s', (status) => {
+    const view = renderComposer({ ...baseSession, status, run_status: status, workspace_path: '' });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'Start a new task to continue');
@@ -482,10 +558,27 @@ describe('CodeComposer drafts', () => {
     expect(view.onSend).not.toHaveBeenCalled();
   });
 
-  it('keeps the reopen instruction for a failed task that has a workspace', () => {
-    renderComposer({ ...baseSession, status: 'failed', run_status: 'failed' });
+  it.each(['failed', 'interrupted'] as const)('keeps the reopen instruction when a task with a workspace is %s', (status) => {
+    renderComposer({ ...baseSession, status, run_status: status });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeEnabled();
     expect(input).toHaveAttribute('placeholder', 'Reopen the task, then say how to continue…');
+  });
+});
+
+describe('CodeComposer prompt height', () => {
+  it('grows with a long prompt, like the chat composer', () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) { return this.value.split('\n').length * 20; },
+    });
+    try {
+      renderComposer();
+      const box = screen.getByRole('textbox', { name: /message|prompt|follow/i }) as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: 'one\ntwo\nthree\nfour\nfive\nsix' } });
+      expect(box.style.height).toBe('120px');
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
   });
 });

@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CREDENTIAL_ENV_KEYS } from './credential-env-keys';
 import { retryOnTransientLock } from './fs-retry';
+import { STORE_DATABASE_FILE } from './migration-backup';
 
 // Deliberately inside the root it claims, not in state.json: cowork-server
 // read-modify-writes that same file, so a lost claim there would leak the root.
@@ -101,7 +102,7 @@ export type ActiveAccount =
 // A Keycloak `sub` is a UUID; this only has to be a safe single path segment.
 const SAFE_ACCOUNT_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
-const QUARANTINE_PREFIX = '_unresolved-';
+export const QUARANTINE_PREFIX = '_unresolved-';
 
 /**
  * Where a session goes when the account cannot be named and the default root is
@@ -131,10 +132,10 @@ function dirHoldsEntries(dir: string): boolean {
 /**
  * Whether this root's `.env` holds a provider credential.
  *
- * The file itself proves nothing: the sidecar writes one to hold a generated
- * COWORK_AUTH_TOKEN, and the desktop writes consent flags into it, so a plain
- * launch produces a dotenv on an install nobody has configured. A credential
- * key with a value does prove it.
+ * The file itself proves nothing: the desktop writes consent flags into it,
+ * and sidecars from before the launch hand-off wrote a generated
+ * COWORK_AUTH_TOKEN there, so a plain launch produces a dotenv on an install
+ * nobody has configured. A credential key with a value does prove it.
  */
 function envHoldsCredential(root: string): boolean {
   let text: string;
@@ -497,8 +498,8 @@ export function clearActiveAccountRecord(home: string): void {
  * Which account's stores this session uses. `null` means the default root and
  * therefore no override at all.
  *
- * A pure read, so the probe paths that decide whether to adopt a running server
- * reach the same answer as the spawn path without either writing a claim.
+ * A pure read, so the restart check and the spawn path reach the same answer
+ * without either writing a claim.
  *
  * | claim                    | signed in        | signed out        | never signed in |
  * |--------------------------|------------------|-------------------|-----------------|
@@ -757,7 +758,7 @@ export function orgStoreEnv(accountRoot: string, orgId: string | null): Record<s
     // so the two cannot diverge. A '?' in the path truncates it there and here
     // alike; percent-encoding does not round-trip through make_url, so it would
     // point at a different directory rather than fix anything.
-    DATABASE_URI: `sqlite:///${path.join(root, 'cowork.db')}`,
+    DATABASE_URI: `sqlite:///${path.join(root, STORE_DATABASE_FILE)}`,
     COWORK_PROJECTS_DIR: path.join(root, 'projects'),
     COWORK_FILES_DIR: path.join(root, 'files'),
     COWORK_SKILLS_DIR: path.join(root, 'skills'),
@@ -905,18 +906,4 @@ export function sweepStaleQuarantineRoots(home: string): void {
   for (const name of knownAccountRoots(home)) {
     reapQuarantineRoot(path.join(home, ACCOUNTS_DIR, name), name);
   }
-}
-
-/**
- * Bind a server-owner secret to an account.
- *
- * Adoption matches on this value, and the secret alone is one value per OS user
- * per build — so without the account in it, an orphan sidecar still holding the
- * PREVIOUS account's database matches and gets adopted. HMAC so the secret is
- * never exposed by what we publish at /health, and the secret unchanged when
- * there is no account, so default-root installs keep today's token exactly.
- */
-export function accountOwnerToken(secret: string, accountId: string | null): string {
-  if (!accountId) return secret;
-  return crypto.createHmac('sha256', secret).update(accountId).digest('hex');
 }

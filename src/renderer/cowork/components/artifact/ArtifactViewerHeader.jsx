@@ -1,15 +1,21 @@
 import Ico from '../Icons';
-import { Button, Menu, Tooltip } from '../ui';
+import { ReportContentButton } from '../chat/ReportContentButton';
+import { artifactIdentity } from '../../lib/artifactIdentity';
+import { Badge, Button, Menu, Tooltip } from '../ui';
 import { host } from '../../../platform/host';
 import { useOrgMode } from '../../../lib/orgMode';
 import { canDownloadArtifact, canShowInBrowserTab } from '../../lib/artifactKinds';
 import { artifactExportFormats } from '../../lib/artifactExport';
 import { PublishMenu } from './publish/PublishMenu';
-import { ArtifactModeTabs } from './workspace/ArtifactModeTabs';
+import { SharedWithMenu } from './publish/SharedWithMenu';
+import { ArtifactAddressPill } from './ArtifactAddressPill';
 import { ArtifactAuthorshipBadge } from '../artifacts/ArtifactAuthorshipBadge';
 import { IconButton } from './ArtifactViewerIconButton';
+import { maximizeKeyShortcuts } from './useViewerLayout';
 import { PreviewErrorsButton } from './PreviewErrorsButton';
 import { ArtifactExportMenu } from './export/ArtifactExportMenu';
+import { reportDownloaded } from '../../lib/artifactShareAnalytics';
+import { useTranslation } from '../../../lib/i18n';
 
 export function ArtifactViewerHeader({
   title,
@@ -20,15 +26,18 @@ export function ArtifactViewerHeader({
   actions,
   // `{ errors, dismissed, dismiss }` from usePreviewDiagnostics.
   diagnostics,
+  // The address pill: `{ kind, url, fallback }`.
+  address = null,
+  // How much room the artifact gets (useViewerLayout): `{ maximized,
+  // onToggle(name) }`. Absent on surfaces without it.
+  layout = null,
   onClose,
 }) {
+  const { t } = useTranslation('artifacts');
   const orgMode = useOrgMode();
-  const {
-    enabled: commentsEnabled,
-    open: commentsOpen,
-    controller: comments,
-    onToggle: toggleComments,
-  } = review;
+  // Comments is a layer toggle on the revision line now (ENG-4227); `review`
+  // stays in the props for callers that pass it.
+  void review;
   const {
     canManage,
     publishable,
@@ -36,12 +45,19 @@ export function ArtifactViewerHeader({
     hasActionPath,
     isPublished,
     disabledReason,
+    shareRequest = null,
+    onShareRequestClosed,
+    onReviewUnshared = null,
   } = publication;
+  // A caller with no address to give still gets the pill, named by the
+  // title, so ↗ keeps its place.
+  const shownAddress = address || { kind: isPublished ? 'published' : 'draft', url: '', fallback: title };
   const {
     canOpenInBrowserTab,
     canOpenLocalFile,
     isBackendArtifact,
     isLiveApp,
+    opensDraftLinkInTab,
     backendPort,
     artifact,
     deleteBusy,
@@ -60,59 +76,37 @@ export function ArtifactViewerHeader({
      can load without the bearer, so there a tab opens only the shared page,
      as Live Artifacts' arrow does. A published artifact opens its shared
      page, which a tab always shows. A live app opens at the address where it
-     runs, which is a page in every mode, not a file a tab could save. */
-  const canOpenAsTab = isLiveApp || (orgMode
+     runs, which is a page in every mode, not a file a tab could save. With
+     draft links on, an unshared draft the preview opens by a signed link
+     opens one in the tab too, which needs no bearer. */
+  const canOpenAsTab = isLiveApp || opensDraftLinkInTab || (orgMode
     ? isPublished
     : (!host.isWeb || isPublished || canShowInBrowserTab(artifact)));
   const exportFormats = artifactExportFormats(workspace, artifact);
   const openDisabled = !hasActionPath || (isBackendArtifact && !backendPort);
   const openMenuItems = [
     ...(canDownload ? [{
-      label: 'Download',
+      label: t('documentPreview.download'),
       icon: Ico.download(14),
       onClick: onDownload,
     }] : []),
     ...(canOpenLocalFile ? [{
-      label: host.isMac() ? 'Show in Finder' : 'Show in folder',
+      label: host.isMac() ? t('header.showInFinder') : t('header.showInFolder'),
       icon: Ico.openFolder(14),
       onClick: onOpenFolder,
     }] : []),
   ];
-  const workspaceLoading = workspace.status === 'idle' || workspace.status === 'loading';
-  /* A file the viewer only previews says so first: a card too old for the
-     workspace would otherwise read "Refresh", and a refresh never makes it
-     editable. The workspace hook sets `previewOnly` with its reason. */
-  const editDisabledReason = workspace.previewOnly
-    ? workspace.unsupportedReason || 'This artifact cannot be edited here'
-    : !workspace.supported
-      ? 'Refresh the artifact to load editing tools'
-      : workspaceLoading
-        ? 'Loading editing tools…'
-        : workspace.capabilities?.canEdit === false
-          ? 'Only the artifact owner can edit'
-          // "Too old to edit" and "never shared with you" both land in the
-          // `unsupported` status; the hook names which one so the tooltip doesn't
-          // send the user looking in the wrong place.
-          : workspace.unsupportedReason || 'This artifact cannot be edited here';
-  const reviewDisabledReason = workspace.previewOnly
-    ? workspace.unsupportedReason || 'Review is not available for this artifact'
-    : !workspace.supported
-      ? 'Refresh the artifact to load review tools'
-      : workspaceLoading
-        ? 'Loading review tools…'
-        : workspace.commentsOffReason
-          || workspace.unsupportedReason
-          || 'Review is not available for this artifact';
   return (
-    <div className="artifact-viewer-topbar" style={{
+    // Three columns, 1fr auto 1fr (artifactWorkspace.css): the address pill
+    // in the true centre, the title and the actions on either side.
+    <div className="artifact-viewer-topbar is-centered" style={{
       flex: '0 0 auto',
-      display: 'flex', alignItems: 'center', gap: 10,
       padding: '10px 12px',
       borderBottom: '1px solid var(--line)',
       background: 'var(--surface)',
     }}>
       {/* Left — artifact title. */}
-      <div className="artifact-viewer-title-zone" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
+      <div className="artifact-viewer-title-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
         <div
           id="artifact-viewer-title"
           className="s-h3"
@@ -123,61 +117,38 @@ export function ArtifactViewerHeader({
             minWidth: 0, paddingRight: 12,
           }}
         >{title}</div>
-        {/* "Another member" / "Unknown owner" (ENG-2979). Renders nothing for
+        {/* The owner's name, "Another member" or "Unknown owner" (ENG-2979,
+            ENG-4455). Renders nothing for
             the viewer's own artifact. A direct flex child of this zone
             (Tooltip renders the badge as its own trigger), so `shrink-0`
             keeps it whole while the title truncates. */}
         <ArtifactAuthorshipBadge authorship={authorship} className="shrink-0" />
       </div>
 
-      {/* Middle — the artifact's three working modes. */}
-      <div className="artifact-viewer-mode-zone" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <ArtifactModeTabs
-          value={workspace.mode}
-          onChange={workspace.setMode}
-          canEdit={!!workspace.source && workspace.capabilities?.canEdit !== false}
-          canReview={commentsEnabled}
-          editDisabledReason={editDisabledReason}
-          reviewDisabledReason={reviewDisabledReason}
-        />
-        {/* Beside the tabs rather than in the ⋯ menu: that menu is hidden in org
-            mode because its other entries are OS/file actions and `/publish`
-            routes an org deployment cannot answer, and this belongs on both.
-            Hidden outright when there is no URL to open — a button that opens
-            nothing is worse than no button. Hidden on web, too, for a file a
-            tab would save instead of show. */}
-        {canOpenInBrowserTab && canOpenAsTab && (
-          <Tooltip content="Open in a browser tab">
-            <IconButton aria-label="Open in a browser tab" onClick={onOpenInBrowserTab}>
-              {Ico.arrowUpRight(16)}
-            </IconButton>
-          </Tooltip>
+      {/* Middle — the artifact's address, with copy and open-in-a-tab. ↗ is
+          here rather than in the ⋯ menu, which org mode hides, and is offered
+          by the same rule as before: never a button that opens nothing, nor a
+          tab that would save a file instead of showing it. */}
+      <div className="artifact-viewer-mode-zone" style={{ minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        {shownAddress && (
+          <ArtifactAddressPill
+            kind={shownAddress.kind}
+            url={shownAddress.url}
+            fallback={shownAddress.fallback}
+            canOpen={!!canOpenInBrowserTab && canOpenAsTab}
+            onOpen={onOpenInBrowserTab}
+          />
         )}
       </div>
 
-      {/* Right — preview errors, comments, publishing, more actions, and close. */}
-      <div className="artifact-viewer-action-zone" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
-        {diagnostics && <PreviewErrorsButton diagnostics={diagnostics} />}
-        {commentsEnabled && (
-          <div style={{ position: 'relative' }}>
-            <Tooltip content={commentsOpen ? 'Hide comments' : 'Comments'}>
-              <IconButton
-                aria-label={comments.unreadCount > 0
-                  ? `Comments, ${comments.unreadCount} unread`
-                  : 'Comments'}
-                onClick={toggleComments}
-                active={commentsOpen}
-              >
-                {Ico.chats(16)}
-              </IconButton>
-            </Tooltip>
-            {comments.unreadCount > 0 && (
-              <span className="artifact-feedback-badge" aria-hidden="true">
-                {Math.min(99, comments.unreadCount)}
-              </span>
-            )}
-          </div>
+      {/* Right — preview errors, reporting, publishing, more actions, and close. Stats is
+          a layer toggle on the revision line (ENG-4455). */}
+      <div className="artifact-viewer-action-zone" style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+        {artifact?.projectId && artifactIdentity(artifact) && (
+          <ReportContentButton key={`${artifact.projectId}:${artifactIdentity(artifact)}:${workspace?.currentRevision?.id ?? ''}:${artifact.mtime ?? ''}`}
+            trigger={IconButton} artifactTarget={{ projectId: String(artifact.projectId), artifactId: artifactIdentity(artifact) }} />
         )}
+        {diagnostics && <PreviewErrorsButton diagnostics={diagnostics} />}
         {/* Sharing is owner-side chrome on BOTH deployments now. It used to be
             desktop-only, on the grounds that org mode's window is a review
             surface and publishing "lives on the gallery card instead" — but the
@@ -185,19 +156,45 @@ export function ArtifactViewerHeader({
             way to share at all (ENG-2316). On Cloud this changes the audience of
             an already-autopublished artifact; the controller handles the
             transport difference. */}
+        {/* The draft is ahead of the published page (a change kept as a
+            draft, ENG-4409): the same warning the artifact card shows, until
+            it is published. A button opening the review of those changes when
+            the shared version is known (ENG-4595), on every deployment. */}
+        {canManage && publishable && isPublished && pub?.modified && (
+          onReviewUnshared ? (
+            <Tooltip content={t('header.reviewUnsharedHint')}>
+              <button type="button" className="artifact-unshared-button" onClick={onReviewUnshared}>
+                <Badge variant="warning" size="sm" dot>{t('status.unsharedChanges')}</Badge>
+              </button>
+            </Tooltip>
+          ) : (
+            <Tooltip content={t('header.unsharedChangesHint')}>
+              <Badge variant="warning" size="sm" dot>{t('status.unsharedChanges')}</Badge>
+            </Tooltip>
+          )
+        )}
         {canManage && publishable && (
           <PublishMenu
             controller={pub}
             disabled={!orgMode && !hasActionPath}
             disabledReason={disabledReason}
+            openRequest={shareRequest}
+            onRequestClosed={onShareRequestClosed}
           />
+        )}
+        {/* Someone else's shared artifact (ENG-4455): the same "Shared"
+            button, opening a read-only "Shared with" panel. Org mode only,
+            where artifacts have owners other than the viewer; the owner keeps
+            PublishMenu above. */}
+        {!canManage && authorship && orgMode && publishable && isPublished && artifact && (
+          <SharedWithMenu artifact={artifact} />
         )}
         {/* Download is a visible control on every web host, org mode included,
             where the ⋯ menu is hidden. Desktop opens the file in its default
             app instead, and keeps Download in the Open button's menu. */}
         {host.isWeb && canDownload && (
-          <Tooltip content="Download">
-            <IconButton aria-label="Download" onClick={onDownload}>
+          <Tooltip content={t('documentPreview.download')}>
+            <IconButton aria-label={t('documentPreview.download')} onClick={onDownload}>
               {Ico.download(16)}
             </IconButton>
           </Tooltip>
@@ -207,22 +204,22 @@ export function ArtifactViewerHeader({
             <Button
               size="sm"
               disabled={openDisabled}
-              title={isBackendArtifact && !backendPort ? 'Waiting for backend port…' : undefined}
+              title={isBackendArtifact && !backendPort ? t('header.waitingForPort') : undefined}
               onClick={onOpenOS}
               style={openMenuItems.length > 0 ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : undefined}
             >
-              {Ico.externalLink(14)} Open
+              {Ico.externalLink(14)} {t('documentPreview.open')}
             </Button>
             {openMenuItems.length > 0 && (
               <Menu
-                ariaLabel="Open options"
+                ariaLabel={t('header.openOptions')}
                 align="end"
                 width={190}
                 trigger={
                   <Button
                     size="sm"
                     icon
-                    aria-label="More ways to open"
+                    aria-label={t('header.moreWaysToOpen')}
                     style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, borderLeftWidth: 0 }}
                   >
                     {Ico.chevDown(14)}
@@ -239,7 +236,12 @@ export function ArtifactViewerHeader({
             server sends no list and gets none either. The route is addressed
             by the draft URL, so no draft URL means no Export. */}
         {exportFormats.length > 0 && artifact?.draftUrl && (
-          <ArtifactExportMenu key={artifact.draftUrl} draftUrl={artifact.draftUrl} formats={exportFormats} />
+          <ArtifactExportMenu
+            key={artifact.draftUrl}
+            draftUrl={artifact.draftUrl}
+            formats={exportFormats}
+            onExported={(format) => reportDownloaded(artifact, { entry: 'viewer', kind: 'export', format })}
+          />
         )}
         {/* Download, Open and Show in folder left this menu when they became
             visible controls, so nothing appears twice. "Open in browser" and
@@ -248,35 +250,51 @@ export function ArtifactViewerHeader({
             from the browser-tab arrow, which shows whenever either exists. */}
         {!orgMode && (
           <Menu
-            ariaLabel="Artifact actions"
+            ariaLabel={t('header.artifactActions')}
             align="end"
             width={190}
             trigger={
-              <IconButton aria-label="More actions">
+              <IconButton aria-label={t('header.moreActions')}>
                 {Ico.moreVert(16)}
               </IconButton>
             }
             items={[
               {
-                label: 'Reload preview',
+                label: t('header.reloadPreview'),
                 icon: Ico.reload(14),
                 disabled: !hasActionPath,
                 onClick: onReload,
               },
               { divider: true },
               {
-                label: 'Delete',
+                label: t('common.delete'),
+                key: 'delete',
                 icon: Ico.trash(14),
                 danger: true,
                 disabled: deleteBusy || !hasActionPath || !canManage,
                 onClick: onTrash,
               },
-            ].filter((item) => canManage || item.label !== 'Delete')}
+            ].filter((item) => canManage || item.key !== 'delete')}
           />
         )}
-        <Tooltip content="Close">
-          <IconButton onClick={onClose} aria-label="Close">{Ico.close(16)}</IconButton>
-        </Tooltip>
+        {/* Maximize, then close. One group that never wraps apart, so close
+            stays at the end of the line in every state. */}
+        <div className="artifact-viewer-window-controls">
+          {layout && (
+            <Tooltip content={layout.maximized ? t('layout.restore') : t('layout.maximize')}>
+              <IconButton
+                aria-label={layout.maximized ? t('layout.restore') : t('layout.maximize')}
+                aria-keyshortcuts={maximizeKeyShortcuts()}
+                onClick={() => layout.onToggle('maximized')}
+              >
+                {layout.maximized ? Ico.minimize(16) : Ico.maximize(16)}
+              </IconButton>
+            </Tooltip>
+          )}
+          <Tooltip content={t('header.close')}>
+            <IconButton onClick={onClose} aria-label={t('header.close')}>{Ico.close(16)}</IconButton>
+          </Tooltip>
+        </div>
       </div>
     </div>
   );

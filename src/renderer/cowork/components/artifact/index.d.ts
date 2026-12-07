@@ -59,7 +59,22 @@ export interface ArtifactViewerArtifact {
   modified?: boolean;
   publishedUrl?: string;
   accessMode?: string;
-  accessEmails?: string[];
+  /*
+   * Who a restricted artifact reaches. Null in a field means the answer
+   * doesn't know: cowork-server answers a MindsHub mode card of a restricted
+   * artifact that way, and only `GET .../access` says who it reaches
+   * (lib/sharingContract's readArtifactAudience reads it as unknown).
+   */
+  /** Restricted access: people outside the org by email in MindsHub mode
+   *  (`allowed_emails`), everyone named on desktop. */
+  accessEmails?: string[] | null;
+  /** Everyone in the org. */
+  orgAllowed?: boolean | null;
+  /** Only the owner can open it. */
+  ownerOnly?: boolean | null;
+  /** MindsHub mode: teams and people in the org (MindsHub user ids). */
+  allowedTeamIds?: string[] | null;
+  allowedUserIds?: string[] | null;
   updated?: string;
   live?: boolean;
   fileCount?: number;
@@ -113,7 +128,8 @@ export interface ArtifactViewerProps {
   artifact: ArtifactViewerArtifact | null;
   onClose: () => void;
   onChange?: (artifact: ArtifactViewerArtifact) => void;
-  onDelete?: (path: string) => void;
+  /** `notice` names a shared link the delete left live, or is ''. */
+  onDelete?: (path: string, outcome?: { notice: string }) => void;
   onAddressWithAgent?: (request: ArtifactAgentRepairRequest) => Promise<boolean | void>;
   /** The chat hosting the viewer, when there is one. */
   conversationId?: string | null;
@@ -123,6 +139,25 @@ export interface ArtifactViewerProps {
    * empty string to let the viewer mint a new one.
    */
   resolveRepairConversation?: ((artifact: ArtifactViewerArtifact) => Promise<string>) | null;
+  /**
+   * One Share clicked outside the viewer, a new object per click: the viewer
+   * opens with its Share panel showing, once.
+   */
+  shareRequest?: object | null;
+  /** Where that panel was opened from, for its sharing events. Defaults to 'viewer'. */
+  shareEntry?: string;
+  /**
+   * One open-comments counter clicked outside the viewer, a new object per
+   * click: the viewer opens on its Comments panel, for that open only.
+   */
+  commentsRequest?: object | null;
+  /**
+   * Where a live inline copy of the artifact was when its Preview was
+   * clicked, a new object per click: the preview opens on the same place.
+   */
+  viewRequest?: { view: object } | null;
+  /** An inline artifact's Submit from the full view: the chat card's turn. */
+  onInlineSubmit?: ((artifact: object, submission: { state: unknown; message: string }) => void) | null;
 }
 
 export const ArtifactViewer: ComponentType<ArtifactViewerProps>;

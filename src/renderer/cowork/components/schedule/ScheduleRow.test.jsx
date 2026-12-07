@@ -69,21 +69,31 @@ describe('taskMenuItems', () => {
     onEdit: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onDelete: vi.fn(),
   });
 
-  it('offers Edit, Pause (when enabled), and a danger Delete under a divider', () => {
-    const items = taskMenuItems({ task: { id: 's1', enabled: true }, ...handlers() });
+  it('offers Edit, Pause (when active), and a danger Delete under a divider', () => {
+    const items = taskMenuItems({ task: { id: 's1', state: 'active' }, ...handlers() });
     expect(items.filter((i) => i.label).map((i) => i.label)).toEqual(['Edit', 'Pause', 'Delete']);
     expect(items.some((i) => i.separator)).toBe(true);
     expect(items.find((i) => i.id === 'delete').danger).toBe(true);
   });
 
   it('shows Resume instead of Pause when the task is paused', () => {
-    const items = taskMenuItems({ task: { id: 's1', enabled: false }, ...handlers() });
+    const items = taskMenuItems({ task: { id: 's1', state: 'paused' }, ...handlers() });
     expect(items.filter((i) => i.label).map((i) => i.label)).toEqual(['Edit', 'Resume', 'Delete']);
+  });
+
+  // The server refuses to resume a one-off whose time has passed.
+  it.each([
+    ['done', { cadence: 'once', state: 'done', enabled: false }],
+    ['missed', { cadence: 'once', state: 'missed', enabled: false }],
+    ['paused past its time', { cadence: 'once', state: 'paused', enabled: false, nextRunAt: '2020-01-01T00:00:00Z' }],
+  ])('offers neither Pause nor Resume on a one-off that is %s', (_name, task) => {
+    const items = taskMenuItems({ task: { id: 's1', ...task }, ...handlers() });
+    expect(items.filter((i) => i.label).map((i) => i.label)).toEqual(['Edit', 'Delete']);
   });
 
   it('routes Delete to onDelete with the task (no inline delete)', () => {
     const h = handlers();
-    const task = { id: 's1', enabled: true };
+    const task = { id: 's1', state: 'active' };
     taskMenuItems({ task, ...h }).find((i) => i.id === 'delete').onClick();
     expect(h.onDelete).toHaveBeenCalledWith(task);
     expect(h.onEdit).not.toHaveBeenCalled();
@@ -91,11 +101,27 @@ describe('taskMenuItems', () => {
 
   it('routes Edit and Pause/Resume to their handlers', () => {
     const h = handlers();
-    const task = { id: 's1', enabled: true };
+    const task = { id: 's1', state: 'active' };
     const items = taskMenuItems({ task, ...h });
     items.find((i) => i.id === 'edit').onClick();
     items.find((i) => i.id === 'pause').onClick();
     expect(h.onEdit).toHaveBeenCalledWith(task);
     expect(h.onPause).toHaveBeenCalledWith(task);
+  });
+});
+
+describe('ScheduleRow — one run at a time', () => {
+  it('offers Stop instead of Run while a run is going', () => {
+    const onStopRun = vi.fn();
+    const onRunNow = vi.fn();
+    const { rerender } = render(
+      <ScheduleRow task={{ ...baseTask, running: true }} projects={PROJECTS} onStopRun={onStopRun} onRunNow={onRunNow} />,
+    );
+    expect(screen.queryByRole('button', { name: /^Run$/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Stop$/ }));
+    expect(onStopRun).toHaveBeenCalled();
+    rerender(<ScheduleRow task={baseTask} projects={PROJECTS} onStopRun={onStopRun} onRunNow={onRunNow} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Run$/ }));
+    expect(onRunNow).toHaveBeenCalled();
   });
 });

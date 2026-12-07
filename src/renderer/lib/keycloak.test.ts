@@ -25,6 +25,9 @@ const previews = vi.hoisted(() => ({
 }));
 vi.mock('../cowork/lib/liveAppPreview', () => previews);
 
+const viewSession = vi.hoisted(() => ({ endViewSession: vi.fn(async () => {}) }));
+vi.mock('./viewSession', () => viewSession);
+
 import { MINDS_KEYCLOAK_URL } from './mindsUrls';
 import {
   __resetOrganizationTransitionForTests,
@@ -111,6 +114,7 @@ function signedIn(options: {
 beforeEach(() => {
   previews.closeLiveAppPreviews.mockReset().mockResolvedValue(undefined);
   previews.closeLiveAppPreviewsForSignOut.mockReset().mockResolvedValue(undefined);
+  viewSession.endViewSession.mockReset().mockResolvedValue(undefined);
   __resetOrganizationTransitionForTests();
   lockHeld = false;
   locks.request.mockClear();
@@ -161,6 +165,44 @@ it('closes app previews before ending the account session', async () => {
   await pending;
   expect(instance.logout).toHaveBeenCalledOnce();
   expect(previews.closeLiveAppPreviews).not.toHaveBeenCalled();
+});
+
+it('clears the view session before ending the account session', async () => {
+  keycloak.authenticated = true;
+  let release: () => void = () => {};
+  viewSession.endViewSession.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve; }));
+  const pending = logout();
+  await vi.waitFor(() => expect(viewSession.endViewSession).toHaveBeenCalledOnce());
+  expect(instance.logout).not.toHaveBeenCalled();
+  release();
+  await pending;
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('ends the view session while the previews close, not after', async () => {
+  keycloak.authenticated = true;
+  let releasePreviews: () => void = () => {};
+  previews.closeLiveAppPreviewsForSignOut.mockReturnValueOnce(new Promise<void>(resolve => { releasePreviews = resolve; }));
+  const pending = logout();
+  await vi.waitFor(() => expect(viewSession.endViewSession).toHaveBeenCalledOnce());
+  expect(instance.logout).not.toHaveBeenCalled();
+  releasePreviews();
+  await pending;
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('ends the account session even when closing the previews throws', async () => {
+  keycloak.authenticated = true;
+  previews.closeLiveAppPreviewsForSignOut.mockRejectedValueOnce(new Error('preview close failed'));
+  await logout();
+  expect(viewSession.endViewSession).toHaveBeenCalledOnce();
+  expect(instance.logout).toHaveBeenCalledOnce();
+});
+
+it('does not touch the view session when there is no account session', async () => {
+  keycloak.authenticated = false;
+  await logout();
+  expect(viewSession.endViewSession).not.toHaveBeenCalled();
 });
 
 describe('getAccessToken()', () => {
@@ -243,6 +285,29 @@ describe('getAccessToken()', () => {
 });
 
 describe('listWebOrganizations()', () => {
+  it("carries each organization's brand_icon_url attribute as its icon", async () => {
+    const subject = 'user-1';
+    signedIn({ subject, token: accessToken('org-acme'), activeOrganization: { id: 'org-acme', name: 'acme.example' } });
+    stubFetchWithCapability(vi.fn(async () => jsonResponse(200, [
+      {
+        id: 'org-acme',
+        name: 'acme.example',
+        displayName: 'Acme',
+        attributes: { brand_icon_url: ['https://auth.acme.com/v1/organizations/org-acme/branding/icon?v=1'] },
+      },
+      { id: 'org-globex', name: 'globex.example', displayName: 'Globex', attributes: {} },
+    ])));
+
+    const result = await listWebOrganizations();
+    expect(result.ok && result.orgs).toEqual([
+      {
+        id: 'org-acme', name: 'acme.example', displayName: 'Acme', isPersonal: false,
+        iconUrl: 'https://auth.acme.com/v1/organizations/org-acme/branding/icon?v=1',
+      },
+      { id: 'org-globex', name: 'globex.example', displayName: 'Globex', isPersonal: false },
+    ]);
+  });
+
   it('lists the authenticated subject, normalizes labels, and ranks personal last', async () => {
     const subject = 'user/one ?';
     const token = accessToken(ORG_PERSONAL);

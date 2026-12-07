@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   steer: vi.fn(),
   turn: vi.fn(),
   runQueued: vi.fn(),
+  recoveryOptions: vi.fn(),
+  recover: vi.fn(),
   approve: vi.fn(),
   answerQuestion: vi.fn(),
   modeTurn: vi.fn(),
@@ -23,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   commit: vi.fn(),
   setGitIdentity: vi.fn(),
   updateProject: vi.fn(),
+  updateSession: vi.fn(),
   projectsLoad: vi.fn(async () => {}),
   projectsReplace: vi.fn(),
   projectsSetSelectedId: vi.fn(),
@@ -30,7 +33,8 @@ const mocks = vi.hoisted(() => ({
   useCodingSession: vi.fn(),
   composerRender: vi.fn(),
   trackBillingOpened: vi.fn(),
-  openCodeExternalUrl: vi.fn(async () => true),
+  openCodeExternalUrl: vi.fn(async (_url: string) => true),
+  create: vi.fn(),
 }));
 
 const credentialListeners = vi.hoisted(() => new Set<() => void>());
@@ -56,6 +60,8 @@ vi.mock('./api', () => ({
     steer: mocks.steer,
     turn: mocks.turn,
     runQueued: mocks.runQueued,
+    recoveryOptions: mocks.recoveryOptions,
+    recover: mocks.recover,
     approve: mocks.approve,
     answerQuestion: mocks.answerQuestion,
     modeTurn: mocks.modeTurn,
@@ -65,6 +71,8 @@ vi.mock('./api', () => ({
     commit: mocks.commit,
     setGitIdentity: mocks.setGitIdentity,
     updateProject: mocks.updateProject,
+    create: mocks.create,
+    updateSession: mocks.updateSession,
   },
   openCodingEventStream: vi.fn(() => () => {}),
   codingErrorCode: (reason: unknown) => (reason instanceof Error ? (reason as Error & { code?: string }).code : undefined),
@@ -83,23 +91,37 @@ vi.mock('./CodeCommandPalette', async (importOriginal) => {
 });
 vi.mock('./fixtures', () => ({ codeFixtureReviewOpen: () => false }));
 vi.mock('./TaskBar', () => ({
-  TaskBar: ({ onDelete, onStatus, onRunProjectAction, onToggleReview }: {
+  TaskBar: ({ onDelete, onStatus, onRunProjectAction, onToggleReview, onOpenControls }: {
     onDelete: () => void;
     onStatus: () => void;
     onToggleReview: () => void;
+    onOpenControls: () => void;
     onRunProjectAction: (action: { id: string; label: string; resource_id: string; resource_name: string; command: string; preview: boolean }) => void;
   }) => (
     <>
       <button type="button" onClick={onDelete}>Delete menu action</button>
       <button type="button" onClick={onStatus}>Status menu action</button>
       <button type="button" onClick={onToggleReview}>Review menu action</button>
+      <button type="button" onClick={onOpenControls}>Task controls menu action</button>
       <button type="button" onClick={() => onRunProjectAction({
         id: 'preview', label: 'Start preview', resource_id: 'resource-1', resource_name: 'App', command: 'npm run dev', preview: true,
       })}>Run project action</button>
     </>
   ),
 }));
-vi.mock('./NewTaskPanel', () => ({ NewTaskPanel: () => <div>New task panel</div> }));
+vi.mock('./NewTaskPanel', () => ({
+  NewTaskPanel: ({ error, onCreate, onConnectMindsHub }: {
+    error: string;
+    onCreate: (input: object) => Promise<void>;
+    onConnectMindsHub?: () => Promise<void>;
+  }) => (
+    <div data-testid="new-task-panel" data-error={error}>
+      New task panel
+      <button type="button" onClick={() => void onCreate({ path: '/work/app', prompt: 'Fix it', attachments: [] })}>Create stub</button>
+      {onConnectMindsHub && <button type="button" onClick={() => void onConnectMindsHub()}>Connect MindsHub stub</button>}
+    </div>
+  ),
+}));
 vi.mock('./useCodeProjects', () => ({
   useCodeProjects: () => ({
     projects: [{
@@ -180,7 +202,11 @@ vi.mock('../components/ConfirmModal', () => ({
 }));
 
 import CodeView from './CodeView';
-import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
+import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../lib/mindsUrls';
+
+// Console links name the session's organization and account (ENG-4333).
+const forOrg = (url: string) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
+import { HubUsageContext } from '../lib/hubUsageContext';
 
 const { useCodingSession: actualUseCodingSession } = await vi.importActual<typeof import('./useCodingSession')>('./useCodingSession');
 
@@ -218,7 +244,7 @@ function deferred<T>() {
 }
 
 
-function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = {}) {
+function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = {}, { isBillingOwner }: { isBillingOwner?: boolean } = {}) {
   const props: React.ComponentProps<typeof CodeView> = {
     sessions: [],
     selectedId: null,
@@ -231,13 +257,44 @@ function renderCode(overrides: Partial<React.ComponentProps<typeof CodeView>> = 
     onSelectionChange: vi.fn(),
     ...overrides,
   };
-  return { ...render(<CodeView {...props} />), props };
+  const view = <CodeView {...props} />;
+  return {
+    ...render(isBillingOwner === undefined ? view : (
+      <HubUsageContext.Provider value={{ usage: { isBillingOwner }, providerType: 'minds-cloud', refresh: () => {} }}>{view}</HubUsageContext.Provider>
+    )),
+    props,
+  };
+}
+
+function interruptedTask(overrides: Partial<CodingSession> = {}): CodingSession {
+  return {
+    ...session('interrupted'), status: 'interrupted', run_status: 'interrupted',
+    run_id: 'run-1', computer_id: 'local', computer_is_local: true, workspace_path: '',
+    ...overrides,
+  };
+}
+
+function recoveryOption(name: string, local = false) {
+  return {
+    computer: { id: name, name, is_local: local, capabilities: { platform: local ? 'darwin' : 'linux' } },
+    mode: local ? 'restore' : 'recreate', recommended: local,
+  };
+}
+
+function renderInterruptedTask(task: CodingSession) {
+  mocks.useCodingSession.mockReturnValue({
+    session: null, events: [], latestEvents: {}, git: null, diff: [], loading: false, error: '',
+    refresh: vi.fn(async () => {}), refreshReview: vi.fn(async () => {}),
+  });
+  return renderCode({ sessions: [task], selectedId: task.id });
 }
 
 
 describe('CodeView session-list reconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.recoveryOptions.mockReset();
+    mocks.recover.mockReset();
     credentialListeners.clear();
     mocks.engines.mockResolvedValue([]);
     mocks.sessions.mockResolvedValue({ items: [] });
@@ -262,6 +319,88 @@ describe('CodeView session-list reconciliation', () => {
       refresh: vi.fn(async () => {}),
       refreshReview: vi.fn(async () => {}),
     }));
+  });
+
+  it.each([false, true])('checks fresh-copy destinations after local preparation stops (worker available: %s)', async (workerAvailable) => {
+    const task = interruptedTask();
+    // Rendering with an older server must also discard its option to restore the missing local copy.
+    const options = [recoveryOption('Original computer', true)];
+    if (workerAvailable) options.push(recoveryOption('Linux worker'));
+    mocks.recoveryOptions.mockResolvedValue({ run_id: 'run-1', options });
+    mocks.recover.mockResolvedValue({ ...task, computer_is_local: false, computer_id: 'Linux worker' });
+    renderInterruptedTask(task);
+
+    const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
+    expect(input).toBeDisabled();
+    expect(mocks.recoveryOptions).toHaveBeenCalledWith(task.id);
+    if (workerAvailable) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Reopen task' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Reopen task' });
+      expect(within(dialog).getByRole('radio', { name: /Linux worker/ })).toBeChecked();
+      expect(within(dialog).queryByText('Original computer')).toBeNull();
+      expect(mocks.recover).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Start fresh copy' }));
+      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'Linux worker', true));
+    } else {
+      await waitFor(() => expect(input).toHaveAttribute('placeholder', 'Start a new task to continue'));
+      expect(screen.getByText('Task did not start.')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+    }
+  });
+
+  it.each([false, true])('keeps interrupted Plan tasks local with an older server (workspace prepared: %s)', async prepared => {
+    const task = interruptedTask({ task_mode: 'plan', workspace_path: prepared ? '/work/saved' : '' });
+    mocks.recoveryOptions.mockResolvedValue({
+      run_id: task.run_id, options: [recoveryOption('worker'), recoveryOption('local', true)],
+    });
+    renderInterruptedTask(task);
+
+    if (prepared) {
+      fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+      await waitFor(() => expect(mocks.recover).toHaveBeenCalledWith(task.id, 'local', false));
+    } else {
+      expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Reopen task' })).toBeNull();
+      expect(mocks.recoveryOptions).not.toHaveBeenCalled();
+    }
+    expect(screen.queryByRole('dialog', { name: 'Reopen task' })).toBeNull();
+  });
+
+  it.each([false, true])('refreshes workers on reopen and after rejection (selected worker still available: %s)', async stillAvailable => {
+    const task = interruptedTask();
+    const workers = (...names: string[]) => ({ run_id: task.run_id, options: names.map(name => recoveryOption(name)) });
+    mocks.recoveryOptions
+      .mockResolvedValueOnce(workers('old worker'))
+      .mockResolvedValueOnce(workers('worker A', 'worker B'))
+      .mockResolvedValueOnce(stillAvailable ? workers('worker C', 'worker B') : workers('worker C'));
+    mocks.recover.mockRejectedValueOnce(new Error('Worker unavailable')).mockResolvedValue(task);
+    renderInterruptedTask(task);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reopen task' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Reopen task' }));
+    expect(dialog.queryByText('old worker')).toBeNull();
+    fireEvent.click(dialog.getByRole('radio', { name: /worker B/ }));
+    fireEvent.click(dialog.getByRole('button', { name: 'Start fresh copy' }));
+    await dialog.findByRole('radio', { name: /worker C/ });
+    expect(dialog.getByText('Worker unavailable')).toBeVisible();
+    const selected = stillAvailable ? 'worker B' : 'worker C';
+    expect(dialog.getByRole('radio', { name: new RegExp(selected) })).toBeChecked();
+    expect(mocks.recover).toHaveBeenCalledTimes(1);
+    fireEvent.click(dialog.getByRole('button', { name: 'Start fresh copy' }));
+    await waitFor(() => expect(mocks.recover).toHaveBeenLastCalledWith(task.id, selected, true));
+  });
+
+  it('ignores a late restore option after the user selects another task', async () => {
+    const task = interruptedTask({ workspace_path: '/work/saved' });
+    const pending = deferred<{ run_id: string; options: ReturnType<typeof recoveryOption>[] }>();
+    mocks.recoveryOptions.mockReturnValueOnce(pending.promise);
+    const { props, rerender } = renderInterruptedTask(task);
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen task' }));
+    const next = session('other');
+    rerender(<CodeView {...props} sessions={[task, next]} selectedId={next.id} />);
+    await act(async () => pending.resolve({ run_id: 'run-1', options: [recoveryOption('local', true)] }));
+    expect(mocks.recover).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: 'Reopen task' })).toBeNull();
   });
 
   it('bills an Add credits click in the composer lip to the Code workspace', () => {
@@ -295,6 +434,213 @@ describe('CodeView session-list reconciliation', () => {
     expect(mocks.openCodeExternalUrl).toHaveBeenCalledWith(MINDS_BILLING_URL);
   });
 
+  it('warns in the composer lip before a Code task stops, by the chat rule, and opens Settings from View usage', () => {
+    // Air runs on the free allowance, so a low allowance is this task's news.
+    const idle: CodingSession = { ...session('task-1'), model: 'mindshub_air', status: 'completed', run_status: 'completed', last_error: null };
+    mocks.useCodingSession.mockReturnValue({
+      session: idle,
+      events: [],
+      latestEvents: {},
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    // Free, 8% of the allowance left, no balance to carry on past it.
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 8, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    const onOpenUsage = vi.fn();
+    render(
+      // Chat on an own key: Code tasks still run on MindsHub, so the warning still shows.
+      <HubUsageContext.Provider value={{ usage, providerType: 'openai', refresh: () => {} }}>
+        <CodeView
+          sessions={[idle]}
+          selectedId={idle.id}
+          newTask={false}
+          defaultEngineId="codex"
+          defaultModel="mindshub_air"
+          models={[{ id: 'mindshub_air', name: 'MindsHub Air' }]}
+          modelMeta={{}}
+          onSessionsChange={vi.fn()}
+          onSelectionChange={vi.fn()}
+          onOpenUsage={onOpenUsage}
+        />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByText(/of your free allowance left/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'View usage' }));
+    expect(onOpenUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the task's own controls ahead of an account usage warning", () => {
+    // A task held to reading on a folder without a commit, on an account that is nearly out.
+    const held: CodingSession = { ...session('task-1'), model: 'mindshub_air', status: 'completed', run_status: 'completed', last_error: null, writes_allowed: false };
+    mocks.useCodingSession.mockReturnValue({
+      session: held,
+      events: [],
+      latestEvents: {},
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 8, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <CodeView
+          sessions={[held]}
+          selectedId={held.id}
+          newTask={false}
+          defaultEngineId="codex"
+          defaultModel="mindshub_air"
+          models={[{ id: 'mindshub_air', name: 'MindsHub Air' }]}
+          modelMeta={{}}
+          onSessionsChange={vi.fn()}
+          onSelectionChange={vi.fn()}
+        />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getByRole('button', { name: 'Allow edits' })).toBeInTheDocument();
+    expect(screen.queryByText(/of your free allowance left/)).toBeNull();
+  });
+
+  it('says a billing stop once: the failure, not the usage warning beside it', () => {
+    const failed: CodingSession = { ...session('task-1'), model: 'mindshub_air', status: 'failed', run_status: 'failed', last_error: 'The turn failed.' };
+    const allowance: CodingEvent = {
+      schema_version: 1,
+      seq: 1,
+      timestamp: '2026-08-21T09:05:00Z',
+      type: 'error',
+      title: '',
+      text: 'The turn failed.',
+      phase: 'failed',
+      data: { code: 'included_allowance_exhausted', detail: 'upstream 429' },
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: failed,
+      events: [allowance],
+      latestEvents: { error: { latest: allowance } },
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    const usage = {
+      reachable: true,
+      isBillingOwner: true,
+      freeTokens: { limit: 100, remaining: 0, resetsAt: new Date(Date.now() + 3600 * 1000).toISOString() },
+      balance: { usd: 0, canConsume: false, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    };
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>
+        <CodeView
+          sessions={[failed]}
+          selectedId={failed.id}
+          newTask={false}
+          defaultEngineId="codex"
+          defaultModel="mindshub_air"
+          models={[{ id: 'mindshub_air', name: 'MindsHub Air' }]}
+          modelMeta={{}}
+          onSessionsChange={vi.fn()}
+          onSelectionChange={vi.fn()}
+        />
+      </HubUsageContext.Provider>,
+    );
+    expect(screen.getAllByRole('button', { name: 'Add credits' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Show 1 more/ })).toBeNull();
+  });
+
+  it("opens the session organization's Budgets tab from View budgets in the composer lip", () => {
+    const failed: CodingSession = { ...session('task-1'), status: 'failed', run_status: 'failed', last_error: 'The turn failed.' };
+    const budget: CodingEvent = {
+      schema_version: 1,
+      seq: 1,
+      timestamp: '2026-08-21T09:05:00Z',
+      type: 'error',
+      title: '',
+      text: 'The turn failed.',
+      phase: 'failed',
+      data: { code: 'budget_exceeded', detail: 'upstream 402' },
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: failed,
+      events: [budget],
+      latestEvents: { error: { latest: budget } },
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    renderCode({
+      sessions: [failed],
+      selectedId: failed.id,
+      account: { name: 'Ian', email: 'ian@example.com', orgId: 'org-123', sub: 'user-9' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'View budgets' }));
+
+    expect(mocks.trackBillingOpened).toHaveBeenCalledWith('budget_exceeded', 'code');
+    const opened = new URL(mocks.openCodeExternalUrl.mock.calls[0][0]);
+    expect(opened.searchParams.get('tab')).toBe('budgets');
+    expect(opened.searchParams.get('organization')).toBe('org-123');
+    expect(opened.searchParams.get('subject')).toBe('user-9');
+    // The lip shows it for a spent budget, so the visit counts as a denial's.
+    expect(opened.searchParams.get('from')).toBe('budget_denial');
+  });
+
+  it.each([
+    [true, MINDS_ADD_FUNDS_URL],
+    [false, MINDS_BILLING_URL],
+  ])('sends Add credits in the composer lip to the console (billing owner: %s)', (isBillingOwner, url) => {
+    const failed: CodingSession = { ...session('task-1'), status: 'failed', run_status: 'failed', last_error: 'The turn failed.' };
+    const allowance: CodingEvent = {
+      schema_version: 1,
+      seq: 1,
+      timestamp: '2026-08-21T09:05:00Z',
+      type: 'error',
+      title: '',
+      text: 'The turn failed.',
+      phase: 'failed',
+      data: { code: 'included_allowance_exhausted', detail: 'upstream 429' },
+    };
+    mocks.useCodingSession.mockReturnValue({
+      session: failed,
+      events: [allowance],
+      latestEvents: { error: { latest: allowance } },
+      git: null,
+      diff: [],
+      loading: false,
+      error: '',
+      refresh: vi.fn(async () => {}),
+      refreshReview: vi.fn(async () => {}),
+    });
+    renderCode({ sessions: [failed], selectedId: failed.id, account: { name: 'Ian', email: 'ian@example.com', orgId: 'org-1', sub: 'u1' } }, { isBillingOwner });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add credits' }));
+
+    expect(mocks.openCodeExternalUrl).toHaveBeenCalledWith(forOrg(url));
+  });
+
   it('opens project history instead of starting a task when a project is selected', async () => {
     const onOpenTasks = vi.fn();
     const { props } = renderCode({ projectsOpen: true, onOpenTasks });
@@ -317,6 +663,20 @@ describe('CodeView session-list reconciliation', () => {
     expect(props.onSelectionChange).toHaveBeenCalledWith('existing', false);
     expect(mocks.cancel).not.toHaveBeenCalled();
     expect(mocks.turn).not.toHaveBeenCalled();
+  });
+
+  it('clears the refused-task error once the user connects MindsHub', async () => {
+    mocks.create.mockRejectedValueOnce(new Error('MindsHub is not connected. Sign in or configure a MindsHub API key first.'));
+    const onConnectMindsHub = vi.fn(async () => {});
+    renderCode({ newTask: true, onConnectMindsHub });
+    fireEvent.click(await screen.findByRole('button', { name: 'Create stub' }));
+    const panel = screen.getByTestId('new-task-panel');
+    await waitFor(() => expect(panel).toHaveAttribute('data-error', expect.stringMatching(/^MindsHub is not connected/)));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect MindsHub stub' }));
+
+    await waitFor(() => expect(panel).toHaveAttribute('data-error', ''));
+    expect(onConnectMindsHub).toHaveBeenCalledTimes(1);
   });
 
   it('creates a draft with the browsed project selected', async () => {
@@ -506,7 +866,7 @@ describe('CodeView session-list reconciliation', () => {
     renderCode({ sessions: [active], selectedId: active.id });
     fireEvent.click(screen.getByRole('button', { name: 'Steer with queued instruction 1' }));
     expect(screen.getByRole('button', { name: 'Steer with queued instruction 1' })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
 
     pending.reject(new Error('The agent is between turns; queue this instruction instead.'));
 
@@ -516,7 +876,7 @@ describe('CodeView session-list reconciliation', () => {
     expect(screen.queryByRole('button', { name: 'Steer with queued instruction 1' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more notice' }));
     expect(screen.getByRole('button', { name: 'Steer with queued instruction 1' })).toBeEnabled();
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeEnabled();
   });
 
   it.each(['approval', 'question'] as const)('keeps the pending %s actionable without offering a new queued steer', async kind => {
@@ -569,7 +929,7 @@ describe('CodeView session-list reconciliation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Steer with queued instruction 1' }));
     current = awaiting;
     view.rerender(<CodeView {...view.props} sessions={[current]} />);
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
 
     expect(screen.getByRole('button', { name: 'Approval' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Approval' }));
@@ -601,14 +961,14 @@ describe('CodeView session-list reconciliation', () => {
     current = awaiting;
     view.rerender(<CodeView {...view.props} sessions={[current]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Approval' }));
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
 
     // The approval answers first; the steer is still outstanding.
     await act(async () => { approval.resolve(awaiting); for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
 
     await act(async () => { steer.resolve(awaiting); for (let i = 0; i < 5; i += 1) await Promise.resolve(); });
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeEnabled();
   });
 
   it('can answer a question that arrives while a steer RPC is still pending', async () => {
@@ -624,7 +984,7 @@ describe('CodeView session-list reconciliation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Steer with queued instruction 1' }));
     current = { ...current, status: 'awaiting_approval', pending_question: { id: 'q1', questions: [{ id: 'layout', header: 'Layout', question: 'Which layout?', isOther: true, isSecret: false }] } };
     view.rerender(<CodeView {...view.props} sessions={[current]} />);
-    expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
     fireEvent.change(screen.getByRole('textbox', { name: 'Your answer' }), { target: { value: 'Compact' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(mocks.answerQuestion).toHaveBeenCalledWith(current.id, 'q1', { layout: ['Compact'] }));
@@ -665,7 +1025,7 @@ describe('CodeView session-list reconciliation', () => {
 
       renderCode({ sessions: [active], selectedId: active.id });
       fireEvent.click(screen.getByRole('button', { name: 'Steer with queued instruction 1' }));
-      expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeDisabled();
 
       await act(async () => {
         vi.advanceTimersByTime(20_000);
@@ -673,7 +1033,7 @@ describe('CodeView session-list reconciliation', () => {
       });
 
       expect(screen.getByText(/did not accept the steer in time/)).toBeInTheDocument();
-      expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Add to prompt' })).toBeEnabled();
     } finally {
       vi.useRealTimers();
     }
@@ -697,6 +1057,20 @@ describe('CodeView session-list reconciliation', () => {
     expect(await screen.findByText('The task computer did not acknowledge the stop request.')).toBeInTheDocument();
     expect(mocks.cancel).toHaveBeenCalledWith(active.id);
     expect(screen.getByRole('button', { name: 'Stop coding agent' })).toBeEnabled();
+  });
+
+  it('reports a rejected task settings update in the modal only and keeps it open', async () => {
+    const user = userEvent.setup();
+    mocks.updateSession.mockRejectedValueOnce(new Error('Stop the task terminal before changing task controls'));
+    renderCode({ sessions: [session('task-1')], selectedId: 'task-1' });
+
+    await user.click(screen.getByRole('button', { name: 'Task controls menu action' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Stop the task terminal before changing task controls')).toBeInTheDocument();
+    expect(screen.getAllByText('Stop the task terminal before changing task controls')).toHaveLength(1);
+    expect(dialog).toBeInTheDocument();
   });
 
   it('does not present a local folder as a warning just because it is not a Git repository', async () => {

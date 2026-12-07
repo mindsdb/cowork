@@ -4,9 +4,9 @@ import { PLATFORM_UI } from '../../lib/deployment';
  * placeholder), display name, and org, opening a dropdown with the account
  * destinations. Parity with the web console's user menu (ENG-1408).
  *
- * The primary actions are Settings, Billing & Usage, Members, Help & Feedback,
- * and Logout. Manage organization appears when the active organization has a
- * readable label. External destinations carry an ↗ hint so the jump out of the
+ * The primary actions are Settings, Billing & Usage, Members, API keys, API
+ * docs, Help & Feedback, and Logout. Manage organization appears when the
+ * active organization has a readable label. External destinations carry an ↗ hint so the jump out of the
  * app is telegraphed before the click.
  *
  * **The organization picker lives here rather than in the rail**, and the
@@ -26,12 +26,17 @@ import { PLATFORM_UI } from '../../lib/deployment';
 import { useRef, useState } from 'react';
 import {
   ArrowUpRight,
+  BookOpen,
   Building2,
   Check,
   CircleHelp,
   CreditCard,
+  Download,
   EllipsisVertical,
+  KeyRound,
+  Languages,
   LogOut,
+  Palette,
   Settings,
   UsersRound,
 } from 'lucide-react';
@@ -40,42 +45,55 @@ import Menu from './ui/Menu';
 import Spinner from './ui/Spinner';
 import { useToastManager } from './ui/Toast';
 import { ConfirmModal } from './ConfirmModal';
+import { OrgIcon } from './OrgIcon';
+import { useOrgIcons } from '../lib/orgIcons';
+import { trustedOrgIcon } from './OrgIcon';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
 import { useMindsOrgs } from '../hooks/useMindsOrgs';
-import { organizationLabel } from '../../../shared/minds-orgs';
+import { useOrgBrandingName } from '../hooks/useOrgBrandingName';
+import { claimOrgName } from '../lib/orgSharing';
+import { rememberLastOrg, useOrgLanding } from '../lib/orgLanding';
+import { noteOrgSwitchIntent, useOrgChangeTracking } from '../lib/orgChangeTracking';
+import { organizationLabel, orgDisplayName } from '../../../shared/minds-orgs';
 import { accountInitials } from '../lib/accountUser';
-import { trackBillingOpened } from '../lib/analytics';
+import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
+import { offersBilling } from '../lib/billingLinks';
 import { openExternal } from '../../platform/host';
+import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
+import { useLanguagePicker } from '../views/settings/LanguageSection';
 import {
+  MINDS_API_DOCS_URL,
+  MINDS_API_KEY_URL,
   MINDS_BILLING_URL,
   MINDS_GENERAL_URL,
   MINDS_MEMBERS_URL,
   MINDS_SUPPORT_URL,
   consoleUrlFor,
 } from '../../lib/mindsUrls';
+import { sharedTranslator, useTranslation } from '../../lib/i18n';
 
 const icon = (I) => <Icon of={I} size={14} />;
 
 // Right-aligned ↗ on items that leave the app for the OS browser.
 const EXTERNAL_HINT = <Icon of={ArrowUpRight} size={12} />;
-const OPENS_IN_BROWSER = 'Opens in your browser';
 
 // `beforeOpen` runs just before the jump out, for the one destination that is
 // measured (ENG-1533). Per-item rather than inside this helper: Members and
 // Help & Feedback are not billing, and stamping them with a billing event to
 // save a parameter is how an event stops meaning its name.
-const externalItem = (Ico, label, url, beforeOpen) => ({
+// `t` comes from the caller's render so the tooltip follows the language.
+const externalItem = (t, Ico, label, url, beforeOpen) => ({
   icon: icon(Ico),
   label,
   hint: EXTERNAL_HINT,
-  title: OPENS_IN_BROWSER,
+  title: t('common.opensInBrowser'),
   onClick: () => {
     beforeOpen?.();
     openExternal(url);
   },
 });
 
-function Avatar({ user }) {
+function Avatar({ user, size = 22 }) {
   // Falls back to initials when the account has no picture claim — and when
   // the picture URL fails to load (stale/blocked avatar hosts must not leave
   // a broken-image glyph in the footer).
@@ -87,29 +105,61 @@ function Avatar({ user }) {
         alt=""
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
-        className="w-[22px] h-[22px] rounded-full shrink-0 object-cover"
+        style={{ width: size, height: size }}
+        className="rounded-full shrink-0 object-cover"
       />
     );
   }
   return (
     <span
       aria-hidden="true"
-      className="w-[22px] h-[22px] rounded-full shrink-0 inline-flex items-center justify-center text-[10px] font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }}
+      className="rounded-full shrink-0 inline-flex items-center justify-center font-bold text-accent select-none bg-[color-mix(in_srgb,var(--accent)_18%,var(--surface))] border border-solid border-[color-mix(in_srgb,var(--accent)_35%,transparent)]"
     >
       {accountInitials(user)}
     </span>
   );
 }
 
-export function UserMenu({ user, onOpenSettings }) {
+// `compact`: the avatar alone, for the collapsed sidebar's icon rail
+// (ENG-4923); the menu then opens to the right of it.
+// `onOpenAppearance` opens Display settings (theme and style) from the menu.
+export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
+  const { t } = useTranslation('shell');
+  const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const triggerRef = useRef(null);
   const { loggingOut, waitNote, logout } = useLogout();
   const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
+  // Observe the source organization before landing can record a new intent.
+  useOrgChangeTracking({ sub: user.sub ?? null, activeOrg });
+  const switchWithCause = async (organizationId, cause) => {
+    const discardIntent = noteOrgSwitchIntent(user.sub ?? null, organizationId, cause);
+    let result;
+    try {
+      result = await switchOrg(organizationId);
+      return result;
+    } finally {
+      if (!result?.ok && !result?.reloadRequired) discardIntent();
+    }
+  };
+  // MindsHub UI lands a company member in a company organization.
+  useOrgLanding({
+    sub: user.sub ?? null,
+    orgs,
+    activeOrg,
+    switchOrg: (organizationId) => switchWithCause(organizationId, 'landing'),
+  });
   const toastManager = useToastManager();
+  // Each org's icon: /hub/org-icons first, then the Keycloak attribute.
+  const orgIcons = useOrgIcons();
+  const iconFor = (org) => (org ? orgIcons[org.id] ?? org.iconUrl : undefined);
 
   const displayName = user.name || user.username || user.email;
+  // The org's display name from the branding read, for a claim that names
+  // the org by an id (claimOrgName): someone else's personal organization.
+  const brandingOrgName = useOrgBrandingName();
   // The listing wins over the token claim, because the claim carries no display
   // name: a personal organization's claim name is the raw `personal_<userId>`,
   // while Keycloak holds the label auth generated for it. `user.org` is the
@@ -120,7 +170,7 @@ export function UserMenu({ user, onOpenSettings }) {
   // `Personal` whether or not the listing has landed. Reading `displayName`
   // directly here is what made the row paint `Personal` and then swap to auth's
   // long `<email>'s organization` (ENG-2109).
-  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg) || user.org || null : null;
+  const activeOrgName = PLATFORM_UI ? organizationLabel(activeOrg, sharedTranslator('app')) || orgDisplayName(claimOrgName(user, brandingOrgName), sharedTranslator('app')) : null;
   /* Console links say which organization and account they were opened for
      (ENG-3274), so the browser lands on this organization's page rather than
      whatever its own session has active. The listing's id is the one the
@@ -149,7 +199,7 @@ export function UserMenu({ user, onOpenSettings }) {
     setPendingOrgId(organizationId);
     let result;
     try {
-      result = await switchOrg(organizationId);
+      result = await switchWithCause(organizationId, 'menu');
     } finally {
       // A committed desktop switch replaces the document, so this state is
       // about to stop existing either way; clearing it matters for the
@@ -160,9 +210,17 @@ export function UserMenu({ user, onOpenSettings }) {
      * A possibly committed web switch reloads immediately. Do not paint an
      * error into the old tenant while navigation is tearing that UI down.
      */
-    if (result?.ok || result?.reloadRequired) return;
+    if (result?.ok || result?.reloadRequired) {
+      /* The pick is where landing goes from now on, in every tab and window,
+         personal included, once the switch went through or may have. A
+         refused switch leaves the last organization as it was. The write is
+         synchronous and runs before the reload the switch asked for takes
+         the document down: location.reload() only queues the navigation. */
+      rememberLastOrg(user.sub ?? null, organizationId);
+      return;
+    }
     toastManager.add({
-      title: result?.error || 'We could not change organization. Please try again.',
+      title: result?.error || t('userMenu.switchOrgFailed'),
       type: 'danger',
     });
   };
@@ -176,7 +234,7 @@ export function UserMenu({ user, onOpenSettings }) {
   // answer will appear. Labelled for screen readers, which the check is not:
   // the check reads from the row it sits on, where this reports a state.
   const pendingRowHint = (
-    <span role="status" aria-label="Changing organization">
+    <span role="status" aria-label={t('userMenu.changingOrg')}>
       <Spinner className="text-ink-3" />
     </span>
   );
@@ -191,9 +249,11 @@ export function UserMenu({ user, onOpenSettings }) {
   const listedOrgRows = orgs.map((org) => {
     const isActive = org.id === activeOrg?.id;
     const isPending = org.id === pendingOrgId;
-    const label = organizationLabel(org);
+    const label = organizationLabel(org, sharedTranslator('app'));
     return {
       id: `organization-${org.id}`,
+      // The org's own icon where it has one, else its initial.
+      icon: <OrgIcon iconUrl={iconFor(org)} label={label} />,
       label,
       // Long names truncate in the row, so hover carries the whole one.
       title: label,
@@ -220,6 +280,7 @@ export function UserMenu({ user, onOpenSettings }) {
    */
   const claimOnlyOrgRow = activeOrgName ? [{
     id: 'organization-active',
+    icon: <OrgIcon label={activeOrgName} />,
     label: activeOrgName,
     title: activeOrgName,
     hint: activeRowHint,
@@ -228,7 +289,7 @@ export function UserMenu({ user, onOpenSettings }) {
 
   const organizationRows = listedOrgRows.length ? listedOrgRows : claimOnlyOrgRow;
   const orgRows = PLATFORM_UI && organizationRows.length ? [
-    { id: 'organization-group', heading: sectionHeading('Organization') },
+    { id: 'organization-group', heading: sectionHeading(t('userMenu.organization')) },
     ...organizationRows,
     { divider: true },
   ] : [];
@@ -242,37 +303,82 @@ export function UserMenu({ user, onOpenSettings }) {
      */
     identity && {
       id: 'identity',
+      // The account at a glance, as the console and Perplexity head theirs
+      // (ENG-4923): picture, name, and the email under it when they differ.
       heading: (
-        <div className="min-w-0">
-          <div className="text-[12.5px] font-semibold text-ink truncate" title={identity}>
-            {identity}
+        <div className="flex items-center gap-2.5 min-w-0 py-1">
+          <Avatar key={user.picture || 'initials'} user={user} size={32} />
+          <div className="min-w-0">
+            <div className="text-[13px] font-semibold text-ink truncate" title={displayName}>
+              {displayName}
+            </div>
+            {user.email && user.email !== displayName && (
+              <div className="text-[12px] text-ink-3 truncate" title={user.email}>{user.email}</div>
+            )}
           </div>
         </div>
       ),
     },
     identity && { divider: true },
     ...orgRows,
-    { id: 'account-group', heading: sectionHeading('Account') },
-    { icon: icon(Settings), label: 'Settings', onClick: onOpenSettings },
+    { icon: icon(Settings), label: t('userMenu.settings'), onClick: onOpenSettings },
     // `nav`, not a paywall trigger (ENG-1533): nothing blocked this user, they
     // went looking. It has to be recorded — it is a real route to the billing
     // page, and a capped user who dismisses the card and uses the menu instead
     // is otherwise invisible — but any upgrade-intent analysis must exclude it.
-    PLATFORM_UI && externalItem(CreditCard, 'Billing & Usage', consoleLink(MINDS_BILLING_URL), () => trackBillingOpened('nav')),
-    PLATFORM_UI && externalItem(UsersRound, 'Members', consoleLink(MINDS_MEMBERS_URL)),
-    PLATFORM_UI && externalItem(CircleHelp, 'Help & Feedback', MINDS_SUPPORT_URL),
+    PLATFORM_UI && offersBilling() && externalItem(t, CreditCard, t('userMenu.billing'), consoleLink(MINDS_BILLING_URL), () => trackBillingOpened('nav')),
+    PLATFORM_UI && externalItem(t, UsersRound, t('userMenu.members'), consoleLink(MINDS_MEMBERS_URL)),
+    { divider: true },
+    onOpenAppearance && { icon: icon(Palette), label: t('userMenu.appearance'), onClick: onOpenAppearance },
+    // Every language by its own name, the Settings header picker's list; the
+    // current one is named beside the row and checked in the fly-out.
+    {
+      icon: icon(Languages),
+      label: language.t('language.title'),
+      hint: language.options.find((o) => o.value === language.preference)?.label,
+      submenu: language.options.map((option) => ({
+        id: `language-${option.value}`,
+        label: option.label,
+        hint: option.value === language.preference ? activeRowHint : undefined,
+        onClick: () => language.choose(option.value),
+      })),
+    },
+    { divider: true },
+    // Developer links (ENG-4288). Sign-in lands in Cowork rather than the
+    // console, so a developer who came for the API needs a one-click route to
+    // keys and docs. MindsHub-only, like the console links around them: keys
+    // are a console page, and the docs describe the MindsHub API.
+    PLATFORM_UI && externalItem(t, KeyRound, t('userMenu.apiKeys'), consoleLink(MINDS_API_KEY_URL), () => trackMenuApiKeysClicked()),
+    PLATFORM_UI && externalItem(t, BookOpen, t('userMenu.apiDocs'), MINDS_API_DOCS_URL, () => trackMenuApiDocsClicked()),
+    PLATFORM_UI && externalItem(t, CircleHelp, t('userMenu.help'), MINDS_SUPPORT_URL),
+    // The hosted web build offers the desktop app, where Code and local
+    // folders run.
+    desktopOfferAvailable() && externalItem(t, Download, t('userMenu.installApp'), desktopDownloadUrl('account_menu')),
     // Creating or leaving an organization is a full console flow, so the menu
     // deep-links out rather than growing a second one that would open a
     // browser anyway. Shown whenever there is an organization to manage.
-    ...(activeOrgName ? [externalItem(Building2, 'Manage organization', consoleLink(MINDS_GENERAL_URL))] : []),
+    ...(activeOrgName ? [externalItem(t, Building2, t('userMenu.manageOrg'), consoleLink(MINDS_GENERAL_URL))] : []),
     // Logout on both shells: Electron clears the refresh token + stored keys via
     // the bridge; web ends the Keycloak browser session (host.logout()). Both
     // funnel through useLogout() and the ConfirmModal below.
     { divider: true },
-    { icon: icon(LogOut), label: 'Logout', danger: true, onClick: () => setLogoutConfirmOpen(true) },
+    { icon: icon(LogOut), label: t('userMenu.logout'), danger: true, onClick: () => setLogoutConfirmOpen(true) },
   ];
 
-  const trigger = (
+  const trigger = compact ? (
+    <button
+      ref={triggerRef}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={menuOpen}
+      aria-label={t('userMenu.account')}
+      title={displayName}
+      onClick={() => setMenuOpen((current) => !current)}
+      className="w-9 h-9 inline-flex items-center justify-center rounded-lg border-0 bg-transparent cursor-pointer p-0 transition-colors hover:bg-[color-mix(in_srgb,var(--ink)_6%,transparent)] [-webkit-app-region:no-drag]"
+    >
+      <Avatar key={user.picture || 'initials'} user={user} />
+    </button>
+  ) : (
     <button
       ref={triggerRef}
       type="button"
@@ -294,6 +400,13 @@ export function UserMenu({ user, onOpenSettings }) {
         {activeOrgName && (
           <>
             <span aria-hidden="true" className="text-ink-4">·</span>
+            {/* Only an org with an icon shows one here, so the row reads as
+                before for everyone else. */}
+            {trustedOrgIcon(iconFor(activeOrg)) && (
+              <span className="self-center inline-flex">
+                <OrgIcon iconUrl={iconFor(activeOrg)} label={activeOrgName} size={14} fallback={false} />
+              </span>
+            )}
             <span className="min-w-0 truncate text-[13px] text-ink-3">{activeOrgName}</span>
           </>
         )}
@@ -312,24 +425,24 @@ export function UserMenu({ user, onOpenSettings }) {
         anchor={triggerRef.current}
         onClose={() => setMenuOpen(false)}
         items={items}
-        side="top"
-        align="start"
-        width={230}
-        ariaLabel="Account"
+        side={compact ? 'right' : 'top'}
+        align={compact ? 'end' : 'start'}
+        width={260}
+        ariaLabel={t('userMenu.account')}
       />
       <ConfirmModal
         open={logoutConfirmOpen}
         title={LOGOUT_CONFIRM_COPY.title}
         message={LOGOUT_CONFIRM_COPY.message}
         confirmLabel={LOGOUT_CONFIRM_COPY.confirmLabel}
-        cancelLabel="Cancel"
+        cancelLabel={t('common.cancel')}
         destructive
         busy={loggingOut}
         // Same as the settings Account section: dismissable while the
         // platform finishes.
         dismissableWhileBusy
         note={waitNote}
-        busyLabel="Signing out…"
+        busyLabel={t('userMenu.signingOut')}
         onConfirm={logout}
         onClose={() => setLogoutConfirmOpen(false)}
       />

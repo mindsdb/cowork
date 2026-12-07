@@ -6,6 +6,8 @@ type IconRenderer = (size?: IconSize) => ReactNode;
 declare const Ico: {
   attach: IconRenderer;
   brain: IconRenderer;
+  building: IconRenderer;
+  arrowDown: IconRenderer;
   arrowUpLeft: IconRenderer;
   arrowUpRight: IconRenderer;
   appWindow: IconRenderer;
@@ -13,13 +15,16 @@ declare const Ico: {
   chevDown: IconRenderer;
   chevLeft: IconRenderer;
   chevRight: IconRenderer;
+  chevUp: IconRenderer;
   clock: IconRenderer;
   close: IconRenderer;
   code: IconRenderer;
+  columns: IconRenderer;
   computer: IconRenderer;
   copy: IconRenderer;
   cube: IconRenderer;
   doc: IconRenderer;
+  download: IconRenderer;
   edit: IconRenderer;
   externalLink: IconRenderer;
   folder: IconRenderer;

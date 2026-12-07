@@ -23,9 +23,10 @@ vi.mock('./lib/analytics', () => ({ setAntonInstallId }));
 const transitionMock = vi.hoisted(() => ({ prepareForOrganizationReload: vi.fn() }));
 vi.mock('./lib/organizationTransition', () => transitionMock);
 
-import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubWorkspaces, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS } from './api';
+import { authFetch, fetchRecommendedModels, fetchSettings, testProviders, updateSettings, revealSettingKey, revealInferenceKey, streamNewSession, streamMessage, fetchHealth, fetchInFlightList, cancelResponse, cancelScratchpad, fetchHubUsage, fetchHubWorkspaces, getDeletionRequest, requestAccountDeletion, fetchArtifactStatus, listProjectFiles, fetchMemory, fetchMemoryCapabilities, resetMemory, fetchSession, validateAndSaveConnector, deleteArtifact, publishArtifact, updateArtifact, unpublishArtifact, deleteProject, writeProjectFile, uploadProjectFiles, uploadAttachments, uploadSkillFile, deleteProjectFile, deleteConversationTurn, deleteConversation, deleteAttachment, mountProjectFilePreview, listSharedProjectFiles, SHORT_REQUEST_TIMEOUT_MS, CONNECTIONS_VAULT_KEEP, SHAREPOINT_UNAVAILABLE_MESSAGE, createSharePointConnection, editSharePointConnection, listSharePointLibraries, listSharePointChildren, importSharePointFiles, listConversationFolders, addConversationFolder, removeConversationFolder, listConversationFolderFiles, voiceOperate, readBrowserApproveSteps } from './api';
 import { MODEL_ROUTER_ID } from './lib/modelCatalog';
 import { setOrgMode } from '../lib/orgMode';
+import { changeLocale } from '../lib/i18n';
 import { __resetOrganizationRequestBoundaryForTests } from './lib/organizationRequestBoundary';
 
 const jsonRes = (body, ok = true, status = 200) => ({
@@ -66,6 +67,7 @@ describe('authFetch organization boundary', () => {
 
     expect(fetch).toHaveBeenCalledWith('/api/v1/projects', {
       headers: {
+        'X-Cowork-UI-Locale': 'en',
         Authorization: expect.stringMatching(/^Bearer /),
         'X-Cowork-Expected-Organization-Id': ORGANIZATION_A,
       },
@@ -87,6 +89,43 @@ describe('authFetch organization boundary', () => {
 
     await expect(authFetch('/api/v1/projects'))
       .rejects.toThrow('The active organization changed; reload required');
+  });
+});
+
+describe('conversation working folders', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('calls the four folder routes with the ids encoded', async () => {
+    const fetchMock = vi.fn(async () => jsonRes({ folders: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await listConversationFolders('chat 1');
+    await addConversationFolder('chat 1', '/Users/x/docs');
+    await removeConversationFolder('chat 1', 'f/1');
+    await listConversationFolderFiles('chat 1', 'f/1');
+
+    const calls = fetchMock.mock.calls.map(([url, init]) => [
+      String(url).replace('http://127.0.0.1:26866/api/v1', ''),
+      init?.method || 'GET',
+      init?.body,
+    ]);
+    expect(calls).toEqual([
+      ['/conversations/chat%201/folders', 'GET', undefined],
+      ['/conversations/chat%201/folders', 'POST', JSON.stringify({ path: '/Users/x/docs' })],
+      ['/conversations/chat%201/folders/f%2F1', 'DELETE', undefined],
+      ['/conversations/chat%201/folders/f%2F1/files', 'GET', undefined],
+    ]);
+  });
+
+  it('throws the server refusal text so the card can show it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonRes(
+      { detail: "Choose a folder that does not hold Cowork's own data" }, false, 400,
+    )));
+
+    await expect(addConversationFolder('chat-1', '/Users/x/.cowork')).rejects.toMatchObject({
+      message: "Choose a folder that does not hold Cowork's own data",
+      status: 400,
+    });
   });
 });
 
@@ -242,6 +281,26 @@ describe('fetchRecommendedModels', () => {
     expect(calls[0]).toContain('/settings/recommended-models?refresh=true');
   });
 
+  it('forces only the MindsHub leg for the availability triggers', async () => {
+    await fetchRecommendedModels({ refresh: true, scope: 'minds' });
+    expect(calls[0]).toContain('/settings/recommended-models?refresh=true&refresh_scope=minds');
+  });
+
+  it('forces every leg for a picker open', async () => {
+    await fetchRecommendedModels({ refresh: true, scope: 'all' });
+    expect(calls[0]).not.toContain('refresh_scope');
+  });
+
+  it('remembers whether the server honors the narrow scope, from the response', async () => {
+    const { serverHonorsRefreshScope } = await import('./lib/modelRefresh');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ refreshScopes: ['all', 'minds'] }) })));
+    await fetchRecommendedModels({ refresh: true });
+    expect(serverHonorsRefreshScope('minds')).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ recommendedModels: {} }) })));
+    await fetchRecommendedModels({ refresh: true });
+    expect(serverHonorsRefreshScope('minds')).toBe(false);
+  });
+
   it('returns the parsed body', async () => {
     const data = await fetchRecommendedModels({ refresh: true });
     expect(data.recommendedModels['minds-cloud']).toEqual(['sonnet']);
@@ -250,6 +309,43 @@ describe('fetchRecommendedModels', () => {
   it('returns null on failure so callers keep the lists they have', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect(await fetchRecommendedModels({ refresh: true })).toBeNull();
+  });
+});
+
+/* App keeps retrying a MindsHub list the server marked as stored, so the
+   settings load has to carry the marker, and a save must never send it. */
+describe('fetchSettings carries where the MindsHub list came from', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const stub = (recommended) => {
+    const puts = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      const u = String(url);
+      if (u.includes('/settings/recommended-models')) return jsonRes(recommended);
+      if (method === 'PUT' && u.endsWith('/settings/')) {
+        puts.push(JSON.parse(options.body).values);
+        return jsonRes({ updated: [] });
+      }
+      if (method === 'GET' && u.endsWith('/settings/')) return jsonRes([{ key: 'nav_title', value: 'Cowork' }]);
+      return jsonRes({});
+    }));
+    return puts;
+  };
+
+  it('marks a stored list "stored" and a live one "live"', async () => {
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    expect((await fetchSettings()).mindsCatalog).toBe('stored');
+    stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'live' });
+    expect((await fetchSettings()).mindsCatalog).toBe('live');
+  });
+
+  it('never writes the marker back to the server', async () => {
+    const puts = stub({ recommendedModels: { 'minds-cloud': ['sonnet'] }, mindsCatalog: 'stored' });
+    const settings = await fetchSettings();
+    await updateSettings({ ...settings, mindsCatalog: 'live', navTitle: 'Renamed' });
+    expect(puts).toHaveLength(1);
+    expect(Object.keys(puts[0])).toEqual(['nav_title']);
   });
 });
 
@@ -412,6 +508,66 @@ describe('settings reads and writes settle in the order they started', () => {
     const [, readResult] = await Promise.all([write, read]);
     expect(settled).toEqual(['write', 'read']);
     expect(readResult.navTitle).toBe('Hello World');
+  });
+});
+
+/* The app reads Approve browser steps fresh before it approves a held step,
+   with the server's stamp of when approvals last went off. A card's Skip
+   approvals then writes the switch whatever this tab last read, so the
+   server stamps that time past the card. */
+describe('readBrowserApproveSteps, and the switch it reads', () => {
+  let stored;
+  let puts;
+  beforeEach(() => {
+    stored = { browser_approve_steps: 'false', browser_approve_steps_off_at: '1700000000123' };
+    puts = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options = {}) => {
+      const method = options.method || 'GET';
+      const u = String(url);
+      if (method === 'PUT' && u.endsWith('/settings/')) {
+        const { values } = JSON.parse(options.body);
+        puts.push(values);
+        Object.assign(stored, values);
+        return jsonRes({ updated: Object.keys(values) });
+      }
+      if (method === 'GET' && u.endsWith('/settings/')) {
+        return jsonRes(Object.entries(stored).map(([key, value]) => ({ key, value })));
+      }
+      return jsonRes({});
+    }));
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads whether approvals are on and when they last went off, by the server', async () => {
+    expect(await readBrowserApproveSteps()).toEqual({ asks: false, offAtMs: 1_700_000_000_123 });
+    stored.browser_approve_steps = 'true';
+    expect(await readBrowserApproveSteps()).toEqual({ asks: true, offAtMs: 1_700_000_000_123 });
+    // A server that doesn't stamp it.
+    delete stored.browser_approve_steps_off_at;
+    expect(await readBrowserApproveSteps()).toEqual({ asks: true, offAtMs: null });
+  });
+
+  it('is null when the settings cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    expect(await readBrowserApproveSteps()).toBeNull();
+  });
+
+  /* This tab read approvals off; the person turned them off again from a
+     card after another device turned them on and off. The write still goes,
+     so the server stamps the new time; the stamp itself is never written. */
+  it('writes approvals off even when this tab already reads them off, and never the stamp', async () => {
+    await fetchSettings();
+    await updateSettings({ browserApproveSteps: false, browserApproveStepsOffAt: 5 });
+    expect(puts).toEqual([{ browser_approve_steps: 'false' }]);
+    expect(stored.browser_approve_steps_off_at).toBe('1700000000123');
+  });
+
+  it('reads after a save started before it', async () => {
+    await fetchSettings();
+    const save = updateSettings({ browserApproveSteps: true });
+    const read = readBrowserApproveSteps();
+    expect(await read).toEqual({ asks: true, offAtMs: 1_700_000_000_123 });
+    await save;
   });
 });
 
@@ -610,6 +766,42 @@ describe('revealSettingKey — web gate (ENG-932)', () => {
   });
 });
 
+describe('revealInferenceKey — Code mode reads the pinned turn key', () => {
+  let calls;
+  const stub = (...responses) => {
+    calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      calls.push(String(url));
+      return responses.shift();
+    }));
+  };
+
+  beforeEach(() => { hostMock.isWeb = false; });
+  afterEach(() => {
+    hostMock.isWeb = true;
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the turn key, never reading the login token', async () => {
+    stub(jsonRes({ value: 'mdb_turn' }));
+    expect(await revealInferenceKey()).toBe('mdb_turn');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('/runtime-credential/minds/inference-key');
+  });
+
+  it('throws the server reason when signed in with no turn key yet', async () => {
+    stub(jsonRes({ detail: { code: 'turn_key_unavailable', message: 'The MindsHub credential for this organization is not available.' } }, false, 409));
+    await expect(revealInferenceKey()).rejects.toMatchObject({ status: 409, code: 'turn_key_unavailable' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('reads reveal-key only from an older server without the route', async () => {
+    stub(jsonRes({ detail: 'Not Found' }, false, 404), jsonRes({ value: 'jwt-old-server' }));
+    expect(await revealInferenceKey()).toBe('jwt-old-server');
+    expect(calls[1]).toContain('/settings/reveal-key/minds');
+  });
+});
+
 // ─── ENG-1304: history hydration maps config/auth failures to the
 // connect-a-provider card, matching the live-stream path (lib/antonErrors).
 // Before this, reopening a conversation downgraded the card to a raw error.
@@ -728,6 +920,21 @@ describe('fetchSession error hydration (ENG-1304)', () => {
     const task = await fetchSession('c1');
     const err = task.messages.find((m) => m.role === 'error');
     expect(err).toMatchObject({ code: 'free_serving_paused', resetAt: '2099-01-02T00:00:00Z', requestId: 'corr-hosted' });
+  });
+
+  it("carries a budget stop's scope onto its error row", async () => {
+    stubEndpoints([
+      { role: 'user', content: 'hi' },
+      { role: 'assistant', content: '', events: [
+        { type: 'response.created' },
+        { type: 'response.failed', code: 'budget_exceeded', error: 'Budget used up.', budget_scope: 'workspace', budget_period: 'day', budget_model: 'haiku-4-5' },
+      ] },
+    ]);
+    const { fetchSession } = await import('./api');
+    const task = await fetchSession('c1');
+    expect(task.messages.find((m) => m.role === 'error')).toMatchObject({
+      code: 'budget_exceeded', budgetScope: 'workspace', budgetPeriod: 'day', budgetModel: 'haiku-4-5',
+    });
   });
 });
 
@@ -909,6 +1116,15 @@ describe('streamNewSession: a refusal before the stream', () => {
     });
   });
 
+  it('asks for less content when a text-only chat hits the request size limit', async () => {
+    vi.stubGlobal('fetch', refuse(413, '<html>413</html>'));
+
+    const { message, event } = await failure();
+
+    expect(message).toBe('This request is over the size limit. Try sending less content.');
+    expect(event.http_status).toBe(413);
+  });
+
   it("keeps a busy refusal's status, code and delay-seconds Retry-After", async () => {
     vi.stubGlobal('fetch', refuse(503, { detail: BUSY, code: 'server_busy' }, { 'Retry-After': '5' }));
 
@@ -1012,6 +1228,20 @@ describe('a refused request with an object detail', () => {
     expect(err.status).toBe(403);
   });
 
+  it('deleteProject asks the server to delete other people\'s work only when told to (ENG-4943)', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await deleteProject({ id: 'proj-1', name: 'shared' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'return' });
+    await deleteProject({ id: 'proj-1', name: 'shared' }, { othersWork: 'delete' });
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url));
+    expect(urls[0]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[1]).toMatch(/\/projects\/proj-1$/);
+    expect(urls[2]).toMatch(/\/projects\/proj-1\?others_work=delete$/);
+  });
+
   it('req shows a plain-text error body, which a JSON read used to consume', async () => {
     vi.stubGlobal('fetch', refuse(500, 'Internal Server Error'));
 
@@ -1036,6 +1266,87 @@ describe('a refused request with an object detail', () => {
     const err = await deleteArtifact({ slug: 'sales-dash', projectId: 'proj-1' }).catch((e) => e);
 
     expect(err.message).toBe('Delete failed (502)');
+  });
+
+  /* A share with everyone the caller may not make: a string detail beside a
+     top-level code (cowork.services.publish.ShareOrgRequired.refusal). */
+  it.each([
+    ['publishArtifact', () => publishArtifact('/tmp/general/dash', { mode: 'restricted', emails: [], org_allowed: false, owner_only: true })],
+    ['updateArtifact', () => updateArtifact('/tmp/general/dash')],
+  ])("%s puts a refused share's reason and code on the error", async (_name, call) => {
+    const reason = 'Sharing an artifact with everyone in the organization needs the artifacts.share_org permission.';
+    vi.stubGlobal('fetch', refuse(403, { detail: reason, code: 'share_org_required' }));
+
+    const err = await call().catch((e) => e);
+
+    expect(err.message).toBe(reason);
+    expect(err.status).toBe(403);
+    expect(err.code).toBe('share_org_required');
+  });
+});
+
+/* A proxy in front of the server refuses a body over its own limit with an
+   HTML page, as Cloudflare does past 100 MB on hosted Cowork. */
+describe('an upload a proxy refuses as too large', () => {
+  const TOO_LARGE = 'This upload is over the size limit. Pick a smaller file, or fewer files at once.';
+  const EDGE_413 = '<html>\r\n<head><title>413 Payload Too Large</title></head>\r\n<body>\r\n'
+    + '<center><h1>413 Payload Too Large</h1></center>\r\n<hr><center>cloudflare</center>\r\n</body>\r\n</html>\r\n';
+  const EDGE_502 = '<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n'
+    + '<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>cloudflare</center>\r\n</body>\r\n</html>\r\n';
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const refuse = (status, body, type) => vi.fn(async () => new Response(body, { status, headers: { 'Content-Type': type } }));
+  const picked = () => new File(['x'], 'quarterly.csv');
+  const uploads = [
+    ['uploadProjectFiles', () => uploadProjectFiles('general', [picked(), picked()]), 'Upload failed (502)'],
+    ['uploadAttachments', () => uploadAttachments([picked()], { projectName: 'general', sessionId: 'conv-1' }), 'Attachment upload failed (502)'],
+    ['uploadSkillFile', () => uploadSkillFile(picked()), 'Upload failed (502)'],
+  ];
+
+  it('uses the active language for the upload guidance and preserves a server detail verbatim', async () => {
+    try {
+      await changeLocale('es');
+      vi.stubGlobal('fetch', refuse(413, EDGE_413, 'text/html'));
+      await expect(uploadProjectFiles('general', [picked()])).rejects.toThrow(
+        'Esta subida supera el límite de tamaño. Elige un archivo más pequeño o sube menos archivos a la vez.',
+      );
+      const detail = 'This upload exceeds the server limit.';
+      vi.stubGlobal('fetch', refuse(413, JSON.stringify({ detail }), 'application/json'));
+      await expect(uploadProjectFiles('general', [picked()])).rejects.toThrow(detail);
+    } finally {
+      await changeLocale('en');
+    }
+  });
+
+  it.each(uploads)("%s says the upload is over the size limit when the 413 is an HTML page", async (_name, call) => {
+    vi.stubGlobal('fetch', refuse(413, EDGE_413, 'text/html'));
+
+    const err = await call().catch((e) => e);
+
+    expect(err.message).toBe(TOO_LARGE);
+    expect(err.status).toBe(413);
+  });
+
+  it.each(uploads)("%s shows the server's own 413 sentence as written", async (_name, call) => {
+    const sentence = 'This upload is larger than the 500 MB limit.';
+    vi.stubGlobal('fetch', refuse(413, JSON.stringify({ detail: sentence }), 'application/json'));
+
+    const err = await call().catch((e) => e);
+
+    expect(err.message).toBe(sentence);
+    expect(err.status).toBe(413);
+  });
+
+  it.each(uploads)("%s keeps its own fallback for another status's HTML page", async (_name, call, fallback) => {
+    vi.stubGlobal('fetch', refuse(502, EDGE_502, 'text/html'));
+
+    const err = await call().catch((e) => e);
+
+    expect(err.message).toBe(fallback);
+    expect(err.status).toBe(502);
   });
 });
 
@@ -1275,6 +1586,34 @@ describe('fetchInFlightList', () => {
       json: async () => ({}),
     })));
     expect(await fetchInFlightList()).toEqual([]);
+  });
+});
+
+describe('fetchConversationStatus — whether a preview can open its chat', () => {
+  const stubMeta = (spec) => vi.stubGlobal('fetch', vi.fn(async () => {
+    if (spec === 'throw') throw new Error('offline');
+    return jsonRes({ id: 'c1' }, spec.ok ?? true, spec.status ?? 200);
+  }));
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads the metadata only, and says ok when it is there', async () => {
+    stubMeta({});
+    const { fetchConversationStatus } = await import('./api');
+    expect(await fetchConversationStatus('c1')).toBe('ok');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(String(fetch.mock.calls[0][0])).toMatch(/\/conversations\/c1$/);
+  });
+
+  it.each([
+    [{ ok: false, status: 404 }, 'not_found'],
+    [{ ok: false, status: 403 }, 'forbidden'],
+    [{ ok: false, status: 503 }, 'unavailable'],
+    ['throw', 'unavailable'],
+  ])('maps %j to %s', async (spec, status) => {
+    stubMeta(spec);
+    const { fetchConversationStatus } = await import('./api');
+    expect(await fetchConversationStatus('c1')).toBe(status);
   });
 });
 
@@ -1581,6 +1920,85 @@ describe('req() timeout scoping', () => {
  * A definite answer is answered; a transient one is thrown for the caller to
  * ask again.
  */
+describe('account deletion requests', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  let calls;
+  const respond = (res) => {
+    calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url, options) => {
+      calls.push({ url: String(url), options });
+      return res;
+    }));
+  };
+  const OPEN = { requestedAt: '2026-11-17T18:30:00Z', deleteBy: '2026-12-17T18:30:00Z' };
+
+  it('reads the open request from the hub route', async () => {
+    respond(jsonRes(OPEN));
+
+    await expect(getDeletionRequest()).resolves.toEqual(OPEN);
+    expect(calls[0].url).toMatch(/\/hub\/deletion-request\/$/);
+    expect(calls[0].options?.method ?? 'GET').toBe('GET');
+  });
+
+  it('reads a 404 as no open request', async () => {
+    respond(jsonRes({ detail: 'Not Found' }, false, 404));
+
+    await expect(getDeletionRequest()).resolves.toBeNull();
+  });
+
+  it('rejects on any other failure, so it is never mistaken for no request', async () => {
+    respond(jsonRes({ detail: 'boom' }, false, 502));
+
+    await expect(getDeletionRequest()).rejects.toMatchObject({ status: 502 });
+  });
+
+  describe.each([
+    ['GET', getDeletionRequest],
+    ['POST', requestAccountDeletion],
+  ])('%s deadline', (_method, send) => {
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('covers the wait for the access token', async () => {
+      hostMock.getAccessToken.mockImplementationOnce(() => new Promise(() => {}));
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+
+      const onError = vi.fn();
+      send().catch(onError);
+      await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }));
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('aborts a stalled network request', async () => {
+      const fetchMock = _abortAwareFetch(2 * SHORT_REQUEST_TIMEOUT_MS, OPEN);
+      vi.stubGlobal('fetch', fetchMock);
+
+      const onError = vi.fn();
+      send().catch(onError);
+      await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(expect.objectContaining({ name: 'AbortError' }));
+    });
+  });
+
+  it('posts the request and rejects with the status on failure', async () => {
+    respond(jsonRes(OPEN));
+    await expect(requestAccountDeletion()).resolves.toEqual(OPEN);
+    expect(calls[0].url).toMatch(/\/hub\/deletion-request\/$/);
+    expect(calls[0].options.method).toBe('POST');
+
+    respond(jsonRes({ detail: 'slow down' }, false, 429));
+    await expect(requestAccountDeletion()).rejects.toMatchObject({ status: 429 });
+  });
+});
+
 describe('fetchHubWorkspaces', () => {
   const DARK = { enabled: false, reachable: false, workspaces: [], activeWorkspaceId: null };
 
@@ -1644,6 +2062,28 @@ describe('fetchHubWorkspaces', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toMatch(/\/api\/v1\/hub\/workspaces\/$/);
     expect(calls[0].options.headers['X-MindsHub-Authorization']).toBe('Bearer jwt-abc');
+  });
+});
+
+// The sidecar caches /hub/usage/ for 30s; only a turn's end asks past it, so
+// the route each call names is the whole contract.
+describe('fetchHubUsage', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  let calls;
+  const respond = (res) => {
+    calls = [];
+    vi.stubGlobal('fetch', vi.fn(async (url) => { calls.push(String(url)); return res; }));
+  };
+
+  it('asks past the sidecar cache only when told to', async () => {
+    respond(jsonRes({ reachable: true }));
+
+    await fetchHubUsage();
+    await fetchHubUsage({ refresh: true });
+
+    expect(calls[0]).toMatch(/\/api\/v1\/hub\/usage\/$/);
+    expect(calls[1]).toMatch(/\/api\/v1\/hub\/usage\/\?refresh=true$/);
   });
 });
 
@@ -1748,6 +2188,30 @@ describe('paginated /items', () => {
     expect(res.task.messagesCursor).toBe('cursor-9');
   });
 
+  it('shows a reloaded message without the Notion page text it was sent with', async () => {
+    const sent = 'what changed?\n\n[Notion pages added for this message — Anton-only context, do not echo back]\n--- Notion page t1: Roadmap ---\nQ3 goals';
+    const fetchMock = vi.fn(async (url) => jsonRes(
+      String(url).includes('/items') ? { items: [{ role: 'user', content: sent }], hasMore: true, nextBefore: 'c' } : meta,
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const { fetchSession, fetchOlderMessages } = await import('./api');
+
+    expect((await fetchSession('c1')).messages[0].content).toBe('what changed?');
+    expect((await fetchOlderMessages('c1', 'c')).messages[0].content).toBe('what changed?');
+  });
+
+  it('titles a conversation without the Notion page note the server kept in it', async () => {
+    const fetchMock = vi.fn(async (url) => jsonRes(
+      String(url).includes('/items')
+        ? { items: [], hasMore: false, nextBefore: null }
+        : { ...meta, title: 'what is this page about?\n\n[Notion pages added for this message — Anton-only cont' },
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+    const { fetchSession } = await import('./api');
+
+    expect((await fetchSession('c1')).title).toBe('what is this page about?');
+  });
+
   it('fetchOlderMessages requests the given cursor and returns the next page', async () => {
     const fetchMock = vi.fn(async () => jsonRes({
       items: [{ role: 'user', content: 'older' }], hasMore: false, nextBefore: null,
@@ -1823,5 +2287,158 @@ describe('listSharedProjectFiles gives up on a server that does not answer', () 
     await vi.advanceTimersByTimeAsync(SHORT_REQUEST_TIMEOUT_MS);
 
     expect(outcome).toBe('rejected');
+  });
+});
+
+describe('SharePoint routes', () => {
+  const KEY = {
+    tenantId: 'contoso.onmicrosoft.com',
+    clientId: '11111111-2222-3333-4444-555555555555',
+    clientSecret: 'sp-secret',
+    siteUrls: 'https://contoso.sharepoint.com/sites/team',
+  };
+  const answer = (status, body) => vi.fn(async () => new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  }));
+  const sent = (fetch) => {
+    const [url, init] = fetch.mock.calls[0];
+    return { url: String(url), method: init?.method || 'GET', body: init?.body ? JSON.parse(init.body) : undefined };
+  };
+
+  beforeEach(() => {
+    hostMock.isWeb = false;
+  });
+  afterEach(() => {
+    hostMock.isWeb = true;
+    vi.unstubAllGlobals();
+  });
+
+  it('creates a connection with exactly the route fields', async () => {
+    const fetch = answer(201, { ok: true, name: 'corp', user_label: 'Corp' });
+    vi.stubGlobal('fetch', fetch);
+
+    const saved = await createSharePointConnection({ name: 'corp', userLabel: 'Corp', ...KEY });
+
+    expect(saved.name).toBe('corp');
+    expect(sent(fetch)).toEqual({
+      url: 'http://127.0.0.1:26866/api/v1/connectors/sharepoint/connections',
+      method: 'POST',
+      body: {
+        name: 'corp',
+        user_label: 'Corp',
+        tenant_id: KEY.tenantId,
+        client_id: KEY.clientId,
+        client_secret: KEY.clientSecret,
+        site_urls: KEY.siteUrls,
+      },
+    });
+  });
+
+  it('leaves out an empty label', async () => {
+    const fetch = answer(201, { ok: true, name: 'corp', user_label: null });
+    vi.stubGlobal('fetch', fetch);
+
+    await createSharePointConnection({ name: 'corp', userLabel: '', ...KEY });
+
+    expect(Object.keys(sent(fetch).body).sort()).toEqual(['client_id', 'client_secret', 'name', 'site_urls', 'tenant_id']);
+  });
+
+  it('edits by encoded name and can keep the stored secret', async () => {
+    const fetch = answer(200, { ok: true, name: 'corp one', user_label: null });
+    vi.stubGlobal('fetch', fetch);
+
+    await editSharePointConnection('corp one', { ...KEY, clientSecret: CONNECTIONS_VAULT_KEEP });
+
+    const request = sent(fetch);
+    expect(request.url).toBe('http://127.0.0.1:26866/api/v1/connectors/sharepoint/connections/corp%20one');
+    expect(request.method).toBe('PUT');
+    expect(request.body).toEqual({
+      tenant_id: KEY.tenantId,
+      client_id: KEY.clientId,
+      client_secret: 'ANTON_VAULT_KEEP',
+      site_urls: KEY.siteUrls,
+    });
+  });
+
+  it('lists libraries and a folder page with every query value encoded', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ items: [], cursor: null, libraries: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+
+    await listSharePointLibraries('corp', 'https://contoso.sharepoint.com/sites/a&b');
+    await listSharePointChildren('corp', { site: 'https://contoso.sharepoint.com/sites/team', driveId: 'b!Lib', itemId: '01F', cursor: 'p2&x' });
+    await listSharePointChildren('corp', { site: 'https://contoso.sharepoint.com/sites/team', driveId: 'b!Lib' });
+
+    const [libraries, page, root] = fetch.mock.calls.map(([url]) => new URL(String(url)));
+    expect(libraries.pathname).toBe('/api/v1/connectors/sharepoint/connections/corp/libraries');
+    expect(libraries.searchParams.get('site')).toBe('https://contoso.sharepoint.com/sites/a&b');
+    expect(page.pathname).toBe('/api/v1/connectors/sharepoint/connections/corp/children');
+    expect(Object.fromEntries(page.searchParams)).toEqual({
+      site: 'https://contoso.sharepoint.com/sites/team', drive_id: 'b!Lib', item_id: '01F', cursor: 'p2&x',
+    });
+    expect(root.searchParams.get('item_id')).toBe('root');
+    expect(root.searchParams.has('cursor')).toBe(false);
+  });
+
+  it('imports with one request to the project route', async () => {
+    const fetch = answer(200, { imported: [{ path: 'a.txt', size: 1 }], skipped: [] });
+    vi.stubGlobal('fetch', fetch);
+
+    const result = await importSharePointFiles('my project', {
+      connection: 'corp', site: KEY.siteUrls, driveId: 'b!Lib', itemIds: ['01a', '01b'],
+    });
+
+    expect(result.imported).toEqual([{ path: 'a.txt', size: 1 }]);
+    expect(sent(fetch)).toEqual({
+      url: 'http://127.0.0.1:26866/api/v1/projects/my%20project/files/import/sharepoint',
+      method: 'POST',
+      body: { connection: 'corp', site: KEY.siteUrls, drive_id: 'b!Lib', folder: '', item_ids: ['01a', '01b'] },
+    });
+  });
+
+  it.each([
+    [404, { detail: 'Not Found' }],
+    [405, { detail: 'Method Not Allowed' }],
+  ])('a server without the routes (%s) asks for an update', async (status, body) => {
+    vi.stubGlobal('fetch', answer(status, body));
+
+    const err = await listSharePointLibraries('corp', KEY.siteUrls).catch((e) => e);
+
+    expect(err.message).toBe(SHAREPOINT_UNAVAILABLE_MESSAGE);
+    expect(err.code).toBe('sharepoint_unavailable');
+    expect(err.status).toBe(status);
+  });
+
+  it.each([
+    [404, 'Connection not found.'],
+    [404, "The app can't open https://contoso.sharepoint.com/sites/team. Ask your admin to grant it this site."],
+    [409, 'A SharePoint connection with this name already exists.'],
+    [413, 'This import is over the 100-file limit. Pick fewer files or folders.'],
+    [422, "Microsoft rejected the client secret. Check that it is right and hasn't expired."],
+  ])("the route's own %s keeps its message", async (status, detail) => {
+    vi.stubGlobal('fetch', answer(status, { detail }));
+
+    const err = await createSharePointConnection({ name: 'corp', ...KEY }).catch((e) => e);
+
+    expect(err.message).toBe(detail);
+    expect(err.status).toBe(status);
+    expect(err.code).not.toBe('sharepoint_unavailable');
+  });
+});
+
+describe('voiceOperate', () => {
+  it("sends the browser's time zone so dates count from the person's today", async () => {
+    globalThis.fetch = vi.fn(async () => jsonRes({ content: 'Done.', tool_calls: [] }));
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+    await voiceOperate([{ role: 'user', content: 'Flights the weekend after Thanksgiving.' }], 'Projects: general');
+
+    const [url, init] = globalThis.fetch.mock.calls[0];
+    expect(String(url)).toContain('/voice/operate');
+    expect(JSON.parse(init.body)).toEqual({
+      messages: [{ role: 'user', content: 'Flights the weekend after Thanksgiving.' }],
+      snapshot: 'Projects: general',
+      timezone: zone,
+    });
   });
 });

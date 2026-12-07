@@ -15,33 +15,22 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ToggleGroup as BaseToggleGroup } from '@base-ui/react/toggle-group';
 import { Toggle as BaseToggle } from '@base-ui/react/toggle';
-import { isoToEpoch } from '../../../lib/commentsReducer';
+import { commentKindFor, isOpenThread, isoToEpoch } from '../../../lib/commentsReducer';
 import { ConfirmModal } from '../../ConfirmModal';
 import { InboxCard } from './InboxCard';
 import { UnanchoredComposer } from './UnanchoredComposer';
 import { XIcon } from './icons';
 import { Tooltip } from '../../ui';
+import { PanelGuide } from '../PanelGuide';
+import { useTranslation } from '../../../../lib/i18n';
 
-// Slide-in entrance (mirrors the reference #act-panel: translateX(16px)→0 +
-// fade, same easing as the toolbar) — the `cw-comments-panel-in` keyframe
-// lives in globals.css alongside every other keyframe in the app.
-// `motion-reduce:!animate-none` (Tailwind's built-in variant) honors
-// reduced-motion; the `!` is required to beat the inline `animation` style.
+// It sits in the viewer's shared side panel (ViewerSidePanel), which plays
+// the slide in and out, so the inbox has no entrance of its own.
 
-const isClosed = (t) => t.status === 'resolved' || t.status === 'dismissed';
+const isClosed = (t) => !isOpenThread(t);
 
-// Empty-state copy — exact reference strings.
-const EMPTY_COPY = {
-  open: 'No open comments',
-  resolved: 'No resolved comments',
-  all: 'No comments yet',
-};
-
-const TABS = [
-  ['open', 'Open'],
-  ['resolved', 'Resolved'],
-  ['all', 'All'],
-];
+// Empty-state copy — exact reference strings (comments.panel.empty.*).
+const TABS = ['open', 'resolved', 'all'];
 
 export function CommentsPanel({
   threads = [],
@@ -54,19 +43,30 @@ export function CommentsPanel({
   onAddressWithAgent,
   agentBusy = false,
   agentWorkingThreadId = null,
+  agentQueuedThreadIds = [],
   onDeleteThread,
+  // Saves an edit of your own comment made right in its card.
+  onEditThread,
   onCreate,
   onClose,
   onHoverThread,
   onLeaveThread,
   onFocusThread,
+  loadImage = null,
+  // Replying from the inbox, where nothing else holds the thread (a doc's
+  // comments): a card clicked opens to its replies (InboxCard) and stays open
+  // until another is, so going back to its place keeps a reply being typed.
+  // Without it a card ignores `expanded`.
+  onReply = null,
 }) {
+  const { t: tr } = useTranslation('artifacts');
   const [tab, setTab] = useState('open');
   const listRef = useRef(null);
   // Pending delete confirmation, panel-level so there's ONE modal instance.
   // ConfirmModal instead of window.confirm — the native dialog steals
   // webContents focus in Electron and leaves inputs dead afterwards.
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [expandedId, setExpandedId] = useState(null);
 
   const groups = useMemo(() => {
     const notDismissed = threads.filter((t) => t.status !== 'dismissed');
@@ -93,16 +93,15 @@ export function CommentsPanel({
   return (
     <div
       className="artifact-comments-panel flex flex-col gap-[10px] bg-surface px-3 py-2
-        font-[family-name:var(--font-body)] motion-reduce:!animate-none"
-      style={{ animation: 'cw-comments-panel-in var(--dur-layout) var(--ease-out)' }}
+        font-[family-name:var(--font-body)]"
     >
       {/* Header */}
       <div className="flex items-center justify-between shrink-0">
-        <span className="text-[18px] font-semibold leading-[28px] text-ink">Comments</span>
-        <Tooltip content="Close comments panel">
+        <span className="text-[18px] font-semibold leading-[28px] text-ink">{tr('comments.panel.title')}</span>
+        <Tooltip content={tr('comments.panel.close')}>
           <button
             type="button"
-            aria-label="Close comments panel"
+            aria-label={tr('comments.panel.close')}
             className="w-[24px] h-[24px] flex items-center justify-center bg-transparent border-0
               rounded-[6px] p-0 cursor-pointer text-ink-3 transition-colors
               hover:text-ink hover:bg-surface-2"
@@ -116,11 +115,17 @@ export function CommentsPanel({
       {/* Notices */}
       {expired && (
         <div className="shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-[#FEF3C7] text-[#B45309]">
-          Session expired — reload to see new comments.
+          {tr('comments.panel.expired')}
         </div>
       )}
+      {/* A warning, not a state: it fades and clears on its own
+          (useArtifactComments), and loading keeps retrying underneath. */}
       {error && (
-        <div className="shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-[#FEE2E2] text-[#8F321A]">
+        <div
+          key={error}
+          role="status"
+          className="artifact-comments-warning shrink-0 rounded-[6px] px-2 py-[6px] text-[12px] leading-[16px] bg-[#FEF3C7] text-[#B45309]"
+        >
           {error}
         </div>
       )}
@@ -133,10 +138,11 @@ export function CommentsPanel({
           const pick = next.find((v) => v !== tab);
           if (pick) setTab(pick);
         }}
-        aria-label="Filter comments"
+        aria-label={tr('comments.panel.filter')}
         className="flex gap-[2px] bg-surface-2 rounded-card-row p-[2px] shrink-0"
       >
-        {TABS.map(([value, label]) => {
+        {TABS.map((value) => {
+          const label = tr(`comments.panel.tabs.${value}`);
           const n = groups[value].length;
           return (
             <BaseToggle
@@ -163,10 +169,9 @@ export function CommentsPanel({
       {/* Card list — scrollbar hugs the panel edge instead of stealing card width. */}
       <div ref={listRef}
         className="flex-1 overflow-y-auto flex flex-col gap-[10px] -mr-[10px] pr-1 overscroll-contain">
+        {/* Nothing in this tab: the guide, in the middle of the list. */}
         {visible.length === 0 && (
-          <div className="text-center text-[12px] leading-[16px] text-ink-4 py-6">
-            {EMPTY_COPY[tab]}
-          </div>
+          <PanelGuide title={tr(`comments.panel.empty.${tab}`)} text={tr('comments.guide.body')} />
         )}
         {visible.map((t) => (
           <InboxCard
@@ -178,30 +183,43 @@ export function CommentsPanel({
             canAddressWithAgent={capabilities?.canAddressWithAgent === true}
             agentBusy={agentBusy}
             agentWorking={agentWorkingThreadId === t.id}
+            agentQueued={(agentQueuedThreadIds || []).includes(t.id)}
             onStatus={onStatus}
             onAddressWithAgent={onAddressWithAgent}
+            loadImage={loadImage}
+            onEditThread={onEditThread}
             onRequestDelete={setPendingDelete}
             onHover={onHoverThread}
             onLeave={onLeaveThread}
-            onFocus={onFocusThread}
+            onFocus={(id) => {
+              setExpandedId(id);
+              onFocusThread?.(id);
+            }}
+            onReply={onReply}
+            expanded={expandedId === t.id}
           />
         ))}
       </div>
+
+      {/* With comments to show, the guide waits under them. */}
+      {visible.length > 0 && (
+        <PanelGuide placement="bottom" title={tr('comments.guide.title')} text={tr('comments.guide.body')} />
+      )}
 
       {/* Pinned composer — general (unanchored) comments, selector: null.
           New threads are open and sort newest-first, so scroll to top. */}
       <UnanchoredComposer
         onCreate={onCreate}
-        kind={viewer?.role === 'reviewer' ? 'issue' : 'review'}
-        placeholder={viewer?.role === 'reviewer' ? 'Report an issue…' : 'Add a comment…'}
+        kind={commentKindFor(viewer)}
+        placeholder={viewer?.role === 'reviewer' ? tr('comments.panel.reportIssue') : tr('comments.composer.placeholder')}
         onPosted={() => listRef.current?.scrollTo({ top: 0 })}
       />
 
       <ConfirmModal
         open={!!pendingDelete}
-        title="Delete this comment thread?"
-        message="The entire comment thread will be permanently deleted."
-        confirmLabel="Delete"
+        title={tr('comments.panel.deleteTitle')}
+        message={tr('comments.panel.deleteMessage')}
+        confirmLabel={tr('common.delete')}
         destructive
         onConfirm={runPendingDelete}
         onClose={() => setPendingDelete(null)}

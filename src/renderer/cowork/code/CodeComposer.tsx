@@ -1,8 +1,11 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import Ico from '../components/Icons';
+import { ComposerFrame } from '../components/chat/ComposerFrame';
+import { useFitTextarea } from '../components/chat/useFitTextarea';
 import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import { Textarea } from '../components/ui/Input';
+import { useTranslation } from '../../lib/i18n';
 import { codingApi, type CodingSession, type EngineCommand, type InputReference, type PermissionMode, type SkillLibraryItem, type TaskMode } from './api';
 import { ComposerAddMenu } from './ComposerAddMenu';
 import { planModeCommand } from './planModeCommand';
@@ -24,6 +27,7 @@ type CodeComposerProps = {
   onModeSend?: (prompt: string, mode: TaskMode, attachments: InputReference[]) => Promise<void>;
   supportsPlanning?: boolean;
   planningLoading?: boolean;
+  canRecreateWorkspace?: boolean | null;
   onStop: () => Promise<void>;
   commands: EngineCommand[];
   onClientCommand: (command: EngineCommand) => void;
@@ -59,6 +63,8 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && left.session.id === right.session.id
     && left.session.status === right.session.status
     && left.session.run_status === right.session.run_status
+    && left.session.workspace_path === right.session.workspace_path
+    && left.session.computer_is_local === right.session.computer_is_local
     && left.session.engine_id === right.session.engine_id
     && left.session.project_id === right.session.project_id
     && left.session.permission_mode === right.session.permission_mode
@@ -68,6 +74,7 @@ function sameComposerProps(left: CodeComposerProps, right: CodeComposerProps): b
     && (!right.supportsPlanning || isActiveStatus(right.session.status) || left.session.event_count === right.session.event_count)
     && left.supportsPlanning === right.supportsPlanning
     && left.planningLoading === right.planningLoading
+    && left.canRecreateWorkspace === right.canRecreateWorkspace
     && left.referenceRequest?.id === right.referenceRequest?.id
     && sameStrings(left.history, right.history);
 }
@@ -79,6 +86,7 @@ export const CodeComposer = memo(function CodeComposer({
   onModeSend,
   supportsPlanning = false,
   planningLoading = false,
+  canRecreateWorkspace = false,
   onStop,
   commands,
   onClientCommand,
@@ -86,6 +94,7 @@ export const CodeComposer = memo(function CodeComposer({
   history = [],
   referenceRequest = null,
 }: CodeComposerProps) {
+  const { t } = useTranslation('code');
   const [prompt, setPrompt] = useState(() => readComposerDraft(session.id)?.prompt ?? '');
   const [commandIndex, setCommandIndex] = useState(0);
   const [attachments, setAttachments] = useState<InputReference[]>(() => readComposerDraft(session.id)?.attachments ?? []);
@@ -98,6 +107,8 @@ export const CodeComposer = memo(function CodeComposer({
   const [delivery, setDelivery] = useState<'queue' | 'steer'>('queue');
   const [draftMode, setDraftMode] = useState<TaskMode | undefined>(() => readComposerDraft(session.id)?.taskMode);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  useFitTextarea(textareaRef, prompt);
   const historyDraftRef = useRef('');
   const active = isActiveStatus(session.status);
   const canPlan = supportsPlanning && !!onModeSend;
@@ -107,11 +118,13 @@ export const CodeComposer = memo(function CodeComposer({
   // With no workspace there is nothing for a follow-up to run in; the lip
   // already explains why, so no mode hint is needed.
   const notStarted = !active && taskNeverStarted(session);
+  const preparationHint = canRecreateWorkspace === null ? 'composer.inputAriaLabel'
+    : canRecreateWorkspace ? 'composer.placeholder.recoverable' : 'composer.placeholder.notStarted';
   const modeBlocked = !active && (planningLoading || (modeChange && !canPlan));
   const sendBlocked = notStarted || modeBlocked;
   const modeHint = notStarted ? ''
-    : !active && planningLoading ? 'Checking available task modes…'
-    : modeBlocked ? 'This task mode is unavailable. Change the mode before sending.' : '';
+    : !active && planningLoading ? t('composer.checkingModes')
+    : modeBlocked ? t('composer.modeUnavailable') : '';
   const previousLiveMode = useRef({ mode: session.task_mode, active });
   // A mode chosen for the next turn must not silently become a steer/queue
   // if another window starts work first. Follow the live mode until idle.
@@ -136,6 +149,14 @@ export const CodeComposer = memo(function CodeComposer({
     setAttachments((current) => mergeReferences(current, [referenceRequest.item]));
   }, [referenceRequest]);
   useEffect(() => setCommandIndex(0), [commandQuery]);
+  // The "+" menu hands focus back to its own button when it closes, so after
+  // the file dialog Enter would reopen the menu. Cancel is a native-only event.
+  useEffect(() => {
+    const input = fileInputRef.current;
+    const refocus = () => textareaRef.current?.focus();
+    input?.addEventListener('cancel', refocus);
+    return () => input?.removeEventListener('cancel', refocus);
+  }, []);
   useEffect(() => {
     setMentionIndex(0);
     if (mentionQuery == null) {
@@ -151,6 +172,9 @@ export const CodeComposer = memo(function CodeComposer({
     return () => { alive = false; window.clearTimeout(timer); };
   }, [mentionQuery, session.id]);
 
+  // A failed send puts its text back. The field stays editable while a send is
+  // pending, so anything typed since is kept after it.
+  const restorePrompt = (sent: string) => setPrompt((current) => current ? `${sent}\n${current}` : sent);
   const chooseCommand = async (command: EngineCommand) => {
     if (busy) return;
     if (command.name === 'plan' && canPlan && !active) {
@@ -173,7 +197,7 @@ export const CodeComposer = memo(function CodeComposer({
     try {
       await onSend(commandPrompt, active ? 'queue' : 'turn', []);
     } catch {
-      setPrompt(commandPrompt);
+      restorePrompt(commandPrompt);
     }
   };
   const choosePaletteItem = (item: CodePaletteItem) => {
@@ -215,14 +239,15 @@ export const CodeComposer = memo(function CodeComposer({
         await onSend(value, active ? (waiting ? 'queue' : delivery) : 'turn', submittedAttachments);
       }
     } catch {
-      setPrompt(value);
-      setAttachments(submittedAttachments);
+      restorePrompt(value);
+      setAttachments((current) => mergeReferences(submittedAttachments, current));
     }
   };
   return (
     <div className="code-composer">
-      <div
-        className={`code-composer__shell${draggingFiles ? ' is-dragging-files' : ''}`}
+      <ComposerFrame
+        className="code-composer__shell"
+        dragging={draggingFiles}
         onDragEnter={(event) => {
           if (event.dataTransfer.types.includes('Files')) {
             event.preventDefault();
@@ -241,7 +266,7 @@ export const CodeComposer = memo(function CodeComposer({
           attachFiles(event.dataTransfer.files);
         }}
       >
-        {draggingFiles && <div className="code-drop-hint">Drop files to attach</div>}
+        {draggingFiles && <div className="code-drop-hint">{t('composer.dropHint')}</div>}
         {commandQuery != null && (
           <CodeCommandPalette
             items={paletteItems}
@@ -264,12 +289,15 @@ export const CodeComposer = memo(function CodeComposer({
           onRemove={(path) => setAttachments((current) => current.filter((item) => item.path !== path))}
         />
         <Textarea
+          ref={textareaRef}
           value={prompt}
           onChange={(value: string) => { setPrompt(value); setHistoryIndex(null); }}
           rows={2}
-          placeholder={active ? waiting ? 'Queue a follow-up while the agent waits…' : delivery === 'steer' ? 'Steer the current work…' : 'Add a follow-up for after this turn…' : notStarted ? 'Start a new task to continue' : recoverable ? 'Reopen the task, then say how to continue…' : mode === 'plan' ? 'Refine the plan…' : 'Ask for another change…'}
-          aria-label="Follow-up instruction"
-          disabled={busy || notStarted}
+          placeholder={active ? waiting ? t('composer.placeholder.queueWhileWaiting') : delivery === 'steer' ? t('composer.placeholder.steer') : t('composer.placeholder.followUp') : notStarted ? t(preparationHint) : recoverable ? t('composer.placeholder.recoverable') : mode === 'plan' ? t('composer.placeholder.refinePlan') : t('composer.placeholder.anotherChange')}
+          aria-label={t('composer.inputAriaLabel')}
+          // Not disabled while a send is in flight: a disabled field drops
+          // focus, so whatever the reader types next would be lost.
+          disabled={notStarted}
           onPaste={(event: React.ClipboardEvent<HTMLTextAreaElement>) => {
             if (!event.clipboardData.files.length) return;
             event.preventDefault();
@@ -353,31 +381,32 @@ export const CodeComposer = memo(function CodeComposer({
             onChange={(event) => {
               attachFiles(event.target.files);
               event.target.value = '';
+              textareaRef.current?.focus();
             }}
           />
           <ComposerAddMenu disabled={busy} onAttach={() => fileInputRef.current?.click()}
             planMode={mode === 'plan'} planDisabled={active}
             onPlanChange={canPlan || draftMode !== undefined ? enabled => setDraftMode(enabled ? 'plan' : 'build') : undefined} />
-          {mode === 'plan' && <span className="code-composer__permission-label">When building:</span>}
+          {mode === 'plan' && <span className="code-composer__permission-label">{t('composer.whenBuilding')}</span>}
           <PermissionSelect
             value={session.permission_mode}
             onValueChange={(value) => void onPermissionChange(value)}
             // The server rejects task-control changes mid-turn.
             disabled={busy || active}
-            disabledReason={active ? 'Permissions can be changed after the current turn finishes' : undefined}
+            disabledReason={active ? t('composer.permissionsLocked') : undefined}
           />
           <span className="code-composer__actions-spacer" aria-hidden="true" />
           <div className="code-composer__delivery">
-            {active && <Button variant="subtle" size="sm" disabled={busy} onClick={() => void onStop()} aria-label="Stop coding agent">{Ico.stop(12)} Stop</Button>}
-            {active && hasDraft && <Select variant="pill" aria-label="Instruction delivery" value={waiting ? 'queue' : delivery} disabled={busy || waiting}
+            {active && <Button variant="subtle" size="sm" disabled={busy} onClick={() => void onStop()} aria-label={t('composer.stopAriaLabel')}>{Ico.stop(12)} {t('composer.stop')}</Button>}
+            {active && hasDraft && <Select variant="pill" aria-label={t('composer.deliveryAriaLabel')} value={waiting ? 'queue' : delivery} disabled={busy || waiting}
               onValueChange={(value: string) => setDelivery(value === 'steer' ? 'steer' : 'queue')}
-              options={[{ value: 'queue', label: 'Queue' }, { value: 'steer', label: 'Steer' }]} />}
-            {(!active || hasDraft) && <Button variant="primary" size="sm" disabled={busy || !hasDraft || sendBlocked} onClick={() => void submit()} aria-label={active ? delivery === 'steer' && !waiting ? 'Steer current turn' : 'Queue instruction' : 'Send follow-up'}>
-              {Ico.send(14)} {active ? delivery === 'steer' && !waiting ? 'Steer' : 'Queue' : 'Send'}
+              options={[{ value: 'queue', label: t('composer.queue') }, { value: 'steer', label: t('composer.steer') }]} />}
+            {(!active || hasDraft) && <Button variant="primary" size="sm" disabled={busy || !hasDraft || sendBlocked} onClick={() => void submit()} aria-label={active ? delivery === 'steer' && !waiting ? t('composer.steerAriaLabel') : t('composer.queueAriaLabel') : t('composer.sendAriaLabel')}>
+              {Ico.send(14)} {active ? delivery === 'steer' && !waiting ? t('composer.steer') : t('composer.queue') : t('composer.send')}
             </Button>}
           </div>
         </div>
-      </div>
+      </ComposerFrame>
       <SkillDetailModal item={detailItem} onClose={() => setDetailItem(null)} />
     </div>
   );

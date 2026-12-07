@@ -9,14 +9,19 @@ import RestartConfirmHost from './RestartConfirmHost';
 import OrbitMorph from './cowork/components/ui/OrbitMorph';
 import { WelcomeLoading, applyArcadePreset } from './WelcomeLoading';
 import { Tooltip } from './cowork/components/ui/Tooltip';
-import { host, type AccountOwnershipQuestion, type ShellAutoUpdateSnapshot } from './platform/host';
+import { host, type AccountOwnershipQuestion } from './platform/host';
+import type { UpdateCoordinatorState } from '../shared/update-coordinator';
 import { ShellTooOldNotice } from './ShellTooOldNotice';
+import { ShellOsCappedNotice } from './ShellOsCappedNotice';
 import type { ShellSupportVerdict } from '../shared/shell-support';
 import { loadSkin, persistSkin } from './lib/skins';
 import { syncSettingsToDb, syncModelsToDbWithRetry } from './lib/syncSettings';
 import { resolveBootTarget, resolveRegistrationConsent } from './lib/bootTarget';
 import { setOrgMode } from './lib/orgMode';
 import { setLiveApps } from './lib/liveApps';
+import { setDraftLinks } from './lib/draftLinks';
+import { setArtifactWebsites } from './lib/artifactWebsites';
+import { resolveDocsEnabled, setDocsEnabled } from './lib/docsEnabled';
 import { trackBootScreenResolved, trackShellUpdatePhase, drainUpdateJournal } from './cowork/lib/analytics';
 import { hasBootedBefore, rememberBooted, welcomeFloorMs } from './lib/bootWelcome';
 import { runPostAuthHandshake } from './lib/postAuth';
@@ -24,6 +29,7 @@ import { deriveBootStatus } from '../shared/boot-status';
 import { PLATFORM_UI } from './lib/deployment';
 import { checkServiceReady } from './lib/serviceReady';
 import ServiceUnavailable from './ServiceUnavailable';
+import { sharedTranslator, useTranslation } from './lib/i18n';
 import './styles.css';
 
 // Onboarding flow:
@@ -69,6 +75,7 @@ function MoonIcon({ size = 16 }: { size?: IconSize }) {
 }
 
 export default function App() {
+  const { t } = useTranslation('app');
   // Code fixtures are a development-only visual QA surface. Let them bypass
   // first-run/auth routing so interrupted, approval, failure, dense, and
   // responsive states stay deterministic even on a clean local profile.
@@ -87,20 +94,23 @@ export default function App() {
     setRetrying(true);
     try {
       const result = await checkServiceReady(() => host.checkConfigured());
-      setOrgMode(result.orgMode ?? host.isWeb);
+      const orgMode = result.orgMode ?? host.isWeb;
+      setOrgMode(orgMode);
       setLiveApps(result.liveApps);
+      setDraftLinks(result.draftLinks);
+      setArtifactWebsites(result.artifactWebsites);
+      setDocsEnabled(resolveDocsEnabled(result.docsEnabled, orgMode));
       setServiceUnconfigured(result.state === 'unconfigured');
       setPage(result.state === 'ready' ? 'terminal' : 'auth');
     } finally {
       setRetrying(false);
     }
   }, []);
+  const [updateState, setUpdateState] = useState<UpdateCoordinatorState | null>(null);
   // ENG-749: progress line under the welcome orb while the loading screen is
   // held open through a boot-time update: an OTA, or the boot install of a
   // stranded shell update.
-  const [otaPhase, setOtaPhase] = useState<string | null>(null);
-  const [shellAuto, setShellAuto] = useState<ShellAutoUpdateSnapshot | null>(null);
-  const bootStatus = deriveBootStatus({ ota: { phase: otaPhase }, shell: { phase: shellAuto?.phase ?? null } });
+  const bootStatus = deriveBootStatus(updateState, sharedTranslator('app'));
   // ENG-1047: is the installed shell inside the supported desktop window? The
   // UI hot-updates while the shell waits for a relaunch, so a newer UI on a
   // shell weeks old is routine — and until now silent. Resolved once per
@@ -108,6 +118,7 @@ export default function App() {
   // Dismissal is this mount's state only, so the notice is back next launch.
   const [shellSupport, setShellSupport] = useState<ShellSupportVerdict | null>(null);
   const [tooOldDismissed, setTooOldDismissed] = useState(false);
+  const [osCappedDismissed, setOsCappedDismissed] = useState(false);
   useEffect(() => {
     let cancelled = false;
     host.getShellSupport()
@@ -147,30 +158,13 @@ export default function App() {
     applyArcadePreset(skin);
   }, [theme, skin]);
 
-  // Reflect boot-time OTA progress on the loading screen (ENG-749). Mounted for
-  // the app's lifetime so the message is live while init() holds on the gate.
-  // `shell-available` is the manual reinstall notice (ENG-849), which the
-  // sidebar banner owns.
+  // Mounted for the app's lifetime so shell milestones reach PostHog from the
+  // first screen, onboarding included.
   useEffect(() => {
-    return host.onUpdateStatus((status) => {
-      if (status?.phase === 'shell-available') return;
-      setOtaPhase(status?.phase ?? null);
+    return host.watchUpdateState((state) => {
+      setUpdateState(state);
+      trackShellUpdatePhase(state.shell.snapshot);
     });
-  }, []);
-
-  // Report shell auto-update milestones to PostHog, and feed the boot line.
-  // Pull once for reload recovery, then subscribe. No-ops in web.
-  // Tracked here, not in CoworkApp, so onboarding screens are covered.
-  useEffect(() => {
-    let cancelled = false;
-    const receive = (snapshot: ShellAutoUpdateSnapshot) => {
-      if (cancelled) return;
-      setShellAuto(snapshot ?? null);
-      trackShellUpdatePhase(snapshot);
-    };
-    host.getShellAutoUpdate().then(receive).catch(() => {});
-    const unsubscribe = host.onShellAutoUpdate(receive);
-    return () => { cancelled = true; unsubscribe(); };
   }, []);
 
   useEffect(() => {
@@ -209,8 +203,14 @@ export default function App() {
       // Fail-safe for an unresolved mode: treat it as org in the web build. The
       // opposite default would render desktop-only artifact actions (Share,
       // Update, the iframe preview) in an org deployment whose /health blipped.
-      setOrgMode(decision.orgMode ?? host.isWeb);
+      const orgMode = decision.orgMode ?? host.isWeb;
+      setOrgMode(orgMode);
       setLiveApps(decision.liveApps);
+      setDraftLinks(decision.draftLinks);
+      setArtifactWebsites(decision.artifactWebsites);
+      // After the fail-safe above: an unreadable /health hides doc entries in
+      // the web build and keeps them on desktop.
+      setDocsEnabled(resolveDocsEnabled(decision.docsEnabled, orgMode));
       // ENG-921: record the resolved first screen + ground-truth server-install
       // state before sign-in, so first-run breakage between download and a
       // healthy server is measurable (app_installed only fires once the server
@@ -323,8 +323,8 @@ export default function App() {
       // the history was theirs, with nothing said about why it is not.
       setOwnershipError(
         reason === 'account-changed'
-          ? 'The signed-in account changed. Sign in again to answer this.'
-          : 'Could not take that data. Nothing was changed — try again.',
+          ? t('ownership.accountChanged')
+          : t('ownership.claimFailed'),
       );
       return;
     }
@@ -335,7 +335,7 @@ export default function App() {
     // screen, and the conversation caches behind it, came from the other
     // database.
     window.location.reload();
-  }, [ownership]);
+  }, [ownership, t]);
 
   const isMac = host.isMac();
   const isArcadePage = page !== 'terminal';
@@ -370,8 +370,16 @@ export default function App() {
       {page !== 'loading' && shellSupport?.status === 'too-old' && !tooOldDismissed && (
         <ShellTooOldNotice
           verdict={shellSupport}
-          shellAuto={shellAuto}
+          shellAuto={updateState?.shell.snapshot ?? null}
           onDismiss={() => setTooOldDismissed(true)}
+          topOffset={isMac ? 40 : 12}
+        />
+      )}
+
+      {page !== 'loading' && shellSupport?.status === 'os-capped' && !osCappedDismissed && (
+        <ShellOsCappedNotice
+          verdict={shellSupport}
+          onDismiss={() => setOsCappedDismissed(true)}
           topOffset={isMac ? 40 : 12}
         />
       )}
@@ -390,16 +398,16 @@ export default function App() {
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 18, padding: 24, textAlign: 'center' }}
         >
           <OrbitMorph state="thinking" size={72} />
-          <div className="arc-welcome-title">Couldn't finish setup</div>
+          <div className="arc-welcome-title">{t('shell.setupErrorTitle')}</div>
           <div style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--arc-muted)', maxWidth: 380 }}>
-            Your provider is saved, but we couldn't apply your model. Check your connection, then try again.
+            {t('shell.setupErrorBody')}
           </div>
           <button
             className="arc-btn"
             disabled={retrying}
             onClick={async () => { setRetrying(true); try { await handlePostAuth(); } finally { setRetrying(false); } }}
           >
-            {retrying ? 'Retrying…' : 'Retry'}
+            {retrying ? t('shell.retrying') : t('shell.retry')}
           </button>
         </div>
       )}
@@ -416,10 +424,10 @@ export default function App() {
           prior visit) still renders in it, there's just no control to
           switch into/out of it from onboarding. */}
       {isArcadePage && (
-        <Tooltip content={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+        <Tooltip content={theme === 'dark' ? t('shell.switchToLight') : t('shell.switchToDark')}>
           <button
-            onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
-            aria-label="Toggle colour theme"
+            onClick={() => setTheme((current) => (current === 'dark' ? 'light' : 'dark'))}
+            aria-label={t('shell.toggleTheme')}
             className="arcade-theme-toggle"
             style={{ zIndex: 200 }}
           >

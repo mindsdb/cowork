@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Ico from '../../components/Icons';
 import { Alert, Button } from '../../components/ui';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
@@ -6,10 +6,17 @@ import { fetchHealth } from '../../api';
 import { host, getVersionInfo, isElectron } from '../../../platform/host';
 import { unifiedVersion, SKEW_WARN_DAYS } from '../../../../shared/version';
 import { versionRows } from '../../lib/versionRows';
-import { MIN_SUPPORTED_SHELL, SUPPORTED_SHELL_WINDOW_DAYS } from '../../../../shared/shell-support';
-import { shellAutoOwnsBanner, debInstallStep, abortedInstallHint } from '../../../../shared/update-banner';
+import {
+  deriveShellOsCappedNotice,
+  MIN_MACOS_FOR_LATEST_SHELL,
+  MIN_SUPPORTED_SHELL,
+  SUPPORTED_SHELL_WINDOW_DAYS,
+} from '../../../../shared/shell-support';
+import { deriveUpdateBanner, debInstallStep } from '../../../../shared/update-banner';
 import { Section, SettingsSectionPanel } from './settingsLayout';
-import { STOCK_PRODUCT_NAME } from '../../../../shared/product-name';
+import { STOCK_PRODUCT_NAME, STOCK_SHORT_NAME } from '../../../../shared/product-name';
+import { productName } from '../../../lib/deploymentBrand';
+import { sharedTranslator, useTranslation } from '../../../lib/i18n';
 
 const UPDATE_CARD_CLASS =
   'flex items-center gap-3 flex-wrap py-2.5 px-3 border border-solid ' +
@@ -22,26 +29,21 @@ const UPDATE_CARD_BODY_CLASS = 'flex flex-col gap-0.5 flex-1 min-w-[160px]';
 // mock that module wholesale.
 export const BACKEND_VERSION_TIMEOUT_MS = 10_000;
 export const BACKEND_VERSION_RETRY_MS = 5_000;
-// What the rows show while no version has answered. Copied into the details
-// text as-is, so a bug report says "Server: Unavailable" rather than a dash.
-const BACKEND_VERSION_PLACEHOLDER = { loading: 'Loading…', unavailable: 'Unavailable' };
+// What the rows show while no version has answered (keys under
+// updates.backendVersion). Copied into the details text as-is, so a bug report
+// says "Server: Unavailable" rather than a dash.
+const BACKEND_VERSION_PLACEHOLDER = { loading: 'updates.backendVersion.loading', unavailable: 'updates.backendVersion.unavailable' };
 
-// The Updates settings section: current-version readout plus the on-demand
-// update check/apply flow. Self-contained — it owns every piece of state its
-// UI needs (versions, the check result, in-flight/applied flags), so nothing
-// here leaks into the rest of SettingsView. The Save `footer` is rendered by
-// the parent and passed through, and the shell (installer) update hand-off
-// comes in via `shellUpdate` / `onDownloadShellUpdate`.
+// The Updates settings section. Its pending-update card is the sidebar's
+// banner, from the same state, so the two cannot disagree.
 export default function UpdatesSection({
   footer,
   serverOnline = false,
-  shellUpdate = null,
-  onDownloadShellUpdate,
-  shellAutoUpdate = null,
-  onDownloadShellAutoUpdate,
-  onInstallShellAutoUpdate,
-  onRetryShellAutoUpdate,
+  updateState = null,
+  onUpdateAction,
 }) {
+  const { t } = useTranslation('settingsSystem');
+  const shortName = productName(STOCK_SHORT_NAME);
   const [versionInfo, setVersionInfo] = useState({ app: '', ui: null, source: 'web', buildKind: null });
   // Backend (server + agent) versions, read from /health. `state` is
   // 'loading' until the first answer, 'ok' once it has one, 'unavailable' when
@@ -56,14 +58,14 @@ export default function UpdatesSection({
   // instead of leaving the button looking like it silently did nothing.
   const [versionCopyState, setVersionCopyState] = useState('idle');
   // ENG-671 — on-demand "Check for updates". `checkResult` is null (idle) or a
-  // summary { ok, offline, updateAvailable, uiUpdateAvailable,
-  // serverUpdateAvailable, uiVersion?, serverVersion? } from host.checkForUpdates().
+  // summary { ok, offline, updateAvailable, … } from host.checkForUpdates().
+  // It drives only the status line; the card renders from the update state.
   const [checkingUpdates, setCheckingUpdates] = useState(false);
   const [checkResult, setCheckResult] = useState(null);
   const [applyingUpdate, setApplyingUpdate] = useState(false);
-  // Set when applyUpdate() resolves false — a normal, expected failure path
+  // Set when the apply resolves false — a normal, expected failure path
   // (failed download, compatibility rejection, update disappeared between
-  // check and apply), distinct from the thrown-exception case below.
+  // check and apply), distinct from a thrown exception.
   const [applyError, setApplyError] = useState(false);
   // The shell (installer) download is a hand-off to the browser — we can't
   // detect when it finishes, so once the user triggers it for a given version
@@ -151,29 +153,35 @@ export default function UpdatesSection({
     }
   };
 
-  const applyInFlight = useRef(false);
-  const handleApplyUpdateNow = async () => {
-    if (applyInFlight.current) return;
-    applyInFlight.current = true;
+  const handleAction = async (banner) => {
+    if (!onUpdateAction || !banner?.action) return;
+    if (banner.kind === 'shell-manual') {
+      // A browser hand-off has no end to detect, so show the guidance now.
+      if (banner.version) setShellDownloadedVersion(banner.version);
+      await onUpdateAction(banner.action, { url: updateState?.shell?.manualDownloadUrl });
+      return;
+    }
     setApplyError(false);
     // The button reads "Restarting…" only once the restart proceeds, not
     // while the running-tasks dialog is open (ENG-3291).
-    const applied = await host.applyUpdate({ onProceed: () => setApplyingUpdate(true) }).catch(() => false);
-    applyInFlight.current = false;
+    const result = await Promise.resolve(onUpdateAction(banner.action, { onProceed: () => setApplyingUpdate(true) })).catch(() => false);
     // The person chose to keep their running tasks (ENG-3291): not an error,
     // the card simply offers Restart now again.
-    if (applied === 'cancelled') { setApplyingUpdate(false); return; }
-    // Success reloads the window; a resolved false or throw returns to retry.
-    setApplyingUpdate(applied);
-    setApplyError(!applied);
+    if (result === 'cancelled') { setApplyingUpdate(false); return; }
+    if (result === 'busy') return;
+    if (result === 'stale') { setApplyingUpdate(false); return; }
+    // A retry or download is not a restart, so it never reads "Restarting…".
+    const restart = banner.action === 'reload' || banner.action === 'relaunch';
+    setApplyingUpdate(restart && result === true);
+    setApplyError(restart && result !== true);
   };
 
   return (
     <SettingsSectionPanel footer={footer}>
       <div className="border border-solid border-line rounded-card bg-surface-glass backdrop-blur-[var(--surface-glass-blur)] mb-[14px] overflow-hidden pt-0 px-[18px] pb-2">
         <Section
-          title="Current version"
-          subtitle="The version currently running. Server and UI updates are applied automatically at launch; components under the hood are shown in details."
+          title={t('updates.currentVersion.title')}
+          subtitle={t('updates.currentVersion.subtitle')}
         >
           {(() => {
             const baked = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '';
@@ -188,52 +196,66 @@ export default function UpdatesSection({
             const unified = unifiedVersion([uiVer, serverVersion, antonVersion]);
             const outOfSync = !!unified && unified.skewDays >= SKEW_WARN_DAYS;
             const shellTooOld = shellSupport?.status === 'too-old';
+            const osCappedNotice = deriveShellOsCappedNotice(shellSupport, sharedTranslator('app'));
             // Off web the backend rows always say something: a version, or why
             // there is none yet. On web the sidecar is the host, so a missing
             // version there keeps the plain dash.
             const backendPlaceholder = isElectron
-              ? (BACKEND_VERSION_PLACEHOLDER[backendVersions.state] || '—')
+              ? (BACKEND_VERSION_PLACEHOLDER[backendVersions.state] ? t(BACKEND_VERSION_PLACEHOLDER[backendVersions.state]) : '—')
               : '—';
             const rows = versionRows({
               versionInfo, bakedVersion: baked, serverVersion, antonVersion,
-              shellTooOld, backendPlaceholder,
+              shellTooOld, osCappedMacosMajor: osCappedNotice ? shellSupport.macosMajor : null,
+              backendPlaceholder,
             });
             const copyText = rows.map(([k, v]) => `${k}: ${v}`).join('\n');
             return (
               <div className="flex flex-col gap-2 text-sm text-ink">
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <span title={unified ? `Release week ${unified.cycleRange}` : undefined} className="font-[family-name:var(--font-mono)] text-md font-semibold">
+                  <span title={unified ? t('updates.currentVersion.releaseWeek', { range: unified.cycleRange }) : undefined} className="text-md font-semibold tabular-nums">
                     {unified ? unified.label : (shellVer || '—')}
                   </span>
                   {outOfSync && (
                     <span
-                      title={`Underlying components span ${unified.skewDays} days — a component is lagging. See details.`}
+                      title={t('updates.currentVersion.outOfSyncHint', { days: unified.skewDays })}
                       className="text-warning text-[11.5px] font-semibold"
                     >
-                      ⚠ out of sync
+                      {t('updates.currentVersion.outOfSync')}
                     </span>
                   )}
                   {unified && (
-                    <span className="text-ink-3 text-[11.5px]">built {unified.buildDate}</span>
+                    <span className="text-ink-3 text-[11.5px]">{t('updates.currentVersion.built', { date: unified.buildDate })}</span>
                   )}
                 </div>
                 {isElectron && (
-                  <span className="font-[family-name:var(--font-mono)] text-ink-3 text-[12px] flex items-baseline gap-2 flex-wrap">
-                    <span><span className="mr-1">App shell</span>{shellVer || '—'}</span>
+                  <span className="text-ink-3 text-[12px] flex items-baseline gap-2 flex-wrap">
+                    <span><span className="mr-1">{t('updates.currentVersion.appShell')}</span>{shellVer || '—'}</span>
                     {shellTooOld && (
                       <span
-                        title={`Supported: ${MIN_SUPPORTED_SHELL} or newer, and within ${SUPPORTED_SHELL_WINDOW_DAYS} days of the latest app (${shellSupport.latestShellVersion}).`}
-                        className="text-warning text-[11.5px] font-semibold font-[family-name:var(--font-sans)]"
+                        title={t('updates.currentVersion.tooOldHint', { minVersion: MIN_SUPPORTED_SHELL, days: SUPPORTED_SHELL_WINDOW_DAYS, latestVersion: shellSupport.latestShellVersion })}
+                        className="text-warning text-[11.5px] font-semibold"
                       >
-                        ⚠ too old
+                        {t('updates.currentVersion.tooOld')}
+                      </span>
+                    )}
+                    {osCappedNotice && (
+                      <span
+                        title={t('updates.currentVersion.osCappedHint', { minMacos: MIN_MACOS_FOR_LATEST_SHELL })}
+                        className="text-warning text-[11.5px] font-semibold"
+                      >
+                        {t('updates.currentVersion.osCapped', { macos: shellSupport.macosMajor })}
                       </span>
                     )}
                   </span>
                 )}
                 {shellTooOld && (
-                  <Alert variant="warning" icon={Ico.warning ? Ico.warning(16) : undefined} data-testid="shell-too-old">
-                    This app is too old for this version of Cowork. Some features are hidden until the
-                    app updates to {shellSupport.latestShellVersion}. Use Software updates below.
+                  <Alert variant="warning" data-testid="shell-too-old">
+                    {t('updates.currentVersion.tooOldAlert', { product: shortName, version: shellSupport.latestShellVersion })}
+                  </Alert>
+                )}
+                {osCappedNotice && (
+                  <Alert variant="warning" icon={Ico.warning ? Ico.warning(16) : undefined} data-testid="shell-os-capped">
+                    <strong>{osCappedNotice.title}.</strong> {osCappedNotice.body}
                   </Alert>
                 )}
                 <button
@@ -247,7 +269,7 @@ export default function UpdatesSection({
                   }}
                   className="self-start bg-transparent border-none p-0 cursor-pointer text-accent text-[11.5px]"
                 >
-                  {showVersionDetails ? 'Hide details' : 'Details'}
+                  {showVersionDetails ? t('updates.currentVersion.hideDetails') : t('updates.currentVersion.showDetails')}
                 </button>
                 {showVersionDetails && (
                   <div className="flex flex-col gap-1 font-[family-name:var(--font-mono)] text-[12px] py-2 px-2.5 border border-solid border-line rounded-lg bg-surface-glass">
@@ -279,7 +301,7 @@ export default function UpdatesSection({
                         onBlur={() => { if (versionCopyState === 'failed') setVersionCopyState('idle'); }}
                         className="mt-1"
                       >
-                        {versionCopyState === 'copied' ? 'Copied' : versionCopyState === 'failed' ? "Couldn't copy — select the details above to copy manually" : 'Copy'}
+                        {versionCopyState === 'copied' ? t('updates.currentVersion.copied') : versionCopyState === 'failed' ? t('updates.currentVersion.copyFailed') : t('updates.currentVersion.copy')}
                       </Button>
                     </span>
                   </div>
@@ -290,65 +312,89 @@ export default function UpdatesSection({
         </Section>
         {isElectron && (
           <Section
-            title="Software updates"
-            subtitle="UI and server updates apply automatically when the app restarts. A new app version downloads in the background and installs the next time you relaunch."
+            title={t('updates.software.title')}
+            subtitle={t('updates.software.subtitle')}
           >
             {(() => {
               const r = checkResult;
-              const shellPending = r?.ok ? !!r.shellUpdateAvailable : !!shellUpdate;
-              const shellVersion = r?.shellVersion || shellUpdate?.version;
-              const shellUrl = r?.shellDownloadUrl || shellUpdate?.downloadUrl;
               // Linux ships a .deb, which is installed rather than launched, so
               // the last step of the copy changes.
               const debInstaller = host.getPlatform() === 'linux';
-              const shellDownloadStarted = shellPending && !!shellVersion && shellDownloadedVersion === shellVersion;
-              // Auto-update (electron-updater) drives the primary card. The
-              // manual installer-download card only surfaces as a fallback when
-              // auto-update isn't running or has failed (ENG-850).
-              const autoPhase = shellAutoUpdate?.phase;
-              const autoVisible = !!autoPhase && !['disabled', 'idle', 'complete'].includes(autoPhase);
-              const manualFallback = shellPending && (!autoVisible || autoPhase === 'failed');
-              const debStep = `${debInstallStep(shellVersion)}.`;
-              const manualHint = autoPhase === 'failed'
-                ? 'You can still download the installer manually.'
-                : shellDownloadStarted
-                  ? `Installer downloading — when it's done, quit ${STOCK_PRODUCT_NAME} and ${debInstaller ? debStep : 'open the installer to finish updating.'}`
-                  : `Download the installer, then quit ${STOCK_PRODUCT_NAME} and ${debInstaller ? debStep : 'open it to finish updating.'}`;
+              // Settings never filters the manual notice by dismissal.
+              const tApp = sharedTranslator('app');
+              const banner = deriveUpdateBanner(updateState, { debInstaller }, tApp);
+              const shell = updateState?.shell;
+              const shellDownloadStarted = banner?.kind === 'shell-manual' && !!banner.version && shellDownloadedVersion === banner.version;
+              const debStep = debInstallStep(banner?.version, tApp);
               let status = null;
               if (!checkingUpdates && r) {
                 if (!r.ok) {
                   status = r.offline
-                    ? "Couldn't check — you appear to be offline."
-                    : "Couldn't check for updates. Please try again.";
-                } else if (!r.updateAvailable) {
-                  status = "You're up to date.";
+                    ? t('updates.software.offline')
+                    : t('updates.software.checkFailed');
+                } else if (!r.updateAvailable && !banner) {
+                  status = t('updates.software.upToDate');
                 }
               }
               const isError = !!r && !r.ok;
-              const isUpToDate = !checkingUpdates && !!r && r.ok && !r.updateAvailable;
-              // Shell-first suppression of the redundant OTA "Restart now" card,
-              // decided by the SAME rule the sidebar banner uses — reuse
-              // shellAutoOwnsBanner so "which shell-auto phase is a pending update
-              // (and `failed` only with a real target)" lives in one place and the
-              // two surfaces can't drift. A targetless / check-only failure doesn't
-              // own the slot, so it never hides a valid UI/server Restart. The
-              // manual-notice side stays local because here it's derived from the
-              // live check result (shellPending), not the dismissal-filtered prop.
-              const shellSurface = (shellAutoUpdate ? shellAutoOwnsBanner(shellAutoUpdate) : false) || manualFallback;
-              const applyAvailable = !checkingUpdates && !!r && r.ok && !shellSurface && (r.uiUpdateAvailable || r.serverUpdateAvailable);
+              const isUpToDate = !checkingUpdates && !!r && r.ok && !r.updateAvailable && !banner;
               const busy = checkingUpdates || applyingUpdate;
               const parts = [];
-              if (applyAvailable) {
-                if (r.serverUpdateAvailable) {
-                  // An anton-only server update (ENG-1094) carries the agent's
-                  // version in serverVersion — label it "Agent" so the card
-                  // doesn't call an agent bump a "Server" update. Absent
-                  // component ⇒ cowork-server, the historical default.
-                  const serverLabel = r.serverComponent === 'anton-agent' ? 'Agent' : 'Server';
-                  parts.push(`${serverLabel} → ${r.serverVersion || 'new version'}`);
-                }
-                if (r.uiUpdateAvailable) parts.push(`UI → ${r.uiVersion || 'new version'}`);
+              if (updateState?.server?.status === 'ready') {
+                // An anton-only server update (ENG-1094) carries the agent's
+                // version in serverVersion — label it "Agent" so the card
+                // doesn't call an agent bump a "Server" update.
+                const serverPart = updateState.server.component === 'anton-agent' ? 'updates.software.agentPart' : 'updates.software.serverPart';
+                parts.push(t(serverPart, { version: updateState.server.version || t('updates.software.newVersion') }));
               }
+              if (updateState?.ui?.status === 'ready') parts.push(t('updates.software.uiPart', { version: updateState.ui.version || t('updates.software.newVersion') }));
+              let body = null;
+              let label = banner?.actionLabel ?? null;
+              if (banner) {
+                switch (banner.kind) {
+                  case 'shell-manual':
+                    body = shell?.errorCode
+                      ? t('updates.software.manualAfterFailure')
+                      : shellDownloadStarted
+                        ? (debInstaller
+                          ? t('updates.software.installerDownloadingDeb', { product: STOCK_PRODUCT_NAME, step: debStep })
+                          : t('updates.software.installerDownloading', { product: STOCK_PRODUCT_NAME }))
+                        : (debInstaller
+                          ? t('updates.software.downloadInstallerHintDeb', { product: STOCK_PRODUCT_NAME, step: debStep })
+                          : t('updates.software.downloadInstallerHint', { product: STOCK_PRODUCT_NAME }));
+                    label = shellDownloadStarted ? t('updates.software.downloadAgain') : t('updates.software.downloadInstaller');
+                    break;
+                  case 'ota-error':
+                    body = banner.hint || t('updates.software.applyFailedRetry');
+                    break;
+                  case 'ota-ready':
+                    body = parts.length > 0
+                      ? t('updates.software.restartToApplyWith', { changes: parts.join(', ') })
+                      : t('updates.software.restartToApply');
+                    break;
+                  case 'shell-auto':
+                  default:
+                    if (banner.action === 'relaunch') {
+                      // Say why the last Restart did not finish.
+                      body = banner.hint && shell?.errorCode
+                        ? banner.hint
+                        : parts.length > 0
+                          ? t('updates.software.auto.readyHintWith', { product: shortName, changes: parts.join(', ') })
+                          : t('updates.software.auto.readyHint', { product: shortName });
+                    } else if (banner.action === 'download') {
+                      body = shell?.mode === 'manual' ? t('updates.software.auto.availableManualHint') : t('updates.software.auto.availableHint');
+                    } else if (banner.tone === 'error') {
+                      body = shell?.errorMessage || t('updates.software.auto.failedHint');
+                    } else {
+                      body = t('updates.software.auto.workingHint', { product: shortName });
+                    }
+                    break;
+                }
+                if (banner.action === 'reload' || banner.action === 'relaunch') {
+                  label = applyingUpdate ? t('updates.software.restarting') : applyError ? t('updates.software.tryAgain') : label;
+                }
+              }
+              const bodyTone = banner?.tone === 'error' ? 'text-warning' : 'text-ink-3';
               return (
                 <div className="flex flex-col gap-2.5">
                   <div className="flex items-center gap-3 flex-wrap">
@@ -358,7 +404,7 @@ export default function UpdatesSection({
                       className="min-w-[150px] inline-flex items-center justify-center gap-1.5"
                       style={{ cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.7 : 1 }}
                     >
-                      {checkingUpdates ? 'Checking…' : 'Check for updates'}
+                      {checkingUpdates ? t('updates.software.checking') : t('updates.software.check')}
                     </Button>
                     {status && (
                       <span className={`text-sm inline-flex items-center gap-1.5 ${isError ? 'text-warning' : 'text-ink-3'}`}>
@@ -367,89 +413,38 @@ export default function UpdatesSection({
                       </span>
                     )}
                   </div>
-                  {applyAvailable && (
+                  {banner && (
                     <div className={UPDATE_CARD_CLASS}>
                       <div className={UPDATE_CARD_BODY_CLASS}>
-                        <span className="text-sm font-semibold text-ink">Update ready</span>
-                        <span className="text-[11.5px] text-ink-3">
-                          Restart the app to apply it{parts.length > 0 ? ` (${parts.join(', ')})` : ''}.
-                        </span>
+                        <span className="text-sm font-semibold text-ink">{banner.title}</span>
+                        {body && <span className={`text-[11.5px] ${bodyTone}`}>{body}</span>}
                       </div>
-                      <Button
-                        variant="primary"
-                        onClick={handleApplyUpdateNow}
-                        disabled={applyingUpdate}
-                        style={{ cursor: applyingUpdate ? 'default' : 'pointer', opacity: applyingUpdate ? 0.7 : 1 }}
-                      >
-                        {applyingUpdate ? 'Restarting…' : applyError ? 'Try again' : 'Restart now'}
-                      </Button>
-                    </div>
-                  )}
-                  {autoVisible && (
-                    <div className={UPDATE_CARD_CLASS}>
-                      <div className={UPDATE_CARD_BODY_CLASS}>
-                        <span className="text-sm font-semibold text-ink">
-                          {autoPhase === 'checking'
-                            ? 'Checking for an app update…'
-                            : autoPhase === 'available'
-                              ? 'New app version available'
-                              : autoPhase === 'downloading'
-                                ? `Downloading app update${shellAutoUpdate.progress?.percent != null ? ` — ${Math.round(shellAutoUpdate.progress.percent)}%` : '…'}`
-                                : autoPhase === 'ready-to-install'
-                                  ? 'App update ready'
-                                  : autoPhase === 'installing'
-                                    ? 'Installing app update…'
-                                    : 'App update failed'}
-                        </span>
-                        <span className={`text-[11.5px] ${autoPhase === 'failed' || (autoPhase === 'ready-to-install' && shellAutoUpdate.errorCode) ? 'text-warning' : 'text-ink-3'}`}>
-                          {autoPhase === 'ready-to-install'
-                            ? (shellAutoUpdate.errorCode
-                              // The last Restart never left the process (ENG-3291): the
-                              // sidecar was stopped and started again, and the update is
-                              // still downloaded. Say why, or the card just reads "ready" again.
-                              ? abortedInstallHint(shellAutoUpdate.errorMessage)
-                              : 'Restart Cowork to finish installing the downloaded update.')
-                            : autoPhase === 'failed'
-                              ? (shellAutoUpdate.errorMessage || 'The automatic update could not be completed. Your current installation is still usable.')
-                              : autoPhase === 'available'
-                                ? (shellAutoUpdate.mode === 'manual' ? 'Download it when you are ready.' : 'The update is ready to download.')
-                                : 'You can continue working while Cowork prepares the update.'}
-                        </span>
-                      </div>
-                      {autoPhase === 'available' && (
-                        <Button variant="primary" onClick={onDownloadShellAutoUpdate}>Download update</Button>
-                      )}
-                      {autoPhase === 'ready-to-install' && (
-                        <Button variant="primary" onClick={onInstallShellAutoUpdate}>
-                          {shellAutoUpdate.errorCode ? 'Try again' : 'Restart now'}
+                      {label && (
+                        <Button
+                          variant={banner.kind === 'shell-manual' && shellDownloadStarted ? 'subtle' : 'primary'}
+                          onClick={() => handleAction(banner)}
+                          disabled={banner.disabled || applyingUpdate}
+                          style={{ cursor: applyingUpdate ? 'default' : 'pointer', opacity: applyingUpdate ? 0.7 : 1 }}
+                        >
+                          {label}
                         </Button>
                       )}
-                      {autoPhase === 'failed' && shellAutoUpdate.recoverable && (
-                        <Button variant="primary" onClick={onRetryShellAutoUpdate}>Retry</Button>
-                      )}
                     </div>
                   )}
-                  {manualFallback && (
-                    <div className={UPDATE_CARD_CLASS}>
-                      <div className={UPDATE_CARD_BODY_CLASS}>
-                        <span className="text-sm font-semibold text-ink">
-                          {shellVersion ? `New app version ${shellVersion}` : 'New app version available'}
-                        </span>
-                        <span className="text-[11.5px] text-ink-3">
-                          {manualHint}
-                        </span>
-                      </div>
-                      <Button
-                        variant={shellDownloadStarted ? 'subtle' : 'primary'}
-                        onClick={() => { onDownloadShellUpdate(shellUrl); if (shellVersion) setShellDownloadedVersion(shellVersion); }}
-                                              >
-                        {shellDownloadStarted ? 'Download again' : 'Download installer'}
-                      </Button>
-                    </div>
+                  {/* The shell's own passive states, under the card rather than
+                      as a second one: a check in flight, or a check that failed
+                      with nothing to retry while an OTA restart is offered. */}
+                  {shell?.status === 'checking' && (
+                    <span className="text-[11.5px] text-ink-3">{t('updates.software.auto.checking')}</span>
+                  )}
+                  {shell?.status === 'failed' && banner?.kind !== 'shell-auto' && !updateState?.silentShellFailure && (
+                    <span className="text-[11.5px] text-warning">
+                      {t('updates.software.auto.checkFailedPassive', { hasMessage: shell.errorMessage ? 'yes' : 'no', message: shell.errorMessage ?? '' })}
+                    </span>
                   )}
                   {applyError && (
                     <span className="text-sm text-warning">
-                      Couldn't apply the update. Please try again.
+                      {t('updates.software.applyFailed')}
                     </span>
                   )}
                 </div>

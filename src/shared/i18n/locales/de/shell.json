@@ -1,0 +1,593 @@
+{
+  "common": {
+    "cancel": "Abbrechen",
+    "delete": "Löschen",
+    "keep": "Behalten",
+    "remove": "Entfernen",
+    "time": {
+      "justNow": "gerade eben",
+      "minutesShort": "{count} Min.",
+      "hoursShort": "{count} Std.",
+      "daysShort": "{count} T."
+    },
+    "opensInBrowser": "Wird im Browser geöffnet"
+  },
+  "ui": {
+    "actionBar": {
+      "moreActions": "Weitere Aktionen"
+    },
+    "toast": {
+      "dismiss": "Schließen"
+    },
+    "modal": {
+      "close": "Schließen"
+    },
+    "select": {
+      "placeholder": "Auswählen…",
+      "selected": "Ausgewählt: {label}"
+    },
+    "combobox": {
+      "placeholder": "Auswählen",
+      "search": "Suchen",
+      "empty": "Keine Ergebnisse"
+    },
+    "field": {
+      "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Auswahl",
+      "select": "Auswählen",
+      "done": "Fertig",
+      "clear": "Aufheben",
+      "selectAll": "Alle auswählen",
+      "clearAll": "Auswahl aufheben",
+      "count": "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
+    }
+  },
+  "rail": {
+    "context": {
+      "title": "Kontext",
+      "memoryDescriptions": {
+        "lessons": "Was der Agent bei der Arbeit hier gelernt hat",
+        "rules": "Feste Anweisungen, die der Agent befolgt",
+        "profile": "Wer Sie sind und wie Sie gern arbeiten"
+      },
+      "attachmentFallbackName": "Anhang",
+      "attachmentFallbackLower": "Anhang",
+      "fileFallbackName": "Datei",
+      "taskUploadActionsAriaLabel": "Aktionen für Aufgaben-Uploads",
+      "instructions": "Anweisungen",
+      "deleteFile": "Datei löschen",
+      "deleteFileAriaLabel": "{name} löschen",
+      "openNamedInDrive": "„{name}“ in Google Drive öffnen",
+      "untitled": "Unbenannt",
+      "openInDrive": "In Google Drive öffnen",
+      "openNamedInNotion": "„{name}“ in Notion öffnen",
+      "openInNotion": "In Notion öffnen",
+      "removeFromProjectFiles": "Aus Projektdateien entfernen",
+      "removeFromProjectFilesAriaLabel": "{name} aus Projektdateien entfernen",
+      "loadAttachmentsFailed": "Anhänge konnten nicht geladen werden",
+      "uploadFailed": "Hochladen fehlgeschlagen.",
+      "emptyMemories": "Der Agent lernt, während Sie arbeiten. Erinnerungen erscheinen hier.",
+      "dropToAdd": "Dateien hier ablegen, um sie zum Projekt hinzuzufügen",
+      "projectFiles": "Projektdateien",
+      "addToProject": "Dateien zu diesem Projekt hinzufügen",
+      "uploading": "Wird hochgeladen…",
+      "attachFiles": "Dateien anhängen",
+      "connecting": "Verbindung wird hergestellt…",
+      "attachDriveFiles": "Google Drive-Dateien anhängen",
+      "addDriveFilesFailed": "Google Drive-Dateien konnten nicht hinzugefügt werden.",
+      "addFromSharePoint": "Dateien aus SharePoint hinzufügen",
+      "emptyProjectFiles": "Fügen Sie Dateien hinzu, um dem Agenten Kontext zu geben.",
+      "truncated": "Dieser Ordner enthält mehr Dateien, als die Liste anzeigen kann. Einige fehlen daher hier.",
+      "taskUploads": "Aufgaben-Uploads",
+      "attachToTask": "Dateien an diese Aufgabe anhängen",
+      "loadingAttachments": "Anhänge werden geladen…",
+      "emptyTaskUploads": "Noch keine Dateien angehängt. Klicken Sie, um welche hinzuzufügen.",
+      "open": "Öffnen",
+      "moveToProjectFiles": "In Projektdateien verschieben",
+      "moveFailed": "Datei konnte nicht verschoben werden.",
+      "projectMemory": "Projektgedächtnis",
+      "globalMemory": "Globales Gedächtnis",
+      "projectMemorySubtitle": "Projekt · {name}",
+      "globalScope": "Global",
+      "emptyMemory": "(leeres Gedächtnis)",
+      "memoryPlaceholder": "Gedächtnisinhalt: Was soll sich der Agent merken?",
+      "deleteFileTitle": "„{name}“ löschen?",
+      "deleteFileMessage": "Die Datei wird aus dem Arbeitsordner des Projekts entfernt. Dies kann nicht rückgängig gemacht werden.",
+      "deleteFileFailed": "Datei konnte nicht gelöscht werden.",
+      "removeDriveFileTitle": "„{name}“ aus den Projektdateien entfernen?",
+      "removeDriveFileMessage": "Cowork hat dann keinen Zugriff mehr auf diese Datei. Die Datei selbst bleibt in Google Drive unverändert.",
+      "removeFileFailed": "Datei konnte nicht entfernt werden.",
+      "deleteAttachmentMessage": "Die Datei wird aus den Uploads dieser Aufgabe entfernt und ist in späteren Antworten nicht mehr sichtbar. Dies kann nicht rückgängig gemacht werden.",
+      "deleteAttachmentFailed": "Anhang konnte nicht gelöscht werden."
+    },
+    "progress": {
+      "title": "Fortschritt"
+    },
+    "card": {
+      "collapse": "Einklappen",
+      "expand": "Ausklappen"
+    },
+    "showMore": {
+      "less": "Weniger anzeigen",
+      "more": "+ {count} weitere"
+    },
+    "scheduled": {
+      "title": "Geplante Aufgaben",
+      "empty": "Hier ist noch nichts geplant."
+    },
+    "artifacts": {
+      "title": "Artefakte",
+      "noServableFile": "Für dieses Artefakt gibt es noch keine anzeigbare Datei.",
+      "openFailed": "Datei konnte nicht geöffnet werden.",
+      "preview": "Vorschau",
+      "openInOs": "Im System öffnen",
+      "openInNewTab": "In neuem Tab öffnen",
+      "download": "Herunterladen",
+      "deleteFailed": "Löschen fehlgeschlagen.",
+      "empty": "Noch keine Artefakte. Der Agent speichert Dashboards, Berichte und Datensätze hier, sobald er sie erstellt.",
+      "otherInProject": "Weitere Artefakte in diesem Projekt",
+      "published": "veröffentlicht",
+      "actionsAriaLabel": "Artefaktaktionen",
+      "deleteTitle": "„{name}“ löschen?",
+      "deleteFallbackName": "Artefakt",
+      "deleteMessage": "Das Artefakt wird endgültig gelöscht. Wird es gerade geteilt, wird die Freigabe zuerst beendet. Dies kann nicht rückgängig gemacht werden."
+    },
+    "shared": {
+      "loadFailed": "Die Apps, die Sie duplizieren können, konnten nicht geladen werden.",
+      "duplicateFailed": "Diese App konnte nicht dupliziert werden.",
+      "duplicate": "Duplizieren",
+      "duplicating": "Wird dupliziert…",
+      "duplicated": "Dupliziert",
+      "haveCopyAriaLabel": "Sie haben eine Kopie von {name}",
+      "haveCopyTitle": "Sie haben bereits eine Kopie. Löschen Sie sie, um die App erneut zu duplizieren.",
+      "duplicateAriaLabel": "{name} duplizieren",
+      "duplicatedToast": "In dieses Projekt dupliziert."
+    },
+    "workingFolders": {
+      "title": "Arbeitsordner",
+      "add": "Diesem Chat einen Ordner hinzufügen",
+      "adding": "Wird hinzugefügt…",
+      "emptyHint": "Fügen Sie einen Ordner hinzu, in dem der Agent arbeiten kann.",
+      "loadingFiles": "Dateien werden geladen…",
+      "emptyFolder": "Dieser Ordner enthält keine Dateien.",
+      "showFiles": "Dateien in {name} anzeigen",
+      "hideFiles": "Dateien in {name} ausblenden",
+      "unavailable": "Ordner nicht verfügbar",
+      "removeTooltip": "Aus diesem Chat entfernen",
+      "removeAriaLabel": "{name} aus diesem Chat entfernen",
+      "removeTitle": "„{name}“ aus diesem Chat entfernen?",
+      "fallbackName": "Ordner",
+      "removeMessage": "Der Agent arbeitet nicht mehr in diesem Ordner. Der Ordner und seine Dateien bleiben auf Ihrem Computer.",
+      "loadFailed": "Arbeitsordner konnten nicht geladen werden.",
+      "listFailed": "Dieser Ordner konnte nicht aufgelistet werden.",
+      "pickerFailed": "Die Ordnerauswahl konnte nicht geöffnet werden.",
+      "addFailed": "Dieser Ordner konnte nicht hinzugefügt werden.",
+      "removeFailed": "Dieser Ordner konnte nicht entfernt werden."
+    }
+  },
+  "confirm": {
+    "title": "Sind Sie sicher?",
+    "confirm": "Bestätigen"
+  },
+  "taskMenu": {
+    "schedule": "Planen",
+    "turnIntoSkill": "In Skill umwandeln",
+    "moveToProject": "In Projekt verschieben…",
+    "pin": "Anheften",
+    "unpin": "Lösen",
+    "rename": "Umbenennen",
+    "ariaLabel": "Aufgabenaktionen"
+  },
+  "themeModal": {
+    "title": "Anzeigeeinstellungen",
+    "subtitle": "Design und Stil – sofort übernommen",
+    "subtitleThemeOnly": "Design – sofort übernommen",
+    "theme": "Design",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "style": "Stil",
+    "skins": {
+      "normal": "Normal",
+      "8bit": "8-Bit"
+    },
+    "setByOrg": {
+      "themeAndStyle": "Design und Stil werden von Ihrer Organisation festgelegt.",
+      "theme": "Das Design wird von Ihrer Organisation festgelegt.",
+      "style": "Der Stil wird von Ihrer Organisation festgelegt."
+    }
+  },
+  "comingSoon": {
+    "cloudTitle": "Das läuft in der Desktop-App",
+    "cloudTitleNamed": "{feature} läuft in der Desktop-App",
+    "unavailableTitle": "Funktion nicht verfügbar",
+    "cloudBodyNamed": "{feature} läuft heute in der Desktop-App. Laden Sie sie herunter, um {feature} dort zu verbinden.",
+    "cloudBody": "Das läuft heute in der Desktop-App. Laden Sie sie herunter, um es dort zu nutzen.",
+    "mobileBodyNamed": "{feature} läuft in der Desktop-App auf einem Computer.",
+    "mobileBody": "Das läuft in der Desktop-App auf einem Computer.",
+    "cloudBodyCustom": "{feature} läuft heute in der Desktop-App. Hier können Sie es jetzt als benutzerdefinierten Connector verbinden.",
+    "unavailableBodyNamed": "{feature} ist in dieser Bereitstellung nicht verfügbar.",
+    "unavailableBody": "Diese Funktion ist in dieser Bereitstellung nicht verfügbar.",
+    "notNow": "Nicht jetzt",
+    "download": "Desktop-App herunterladen",
+    "connectCustom": "Ihren benutzerdefinierten {feature}-Connector verbinden",
+    "buildCustom": "Benutzerdefinierten Connector erstellen"
+  },
+  "desktopOffer": {
+    "tag": "Desktop",
+    "notNow": "Nicht jetzt",
+    "download": "Desktop-App herunterladen",
+    "platforms": "Für Mac, Windows und Linux.",
+    "code": {
+      "title": "Der Code-Modus läuft in der Desktop-App",
+      "body": "Der Code-Modus arbeitet mit dem Code auf Ihrem Computer und braucht daher die Desktop-App. Dort kann Cowork:",
+      "points": {
+        "files": "Code in Ihren eigenen Ordnern und Repositorys lesen und ändern",
+        "commands": "Befehle und Tests auf Ihrem Rechner ausführen",
+        "agents": "Eine Aufgabe an Claude Code oder Codex übergeben"
+      }
+    },
+    "folder": {
+      "projectTitle": "Einen Ordner auf Ihrem Computer in der Desktop-App nutzen",
+      "chatTitle": "Arbeitsordner gibt es in der Desktop-App",
+      "projectBody": "Der Browser kann nicht auf die Dateien auf Ihrem Computer zugreifen. Die Desktop-App kann ein Projekt in einem vorhandenen Ordner starten, und Cowork arbeitet mit den Dateien darin.",
+      "chatBody": "Der Browser kann nicht auf die Dateien auf Ihrem Computer zugreifen. In der Desktop-App können Sie einem Chat Ordner von Ihrem Computer hinzufügen, und Cowork arbeitet darin.",
+      "points": {
+        "inPlace": "Kein Hochladen: Die Dateien bleiben, wo sie sind",
+        "saved": "Was Cowork erstellt, wird auf Ihrem Computer gespeichert",
+        "kept": "Wenn Sie den Ordner aus Cowork entfernen, bleiben Ihre Dateien erhalten"
+      },
+      "note": "Für Mac, Windows und Linux. Hier im Browser können Sie weiterhin Dateien hochladen."
+    }
+  },
+  "loadStatus": {
+    "retry": "Erneut versuchen",
+    "failed": "Laden fehlgeschlagen: {what}.",
+    "loading": "Wird geladen: {what}…"
+  },
+  "upToDate": "Auf dem neuesten Stand",
+  "upToDateSaving": "Wird gespeichert…",
+  "upToDateSaved": "Gespeichert",
+  "diagnostics": {
+    "copy": "Diagnosedaten kopieren",
+    "copied": "Kopiert",
+    "copyFailed": "Kopieren fehlgeschlagen"
+  },
+  "appShell": {
+    "openSidebar": "Seitenleiste öffnen"
+  },
+  "workspace": {
+    "label": "Arbeitsbereich",
+    "archived": "Dieser Arbeitsbereich wurde archiviert. Wählen Sie einen anderen.",
+    "switchFailed": "Der Arbeitsbereich konnte nicht gewechselt werden. Bitte versuchen Sie es erneut.",
+    "manage": "Arbeitsbereiche verwalten",
+    "triggerAriaLabel": "Arbeitsbereich: {name}"
+  },
+  "workspaceMode": {
+    "code": "Code",
+    "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
+    "codeHint": "Code-Modus: Mit KI programmieren",
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
+  },
+  "search": {
+    "label": "{product} durchsuchen",
+    "ariaLabel": "Suchen",
+    "types": {
+      "task": "Aufgaben",
+      "project": "Projekte",
+      "artifact": "Artefakte",
+      "attachment": "Anhänge",
+      "schedule": "Zeitpläne",
+      "pin": "Angeheftet"
+    },
+    "recentTasks": "Letzte Aufgaben",
+    "failed": "Suche fehlgeschlagen.",
+    "searching": "Wird gesucht…",
+    "noResults": "Keine Ergebnisse in {product} gefunden.",
+    "hint": "Durchsuchbar sind Aufgaben, Projekte, Artefakte, Anhänge, Zeitpläne und angeheftete Elemente.",
+    "toNavigate": "zum Navigieren",
+    "toOpen": "zum Öffnen",
+    "toClose": "zum Schließen"
+  },
+  "recents": {
+    "untitled": "Unbenannt"
+  },
+  "serverHelp": {
+    "online": {
+      "title": "{agent}-Backend läuft",
+      "subtitle": "Aktiv auf Port {port}. Der lokale Python-Server antwortet auf /health."
+    },
+    "starting": {
+      "title": "{agent}-Backend wird gestartet…",
+      "subtitle": "Der lokale Python-Server wird gestartet. Das dauert meist nur wenige Sekunden. Das Ergebnis erscheint hier automatisch."
+    },
+    "stopping": {
+      "title": "{agent}-Backend wird beendet…",
+      "subtitle": "Warten, bis der lokale Python-Server beendet ist."
+    },
+    "stopped": {
+      "title": "{agent}-Backend ist gestoppt",
+      "subtitle": "Sie haben den lokalen Python-Server gestoppt. Klicken Sie unten auf „Backend starten“, um ihn wieder zu starten."
+    },
+    "failed": {
+      "title": "{agent}-Backend läuft nicht",
+      "subtitle": "Der lokale Python-Server wurde nicht gestartet. Unten sehen Sie den letzten Fehler und das Ende des Protokolls aus dem Prozess."
+    },
+    "port": "Port",
+    "exitCode": "Exitcode",
+    "lastAttempt": "Letzter Versuch",
+    "noError": "Es wurde kein konkreter Startfehler erfasst. Prüfen Sie das Protokollende unten. Der Python-Prozess wurde möglicherweise nach einem erfolgreichen Start beendet.",
+    "recentLog": "Aktuelles Protokoll",
+    "noLog": "(noch kein Protokoll erfasst)",
+    "actions": {
+      "start": "Backend starten",
+      "starting": "Wird gestartet…",
+      "restart": "Backend neu starten",
+      "restarting": "Wird neu gestartet…",
+      "stop": "Backend stoppen",
+      "stopping": "Wird gestoppt…"
+    }
+  },
+  "userMenu": {
+    "switchOrgFailed": "Die Organisation konnte nicht gewechselt werden. Bitte versuchen Sie es erneut.",
+    "changingOrg": "Organisation wird gewechselt",
+    "organization": "Organisation",
+    "account": "Konto",
+    "settings": "Einstellungen",
+    "billing": "Abrechnung und Nutzung",
+    "members": "Mitglieder",
+    "apiKeys": "API-Schlüssel",
+    "apiDocs": "API-Dokumentation",
+    "help": "Hilfe und Feedback",
+    "manageOrg": "Organisation verwalten",
+    "logout": "Abmelden",
+    "signingOut": "Abmeldung läuft…",
+    "appearance": "Darstellung",
+    "installApp": "Desktop-App holen"
+  },
+  "sidebar": {
+    "soon": "Bald",
+    "renameTask": "Aufgabe umbenennen",
+    "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
+    "agentWorking": "{agent} arbeitet an dieser Aufgabe",
+    "active": "Aktiv",
+    "taskMenu": "Aufgabenmenü",
+    "scheduledTask": "Geplante Aufgabe",
+    "expand": "Seitenleiste ausklappen",
+    "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
+    "newTask": "Neue Aufgabe",
+    "newCodeTask": "Neue Code-Aufgabe",
+    "nav": {
+      "projects": "Projekte",
+      "scheduled": "Geplante Aufgaben",
+      "artifacts": "Live-Artefakte",
+      "connectedApps": "Verbundene Apps und Daten",
+      "connectApps": "Apps und Daten verbinden",
+      "allTasks": "Alle Aufgaben",
+      "connectors": "Connectors",
+      "skills": "Skills",
+      "memories": "Erinnerungen",
+      "compare": "Modelle vergleichen"
+    },
+    "agent": "Gedächtnis & Skills",
+    "pinned": "Angeheftet",
+    "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
+    "loadingTasks": "Aufgaben werden geladen",
+    "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
+    "noTasks": "Noch keine Aufgaben",
+    "update": {
+      "manualTooltip": "Eine neue Version von {product} ist verfügbar. Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
+      "manualTooltipVersion": "Eine neue Version von {product} ist verfügbar ({version}). Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
+      "openToUpdate": "öffnen Sie es, um das Update zu installieren.",
+      "dismiss": "Update-Hinweis schließen"
+    },
+    "status": {
+      "details": "Backend-Status – für Details klicken",
+      "backend": "Backend ·",
+      "starting": "startet",
+      "stopping": "wird beendet",
+      "offline": "offline"
+    },
+    "settings": "Einstellungen",
+    "openSettings": "Einstellungen öffnen",
+    "more": "Mehr",
+    "viewAll": "Alle anzeigen →"
+  },
+  "mobile": {
+    "tasks": "Aufgaben",
+    "titles": {
+      "newTaskIn": "Neue Aufgabe · {project}",
+      "conversation": "Unterhaltung",
+      "scheduled": "Geplant",
+      "connect": "Verbinden"
+    },
+    "closeMenu": "Menü schließen",
+    "openMenu": "Menü öffnen",
+    "switchToLight": "Zum hellen Design wechseln",
+    "switchToDark": "Zum dunklen Design wechseln",
+    "inProject": "in {project}",
+    "newProject": "Neues Projekt",
+    "closeCreateMenu": "Erstellen-Menü schließen",
+    "createNew": "Neu erstellen",
+    "chat": "Neuer Chat",
+    "chatSubtitle": "Eine neue Unterhaltung beginnen",
+    "noProjects": "Noch keine Projekte.",
+    "tapToStart": "Tippen, um einen Chat zu beginnen",
+    "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
+    "noScheduled": "Keine geplanten Aufgaben.",
+    "schedule": "Zeitplan",
+    "noArtifacts": "Keine Live-Artefakte.",
+    "viewAllArtifacts": "Alle Artefakte anzeigen",
+    "total": "{count} insgesamt",
+    "noTasks": "Noch keine Aufgaben.",
+    "untitledTask": "Unbenannte Aufgabe",
+    "seeAllTasks": "Alle Aufgaben anzeigen",
+    "recents": "Zuletzt verwendet",
+    "showFewer": "Weniger anzeigen",
+    "seeAllCount": "Alle {count} anzeigen",
+    "signedIn": "Angemeldet",
+    "logOut": "Abmelden"
+  },
+  "dispatch": {
+    "qrAriaLabel": "Dekorativer Kopplungscode",
+    "defaultAgent": "dem Agenten",
+    "title": "Dispatch",
+    "heading": "Mit der mobilen {product}-App koppeln",
+    "body": "Sprechen Sie über die mobile App mit {agent}, während die Arbeit auf Ihrem Desktop weiterläuft. Scannen Sie den Code, um die App auf Ihr Smartphone zu laden.",
+    "signedIn": "Ich bin auf meinem Smartphone angemeldet",
+    "comingSoon": "Demnächst verfügbar",
+    "later": "Später einrichten"
+  },
+  "tasks": {
+    "sort": {
+      "recent": "Zuletzt verwendet",
+      "name": "Name (A–Z)",
+      "project": "Projekt"
+    },
+    "allProjects": "Alle Projekte",
+    "subtitle": "Alle Unterhaltungen aus allen Projekten. Sortieren, filtern und direkt weitermachen.",
+    "searchPlaceholder": "Aufgaben durchsuchen",
+    "countFiltered": "{shown} von {total} Aufgaben",
+    "noMatch": "Keine Aufgaben entsprechen diesen Filtern.",
+    "clearFilters": "Filter zurücksetzen",
+    "emptyDescription": "Beginnen Sie eine Unterhaltung auf der Startseite. Jeder Chat erscheint dann hier."
+  },
+  "home": {
+    "greetingFallback": "Was erledigen wir als Nächstes?",
+    "active": "Deine Aufgaben",
+    "clearActive": "Leeren",
+    "connectProvider": {
+      "title": "Verbinden Sie einen Anbieter, um zu chatten",
+      "operatorTitle": "Anbieter muss eingerichtet werden",
+      "body": "Starten Sie mit MindsHub und erhalten Sie ein Gratiskontingent, danach zahlen Sie nach Nutzung. Oder fügen Sie in den Einstellungen Ihren eigenen API-Schlüssel hinzu (Anthropic, OpenAI oder ein beliebiger OpenAI-kompatibler Endpunkt).",
+      "operatorBody": "Bitten Sie Ihren Betreiber, den Modellanbieter zu konfigurieren, bevor Sie eine Aufgabe starten.",
+      "startFree": "Kostenlos starten",
+      "bodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen."
+    },
+    "handoffHint": "Bearbeiten Sie diesen Prompt und senden Sie ihn, wenn Sie bereit sind.",
+    "signupWelcome": {
+      "fromDesktop": "Ihr Konto ist bereit. Sie können direkt hier loslegen oder zur {product}-App zurückkehren und sich anmelden.",
+      "dismiss": "Schließen"
+    },
+    "ownWorkHeading": "Woran soll {product} arbeiten?",
+    "galleryHint": "Ausgehend von „{title}“. Ändere, was du möchtest, und drücke dann Senden.",
+    "finished": {
+      "done": "Erledigt",
+      "made": "Erledigt · {title} erstellt",
+      "waiting": "Wartet auf Ihre Antwort",
+      "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen."
+    },
+    "compareHelp": "Vergleichen gibt deine Aufgabe zwei Modellen gleichzeitig. Jedes arbeitet an seiner eigenen Kopie der Dateien, Seite an Seite, damit du siehst, welches es besser macht. Wähle die beiden Modelle und sende dann."
+  },
+  "logout": {
+    "title": "Von {product} abmelden?",
+    "messageWebMindsHub": "Damit melden Sie sich von Cowork ab. Um es weiter zu nutzen, müssen Sie sich erneut mit MindsHub anmelden.",
+    "messageWeb": "Damit melden Sie sich von {product} ab. Um es weiter zu nutzen, müssen Sie sich erneut anmelden.",
+    "messageDesktop": "Damit wird Ihre MindsHub-Sitzung beendet, und die in Cowork für dieses Konto gespeicherten API-Schlüssel von KI-Anbietern werden entfernt, für jede Organisation vor ihrer nächsten Nutzung. Projekte, Dateien, verbundene Apps und Datenverbindungen bleiben hier erhalten, einschließlich ihrer gespeicherten Passwörter. Um Cowork weiter zu nutzen, müssen Sie sich erneut anmelden.",
+    "paneSubtitle": "Beendet Ihre MindsHub-Sitzung und entfernt die in Cowork für dieses Konto gespeicherten API-Schlüssel von KI-Anbietern. Eine Organisation, die gerade nicht geöffnet ist, wird vor ihrer nächsten Nutzung bereinigt. Projekte, Dateien, verbundene Apps und Datenverbindungen bleiben auf diesem Gerät erhalten, einschließlich ihrer gespeicherten Passwörter.",
+    "tooltip": "Abmelden und gespeicherte API-Schlüssel entfernen",
+    "confirm": "Abmelden",
+    "failed": "Die Abmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
+    "waitNote": "Die Abmeldung läuft noch. Sie können dieses Fenster schließen, der Vorgang wird automatisch abgeschlossen."
+  },
+  "notices": {
+    "title": "Benachrichtigungen",
+    "ariaLabel": "{count, plural, =0 {Benachrichtigungen} one {Benachrichtigungen, # ungelesen} other {Benachrichtigungen, # ungelesen}}",
+    "unread": "Ungelesen:",
+    "markAllRead": "Alle als gelesen markieren",
+    "emptyTitle": "Keine Benachrichtigungen",
+    "emptyDescription": "Geplante Ausführungen, die deine Aufmerksamkeit brauchen, erscheinen hier.",
+    "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
+  },
+  "shortcuts": {
+    "showBrowser": "Browser anzeigen"
+  },
+  "gallery": {
+    "open": "Anwendungsgalerie",
+    "title": "Anwendungsgalerie",
+    "intro": "Dir gehen die Ideen aus? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
+    "hide": "Galerie ausblenden",
+    "searchLabel": "Beispiele suchen",
+    "searchPlaceholder": "Suchen: Folien, Tabelle, Lernen…",
+    "tabsLabel": "Kategorien",
+    "all": "Alle",
+    "startHere": "Hier anfangen",
+    "allExamples": "Alle Beispiele",
+    "results": "{count, plural, one {# Beispiel passt} other {# Beispiele passen}}",
+    "noResults": "Nichts passt. Beschreibe im Feld, was du brauchst, und {product} fängt dort an.",
+    "loading": "Beispiele werden geladen…",
+    "unavailable": "Die Beispiele können gerade nicht geladen werden.",
+    "retry": "Erneut versuchen",
+    "minutes": "{count, plural, one {Etwa # Minute} other {Etwa # Minuten}}",
+    "builtWith": "Erstellt mit {model}",
+    "needs": "Benötigt: {needs}",
+    "backToAll": "Alle Beispiele",
+    "backToResults": "Ergebnisse für „{query}“",
+    "position": "{current} von {total}",
+    "previous": "Vorheriges Beispiel",
+    "next": "Nächstes Beispiel",
+    "breadcrumb": "Brotkrumen",
+    "whatItMade": "Was {product} gemacht hat",
+    "download": "Herunterladen",
+    "sampleInput": "Das Beispiel, das wir ihm gegeben haben",
+    "playInBrowser": "Im Browser öffnen",
+    "start": "Mit diesem Beispiel starten",
+    "tryIt": "Dieses Beispiel ausprobieren",
+    "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
+    "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
+    "ownFile": "Eigene Datei verwenden",
+    "makeSomethingNew": "Etwas Neues erstellen",
+    "showingMode": "Anwendungsfall: {mode}",
+    "clearMode": "Alle Anwendungsfälle zeigen, nicht nur {mode}",
+    "modeIntro": "Ideen für den Einstieg mit {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5-Stunden-Limit",
+      "7d": "Wochenlimit",
+      "allowance": "Gratiskontingent"
+    },
+    "left": "{percent} übrig",
+    "usedUp": "Aufgebraucht",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Mehr verfügbar um {time}",
+    "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
+    "payingFromBalanceNoAmount": "Zahlung aus Ihrem Guthaben",
+    "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",
+    "payingFromOrgBalanceAmount": "Zahlung aus dem Guthaben Ihrer Organisation · {usd} übrig",
+    "balanceShort": "Guthaben · {usd}",
+    "balanceShortPaying": "Guthaben · zahlt",
+    "balanceEmpty": "Guthaben leer",
+    "noLimits": "Keine Nutzungslimits",
+    "loading": "Nutzung wird geladen",
+    "ariaLabel": "Nutzung: {summary}",
+    "reason": {
+      "noAllowance": "Dieses Konto hat kein Gratiskontingent",
+      "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
+      "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
+      "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
+      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
+    },
+    "pausedUntil": "Aufgaben pausieren bis {time}.",
+    "paused": "Aufgaben sind vorerst pausiert.",
+    "source": {
+      "label": "Nutzungsquelle",
+      "plan": "{tier, select, plus {Ihr Plus-Plan} pro {Ihr Pro-Plan} other {Ihr Plan}}",
+      "free": "Ihr Gratiskontingent",
+      "balance": "Ihr Guthaben",
+      "orgBalance": "Das Guthaben Ihrer Organisation"
+    },
+    "balance": "Guthaben",
+    "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
+    "manage": "Nutzung verwalten",
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+    "error": {
+      "title": "Nutzung konnte nicht geladen werden",
+      "body": "Die Nutzung wird wieder angezeigt, sobald sie gelesen werden kann.",
+      "tryAgain": "Erneut versuchen"
+    }
+  }
+}

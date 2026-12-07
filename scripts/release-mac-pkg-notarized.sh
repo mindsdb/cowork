@@ -139,9 +139,16 @@ pkgbuild \
 
 echo "==> Synthesizing distribution"
 productbuild --synthesize --package "$COMPONENT_PKG" "$DIST_XML"
-# Set the installer title shown in the macOS Installer UI and "move to Trash" dialog.
-# The synthesized XML has no <title> element, so insert one after the root tag.
-sed -i '' "s|<installer-gui-script[^>]*>|&\n    <title>${PRODUCT_NAME}</title>|" "$DIST_XML"
+# The synthesized XML has no <title> (shown in the Installer UI and the "move to
+# Trash" dialog) and no OS floor, so insert both after the root tag. The floor
+# makes the installer refuse macOS 12 instead of installing an app that cannot
+# start. One substitution without "\n": BSD sed writes "\n" in a replacement as
+# a literal "n".
+MAC_MINIMUM_MACOS="13.0"
+sed -i '' "s|<installer-gui-script[^>]*>|&<title>${PRODUCT_NAME}</title><allowed-os-versions><os-version min=\"${MAC_MINIMUM_MACOS}\"/></allowed-os-versions>|" "$DIST_XML"
+echo "==> distribution.xml"
+cat "$DIST_XML"
+xmllint --noout "$DIST_XML"
 
 if is_truthy "$MAC_PKG_UNSIGNED"; then
   echo "==> Building unsigned installer pkg"
@@ -152,6 +159,13 @@ if is_truthy "$MAC_PKG_UNSIGNED"; then
 else
   echo "==> Verifying app signature"
   codesign --verify --deep --strict --verbose=2 "$APP_PATH"
+
+  # The check the setup smokes run on the installed app, run here on the
+  # signed app before it is notarized, packed and uploaded: a builder change
+  # that drops a release fuse, or signs with an entitlement that lets outside
+  # code load, fails this build instead of a smoke after the release ships.
+  echo "==> Checking release fuses and entitlements"
+  node scripts/release-app-check.mjs "$APP_PATH"
 
   echo "==> Notarizing app zip"
   ditto -c -k --sequesterRsrc --keepParent "$APP_PATH" "$APP_ZIP"

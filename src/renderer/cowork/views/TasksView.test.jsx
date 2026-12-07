@@ -4,7 +4,7 @@
 // restyle the page without changing what it does. Queries go by role, label
 // and visible text, never by class.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { openFilterFacet, orderOf, pickFilter, pickOption } from '../../../../tests/helpers/pickOption';
 
@@ -15,14 +15,13 @@ const PROJECTS = [
   { name: 'ops', display_name: 'Ops' },
 ];
 
-// Two runs of one schedule: r1 carries its scheduledId, r2 is only known
-// through the runs index (older records saved before the field existed).
+// Two runs of one schedule, each carrying its scheduledId.
 const TASKS = [
   { id: 't1', title: 'Alpha report', projectName: 'metrics', updatedAt: '2026-09-28T10:00:00Z' },
   { id: 't2', title: 'Beta notes', projectName: 'ops', updatedAt: '2026-09-30T10:00:00Z' },
   { id: 't3', title: 'Gamma idea', updatedAt: '2026-09-25T10:00:00Z' },
   { id: 'r1', title: 'Digest run one', projectName: 'metrics', scheduledId: 's1', updatedAt: '2026-09-29T10:00:00Z' },
-  { id: 'r2', title: 'Digest run two', projectName: 'metrics', updatedAt: '2026-10-01T10:00:00Z' },
+  { id: 'r2', title: 'Digest run two', scheduledId: 's1', projectName: 'metrics', updatedAt: '2026-10-01T10:00:00Z' },
 ];
 const SCHEDULES = [{ id: 's1', title: 'Daily digest', project: 'metrics' }];
 const TITLES = ['Alpha report', 'Beta notes', 'Gamma idea', 'Daily digest'];
@@ -32,7 +31,6 @@ function setup(overrides = {}) {
     tasks: TASKS,
     projects: PROJECTS,
     schedules: SCHEDULES,
-    scheduleRunsIndex: { r2: 's1' },
     onOpenTask: vi.fn(),
     onOpenProject: vi.fn(),
     onOpenSchedule: vi.fn(),
@@ -151,5 +149,50 @@ describe('TasksView', () => {
     expect(screen.getByText('No tasks yet')).toBeInTheDocument();
     expect(screen.queryByLabelText('Search tasks')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Sort/ })).not.toBeInTheDocument();
+  });
+});
+
+
+// The Sort pill and filters above the list do the sorting; a long list has
+// no header row of its own (ENG-4585).
+describe('TasksView long list', () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => ({
+    id: `m${i}`, title: `Task ${String.fromCharCode(97 + (i % 26))}${i}`, projectName: 'metrics',
+    updatedAt: `2026-09-${String(10 + (i % 18)).padStart(2, '0')}T10:00:00Z`,
+  }));
+
+  it('has no sort header row, and still sorts from the pill', () => {
+    setup({ tasks: many(40), schedules: [] });
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toBeInTheDocument();
+  });
+});
+
+describe('TasksView — select several (ENG-4937)', () => {
+  it('deletes and moves the selected tasks, never a schedule group', async () => {
+    const onMoveTaskToProject = vi.fn();
+    const { user, props } = setup({ onMoveTaskToProject });
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    expect(screen.getAllByRole('checkbox', { name: /^Select (?!all$)/ })).toHaveLength(3);
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select Gamma idea' }));
+    await user.click(screen.getByRole('button', { name: 'Beta notes' }));
+    expect(props.onOpenTask).not.toHaveBeenCalled();
+
+    const bar = screen.getByRole('toolbar', { name: 'Selection' });
+    await user.click(within(bar).getByRole('button', { name: 'Delete' }));
+    // In the order the list shows them: Beta notes is newer.
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t2', 't3']);
+    await user.click(within(bar).getByRole('button', { name: 'Move to project…' }));
+    expect(onMoveTaskToProject).toHaveBeenCalledWith([TASKS[1], TASKS[2]]);
+  });
+
+  it('selects all of what the project filter shows', async () => {
+    const { user, props } = setup();
+    await pickFilter(user, 'Project', 'Ops');
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
   });
 });

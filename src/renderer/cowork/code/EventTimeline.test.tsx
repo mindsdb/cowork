@@ -6,7 +6,7 @@ import { EventTimeline } from './EventTimeline';
 import { indexLatestEvents } from './useCodingSession';
 import { copyText } from '../lib/clipboard';
 
-vi.mock('../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }));
+vi.mock('../lib/clipboard', async (importOriginal) => ({ ...(await importOriginal<typeof import('../lib/clipboard')>()), copyText: vi.fn(async () => true) }));
 
 
 beforeAll(() => {
@@ -226,6 +226,18 @@ describe('EventTimeline', () => {
     expect(screen.queryByText('Raw completed notification')).toBeNull();
     // A finished turn needs no card; the header already says so.
     expect(screen.queryByText('Completed')).toBeNull();
+  });
+
+  it('says why a task moved into a worktree when its folder was busy', () => {
+    const notice = {
+      ...event(2, 'session', 'Server text'),
+      title: 'Working in a worktree',
+      data: { reason: 'folder_busy' },
+    };
+
+    render(<EventTimeline {...timelineProps([event(1, 'user_message', 'Go'), notice])} session={session('running')} />);
+
+    expect(screen.getByText('Another task is working in this folder, so this one works in a worktree.')).toBeInTheDocument();
   });
 
   it('shows the answer to /status where the command was sent', () => {
@@ -462,7 +474,7 @@ describe('EventTimeline', () => {
     expect(screen.getByText('src/a.ts')).toBeInTheDocument();
     // The changed files stay with the answer, and its actions close the turn.
     const answer = screen.getByRole('article', { name: 'Coding agent message' });
-    expect(answer.querySelector('.code-turn-changes + .code-response-actions')).not.toBeNull();
+    expect(answer.querySelector('.code-turn-changes + .turn-actions')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));
     expect(onOpenReview).toHaveBeenCalledOnce();
 

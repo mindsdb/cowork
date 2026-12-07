@@ -2,6 +2,9 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { describe, expect, it, vi } from 'vitest';
 
+import { ipcRenderer } from 'electron';
+import type { InAppBrowserBridge } from '../shared/browser-contract';
+import { IPC } from '../shared/ipc-channels';
 import { mainWindowWebPreferences } from './main-window-preferences';
 
 const exposed = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
@@ -19,6 +22,53 @@ describe('the preload flag', () => {
     vi.resetModules();
     await import('./preload');
     expect(exposed.current?.supportsDocumentPreview).toBe(true);
+  });
+});
+
+describe('the in-app browser in the preload', () => {
+  it.each([
+    ['39.8.10', false],
+    ['43.2.0', false],
+    ['44.0.0', true],
+    ['45.2.3', true],
+    [undefined, false],
+  ])('on Electron %s exposes the pane: %s', async (version, supported) => {
+    const { inAppBrowserExposure } = await import('./preload');
+    const browser = {} as InAppBrowserBridge;
+    expect(inAppBrowserExposure(version, browser)).toEqual({ supportsInAppBrowser: supported, browser: supported ? browser : undefined });
+  });
+
+  it("exposes the pane by this shell's own Electron version", async () => {
+    // Node runs the tests, so there is no Electron version: below the floor.
+    vi.resetModules();
+    await import('./preload');
+    expect(exposed.current?.supportsInAppBrowser).toBe(false);
+    expect(exposed.current?.browser).toBeUndefined();
+    Object.defineProperty(process.versions, 'electron', { value: '45.2.3', configurable: true });
+    try {
+      vi.resetModules();
+      await import('./preload');
+      expect(exposed.current?.supportsInAppBrowser).toBe(true);
+      expect(exposed.current?.browser).toMatchObject({ ready: expect.any(Function), clearData: expect.any(Function) });
+    } finally {
+      delete (process.versions as Record<string, unknown>).electron;
+    }
+  });
+});
+
+describe('the in-app browser registration in the preload', () => {
+  it('hands the renderer each registration main reports, until it stops listening', async () => {
+    vi.resetModules();
+    await import('./preload');
+    const onBrowserRegistered = exposed.current?.onBrowserRegistered as (cb: () => void) => () => void;
+    const cb = vi.fn();
+    const stop = onBrowserRegistered(cb);
+    const [channel, listener] = (ipcRenderer.on as unknown as ReturnType<typeof vi.fn>).mock.calls.at(-1)!;
+    expect(channel).toBe(IPC.BROWSER_REGISTERED);
+    (listener as () => void)();
+    expect(cb).toHaveBeenCalledTimes(1);
+    stop();
+    expect(ipcRenderer.removeListener).toHaveBeenCalledWith(IPC.BROWSER_REGISTERED, listener);
   });
 });
 
@@ -44,7 +94,7 @@ describe('the main window wiring in app.ts', () => {
   const end = start < 0 ? -1 : source.indexOf('\n}\n', start);
   const createWindow = end > start ? source.slice(start, end) : '';
   const listenerStart = createWindow.indexOf('webRequest.onBeforeSendHeaders(');
-  const firstLoad = listenerStart < 0 ? -1 : createWindow.indexOf('mainWindow.loadURL(', listenerStart);
+  const firstLoad = listenerStart < 0 ? -1 : createWindow.indexOf('loadMainRenderer(mainWindow);', listenerStart);
   const listener = firstLoad > listenerStart ? createWindow.slice(listenerStart, firstLoad) : '';
 
   it('locates createWindow, the token listener and the first load after it, so the checks below are not vacuous', () => {
@@ -62,15 +112,26 @@ describe('the main window wiring in app.ts', () => {
     /* The whole declaration, so the listener's `guard: previewGuard` below is the real guard. */
     const registered = createWindow.indexOf('const previewGuard = guardDocumentPreviewFrames(mainWindow.webContents);');
     expect(registered).toBeGreaterThan(-1);
-    for (const load of ['mainWindow.loadURL(', 'mainWindow.loadFile(']) {
+    for (const load of ['loadMainRenderer(mainWindow);']) {
       expect(createWindow.indexOf(load)).toBeGreaterThan(registered);
     }
   });
 
-  it('registers serverTokenListener with the guard and the per-request port and token getters', () => {
-    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'viteDevPort,']) {
+  it('registers serverTokenListener with the guard and the per-request port, token and proof getters', () => {
+    for (const dep of ['serverTokenListener({', 'guard: previewGuard,', 'serverPort: getServerPort,', 'token: getServerAuthToken,', 'windowProof: getWindowProof,', 'viteDevPort,', 'viteProxyPort,']) {
       expect(listener).toContain(dep);
     }
+  });
+
+  it("gives the listener this window's contents as the main window, and nothing once it is destroyed", () => {
+    const captured = createWindow.indexOf('const proofWindow = mainWindow;');
+    expect(captured).toBeGreaterThan(-1);
+    expect(captured).toBeLessThan(listenerStart);
+    expect(listener).toContain('mainWindow: () => (proofWindow.isDestroyed() ? null : proofWindow.webContents),');
+  });
+
+  it("holds the server's requests while a start is pending, before the Minds gate sees them", () => {
+    expect(listener).toMatch(/gate: beforeLoopbackRouteCheck\(gatesInOrder\(\s*holdWhileServerStarts\(getServerPort, untilServerStartSettles\),\s*\(details, settle\) => gateMindsResponseCreationRequest\(/);
   });
 
   it('leaves the frame to the listener and hands the Minds gate\'s answer back to it', () => {
