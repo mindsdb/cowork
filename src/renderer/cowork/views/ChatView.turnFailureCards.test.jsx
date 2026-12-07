@@ -175,7 +175,7 @@ describe('included_allowance_exhausted card (ENG-1537)', () => {
     // Far enough out to carry its date; a reset later today names the time alone.
     const day = inMarch.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     const time = inMarch.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    expect(screen.getByText(new RegExp(`wait for it to reset at ${day}, ${time}`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`wait until more is available at ${day}, ${time}`))).toBeInTheDocument();
   });
 
   it('names the clock time alone for a reset later today', () => {
@@ -187,8 +187,8 @@ describe('included_allowance_exhausted card (ENG-1537)', () => {
     }))} />);
     const time = inTwoHours.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
     const expected = sameDay
-      ? `wait for it to reset at ${time}`
-      : `wait for it to reset at ${inTwoHours.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
+      ? `wait until more is available at ${time}`
+      : `wait until more is available at ${inTwoHours.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${time}`;
     expect(screen.getByText(new RegExp(expected))).toBeInTheDocument();
   });
 
@@ -204,7 +204,7 @@ describe('included_allowance_exhausted card (ENG-1537)', () => {
        org has a grant to reset. */
     render(<ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY, { resetAt }))} />);
     expect(stopCard().getByText('Your free allowance is used up and your balance is empty. Add funds to keep working.')).toBeInTheDocument();
-    expect(stopCard().queryByText(/reset/i)).toBeNull();
+    expect(stopCard().queryByText(/reset|available at/i)).toBeNull();
     expect(screen.queryByText(/next month/)).toBeNull();
     expect(screen.queryByText(/Invalid Date/)).toBeNull();
   });
@@ -222,7 +222,7 @@ describe('included_allowance_exhausted reset time from hub usage', () => {
       hubUsage({ remaining: 0, used: 100, resetsAt }),
       <ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY))} />,
     ));
-    expect(stopCard().getByText(new RegExp(`wait for it to reset at ${formatResetTime(resetsAt)}\\.`))).toBeInTheDocument();
+    expect(stopCard().getByText(new RegExp(`wait until more is available at ${formatResetTime(resetsAt)}\\.`))).toBeInTheDocument();
   });
 
   it('prefers the time the gate sent over the hub usage read', () => {
@@ -232,8 +232,8 @@ describe('included_allowance_exhausted reset time from hub usage', () => {
       hubUsage({ remaining: 0, used: 100, resetsAt: fromHub }),
       <ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY, { resetAt: fromGate }))} />,
     ));
-    expect(stopCard().getByText(new RegExp(`reset at ${formatResetTime(fromGate)}\\.`))).toBeInTheDocument();
-    expect(stopCard().queryByText(new RegExp(`reset at ${formatResetTime(fromHub)}\\.`))).toBeNull();
+    expect(stopCard().getByText(new RegExp(`available at ${formatResetTime(fromGate)}\\.`))).toBeInTheDocument();
+    expect(stopCard().queryByText(new RegExp(`available at ${formatResetTime(fromHub)}\\.`))).toBeNull();
   });
 
   it('offers funds alone, promising no reset, when neither the gate nor a reachable hub read has a time', () => {
@@ -242,7 +242,7 @@ describe('included_allowance_exhausted reset time from hub usage', () => {
       <ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY))} />,
     ));
     expect(stopCard().getByText('Your free allowance is used up and your balance is empty. Add funds to keep working.')).toBeInTheDocument();
-    expect(stopCard().queryByText(/reset/i)).toBeNull();
+    expect(stopCard().queryByText(/reset|available at/i)).toBeNull();
   });
 });
 
@@ -260,7 +260,7 @@ describe('included_allowance_exhausted card for an org with no free grant', () =
       <ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY, { resetAt: fromGate }))} />,
     ));
     expect(stopCard().getByText(`${NO_FREE_GRANT_SENTENCE} Your balance is empty, so add funds to continue.`)).toBeInTheDocument();
-    expect(stopCard().queryByText(/reset/i)).toBeNull();
+    expect(stopCard().queryByText(/reset|available at/i)).toBeNull();
     expect(stopCard().queryByText(new RegExp(formatResetTime(fromGate)))).toBeNull();
     // Title, buttons and the way forward are the same card as ever.
     expect(stopCard().getByRole('button', { name: 'Add funds' })).toBeEnabled();
@@ -272,7 +272,7 @@ describe('included_allowance_exhausted card for an org with no free grant', () =
       hubUsage({ limit: 100, used: 100, remaining: 0 }),
       <ChatView task={taskWith(failedTurn('included_allowance_exhausted', BODY, { resetAt: fromGate }))} />,
     ));
-    expect(stopCard().getByText(new RegExp(`wait for it to reset at ${formatResetTime(fromGate)}\\.`))).toBeInTheDocument();
+    expect(stopCard().getByText(new RegExp(`wait until more is available at ${formatResetTime(fromGate)}\\.`))).toBeInTheDocument();
     expect(stopCard().queryByText(new RegExp(NO_FREE_GRANT_SENTENCE))).toBeNull();
   });
 });
@@ -406,7 +406,7 @@ describe('token_limit card names the limit that fired', () => {
     const resetsAt = inHours(4);
     renderStop(hubUsage({ remaining: 0, used: 100, resetsAt }));
     expect(stopCard().getByText(
-      `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(resetsAt)}.`,
+      `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(resetsAt)}.`,
     )).toBeInTheDocument();
     // Air is spent too, so switching to it would be another dead end.
     expect(screen.queryByRole('button', { name: 'Switch to MindsHub Air' })).toBeNull();
@@ -438,7 +438,7 @@ describe('token_limit card names the limit that fired', () => {
     const resetsAt = inHours(4);
     renderStop(hubUsage({ remaining: 0, used: 100, resetsAt }, { balance: FUNDED }));
     expect(stopCard().getByText(TODAYS_BALANCE_COPY)).toBeInTheDocument();
-    expect(stopCard().queryByText(/reset/i)).toBeNull();
+    expect(stopCard().queryByText(/reset|available at/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Switch to MindsHub Air' })).toBeNull();
   });
 
@@ -455,7 +455,7 @@ describe('token_limit card names the limit that fired', () => {
     const resetsAt = inHours(4);
     renderStop(hubUsage({ remaining: 0, used: 100, resetsAt }, { balance: null }));
     expect(stopCard().getByText(
-      `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(resetsAt)}.`,
+      `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(resetsAt)}.`,
     )).toBeInTheDocument();
   });
 

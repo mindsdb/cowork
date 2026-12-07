@@ -12,11 +12,11 @@
       "noFreeGrant": "Dieses Konto enthält keine kostenlosen Tokens. Jedes Modell wird über Ihr Guthaben abgerechnet.",
       "allowanceStop": {
         "noGrant": "{noGrant} Ihr Guthaben ist aufgebraucht. Laden Sie es auf, um weiterzumachen.",
-        "withTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis das Kontingent um {time} zurückgesetzt wird.",
+        "withTime": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "noTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten.",
         "noTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht.",
         "noGrantMobile": "{noGrant} Ihr Guthaben ist aufgebraucht.",
-        "withTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Wird um {time} zurückgesetzt."
+        "withTimeMobile": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}."
       },
       "freeServingPaused": {
         "until": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Guthaben aufgebraucht",
         "body": "Laden Sie Guthaben auf, um eine weitere Aufgabe zu starten.",
-        "freeUsedToo": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent zurückgesetzt wird.",
-        "freeUsedTooWithTime": "Auch Ihr Gratiskontingent ist aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis das Kontingent um {time} zurückgesetzt wird.",
+        "freeUsedToo": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis wieder mehr verfügbar ist.",
+        "freeUsedTooWithTime": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "freeUsedTooMobile": "Auch Ihr Gratiskontingent ist aufgebraucht.",
-        "freeUsedTooWithTimeMobile": "Auch Ihr Gratiskontingent ist aufgebraucht. Wird um {time} zurückgesetzt.",
+        "freeUsedTooWithTimeMobile": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Mehr verfügbar um {time}.",
         "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Gratiskontingent aufgebraucht",
-        "body": "Kostenlose Modelle werden jetzt über Ihr Guthaben abgerechnet, bis Ihr Kontingent zurückgesetzt wird.",
-        "bodyWithTime": "Kostenlose Modelle werden jetzt über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} zurückgesetzt wird."
+        "body": "Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis wieder mehr von Ihrem Kontingent verfügbar ist.",
+        "bodyWithTime": "Kostenlose Modelle nutzen jetzt Ihr Guthaben, bis um {time} wieder mehr von Ihrem Kontingent verfügbar ist."
       },
       "freeLow": {
-        "body": "Danach werden kostenlose Modelle über Ihr Guthaben abgerechnet, bis Ihr Kontingent zurückgesetzt wird.",
-        "bodyWithTime": "Danach werden kostenlose Modelle über Ihr Guthaben abgerechnet, bis Ihr Kontingent um {time} zurückgesetzt wird.",
+        "body": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis wieder mehr verfügbar ist.",
+        "bodyWithTime": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
         "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
-        "onWallet": "Bis zum Zurücksetzen wird Ihr Guthaben zu API-Preisen verwendet.",
-        "onWalletWithTime": "Bis zum Zurücksetzen um {time} wird Ihr Guthaben zu API-Preisen verwendet.",
-        "paused": "Aufgaben in Ihrem Plan sind bis zum Zurücksetzen pausiert. Laden Sie Guthaben auf, um weiterzumachen.",
+        "onWallet": "Weiter über Ihr Guthaben zu API-Preisen, bis wieder mehr verfügbar ist.",
+        "onWalletWithTime": "Weiter über Ihr Guthaben zu API-Preisen, bis um {time} wieder mehr verfügbar ist.",
+        "paused": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Laden Sie Guthaben auf, um weiterzumachen.",
         "pausedWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Laden Sie Guthaben auf, um weiterzumachen.",
-        "pausedMobile": "Aufgaben in Ihrem Plan sind bis zum Zurücksetzen pausiert.",
+        "pausedMobile": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist.",
         "pausedWithTimeMobile": "Aufgaben in Ihrem Plan sind bis {time} pausiert.",
-        "lowTitle": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} verbraucht",
-        "lowThenWallet": "Danach nutzen Aufgaben bis zum Zurücksetzen Ihr Guthaben zu API-Preisen.",
-        "lowThenWalletWithTime": "Danach nutzen Aufgaben bis zum Zurücksetzen um {time} Ihr Guthaben zu API-Preisen.",
-        "lowThenPause": "Danach pausieren Aufgaben bis zum Zurücksetzen.",
+        "lowTitle": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
+        "lowThenWallet": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis wieder mehr verfügbar ist.",
+        "lowThenWalletWithTime": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis um {time} wieder mehr verfügbar ist.",
+        "lowThenPause": "Danach pausieren Aufgaben, bis wieder mehr verfügbar ist.",
         "lowThenPauseWithTime": "Danach pausieren Aufgaben bis {time}."
       },
-      "resetsAt": "Wird um {time} zurückgesetzt."
+      "resetsAt": "Mehr verfügbar um {time}."
     },
     "scheduleWhen": {
       "timeZone": "Ortszeit {city}",
@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "Fügen Sie mindestens ein Team, eine Person oder eine E-Mail-Adresse hinzu.",
         "addTeamOrPerson": "Fügen Sie mindestens ein Team oder eine Person hinzu."
       },
-      "teamBadge": "Team: {team}",
       "sections": {
         "mine": "Meine",
-        "sharedWithMe": "Mit mir geteilt",
         "sharedByOthers": "Von anderen geteilt",
-        "team": "Meine Teams",
         "builtin": "Integriert"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "Öffentlicher Link: Jeder mit der URL kann es öffnen",
         "password": "Passwortgeschützt",
         "shared": "Geteilt"
-      }
+      },
+      "restrictedDesc": "Mit ausgewählten Teams und Personen geteilt"
     },
     "sharedResourceAccess": {
       "otherActor": "Ein anderes Mitglied",
@@ -1024,6 +1022,38 @@
       "title": "Teamstatus und Meeting-Vorbereitung",
       "description": "Ein Statusbericht am Montag aus Slack und deinen Projekttools, dazu die Aufgaben aus den Meeting-Transkripten.",
       "prompt": "Schreib den Teamstatusbericht für diese Woche. Sammle Updates aus Slack und meinen Projekttools: was letzte Woche ausgeliefert wurde, was in Arbeit ist, was blockiert ist und wer verantwortlich ist. Ergänze die offenen Aufgaben aus den Meeting-Transkripten der letzten Woche mit Verantwortlichen und Fälligkeiten. Formatiere ihn so, dass ich ihn in Slack einfügen kann."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Wer dieses Projekt öffnen kann",
+    "sharedBy": "Geteilt von {name}",
+    "ownerOnly": "Nur der Eigentümer kann ändern, mit wem es geteilt ist.",
+    "changeFailed": "Konnte nicht ändern, wer dieses Projekt öffnen kann.",
+    "notice": {
+      "message": "Nach einem Update ist dieses Projekt mit allen bei {org} geteilt.",
+      "change": "Ändern",
+      "keep": "Beibehalten",
+      "keepFailed": "Konnte das nicht speichern. Versuche es erneut."
+    },
+    "remove": {
+      "menuItem": "Aus Projekt entfernen",
+      "title": "\"{name}\" aus diesem Projekt entfernen?",
+      "message": "{owner} hat das erstellt. Lösche es oder gib es in das eigene private Projekt dieser Person zurück.",
+      "delete": "Löschen",
+      "giveBack": "An {owner} zurückgeben",
+      "failed": "Konnte es nicht entfernen. Versuche es erneut.",
+      "deleted": "Gelöscht",
+      "givenBack": "Zurückgegeben"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} und # weitere Person} other {{names} und # weitere Personen}} haben hier ebenfalls gearbeitet. Was soll mit ihren Unterhaltungen und Artefakten geschehen?",
+    "deleteOthers": {
+      "label": "Ihre Unterhaltungen und Artefakte",
+      "giveBack": "Ihnen zurückgeben, in ihr eigenes privates Projekt",
+      "delete": "Mit dem Projekt löschen"
+    },
+    "notShareable": {
+      "label": "Nicht teilbar",
+      "hint": "General ist dein privater Bereich und kann nicht geteilt werden. Um mit anderen zu arbeiten, erstelle ein Projekt und teile es."
     }
   }
 }

@@ -1421,7 +1421,9 @@
     "moreOptions": "More options",
     "dismiss": "Dismiss",
     "viewBudgets": "View budgets",
-    "allowWrites": "Allow edits"
+    "allowWrites": "Allow edits",
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "viewUsage": "View usage"
   },
   "composerNotices": {
     "thisModel": "This model",

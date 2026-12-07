@@ -1421,7 +1421,9 @@
     "moreOptions": "Altre opzioni",
     "dismiss": "Ignora",
     "viewBudgets": "Visualizza budget",
-    "allowWrites": "Consenti modifiche"
+    "allowWrites": "Consenti modifiche",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
+    "viewUsage": "Vedi utilizzo"
   },
   "composerNotices": {
     "thisModel": "Questo modello",

@@ -458,6 +458,7 @@ export function ModelSelect({
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
+  const freeTier = upgrade.plan?.tier === 'free';
   const { canOffer, open: openUpgrade } = upgrade;
   const groups = useMemo(() => {
     // A locked row gets the route to credits attached here, so neither builder
@@ -473,11 +474,18 @@ export function ModelSelect({
           // Outside the plan: "Upgrade" to the tier that covers it, beside
           // "Add credits" (ENG-4186). Falls back to the next tier up when the
           // catalog does not say which.
-          const tier = o.tierLocked ? (o.requiredTier || upgrade.tier) : null;
+          //
+          // On Free, auth never refuses a model as outside the tier: a priced
+          // model is locked by the wallet alone, so the row would only say
+          // "Needs credits". Where Plus or Pro includes it, the row says so
+          // and offers that plan beside the credits.
+          const freeCover = !o.tierLocked && freeTier ? cleanRequiredTier(o.coveredByTier) : null;
+          const tier = o.tierLocked ? (o.requiredTier || upgrade.tier) : freeCover;
           const credits = creditsAction(t, isBillingOwner, consoleLink);
           if (tier && canOffer(tier)) {
             return {
               ...o,
+              ...(freeCover ? { tag: t('picker.includedIn', { tier: freeCover }) } : {}),
               action: (
                 <span className="inline-flex shrink-0 items-center gap-[4px]">
                   {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'))}
@@ -503,7 +511,7 @@ export function ModelSelect({
       ...grouped,
       ...(bottom.length ? [{ key: PIN_BOTTOM, name: null, items: bottom }] : []),
     ];
-  }, [options, t, isBillingOwner, paidTier, canOffer, openUpgrade, upgrade.tier, consoleLink]);
+  }, [options, t, isBillingOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink]);
 
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick

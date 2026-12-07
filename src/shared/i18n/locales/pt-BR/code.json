@@ -1421,7 +1421,9 @@
     "moreOptions": "Mais opções",
     "dismiss": "Dispensar",
     "viewBudgets": "Ver orçamentos",
-    "allowWrites": "Permitir edições"
+    "allowWrites": "Permitir edições",
+    "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
+    "viewUsage": "Ver uso"
   },
   "composerNotices": {
     "thisModel": "Este modelo",

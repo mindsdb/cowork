@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "代码",
-    "switchToCowork": "切换到 Cowork",
-    "switchToCode": "切换到 Code",
-    "switchToCompare": "切换到对比模型"
+    "coworkHint": "Cowork 模式：分配任务",
+    "codeHint": "Code 模式：用 AI 编程",
+    "compareHint": "对比模式：比较模型在任务上的表现"
   },
   "search": {
     "label": "搜索 {product}",
@@ -291,14 +291,7 @@
     "toClose": "关闭"
   },
   "recents": {
-    "untitled": "未命名",
-    "deleteTask": "删除此任务",
-    "searchPlaceholder": "搜索最近任务…",
-    "searchAriaLabel": "搜索最近任务",
-    "count": "{shown}/{total}",
-    "noMatch": "没有匹配的任务。",
-    "empty": "暂无最近任务。",
-    "noProject": "（无项目）"
+    "untitled": "未命名"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "连接器",
       "skills": "技能",
       "memories": "记忆",
-      "skillsLibrary": "技能库",
       "compare": "对比模型"
     },
-    "agent": "智能体",
+    "agent": "记忆与技能",
     "pinned": "已置顶",
     "viewAllTasks": "查看所有任务和对话",
-    "viewAll": "查看全部 →",
     "loadingTasks": "正在加载任务",
     "loadFailed": "无法加载你的任务。",
     "noTasks": "暂无任务",
-    "showMore": "显示更多",
     "update": {
       "manualTooltip": "{product} 有新版本可用。请下载安装程序，退出应用后{step}",
       "manualTooltipVersion": "{product} 有新版本可用（{version}）。请下载安装程序，退出应用后{step}",
@@ -402,7 +392,8 @@
     },
     "settings": "设置",
     "openSettings": "打开设置",
-    "more": "更多"
+    "more": "更多",
+    "viewAll": "查看全部 →"
   },
   "mobile": {
     "tasks": "任务",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "来，先搞定待办清单上的一件事",
-    "active": "进行中",
-    "clearActive": "清除进行中",
+    "active": "你的任务",
+    "clearActive": "清除",
     "connectProvider": {
       "title": "连接提供商，开始对话",
       "operatorTitle": "需要设置提供商",
@@ -481,7 +472,15 @@
       "dismiss": "关闭"
     },
     "ownWorkHeading": "{product} 应该处理什么？",
-    "galleryHint": "来自示例“{title}”。按需修改，然后点击发送。"
+    "galleryHint": "基于“{title}”。可随意修改，然后点击发送。",
+    "finished": {
+      "done": "已完成",
+      "made": "已完成 · 创建了 {title}",
+      "waiting": "正在等待你的回答",
+      "stopped": "你在这个任务完成前停止了它。",
+      "failed": "这个任务没有完成。"
+    },
+    "compareHelp": "比较会把你的任务同时交给两个模型。它们各自在文件副本上并排工作，方便你看出哪个做得更好。选好两个模型后再发送。"
   },
   "logout": {
     "title": "退出 {product} 登录？",
@@ -509,8 +508,6 @@
   "gallery": {
     "open": "用例库",
     "title": "用例库",
-    "welcomeTitle": "欢迎使用 {product}",
-    "welcomeIntro": "不知道从哪里开始？这些都是 {product} 根据一条消息完成的。打开一个查看结果，再从它开始。",
     "intro": "没有灵感了？这些都是 {product} 根据一条消息完成的。打开一个查看结果，再从它开始。",
     "hide": "隐藏用例库",
     "searchLabel": "搜索示例",
@@ -542,6 +539,55 @@
     "startNote": "会把消息放进输入框。在你点击发送之前不会运行任何内容。",
     "tryItNote": "立即用示例数据作为新任务运行。",
     "ownFile": "使用我自己的文件",
-    "makeSomethingNew": "创建新内容"
+    "makeSomethingNew": "创建新内容",
+    "showingMode": "用例：{mode}",
+    "clearMode": "显示所有用例，而不只是{mode}",
+    "modeIntro": "帮你开始使用{mode}的一些思路。"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "5 小时限额",
+      "7d": "每周限额",
+      "allowance": "免费额度"
+    },
+    "left": "剩余 {percent}",
+    "usedUp": "已用完",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time} 有更多可用",
+    "payingFromBalance": "正在从余额支付 · 剩余 {usd}",
+    "payingFromBalanceNoAmount": "正在从余额支付",
+    "payingFromOrgBalance": "正在从你所在组织的余额支付",
+    "payingFromOrgBalanceAmount": "正在从你所在组织的余额支付 · 剩余 {usd}",
+    "balanceShort": "余额 · {usd}",
+    "balanceShortPaying": "余额 · 支付中",
+    "balanceEmpty": "余额已用完",
+    "noLimits": "无使用限额",
+    "loading": "正在加载用量",
+    "ariaLabel": "用量：{summary}",
+    "reason": {
+      "noAllowance": "此账户没有免费额度",
+      "outsidePlan": "此模型不在你的套餐中",
+      "outsideFree": "此模型不在免费额度中",
+      "limitSpent": "你的额度暂时已用完",
+      "limitSpentAt": "你的额度：{time} 有更多可用"
+    },
+    "pausedUntil": "任务将暂停到 {time}。",
+    "paused": "任务暂时已暂停。",
+    "source": {
+      "label": "用量来源",
+      "plan": "{tier, select, plus {你的 Plus 套餐} pro {你的 Pro 套餐} other {你的套餐}}",
+      "free": "你的免费额度",
+      "balance": "你的余额",
+      "orgBalance": "你所在组织的余额"
+    },
+    "balance": "余额",
+    "askOwner": "请让你所在组织的所有者充值。",
+    "manage": "管理用量",
+    "upgrade": "{tier, select, plus {获取 Plus} pro {升级到 Pro} other {升级}}",
+    "error": {
+      "title": "无法加载用量",
+      "body": "能够读取后会再次显示用量。",
+      "tryAgain": "重试"
+    }
   }
 }

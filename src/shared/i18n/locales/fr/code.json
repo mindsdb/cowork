@@ -1421,7 +1421,9 @@
     "moreOptions": "Plus d’options",
     "dismiss": "Ignorer",
     "viewBudgets": "Voir les budgets",
-    "allowWrites": "Autoriser les modifications"
+    "allowWrites": "Autoriser les modifications",
+    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
+    "viewUsage": "Voir l’utilisation"
   },
   "composerNotices": {
     "thisModel": "Ce modèle",

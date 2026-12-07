@@ -12,11 +12,11 @@
       "noFreeGrant": "此账户不含免费令牌。所有模型都会使用你的余额。",
       "allowanceStop": {
         "noGrant": "{noGrant}你的余额已用完，请充值后继续。",
-        "withTime": "你的免费额度已用完，余额也已用完。请充值以继续工作，或等待额度在 {time} 重置。",
+        "withTime": "你的免费额度已用完，余额也已用完。请充值以继续工作，或等到 {time} 有更多可用。",
         "noTime": "你的免费额度已用完，余额也已用完。请充值以继续工作。",
         "noTimeMobile": "你的免费额度已用完，余额也已用完。",
         "noGrantMobile": "{noGrant} 你的余额已用完。",
-        "withTimeMobile": "你的免费额度已用完，余额也已用完。将于 {time} 重置。"
+        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。"
       },
       "freeServingPaused": {
         "until": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "余额已用完",
         "body": "请充值以开始新任务。",
-        "freeUsedToo": "你的免费额度也已用完。请充值，或等待额度重置。",
-        "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等待额度在 {time} 重置。",
+        "freeUsedToo": "你的免费额度也已用完。请充值，或等到有更多可用。",
+        "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等到 {time} 有更多可用。",
         "freeUsedTooMobile": "你的免费额度也已用完。",
-        "freeUsedTooWithTimeMobile": "你的免费额度也已用完。 将于 {time} 重置。",
+        "freeUsedTooWithTimeMobile": "你的免费额度也已用完。{time} 有更多可用。",
         "bodyMobile": "你的余额已用完。付费模型不可用。"
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "免费额度已用完",
-        "body": "在额度重置前，免费模型将使用你的余额。",
-        "bodyWithTime": "在额度于 {time} 重置前，免费模型将使用你的余额。"
+        "body": "在有更多额度可用之前，免费模型将使用你的余额。",
+        "bodyWithTime": "在 {time} 有更多额度可用之前，免费模型将使用你的余额。"
       },
       "freeLow": {
-        "body": "之后，在额度重置前，免费模型将使用你的余额。",
-        "bodyWithTime": "之后，在额度于 {time} 重置前，免费模型将使用你的余额。",
+        "body": "之后，在有更多可用之前，免费模型将使用你的余额。",
+        "bodyWithTime": "之后，在 {time} 有更多可用之前，免费模型将使用你的余额。",
         "balanceLowToo": "你的余额也不多了（{usd}）。"
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
-        "onWallet": "在重置前将按 API 价格使用你的余额继续。",
-        "onWalletWithTime": "在 {time} 重置前将按 API 价格使用你的余额继续。",
-        "paused": "你套餐内的任务已暂停，直到额度重置。充值即可继续。",
+        "onWallet": "在有更多可用之前，将按 API 价格从余额继续。",
+        "onWalletWithTime": "在 {time} 有更多可用之前，将按 API 价格从余额继续。",
+        "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
-        "pausedMobile": "你套餐内的任务已暂停，直到额度重置。",
+        "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
-        "lowTitle": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
-        "lowThenWallet": "之后，任务将按 API 价格使用你的余额，直到额度重置。",
-        "lowThenWalletWithTime": "之后，任务将按 API 价格使用你的余额，直到 {time} 重置。",
-        "lowThenPause": "之后，任务将暂停，直到额度重置。",
+        "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+        "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
+        "lowThenPause": "之后，任务将暂停到有更多可用时。",
         "lowThenPauseWithTime": "之后，任务将暂停至 {time}。"
       },
-      "resetsAt": "将于 {time} 重置。"
+      "resetsAt": "{time} 有更多可用。"
     },
     "scheduleWhen": {
       "timeZone": "{city} 时间",
@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "请至少添加一个团队、人员或邮箱。",
         "addTeamOrPerson": "请至少添加一个团队或人员。"
       },
-      "teamBadge": "团队：{team}",
       "sections": {
         "mine": "我的",
-        "sharedWithMe": "与我分享",
         "sharedByOthers": "他人分享",
-        "team": "我的团队",
         "builtin": "内置"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "公开链接：任何拿到网址的人都能打开",
         "password": "受密码保护",
         "shared": "已分享"
-      }
+      },
+      "restrictedDesc": "已与所选团队和人员共享"
     },
     "sharedResourceAccess": {
       "otherActor": "另一位成员",
@@ -1024,6 +1022,38 @@
       "title": "团队进展与会议准备",
       "description": "每周一根据 Slack 和项目管理工具整理的进展报告，以及从会议记录中提取的待办事项。",
       "prompt": "写本周的团队进展报告。从 Slack 和我的项目管理工具中整理：上周交付了什么、正在进行什么、哪些被阻塞以及负责人是谁。加上上周会议记录中尚未完成的待办事项，注明负责人和截止日期。排版成可以直接粘贴到 Slack 的格式。"
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "谁可以打开此项目",
+    "sharedBy": "由 {name} 共享",
+    "ownerOnly": "只有所有者可以更改共享对象。",
+    "changeFailed": "无法更改谁可以打开此项目。",
+    "notice": {
+      "message": "更新后，此项目已与 {org} 的所有人共享。",
+      "change": "更改",
+      "keep": "保留",
+      "keepFailed": "无法保存，请重试。"
+    },
+    "remove": {
+      "menuItem": "从项目中移除",
+      "title": "要从此项目中移除“{name}”吗？",
+      "message": "这是 {owner} 创建的。你可以删除它，或将它归还到对方自己的私有项目中。",
+      "delete": "删除",
+      "giveBack": "归还给 {owner}",
+      "failed": "无法移除，请重试。",
+      "deleted": "已删除",
+      "givenBack": "已归还"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} other {{names} 等另外 # 人}}也在这里工作过。要如何处理他们的对话和制品？",
+    "deleteOthers": {
+      "label": "他们的对话和制品",
+      "giveBack": "归还给他们，放入各自的私人项目",
+      "delete": "与项目一起删除"
+    },
+    "notShareable": {
+      "label": "无法分享",
+      "hint": "General 是你的私人空间，无法分享。如需与他人协作，请创建一个项目并分享。"
     }
   }
 }

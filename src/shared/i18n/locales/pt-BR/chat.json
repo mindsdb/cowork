@@ -21,7 +21,8 @@
       "copyMessage": "Copiar mensagem",
       "copyResponse": "Copiar resposta",
       "agentFallback": "Agente",
-      "submittedData": "Dados enviados"
+      "submittedData": "Dados enviados",
+      "plan": "Plano"
     },
     "incomplete": {
       "spendCeiling": "Parou antes: esta tarefa atingiu seu orçamento de tokens.",
@@ -127,15 +128,17 @@
       "windowPausedUntil": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}} e seu saldo está vazio. Pausado até {time}. Adicione fundos para continuar.",
       "windowPaused": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}} e seu saldo está vazio. Pausado até a renovação. Adicione fundos para continuar.",
       "windowPausedUntilMobile": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até {time}.",
-      "windowPausedMobile": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até a renovação."
+      "windowPausedMobile": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até a renovação.",
+      "planOffer": "{tier, select, pro {Ou assine o Pro, que inclui este modelo, para ter uma cota maior em vez de pagar conforme o uso.} other {Ou assine o Plus para ter uma cota maior em vez de pagar conforme o uso.}}",
+      "planNowActive": "Agora você está no {tier, select, pro {Pro} other {Plus}}. Envie a tarefa de novo para continuar."
     },
     "usageAlert": {
       "freeLow": "Resta {percent} da cota gratuita",
-      "freeLowRefills": "Resta {percent} da cota gratuita · renova às {time}",
+      "freeLowRefills": "Cota gratuita: resta {percent} · mais disponível às {time}",
       "freeUsed": "Cota gratuita esgotada · usando seu saldo agora",
       "freeUsedUntil": "Cota gratuita esgotada · usando seu saldo até {time}",
-      "windowLow": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados",
-      "windowLowResets": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados · renova às {time}",
+      "windowLow": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+      "windowLowResets": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} · mais disponível às {time}",
       "windowUsed": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
       "windowUsedUntil": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · pausado até {time}",
       "windowOnWallet": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}} · usando seu saldo a preços de API"

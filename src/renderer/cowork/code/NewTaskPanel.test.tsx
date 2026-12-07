@@ -61,14 +61,14 @@ vi.mock('./api', () => ({
     projectComputers: vi.fn(async () => ({ items: [{
       schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
       last_seen_at: '2026-08-23T09:00:00Z',
-      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     initializeGit: vi.fn(),
     workspaceModes: vi.fn(async () => ({ supported: ['worktree'], default: 'worktree' })),
     computers: vi.fn(async () => ({ items: [{
       schema_version: 1, id: 'local', name: 'This computer', is_local: true, status: 'online', active_run_count: 0,
       last_seen_at: '2026-08-23T09:00:00Z',
-      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4 },
+      capabilities: { platform: 'windows', architecture: 'x64', runtime_version: '1', protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['powershell'], has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null },
     }] })),
     readSourceContext,
     updateProject,

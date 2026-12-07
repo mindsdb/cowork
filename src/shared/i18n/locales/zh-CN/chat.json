@@ -21,7 +21,8 @@
       "copyMessage": "复制消息",
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
-      "submittedData": "已提交的数据"
+      "submittedData": "已提交的数据",
+      "plan": "计划"
     },
     "incomplete": {
       "spendCeiling": "已提前停止：此任务已达到 token 预算上限。",
@@ -127,15 +128,17 @@
       "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
       "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
       "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。"
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
+      "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
     "usageAlert": {
       "freeLow": "免费额度剩余 {percent}",
-      "freeLowRefills": "免费额度剩余 {percent} · {time} 重置",
+      "freeLowRefills": "免费额度剩余 {percent} · {time} 有更多可用",
       "freeUsed": "免费额度已用完 · 正在使用你的余额",
       "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
-      "windowLow": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
-      "windowLowResets": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度 · {time} 重置",
+      "windowLow": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+      "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
       "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
       "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
       "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额"

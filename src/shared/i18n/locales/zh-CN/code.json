@@ -1421,7 +1421,9 @@
     "moreOptions": "更多选项",
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
-    "allowWrites": "允许编辑"
+    "allowWrites": "允许编辑",
+    "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
+    "viewUsage": "查看用量"
   },
   "composerNotices": {
     "thisModel": "此模型",

@@ -266,9 +266,9 @@
   },
   "workspaceMode": {
     "code": "Código",
-    "switchToCowork": "Cambiar a Cowork",
-    "switchToCode": "Cambiar a Code",
-    "switchToCompare": "Cambiar a Comparar modelos"
+    "coworkHint": "Modo Cowork: asigna tareas",
+    "codeHint": "Modo Code: programa con IA",
+    "compareHint": "Modo Comparar: compara cómo rinden los modelos en una tarea"
   },
   "search": {
     "label": "Buscar en {product}",
@@ -291,14 +291,7 @@
     "toClose": "para cerrar"
   },
   "recents": {
-    "untitled": "Sin título",
-    "deleteTask": "Eliminar esta tarea",
-    "searchPlaceholder": "Buscar tareas recientes…",
-    "searchAriaLabel": "Buscar tareas recientes",
-    "count": "{shown} de {total}",
-    "noMatch": "Ninguna tarea coincide.",
-    "empty": "Aún no hay tareas recientes.",
-    "noProject": "(sin proyecto)"
+    "untitled": "Sin título"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Conectores",
       "skills": "Habilidades",
       "memories": "Memorias",
-      "skillsLibrary": "Biblioteca de habilidades",
       "compare": "Comparar modelos"
     },
-    "agent": "Agente",
+    "agent": "Memoria y habilidades",
     "pinned": "Fijadas",
     "viewAllTasks": "Ver todas las tareas y conversaciones",
-    "viewAll": "Ver todo →",
     "loadingTasks": "Cargando tareas",
     "loadFailed": "No se pudieron cargar tus tareas.",
     "noTasks": "Aún no hay tareas",
-    "showMore": "Mostrar más",
     "update": {
       "manualTooltip": "Hay una nueva versión de {product} disponible: descarga el instalador, cierra la app y {step}",
       "manualTooltipVersion": "Hay una nueva versión de {product} disponible ({version}): descarga el instalador, cierra la app y {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Configuración",
     "openSettings": "Abrir configuración",
-    "more": "Más"
+    "more": "Más",
+    "viewAll": "Ver todo →"
   },
   "mobile": {
     "tasks": "Tareas",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Vamos a tachar algo de tu lista",
-    "active": "Activas",
-    "clearActive": "Borrar activas",
+    "active": "Tus tareas",
+    "clearActive": "Borrar",
     "connectProvider": {
       "title": "Conecta un proveedor para empezar a chatear",
       "operatorTitle": "Se requiere configurar un proveedor",
@@ -481,7 +472,15 @@
       "dismiss": "Descartar"
     },
     "ownWorkHeading": "¿En qué debería trabajar {product}?",
-    "galleryHint": "Del ejemplo {title}. Cambia lo que quieras y luego presiona Enviar."
+    "galleryHint": "Basado en «{title}». Cambia lo que quieras y pulsa Enviar.",
+    "finished": {
+      "done": "Hecho",
+      "made": "Hecho · creó {title}",
+      "waiting": "Esperando tu respuesta",
+      "stopped": "Detuviste esta tarea antes de que terminara.",
+      "failed": "Esta tarea no terminó."
+    },
+    "compareHelp": "Comparar da tu tarea a dos modelos a la vez. Cada uno trabaja en su propia copia de los archivos, uno junto al otro, para que veas cuál lo hace mejor. Elige los dos modelos y envía."
   },
   "logout": {
     "title": "¿Cerrar sesión en {product}?",
@@ -509,8 +508,6 @@
   "gallery": {
     "open": "Galería de casos de uso",
     "title": "Galería de casos de uso",
-    "welcomeTitle": "Te damos la bienvenida a {product}",
-    "welcomeIntro": "¿No sabes por dónde empezar? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "intro": "¿Te faltan ideas? Estas son cosas que {product} hizo a partir de un solo mensaje. Abre una para ver el resultado y empieza desde ahí.",
     "hide": "Ocultar la galería",
     "searchLabel": "Buscar ejemplos",
@@ -542,6 +539,55 @@
     "startNote": "Pone el mensaje en el cuadro. Nada se ejecuta hasta que presionas Enviar.",
     "tryItNote": "Lo ejecuta ahora con datos de muestra, como una tarea nueva.",
     "ownFile": "Usar mi propio archivo",
-    "makeSomethingNew": "Crea algo nuevo"
+    "makeSomethingNew": "Crea algo nuevo",
+    "showingMode": "Caso de uso: {mode}",
+    "clearMode": "Mostrar todos los casos de uso, no solo {mode}",
+    "modeIntro": "Ideas para empezar con {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Límite de 5 horas",
+      "7d": "Límite semanal",
+      "allowance": "Cupo gratuito"
+    },
+    "left": "Queda {percent}",
+    "usedUp": "Agotado",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Más disponible a las {time}",
+    "payingFromBalance": "Pagando con tu saldo · quedan {usd}",
+    "payingFromBalanceNoAmount": "Pagando con tu saldo",
+    "payingFromOrgBalance": "Pagando con el saldo de tu organización",
+    "payingFromOrgBalanceAmount": "Pagando con el saldo de tu organización · quedan {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · pagando",
+    "balanceEmpty": "Saldo vacío",
+    "noLimits": "Sin límites de uso",
+    "loading": "Cargando el uso",
+    "ariaLabel": "Uso: {summary}",
+    "reason": {
+      "noAllowance": "Esta cuenta no tiene cupo gratuito",
+      "outsidePlan": "Este modelo no está en tu plan",
+      "outsideFree": "Este modelo no está en el cupo gratuito",
+      "limitSpent": "Tu cupo está agotado por ahora",
+      "limitSpentAt": "Tu cupo: más disponible a las {time}"
+    },
+    "pausedUntil": "Las tareas se pausan hasta las {time}.",
+    "paused": "Las tareas están en pausa por ahora.",
+    "source": {
+      "label": "Fuente de uso",
+      "plan": "{tier, select, plus {Tu plan Plus} pro {Tu plan Pro} other {Tu plan}}",
+      "free": "Tu cupo gratuito",
+      "balance": "Tu saldo",
+      "orgBalance": "El saldo de tu organización"
+    },
+    "balance": "Saldo",
+    "askOwner": "Pide a un propietario de tu organización que añada fondos.",
+    "manage": "Gestionar el uso",
+    "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar}}",
+    "error": {
+      "title": "No se pudo cargar el uso",
+      "body": "El uso volverá a mostrarse cuando se pueda leer.",
+      "tryAgain": "Reintentar"
+    }
   }
 }
