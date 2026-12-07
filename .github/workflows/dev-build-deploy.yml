@@ -29,6 +29,11 @@ jobs:
         env:
           RESULT: ${{ needs.test-suite.result }}
         run: test "$RESULT" = success
+      - name: Link the verified source attempt
+        if: needs.test-suite.outputs.source-url != ''
+        env:
+          SOURCE_URL: ${{ needs.test-suite.outputs.source-url }}
+        run: printf 'Verified [source test results](%s).\n' "$SOURCE_URL" >> "$GITHUB_STEP_SUMMARY"
 
   installers:
     # Every PR event revokes any outstanding approval for an earlier labeling.

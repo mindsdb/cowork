@@ -1,6 +1,10 @@
 name: PR test suite
 on:
   workflow_call:
+    outputs:
+      source-url:
+        description: The passing source attempt used by this test suite.
+        value: ${{ jobs.evidence.outputs.source-url }}
 
 permissions:
   contents: read
@@ -17,6 +21,7 @@ jobs:
       actions: read
       contents: read
     outputs:
+      source-url: ${{ steps.source.outputs.ordinary_url || steps.source.outputs.reuse_url }}
       ordinary: ${{ steps.source.outputs.ordinary }}
       reuse: ${{ steps.source.outputs.reuse }}
     steps:

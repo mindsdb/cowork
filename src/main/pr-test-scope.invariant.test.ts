@@ -76,6 +76,17 @@ describe('PR tests', () => {
     expect(new Set([tests.group, pipeline.installers.concurrency!.group, pipeline['build-deploy'].concurrency!.group]).size).toBe(3);
     expect(pipeline['pr-tests'].needs).toBe('test-suite');
     expect(pipeline['pr-tests'].steps![0].run).toBe('test "$RESULT" = success');
+    const suiteWorkflow = yaml.load(readFileSync(new URL('../../.github/workflows/pr-test-suite.yml', import.meta.url), 'utf8')) as {
+      on: { workflow_call: { outputs: Record<string, { value: string }> } };
+      jobs: { evidence: { outputs: Record<string, string> } };
+    };
+    expect(suiteWorkflow.jobs.evidence.outputs['source-url']).toBe('${{ steps.source.outputs.ordinary_url || steps.source.outputs.reuse_url }}');
+    expect(suiteWorkflow.on.workflow_call.outputs['source-url'].value).toBe('${{ jobs.evidence.outputs.source-url }}');
+    expect(pipeline['pr-tests'].steps![1]).toMatchObject({
+      if: "needs.test-suite.outputs.source-url != ''",
+      env: { SOURCE_URL: '${{ needs.test-suite.outputs.source-url }}' },
+      run: expect.stringContaining('GITHUB_STEP_SUMMARY'),
+    });
   });
 
   it.skipIf(isWindows).each([
