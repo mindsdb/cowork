@@ -1050,6 +1050,21 @@ button.meta-pill:active { background: var(--ghost-press); }
   box-shadow: none;
 }
 .send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, black); }
+/* Send and the voice call share one slot (ENG-5106): the voice call while
+   nothing is written, Send once something is, cross-fading with a turn and
+   a scale so the swap reads as one button changing. */
+.send-slot { display: inline-grid; flex-shrink: 0; }
+.send-slot > *, .send-slot > * > .send-btn { grid-area: 1 / 1; }
+.send-slot .send-btn {
+  transition: background var(--dur-hover), opacity var(--dur-layout) var(--ease-out), transform var(--dur-layout) var(--ease-out);
+}
+.send-slot .send-btn.is-swapped-out { opacity: 0; transform: scale(0.6) rotate(-45deg); pointer-events: none; }
+.voice-send-btn.is-live { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+.voice-send-btn:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .send-slot .send-btn { transition: background var(--dur-hover), opacity var(--dur-hover); }
+  .send-slot .send-btn.is-swapped-out { transform: none; }
+}
 /* Dictate (ENG-4630): the mic between the model picker and Send. Quiet at
    rest, like the toolbar's pills; accent while it listens. */
 .dictate-btn {
@@ -2214,24 +2229,6 @@ body[data-skin="8bit"] .sidebar-rail__inbox { border-radius: 0; }
      inset) starts the text where the row icons and titles start. */
   padding: 16px 20px 4px;
   margin: 0;
-}
-
-/* Recents heading "View all →" — visibility now driven by JS
-   `onMouseEnter`/`onMouseLeave` on the heading <div> itself, so
-   the rule below only carries the transition and color treatment.
-   Inline opacity/transform/pointer-events on the button do the
-   actual show/hide work; this lets the hover hit area stay
-   strictly bounded to the heading row even if some surrounding
-   CSS would otherwise let `:hover` propagate. */
-.recents-heading .recents-viewall {
-  color: var(--ink-3);
-  transition:
-    opacity var(--dur-hover) var(--ease-out),
-    transform var(--dur-layout) var(--ease-out),
-    color var(--dur-hover) ease;
-}
-.recents-heading .recents-viewall:hover {
-  color: var(--accent);
 }
 
 /* Recent row — same shape, mono meta on the right */
@@ -4557,23 +4554,6 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
     opacity calc(var(--dur-layout) * 0.9) var(--ease-out);
 }
 
-/* Compare models: the two contenders on the start screen. A slow, faint glow
-   on each side, offset in time, so the head-to-head reads as live without
-   drawing the eye away from the prompt. Off when the user asks for less
-   motion. */
-.compare-vs-orb {
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);
-  animation: compare-vs-glow 3.2s ease-in-out infinite;
-}
-.compare-vs-orb--right { animation-delay: 1.6s; }
-@keyframes compare-vs-glow {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
-  50%      { box-shadow: 0 0 22px 2px color-mix(in srgb, var(--accent) 28%, transparent); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .compare-vs-orb { animation: none; }
-}
-
 /* A phone's task: the voice call's card and the docked browser above the
    chat (ChatView phoneDock). */
 .chat-phone-dock { display: flex; flex-direction: column; min-width: 0; }
@@ -4777,3 +4757,21 @@ button.artifact-ref-pill:focus-visible { outline: 2px solid color-mix(in srgb, v
 .gallery-starters__more:hover { color: var(--ink); background: var(--surface-3); }
 @media (prefers-reduced-motion: reduce) { .gallery-starters__thumb { transition: none; } .gallery-starters__tile:hover .gallery-starters__thumb { transform: none; } }
 body[data-skin="8bit"] .gallery-starters__thumb, body[data-skin="8bit"] .gallery-starters__more { border-radius: 0; border-width: 2px; }
+
+/* A connection just made, back on Connect Apps and Data (ENG-5106): an
+   accent ring that breathes once and fades, 3.2s (JUST_CONNECTED_MS). */
+@keyframes just-connected {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  15% { box-shadow: 0 0 0 2px var(--accent), 0 0 18px 2px color-mix(in srgb, var(--accent) 35%, transparent); }
+  70% { box-shadow: 0 0 0 2px var(--accent), 0 0 10px 0 color-mix(in srgb, var(--accent) 20%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+}
+[data-just-connected] {
+  animation: just-connected 3.2s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-just-connected] {
+    animation: none;
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+}

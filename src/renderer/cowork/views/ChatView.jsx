@@ -724,7 +724,34 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 
 // A tool's message to the user, rendered like an agent message. Memoised: the
 // live turn re-renders on every progress line, the message never changes.
-const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId }) {
+// The page builder's plan (generate_artifact's brief): a card open while the
+// turn works, folded once its answer is done. A person's own open or close
+// wins from then on.
+const PLAN_TOOL = 'generate_artifact';
+function PlanCard({ markdown, id, conversationId, finished }) {
+  const { t } = useTranslation('chat');
+  const [chosen, setChosen] = useState(null);
+  const open = chosen ?? !finished;
+  return (
+    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
+      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
+        <MarkdownContent
+          text={markdown}
+          id={id}
+          complete
+          conversationId={conversationId}
+          isAssistant
+          enableForms={false}
+        />
+      </Collapsible>
+    </div>
+  );
+}
+
+const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
+  if (toolName === PLAN_TOOL) {
+    return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
   return (
     <MarkdownContent
       text={markdown}
@@ -792,6 +819,8 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
             conversationId={conversationId}
+            toolName={seg.step.data?.toolName || ''}
+            finished={!live}
           />
         </div>,
       );
@@ -2462,6 +2491,8 @@ export default function ChatView({
   disabledConnections,
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // A voice call asked to show this task's browser: {taskId, sessionId, at}.
   browserRequest = null,
@@ -2548,10 +2579,6 @@ export default function ChatView({
   // re-firing on a later remount.
   composerRedirects,
   onComposerRedirectConsumed,
-  // Home's Continue card asked to share this task's latest artifact
-  // ({ taskId, bump }); consumed once the transcript is here to find it in.
-  shareRequest = null,
-  onShareRequestConsumed,
   // Lets App.jsx release a dead question's grip on the composer (see
   // handleSendInTask's pendingQuestionFor check) as soon as the card
   // itself learns the question is gone.
@@ -2760,23 +2787,6 @@ export default function ChatView({
   }, [task?.status, task?.messages]);
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
-  useEffect(() => {
-    if (!shareRequest || shareRequest.taskId !== task?.id || task?.messagesStatus === 'loading') return;
-    onShareRequestConsumed?.();
-    for (let i = visibleMessages.length - 1; i >= 0; i -= 1) {
-      const m = visibleMessages[i];
-      if (m.role !== 'assistant') continue;
-      const step = [...(m.steps || [])].reverse().find((s) => s?.badge === 'Artifact');
-      const card = step ? artifactStepToCard(step, artifactProjectPath)
-        : m.artifact ? normalizeArtifactRecord(m.artifact, artifactProjectPath) : null;
-      if (!card) continue;
-      // A doc shares from its own pane: open it with that pane's Share panel open.
-      if (isDocArtifact(card)) docSide.open(card, { share: true });
-      else handleArtifactShare(card);
-      return;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shareRequest, task?.id, task?.messagesStatus]);
   // Where an inline generated image (ENG-4024) is read from: the project the
   // chat runs in, whose folder is Anton's workspace. The project's slug
   // addresses its files route and is never shown. Memoised so the turn
@@ -4753,6 +4763,7 @@ export default function ChatView({
             disabledConnections={disabledConnections ?? task.disabledConnections ?? []}
             onUpdateConnectorMute={onUpdateConnectorMute}
             onStartVoiceCall={onStartVoiceCall}
+            voiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             browserSwitch={browserSwitch}
             onRemoveAttachment={onRemoveAttachment}

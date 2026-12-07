@@ -205,8 +205,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           // own browser-tab OAuth flow completes (ENG-2190). Doesn't
           // depend on a popup reference (window.open()'s return value is
           // discarded above — noopener-adjacent by not being captured at
-          // all) — the tab that opened it closes itself independently via
-          // a script in auth's callback page.
+          // all) — the sign-in tab closes itself from the web app's
+          // /oauth/finish page once the finish saved the connection.
           try { window.focus(); } catch { /* best effort */ }
           try { await fetchDatasources(); } catch { /* best effort */ }
           patchForm(conversationId, {
@@ -506,8 +506,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             return;
           }
           // Send the (already-open) tab to the consent screen. The
-          // callback renders its own "you can close this tab" page
-          // server-side. If the popup was blocked, fall back to the
+          // callback sends it on to the web app's /oauth/finish page,
+          // which finishes the sign-in. If the popup was blocked, fall back to the
           // host's opener (new tab or, in Electron, the OS browser).
           if (popup) {
             try { popup.location.href = started.authUrl; }
@@ -551,19 +551,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           }
           // Bring the app tab back to the foreground now that sign-in
           // finished — mirrors desktop regaining window focus once its
-          // own browser-tab OAuth flow completes (ENG-2190). The popup
-          // also closes itself independently via a script in the
-          // callback page (see auth's render_callback_page) — this is
-          // just the faster path for the case where `popup` is a live
-          // reference. It isn't always: the popup-blocked fallback above
-          // routes through host.openExternal() instead, which opens a new
-          // tab without keeping a reference to it at all — that case (and
-          // the browser_oauth_builtin path above, which never captures a
-          // reference either) relies solely on the callback page's own
-          // self-close script to close the tab.
+          // own browser-tab OAuth flow completes. The popup
+          // also closes itself from the web app's /oauth/finish page once
+          // the finish saved the connection — this is just the faster path
+          // for the case where `popup` is a live reference. It isn't
+          // always: the popup-blocked fallback above routes through
+          // host.openExternal() instead, which opens a new tab without
+          // keeping a reference to it at all — that case (and the
+          // browser_oauth_builtin path above, which never captures a
+          // reference either) relies solely on the finish page to close
+          // the tab.
           if (popup) { try { popup.close(); } catch {} }
           try { window.focus(); } catch {}
-          // The server callback already persisted the connection — just
+          // The finish page already persisted the connection — just
           // flip the form into its success branch + recap in chat.
           patchForm(conversationId, {
             form_id: spec.form_id,

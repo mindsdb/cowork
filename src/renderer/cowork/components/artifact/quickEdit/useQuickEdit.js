@@ -165,6 +165,14 @@ export function useQuickEdit(artifact, {
     };
   }, [enabled, artifact?.id, artifact?.projectId]);
 
+  // A line from the viewer itself, not the editor: something that happened
+  // to the artifact, such as its changes going live. It never goes to the
+  // model as history.
+  const note = useCallback((text) => {
+    if (!text) return;
+    setMessages((prev) => [...prev, { id: newId(), role: 'note', text }]);
+  }, []);
+
   const patchReply = useCallback((id, patch) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
   }, []);
@@ -242,6 +250,9 @@ export function useQuickEdit(artifact, {
             previewFresh,
             edit: { replyId, revisionId: done.revisionId || null, previousRevisionId: done.previousRevisionId || null },
           });
+          // MindsHub mode publishes a published artifact's change with it:
+          // the thread says it's live, as Publish changes does.
+          if (done.published === true) note(i18n.t('viewer.publishedNote', { ns: 'artifacts' }));
           break;
         case 'noop':
           patchReply(replyId, { state: 'noop', summary });
@@ -374,7 +385,7 @@ export function useQuickEdit(artifact, {
       }
     }
     return true;
-  }, [artifact, direct, patchReply]);
+  }, [artifact, direct, note, patchReply]);
 
   // `options.expectedRevisionId`: the revision a save made just before sending;
   // `options.images`: the bar's pending images.
@@ -466,7 +477,7 @@ export function useQuickEdit(artifact, {
   const queuedThreadIds = queue.map((entry) => entry.threadId).filter(Boolean);
 
   return {
-    messages, running, direct, send, askAgent, undo, undoableId, cancel,
+    messages, running, direct, send, askAgent, undo, undoableId, cancel, note,
     queue, removeQueued, runningThreadId, queuedThreadIds,
   };
 }

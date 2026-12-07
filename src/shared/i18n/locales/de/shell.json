@@ -291,14 +291,7 @@
     "toClose": "zum Schließen"
   },
   "recents": {
-    "untitled": "Unbenannt",
-    "deleteTask": "Diese Aufgabe löschen",
-    "searchPlaceholder": "Letzte Aufgaben durchsuchen…",
-    "searchAriaLabel": "Letzte Aufgaben durchsuchen",
-    "count": "{shown} von {total}",
-    "noMatch": "Keine passenden Aufgaben.",
-    "empty": "Noch keine letzten Aufgaben.",
-    "noProject": "(kein Projekt)"
+    "untitled": "Unbenannt"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Erinnerungen",
-      "skillsLibrary": "Skill-Bibliothek",
       "compare": "Modelle vergleichen"
     },
-    "agent": "Agent",
+    "agent": "Gedächtnis & Skills",
     "pinned": "Angeheftet",
     "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
-    "viewAll": "Alle anzeigen →",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
     "noTasks": "Noch keine Aufgaben",
-    "showMore": "Mehr anzeigen",
     "update": {
       "manualTooltip": "Eine neue Version von {product} ist verfügbar. Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
       "manualTooltipVersion": "Eine neue Version von {product} ist verfügbar ({version}). Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Einstellungen",
     "openSettings": "Einstellungen öffnen",
-    "more": "Mehr"
+    "more": "Mehr",
+    "viewAll": "Alle anzeigen →"
   },
   "mobile": {
     "tasks": "Aufgaben",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Was erledigen wir als Nächstes?",
-    "active": "Aktiv",
-    "clearActive": "Liste leeren",
+    "active": "Deine Aufgaben",
+    "clearActive": "Leeren",
     "connectProvider": {
       "title": "Verbinden Sie einen Anbieter, um zu chatten",
       "operatorTitle": "Anbieter muss eingerichtet werden",
@@ -481,27 +472,15 @@
       "dismiss": "Schließen"
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
-    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden.",
-    "continue": {
-      "label": "Dort weitermachen, wo Sie aufgehört haben",
-      "dismiss": "Schließen",
-      "open": "Aufgabe öffnen",
-      "allTasks": "Alle Aufgaben ({count})",
+    "galleryHint": "Ausgehend von „{title}“. Ändere, was du möchtest, und drücke dann Senden.",
+    "finished": {
+      "done": "Erledigt",
+      "made": "Erledigt · {title} erstellt",
       "waiting": "Wartet auf Ihre Antwort",
       "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
-      "failed": "Diese Aufgabe wurde nicht abgeschlossen.",
-      "noAllowance": "Ihr Gratiskontingent ist aufgebraucht, daher gibt es vorerst keinen nächsten Schritt. Ihre Aufgabe bleibt erhalten.",
-      "step": {
-        "ownData": "Mit meinen eigenen Daten machen",
-        "anotherFile": "Dasselbe mit einer anderen Datei",
-        "makePage": "Eine Seite daraus machen",
-        "share": "Teilen",
-        "keepGoing": "Weitermachen",
-        "answer": "Antworten",
-        "resume": "Dort weitermachen, wo sie gestoppt hat",
-        "retry": "Erneut versuchen"
-      }
-    }
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen."
+    },
+    "compareHelp": "Vergleichen gibt deine Aufgabe zwei Modellen gleichzeitig. Jedes arbeitet an seiner eigenen Kopie der Dateien, Seite an Seite, damit du siehst, welches es besser macht. Wähle die beiden Modelle und sende dann."
   },
   "logout": {
     "title": "Von {product} abmelden?",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "Anwendungsgalerie",
     "title": "Anwendungsgalerie",
-    "welcomeTitle": "Willkommen bei {product}",
-    "welcomeIntro": "Du weißt nicht, wo du anfangen sollst? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "intro": "Dir gehen die Ideen aus? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "hide": "Galerie ausblenden",
     "searchLabel": "Beispiele suchen",
@@ -562,7 +539,10 @@
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
     "ownFile": "Eigene Datei verwenden",
-    "makeSomethingNew": "Etwas Neues erstellen"
+    "makeSomethingNew": "Etwas Neues erstellen",
+    "showingMode": "Anwendungsfall: {mode}",
+    "clearMode": "Alle Anwendungsfälle zeigen, nicht nur {mode}",
+    "modeIntro": "Ideen für den Einstieg mit {mode}."
   },
   "usageGauge": {
     "window": {

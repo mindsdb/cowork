@@ -176,11 +176,6 @@
       "count": 2
     }
   },
-  "src/renderer/cowork/code/taskSeen.ts": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "src/renderer/cowork/code/useCodeProjects.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 2
@@ -303,11 +298,6 @@
     }
   },
   "src/renderer/cowork/components/ProjectPicker.jsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "src/renderer/cowork/components/RecentsModal.jsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -652,11 +642,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/gallery/useHomeGallery.js": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/markdown/MarkdownCode.jsx": {
     "react-hooks/refs": {
       "count": 2
@@ -922,7 +907,7 @@
       "count": 11
     },
     "react-hooks/set-state-in-effect": {
-      "count": 11
+      "count": 10
     }
   },
   "src/renderer/cowork/views/CompareView.jsx": {

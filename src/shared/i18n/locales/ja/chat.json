@@ -21,7 +21,8 @@
       "copyMessage": "メッセージをコピー",
       "copyResponse": "回答をコピー",
       "agentFallback": "エージェント",
-      "submittedData": "送信したデータ"
+      "submittedData": "送信したデータ",
+      "plan": "計画"
     },
     "incomplete": {
       "spendCeiling": "途中で停止しました：このタスクはトークン予算の上限に達しました。",

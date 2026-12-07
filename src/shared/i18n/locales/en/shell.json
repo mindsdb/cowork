@@ -291,14 +291,7 @@
     "toClose": "to close"
   },
   "recents": {
-    "untitled": "Untitled",
-    "deleteTask": "Delete this task",
-    "searchPlaceholder": "Search recent tasks…",
-    "searchAriaLabel": "Search recent tasks",
-    "count": "{shown} of {total}",
-    "noMatch": "No tasks match.",
-    "empty": "No recent tasks yet.",
-    "noProject": "(no project)"
+    "untitled": "Untitled"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Memories",
-      "skillsLibrary": "Skills library",
       "compare": "Compare Models"
     },
-    "agent": "Agent",
+    "agent": "Memory & Skills",
     "pinned": "Pinned",
     "viewAllTasks": "View all tasks and conversations",
-    "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
     "noTasks": "No tasks yet",
-    "showMore": "Show more",
     "update": {
       "manualTooltip": "A new version of {product} is available — download the installer, then quit the app and {step}",
       "manualTooltipVersion": "A new version of {product} is available ({version}) — download the installer, then quit the app and {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Settings",
     "openSettings": "Open Settings",
-    "more": "More"
+    "more": "More",
+    "viewAll": "View all →"
   },
   "mobile": {
     "tasks": "Tasks",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Let's knock something off your list",
-    "active": "Active",
-    "clearActive": "Clear active",
+    "active": "Your tasks",
+    "clearActive": "Clear",
     "connectProvider": {
       "title": "Connect a provider to start chatting",
       "operatorTitle": "Provider setup is required",
@@ -481,27 +472,15 @@
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
-    "galleryHint": "From the example {title}. Change anything, then press Send.",
-    "continue": {
-      "label": "Pick up where you left off",
-      "dismiss": "Dismiss",
-      "open": "Open task",
-      "allTasks": "All tasks ({count})",
+    "galleryHint": "Started from “{title}”. Change anything you like, then press Send.",
+    "finished": {
+      "done": "Done",
+      "made": "Done · made {title}",
       "waiting": "Waiting for your answer",
       "stopped": "You stopped this task before it finished.",
-      "failed": "This task didn’t finish.",
-      "noAllowance": "Your free allowance is used up, so there’s no next step to run for now. Your task is still here.",
-      "step": {
-        "ownData": "Do this with my own data",
-        "anotherFile": "Do the same to another file",
-        "makePage": "Turn it into a page",
-        "share": "Share it",
-        "keepGoing": "Keep going",
-        "answer": "Answer",
-        "resume": "Pick up where it stopped",
-        "retry": "Try again"
-      }
-    }
+      "failed": "This task didn’t finish."
+    },
+    "compareHelp": "Compare gives your task to two models at once. Each works on its own copy of the files, side by side, so you can see which does it better. Pick the two models, then send."
   },
   "logout": {
     "title": "Sign out of {product}?",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "Use Case Gallery",
     "title": "Use Case Gallery",
-    "welcomeTitle": "Welcome to {product}",
-    "welcomeIntro": "Not sure where to start? Here are things {product} made from one message. Open one to see the result, then start from it.",
     "intro": "Running out of ideas? Here are things {product} made from one message. Open one to see the result, then start from it.",
     "hide": "Hide the gallery",
     "searchLabel": "Search examples",
@@ -562,7 +539,10 @@
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
     "ownFile": "Use my own file",
-    "makeSomethingNew": "Make something new"
+    "makeSomethingNew": "Make something new",
+    "showingMode": "Use case: {mode}",
+    "clearMode": "Show every use case, not only {mode}",
+    "modeIntro": "Ideas to get you started with {mode}."
   },
   "usageGauge": {
     "window": {

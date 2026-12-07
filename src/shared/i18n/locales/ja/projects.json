@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "チーム、ユーザー、またはメールアドレスを1つ以上追加してください。",
         "addTeamOrPerson": "チームまたはユーザーを1つ以上追加してください。"
       },
-      "teamBadge": "チーム：{team}",
       "sections": {
         "mine": "自分のもの",
-        "sharedWithMe": "自分と共有",
         "sharedByOthers": "他のユーザーが共有",
-        "team": "自分のチーム",
         "builtin": "組み込み"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "公開リンク：URLを知っている人は誰でも開けます",
         "password": "パスワードで保護",
         "shared": "共有中"
-      }
+      },
+      "restrictedDesc": "選んだチームとユーザーと共有中"
     },
     "sharedResourceAccess": {
       "otherActor": "別のメンバー",
@@ -1025,7 +1023,6 @@
   "projectSharing": {
     "whoCanOpen": "このプロジェクトを開ける人",
     "sharedBy": "{name} が共有",
-    "restrictedHint": "選んだチームとユーザーと共有中",
     "ownerOnly": "共有相手を変更できるのはオーナーだけです。",
     "changeFailed": "このプロジェクトを開ける人を変更できませんでした。",
     "notice": {

@@ -53,7 +53,7 @@ export function trackCompareViewOpened(): void;
 /** A comparison was created on the server. Never throws. */
 export function trackComparisonStarted(
   comparison: { id: string; sourceProjectId?: string | null; sides?: { model?: string; reasoningEffort?: string | null }[] },
-  options?: { fileCount?: number; exampleId?: string | null },
+  options?: { fileCount?: number },
 ): void;
 /** A follow-up went out to both sides or one. Never throws. */
 export function trackComparisonFollowUpSent(comparisonId: string, target: 'both' | 'a' | 'b', turnIndex: number): void;

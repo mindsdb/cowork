@@ -32,14 +32,14 @@ import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
-import ContinueCard from './components/ContinueCard';
-import { CONTINUE_STEP, canRunNextStep, continueCardFor, continueTextToAdd, pickContinueTask, readDismissedContinueId, writeDismissedContinueId } from './lib/continueCard';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
+import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
 import GalleryStarters from './components/gallery/GalleryStarters';
 import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
 import DesktopOfferModal from './components/DesktopOfferModal';
 import { desktopOfferAvailable } from './lib/desktopOffer';
-import { galleryOffered } from './components/gallery/galleryRules';
+import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
 import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
@@ -56,7 +56,7 @@ import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
-import CompareView from './views/CompareView';
+import CompareView, { startComparison } from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
@@ -90,9 +90,11 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, getDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
+import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
+import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
@@ -198,7 +200,6 @@ import { rememberTaskBrowser } from './lib/taskBrowser';
 import { newTaskBrowserOff, showsBrowserSwitch, taskBrowserOn } from './lib/browserSwitch';
 import { useNativeOverlay } from './lib/nativeOverlay';
 import VoiceCallWindow from './components/VoiceCallWindow';
-import VoiceLauncher from './components/VoiceLauncher';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
@@ -795,7 +796,7 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
-  // The conversations that warm-up reads, so the Continue card doesn't read
+  // The conversations that warm-up reads, so Home's finished tasks don't read
   // one of them a second time.
   const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
@@ -2451,8 +2452,15 @@ function AppCore() {
     if (next === 'code' && !codeModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
+    // The words typed so far cross the switch (lib/modeSwitchDraft): into
+    // Code's box, or back into New task's when it holds none of its own.
+    if (next === 'code' && workspaceMode !== 'code') carryToCode(getDraft('new'));
+    if (next === 'cowork' && workspaceMode === 'code') {
+      const carried = codeDraftText();
+      if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
+    }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2533,10 +2541,13 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
-  // The mode switch's own state (ENG-4923): Compare reached from it opens a
-  // new comparison; Code chosen from it on the web offers the desktop app.
-  const [compareOpensNew, setCompareOpensNew] = useState(false);
-  useEffect(() => { if (route !== 'compare') setCompareOpensNew(false); }, [route]);
+  // The mode switch's own state (ENG-4923): Compare reached from it is New
+  // task with two models (ENG-5106); Code chosen from it on the web offers
+  // the desktop app.
+  const [homeCompare, setHomeCompare] = useState(false);
+  // A comparison New task just started, for the Compare page to open (and
+  // send its first message) once; it says when it took it.
+  const [compareOpen, setCompareOpen] = useState(null);
   const [codeOfferOpen, setCodeOfferOpen] = useState(false);
   const gallery = useHomeGallery({
     onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
@@ -2653,6 +2664,25 @@ function AppCore() {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
 
+  // Merges a warmed transcript in without disturbing a live conversation:
+  // anything mid-stream, or already filled, keeps what it has.
+  // Shared by the startup warm-up and Home's finished tasks (ENG-5106).
+  const warmTranscript = useCallback((id, msgs, page) => setTasks((prev) => prev.map((t) => {
+    if (t.id !== id) return t;
+    const local = Array.isArray(t.messages) ? t.messages : [];
+    if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
+    // The warm-up fetches a page, not the whole history, so the boundary has
+    // to come from what it actually loaded. Hardcoding "nothing more to
+    // load" here is what hid "load earlier" on every recently-opened task.
+    return {
+      ...t,
+      messages: msgs,
+      messagesStatus: 'loaded',
+      hasMoreMessages: page?.hasMoreMessages ?? false,
+      messagesCursor: page?.messagesCursor ?? null,
+    };
+  })), []);
+
   // Load data from server on mount
   const refreshData = useCallback(() => {
     fetchHealth().then((h) => {
@@ -2662,23 +2692,6 @@ function AppCore() {
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Merges a warmed transcript in without disturbing a live conversation:
-    // anything mid-stream, or already filled, keeps what it has.
-    const warmTranscript = (id, msgs, page) => setTasks((prev) => prev.map((t) => {
-      if (t.id !== id) return t;
-      const local = Array.isArray(t.messages) ? t.messages : [];
-      if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
-      // The warm-up fetches a page, not the whole history, so the boundary has
-      // to come from what it actually loaded. Hardcoding "nothing more to
-      // load" here is what hid "load earlier" on every recently-opened task.
-      return {
-        ...t,
-        messages: msgs,
-        messagesStatus: 'loaded',
-        hasMoreMessages: page?.hasMoreMessages ?? false,
-        messagesCursor: page?.messagesCursor ?? null,
-      };
-    }));
     // Claimed synchronously, not on resolve: refreshData re-enters on the
     // serverOnline false->true flip that its own fetchHealth above causes, and
     // /health beats a 200-conversation list every time — so latching in the
@@ -2731,7 +2744,7 @@ function AppCore() {
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
 
   useEffect(() => {
     refreshData();
@@ -3382,9 +3395,18 @@ function AppCore() {
   // to a renderer-side DataVaultForm (no chat round-trip) is the
   // next step — for this round we keep the agent path so we can
   // validate the picker UX without rewriting the form flow.
-  const handleStartConnectChat = () => {
+  const handleStartConnectChat = ({ known = null } = {}) => {
+    connectKnownRef.current = known;
     setConnectorPickerOpen(true);
   };
+  // Connections the Connectors page had when its Connect opened the picker,
+  // so the one made stands out on the way back (ENG-5106).
+  const connectKnownRef = useRef(null);
+  // Back on Connectors from a connect: which card glows ({ known } or { name }).
+  const [connectorsHighlight, setConnectorsHighlight] = useState(null);
+  const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
+  // Leaving Connectors ends it, so it never replays on the next visit.
+  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Cancel a modify-flow task: drop the synthetic chat task we
   // just created and route back to the Connect Apps and Data page.
   // Modify tasks are always tmp- (we never persist them server-
@@ -3478,6 +3500,16 @@ function AppCore() {
       connectOriginsRef.current.delete(taskId);
     }
   };
+
+  // A connect started on Connectors goes back there once it succeeds.
+  useReturnToConnectors({
+    route,
+    taskId: activeTaskId,
+    onReturn: (target) => {
+      setConnectorsHighlight(target);
+      setRoute('customize');
+    },
+  });
 
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
@@ -3591,7 +3623,18 @@ function AppCore() {
         logo: full.form.logo || full.logo,
         logo_color: full.form.logo_color || full.logo_color,
       };
-      const connectSpec = connectSpecFor({ full, baseSpec, label, orgMode, editingConnection });
+      const connectSpec = {
+        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
+        // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
+        // back there, where the one made glows, rather than staying in the
+        // connect task (useReturnToConnectors).
+        ...(originRoute === 'customize' ? {
+          _return_to_connectors: existingName || editingConnection
+            ? { name: existingName || editingConnection.name, engine: connector.id }
+            : { known: connectKnownRef.current },
+        } : {}),
+      };
+      connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
       // Remember where to return if the user closes the connect modal
       // before actually connecting — the connect task above is throwaway
@@ -3764,81 +3807,56 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
-  // Home's Continue card (lib/continueCard): the last task, read from the list
-  // and its transcript.
-  const [continueDismissedId, setContinueDismissedId] = useState(readDismissedContinueId);
-  const continueTask = useMemo(
-    () => pickContinueTask(tasks, { inFlight: inFlightSet, dismissedId: continueDismissedId }),
-    [tasks, inFlightSet, continueDismissedId],
+  // Home's finished tasks (lib/finishedTasks, ENG-5106): tasks that finished
+  // since the person last had them open, listed with the running ones. The
+  // task on screen is marked seen up to its last change (hooks/useSeenMarks), so a
+  // task opened from anywhere leaves the list.
+  // On screen, not just selected: the selection survives going to Settings
+  // or Projects, and a task that finishes there hasn't been seen.
+  const taskOnScreen = route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
+  const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
+  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
+  // Every finished task the person hasn't seen; Home lists the newest few,
+  // and Clear marks them all, so clearing never pulls older ones in.
+  const unseenFinished = useMemo(
+    () => pickFinishedTasks(tasks, {
+      inFlight: inFlightSet,
+      isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+      max: Infinity,
+    }),
+    [tasks, inFlightSet, homeSeen, taskOnScreen],
   );
-  const continueCanRun = canRunNextStep(hubUsage);
-  const continueInfo = useMemo(
-    () => (continueTask ? continueCardFor(continueTask, { canRun: continueCanRun }) : null),
-    [continueTask, continueCanRun],
-  );
+  const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
   // The startup warm-up reads only the newest conversations, and scheduled
-  // runs count among them, so the card's task can sit past it and never load.
-  // Read that one transcript here, merged like the warm-up's.
-  const continueTaskId = continueTask?.id ?? null;
-  const continueTaskLoaded = continueTask?.messagesStatus === 'loaded';
+  // runs count among them, so a listed task can sit past it and never load.
+  // Read those transcripts here, once each, merged as the warm-up merges
+  // them, so each row can say how its task ended.
+  const finishedFetchedRef = useRef(new Set());
+  const unloadedFinishedIds = finishedTasks
+    .filter((t) => t.messagesStatus !== 'loaded')
+    .map((t) => String(t.id))
+    .join(',');
   useEffect(() => {
-    if (!continueTaskId || continueTaskLoaded || warmingIdsRef.current.has(continueTaskId)) return;
-    fetchSession(continueTaskId).then((fresh) => {
-      if (!fresh || !Array.isArray(fresh.messages)) return;
-      setTasks((prev) => prev.map((t) => {
-        if (t.id !== continueTaskId || (Array.isArray(t.messages) && t.messages.length > 0)) return t;
-        return {
-          ...t,
-          messages: fresh.messages,
-          messagesStatus: 'loaded',
-          hasMoreMessages: fresh.hasMoreMessages ?? false,
-          messagesCursor: fresh.messagesCursor ?? null,
-        };
-      }));
-    }).catch(() => {});
-  }, [continueTaskId, continueTaskLoaded]);
-  // A Share step opens the task with its artifact's share dialog, which the
-  // task's own view owns (ChatView consumes this for the task on screen).
-  const [shareRequest, setShareRequest] = useState(null);
-  const openContinueTask = (taskId) => {
-    selectTask(taskId);
-  };
-  // The step's text (and any files picked for it) wait in that task's
-  // composer for the person to send: nothing is sent from Home.
-  const runContinueStep = (taskId, step, attachments = []) => {
-    if (step === CONTINUE_STEP.SHARE) {
-      setShareRequest({ taskId, bump: Date.now() });
-    } else {
-      const text = continueTextToAdd(step, getDraft(taskId));
-      if (text || attachments.length) {
-        composerRedirectBumpRef.current += 1;
-        setComposerRedirects((prev) => ({
-          ...prev,
-          [taskId]: { text, attachments, bump: composerRedirectBumpRef.current },
-        }));
-      }
+    if (!unloadedFinishedIds) return;
+    for (const id of unloadedFinishedIds.split(',')) {
+      if (finishedFetchedRef.current.has(id) || warmingIdsRef.current.has(id)) continue;
+      finishedFetchedRef.current.add(id);
+      fetchSession(id).then((fresh) => {
+        if (fresh && Array.isArray(fresh.messages)) warmTranscript(id, fresh.messages, fresh);
+      }).catch(() => {});
     }
-    selectTask(taskId);
+  }, [unloadedFinishedIds, warmTranscript]);
+  useEffect(() => { forgetContinueCard(); }, []);
+  const homeFinished = useMemo(
+    () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
+    [finishedTasks],
+  );
+  // Clear empties Home's list: running tasks stop showing as running, and the
+  // finished ones are marked seen.
+  const clearHomeTasks = () => {
+    clearActive();
+    markHomeSeen(unseenFinished.map((t) => [String(t.id), t.updatedAt]));
   };
-  const dismissContinue = (taskId) => {
-    writeDismissedContinueId(taskId);
-    setContinueDismissedId(String(taskId));
-  };
-  const continueMoreCount = continueTask
-    ? tasks.filter((t) => t.id !== continueTask.id && !t.scheduledId && t.harness !== 'claude-code').length
-    : 0;
-  const continueCard = continueTask && continueInfo ? (
-    <ContinueCard
-      task={continueTask}
-      card={continueInfo}
-      canRun={continueCanRun}
-      moreCount={continueMoreCount}
-      onStep={(step, attachments) => runContinueStep(continueTask.id, step, attachments)}
-      onOpen={openContinueTask}
-      onAllTasks={() => navigate('tasks')}
-      onDismiss={dismissContinue}
-    />
-  ) : null;
   useModelAvailabilityTriggers({
     refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
@@ -5595,12 +5613,26 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
+  // Counts the times the gallery's use case chip was cleared, so Home drops
+  // the use case from its box too (HomeView's useCaseClearRequest).
+  const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
+  // Counts the times the person closed the gallery while it showed a use
+  // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
+  const [useCaseLeaveRequest, setUseCaseLeaveRequest] = useState(0);
   const galleryColumn = gallery.open && route === 'home' && (
     <GalleryColumn
       manifest={gallery.manifest}
       failure={gallery.failure}
       onRetry={gallery.retry}
-      onHide={gallery.hide}
+      onHide={(how) => {
+        // Closed by the person on a use case: Home gives the use case back
+        // to its buttons if nothing was written for it yet (HomeView's
+        // useCaseLeaveRequest), and the gallery forgets it with Home, so it
+        // opens next on every use case. A start closes it too, and keeps the
+        // use case.
+        const untouched = releasesUseCase({ draft: getDraft('new'), attachmentCount: composerAttachments.length });
+        if (gallery.close(how, { untouched })) setUseCaseLeaveRequest((n) => n + 1);
+      }}
       onStart={gallery.start}
       filesAttached={composerAttachments.length > 0}
       setupNeeded={(health.config_ready ?? settings.configReady) !== true}
@@ -5612,7 +5644,7 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      welcome={gallery.welcome}
+      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -5655,8 +5687,9 @@ function AppCore() {
       void voiceCall.start({ voice: getVoicePrefs().voice });
     }
     : null;
-  // The voice call's round button (VoiceLauncher): a click starts a voice
-  // call; while one runs it shows that, and the call's card ends it.
+  // The voice call's button: a click starts a voice call; while one runs it
+  // shows that, and the call's card ends it. On a desktop it takes Send's
+  // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
   let voiceCallShortcut = null;
   if (!voiceOffered && voiceCall.phase === 'idle') {
     voiceCallShortcut = null;
@@ -5677,6 +5710,7 @@ function AppCore() {
     };
   }
   // Where live voice isn't served (or not yet known), no call button shows.
+  const composerVoiceCall = isMobile ? null : voiceCallShortcut;
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -7300,10 +7334,10 @@ function AppCore() {
     } : null,
   };
 
-  // The folded sidebar's Cowork | Compare | Code switch (ENG-4923), drawn by
-  // each new-task screen under its box, opposite its project picker. Only
-  // folded: open, the sidebar has its own switch at the top. On the web,
-  // Code only offers the desktop app.
+  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
+  // screen under its box, opposite its project picker. Shown with the sidebar
+  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
+  // Agent Context group. On the web, Code only offers the desktop app.
   const codeSwitchable = !host.isWeb && codeModeEnabled;
   const codeOffered = !codeSwitchable && desktopOfferAvailable();
   const switchToMode = (next) => {
@@ -7314,15 +7348,38 @@ function AppCore() {
       return;
     }
     changeWorkspace('cowork');
-    if (next === 'compare') setCompareOpensNew(true);
-    navigate(next === 'compare' ? 'compare' : 'home');
+    // Compare is New task with two models, not a page of its own: the words
+    // in the box stay, and only the model pickers change.
+    setHomeCompare(next === 'compare');
+    navigate('home');
   };
-  const modeSwitch = !isMobile && sidebarCollapsedEffective && (codeSwitchable || codeOffered || showCompare) ? (
+  // New task in Compare starts a comparison and opens it, its local files
+  // going to both sides (Drive and Notion picks stay with New task).
+  const startComparisonFromHome = async ({ text, sides }) => {
+    try {
+      const files = composerAttachments.filter((a) => a.pendingFile).map((a) => a.pendingFile);
+      const opened = await startComparison({
+        text, files, sides,
+        projectId: canRunProject(selectedProject) ? selectedProject?.id ?? null : null,
+      });
+      // The files went to both sides; Drive and Notion picks stay for New task.
+      setComposerAttachments((prev) => prev.filter((a) => !a.pendingFile));
+      // The next New task is a plain one again.
+      setHomeCompare(false);
+      setCompareOpen(opened);
+      navigate('compare');
+      return true;
+    } catch (err) {
+      toastManagerRef.current?.add({ type: 'danger', title: err?.message || tApp('compare.startFailed', { ns: 'artifacts' }) });
+      return false;
+    }
+  };
+  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
     <WorkspaceModeSwitch
       iconOnly
       withCompare={showCompare}
       codeOffersDesktop={codeOffered}
-      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' ? 'compare' : 'cowork'}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
       onChange={switchToMode}
     />
   ) : null;
@@ -7506,13 +7563,7 @@ function AppCore() {
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          railCall={railVoiceCall ? voiceCallShortcut : null}
-          callCard={dockVoiceCall ? (
-            <>
-              <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
-              <VoiceLauncher docked call={voiceCallShortcut} />
-            </>
-          ) : null}
+          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -7596,14 +7647,14 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
-            continueCard={continueCard}
             modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
+            finishedTasks={homeFinished}
             onSelectTask={selectTask}
-            onClearActive={clearActive}
+            onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
             project={canRunProject(selectedProject) ? selectedProject : null}
             onProjectChange={setSelectedProject}
@@ -7625,6 +7676,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -7651,6 +7703,11 @@ function AppCore() {
             onGalleryPickHeld={gallery.holdPick}
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
+            onShowUseCase={gallery.available ? gallery.showFor : null}
+            onUseCaseCleared={gallery.clearMode}
+            compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
+            useCaseClearRequest={useCaseClearRequest}
+            useCaseLeaveRequest={useCaseLeaveRequest}
             codingModeEnabled={false}
           />
         ))}
@@ -7719,6 +7776,7 @@ function AppCore() {
             onRemoveAttachment={handleRemoveAttachment}
             onUpdateConnectorMute={(connector, useInChat) => handleTaskConnectorMute(currentTask?.id, connector, useInChat)}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             browserRequest={browserRequest}
             projectTasks={projectTasksForBrowsers}
@@ -7760,8 +7818,6 @@ function AppCore() {
             agentLabel={agentLabel}
             inFlightSet={inFlightSet}
             composerRedirects={composerRedirects}
-            shareRequest={shareRequest}
-            onShareRequestConsumed={() => setShareRequest(null)}
             onComposerRedirectConsumed={(taskId, attachments) => {
               // Drained files are staged with the text, under the redirect's own task.
               const back = Array.isArray(attachments) ? attachments : [];
@@ -7857,6 +7913,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -8016,7 +8073,9 @@ function AppCore() {
               setConnectors(Array.isArray(next) ? next : [])}
             onOpenSettings={openSettings}
             onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => handleConnectorPicked(spec, opts)}
+            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+            highlight={connectorsHighlight}
+            onHighlightDone={clearConnectorsHighlight}
             agentLabel={agentLabel}
           />
         )}
@@ -8042,8 +8101,9 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
-            modeSwitch={modeSwitch}
-            opensNew={compareOpensNew}
+            open={compareOpen}
+            onOpenTaken={() => setCompareOpen(null)}
+            onNewComparison={() => switchToMode('compare')}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -8245,7 +8305,7 @@ function AppCore() {
 
       <ConnectorPicker
         open={connectorPickerOpen}
-        onClose={() => setConnectorPickerOpen(false)}
+        onClose={() => { connectKnownRef.current = null; setConnectorPickerOpen(false); }}
         onPick={handleConnectorPicked}
         // Cloud: the directory also lists connectors only the desktop app can
         // run. Picking one closes the directory and offers the download rather
@@ -8309,8 +8369,6 @@ function AppCore() {
       )}
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
-      {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !railVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 

@@ -131,6 +131,8 @@ function useProjectSlots({
   // Who can see it, in MindsHub mode (ENG-4943): the access tag on the
   // caller's own project, or who shared someone else's. Null otherwise.
   sharingTag = null,
+  // The signed-in person's email: their own project reads "Created by you".
+  viewerEmail = null,
 }) {
   const { t } = useTranslation('projects');
   const stats = useProjectStats(project, { tasks, scheduled });
@@ -243,16 +245,16 @@ function useProjectSlots({
       : project.shared ? t('projectCard.sharedReadOnly')
       : summary ? summary.text
       : <span className="italic text-ink-4">{t('projectCard.noActivity')}</span>,
-    children: <>
-      <SharedProjectReference project={project} />
-      <SharedResourceAttribution resource={project} />
-    </>,
+    children: <SharedProjectReference project={project} />,
+    // One quiet line, dot separated (ENG-5106): last activity, what runs, the
+    // counts, then who made it and when, in the same type.
     meta: (
-      <>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         {active ? <StatusDot tone="success">{when}</StatusDot> : <span className="whitespace-nowrap">{when}</span>}
-        {running > 0 && <span className="whitespace-nowrap text-accent">{t('projectCard.running', { count: running })}</span>}
-        {cardStats.length > 0 && <span className="truncate">{cardStats.map((s) => s.label).join(' · ')}</span>}
-      </>
+        {running > 0 && <span className="whitespace-nowrap text-accent"><span aria-hidden="true" className="text-ink-4">· </span>{t('projectCard.running', { count: running })}</span>}
+        {cardStats.length > 0 && <span className="min-w-0"><span aria-hidden="true">· </span>{cardStats.map((s) => s.label).join(' · ')}</span>}
+        <SharedResourceAttribution resource={project} viewerEmail={viewerEmail} leadingSeparator inline />
+      </span>
     ),
   };
 }

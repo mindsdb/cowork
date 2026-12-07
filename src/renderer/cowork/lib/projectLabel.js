@@ -5,10 +5,9 @@
  * key. It comes out of an ASCII allowlist, so a Cyrillic or CJK name sanitized
  * to nothing and the project was created as `untitled-project` (ENG-1676).
  * `display_name` holds what the user actually typed. In MindsHub mode the
- * server also sends `display_label` (ENG-4943): `org-<name>` for a project
- * shared with the whole org (the org's own General reads `org-general`), the
- * display name otherwise. It wins, so two people's same-named projects can't
- * be confused.
+ * server also sends `display_label` (ENG-4943): the display name, or "General"
+ * for the person's own General, whose slug is `_general-<id>`. It wins. Who a
+ * project is shared with is its `access`, shown as a tag beside the name.
  *
  * NULL on every row created before that column existed, which is why the
  * fallback is not optional — without it every pre-existing project would
@@ -26,9 +25,8 @@ export function projectLabel(project) {
 
 /**
  * The name the owner edits when renaming: what they typed, never the
- * server's `display_label` (ENG-4943), which prefixes a project shared with
- * the whole org as `org-<name>`. Seeding a rename with the label would save
- * the prefix into the name.
+ * server's `display_label` (ENG-4943), which is not always the name they
+ * gave it (a person's own General reads "General").
  */
 export function projectEditableName(project) {
   if (!project) return null;

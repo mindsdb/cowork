@@ -49,7 +49,7 @@ import {
   groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
 } from '../lib/orgSharing';
 import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
-import { ProjectAccessTag, ProjectOwnerTag } from '../components/project/ProjectAccessTag';
+import { ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
 import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
 // ─── Pin persistence (localStorage) ──────────────────────────────────────
@@ -282,6 +282,8 @@ function ProjectDetail({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // The browser and call icons, in the header beside New project.
   topShortcuts = null,
@@ -356,39 +358,30 @@ function ProjectDetail({
     onRenameSubmit?.(next);
   };
 
+  // Share / Shared (ENG-4943): the owner's dropdown, the read-only "Shared
+  // with" for anyone it's shared with, or, on the caller's own General, why
+  // it can't be shared. Always just left of the side panel's toggle.
+  const shareControl = access && !editing ? (
+    project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
+      <ProjectShareMenu
+        project={project}
+        capabilities={sharing.capabilities}
+        orgName={sharing.orgName}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onSaved={onSharingChanged}
+      />
+    ) : <ProjectSharedWithMenu project={project} orgName={sharing.orgName} />
+  ) : null;
+
   return (
     <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
       <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
-        {/* The browser and call icons, beside the Expand button (mirrors ChatView). */}
-        {!railOpen && !showMobileContext && topShortcuts && (
-          <div className="absolute top-3.5 z-10" style={{ right: 44 }}>{topShortcuts}</div>
-        )}
-        {/* Floating expand-rail button (mirrors ChatView). */}
-        {!showMobileContext && (
-          <Tooltip content={t('projectsView.expandPanel')}>
-            <button
-              type="button"
-              onClick={() => setRailOpen(true)}
-              aria-label={t('projectsView.expandPanel')}
-              style={{
-                // Dynamic: the resting/hover-mirroring transition delay differs
-                // by railOpen (none vs three/two stagger steps) — not a clean binary class swap.
-                transition:
-                  `opacity var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                  `transform var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-              }}
-              className={`project-detail-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag] ${railOpen ? 'opacity-0 translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0 pointer-events-auto'}`}
-            >
-              {Ico.panelExpandLeft(16)}
-            </button>
-          </Tooltip>
-        )}
-
         {/* Header — Projects › [project] crumb. Top padding honours the
             shell's --titlebar-safe-top so the crumb drops below the traffic
             lights when the sidebar isn't docked (0 → normal 14px), staying
             left-aligned with the detail below. */}
-        <div className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] pr-7 pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden">
+        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -452,21 +445,26 @@ function ProjectDetail({
               )}
             </div>
           </div>
-          {/* Share / Shared (ENG-4943): the owner's dropdown, or the read-only
-              "Shared with" for anyone it's shared with. The caller's own
-              General can't be shared, and says so. */}
-          {access && !editing && (
-            <div className="flex items-center shrink-0 ml-3 [-webkit-app-region:no-drag]">
-              {project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
-                <ProjectShareMenu
-                  project={project}
-                  capabilities={sharing.capabilities}
-                  orgName={sharing.orgName}
-                  open={shareOpen}
-                  onOpenChange={setShareOpen}
-                  onSaved={onSharingChanged}
-                />
-              ) : <ProjectSharedWithMenu project={project} orgName={sharing.orgName} />}
+          {/* The row's end: Share, then, with the side panel closed, the
+              browser and call icons and the Expand button. With the panel open
+              they sit in its top row instead, so Share is always just left of
+              the panel's toggle. */}
+          {(showMobileContext || !railOpen) && (
+            <div className="flex items-center gap-2 shrink-0 ml-3 [-webkit-app-region:no-drag]">
+              {shareControl}
+              {!showMobileContext && topShortcuts}
+              {!showMobileContext && (
+                <Tooltip content={t('projectsView.expandPanel')}>
+                  <button
+                    type="button"
+                    onClick={() => setRailOpen(true)}
+                    aria-label={t('projectsView.expandPanel')}
+                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                  >
+                    {Ico.panelExpandLeft(16)}
+                  </button>
+                </Tooltip>
+              )}
             </div>
           )}
         </div>
@@ -520,6 +518,7 @@ function ProjectDetail({
                 disabledConnections={disabledConnections}
                 onUpdateConnectorMute={onUpdateConnectorMute}
                 onStartVoiceCall={onStartVoiceCall}
+                voiceCall={composerVoiceCall}
                 dictationAvailable={dictationAvailable}
                 browserSwitch={browserSwitch}
                 metaReadOnly
@@ -574,7 +573,10 @@ function ProjectDetail({
 
       {!showMobileContext && (
         <aside className={`project-detail-rail bg-transparent pt-[14px] px-[14px] pb-[22px] flex flex-col gap-[10px] overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
-          <div className="project-detail-rail-toggle-row flex items-center justify-end shrink-0">
+          <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
+            {/* Here only while the panel shows: closed, it stays mounted but
+                hidden, and Share moves to the header's end. */}
+            {railOpen && shareControl}
             {topShortcuts}
             <Tooltip content={t('projectsView.collapsePanel')}>
               <button
@@ -650,6 +652,8 @@ export default function ProjectsView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   topShortcuts = null,
   browserSwitch = null,
@@ -856,8 +860,12 @@ export default function ProjectsView({
     return [...pinnedList, ...unpinnedList];
   }, [projects, tasks, search, sort, pinned]);
 
+  // The signed-in person, so their own projects read "Created by you". Read
+  // only when a project carries who made it.
+  const listViewer = useAccountUser(false, { active: (projects || []).some((p) => p?.attribution) });
   // What the card and the row share; the card adds selection.
   const itemProps = (p) => ({
+    viewerEmail: listViewer?.email ?? null,
     project: p,
     tasks,
     scheduled,
@@ -872,7 +880,7 @@ export default function ProjectsView({
     sharingTag: !sharingOn ? null
       : projectSection(p) === 'mine'
         ? <ProjectAccessTag project={p} orgName={orgName} teams={teams} />
-        : <ProjectOwnerTag ownerName={ownerNameOf(p)} />,
+        : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
   const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
   const renderGrid = (list, className) => (
@@ -929,6 +937,7 @@ export default function ProjectsView({
         disabledConnections={disabledConnections}
         onUpdateConnectorMute={onUpdateConnectorMute}
         onStartVoiceCall={onStartVoiceCall}
+        composerVoiceCall={composerVoiceCall}
         dictationAvailable={dictationAvailable}
         topShortcuts={topShortcuts}
         browserSwitch={browserSwitch}
@@ -961,12 +970,9 @@ export default function ProjectsView({
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
-        actions={(
-          <div className="flex items-center gap-2">
-            {topShortcuts}
-            <NewProjectButton onClick={handleNewProject} />
-          </div>
-        )}
+        // No browser shortcut on the list (ENG-5106): nothing here runs in it;
+        // a project's own page and its tasks keep it.
+        actions={<NewProjectButton onClick={handleNewProject} />}
         // Bake the breathing room into the header itself rather than a
         // sibling spacer. The previous 18px spacer div collapsed in
         // some grid-view layouts (the flex column let it disappear

@@ -124,10 +124,10 @@ describe('PUT /projects/{id}/sharing body', () => {
 
 describe('display_label', () => {
   it('is what people read, while a rename edits the name they typed', () => {
-    const org = { name: 'roadmap', display_name: 'Roadmap', display_label: 'org-Roadmap' };
-    expect(projectLabel(org)).toBe('org-Roadmap');
-    expect(projectEditableName(org)).toBe('Roadmap');
-    expect(projectLabel({ name: 'general', display_label: 'org-general' })).toBe('org-general');
+    const own = { name: '_general-abc', display_name: 'Scratch', display_label: 'General' };
+    expect(projectLabel(own)).toBe('General');
+    expect(projectEditableName(own)).toBe('Scratch');
+    expect(projectLabel({ name: 'general', display_label: 'general' })).toBe('general');
     expect(projectLabel({ name: 'x', display_name: 'X' })).toBe('X');
   });
 });

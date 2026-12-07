@@ -69,7 +69,7 @@ export function disconnectPrompt({ engine, name, shared }) {
     : { title };
 }
 
-function useConnectionSlots({ connection, onDelete, onModify }) {
+function useConnectionSlots({ connection, onDelete, onModify, justConnected = false }) {
   const { t } = useTranslation('library');
   const [busy, setBusy] = useState(false);
   const [confirm, confirmModal] = useConfirm();
@@ -158,6 +158,8 @@ function useConnectionSlots({ connection, onDelete, onModify }) {
       hint: repairHint,
     }),
     busy,
+    // Just connected, back from the connect flow (ENG-5106): a brief glow.
+    'data-just-connected': justConnected ? '' : undefined,
     className: needsReconnect ? 'bg-[color-mix(in_srgb,var(--warning)_8%,var(--surface))]' : undefined,
     meta: (
       <>

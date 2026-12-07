@@ -350,8 +350,16 @@
       "busy": "Resetting…"
     },
     "empty": "No memory entries found.",
-    "selectHint": "Select a memory entry to inspect it.",
-    "active": "· active"
+    "selectHint": "Pick an item on the left to read it.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Nothing remembered yet",
+      "body": "As you work, {product} keeps notes that help it do better next time:",
+      "profile": "Profile: who you are and how you like to work.",
+      "rules": "Rules: things to always do, or never do.",
+      "lessons": "Lessons: what worked before, and what didn't.",
+      "howTo": "You don't need to set anything up. To teach it something now, just say it in any task, for example: “Remember that our weeks start on Monday.” It will show up here."
+    }
   },
   "publish": {
     "title": "Share",
