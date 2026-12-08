@@ -173,7 +173,7 @@ describe('project delete authorization failure', () => {
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     expect(screen.getByText(`Project: ${project.name}`)).toBeInTheDocument();
     expect(screen.getByText(`Task: ${task.title}`)).toBeInTheDocument();
     expect(getDraft(`project:${project.id}`)).toBe('unsent project prompt');
@@ -219,7 +219,7 @@ describe('project delete authorization failure', () => {
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
 
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await waitFor(() => {
       expect(screen.queryByText(`Deleting project: ${project.name}`)).not.toBeInTheDocument();
     });
@@ -243,7 +243,7 @@ describe('project delete authorization failure', () => {
 
     await user.click(screen.getByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
 
     await user.click(screen.getByRole('button', { name: `Open project ${otherProject.name}` }));
     expect(screen.getByText(`Selected project: ${otherProject.name}`)).toBeInTheDocument();
@@ -276,7 +276,7 @@ describe('project delete authorization failure', () => {
     await user.click(screen.getByRole('button', { name: 'Projects' }));
     await user.click(await screen.findByRole('button', { name: `Request deletion for ${project.name}` }));
     await user.click(await screen.findByRole('button', { name: 'Delete project' }));
-    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project));
+    await waitFor(() => expect(spies.deleteProject).toHaveBeenCalledWith(project, { othersWork: 'return' }));
     await user.click(screen.getByRole('button', { name: `Open task ${otherTask.title}` }));
     expect(await screen.findByText(`Chat task: ${otherTask.title}`)).toBeInTheDocument();
 

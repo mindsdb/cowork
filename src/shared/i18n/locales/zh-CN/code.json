@@ -1420,7 +1420,9 @@
     "moreOptions": "更多选项",
     "dismiss": "忽略",
     "viewBudgets": "查看预算",
-    "allowWrites": "允许编辑"
+    "allowWrites": "允许编辑",
+    "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
+    "viewUsage": "查看用量"
   },
   "composerNotices": {
     "thisModel": "此模型",
@@ -1633,6 +1635,7 @@
       "label": "默认",
       "title": "由 {product} 根据每个任务的文件夹和计算机来选择。"
     },
+    "initializeAndStart": "初始化 Git 并启动任务",
     "initializeGit": "初始化 Git",
     "initializeFailed": "无法初始化 Git。请重试。",
     "unavailable": "此文件夹没有可用的工作区模式。",

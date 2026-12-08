@@ -83,6 +83,11 @@ export default function BackendSection({
     }
   };
 
+  // Scrubbed: this is raw sidecar output and it is about to be on screen.
+  // Memoised because the scrub walks the whole 32KB tail on every render.
+  // Above the web return: a hook must run on every render or none.
+  const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
+
   // Unreachable from the nav since ENG-932 — `navItemsForHost` drops Backend
   // on web, and `effectiveSection` refuses to resolve to a section the host
   // doesn't offer. Kept as a defensive fallback for any future caller that
@@ -100,9 +105,6 @@ export default function BackendSection({
   }
 
   const error = diag?.lastError;
-  // Scrubbed: this is raw sidecar output and it is about to be on screen.
-  // Memoised because the scrub walks the whole 32KB tail on every render.
-  const log = useMemo(() => scrubLog(diag?.recentLog).trim(), [diag?.recentLog]);
   const port = diag?.port;
   const errorKind = diag?.lastErrorKind ?? null;
   const startedAt = diag?.lastStartAt

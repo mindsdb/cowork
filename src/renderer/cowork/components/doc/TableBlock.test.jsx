@@ -151,7 +151,7 @@ describe('row options', () => {
     expect(handle.closest('.doc-table-frame').parentElement).toBe(scrollBox);
 
     const css = readFileSync(resolve(__dirname, 'doc.css'), 'utf8');
-    const rule = (selector) => new RegExp(`(^|\\n)${selector.replace(/\./g, '\\.')} \\{([^}]*)\\}`).exec(css)?.[2] || '';
+    const rule = (selector) => new RegExp(`(^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`).exec(css)?.[2] || '';
     const wrap = rule('.doc-table-wrap');
     expect(wrap).toMatch(/overflow-x: auto/);
     expect(wrap).toMatch(/padding-left: var\(--doc-row-handle\)/);

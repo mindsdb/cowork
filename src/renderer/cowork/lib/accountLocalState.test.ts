@@ -26,6 +26,7 @@ const ACCOUNT_KEYS = {
   'anton.composerDrafts:organization:abc': '{"v":1}',
   'anton.settingsCache:organization:abc': '{"v":1}',
   'anton:pinned-projects': '["p1"]',
+  'cowork:home-task-seen:v1': '{"baseline":"2026-12-01T00:00:00Z","seen":{}}',
   'mindshub-code:last-project': 'proj-9',
   'mindshub-code:last-folder': '/Users/me/app',
   'mindshub-code-terminal:session-1': 'term-a',
@@ -402,7 +403,7 @@ describe('shouldReloadForAccountChange', () => {
     // The document passes through null between them, and the caller tracks the
     // last account RENDERED for, not the last value seen, so the pair is not
     // two non-changes.
-    let lastRendered: string | null = 'acct-a';
+    const lastRendered: string | null = 'acct-a';
     expect(shouldReloadForAccountChange(lastRendered, null)).toBe(false);
     expect(shouldReloadForAccountChange(lastRendered, 'acct-b')).toBe(true);
   });

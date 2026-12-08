@@ -95,6 +95,9 @@ body[data-skin="8bit"] .voice-call__voice { border-radius: 0; }
 .voice-call__end:hover:not(:disabled) { background: var(--danger); color: #fff; border-color: var(--danger); }
 .voice-call__text-btn { border: 1px solid var(--line); border-radius: var(--r-8, 8px); background: transparent; color: var(--ink-2); font: inherit; font-size: 12px; padding: 5px 10px; cursor: pointer; }
 .voice-call__text-btn:hover { background: var(--surface-2); color: var(--ink); }
+/* The no-credits card's way out (ENG-4923): accent, as the start of a fix. */
+.voice-call__add-credits { margin-top: 8px; border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.voice-call__add-credits:hover { background: var(--accent-bg); color: var(--accent); }
 
 /* 8-bit: a hard border and square corners, no shadow; the dot blinks. */
 body[data-skin="8bit"] .voice-call { border: 2px solid var(--ink); border-radius: 0; box-shadow: none; }
@@ -143,22 +146,7 @@ body[data-skin="8bit"] .voice-orb, body[data-skin="8bit"] .voice-orb__fill { bor
 body[data-skin="8bit"] .voice-orb { border: 2px solid var(--ink); box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { .voice-orb.is-working .voice-orb__fill { animation: none; } }
 
-/* The round button that starts a call (VoiceLauncher.jsx), where the card
-   appears: in the sidebar when docked, else in the card's corner. */
-.voice-launcher { position: fixed; z-index: 59; left: 16px; bottom: 16px; }
-.voice-launcher--docked { position: relative; left: auto; bottom: auto; margin: 8px 10px; display: flex; }
-.voice-launcher__button {
-  width: 44px; height: 44px; padding: 0; display: inline-grid; place-items: center;
-  border: 1px solid var(--line); border-radius: 50%;
-  background: var(--surface); color: var(--ink-2);
-  box-shadow: 0 4px 14px rgb(0 0 0 / 0.10);
-  cursor: pointer; transition: transform 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
-}
-.voice-launcher__button:hover { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); transform: scale(1.04); }
-.voice-launcher__button:active { transform: scale(.96); }
-.voice-launcher__button[aria-disabled="true"] { opacity: .5; cursor: default; transform: none; }
-/* A call fading out, still listening: the button glows to bring it back. */
-.voice-launcher__button.is-live { color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
-@media (max-width: 640px) { .voice-launcher:not(.voice-launcher--docked) { left: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); } }
-@media (prefers-reduced-motion: reduce) { .voice-launcher__button { transition: none; } }
-body[data-skin="8bit"] .voice-launcher__button { border: 2px solid var(--ink); border-radius: 0; }
+/* The collapsed sidebar's icon rail holds the corner, so the call's card
+   floats just past it. Rail: 60px, 78px under the macOS traffic lights. */
+[data-sidebar-rail] .voice-call { left: calc(9px + 60px + 10px); }
+[data-sidebar-rail="lights"] .voice-call { left: calc(9px + 78px + 10px); }

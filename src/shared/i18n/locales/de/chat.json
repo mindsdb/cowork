@@ -21,7 +21,8 @@
       "copyMessage": "Nachricht kopieren",
       "copyResponse": "Antwort kopieren",
       "agentFallback": "Agent",
-      "submittedData": "Gesendete Daten"
+      "submittedData": "Gesendete Daten",
+      "plan": "Plan"
     },
     "incomplete": {
       "spendCeiling": "Vorzeitig beendet: Diese Aufgabe hat ihr Token-Budget erreicht.",
@@ -127,15 +128,17 @@
       "windowPausedUntil": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
       "windowPaused": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis zum Zurücksetzen. Laden Sie Guthaben auf, um weiterzumachen.",
       "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis {time}.",
-      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen."
+      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen.",
+      "planOffer": "{tier, select, pro {Oder holen Sie sich Pro, das dieses Modell enthält, für ein größeres Kontingent statt nutzungsbasierter Abrechnung.} other {Oder holen Sie sich Plus für ein größeres Kontingent statt nutzungsbasierter Abrechnung.}}",
+      "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren."
     },
     "usageAlert": {
       "freeLow": "Gratiskontingent: noch {percent}",
-      "freeLowRefills": "Gratiskontingent: noch {percent} · wird um {time} zurückgesetzt",
+      "freeLowRefills": "Gratiskontingent: {percent} übrig · mehr verfügbar um {time}",
       "freeUsed": "Gratiskontingent aufgebraucht · Ihr Guthaben wird jetzt verwendet",
       "freeUsedUntil": "Gratiskontingent aufgebraucht · Ihr Guthaben wird bis {time} verwendet",
-      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} verbraucht",
-      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} verbraucht · wird um {time} zurückgesetzt",
+      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
+      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig · mehr verfügbar um {time}",
       "windowUsed": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
       "windowUsedUntil": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · pausiert bis {time}",
       "windowOnWallet": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet"
@@ -278,6 +281,11 @@
       "fixed": "Das Modell ist für diese Aufgabe festgelegt",
       "model": "Modell",
       "connectProvider": "Verbinden Sie in den Einstellungen einen Anbieter, um ein Modell zu wählen",
+      "loading": "Modelle werden geladen",
+      "loadingTitle": "Modelle werden geladen… Klicken, um es erneut zu versuchen.",
+      "unavailable": "Modelle konnten nicht geladen werden",
+      "unavailableTitle": "Klicken Sie, um es erneut zu versuchen, oder prüfen Sie Ihren Anbieter in den Einstellungen.",
+      "loaded": "Modelle geladen",
       "choose": "Modell wählen",
       "select": "Modell auswählen",
       "effort": "Reasoning-Aufwand"
@@ -657,7 +665,8 @@
     "delete": "Löschen",
     "scheduledTask": "Geplante Aufgabe",
     "runs": "{count, plural, one {# Ausführung} other {# Ausführungen}}",
-    "openLatestRun": "Letzte Ausführung öffnen"
+    "openLatestRun": "Letzte Ausführung öffnen",
+    "select": "{title} auswählen"
   },
   "taskList": {
     "title": "Aufgaben",
@@ -809,7 +818,10 @@
     "allowMicrophone": "Erlauben Sie das Mikrofon in Ihrem Browser, um einen Sprachanruf zu starten.",
     "noMicrophone": "Kein Mikrofon gefunden.",
     "couldNotStart": "Der Sprachanruf konnte nicht gestartet werden.",
-    "endedReason": "Der Anruf wurde beendet ({reason})."
+    "endedReason": "Der Anruf wurde beendet ({reason}).",
+    "needsCredits": "Laden Sie Guthaben auf, um den Sprachmodus zu nutzen.",
+    "needsCreditsMobile": "Der Sprachmodus braucht Guthaben auf Ihrem Konto.",
+    "addCredits": "Guthaben aufladen"
   },
   "connectorDraft": {
     "notSaved": "Connector-Vorlage · nicht gespeichert",

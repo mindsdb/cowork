@@ -33,7 +33,6 @@ function DiffSource({ lines, changeIndexes, flashIndex, sourceRef }) {
         return (
           <span
             // Line index is stable within one immutable revision.
-            // eslint-disable-next-line react/no-array-index-key
             key={index}
             className={className}
             data-change-index={change < 0 ? undefined : change}

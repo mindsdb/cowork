@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facoltativo)"
+    },
+    "selection": {
+      "toolbar": "Selezione",
+      "select": "Seleziona",
+      "done": "Fine",
+      "clear": "Deseleziona",
+      "selectAll": "Seleziona tutto",
+      "clearAll": "Deseleziona tutto",
+      "count": "{count, plural, one {# selezionato} other {# selezionati}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Area di lavoro: {name}"
   },
   "workspaceMode": {
-    "code": "Codice"
+    "code": "Codice",
+    "coworkHint": "Modalità Cowork: assegna attività",
+    "codeHint": "Modalità Code: programma con l’IA",
+    "compareHint": "Modalità Confronta: confronta i modelli su un’attività"
   },
   "search": {
     "label": "Cerca in {product}",
@@ -279,14 +291,7 @@
     "toClose": "per chiudere"
   },
   "recents": {
-    "untitled": "Senza titolo",
-    "deleteTask": "Elimina questa attività",
-    "searchPlaceholder": "Cerca attività recenti…",
-    "searchAriaLabel": "Cerca attività recenti",
-    "count": "{shown} di {total}",
-    "noMatch": "Nessuna attività corrispondente.",
-    "empty": "Ancora nessuna attività recente.",
-    "noProject": "(nessun progetto)"
+    "untitled": "Senza titolo"
   },
   "serverHelp": {
     "online": {
@@ -337,7 +342,9 @@
     "help": "Guida e feedback",
     "manageOrg": "Gestisci organizzazione",
     "logout": "Esci",
-    "signingOut": "Disconnessione…"
+    "signingOut": "Disconnessione…",
+    "appearance": "Aspetto",
+    "installApp": "Scarica l’app desktop"
   },
   "sidebar": {
     "soon": "Presto",
@@ -349,6 +356,7 @@
     "scheduledTask": "Attività pianificata",
     "expand": "Espandi barra laterale",
     "collapse": "Comprimi barra laterale",
+    "rail": "Navigazione",
     "newTask": "Nuova attività",
     "newCodeTask": "Nuova attività di codice",
     "nav": {
@@ -361,17 +369,14 @@
       "connectors": "Connettori",
       "skills": "Competenze",
       "memories": "Ricordi",
-      "skillsLibrary": "Libreria di competenze",
       "compare": "Confronta modelli"
     },
-    "agent": "Agente",
+    "agent": "Memoria e competenze",
     "pinned": "Fissate",
-    "viewAllTasks": "Visualizza tutte le attività",
-    "viewAll": "Visualizza tutto →",
+    "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
     "loadingTasks": "Caricamento delle attività",
     "loadFailed": "Impossibile caricare le attività.",
     "noTasks": "Ancora nessuna attività",
-    "showMore": "Mostra altro",
     "update": {
       "manualTooltip": "È disponibile una nuova versione di {product}: scarica il programma di installazione, chiudi l’app e {step}",
       "manualTooltipVersion": "È disponibile una nuova versione di {product} ({version}): scarica il programma di installazione, chiudi l’app e {step}",
@@ -386,7 +391,9 @@
       "offline": "offline"
     },
     "settings": "Impostazioni",
-    "openSettings": "Apri Impostazioni"
+    "openSettings": "Apri Impostazioni",
+    "more": "Altro",
+    "viewAll": "Visualizza tutto →"
   },
   "mobile": {
     "tasks": "Attività",
@@ -404,8 +411,8 @@
     "newProject": "Nuovo progetto",
     "closeCreateMenu": "Chiudi menu di creazione",
     "createNew": "Crea",
-    "chat": "Chat",
-    "chatSubtitle": "Inizia o continua una conversazione",
+    "chat": "Nuova chat",
+    "chatSubtitle": "Avvia una nuova conversazione",
     "noProjects": "Ancora nessun progetto.",
     "tapToStart": "Tocca per iniziare a chattare",
     "taskCount": "{count, plural, one {# attività} other {# attività}}",
@@ -449,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Togliamo qualcosa dalla tua lista",
-    "active": "Attive",
-    "clearActive": "Cancella attive",
+    "active": "Le tue attività",
+    "clearActive": "Cancella",
     "connectProvider": {
       "title": "Connetti un provider per iniziare a chattare",
       "operatorTitle": "È necessario configurare un provider",
@@ -465,7 +472,15 @@
       "dismiss": "Chiudi"
     },
     "ownWorkHeading": "Su cosa deve lavorare {product}?",
-    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia."
+    "galleryHint": "Partendo da «{title}». Modifica quello che vuoi, poi premi Invia.",
+    "finished": {
+      "done": "Completata",
+      "made": "Completata · ha creato {title}",
+      "waiting": "In attesa della tua risposta",
+      "stopped": "Hai interrotto questa attività prima che finisse.",
+      "failed": "Questa attività non è stata completata."
+    },
+    "compareHelp": "Confronta affida la tua attività a due modelli contemporaneamente. Ognuno lavora sulla propria copia dei file, fianco a fianco, così vedi quale fa meglio. Scegli i due modelli, poi invia."
   },
   "logout": {
     "title": "Uscire da {product}?",
@@ -493,8 +508,6 @@
   "gallery": {
     "open": "Galleria dei casi d'uso",
     "title": "Galleria dei casi d'uso",
-    "welcomeTitle": "Ti diamo il benvenuto in {product}",
-    "welcomeIntro": "Non sai da dove iniziare? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
     "intro": "A corto di idee? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
     "hide": "Nascondi la galleria",
     "searchLabel": "Cerca esempi",
@@ -525,6 +538,56 @@
     "tryIt": "Prova questo esempio",
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
-    "ownFile": "Usa il mio file"
+    "ownFile": "Usa il mio file",
+    "makeSomethingNew": "Crea qualcosa di nuovo",
+    "showingMode": "Caso d'uso: {mode}",
+    "clearMode": "Mostra tutti i casi d'uso, non solo {mode}",
+    "modeIntro": "Idee per iniziare con {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite di 5 ore",
+      "7d": "Limite settimanale",
+      "allowance": "Quota gratuita"
+    },
+    "left": "{percent} rimanente",
+    "usedUp": "Esaurito",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Altro disponibile alle {time}",
+    "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
+    "payingFromOrgBalanceAmount": "Pagamento dal saldo della tua organizzazione · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
+    "noLimits": "Nessun limite di utilizzo",
+    "loading": "Caricamento dell'utilizzo",
+    "ariaLabel": "Utilizzo: {summary}",
+    "reason": {
+      "noAllowance": "Questo account non ha una quota gratuita",
+      "outsidePlan": "Questo modello non è incluso nel tuo piano",
+      "outsideFree": "Questo modello non è incluso nella quota gratuita",
+      "limitSpent": "La tua quota è esaurita per ora",
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+    },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
+    "source": {
+      "label": "Fonte di utilizzo",
+      "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
+      "free": "La tua quota gratuita",
+      "balance": "Il tuo saldo",
+      "orgBalance": "Il saldo della tua organizzazione"
+    },
+    "balance": "Saldo",
+    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "manage": "Gestisci l'utilizzo",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }
