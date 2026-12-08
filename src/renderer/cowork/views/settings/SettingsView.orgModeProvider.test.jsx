@@ -133,6 +133,32 @@ describe('Agent settings in a hosted organization', () => {
     expect(container.textContent).not.toMatch(/LLM Providers above/);
   });
 
+  it('drops a stored override naming another provider when a MindsHub model is picked', async () => {
+    setOrgMode(true);
+    const withOverride = {
+      ...transformSettingsRows([
+        row('model_mode', 'custom'),
+        row('planning_provider', 'minds_cloud'),
+        row('coding_provider', 'openai_compatible'),
+        row('openai_base_url', 'https://api.openai.com/v1'),
+        row('model_overrides', JSON.stringify({ coding: { providerType: 'openai-compatible', model: 'gpt-4o-mini' } })),
+      ]),
+      ...catalog,
+    };
+    const onSave = vi.fn(async () => {});
+    const user = userEvent.setup();
+    render(<Harness initial={withOverride} onSave={onSave} />);
+    await user.click(screen.getAllByTitle(/model/i).find((el) => el.tagName === 'BUTTON' || el.getAttribute('role') === 'combobox'));
+    await user.click(await screen.findByRole('option', { name: /sonnet/i }));
+    await user.click(await screen.findByRole('button', { name: /save settings/i }));
+    const patch = onSave.mock.calls[0][0];
+    expect(patch.planningModel).toBe('sonnet');
+    // Only MindsHub may be named, or the server refuses the whole save.
+    const named = Object.values(patch.modelOverrides || {}).map((o) => o.providerType);
+    expect(named).toContain('minds-cloud');
+    expect(named.every((p) => p === 'minds-cloud')).toBe(true);
+  });
+
   it('keeps a MindsHub model the organization picked in custom mode', async () => {
     setOrgMode(true);
     const picked = {

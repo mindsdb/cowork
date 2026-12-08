@@ -1395,6 +1395,15 @@ export default function SettingsView({
       next.routerProvider = type;
       next.routerModel = null;
     }
+    // The server refuses an override naming another provider in a hosted
+    // organization, and every model pick sends the whole map back, so a
+    // stale entry would fail every later save. Drop such entries.
+    if (orgMode && s.modelOverrides && typeof s.modelOverrides === 'object') {
+      const entries = Object.entries(s.modelOverrides);
+      const kept = entries.filter(([, o]) => !o || typeof o !== 'object'
+        || (providerValueToType(o.providerType) || 'minds-cloud') === 'minds-cloud');
+      if (kept.length !== entries.length) next.modelOverrides = Object.fromEntries(kept);
+    }
     return next;
   };
 
