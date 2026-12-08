@@ -337,6 +337,42 @@ function cutOffFirstRequest(): { fetch: GuardedFetch; fail: () => void } {
 }
 
 describe('custom MCP refresh loops across a sleep', () => {
+  it('refreshes a token with no lifetime every half hour, not at every tick', async () => {
+    login.body = { access_token: 'AT-2', refresh_token: 'RT-2', token_type: 'Bearer' };
+    startRefreshLoop(ROOT, ID, undefined, fetchFn);
+
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+
+    expect(login.calls).toBe(4);
+  });
+
+  it('refreshes a token that lives a year once a day, not at every tick', async () => {
+    login.body = { access_token: 'AT-2', refresh_token: 'RT-2', token_type: 'Bearer', expires_in: 365 * 24 * 3600 };
+    startRefreshLoop(ROOT, ID, Date.now() + 365 * 24 * HOUR, fetchFn);
+
+    await vi.advanceTimersByTimeAsync(3 * 24 * HOUR);
+
+    expect(login.calls).toBe(3);
+  });
+
+  it('starts the wait after a failure from a minute again once a refresh has succeeded', async () => {
+    login.fail = true;
+    startRefreshLoop(ROOT, ID, Date.now() + 10 * 60_000, fetchFn);
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    expect(login.calls).toBe(2);
+    login.fail = false;
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(login.calls).toBe(3);
+    login.fail = true;
+    await vi.advanceTimersByTimeAsync(55 * 60_000);
+    expect(login.calls).toBe(4);
+    login.fail = false;
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(login.calls).toBe(5);
+  });
+
   it('refreshes at wake a token that ran out during the sleep, and hands the new one over', async () => {
     startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
     await vi.advanceTimersByTimeAsync(10 * 60_000);
@@ -435,12 +471,16 @@ describe('custom MCP refresh loops across a sleep', () => {
     expect(login.calls).toBe(1);
   });
 
-  it('refreshes nothing at wake for a stopped loop', async () => {
+  it('calls no login server for a loop stopped while its wake refresh waits on the lock', async () => {
+    let releaseLock = () => {};
+    void withConnectionLock(ROOT, ID, () => new Promise<void>((resolve) => { releaseLock = resolve; }));
     startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
-    stopRefreshLoop(ROOT, ID);
     sleepFor(2 * HOUR);
 
     checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(0);
+    stopRefreshLoop(ROOT, ID);
+    releaseLock();
     await vi.advanceTimersByTimeAsync(HOUR);
 
     expect(login.calls).toBe(0);

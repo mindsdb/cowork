@@ -63,6 +63,7 @@ function loopKey(storeRoot: string, id: string): string {
   return `${storeRoot}|${id}`;
 }
 
+/** The store root and connection id of a loop key; the id never holds a `|`, the root may. */
 function splitKey(key: string): [string, string] {
   return [key.slice(0, key.lastIndexOf('|')), key.slice(key.lastIndexOf('|') + 1)];
 }
@@ -163,6 +164,7 @@ export function checkCustomMcpRefreshesAfterResume(): void {
   }
 }
 
+/** One check after a wake: clears every loop's wait for a retry, then refreshes what is due. */
 function checkAfterWake(): void {
   for (const loop of loops.values()) {
     loop.failures = 0;
