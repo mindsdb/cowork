@@ -552,6 +552,8 @@
     },
     "left": "{percent} 남음",
     "usedUp": "모두 사용함",
+    "limitPaused": "일시 중지됨",
+    "waitingOn": "{window, select, 7d {주간 한도가 회복되기를 기다리는 중} other {5시간 한도가 회복되기를 기다리는 중}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time}에 더 사용 가능",
     "payingFromBalance": "잔액에서 결제 중 · {usd} 남음",

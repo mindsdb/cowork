@@ -552,6 +552,8 @@
     },
     "left": "{percent} übrig",
     "usedUp": "Aufgebraucht",
+    "limitPaused": "Pausiert",
+    "waitingOn": "{window, select, 7d {Wartet auf das Wochenlimit} other {Wartet auf das 5-Stunden-Limit}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mehr verfügbar um {time}",
     "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",

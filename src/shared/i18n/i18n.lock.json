@@ -175099,6 +175099,40 @@
       "text": "a165567698c1"
     }
   },
+  "settingsSystem:usage.plan.windowPaused": {
+    "de": {
+      "from": "0b9addabf62f",
+      "text": "cbda971b046b"
+    },
+    "es": {
+      "from": "0b9addabf62f",
+      "text": "77bfa50e60ac"
+    },
+    "fr": {
+      "from": "0b9addabf62f",
+      "text": "24bcd9f0d26c"
+    },
+    "it": {
+      "from": "0b9addabf62f",
+      "text": "e73c2cc49988"
+    },
+    "ja": {
+      "from": "0b9addabf62f",
+      "text": "f6054abad050"
+    },
+    "ko": {
+      "from": "0b9addabf62f",
+      "text": "cf1a0bbfa9f7"
+    },
+    "pt-BR": {
+      "from": "0b9addabf62f",
+      "text": "eb73530a8761"
+    },
+    "zh-CN": {
+      "from": "0b9addabf62f",
+      "text": "05ba5e2f87c3"
+    }
+  },
   "settingsSystem:usage.plan.windowUsedUp": {
     "de": {
       "from": "cc2a6d1c6f5a",
@@ -200565,6 +200599,40 @@
       "text": "062249228a38"
     }
   },
+  "shell:usageGauge.limitPaused": {
+    "de": {
+      "from": "e159b06187d3",
+      "text": "02a733f1648a"
+    },
+    "es": {
+      "from": "e159b06187d3",
+      "text": "c28d816de982"
+    },
+    "fr": {
+      "from": "e159b06187d3",
+      "text": "239c064e0d40"
+    },
+    "it": {
+      "from": "e159b06187d3",
+      "text": "2f4e01b4c978"
+    },
+    "ja": {
+      "from": "e159b06187d3",
+      "text": "dcb721fdf7fb"
+    },
+    "ko": {
+      "from": "e159b06187d3",
+      "text": "b5546df61ab3"
+    },
+    "pt-BR": {
+      "from": "e159b06187d3",
+      "text": "d455cfb682d3"
+    },
+    "zh-CN": {
+      "from": "e159b06187d3",
+      "text": "eb0c326b60ae"
+    }
+  },
   "shell:usageGauge.loading": {
     "de": {
       "from": "18a87308a77c",
@@ -201311,6 +201379,40 @@
     "zh-CN": {
       "from": "cc2a6d1c6f5a",
       "text": "4db0a6fd5841"
+    }
+  },
+  "shell:usageGauge.waitingOn": {
+    "de": {
+      "from": "b585c38e711a",
+      "text": "05b392249c14"
+    },
+    "es": {
+      "from": "b585c38e711a",
+      "text": "a895713d5629"
+    },
+    "fr": {
+      "from": "b585c38e711a",
+      "text": "589c1ccccb4d"
+    },
+    "it": {
+      "from": "b585c38e711a",
+      "text": "413726286f1f"
+    },
+    "ja": {
+      "from": "b585c38e711a",
+      "text": "156ba0555c48"
+    },
+    "ko": {
+      "from": "b585c38e711a",
+      "text": "62b6d143291b"
+    },
+    "pt-BR": {
+      "from": "b585c38e711a",
+      "text": "1de3c6a5c65a"
+    },
+    "zh-CN": {
+      "from": "b585c38e711a",
+      "text": "afd7f9e6b439"
     }
   },
   "shell:usageGauge.window.5h": {

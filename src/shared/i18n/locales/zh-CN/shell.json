@@ -552,6 +552,8 @@
     },
     "left": "剩余 {percent}",
     "usedUp": "已用完",
+    "limitPaused": "已暂停",
+    "waitingOn": "{window, select, 7d {等待每周限额恢复} other {等待 5 小时限额恢复}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
     "payingFromBalance": "正在从余额支付 · 剩余 {usd}",

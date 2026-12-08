@@ -107,11 +107,15 @@ export function deriveUsageGauge(usage, { providerType = 'minds-cloud', model = 
   const plan = planOf(usage);
   const paid = isPaidPlan(plan);
   const noAllowance = !paid && usage.freeTokens?.limit === 0;
-  const limits = noAllowance ? [] : limitsOf(usage, plan).sort((a, b) => ORDER.indexOf(a.window) - ORDER.indexOf(b.window));
-  const tightest = tightestOf(limits);
+  const windows = noAllowance ? [] : limitsOf(usage, plan).sort((a, b) => ORDER.indexOf(a.window) - ORDER.indexOf(b.window));
+  const tightest = tightestOf(windows);
   const canPay = walletCanPay(usage);
   const covered = !noAllowance && allowanceCovers(model, coveredByTier, plan);
   const spent = !!tightest && tightest.fractionLeft <= 0;
+  // A task needs room in every limit, so one with room waits on a used-up one.
+  const limits = spent
+    ? windows.map((limit) => (limit.fractionLeft > 0 ? { ...limit, waitingOn: tightest.window } : limit))
+    : windows;
 
   let reason = null;
   if (noAllowance) reason = 'no_allowance';
