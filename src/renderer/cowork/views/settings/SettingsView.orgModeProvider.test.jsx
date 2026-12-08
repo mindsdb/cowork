@@ -52,7 +52,7 @@ const stuckSettings = () => ({
   ...catalog,
 });
 
-function Harness({ initial, onSave }) {
+function Harness({ initial, onSave, ssoConnected = true }) {
   const [settings, setSettings] = useState(initial);
   const setSetting = (key, value) => setSettings((s) => ({ ...s, [key]: value }));
   return (
@@ -73,7 +73,7 @@ function Harness({ initial, onSave }) {
       onStopServer={vi.fn()}
       section="agent"
       onSectionChange={vi.fn()}
-      isSsoConnected
+      isSsoConnected={ssoConnected}
       onSsoSignIn={vi.fn()}
       shellUpdate={null}
       onDownloadShellUpdate={vi.fn()}
@@ -159,6 +159,12 @@ describe('Agent settings in a hosted organization', () => {
     expect(named.every((p) => p === 'minds-cloud')).toBe(true);
   });
 
+  it("doesn't call MindsHub unconfigured while sign-in state is still loading", () => {
+    setOrgMode(true);
+    const { container } = render(<Harness initial={stuckSettings()} onSave={vi.fn()} ssoConnected={false} />);
+    expect(container.textContent).not.toMatch(/isn't configured|LLM Providers above/);
+  });
+
   it('keeps a MindsHub model the organization picked in custom mode', async () => {
     setOrgMode(true);
     const picked = {
@@ -176,6 +182,19 @@ describe('Agent settings in a hosted organization', () => {
 });
 
 describe('Agent settings outside a hosted organization (Desktop)', () => {
+  it('keeps a stored override naming another provider on an unrelated save', async () => {
+    const withOverride = {
+      ...transformSettingsRows([
+        row('openai_base_url', 'https://api.openai.com/v1'),
+        row('coding_provider', 'openai_compatible'),
+        row('model_overrides', JSON.stringify({ coding: { providerType: 'openai-compatible', model: 'gpt-4o-mini' } })),
+      ]),
+      ...catalog,
+    };
+    const patch = await save(withOverride);
+    expect(patch.modelOverrides).toBeUndefined();
+  });
+
   it('still shows and keeps the configured own endpoint', async () => {
     const { container } = render(<Harness initial={stuckSettings()} onSave={vi.fn()} />);
     expect(container.textContent).toMatch(/Provider:api\.openai\.com/);

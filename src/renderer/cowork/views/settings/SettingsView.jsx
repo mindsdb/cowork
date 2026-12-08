@@ -1887,7 +1887,9 @@ export default function SettingsView({
                     testInProgress: providerTestsAvailable && testing,
                     initialTestDone: initialProviderTestDone,
                   });
-                  const providerUnconfigured = !!curType && st.unconfigured;
+                  // A hosted organization's MindsHub always has its credential
+                  // (minted per turn), including before sign-in state loads.
+                  const providerUnconfigured = !!curType && st.unconfigured && !orgMode;
                   const providerFailed = st.failed;
                   // Which MindsHub refusal the last probe hit, from the
                   // sidecar's reason, or the legacy detail check when an older
