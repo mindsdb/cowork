@@ -11,9 +11,10 @@ const FILL: Record<MeterTone, string> = {
   accent: 'bg-accent',
   warning: 'bg-warning',
   danger: 'bg-danger',
+  muted: 'bg-ink-4',
 };
 
-export type MeterTone = 'accent' | 'warning' | 'danger';
+export type MeterTone = 'accent' | 'warning' | 'danger' | 'muted';
 
 export interface MeterProps {
   // 0..1. Clamped; anything unparseable renders empty.

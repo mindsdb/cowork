@@ -25,4 +25,9 @@ describe('Meter', () => {
     expect(bar.className).toContain('bg-surface-2');
     expect(bar.firstElementChild?.className).toContain('bg-danger');
   });
+
+  it('paints a muted fill for a figure that is shown but not in use', () => {
+    render(<Meter value={0.96} tone="muted" label="x" />);
+    expect(screen.getByRole('progressbar').firstElementChild?.className).toContain('bg-ink-4');
+  });
 });
