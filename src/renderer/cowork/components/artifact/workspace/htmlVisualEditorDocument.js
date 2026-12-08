@@ -18,12 +18,12 @@ const PRIMARY_TEXT_TAGS = new Set([
 
 // Section-level tags count too: a slide's text often sits right inside a
 // <header>, <footer> or <article> card (ENG-5281). They are only editable when
-// they hold text and nothing but inline content, like a <div>.
+// they hold text and nothing but inline content, like a <div>. Not <nav> or
+// <main>: page chrome, whose links stay editable one by one.
 const FALLBACK_TEXT_TAGS = new Set([
   'a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'cite', 'code', 'div',
-  'em', 'figure', 'footer', 'header', 'hgroup', 'i', 'kbd', 'main', 'mark',
-  'nav', 'q', 's', 'section', 'small', 'span', 'strong', 'sub', 'sup', 'time',
-  'u',
+  'em', 'figure', 'footer', 'header', 'hgroup', 'i', 'kbd', 'mark', 'q', 's',
+  'section', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u',
 ]);
 
 const INLINE_TAGS = new Set([

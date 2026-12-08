@@ -182,6 +182,15 @@ describe('HTML visual editor document', () => {
     ]);
   });
 
+  it('leaves a <nav>\'s links editable one by one', () => {
+    const html = '<html><body><nav><a href="#s1">Intro</a> · <a href="#s2">Plan</a></nav></body></html>';
+    const { content } = createHtmlVisualEditorDocument(html, { token: 'test-token' });
+    const editable = [...new DOMParser().parseFromString(content, 'text/html')
+      .querySelectorAll('[data-cowork-editable-id]')].map((element) => element.tagName.toLowerCase());
+
+    expect(editable).toEqual(['a', 'a']);
+  });
+
   it('keeps an icon through an edit of the text beside it', () => {
     const html = '<ul><li><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"></circle></svg> Revenue up 24%</li></ul>';
     const next = applyHtmlVisualEdit(
