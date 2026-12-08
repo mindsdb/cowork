@@ -26,7 +26,7 @@ import { trackArtifactPublished } from '../lib/analytics';
 import {
   UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
 } from '../lib/artifactShareAnalytics';
-import { publishFailureReason } from '../components/artifact/publish/publishErrors';
+import { publishFailure } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
@@ -699,7 +699,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
-      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
+      reportAccessChangeFailed(artifact, { entry: 'utilities', ...publishFailure(err) });
       setStatus(err.message || t('publish.failed'));
     }
   };

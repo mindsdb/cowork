@@ -52,6 +52,41 @@ export function unapprovedDatasourcesNotice(r) {
     : '';
 }
 
+// The sentence usePublish shows for a missing MindsHub key, matched on the
+// message because the server answers that refusal with no code of its own.
+const MISSING_KEY_MESSAGE = /minds[_ ]?api[_ ]?key/i;
+
+export function isMissingKeyError(e) {
+  return MISSING_KEY_MESSAGE.test(e?.message || String(e ?? ''));
+}
+
+/**
+ * Why a save failed, for analytics: a reason from a fixed list and the HTTP
+ * status when the server answered. The refusals a person is told about each
+ * have their own reason; the rest are told apart by status. The message is
+ * never returned, since it can name people or paths.
+ *
+ * @param {unknown} e
+ * @returns {{ reason: 'share_org_not_allowed' | 'owned_by_other' | 'datasource_review' | 'app_too_old'
+ *   | 'missing_key' | 'no_response' | 'server_error' | 'refused' | 'error', status: number | null }}
+ */
+export function publishFailure(e) {
+  const status = Number.isInteger(e?.status) ? e.status : null;
+  return { reason: failureReason(e, status), status };
+}
+
+function failureReason(e, status) {
+  if (isShareOrgRequiredError(e)) return 'share_org_not_allowed';
+  if (isOwnedByOtherUserError(e)) return 'owned_by_other';
+  if (isDatasourceApprovalError(e)) return 'datasource_review';
+  if (e?.code === PUBLISH_SHELL_TOO_OLD_CODE) return 'app_too_old';
+  if (isMissingKeyError(e)) return 'missing_key';
+  if (status === null && (e instanceof TypeError || e?.name === 'AbortError' || e?.name === 'TimeoutError')) return 'no_response';
+  if (status !== null && status >= 500) return 'server_error';
+  if (status !== null && status >= 400) return 'refused';
+  return 'error';
+}
+
 /**
  * The sentence a refused publish or update shows as it is, with no "Sharing
  * failed:" in front: the owner message, or the reason a share with everyone
@@ -62,18 +97,6 @@ export function unapprovedDatasourcesNotice(r) {
  * @param {unknown} e
  * @returns {string | null}
  */
-/**
- * Why a save failed, for analytics: one of the two refusals, or 'error'.
- *
- * @param {unknown} e
- * @returns {'share_org_not_allowed' | 'owned_by_other' | 'error'}
- */
-export function publishFailureReason(e) {
-  if (isShareOrgRequiredError(e)) return 'share_org_not_allowed';
-  if (isOwnedByOtherUserError(e)) return 'owned_by_other';
-  return 'error';
-}
-
 export function publishRefusalMessage(e) {
   if (isOwnedByOtherUserError(e)) return i18n.t('publish.ownedByOther', { ns: 'artifacts' });
   if (isShareOrgRequiredError(e)) return e.message;
