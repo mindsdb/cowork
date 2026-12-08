@@ -308,7 +308,9 @@ describe('UsageSection plan card', () => {
     ] }) }));
     expect(screen.getByText('Paused · Waiting on the 5-hour limit')).toBeInTheDocument();
     expect(screen.queryByText('70% left')).toBeNull();
-    expect(screen.getByRole('progressbar', { name: 'Weekly limit' }).firstChild).toHaveClass('bg-ink-4');
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the 5-hour limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
     expect(screen.getByText(/^Used up/)).toBeInTheDocument();
   });
 

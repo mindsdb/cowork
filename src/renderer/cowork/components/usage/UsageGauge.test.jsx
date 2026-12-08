@@ -252,7 +252,9 @@ describe('UsagePanel: a limit waiting on a used-up one', () => {
     await openPanel(plusRead(100, 40, 0));
     expect(screen.queryByText('60% left')).toBeNull();
     expect(screen.getByText('Waiting on the 5-hour limit')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Weekly limit' }).firstChild).toHaveClass('bg-ink-4');
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Waiting on the 5-hour limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
   });
 
   it('still says which limit it waits on for a model outside the plan', async () => {

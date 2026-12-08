@@ -7,6 +7,7 @@ describe('Meter', () => {
     render(<Meter value={0.87} label="Free monthly tokens used" />);
     const bar = screen.getByRole('progressbar', { name: 'Free monthly tokens used' });
     expect(bar).toHaveAttribute('aria-valuenow', '87');
+    expect(bar).not.toHaveAttribute('aria-valuetext');
     expect(bar.firstElementChild).toHaveStyle({ width: '87%' });
   });
 
