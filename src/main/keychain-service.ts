@@ -8,9 +8,7 @@ import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from
 // binding at module-load time, which fails on Linux CI without libsecret.
 // Load it lazily so importing this module (directly or transitively) stays
 // safe everywhere; the native module only loads when a function below
-// actually runs. `import()` is still intercepted by `vi.mock('keytar', ...)`
-// the same way a static import would be, so keychain-service.test.ts is
-// unaffected.
+// actually runs.
 /** The keytar module itself; callers use `getKeytar()`, which imports it only once. */
 async function importKeytar() {
   return (await import('keytar')).default;

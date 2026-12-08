@@ -13,7 +13,17 @@ const keytar = {
   setPassword: vi.fn().mockResolvedValue(undefined),
   deletePassword: vi.fn().mockResolvedValue(undefined),
 };
-vi.mock('keytar', () => ({ default: keytar }));
+// How many imports of keytar fail before one succeeds, as when its native binding cannot load.
+const keytarImport = { failuresLeft: 0 };
+vi.mock('keytar', () => ({
+  get default() {
+    if (keytarImport.failuresLeft > 0) {
+      keytarImport.failuresLeft -= 1;
+      throw new Error('native binding failed to load');
+    }
+    return keytar;
+  },
+}));
 
 const buildKindMock = vi.fn();
 vi.mock('./cowork-home', () => ({ buildKind: () => buildKindMock() }));
@@ -38,6 +48,7 @@ async function loadForKind(kind: string) {
 
 describe('keychain-service — per-channel service namespacing', () => {
   beforeEach(() => {
+    keytarImport.failuresLeft = 0;
     keytar.getPassword.mockClear();
     keytar.setPassword.mockClear();
     keytar.deletePassword.mockClear();
@@ -121,6 +132,18 @@ describe('keychain-service — per-channel service namespacing', () => {
     ]);
 
     expect(tokens).toEqual(['one', 'two']);
+  });
+
+  it('tries the keychain again after keytar failed to load once', async () => {
+    storingKeytar();
+    const svc = await loadForKind('dev');
+    keytarImport.failuresLeft = 1;
+
+    await svc.setRefreshToken('probe-engine', 'third@probe.invalid', 'kept-in-file');
+    await svc.setRefreshToken('probe-engine', 'third@probe.invalid', 'three');
+
+    expect(fallback.setFallbackPassword).toHaveBeenCalledTimes(1);
+    expect(keytar.setPassword).toHaveBeenCalledWith('cowork-oauth-dev', 'probe-engine:third@probe.invalid', 'three');
   });
 });
 
