@@ -173,7 +173,8 @@ const EditableText = forwardRef(function EditableText(
   };
   const handlers = useRef(own);
   useLayoutEffect(() => { handlers.current = own; });
-  useEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot]);
+  // Registered as the field mounts: a key typed before passive effects ran would reach no field.
+  useLayoutEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot]);
 
   return (
     <Tag

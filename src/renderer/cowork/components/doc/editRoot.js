@@ -3,7 +3,7 @@
 // it, so this hands each event to the leaf the caret is in, and tells a leaf
 // when the caret comes into it and leaves it: the leaves see no focus or blur
 // of their own. An edit over a selection that spans leaves goes to `onCross`.
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatShortcut } from './canvasOps';
 import { placeCaret } from './caret';
 import { editingHost, leafOf, selectionSpan } from './crossEdit';
@@ -56,7 +56,8 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   /** The leaf an event is for: the one it was sent to, else the one the caret is in. */
   const leafFor = (e, span) => known(leafOf(e.target)) ?? known(span.leaf);
 
-  useEffect(() => {
+  // Before paint, like the leaves' registration: no input may reach the root unguarded.
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!enabled || !root) return undefined;
     const caretMoved = () => {
