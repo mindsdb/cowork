@@ -78,7 +78,11 @@ function useGaugeCopy() {
     if (gauge.reason === 'no_allowance') return t('usageGauge.reason.noAllowance');
     if (gauge.reason === 'outside_plan') return t(gauge.tier === 'free' ? 'usageGauge.reason.outsideFree' : 'usageGauge.reason.outsidePlan');
     if (gauge.reason === 'limit_spent') {
-      return gauge.time ? t('usageGauge.reason.limitSpentAt', { time: gauge.time }) : t('usageGauge.reason.limitSpent');
+      // A plan window is a plan limit; the single free allowance (Free before
+      // auth sent its windows) keeps its own name.
+      const plan = gauge.tightest?.window !== 'allowance';
+      if (gauge.time) return t(plan ? 'usageGauge.reason.planLimitSpentAt' : 'usageGauge.reason.limitSpentAt', { time: gauge.time });
+      return t(plan ? 'usageGauge.reason.planLimitSpent' : 'usageGauge.reason.limitSpent');
     }
     return '';
   }

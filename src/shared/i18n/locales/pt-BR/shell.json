@@ -571,8 +571,10 @@
       "noAllowance": "Esta conta não tem cota gratuita",
       "outsidePlan": "Este modelo não está no seu plano",
       "outsideFree": "Este modelo não está na cota gratuita",
-      "limitSpent": "O limite do seu plano está esgotado por enquanto",
-      "limitSpentAt": "Limite do seu plano: mais disponível às {time}"
+      "limitSpent": "Sua cota está esgotada por enquanto",
+      "limitSpentAt": "Sua cota: mais disponível às {time}",
+      "planLimitSpent": "O limite do seu plano está esgotado por enquanto",
+      "planLimitSpentAt": "Limite do seu plano: mais disponível às {time}"
     },
     "pausedUntil": "As tarefas ficam pausadas até às {time}.",
     "paused": "As tarefas estão pausadas por enquanto.",

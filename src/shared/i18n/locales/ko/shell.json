@@ -571,8 +571,10 @@
       "noAllowance": "이 계정에는 무료 제공량이 없습니다",
       "outsidePlan": "이 모델은 플랜에 포함되어 있지 않습니다",
       "outsideFree": "이 모델은 무료 제공량에 포함되어 있지 않습니다",
-      "limitSpent": "지금은 플랜 한도를 모두 사용했습니다",
-      "limitSpentAt": "플랜 한도: {time}에 더 사용 가능"
+      "limitSpent": "지금은 제공량을 모두 사용했습니다",
+      "limitSpentAt": "제공량: {time}에 더 사용 가능",
+      "planLimitSpent": "지금은 플랜 한도를 모두 사용했습니다",
+      "planLimitSpentAt": "플랜 한도: {time}에 더 사용 가능"
     },
     "pausedUntil": "{time}까지 작업이 일시 중지됩니다.",
     "paused": "지금은 작업이 일시 중지되었습니다.",

@@ -65,6 +65,19 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Paying from your balance · \$30\.00 left\. Your plan limit: more available at / })).toBeInTheDocument();
   });
 
+  it('keeps the free allowance\'s own name while the balance pays past it', () => {
+    renderRail({
+      reachable: true,
+      plan: { tier: 'free', status: 'active', windows: [] },
+      freeTokens: { limit: 100, remaining: 0, resetsAt: SOON },
+      balance: { usd: 18.6, canConsume: true, alert: '' },
+      autoTopUp: { enabled: false, status: 'ok' },
+    });
+    const button = screen.getByRole('button', { name: /^Usage: Paying from your balance/ });
+    expect(button).toHaveAccessibleName(/Your allowance: more available at /);
+    expect(button).not.toHaveAccessibleName(/plan limit/);
+  });
+
   it('draws nothing on an own model key', () => {
     renderRail(plusRead(10, 10), { providerType: 'openai' });
     expect(screen.queryByRole('button')).toBeNull();
