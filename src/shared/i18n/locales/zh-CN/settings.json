@@ -259,7 +259,10 @@
     "addFunds": "充值 →",
     "slowDown": "{sentence}这不是积分问题。",
     "budgetReached": "预算已用完。{detail}",
-    "viewBudgetsArrow": "查看预算 →"
+    "viewBudgetsArrow": "查看预算 →",
+    "planLimit": "已达套餐上限。",
+    "planLimitFunds": "已达套餐上限，且你的余额已用完。",
+    "turnOnBalanceUse": "开启余额使用 →"
   },
   "providers": {
     "title": "LLM 服务商",

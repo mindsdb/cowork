@@ -654,6 +654,7 @@
     "checking": "확인하는 중…",
     "checkAgain": "다시 확인",
     "addFunds": "잔액 충전",
+    "turnOnBalanceUse": "잔액 사용 켜기",
     "followUpBoth": "두 모델에게 후속 질문하기…",
     "followUpOne": "{name}에게 후속 질문하기…",
     "bothGet": "두 모델 모두 이 메시지를 받습니다.",

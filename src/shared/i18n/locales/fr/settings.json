@@ -259,7 +259,10 @@
     "addFunds": "Ajouter des fonds →",
     "slowDown": "{sentence} Ce n’est pas un problème de crédits.",
     "budgetReached": "Un budget est épuisé. {detail}",
-    "viewBudgetsArrow": "Voir les budgets →"
+    "viewBudgetsArrow": "Voir les budgets →",
+    "planLimit": "Limite du forfait atteinte.",
+    "planLimitFunds": "Limite du forfait atteinte et votre solde est épuisé.",
+    "turnOnBalanceUse": "Activer l’utilisation du solde →"
   },
   "providers": {
     "title": "Fournisseurs de LLM",

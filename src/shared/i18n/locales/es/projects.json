@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Configurar recarga automática",
         "manageAutoTopUp": "Gestionar recarga automática",
         "updatePaymentMethod": "Actualizar método de pago",
-        "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}"
+        "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
+        "turnOnBalanceUse": "Activar uso del saldo"
       },
       "noFreeGrant": "Esta cuenta no incluye tokens gratuitos. Todos los modelos usan tu saldo.",
       "allowanceStop": {
@@ -66,14 +67,22 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
         "onWallet": "Continuando con tu saldo a tarifas de API hasta que haya más disponible.",
+        "onWalletIfOn": "Las tareas continúan con tu saldo a tarifas de API si activaste el uso del saldo en Facturación, o se pausan hasta que haya más disponible.",
         "onWalletWithTime": "Continuando con tu saldo a tarifas de API hasta que haya más disponible a las {time}.",
+        "onWalletWithTimeIfOn": "Las tareas continúan con tu saldo a tarifas de API si activaste el uso del saldo en Facturación, o se pausan hasta que haya más disponible a las {time}.",
         "paused": "Las tareas de tu plan están en pausa hasta que haya más disponible. Añade fondos para continuar.",
         "pausedWithTime": "Las tareas de tu plan están en pausa hasta las {time}. Agrega fondos para seguir.",
         "pausedMobile": "Las tareas de tu plan están en pausa hasta que haya más disponible.",
         "pausedWithTimeMobile": "Las tareas de tu plan están en pausa hasta las {time}.",
+        "pausedBalanceOff": "Las tareas de tu plan están en pausa hasta que haya más disponible. Activa el uso del saldo en Facturación para seguir a tarifas de API.",
+        "pausedBalanceOffWithTime": "Las tareas de tu plan están en pausa hasta las {time}. Activa el uso del saldo en Facturación para seguir a tarifas de API.",
+        "pausedBalanceOffFunds": "Las tareas de tu plan están en pausa hasta que haya más disponible. Activa el uso del saldo y agrega fondos en Facturación para seguir a tarifas de API.",
+        "pausedBalanceOffFundsWithTime": "Las tareas de tu plan están en pausa hasta las {time}. Activa el uso del saldo y agrega fondos en Facturación para seguir a tarifas de API.",
         "lowTitle": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}}",
         "lowThenWallet": "Después, las tareas continúan con tu saldo a tarifas de API hasta que haya más disponible.",
+        "lowThenWalletIfOn": "Después, las tareas continúan con tu saldo a tarifas de API si activaste el uso del saldo en Facturación, o se pausan hasta que haya más disponible.",
         "lowThenWalletWithTime": "Después, las tareas continúan con tu saldo a tarifas de API hasta que haya más disponible a las {time}.",
+        "lowThenWalletWithTimeIfOn": "Después, las tareas continúan con tu saldo a tarifas de API si activaste el uso del saldo en Facturación, o se pausan hasta que haya más disponible a las {time}.",
         "lowThenPause": "Después, las tareas se pausan hasta que haya más disponible.",
         "lowThenPauseWithTime": "Después, las tareas se pausan hasta las {time}.",
         "rolling": "{window, select, 7d {Cada uso deja de contar 7 días después, así que no hay un día fijo de reinicio.} other {Cada uso deja de contar 5 horas después.}}"
@@ -126,6 +135,8 @@
         "allowanceExhausted": "No hay tokens gratuitos disponibles y el saldo está vacío.",
         "freeAirPaused": "Los modelos gratuitos están en pausa en este momento.",
         "budgetExceeded": "Se agotó un presupuesto.",
+        "planLimit": "Límite del plan alcanzado. Activa el uso del saldo en Facturación para seguir.",
+        "planLimitFunds": "Límite del plan alcanzado y el saldo está vacío. Activa el uso del saldo y agrega fondos en Facturación para seguir.",
         "walletEmptyMobile": "No hay créditos disponibles."
       },
       "missingApiKey": "Agrega una clave de API a la derecha.",
@@ -224,7 +235,9 @@
         "both": "Ambos modelos se quedaron sin créditos antes de terminar, así que este turno no se puede evaluar.",
         "one": "{name} se quedó sin créditos antes de terminar, así que este turno no se puede evaluar.",
         "bothBudget": "{scope, select, org {Ambos modelos alcanzaron el presupuesto de tu organización} workspace {Ambos modelos alcanzaron el presupuesto de este espacio de trabajo} api_key {Ambos modelos alcanzaron el presupuesto de esta clave de API} team {Ambos modelos alcanzaron el presupuesto de tu equipo} member {Ambos modelos alcanzaron tu presupuesto} other {Ambos modelos alcanzaron un presupuesto}} antes de terminar, así que este turno no se puede evaluar.",
-        "oneBudget": "{scope, select, org {{name} alcanzó el presupuesto de tu organización} workspace {{name} alcanzó el presupuesto de este espacio de trabajo} api_key {{name} alcanzó el presupuesto de esta clave de API} team {{name} alcanzó el presupuesto de tu equipo} member {{name} alcanzó tu presupuesto} other {{name} alcanzó un presupuesto}} antes de terminar, así que este turno no se puede evaluar."
+        "oneBudget": "{scope, select, org {{name} alcanzó el presupuesto de tu organización} workspace {{name} alcanzó el presupuesto de este espacio de trabajo} api_key {{name} alcanzó el presupuesto de esta clave de API} team {{name} alcanzó el presupuesto de tu equipo} member {{name} alcanzó tu presupuesto} other {{name} alcanzó un presupuesto}} antes de terminar, así que este turno no se puede evaluar.",
+        "bothPlanLimit": "Ambos modelos llegaron al límite de tu plan antes de terminar, así que este turno no se puede evaluar.",
+        "onePlanLimit": "{name} llegó al límite de tu plan antes de terminar, así que este turno no se puede evaluar."
       },
       "verdict": {
         "tie": "Más o menos igual",
@@ -240,7 +253,8 @@
         "rateLimited": "Límite de solicitudes",
         "failed": "Falló",
         "stopped": "Detenido",
-        "budgetReached": "Presupuesto agotado"
+        "budgetReached": "Presupuesto agotado",
+        "planLimit": "Límite del plan alcanzado"
       },
       "block": {
         "loadFailed": "Un lado no se pudo cargar. Vuelve a intentarlo arriba antes de continuar.",
@@ -250,6 +264,10 @@
         "firstFailed": "La tarea aún no llegó a ningún modelo. Intenta enviarla de nuevo arriba.",
         "outOfCreditsBoth": "Ambos modelos se detuvieron porque se acabó el saldo. Agrega fondos para seguir comparando.",
         "outOfCreditsOne": "{name} se detuvo porque se acabó el saldo. Agrega fondos para seguir comparando.",
+        "balanceOffBoth": "Ambos modelos se detuvieron en el límite de tu plan. Activa el uso del saldo en Facturación para seguir comparando.",
+        "balanceOffOne": "{name} se detuvo en el límite de tu plan. Activa el uso del saldo en Facturación para seguir comparando.",
+        "balanceOffFundsBoth": "Ambos modelos se detuvieron en el límite de tu plan. Activa el uso del saldo y agrega fondos en Facturación para seguir comparando.",
+        "balanceOffFundsOne": "{name} se detuvo en el límite de tu plan. Activa el uso del saldo y agrega fondos en Facturación para seguir comparando.",
         "bothWorking": "Podrás continuar cuando ambos modelos terminen.",
         "oneWorking": "Podrás continuar cuando {name} termine.",
         "bothContinued": "Ambos lados se continuaron como tareas, así que esta comparación no acepta más mensajes.",
@@ -506,7 +524,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Requiere Plus} pro {Requiere Pro} other {Requiere mejora}}",
-        "title": "El cupo de tu plan no cubre este modelo. Mejora tu plan o agrega créditos para usarlo a tarifas de API."
+        "title": "El cupo de tu plan no cubre este modelo. Mejora tu plan o agrega créditos para usarlo a tarifas de API.",
+        "titleBalanceOff": "El cupo de tu plan no cubre este modelo. Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
+        "titleBalanceOffFunds": "El cupo de tu plan no cubre este modelo. Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
       }
     },
     "settingsTransform": {

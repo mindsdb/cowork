@@ -259,7 +259,10 @@
     "addFunds": "Guthaben aufladen →",
     "slowDown": "{sentence} Das liegt nicht am Guthaben.",
     "budgetReached": "Ein Budget ist aufgebraucht. {detail}",
-    "viewBudgetsArrow": "Budgets anzeigen →"
+    "viewBudgetsArrow": "Budgets anzeigen →",
+    "planLimit": "Plan-Limit erreicht.",
+    "planLimitFunds": "Plan-Limit erreicht und Ihr Guthaben ist leer.",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren →"
   },
   "providers": {
     "title": "LLM-Anbieter",

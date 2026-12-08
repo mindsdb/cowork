@@ -259,7 +259,10 @@
     "addFunds": "잔액 충전 →",
     "slowDown": "{sentence} 크레딧 문제가 아닙니다.",
     "budgetReached": "예산을 모두 사용했습니다. {detail}",
-    "viewBudgetsArrow": "예산 보기 →"
+    "viewBudgetsArrow": "예산 보기 →",
+    "planLimit": "플랜 한도에 도달했습니다.",
+    "planLimitFunds": "플랜 한도에 도달했고 잔액이 없습니다.",
+    "turnOnBalanceUse": "잔액 사용 켜기 →"
   },
   "providers": {
     "title": "LLM 공급자",

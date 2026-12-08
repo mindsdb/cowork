@@ -259,7 +259,10 @@
     "addFunds": "Agregar fondos →",
     "slowDown": "{sentence} No es un problema de créditos.",
     "budgetReached": "Se agotó un presupuesto. {detail}",
-    "viewBudgetsArrow": "Ver presupuestos →"
+    "viewBudgetsArrow": "Ver presupuestos →",
+    "planLimit": "Límite del plan alcanzado.",
+    "planLimitFunds": "Límite del plan alcanzado y tu saldo está vacío.",
+    "turnOnBalanceUse": "Activar uso del saldo →"
   },
   "providers": {
     "title": "Proveedores de LLM",

@@ -259,7 +259,10 @@
     "addFunds": "残高を追加 →",
     "slowDown": "{sentence}これはクレジットの問題ではありません。",
     "budgetReached": "予算を使い切りました。{detail}",
-    "viewBudgetsArrow": "予算を表示 →"
+    "viewBudgetsArrow": "予算を表示 →",
+    "planLimit": "プランの上限に達しました。",
+    "planLimitFunds": "プランの上限に達し、残高もありません。",
+    "turnOnBalanceUse": "残高の利用をオンにする →"
   },
   "providers": {
     "title": "LLMプロバイダ",
