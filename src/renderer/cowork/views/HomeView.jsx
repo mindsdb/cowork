@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
@@ -503,9 +503,9 @@ export default function HomeView({
       setExampleDropped((n) => n + 1);
     }
   }
+  const emptyBox = useEffectEvent(() => onPrefill?.(''));
   useEffect(() => {
-    if (exampleDropped) onPrefill?.('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (exampleDropped) emptyBox();
   }, [exampleDropped]);
 
   // Task modes (slides/website/app-style prompt scaffolding) don't apply to
