@@ -236,6 +236,7 @@
       "windowLeftMore": "{percent} übrig · Mehr verfügbar um {time}",
       "windowUsedUp": "Aufgebraucht",
       "windowUsedUpMore": "Aufgebraucht · Mehr verfügbar um {time}",
+      "windowPaused": "{window, select, 7d {Pausiert · Wartet auf das Wochenlimit} other {Pausiert · Wartet auf das 5-Stunden-Limit}}",
       "windowMeterLabel": "{window, select, 7d {Verbleibendes Wochenlimit} other {Verbleibendes 5-Stunden-Limit}}",
       "afterCap": "Nach einem der beiden Limits laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
       "refresh": "Beide Limits erneuern sich laufend: Nutzung zählt 5 Stunden bzw. 7 Tage, nachdem sie angefallen ist, nicht mehr mit.",

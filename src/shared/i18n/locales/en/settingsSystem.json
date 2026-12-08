@@ -236,6 +236,7 @@
       "windowLeftMore": "{percent} left · More available at {time}",
       "windowUsedUp": "Used up",
       "windowUsedUpMore": "Used up · More available at {time}",
+      "windowPaused": "{window, select, 7d {Paused · Waiting on the weekly limit} other {Paused · Waiting on the 5-hour limit}}",
       "windowMeterLabel": "{window, select, 7d {Weekly limit left} other {5-hour limit left}}",
       "afterCap": "Past either limit, tasks continue from your balance at API rates, or pause until more is available.",
       "refresh": "Both limits refresh continuously: usage stops counting 5 hours, or 7 days, after it happens.",

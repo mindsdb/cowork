@@ -273,6 +273,27 @@ describe('UsageSection plan card', () => {
     expect(screen.queryByText(/^0% left/)).toBeNull();
   });
 
+  it('pauses a limit with room while the other is used up, as the gauge panel does', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 4, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByRole('progressbar', { name: '5-hour limit left' }).firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('pauses a Free limit the same way', () => {
+    personal();
+    renderWith(usage({ plan: plan('free', { windows: [
+      { window: '5h', percentUsed: 100, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 30, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the 5-hour limit')).toBeInTheDocument();
+  });
+
   it('on Free, shows its two limits when auth sends them', () => {
     personal();
     renderWith(usage({ plan: plan('free', { windows: [

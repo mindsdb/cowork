@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  spentWindowOf,
   planOf, isPaidPlan, nextUpgradeTier, tierCovers, cleanRequiredTier, cleanAllowanceWindow,
   planFailureFields, windowWarnStep, windowState,
 } from './subscriptionPlan';
@@ -108,5 +109,19 @@ describe('windows', () => {
       ],
     }));
     expect(windowState(plan).exhausted.window).toBe('7d');
+  });
+});
+
+describe('spentWindowOf: the used-up window the others wait on', () => {
+  const w = (window, percentUsed, resetsAt = null) => ({ window, percentUsed, resetsAt });
+
+  it('names the used-up window while another has room', () => {
+    expect(spentWindowOf([w('5h', 4), w('7d', 100)])?.window).toBe('7d');
+  });
+
+  it('is null when none or every window is used up', () => {
+    expect(spentWindowOf([w('5h', 90), w('7d', 99)])).toBeNull();
+    expect(spentWindowOf([w('5h', 100), w('7d', 100)])).toBeNull();
+    expect(spentWindowOf([])).toBeNull();
   });
 });

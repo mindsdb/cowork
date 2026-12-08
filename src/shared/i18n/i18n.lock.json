@@ -175031,6 +175031,40 @@
       "text": "a165567698c1"
     }
   },
+  "settingsSystem:usage.plan.windowPaused": {
+    "de": {
+      "from": "0b9addabf62f",
+      "text": "cbda971b046b"
+    },
+    "es": {
+      "from": "0b9addabf62f",
+      "text": "77bfa50e60ac"
+    },
+    "fr": {
+      "from": "0b9addabf62f",
+      "text": "24bcd9f0d26c"
+    },
+    "it": {
+      "from": "0b9addabf62f",
+      "text": "e73c2cc49988"
+    },
+    "ja": {
+      "from": "0b9addabf62f",
+      "text": "f6054abad050"
+    },
+    "ko": {
+      "from": "0b9addabf62f",
+      "text": "cf1a0bbfa9f7"
+    },
+    "pt-BR": {
+      "from": "0b9addabf62f",
+      "text": "eb73530a8761"
+    },
+    "zh-CN": {
+      "from": "0b9addabf62f",
+      "text": "05ba5e2f87c3"
+    }
+  },
   "settingsSystem:usage.plan.windowUsedUp": {
     "de": {
       "from": "cc2a6d1c6f5a",

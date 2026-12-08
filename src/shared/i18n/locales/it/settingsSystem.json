@@ -236,6 +236,7 @@
       "windowLeftMore": "{percent} rimanente · Altro disponibile alle {time}",
       "windowUsedUp": "Esaurito",
       "windowUsedUpMore": "Esaurito · Altro disponibile alle {time}",
+      "windowPaused": "{window, select, 7d {In pausa · In attesa del limite settimanale} other {In pausa · In attesa del limite di 5 ore}}",
       "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di 5 ore rimanente}}",
       "afterCap": "Superato uno dei due limiti, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
       "refresh": "Entrambi i limiti si rinnovano di continuo: l'utilizzo smette di contare 5 ore, o 7 giorni, dopo che è avvenuto.",
