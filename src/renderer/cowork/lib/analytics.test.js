@@ -2125,10 +2125,22 @@ describe('artifact sharing events', () => {
     const common = { artifact_id: 'a1', artifact_type: 'html', entry: 'list', report_id: 'rep-9', sso_organization_id: 'org-share' };
     expect((await sentEvent(fetchMock, 'artifact_share_opened')).properties).toMatchObject({ ...common, is_shared: null });
     expect((await sentEvent(fetchMock, 'artifact_access_change_failed')).properties)
-      .toMatchObject({ ...common, reason: 'share_org_not_allowed' });
+      .toMatchObject({ ...common, reason: 'share_org_not_allowed', status: null });
     expect((await sentEvent(fetchMock, 'artifact_link_copied')).properties).toMatchObject(common);
     expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties)
       .toMatchObject({ ...common, kind: 'export', format: 'pdf' });
+  });
+
+  it('a failed save carries its HTTP status, and nothing it was not given', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactAccessChangeFailed } = await importAnalytics();
+
+    trackArtifactAccessChangeFailed({ artifactId: 'a1', entry: 'viewer', reason: 'server_error', status: 503, message: 'planted-message-9f3' });
+
+    const props = (await sentEvent(fetchMock, 'artifact_access_change_failed')).properties;
+    expect(props).toMatchObject({ reason: 'server_error', status: 503 });
+    expect(JSON.stringify(props)).not.toMatch(/planted-message-9f3/);
   });
 
   describe('the organization the action ran under', () => {

@@ -315,7 +315,18 @@ describe('on Desktop', () => {
 
     expect(analytics.trackArtifactAccessChanged).not.toHaveBeenCalled();
     expect(analytics.trackArtifactPublished).not.toHaveBeenCalled();
-    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'error' }));
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({ reason: 'error', status: null }));
+  });
+
+  it('records a server failure with its status, and an unanswered request as no_response', async () => {
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('Service temporarily unavailable'), { status: 503 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'server_error', status: 503 }));
+
+    apiMock.publishArtifact.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'no_response', status: null }));
   });
 });
 

@@ -84,6 +84,6 @@ describe('UtilitiesView sharing analytics', () => {
 
     api.publishArtifact.mockRejectedValueOnce(new Error('down'));
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
-    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error' }));
+    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error', status: null }));
   });
 });
