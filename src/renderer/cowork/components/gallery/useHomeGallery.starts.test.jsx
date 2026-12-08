@@ -105,4 +105,12 @@ describe('useHomeGallery starts', () => {
     act(() => result.current.start(result.current.manifest.entries[0], false));
     expect(result.current.pickedStart).toBeNull();
   });
+
+  it('lets go of a start that is used up and keeps the use case', async () => {
+    const { result } = await mounted();
+    act(() => result.current.showFor('slides', { start: 'improve' }));
+    act(() => result.current.releaseStart());
+    expect(result.current.pickedStart).toBeNull();
+    expect(result.current.place.mode).toBe('slides');
+  });
 });

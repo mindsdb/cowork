@@ -5,10 +5,10 @@ import { useTranslation } from '../../../lib/i18n';
 
 /**
  * The attach area a use case's start puts first in Home's box ("Attach your
- * deck"). Choosing a file attaches it the way the box's own attach does;
- * nothing is sent.
+ * deck"), drawn by the box itself, so `onAttachFiles` is the box's own
+ * attach and a chosen file is attached the same way. Nothing is sent.
  */
-export default function StartAttach({ start, onAttachFiles }) {
+export default function StartAttach({ start, onAttachFiles, disabled = false }) {
   const { t } = useTranslation('chat');
   const fileRef = useRef(null);
   const glyph = Ico[start.icon] ?? Ico.attach;
@@ -26,7 +26,7 @@ export default function StartAttach({ start, onAttachFiles }) {
         <span className="text-sm font-semibold text-ink">{start.attach.title}</span>
         <span className="text-[12.5px] text-ink-3">{start.attach.hint}</span>
       </span>
-      <Button variant="primary" size="sm" onClick={() => fileRef.current?.click()}>
+      <Button variant="primary" size="sm" disabled={disabled} onClick={() => fileRef.current?.click()}>
         {t('taskModes.chooseFile')}
       </Button>
       <input

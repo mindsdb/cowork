@@ -5,7 +5,6 @@ import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
 import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn, findStart } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
-import StartAttach from '../components/taskmodes/StartAttach';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
 import { OrbitMorph, Button, Alert } from '../components/ui';
@@ -406,6 +405,9 @@ export default function HomeView({
   // the use case in the box; while it is there, the start sets the box up.
   useCaseStartMode = null,
   useCaseStart = null,
+  // The start no longer applies (the box left its use case: a send, the
+  // chip removed, another use case), so the gallery lets go of it too.
+  onReleaseUseCaseStart = null,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -438,12 +440,20 @@ export default function HomeView({
   // Only a pick made while Home is shown selects the use case: a start left
   // from before a send does not come back when Home is opened again.
   const [seenStartKey, setSeenStartKey] = useState(pickedStartKey);
+  const [startPlaced, setStartPlaced] = useState(0);
   if (pickedStartKey !== seenStartKey) {
     setSeenStartKey(pickedStartKey);
     const startMode = TASK_MODES.find((m) => m.id === useCaseStartMode);
-    if (pickedStart && taskMode !== startMode && !codingModeEnabled) setTaskMode(startMode);
+    if (pickedStart && !codingModeEnabled) {
+      if (taskMode !== startMode) setTaskMode(startMode);
+      setStartPlaced((n) => n + 1);
+    }
   }
   const boxStart = pickedStart && taskMode?.id === useCaseStartMode ? pickedStart : null;
+  const startUsedUp = Boolean(pickedStart) && !boxStart;
+  useEffect(() => {
+    if (startUsedUp) onReleaseUseCaseStart?.();
+  }, [startUsedUp, onReleaseUseCaseStart]);
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -480,6 +490,23 @@ export default function HomeView({
       setGalleryHint(null);
     }
   }, [taskMode]);
+  // A start is a way to begin of its own: an example left in the box untouched
+  // goes with its text, while text the person wrote or edited stays.
+  const [seenStartPlaced, setSeenStartPlaced] = useState(startPlaced);
+  const [exampleDropped, setExampleDropped] = useState(0);
+  if (startPlaced !== seenStartPlaced) {
+    setSeenStartPlaced(startPlaced);
+    if (isUntouchedSample(getDraft('new'))) {
+      setPickedSample(null);
+      setHandoffHint(false);
+      setGalleryHint(null);
+      setExampleDropped((n) => n + 1);
+    }
+  }
+  useEffect(() => {
+    if (exampleDropped) onPrefill?.('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exampleDropped]);
 
   // Task modes (slides/website/app-style prompt scaffolding) don't apply to
   // a Claude Code task — clear any mode left selected from before Coding
@@ -1091,7 +1118,7 @@ export default function HomeView({
               onSend={sendTracked}
               placeholder={boxStart ? boxStart.placeholder : taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
-              lead={boxStart?.attach && !attachments?.length ? <StartAttach start={boxStart} onAttachFiles={onAttachFiles} /> : null}
+              startAttach={boxStart?.attach && !attachments?.length ? boxStart : null}
               onClearTaskMode={() => {
                 if (isUseCase(taskMode)) onUseCaseCleared?.();
                 setTaskMode(null);

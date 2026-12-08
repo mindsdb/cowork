@@ -42,6 +42,7 @@ import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
 import { plainEnterSends } from '../lib/enterKey';
+import StartAttach from './taskmodes/StartAttach';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -229,8 +230,10 @@ export default function Composer({
   // (and the matching placeholder); `onClearTaskMode` removes it.
   taskMode = null,
   onClearTaskMode,
-  // Drawn inside the box above the text, such as a start's attach area.
-  lead = null,
+  // A use case start that begins from the person's file (one with `attach`):
+  // its attach area is drawn inside the box above the text and attaches
+  // through the box's own attach.
+  startAttach = null,
   // Names the surface this composer's unsent text belongs to, so a draft
   // survives navigation (every composer unmounts on route change) and doesn't
   // leak between surfaces. Defaults to the conversation for in-chat replies
@@ -1172,7 +1175,9 @@ export default function Composer({
               })}
             </div>
           )}
-          {lead}
+          {startAttach && (
+            <StartAttach start={startAttach} onAttachFiles={handleAttachFiles} disabled={disabled || busy || !onAttachFiles} />
+          )}
           {attachments.length > 0 && (
             <div className="attachment-strip">
               {attachments.map((attachment) => (

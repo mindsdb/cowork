@@ -161,6 +161,10 @@ export function useHomeGallery({
     setPickedStart(startId);
   }, [place.mode]);
 
+  // Home's box no longer has the start's use case, so the column stops
+  // showing the start as picked; the use case itself stays.
+  const releaseStart = useCallback(() => setPickedStart(null), []);
+
   // `send` is what the click decided (startsNow), carried with the pick so a
   // pick that waits (Home still loading) does what the button said. An example
   // is a start of its own, so it replaces a picked one.
@@ -200,6 +204,7 @@ export function useHomeGallery({
     show,
     showFor,
     pickStart,
+    releaseStart,
     clearMode,
     close,
     hide,

@@ -5930,7 +5930,10 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
+      onClearMode={() => {
+        gallery.clearMode();
+        setUseCaseClearRequest((n) => n + 1);
+      }}
       pickedStart={gallery.pickedStart}
       onPickStart={gallery.pickStart}
       variant={isMobile ? 'sheet' : 'panel'}
@@ -8010,6 +8013,7 @@ function AppCore() {
             useCaseLeaveRequest={useCaseLeaveRequest}
             useCaseStartMode={gallery.place.mode}
             useCaseStart={gallery.pickedStart}
+            onReleaseUseCaseStart={gallery.releaseStart}
             codingModeEnabled={false}
           />
         ))}

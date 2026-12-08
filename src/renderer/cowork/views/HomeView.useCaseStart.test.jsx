@@ -3,7 +3,7 @@
 // attach area first for a start that begins from the person's file. Nothing
 // is sent.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
@@ -93,6 +93,15 @@ describe('HomeView with a use case start', () => {
     expect(home.onSend).not.toHaveBeenCalled();
   });
 
+  it('a file chosen in the attach area leaves the cursor in the box, ready to type', async () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'improve' });
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Choose file' }).focus();
+    await user.upload(screen.getByTestId('start-attach-input'), new File(['deck'], 'q3.pptx'));
+    expect(document.activeElement).toBe(screen.getByPlaceholderText(IMPROVE));
+  });
+
   it('Turn a document into slides asks for the document, Word included', () => {
     const home = renderHome();
     home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'document' });
@@ -155,27 +164,49 @@ const LIST = {
   }],
 };
 
-function HomeWithGallery({ props, linkStart = null }) {
-  const gallery = useHomeGallery({ onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true });
+function HomeWithGallery({ props, linkStart = null, onHandle = null }) {
+  const [tasks, setTasks] = useState([]);
+  const gallery = useHomeGallery({ onHome: true, tasks, tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true });
   const [clearRequest, setClearRequest] = useState(0);
   const [leaveRequest, setLeaveRequest] = useState(0);
   const [arrived, setArrived] = useState(false);
+  const [onHome, setOnHome] = useState(true);
+  const [prefill, setPrefill] = useState(null);
   if (linkStart && gallery.available && !arrived) {
     setArrived(true);
     gallery.showFor('slides', { start: linkStart });
   }
+  useEffect(() => {
+    onHandle?.({ gallery, backHome: () => setOnHome(true) });
+  });
   return (
     <>
-      <HomeView
-        {...props}
-        onShowUseCase={gallery.available ? gallery.showFor : null}
-        onUseCaseCleared={gallery.clearMode}
-        useCaseClearRequest={clearRequest}
-        useCaseLeaveRequest={leaveRequest}
-        useCaseStartMode={gallery.place.mode}
-        useCaseStart={gallery.pickedStart}
-      />
-      {gallery.open && (
+      {onHome && (
+        <HomeView
+          {...props}
+          active
+          onSend={async (...args) => {
+            await props.onSend(...args);
+            setTasks((list) => [...list, { id: `t${list.length}` }]);
+            setOnHome(false);
+            return true;
+          }}
+          prefill={prefill}
+          onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
+          onPrefillConsumed={() => setPrefill(null)}
+          galleryPick={gallery.pick}
+          onGalleryPickConsumed={gallery.clearPick}
+          onGalleryPickHeld={gallery.holdPick}
+          onShowUseCase={gallery.available ? gallery.showFor : null}
+          onUseCaseCleared={gallery.clearMode}
+          useCaseClearRequest={clearRequest}
+          useCaseLeaveRequest={leaveRequest}
+          useCaseStartMode={gallery.place.mode}
+          useCaseStart={gallery.pickedStart}
+          onReleaseUseCaseStart={gallery.releaseStart}
+        />
+      )}
+      {onHome && gallery.open && (
         <GalleryColumn
           manifest={gallery.manifest}
           onHide={(how) => {
@@ -185,7 +216,10 @@ function HomeWithGallery({ props, linkStart = null }) {
           onStart={gallery.start}
           place={gallery.place}
           onPlaceChange={gallery.setPlace}
-          onClearMode={() => setClearRequest((n) => n + 1)}
+          onClearMode={() => {
+            gallery.clearMode();
+            setClearRequest((n) => n + 1);
+          }}
           pickedStart={gallery.pickedStart}
           onPickStart={gallery.pickStart}
         />
@@ -261,5 +295,83 @@ describe('Home and the gallery with starts', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     expect(attachArea()).toBeNull();
+  });
+
+  it('after a send, the gallery opened again on Slides shows no start picked, and a start picked again sets up the box', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} linkStart="make" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(MAKE), 'A deck on Q3{Enter}');
+    await waitFor(() => expect(props.onSend).toHaveBeenCalledTimes(1));
+
+    act(() => handle.backHome());
+    act(() => handle.gallery.show('button'));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
+
+    await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the start picked while the person types in the box with the gallery open', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="improve" />);
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().type(screen.getByPlaceholderText(IMPROVE), 'Cut it to 10 slides');
+    expect(within(group).getByRole('radio', { name: /Improve my deck/ })).toHaveAttribute('aria-checked', 'true');
+    expect(attachArea()).toBeInTheDocument();
+  });
+
+  it('clearing Slides in the gallery lets go of its start, so Slides chosen again starts with none', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} linkStart="document" onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+    act(() => handle.gallery.setPlace((place) => ({ ...place, mode: 'slides' })));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('a start picked over an example left untouched in the box takes the example out', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    const sample = slides.samples[0];
+    act(() => handle.gallery.start({ id: 'turn-a-report-into-a-presentation', mode: slides, title: 'Turn a report into a presentation', sample }, false));
+    await waitFor(() => expect(screen.getByPlaceholderText(slides.placeholder)).toHaveValue(sample.prompt));
+
+    act(() => handle.gallery.show('button'));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
+    await waitFor(() => expect(screen.getByPlaceholderText(MAKE)).toHaveValue(''));
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('a start picked over an example the person edited keeps their text', async () => {
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    const sample = slides.samples[0];
+    act(() => handle.gallery.start({ id: 'turn-a-report-into-a-presentation', mode: slides, title: 'Turn a report into a presentation', sample }, false));
+    const box = await screen.findByDisplayValue(sample.prompt);
+    await user.type(box, ' for the board');
+
+    act(() => handle.gallery.show('button'));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
+    expect(screen.getByPlaceholderText(MAKE)).toHaveValue(`${sample.prompt} for the board`);
   });
 });
