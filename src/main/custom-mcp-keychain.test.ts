@@ -184,3 +184,16 @@ describe('custom MCP keychain entries', () => {
     expect([...os.entries.keys()]).toEqual([SERVICE]);
   });
 });
+
+describe('keychain calls that start together', () => {
+  it('all reach the same keychain', async () => {
+    // An id no real keychain holds, so a call that misses this mock finds nothing anywhere.
+    const fresh = `cm-${'d'.repeat(32)}`;
+    await writePart(ROOT, fresh, 'tools', '["search"]');
+    await writePart(ROOT, fresh, 'settings', '{"label":"Tracker"}');
+
+    const [tools, settings] = await Promise.all([readPart(ROOT, fresh, 'tools'), readPart(ROOT, fresh, 'settings')]);
+
+    expect([tools, settings]).toEqual(['["search"]', '{"label":"Tracker"}']);
+  });
+});
