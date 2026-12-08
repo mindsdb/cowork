@@ -150,7 +150,7 @@ function LimitRow({ limit, gauge, copy }) {
           {waiting ? copy.t('usageGauge.limitPaused') : copy.left(limit.fractionLeft)}
         </span>
       </div>
-      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={waiting ? `${name} · ${copy.t('usageGauge.limitPaused')}` : name} className="h-1" />
+      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={name} valueText={waiting ? copy.t('usageGauge.waitingOn', { window: limit.waitingOn }) : undefined} className="h-1" />
       {waiting && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.waitingOn', { window: limit.waitingOn })}</span>}
       {time && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.moreAvailableAt', { time })}</span>}
     </div>

@@ -81,7 +81,7 @@ function WindowMeter({ w, waitingOn = null }) {
   const pct = Math.round(left);
   const full = w.percentUsed >= 100;
   const warm = !full && w.percentUsed >= WINDOW_WARN_PERCENT;
-  const more = !waitingOn && (full || left <= GAUGE_LOW_FRACTION * 100) ? formatResetTime(w.resetsAt) : null;
+  const more = full || left <= GAUGE_LOW_FRACTION * 100 ? formatResetTime(w.resetsAt) : null;
   return (
     <div className="mt-3">
       <div className="flex items-baseline justify-between mb-1.5 gap-3">
@@ -99,9 +99,8 @@ function WindowMeter({ w, waitingOn = null }) {
       <Meter
         value={left / 100}
         tone={waitingOn ? 'muted' : full ? 'danger' : warm ? 'warning' : 'accent'}
-        label={waitingOn
-          ? `${t('usage.plan.windowName', { window: w.window })} · ${t('usage.plan.windowPaused', { window: waitingOn })}`
-          : t('usage.plan.windowMeterLabel', { window: w.window })}
+        label={t(waitingOn ? 'usage.plan.windowName' : 'usage.plan.windowMeterLabel', { window: w.window })}
+        valueText={waitingOn ? t('usage.plan.windowPaused', { window: waitingOn }) : undefined}
       />
     </div>
   );

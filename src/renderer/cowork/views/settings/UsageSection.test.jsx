@@ -282,7 +282,9 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
     expect(screen.queryByText('96% left')).toBeNull();
     expect(screen.getByText('5-hour limit')).toHaveClass('text-ink-3');
-    expect(screen.getByRole('progressbar', { name: '5-hour limit · Paused · Waiting on the weekly limit' }).firstChild).toHaveClass('bg-ink-4');
+    const bar = screen.getByRole('progressbar', { name: '5-hour limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the weekly limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
     expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
   });
 
@@ -306,7 +308,7 @@ describe('UsageSection plan card', () => {
     ] }) }));
     expect(screen.getByText('Paused · Waiting on the 5-hour limit')).toBeInTheDocument();
     expect(screen.queryByText('70% left')).toBeNull();
-    expect(screen.getByRole('progressbar', { name: 'Weekly limit · Paused · Waiting on the 5-hour limit' }).firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByRole('progressbar', { name: 'Weekly limit' }).firstChild).toHaveClass('bg-ink-4');
     expect(screen.getByText(/^Used up/)).toBeInTheDocument();
   });
 

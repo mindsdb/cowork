@@ -26,6 +26,11 @@ describe('Meter', () => {
     expect(bar.firstElementChild?.className).toContain('bg-danger');
   });
 
+  it('announces a value text in place of the percentage when given one', () => {
+    render(<Meter value={0.96} label="x" valueText="Paused" />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Paused');
+  });
+
   it('paints a muted fill for a figure that is shown but not in use', () => {
     render(<Meter value={0.96} tone="muted" label="x" />);
     expect(screen.getByRole('progressbar').firstElementChild?.className).toContain('bg-ink-4');
