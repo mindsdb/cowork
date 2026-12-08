@@ -98,7 +98,7 @@ export function buildModelPickerOptions(
       /* Availability is the only row tag built here: "Needs credits" for the
          wallet or the allowance (ModelSelect swaps it for the plan that
          includes the model on Free, and adds the plan tag on Plus and Pro), "Restricted" for an admin's model rule,
-         "ZDR restricted" for ZDR, "Budget reached" for the org's spent budget, from
+         "Zero data retention" for ZDR, "Budget reached" for the org's spent budget, from
          the helper the Settings builder shares. Version state is a muted note,
          not a pill: pills on most rows pushed long names into an ellipsis. */
       ...unavailableModelFields(modelEnabled, modelDisabledReasons, model.id, modelCoveredByTier),

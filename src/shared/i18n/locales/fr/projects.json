@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "La conservation zéro des données est activée : seuls les modèles de fournisseurs conformes ZDR sont utilisables.",
-        "tag": "Restreint par ZDR"
+        "tag": "Conservation zéro des données"
       },
       "needsCredits": "Crédits requis",
       "budgetReached": {

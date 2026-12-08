@@ -276,7 +276,7 @@ describe('isModelRestricted / unavailableModelFields', () => {
       disabled: true,
       restricted: true,
       zdr: true,
-      tag: 'ZDR restricted',
+      tag: 'Zero data retention',
       title: 'Zero data retention is on, so only models from ZDR-compliant providers can be used.',
     });
   });

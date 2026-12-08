@@ -409,7 +409,7 @@ export function isModelNotInTier(modelEnabled, modelDisabledReasons, id) {
  * - Restricted by an admin: disabled and `restricted`, tagged "Restricted", with
  *   the admin tooltip. Never `locked`, so ModelSelect attaches no "Add credits"
  *   button: money cannot unlock an admin rule.
- * - Blocked by zero data retention: the same, plus `zdr`, tagged "ZDR restricted"
+ * - Blocked by zero data retention: the same, plus `zdr`, tagged "Zero data retention"
  *   with the ZDR tooltip.
  * - Stopped by a spent budget: disabled and `budgetReached`, tagged
  *   "Budget reached". Never `locked`, since credits do not raise a budget.

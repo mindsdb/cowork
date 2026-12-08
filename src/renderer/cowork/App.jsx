@@ -4109,7 +4109,7 @@ function AppCore() {
     modelFamilies: settings.modelFamilies,
     modelEnabled: settings.modelEnabled,
     // Why a row above is unavailable, so an admin- or ZDR-restricted model reads
-    // "Restricted" or "ZDR restricted" instead of "Needs credits"
+    // "Restricted" or "Zero data retention" instead of "Needs credits"
     // (mergeRecommendedModels keeps it in step with modelEnabled).
     modelDisabledReasons: settings.modelDisabledReasons,
     // Which plan covers each model (ENG-4186), for the picker's tier tags.

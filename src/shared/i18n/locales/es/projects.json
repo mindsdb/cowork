@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "La retención cero de datos está activada, así que solo puedes usar modelos de proveedores compatibles con ZDR.",
-        "tag": "Restringido por ZDR"
+        "tag": "Retención cero de datos"
       },
       "needsCredits": "Requiere créditos",
       "budgetReached": {

@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "La conservazione zero dei dati è attiva, quindi puoi usare solo modelli di provider conformi a ZDR.",
-        "tag": "Limitato da ZDR"
+        "tag": "Conservazione zero dei dati"
       },
       "needsCredits": "Servono crediti",
       "budgetReached": {

@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "Zero Data Retention ist aktiviert, daher können nur Modelle von ZDR-konformen Anbietern verwendet werden.",
-        "tag": "Durch ZDR eingeschränkt"
+        "tag": "Zero Data Retention"
       },
       "needsCredits": "Guthaben erforderlich",
       "budgetReached": {

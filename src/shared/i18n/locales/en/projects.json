@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "Zero data retention is on, so only models from ZDR-compliant providers can be used.",
-        "tag": "ZDR restricted"
+        "tag": "Zero data retention"
       },
       "needsCredits": "Needs credits",
       "budgetReached": {

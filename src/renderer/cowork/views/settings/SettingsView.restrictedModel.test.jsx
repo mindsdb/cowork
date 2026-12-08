@@ -178,7 +178,7 @@ describe('SettingsView: a model zero data retention blocks', () => {
 
     await user.click(screen.getByTitle(/Pick the model used for planning/));
     const row = await screen.findByRole('option', { name: /Claude Opus 5/ });
-    expect(row).toHaveTextContent('ZDR restricted');
+    expect(row).toHaveTextContent('Zero data retention');
     expect(row).not.toHaveTextContent('Needs credits');
     expect(row).toHaveAttribute(
       'title',

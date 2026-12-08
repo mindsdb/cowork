@@ -213,7 +213,7 @@ createRoot(document.getElementById('root')).render(
       {/* First on the page, with room below, because the open list is a
           popover that opens under its trigger only while the trigger sits in
           the viewport. Hover the restricted row for its tooltip. */}
-      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached and the ZDR row ZDR restricted, none with an Add credits button; the wallet row keeps Needs credits and its button.">
+      <Case id="picker-restricted-row" label="The model picker, open: the restricted row is tagged Restricted and the budget row Budget reached and the ZDR row Zero data retention, none with an Add credits button; the wallet row keeps Needs credits and its button.">
         <div style={{ width: 320, paddingBottom: 300 }}>
           <ModelSelect value="mindshub_air" options={PICKER_OPTIONS} open onOpenChange={noop} onValueChange={noop} />
         </div>

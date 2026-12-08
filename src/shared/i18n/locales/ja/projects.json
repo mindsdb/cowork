@@ -500,7 +500,7 @@
       },
       "zdrRestricted": {
         "title": "データ保持ゼロ（ZDR）が有効なため、ZDR に準拠したプロバイダーのモデルのみ使用できます。",
-        "tag": "ZDRにより制限"
+        "tag": "データ保持ゼロ"
       },
       "needsCredits": "クレジットが必要",
       "budgetReached": {
