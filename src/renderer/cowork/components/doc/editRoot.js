@@ -13,25 +13,24 @@ export const EditRootContext = createContext(null);
 export const useEditRoot = () => useContext(EditRootContext);
 
 const EMPTY = {};
-// Blocks whose content a cut's plain text cannot carry.
-const OPAQUE = '.doc-block--code, .doc-block--chart, .doc-block--image';
-const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+const TABBABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 // What a click in a non-editable part of the page still belongs to.
 const CONTROLS = 'button, a[href], input, textarea, select, label, [role="button"], [role="checkbox"], [role="menuitem"], [tabindex], svg[role]';
 
 /**
- * `onCross({ kind, text, range })` takes an edit over a selection across
- * leaves: kind 'replace' (typing, deleting, cutting; `text` replaces the
- * selection), 'split' (Enter) or 'paste' (`text` is what was pasted).
+ * `onCross({ kind, text, range, files })` takes an edit over a selection
+ * across leaves: kind 'replace' (typing, deleting, cutting; `text` replaces
+ * the selection), 'split' (Enter) or 'paste' (`text` is what was pasted,
+ * `files` the images on the clipboard).
  * Returns `{ context, rootProps }`: the value for EditRootContext and the
- * root element's key, input, paste and mouse-down handlers.
+ * root element's key, mouse, input, paste and cut handlers.
  */
 export function useEditableRoot(rootRef, { enabled, onCross }) {
   const leaves = useRef(new Map());
   const current = useRef(null);
   const cross = useRef(onCross);
   useLayoutEffect(() => { cross.current = onCross; });
-  const emit = (kind, range, text = '') => cross.current({ kind, text, range });
+  const emit = (kind, range, text = '', files = []) => cross.current({ kind, text, range, files });
 
   /** `el` if it is a leaf registered here, else null. */
   const known = (el) => (el && leaves.current.has(el) ? el : null);
@@ -123,6 +122,8 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     // A drag that starts in the page: its drop is refused, a drop from elsewhere lands in one field.
     let dragging = false;
     const onDragStart = () => { dragging = true; };
+    // Reset by any drag's end, and by the next press: a dragend from a node that
+    // left the page meanwhile (an agent's edit) never reaches the document.
     const onDragEnd = () => { dragging = false; };
     // Every edit of the root's text passes here, keyboard or not (cut, the Edit
     // menu, a phone's keyboard): over a selection across leaves it becomes ops.
@@ -179,7 +180,9 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     root.addEventListener('beforeinput', onBeforeInput);
     root.addEventListener('dragstart', onDragStart);
     document.addEventListener('dragend', onDragEnd);
+    document.addEventListener('mousedown', onDragEnd, true);
     return () => {
+      document.removeEventListener('mousedown', onDragEnd, true);
       root.removeEventListener('dragstart', onDragStart);
       document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('selectionchange', caretMoved);
@@ -192,10 +195,18 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   }, [enabled, rootRef]);
 
   const onKeyDown = (e) => {
+    const root = rootRef.current;
+    const plainTab = e.key === 'Tab' && !e.defaultPrevented && !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (plainTab && e.target !== root && !leafOf(e.target) && root.contains(e.target)) {
+      // From a control in the page the browser's own Tab can land on the root,
+      // which then sends it straight back: step past the root instead.
+      if (tabFrom(e.target, e.shiftKey, root)) e.preventDefault();
+      return;
+    }
     // Not a return on defaultPrevented: the pane takes Cmd+B, I and K from the
     // app's shortcuts that way, and the leaf still formats with them.
     if (!ours(e)) return;
-    const span = sync() ?? selectionSpan(rootRef.current);
+    const span = sync() ?? selectionSpan(root);
     if (span.cross) {
       // A composition cannot be cancelled: the selection goes before it starts.
       if (e.isComposing || e.keyCode === 229) emit('replace', span.range);
@@ -213,19 +224,23 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       return;
     }
     handlersOf(leaf)?.keyDown(e);
-    // Tab the block did not take moves on from the caret's block, not from the
-    // top of the root, which is where the focus is.
-    if (e.key === 'Tab' && !e.defaultPrevented && !mod && !e.altKey && focusPast(leaf, e.shiftKey)) e.preventDefault();
+    // Tab the block did not take moves on from the caret's block. Left to the
+    // browser it starts from the root, which is where the focus is: the top.
+    if (plainTab && !e.defaultPrevented) {
+      e.preventDefault();
+      tabFrom(leaf, e.shiftKey, root);
+    }
   };
 
   // A click on a list mark, a callout's icon or a block's empty margin is not on
   // text: the browser would put the caret at the first spot it can edit, the
   // top of the page. It goes to the start of that block's text instead; a click
   // on a non-text block takes the caret out of the page, as before the root.
+  // So text outside every field (a chart's labels) is not selected by mouse.
   const onMouseDown = (e) => {
     const root = rootRef.current;
-    if (e.button === 0 && e.detail === 3 && known(leafOf(e.target))) {
-      // A triple-click takes the block's text. Left to the browser, the gutter
+    if (e.button === 0 && e.detail >= 3 && known(leafOf(e.target))) {
+      // A triple-click (and a fourth) takes the block's text. Left to the browser, the gutter
       // at each block's start collapses it to the start of the block.
       e.preventDefault();
       placeCaret(leafOf(e.target), 'all');
@@ -241,6 +256,21 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     else if (document.activeElement === root) root.blur();
   };
 
+  // A double-click past a block's last word selects the break into the next
+  // block (a word to the browser, now that one host holds both): keep it in the field clicked.
+  const onDoubleClick = (e) => {
+    const leaf = known(leafOf(e.target));
+    const sel = window.getSelection();
+    if (!leaf || !sel?.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    if (leaf.contains(range.startContainer) && leaf.contains(range.endContainer)) return;
+    const kept = range.cloneRange();
+    if (!leaf.contains(kept.startContainer)) kept.setStart(leaf, 0);
+    if (!leaf.contains(kept.endContainer)) kept.setEnd(leaf, leaf.childNodes.length);
+    sel.removeAllRanges();
+    sel.addRange(kept);
+  };
+
   const onInput = (e) => {
     if (!ours(e)) return;
     sync();
@@ -253,7 +283,8 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     const span = sync() ?? selectionSpan(rootRef.current);
     if (span.cross) {
       e.preventDefault();
-      emit('paste', span.range, e.clipboardData?.getData('text/plain') ?? '');
+      const images = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith('image/'));
+      emit('paste', span.range, e.clipboardData?.getData('text/plain') ?? '', images);
       return;
     }
     const leaf = leafFor(e, span);
@@ -261,23 +292,31 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     else e.preventDefault();
   };
 
-  // The clipboard gets the selected DOM's text, which has no code, chart or
-  // image in it: a cut across one of those would delete what it cannot keep.
+  // The clipboard gets the selected DOM's plain text, which holds only text
+  // blocks whole: a cut across a table, chart, code block or any block that is
+  // not text (a divider aside) would delete what it cannot keep.
   const onCut = (e) => {
     if (!ours(e)) return;
     const root = rootRef.current;
     const span = sync() ?? selectionSpan(root);
-    if (span.cross && [...root.querySelectorAll(OPAQUE)].some((el) => span.range.intersectsNode(el))) e.preventDefault();
+    const lossy = (el) => !el.closest('.doc-block--divider') && span.range.intersectsNode(el);
+    if (span.cross && [...root.querySelectorAll('.doc-island')].some(lossy)) e.preventDefault();
   };
 
-  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste, onMouseDown, onCut } : EMPTY };
+  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onMouseDown, onDoubleClick, onInput, onPaste, onCut } : EMPTY };
 }
 
-/** Focus the next (or, `back`, the previous) control after `leaf` in the document; false when there is none. */
-function focusPast(leaf, back) {
-  const all = [...document.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[data-doc-leaf]') && !el.contains(leaf));
-  const after = (el) => leaf.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
-  const to = back ? all.filter((el) => !after(el)).at(-1) : all.find(after);
-  to?.focus();
-  return !!to;
+/**
+ * Focus the next (or, `back`, the previous) place Tab stops at after `from`,
+ * never the root nor a field in it; false when none takes the focus.
+ */
+function tabFrom(from, back, root) {
+  const all = [...document.querySelectorAll(TABBABLE)].filter((el) => el !== root && !el.closest('[data-doc-leaf]')
+    && !el.contains(from) && el.checkVisibility?.() !== false);
+  const after = (el) => from.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+  for (const to of back ? all.filter((el) => !after(el)).reverse() : all.filter(after)) {
+    to.focus();
+    if (document.activeElement === to) return true;
+  }
+  return false;
 }

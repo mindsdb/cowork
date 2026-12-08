@@ -104,6 +104,12 @@ describe('crossEditPlan', () => {
     ]);
   });
 
+  it("keeps a callout's title on one line when a line break is typed over the selection", () => {
+    const root = page(callout('co', 'Note 2*3 here', 'Body') + text('b_5', 'After callout para'));
+    const plan = crossEditPlan(root, rangeOf(leafNode(root, 'co', 'title'), 5, leafNode(root, 'b_5'), 6), { text: '\n' });
+    expect(plan.ops[0].set.title).toBe('Note  ');
+  });
+
   it('a selection with no text in it takes away the blocks it covers', () => {
     const root = page(text('b_1', 'One') + island('c_1', 'chart') + island('c_2', 'table') + text('b_2', 'Two'));
     const range = document.createRange();

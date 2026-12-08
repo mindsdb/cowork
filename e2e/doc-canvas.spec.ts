@@ -224,3 +224,59 @@ test('a cut across a code block is refused: the clipboard could not keep the cod
   await expect(page.locator('[data-block-id="cb"]')).toHaveCount(1);
   await expect(leaf(page, 'td')).toHaveText('Todo item text');
 });
+
+test('a double-click past the end of a block keeps the selection in that block', async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  const box = (await leaf(page, 'b_1').boundingBox())!;
+  const end = await leaf(page, 'b_1').evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const rect = r.getBoundingClientRect();
+    return { x: rect.right, y: rect.top + rect.height / 2 };
+  });
+  await page.mouse.dblclick(Math.min(end.x + 40, box.x + box.width - 2), end.y);
+  await page.keyboard.type('X');
+  await expect(page.locator('[data-block-id="b_2"]')).toHaveCount(1);
+  await expect(leaf(page, 'b_1')).toContainText('X');
+});
+
+test("a fourth click still selects the block's text", async ({ page, browserName }) => {
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  await leaf(page, 'b_4').click({ clickCount: 4 });
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('Last paragraph here');
+});
+
+test('Shift+Tab from the first block goes back past the page, to the title', async ({ page }) => {
+  await leaf(page, 'b_1').click();
+  for (let i = 0; i < 3; i += 1) await page.keyboard.press('Shift+Tab');
+  const at = await page.evaluate(() => {
+    const el = document.activeElement as HTMLElement;
+    return el.classList.contains('doc-blocks') ? 'root' : el.closest('[data-block-id]') ? 'block' : 'outside';
+  });
+  expect(at).toBe('outside');
+});
+
+test("ArrowLeft at a to-do's start goes to the end of the block above", async ({ page }) => {
+  await leaf(page, 'td').click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.type('Z');
+  await expect(leaf(page, 'b_5')).toHaveText('After callout itemZ');
+});
+
+test('a cut across a table is refused too', async ({ page }) => {
+  await drag(page, leaf(page, 'b_3'), 5, leaf(page, 'b_4'), 5);
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(page.locator('[data-block-id="t_1b"]')).toHaveCount(1);
+  await expect(leaf(page, 'b_3')).toHaveText('Item one two three');
+});
+
+test("a composition over a selection from a callout's title types after the title's head", async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'IME is driven through the Chrome DevTools Protocol');
+  const title = page.locator('[data-block-id="co"] [data-doc-leaf="title"]');
+  await drag(page, title, 5, leaf(page, 'b_5'), 6);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'k', selectionStart: 1, selectionEnd: 1 });
+  await cdp.send('Input.insertText', { text: 'か' });
+  await expect(title).toHaveText('Note か');
+});

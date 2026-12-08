@@ -7,6 +7,7 @@
 // and the callout icon (TextBlock), and each non-text block's `.doc-island`
 // (DocCanvas). The browser is never left to edit across leaves: an edit over a
 // selection that spans them becomes doc ops here.
+import { oneLine } from './canvasOps';
 import { escapeMd, makeBlock, rangeToInline } from './docModel';
 
 export const LEAF = '[data-doc-leaf]';
@@ -97,7 +98,7 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   const plain = (who) => who.field !== 'text';
   // Each side in its own field's form: inline Markdown for text, plain for a title.
   const head = plain(a) ? headRange.toString() : rangeToInline(headRange);
-  const typed = plain(a) ? text : escapeMd(text);
+  const typed = plain(a) ? oneLine(text) : escapeMd(text);
   const tail = endInLast ? (plain(z) ? tailRange.toString() : rangeToInline(tailRange)) : '';
   const tailAsText = endInLast && plain(z) ? escapeMd(tail) : tail;
 

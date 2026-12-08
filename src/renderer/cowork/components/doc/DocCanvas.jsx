@@ -31,7 +31,7 @@ import AskAgent from './AskAgent';
 import { selectionPick, useCanvasSelection } from './useCanvasSelection';
 import { useFocusAfterCommit } from './useFocusAfterCommit';
 import { useSlashMenu } from './useSlashMenu';
-import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, placeCaret, splitAtCaret } from './caret';
+import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
 import { EditRootContext, useEditableRoot } from './editRoot';
 import { crossEditPlan } from './crossEdit';
 import {
@@ -45,6 +45,8 @@ const NO_ITEMS = [];
 const NO_CHANGES = new Set();
 
 const IMAGE_TYPES = /^image\/(png|jpeg|gif|webp)$/;
+/** The handle key of a callout's title; the block's id is its text's. */
+const titleKey = (id) => `${id}:title`;
 
 export default function DocCanvas({
   doc, tab, editable, apply, flash = {}, changed = NO_CHANGES, agentLive = false, onAskAgent, onSelectionChange,
@@ -85,12 +87,18 @@ export default function DocCanvas({
     [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
-    ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => handle(id)?.discard());
+    ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => {
+      handle(id)?.discard();
+      handle(titleKey(id))?.discard();
+    });
     run(ops);
     if (focus) focusBlock(focus.id, focus.where);
   };
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
-  const onCross = ({ kind, text = '', range }) => {
+  const onCross = ({ kind, text = '', range, files = [] }) => {
+    const images = kind === 'paste' && canImage ? files.filter((f) => IMAGE_TYPES.test(f.type)) : [];
+    // Nothing on the clipboard this page can take: the selection stays.
+    if (kind === 'paste' && !text && !images.length) return;
     const asBlocks = kind === 'paste' && pastesAsBlocks(text);
     const plan = crossEditPlan(blocksRoot.current, range, {
       text: kind !== 'paste' ? text : asBlocks ? '' : oneLine(text),
@@ -98,14 +106,16 @@ export default function DocCanvas({
     });
     if (!plan) return;
     const to = plan.focus;
+    // Each field the edit sets takes its new text now, and the caret goes to its field.
+    const key = (id, field) => (field === 'title' ? titleKey(id) : id);
     perform({
       ops: asBlocks ? [...plan.ops, ...pasteOps({ id: plan.first }, text, false)] : plan.ops,
-      // Text fields take their new text now; a callout's title follows from its value.
-      write: plan.ops.filter((op) => op.op === 'update' && 'text' in op.set).map((op) => ({ id: op.id, text: op.set.text })),
-      focus: to?.field === 'text' ? to : null,
+      write: plan.ops.filter((op) => op.op === 'update').flatMap((op) => Object.entries(op.set)
+        .filter(([field]) => field === 'text' || field === 'title').map(([field, value]) => ({ id: key(op.id, field), text: value }))),
+      focus: to && { id: key(to.id, to.field), where: to.where },
     });
     if (!to) window.getSelection()?.removeAllRanges();
-    else if (to.field !== 'text') requestAnimationFrame(() => placeCaret(blockEl(to.id)?.querySelector(`[data-doc-leaf="${to.field}"]`), to.where));
+    if (images.length) insertImages(images, { id: plan.first });
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
   const turnInto = (b, spec, text) => run([{ op: 'update', id: b.id, set: turnIntoSet(b, spec, text) }]);
@@ -204,7 +214,7 @@ export default function DocCanvas({
   // rewrites would otherwise leave one behind for the canvas's life.
   useEffect(() => {
     const ids = new Set(blocks.map((b) => b.id));
-    for (const id of refCallbacks.current.keys()) if (!ids.has(id)) refCallbacks.current.delete(id);
+    for (const key of refCallbacks.current.keys()) if (!ids.has(key.replace(/:title$/, ''))) refCallbacks.current.delete(key);
   }, [blocks]);
 
   // Entering comment mode saves what was typed and takes the caret out of the page.
@@ -280,6 +290,11 @@ export default function DocCanvas({
     if (hop && caretOnEdgeLine(el, hop < 0 ? 'top' : 'bottom')) {
       const to = neighborText(b.id, hop);
       if (to) { e.preventDefault(); api.flush(); handle(to.id)?.focus(hop < 0 ? 'end' : 'start'); }
+    }
+    // ArrowLeft at a to-do's start: the browser stops beside the box, so step to the block above.
+    if (e.key === 'ArrowLeft' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && b.type === 'task' && caretState(el).atStart) {
+      const to = neighborText(b.id, -1);
+      if (to) { e.preventDefault(); api.flush(); handle(to.id)?.focus('end'); }
     }
   };
 
@@ -378,7 +393,10 @@ export default function DocCanvas({
 
   const renderBlock = (b, i) => {
     if (isTextBlock(b)) {
-      return <TextBlock block={b} edit={editProps(b, i)} editable={editable} number={numbers[b.id]} lonely={blocks.length === 1} onOps={run} />;
+      return (
+        <TextBlock block={b} edit={editProps(b, i)} titleRef={register(titleKey(b.id))} editable={editable} number={numbers[b.id]}
+          lonely={blocks.length === 1} onOps={run} />
+      );
     }
     const content = renderOther(b);
     if (!editable || !content) return content;

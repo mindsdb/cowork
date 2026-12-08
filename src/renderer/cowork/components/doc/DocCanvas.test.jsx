@@ -612,6 +612,27 @@ describe('DocCanvas selection across blocks', () => {
     expect(ops[3]).toEqual({ op: 'insert', position: { after: 'b_1' }, markdown: '- one\n- two' });
   });
 
+  it('an image pasted over a selection across blocks takes its place', async () => {
+    const onOps = vi.fn();
+    const onUploadImage = vi.fn(async () => 'images/shot.png');
+    render(<Live initial={three()} onOps={onOps} onUploadImage={onUploadImage} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    await act(async () => { fireEvent.paste(root(), { clipboardData: { files: [file], getData: () => '' } }); });
+    expect(onUploadImage).toHaveBeenCalledWith(file);
+    expect(onOps.mock.calls.at(-1)[0]).toEqual([{ op: 'insert', position: { after: 'b_1' },
+      blocks: [expect.objectContaining({ type: 'image', src: 'images/shot.png' })] }]);
+  });
+
+  it('a paste over a selection across blocks with nothing this page can take changes nothing', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    const file = new File(['png'], 'shot.png', { type: 'image/png' });
+    fireEvent.paste(root(), { clipboardData: { files: [file], getData: () => '' } });
+    expect(onOps).not.toHaveBeenCalled();
+  });
+
   it('a formatting shortcut over a selection across blocks changes nothing', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);

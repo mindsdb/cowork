@@ -10,8 +10,11 @@ function CalloutIcon({ tone }) {
   return <span className="doc-callout__icon" contentEditable={false}><Icon of={TONE_ICONS[tone] || TONE_ICONS.info} size={16} /></span>;
 }
 
-/** `number` is a numbered item's place in its list; `lonely`, whether it is the page's only block. */
-export default function TextBlock({ block: b, edit, editable, number, lonely, onOps }) {
+/**
+ * `number` is a numbered item's place in its list; `lonely`, whether it is the
+ * page's only block; `titleRef` takes a callout title's handle.
+ */
+export default function TextBlock({ block: b, edit, titleRef, editable, number, lonely, onOps }) {
   const { t } = useTranslation('docs');
   switch (b.type) {
     case 'heading': {
@@ -46,7 +49,7 @@ export default function TextBlock({ block: b, edit, editable, number, lonely, on
           <CalloutIcon tone={b.tone} />
           <div className="doc-callout__body">
             {(b.title || '') && (
-              <EditableText value={b.title} plain singleLine editable={editable} leaf="title" className="doc-callout__title"
+              <EditableText ref={titleRef} value={b.title} plain singleLine editable={editable} leaf="title" className="doc-callout__title"
                 onCommit={(title) => onOps([{ op: 'update', id: b.id, set: { title } }])} />
             )}
             <EditableText {...edit} placeholder={t('block.kind.callout')} />
