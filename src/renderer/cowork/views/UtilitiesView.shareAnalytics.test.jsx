@@ -85,5 +85,9 @@ describe('UtilitiesView sharing analytics', () => {
     api.publishArtifact.mockRejectedValueOnce(new Error('down'));
     fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
     await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenCalledWith(draft, { entry: 'utilities', reason: 'error', status: null }));
+
+    api.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('Service temporarily unavailable'), { status: 503 }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(report.reportAccessChangeFailed).toHaveBeenLastCalledWith(draft, { entry: 'utilities', reason: 'server_error', status: 503 }));
   });
 });

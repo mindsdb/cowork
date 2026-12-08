@@ -328,6 +328,31 @@ describe('on Desktop', () => {
     await act(async () => { await result.current.publish({ mode: 'public' }); });
     expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'no_response', status: null }));
   });
+
+  it('records the server refusing a publish with no key as missing_key, and shows its sentence as before', async () => {
+    const sentence = 'Configure your provider API key in Settings before publishing';
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error(sentence), { status: 400 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'missing_key', status: 400 }));
+    expect(result.current.error).toContain(sentence);
+  });
+
+  it('shows its own sentence, not the raw one, when a MindsHub key is missing', async () => {
+    apiMock.publishArtifact.mockRejectedValueOnce(Object.assign(new Error('MINDS_API_KEY is not configured'), { status: 400 }));
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(result.current.error).toBeTruthy();
+    expect(result.current.error).not.toContain('MINDS_API_KEY');
+  });
+
+  it('does not record a bug after a save the server answered as an unanswered request', async () => {
+    apiMock.publishArtifact.mockResolvedValueOnce({ url: 'https://share/x', accessMode: 'public', result: { report_id: 'rep-9' } });
+    const onChange = () => { throw new TypeError('cannot read properties of undefined'); };
+    const { result } = renderHook(() => usePublish(LOCAL, { enabled: true, onChange }));
+    await act(async () => { await result.current.publish({ mode: 'public' }); });
+    expect(analytics.trackArtifactAccessChangeFailed).toHaveBeenLastCalledWith(expect.objectContaining({ reason: 'error', status: null }));
+  });
 });
 
 describe('an artifact opened from a chat message learns its page id when the viewer opens', () => {

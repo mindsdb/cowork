@@ -60,6 +60,16 @@ export function isMissingKeyError(e) {
   return MISSING_KEY_MESSAGE.test(e?.message || String(e ?? ''));
 }
 
+// The server's own sentences for a publish with no key ("Configure your
+// provider API key in Settings before publishing", "Publishing requires an API
+// key"), which carry no code. Kept apart from MISSING_KEY_MESSAGE so that
+// recording them does not change what the person is shown.
+const NO_KEY_REFUSAL = /provider API key in Settings|requires an API key/i;
+
+function isNoKeyRefusal(e) {
+  return isMissingKeyError(e) || NO_KEY_REFUSAL.test(e?.message || String(e ?? ''));
+}
+
 /**
  * Why a save failed, for analytics: a reason from a fixed list and the HTTP
  * status when the server answered. The refusals a person is told about each
@@ -80,7 +90,7 @@ function failureReason(e, status) {
   if (isOwnedByOtherUserError(e)) return 'owned_by_other';
   if (isDatasourceApprovalError(e)) return 'datasource_review';
   if (e?.code === PUBLISH_SHELL_TOO_OLD_CODE) return 'app_too_old';
-  if (isMissingKeyError(e)) return 'missing_key';
+  if (isNoKeyRefusal(e)) return 'missing_key';
   if (status === null && (e instanceof TypeError || e?.name === 'AbortError' || e?.name === 'TimeoutError')) return 'no_response';
   if (status !== null && status >= 500) return 'server_error';
   if (status !== null && status >= 400) return 'refused';

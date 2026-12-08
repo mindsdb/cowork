@@ -303,6 +303,9 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
     setPhase('publishing');
     setError('');
     setNotice('');
+    // A throw after the server answered is not a failed request, so it must
+    // not be classified like one (a TypeError there is a bug, not the network).
+    let answered = false;
     try {
       // Same state machine, different transport. Both land on the server's
       // `publish_artifact`, so the response shape is identical — org mode just
@@ -310,6 +313,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       const r = orgMode
         ? await setArtifactAccess(artifact, access)
         : await publishArtifact(targetPath, access, { approvedDatasources });
+      answered = true;
       if (!r?.url) throw new Error(tr('noUrl'));
       // Server is authoritative (it degrades an empty restricted/password
       // selection back to public); fall back to the requested access.
@@ -367,7 +371,7 @@ export function usePublish(artifact, { onChange, enabled = false, entry = 'viewe
       onChange?.({ ...artifact, ...next });
       return true;
     } catch (e) {
-      reportAccessChangeFailed(artifact, { entry, ...publishFailure(e) });
+      reportAccessChangeFailed(artifact, { entry, ...(answered ? { reason: 'error', status: null } : publishFailure(e)) });
       if (isCurrent()) {
         if (!orgMode && isDatasourceApprovalError(e)) setPendingDatasources(pendingDatasourcesFromError(e));
         setError(friendlyPublishError(e));
