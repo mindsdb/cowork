@@ -281,7 +281,20 @@ describe('UsageSection plan card', () => {
     ] }) }));
     expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
     expect(screen.queryByText('96% left')).toBeNull();
-    expect(screen.getByRole('progressbar', { name: '5-hour limit left' }).firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText('5-hour limit')).toHaveClass('text-ink-3');
+    expect(screen.getByRole('progressbar', { name: '5-hour limit · Paused · Waiting on the weekly limit' }).firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('names no time of its own on a paused limit, even a low one', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 85, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    // Only the used-up limit says when more is available.
+    expect(screen.getAllByText(/More available at/)).toHaveLength(1);
     expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
   });
 
@@ -292,6 +305,9 @@ describe('UsageSection plan card', () => {
       { window: '7d', percentUsed: 30, resetsAt: IN_2H },
     ] }) }));
     expect(screen.getByText('Paused · Waiting on the 5-hour limit')).toBeInTheDocument();
+    expect(screen.queryByText('70% left')).toBeNull();
+    expect(screen.getByRole('progressbar', { name: 'Weekly limit · Paused · Waiting on the 5-hour limit' }).firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up/)).toBeInTheDocument();
   });
 
   it('on Free, shows its two limits when auth sends them', () => {

@@ -99,7 +99,9 @@ function WindowMeter({ w, waitingOn = null }) {
       <Meter
         value={left / 100}
         tone={waitingOn ? 'muted' : full ? 'danger' : warm ? 'warning' : 'accent'}
-        label={t('usage.plan.windowMeterLabel', { window: w.window })}
+        label={waitingOn
+          ? `${t('usage.plan.windowName', { window: w.window })} · ${t('usage.plan.windowPaused', { window: waitingOn })}`
+          : t('usage.plan.windowMeterLabel', { window: w.window })}
       />
     </div>
   );
