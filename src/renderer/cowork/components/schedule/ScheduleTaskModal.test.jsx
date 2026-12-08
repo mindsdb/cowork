@@ -29,7 +29,7 @@ const pick = async (select, name) => {
 };
 
 describe('ScheduleTaskModal — what, then when', () => {
-  it('asks for the prompt first, and requires it', async () => {
+  it('focuses the prompt and brings its error into view on every rejected attempt', async () => {
     const original = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
@@ -42,6 +42,12 @@ describe('ScheduleTaskModal — what, then when', () => {
       // The message ends a body that scrolls, so it is brought into view.
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
       expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+
+      scrollIntoView.mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /^Schedule$/ }));
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' }));
+      expect(scrollIntoView.mock.contexts[0]).toContainElement(message);
+      expect(onSubmit).not.toHaveBeenCalled();
     } finally {
       Element.prototype.scrollIntoView = original;
     }

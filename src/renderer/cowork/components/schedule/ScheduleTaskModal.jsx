@@ -108,7 +108,9 @@ export default function ScheduleTaskModal({
   const monthDayOptions = Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
+  // Each rejection scrolls the alert, even when the message repeats.
+  const reportError = (message) => setError({ message });
   // The error sits at the end of a body that scrolls, so a rejected save
   // would look like a click that did nothing until it is brought into view.
   const errorRef = useRef(null);
@@ -124,7 +126,7 @@ export default function ScheduleTaskModal({
   // pass.
   useEffect(() => {
     if (!open) return;
-    setError('');
+    setError(null);
     setPickingConnections(false);
     if (task) {
       // The server keys the project association by `projectId` (a UUID) and
@@ -182,20 +184,20 @@ export default function ScheduleTaskModal({
 
   async function handleSubmit({ runOnce = false } = {}) {
     if (!form.prompt.trim()) {
-      setError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
+      reportError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
       return;
     }
     if (form.cadence === 'weekly' && !(form.days || []).length) {
-      setError(t('scheduleTaskModal.errorPickDays'));
+      reportError(t('scheduleTaskModal.errorPickDays'));
       return;
     }
     // A preview can outlive its next occurrence while the dialog stays open.
     const first = formRuns(form, task, new Date())[0];
     if (!first) {
-      setError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
+      reportError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
       return;
     }
-    setError('');
+    setError(null);
     // Still inside the click, which browsers require before they will ask.
     askToNotify();
     // The server keys the project association by `project_id` (a UUID); a
@@ -228,7 +230,7 @@ export default function ScheduleTaskModal({
       await onSubmit(payload, task?.id || null, { runOnce });
       onClose?.();
     } catch (err) {
-      setError(err?.message || t('scheduleTaskModal.errorSave'));
+      reportError(err?.message || t('scheduleTaskModal.errorSave'));
     }
   }
 
@@ -468,7 +470,7 @@ export default function ScheduleTaskModal({
 
           {error && (
             <div ref={errorRef}>
-              <Alert variant="danger">{error}</Alert>
+              <Alert variant="danger">{error.message}</Alert>
             </div>
           )}
         </div>
