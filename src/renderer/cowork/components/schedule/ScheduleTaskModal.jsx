@@ -10,7 +10,7 @@
 // calendar and scheduler forms read: "Every week · M T W T F S S · at 9:00 AM"
 // or "Every month · First · Monday · at 9:00 AM".
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toggle } from '@base-ui/react/toggle';
 import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
@@ -109,6 +109,12 @@ export default function ScheduleTaskModal({
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
   const [error, setError] = useState('');
+  // The error sits at the end of a body that scrolls, so a rejected save
+  // would look like a click that did nothing until it is brought into view.
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   // Most tasks keep every connection, so the list stays behind a summary
   // until someone asks to change it.
   const [pickingConnections, setPickingConnections] = useState(false);
@@ -461,7 +467,9 @@ export default function ScheduleTaskModal({
           })()}
 
           {error && (
-            <Alert variant="danger">{error}</Alert>
+            <div ref={errorRef}>
+              <Alert variant="danger">{error}</Alert>
+            </div>
           )}
         </div>
       </ModalBody>
