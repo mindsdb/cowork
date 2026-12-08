@@ -552,6 +552,8 @@
     },
     "left": "残り{percent}",
     "usedUp": "使い切りました",
+    "limitPaused": "一時停止中",
+    "waitingOn": "{window, select, 7d {週間の上限の回復待ち} other {5時間の上限の回復待ち}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time}にさらに利用可能",
     "payingFromBalance": "残高から支払い中 · 残り{usd}",

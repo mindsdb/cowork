@@ -229,6 +229,43 @@ describe('UsageGaugeBar', () => {
   });
 });
 
+describe('UsagePanel: a limit waiting on a used-up one', () => {
+  const openPanel = async (usage) => {
+    renderRail(usage);
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByText('Weekly limit');
+  };
+
+  it('dims the 5-hour limit and says it waits on the weekly one, instead of showing what is left', async () => {
+    await openPanel(plusRead(4, 100, 247.94));
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByText('Paused')).toHaveClass('text-ink-3');
+    expect(screen.getByText('5-hour limit')).toHaveClass('text-ink-3');
+    expect(screen.getByText('Weekly limit')).toHaveClass('text-ink');
+    expect(screen.getByText('Waiting on the weekly limit')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: '5-hour limit · Paused' }).firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('pauses the weekly limit while the 5-hour one is used up and nothing can pay', async () => {
+    await openPanel(plusRead(100, 40, 0));
+    expect(screen.queryByText('60% left')).toBeNull();
+    expect(screen.getByText('Waiting on the 5-hour limit')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Weekly limit · Paused' }).firstChild).toHaveClass('bg-ink-4');
+  });
+
+  it('still says which limit it waits on for a model outside the plan', async () => {
+    renderRail(plusRead(4, 100, 20), { model: 'opus', coveredByTier: 'pro' });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Waiting on the weekly limit')).toBeInTheDocument();
+  });
+
+  it('shows both limits as before while each has room', async () => {
+    await openPanel(plusRead(30, 85, 3.2));
+    expect(screen.getByText('70% left')).toBeInTheDocument();
+    expect(screen.queryByText('Paused')).toBeNull();
+  });
+});
+
 describe('UsagePanel: the balance figure', () => {
   const balanceFigure = async (usage) => {
     renderRail(usage);

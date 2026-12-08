@@ -552,6 +552,8 @@
     },
     "left": "{percent} left",
     "usedUp": "Used up",
+    "limitPaused": "Paused",
+    "waitingOn": "{window, select, 7d {Waiting on the weekly limit} other {Waiting on the 5-hour limit}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
     "payingFromBalance": "Paying from your balance · {usd} left",
