@@ -32,6 +32,9 @@ const initial = {
       { id: 'b_4', type: 'paragraph', text: 'Last paragraph here' },
       { id: 'co', type: 'callout', tone: 'info', title: 'Note 2*3 here', text: 'Callout body text' },
       { id: 'b_5', type: 'numbered', indent: 0, text: 'After callout item' },
+      { id: 'td', type: 'task', indent: 0, done: false, text: 'Todo item text' },
+      { id: 'cb', type: 'code', language: 'js', code: 'const x = 1;' },
+      { id: 'b_6', type: 'paragraph', text: 'Tail paragraph' },
     ],
   }],
 };

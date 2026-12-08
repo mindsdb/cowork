@@ -408,6 +408,8 @@ export default function DocCanvas({
   };
 
   const askTargets = new Set(askFor?.blockIds || []);
+  // A selection across blocks takes a table, chart or code block whole: show it as selected.
+  const spanned = toolbar && !toolbar.editable && toolbar.blockIds.length > 1 ? new Set(toolbar.blockIds) : NO_CHANGES;
 
   // A file dragged over the page: images land after the block they're dropped on.
   const dragHasImages = (e) => canImage && [...(e.dataTransfer?.items || [])].some((i) => i.kind === 'file' && IMAGE_TYPES.test(i.type));
@@ -465,7 +467,7 @@ export default function DocCanvas({
             <div
               key={b.id}
               data-block-id={b.id}
-              className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''}`}
+              className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) || (spanned.has(b.id) && !isTextBlock(b)) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''}`}
             >
               {editable && (
                 <BlockGutter

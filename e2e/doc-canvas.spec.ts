@@ -165,3 +165,62 @@ test('a click on a list mark puts the caret at the start of that item', async ({
   await expect(leaf(page, 'b_5')).toHaveText('QAfter callout item');
   await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
 });
+
+test("a triple-click selects the block's text, and typing replaces it", async ({ page, browserName }) => {
+  // Playwright's Firefox sends every click of a triple-click with detail 1: not even plain text gets selected.
+  test.skip(browserName === 'firefox', 'multi-clicks are not reproduced by Playwright in Firefox');
+  await leaf(page, 'b_4').click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe('Last paragraph here');
+  await page.keyboard.type('X');
+  await expect(leaf(page, 'b_4')).toHaveText('X');
+});
+
+test('keys on a focused to-do box work the box, not the text the caret was in', async ({ page }) => {
+  await leaf(page, 'td').click();
+  const blocks = await page.locator('[data-block-id]').count();
+  await page.getByRole('checkbox').click();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-block-id]')).toHaveCount(blocks);
+  await expect(leaf(page, 'td')).toHaveText('Todo item text');
+  const done = (await lastOps(page)).filter((op) => op.id === 'td' && op.set && 'done' in op.set).map((op) => op.set!.done);
+  expect(done).toEqual([true, false]);
+});
+
+test('a caret the browser leaves beside a to-do box types into the to-do', async ({ page }) => {
+  await page.evaluate(() => {
+    const row = document.querySelector('[data-block-id="td"] .doc-li')!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(row, 0);
+    r.collapse(true);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  await page.keyboard.type('K');
+  await expect(leaf(page, 'td')).toHaveText('KTodo item text');
+});
+
+test('Tab goes on from the block the caret is in, not from the top of the page', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('Tab');
+  const at = await page.evaluate(() => (document.activeElement as HTMLElement).closest('[data-block-id]')?.getAttribute('data-block-id'));
+  expect(at).toBe('co');
+});
+
+test('a cut across a code block is refused: the clipboard could not keep the code', async ({ page }) => {
+  await page.evaluate(() => {
+    const from = document.querySelector('[data-block-id="td"] [data-doc-leaf]')!.firstChild!;
+    const to = document.querySelector('[data-block-id="b_6"] [data-doc-leaf]')!.firstChild!;
+    (document.querySelector('.doc-blocks') as HTMLElement).focus();
+    const r = document.createRange();
+    r.setStart(from, 4);
+    r.setEnd(to, 4);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+  });
+  // The code block in the selection shows as selected.
+  await expect(page.locator('[data-block-id="cb"]')).toHaveClass(/doc-block--selected/);
+  await page.keyboard.press('ControlOrMeta+x');
+  await expect(page.locator('[data-block-id="cb"]')).toHaveCount(1);
+  await expect(leaf(page, 'td')).toHaveText('Todo item text');
+});

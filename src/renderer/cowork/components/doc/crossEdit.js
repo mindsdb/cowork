@@ -132,6 +132,8 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
     set(z, tail);
     if (split) focus = { ...z, where: 0 };
   }
-  if (drop.size) ops.push({ op: 'delete', target: [...drop] });
-  return { ops, focus, first: a.id };
+  if (!drop.size) return { ops, focus, first: a.id };
+  // A field emptied in a block that then goes needs no update of its own.
+  const kept = ops.filter((op) => op.op !== 'update' || !drop.has(op.id));
+  return { ops: [...kept, { op: 'delete', target: [...drop] }], focus, first: a.id };
 }

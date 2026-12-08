@@ -6,13 +6,16 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatShortcut } from './canvasOps';
 import { placeCaret } from './caret';
-import { editingHost, leafOf, selectionSpan } from './crossEdit';
+import { editingHost, elementOf, leafOf, selectionSpan } from './crossEdit';
 
 /** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root. */
 export const EditRootContext = createContext(null);
 export const useEditRoot = () => useContext(EditRootContext);
 
 const EMPTY = {};
+// Blocks whose content a cut's plain text cannot carry.
+const OPAQUE = '.doc-block--code, .doc-block--chart, .doc-block--image';
+const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 // What a click in a non-editable part of the page still belongs to.
 const CONTROLS = 'button, a[href], input, textarea, select, label, [role="button"], [role="checkbox"], [role="menuitem"], [tabindex], svg[role]';
 
@@ -52,29 +55,59 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     hasCaret: (el) => current.current === el,
   }), []);
 
-  /** The root's own events: one from a table cell or a code block in the page is not. */
-  const ours = (e) => editingHost(e.target, rootRef.current) === rootRef.current;
+  /**
+   * The root's own events: one from a table cell or a code block in the page is
+   * not, nor one from a control that is not text (the to-do box), whatever it sits under.
+   */
+  const ours = (e) => {
+    const root = rootRef.current;
+    const island = e.target.closest?.('[contenteditable="false"]');
+    if (island && root?.contains(island) && !leafOf(island)) return false;
+    return editingHost(e.target, root) === root;
+  };
 
   /** The leaf an event is for: the one it was sent to, else the one the caret is in. */
   const leafFor = (e, span) => known(leafOf(e.target)) ?? known(span.leaf);
 
-  // Before paint, like the leaves' registration: no input may reach the root unguarded.
   /**
    * Bring the caret's leaf up to date with the live selection. selectionchange
    * comes as a task of its own, after a key typed right behind a click or an
-   * Enter: every event syncs first, so it never goes to the leaf before.
+   * Enter: every event syncs first, so it never goes to the leaf before. A
+   * caret the browser left outside every field (beside a to-do box) goes into
+   * its block's text, at the side it was on; the span then says `moved`.
    */
   const sync = () => {
     const root = rootRef.current;
     const active = document.activeElement;
     if (!root || !active || !root.contains(active)) return null;
-    const span = selectionSpan(root);
+    let span = selectionSpan(root);
+    // A control or a table cell in the page has the focus: no field has the caret.
+    if (active !== root && !known(active)) {
+      moveCaretTo(null);
+      return span;
+    }
+    const into = active === root && span.range && !span.leaf && !span.cross ? fieldBeside(root, span.range) : null;
+    if (into) {
+      placeCaret(into.leaf, into.where);
+      span = { ...selectionSpan(root), moved: true };
+    }
     // A leaf focused on its own (a test DOM) keeps the caret while its selection catches up.
     moveCaretTo(known(span.leaf) ?? (span.cross ? null : known(active)));
     return span;
   };
 
-  // Only refs are read in here, so it attaches once per root.
+  /** The text field of the block a stray caret is in, and the side of it the caret is on. */
+  const fieldBeside = (root, range) => {
+    const block = elementOf(range.startContainer)?.closest('[data-block-id]');
+    const leaf = block && root.contains(block) ? known(block.querySelector('[data-doc-leaf="text"]')) : null;
+    if (!leaf) return null;
+    const all = document.createRange();
+    all.selectNodeContents(leaf);
+    return { leaf, where: range.compareBoundaryPoints(Range.START_TO_START, all) <= 0 ? 'start' : 'end' };
+  };
+
+  // Before paint, like the leaves' registration: no input may reach the root
+  // unguarded. Only refs are read in here, so it attaches once per root.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!enabled || !root) return undefined;
@@ -108,6 +141,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       if (span.cross) {
         e.preventDefault();
         if (type === 'insertParagraph') emit('split', span.range);
+        else if (type === 'insertLineBreak') emit('replace', span.range, '\n');
         else if (type.startsWith('delete')) emit('replace', span.range);
         else if (type.startsWith('insert') && type !== 'insertCompositionText' && type !== 'insertFromPaste') {
           emit('replace', span.range, e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
@@ -117,6 +151,12 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       const leaf = leafFor(e, span);
       // A caret between blocks types into no field.
       if (!leaf) { e.preventDefault(); return; }
+      if (span.moved) {
+        // The browser would still type where the caret was: type it where it is now.
+        e.preventDefault();
+        if ((type === 'insertText' || type === 'insertReplacementText') && e.data) document.execCommand('insertText', false, e.data);
+        return;
+      }
       // Enter is the leaf's own key handler's; the browser would split the leaf itself.
       if (type === 'insertParagraph') { e.preventDefault(); return; }
       if (type === 'insertLineBreak' && handlersOf(leaf)?.singleLine) { e.preventDefault(); return; }
@@ -127,7 +167,13 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
         if (ranges.some((r) => !leaf.contains(r.startContainer) || !leaf.contains(r.endContainer))) e.preventDefault();
       }
     };
+    // An input method may start composing with no keydown 229 first (a phone's keyboard).
+    const onCompositionStart = () => {
+      const span = selectionSpan(root);
+      if (span.cross) emit('replace', span.range);
+    };
     document.addEventListener('selectionchange', caretMoved);
+    root.addEventListener('compositionstart', onCompositionStart);
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
     root.addEventListener('beforeinput', onBeforeInput);
@@ -137,6 +183,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       root.removeEventListener('dragstart', onDragStart);
       document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('selectionchange', caretMoved);
+      root.removeEventListener('compositionstart', onCompositionStart);
       root.removeEventListener('focusin', onFocusIn);
       root.removeEventListener('focusout', onFocusOut);
       root.removeEventListener('beforeinput', onBeforeInput);
@@ -166,6 +213,9 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       return;
     }
     handlersOf(leaf)?.keyDown(e);
+    // Tab the block did not take moves on from the caret's block, not from the
+    // top of the root, which is where the focus is.
+    if (e.key === 'Tab' && !e.defaultPrevented && !mod && !e.altKey && focusPast(leaf, e.shiftKey)) e.preventDefault();
   };
 
   // A click on a list mark, a callout's icon or a block's empty margin is not on
@@ -174,6 +224,13 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   // on a non-text block takes the caret out of the page, as before the root.
   const onMouseDown = (e) => {
     const root = rootRef.current;
+    if (e.button === 0 && e.detail === 3 && known(leafOf(e.target))) {
+      // A triple-click takes the block's text. Left to the browser, the gutter
+      // at each block's start collapses it to the start of the block.
+      e.preventDefault();
+      placeCaret(leafOf(e.target), 'all');
+      return;
+    }
     const island = e.button === 0 ? e.target.closest?.('[contenteditable="false"]') : null;
     if (!island || !root.contains(island) || leafOf(island)) return;
     const own = e.target.closest('[contenteditable="true"]');
@@ -204,5 +261,23 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     else e.preventDefault();
   };
 
-  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste, onMouseDown } : EMPTY };
+  // The clipboard gets the selected DOM's text, which has no code, chart or
+  // image in it: a cut across one of those would delete what it cannot keep.
+  const onCut = (e) => {
+    if (!ours(e)) return;
+    const root = rootRef.current;
+    const span = sync() ?? selectionSpan(root);
+    if (span.cross && [...root.querySelectorAll(OPAQUE)].some((el) => span.range.intersectsNode(el))) e.preventDefault();
+  };
+
+  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste, onMouseDown, onCut } : EMPTY };
+}
+
+/** Focus the next (or, `back`, the previous) control after `leaf` in the document; false when there is none. */
+function focusPast(leaf, back) {
+  const all = [...document.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[data-doc-leaf]') && !el.contains(leaf));
+  const after = (el) => leaf.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING;
+  const to = back ? all.filter((el) => !after(el)).at(-1) : all.find(after);
+  to?.focus();
+  return !!to;
 }

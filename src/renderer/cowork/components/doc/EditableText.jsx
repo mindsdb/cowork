@@ -174,7 +174,8 @@ const EditableText = forwardRef(function EditableText(
   const handlers = useRef(own);
   useLayoutEffect(() => { handlers.current = own; });
   // Registered as the field mounts: a key typed before passive effects ran would reach no field.
-  useLayoutEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot]);
+  // `Tag`: another tag is another element, which must register in its turn.
+  useLayoutEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot, Tag]);
 
   return (
     <Tag
