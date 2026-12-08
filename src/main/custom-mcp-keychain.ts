@@ -30,6 +30,7 @@ export class CustomMcpKeychainError extends Error {
   }
 }
 
+/** The keytar module itself; callers use `keytar()`, which imports it only once. */
 async function importKeytar() {
   return (await import('keytar')).default;
 }
