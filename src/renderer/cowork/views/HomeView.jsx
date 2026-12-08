@@ -14,6 +14,7 @@ import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { useConsoleLink } from '../hooks/useConsoleLink';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
 import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
@@ -312,6 +313,19 @@ function ActiveList({ tasks, finished = [], onSelect, onClear }) {
 /* A use case of the pills (TASK_MODES), whose samples the gallery lists;
    not the featured examples or own-work modes, which keep their own lists. */
 const isUseCase = (mode) => Boolean(mode && TASK_MODES.some((m) => m.id === mode.id));
+
+/* The next plan up, beside the gallery: Free → Get Plus, Plus → Upgrade to Pro.
+   Only the owner of a personal organization sees it (useUpgradeOffer). */
+export function HomeUpgradeButton() {
+  const { t } = useTranslation('shell');
+  const upgrade = useUpgradeOffer();
+  if (!upgrade.tier) return null;
+  return (
+    <Button variant="default" size="sm" onClick={() => upgrade.open(upgrade.tier, 'home')}>
+      <span className="inline-flex text-accent">{Ico.sparkle(14)}</span> {t('usageGauge.upgrade', { tier: upgrade.tier })}
+    </Button>
+  );
+}
 
 export default function HomeView({
   greeting, showDots, onComposeTask,
@@ -860,16 +874,15 @@ export default function HomeView({
           </button>
         </div>
       )}
-      {(topShortcuts || onOpenGallery) && (
-        <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
-          {onOpenGallery && (
-            <Button variant="default" size="sm" onClick={onOpenGallery}>
-              {Ico.grid(14)} {t('gallery.open')}
-            </Button>
-          )}
-          {topShortcuts}
-        </div>
-      )}
+      <div className="absolute top-3.5 right-3.5 z-10 flex items-center gap-2">
+        <HomeUpgradeButton />
+        {onOpenGallery && (
+          <Button variant="default" size="sm" onClick={onOpenGallery}>
+            {Ico.grid(14)} {t('gallery.open')}
+          </Button>
+        )}
+        {topShortcuts}
+      </div>
       {/* Deliberate exception to the .s-* ladder. This is the home hero, and
           the ladder has no rung between s-h1 (28px) and s-display (44px): 28px
           is dwarfed by the 42px orb, 44px wraps to two lines in the 640px

@@ -204407,6 +204407,40 @@
       "text": "b4d203dea5b9"
     }
   },
+  "shell:userMenu.plan": {
+    "de": {
+      "from": "9df752d0aa60",
+      "text": "be3409926272"
+    },
+    "es": {
+      "from": "9df752d0aa60",
+      "text": "4711c0e51e03"
+    },
+    "fr": {
+      "from": "9df752d0aa60",
+      "text": "1f8b3b7575d8"
+    },
+    "it": {
+      "from": "9df752d0aa60",
+      "text": "eaa9e78b67a0"
+    },
+    "ja": {
+      "from": "9df752d0aa60",
+      "text": "6ecba26eba12"
+    },
+    "ko": {
+      "from": "9df752d0aa60",
+      "text": "c3ca18d47cb7"
+    },
+    "pt-BR": {
+      "from": "9df752d0aa60",
+      "text": "6b2fd49f048c"
+    },
+    "zh-CN": {
+      "from": "9df752d0aa60",
+      "text": "72c77e5e9d6f"
+    }
+  },
   "shell:userMenu.settings": {
     "de": {
       "from": "74a883a037bc",

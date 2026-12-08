@@ -1254,7 +1254,8 @@ export default function Sidebar({
                 <Tooltip content={t('sidebar.settings')}>
                   <button
                     ref={workspaceReturnFocusRef}
-                    className="chrome-btn--small shrink-0 ml-auto [-webkit-app-region:no-drag]"
+                    // Level with the account row's 36px, not centred on the plan line under it.
+                    className="chrome-btn--small shrink-0 ml-auto self-start mt-[7px] [-webkit-app-region:no-drag]"
                     onClick={() => onNavigate('settings')}
                     aria-label={t('sidebar.openSettings')}
                   >

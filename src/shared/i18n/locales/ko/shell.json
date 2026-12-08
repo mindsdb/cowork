@@ -334,6 +334,7 @@
     "changingOrg": "조직 변경 중",
     "organization": "조직",
     "account": "계정",
+    "plan": "{tier, select, free {무료 플랜} plus {Plus 플랜} pro {Pro 플랜} other {사용 중인 플랜}}",
     "settings": "설정",
     "billing": "결제 및 사용량",
     "members": "멤버",

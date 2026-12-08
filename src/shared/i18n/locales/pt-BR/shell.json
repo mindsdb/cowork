@@ -334,6 +334,7 @@
     "changingOrg": "Trocando de organização",
     "organization": "Organização",
     "account": "Conta",
+    "plan": "{tier, select, free {Plano gratuito} plus {Plano Plus} pro {Plano Pro} other {Seu plano}}",
     "settings": "Configurações",
     "billing": "Faturamento e uso",
     "members": "Membros",

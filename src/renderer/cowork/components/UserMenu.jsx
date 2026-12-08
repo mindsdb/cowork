@@ -38,6 +38,7 @@ import {
   LogOut,
   Palette,
   Settings,
+  Sparkles,
   UsersRound,
 } from 'lucide-react';
 import { Icon } from './ui/Icon';
@@ -58,6 +59,8 @@ import { organizationLabel, orgDisplayName } from '../../../shared/minds-orgs';
 import { accountInitials } from '../lib/accountUser';
 import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } from '../lib/analytics';
 import { offersBilling } from '../lib/billingLinks';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
+import { badgeVariants } from './ui/Badge';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
 import { useLanguagePicker } from '../views/settings/LanguageSection';
@@ -121,11 +124,38 @@ function Avatar({ user, size = 22 }) {
   );
 }
 
+
+/* The plan this personal organization is on, and the next one up as a small
+   pill: Free → Get Plus, Plus → Upgrade to Pro, Pro names the plan only. Only
+   someone who may buy sees it (useUpgradeOffer), so a member's row is unchanged.
+   No `placement` means the plan alone: the menu header can't hold a control
+   the arrow keys reach, so the menu offers the plan as an item instead. */
+function PlanStatus({ upgrade, placement = null, className = '' }) {
+  const { t } = useTranslation('shell');
+  if (!upgrade.eligible || !upgrade.plan?.tier) return null;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-3 ${className}`}>
+      <span>{t('userMenu.plan', { tier: upgrade.plan.tier })}</span>
+      {placement && upgrade.tier && (
+        <button
+          type="button"
+          onClick={() => upgrade.open(upgrade.tier, placement)}
+          // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
+          className={`${badgeVariants({ variant: 'accent', size: 'md' })} font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95`}
+        >
+          {t('usageGauge.upgrade', { tier: upgrade.tier })}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // `compact`: the avatar alone, for the collapsed sidebar's icon rail
 // (ENG-4923); the menu then opens to the right of it.
 // `onOpenAppearance` opens Display settings (theme and style) from the menu.
 export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = false }) {
   const { t } = useTranslation('shell');
+  const upgrade = useUpgradeOffer();
   const language = useLanguagePicker();
   const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -315,9 +345,17 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
             {user.email && user.email !== displayName && (
               <div className="text-[12px] text-ink-3 truncate" title={user.email}>{user.email}</div>
             )}
+            {/* The folded rail shows the avatar alone, so the plan lives here. */}
+            {compact && <PlanStatus upgrade={upgrade} className="mt-1" />}
           </div>
         </div>
       ),
+    },
+    compact && identity && upgrade.tier && {
+      id: 'upgrade',
+      icon: <span className="inline-flex text-accent">{icon(Sparkles)}</span>,
+      label: t('usageGauge.upgrade', { tier: upgrade.tier }),
+      onClick: () => upgrade.open(upgrade.tier, 'user_menu'),
     },
     identity && { divider: true },
     ...orgRows,
@@ -417,9 +455,16 @@ export function UserMenu({ user, onOpenSettings, onOpenAppearance, compact = fal
     </button>
   );
 
+  // The plan sits under the row, outside the trigger: a button can't hold one.
+  const planLine = !compact && upgrade.eligible && upgrade.plan?.tier;
   return (
     <>
-      {trigger}
+      {planLine ? (
+        <div className="flex-1 min-w-0 flex flex-col">
+          {trigger}
+          <PlanStatus upgrade={upgrade} placement="account_row" className="pl-[42px] pr-2 pb-1" />
+        </div>
+      ) : trigger}
       <Menu
         open={menuOpen}
         anchor={triggerRef.current}
