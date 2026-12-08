@@ -3,7 +3,7 @@
 // has no layout). `?plan=free|plus|pro`, `?lang=en|de|…`, `?welcome=0`.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '../../src/renderer/lib/i18n';
+import { whenI18nReady } from '../../src/renderer/lib/i18n';
 import HomeView from '../../src/renderer/cowork/views/HomeView';
 import { HubUsageContext } from '../../src/renderer/cowork/lib/hubUsageContext';
 import { ToastProvider } from '../../src/renderer/cowork/components/ui/Toast';
@@ -22,7 +22,8 @@ const usage = {
 };
 const noop = () => {};
 
-createRoot(document.getElementById('root')!).render(
+// After the chosen language's catalog has loaded, so `?lang=de` renders German.
+whenI18nReady().then(() => createRoot(document.getElementById('root')!).render(
   <ToastProvider>
     <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
       <main data-testid="main" style={{ height: '100vh', display: 'flex', flexDirection: 'column', minWidth: 0, position: 'relative' }}>
@@ -36,4 +37,4 @@ createRoot(document.getElementById('root')!).render(
       </main>
     </HubUsageContext.Provider>
   </ToastProvider>,
-);
+));

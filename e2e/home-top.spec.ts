@@ -17,6 +17,7 @@ for (const plan of ['free', 'plus', 'pro']) {
       const close = notice(page).getByRole('button');
       await expect(close).toBeVisible();
       if (plan !== 'pro') await expect(page.getByRole('button', { name: /Plus|Pro/ }).first()).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', lang);
 
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
