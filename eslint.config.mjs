@@ -4,7 +4,10 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 const SOURCE = '**/*.{js,jsx,mjs,ts,tsx}';
-const TOOLING = '{scripts,e2e,tests,release-smoke}/**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}';
+/* The tooling folders. package.json's lint:tooling script passes the same
+   folders to ESLint, so change both together. */
+const TOOLING_DIRS = '{scripts,e2e,tests,release-smoke}';
+const TOOLING = `${TOOLING_DIRS}/**/*.{js,cjs,mjs,jsx,ts,cts,mts,tsx}`;
 
 export default tseslint.config(
   { ignores: ['dist/**', 'src/renderer/public/**'] },
@@ -26,16 +29,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}', '{scripts,e2e,tests,release-smoke}/**/*.{ts,tsx,cts,mts}'],
+    files: ['src/**/*.{ts,tsx}', `${TOOLING_DIRS}/**/*.{ts,tsx,cts,mts}`],
     extends: [tseslint.configs.recommended],
   },
   // The launch helpers remove specific variables while copying the rest of an environment.
   {
-    files: ['{scripts,e2e,tests,release-smoke}/**/*.{js,cjs,mjs,jsx}'],
+    files: [`${TOOLING_DIRS}/**/*.{js,cjs,mjs,jsx}`],
     rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] },
   },
   {
-    files: ['{scripts,e2e,tests,release-smoke}/**/*.{ts,tsx,cts,mts}'],
+    files: [`${TOOLING_DIRS}/**/*.{ts,tsx,cts,mts}`],
     rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
   },
   {
@@ -65,7 +68,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['scripts/**/*.js', '{scripts,e2e,tests,release-smoke}/**/*.{cjs,cts}'],
+    files: ['scripts/**/*.js', `${TOOLING_DIRS}/**/*.{cjs,cts}`],
     languageOptions: { sourceType: 'commonjs' },
   },
 );

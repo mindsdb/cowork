@@ -157,10 +157,13 @@ jobs:
         # the PR was opened, which drops out of the checkout once the base moves.
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
+        # Check every baseline before failing, so one push reports every increase.
         run: |
+          status=0
           for baseline in eslint-suppressions.json eslint-tooling-suppressions.json oxlint-suppressions.json; do
-            node scripts/lint-suppressions.mjs "$BASE" "$baseline" >> "$GITHUB_STEP_SUMMARY"
+            node scripts/lint-suppressions.mjs "$BASE" "$baseline" >> "$GITHUB_STEP_SUMMARY" || status=1
           done
+          exit $status
 
   test:
     runs-on: ubuntu-latest # unit/component only — no native/Electron dep
@@ -196,7 +199,10 @@ jobs:
       - name: Translation check rules
         run: npm run test:i18n-check
       - name: Unit + component tests + coverage
-        run: npm run test:coverage
+        # The JUnit report lists every test ID, so a run's IDs can be compared
+        # with a staging run's. Naming reporters replaces Vitest's defaults, so
+        # the list repeats them.
+        run: npm run test:coverage -- --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=vitest-results.xml
       - name: Coverage summary
         # Renders the json-summary into the run's Summary tab. No third-party
         # action, no extra permissions (qa.md §7 supply-chain stance).
@@ -219,6 +225,12 @@ jobs:
         with:
           name: coverage
           path: coverage/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-results
+          path: vitest-results.xml
+          retention-days: 7
 
   build:
     runs-on: ubuntu-latest
@@ -243,6 +255,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # Bump this pin whenever cowork-server's staging branch changes any of the
+      # paths below, so the inline artifact fixtures test the shim that ships.
       - name: Check out the server preview shim for the inline artifact fixtures
         uses: actions/checkout@v4
         with:
@@ -268,9 +282,14 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser fixture suites
         run: |
-          npm run test:fixtures -- --reporter=list,junit
+          npm run test:fixtures -- --reporter=list,github,junit
           python3 scripts/check-native-results.py browser-fixtures.xml \
             --case 'repository picker accessibility with results and manual URL entry visible' \
+            --case 'artifact card accessibility with a disabled action and its reason visible' \
+            --case 'figure source accessibility with the popover open' \
+            --case 'scheduled page accessibility with Run and the menu visible' \
+            --case 'live artifacts page accessibility with its header and empty state visible' \
+            --case 'artifact viewer accessibility with the preview open' \
             --case 'picks made in the card and the viewer hold, and the state settles (index)' \
             --case 'picks made in the card and the viewer hold, and the state settles (count)' \
             --case 'picks made in the card and the viewer hold, and the state settles (echo)'

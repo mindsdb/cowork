@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { test, expect, type FrameLocator, type Page, type Route } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 // ENG-4684: a live inline artifact in real frames with the real preview shim.
 // The user ticks boxes in the chat card, opens Preview, ticks in the viewer,
@@ -21,9 +22,7 @@ import { test, expect, type FrameLocator, type Page, type Route } from '@playwri
 //   echo   the same, saving from its render (setState in render(), which
 //          also runs at start and for every state it is handed)
 
-const serverSource = process.env.COWORK_SERVER_SOURCE || (process.env.PREVIEW_SHIM
-  ? path.resolve(path.dirname(process.env.PREVIEW_SHIM), '../..')
-  : path.resolve(__dirname, '../../cowork-server'));
+const serverSource = process.env.COWORK_SERVER_SOURCE || path.resolve(__dirname, '../../cowork-server');
 let shimMarkup: string;
 test.beforeAll(() => {
   /* Use the server's HTML injector so the browser gets the same PDF helpers,
@@ -79,6 +78,16 @@ const picked = (frame: FrameLocator) => frame.locator('input[type=checkbox]')
   .evaluateAll((els: HTMLInputElement[]) => els.filter((e) => e.checked).map((e) => e.dataset.id).join(','));
 const mark = (page: Page, what: string) => page.evaluate((type) => (window as any).__inlineLog.push({ t: -1, type }), what);
 const stateReports = (page: Page) => page.evaluate(() => (window as any).__inlineLog.filter((e: any) => e.type === 'state').length);
+
+test('artifact viewer accessibility with the preview open', async ({ page }) => {
+  await fakeServer(page);
+  await page.goto('/?page=index');
+  await expect(inline(page).getByText('Ana Ruiz, Acme')).toBeVisible();
+  await page.getByRole('button', { name: 'Contacts to reach', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Contacts to reach' })).toBeVisible();
+  await expect(viewer(page).getByText('Ana Ruiz, Acme')).toBeVisible();
+  expect(await axeViolations(page, '[role="dialog"]')).toEqual([]);
+});
 
 for (const variant of ['index', 'count', 'echo']) {
   test(`picks made in the card and the viewer hold, and the state settles (${variant})`, async ({ page }) => {

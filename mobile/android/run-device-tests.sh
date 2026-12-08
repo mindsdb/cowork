@@ -23,18 +23,28 @@ run_cases() {
   local filter=$1 selection=$2 required
   shift 2
   adb shell am instrument -w -r -e "$filter" "$selection" "$runner" | tr -d '\r' | tee "$results/raw"
-  # am instrument can exit zero even for failed, ignored or missing tests.
-  grep -qx 'INSTRUMENTATION_CODE: -1' "$results/raw"
-  grep -Eq '^OK \([0-9]+ tests?\)$' "$results/raw"
-  if grep -Eq '^INSTRUMENTATION_STATUS_CODE: -' "$results/raw"; then return 1; fi
-  awk '
+  # am instrument can exit zero even for failed, ignored, or missing tests.
+  # A case's final status code is 0 when it passed and negative when it did not.
+  : > "$results/passed"
+  : > "$results/not-passed"
+  awk -v passed="$results/passed" -v not_passed="$results/not-passed" '
     /^INSTRUMENTATION_STATUS: class=/ { sub(/^INSTRUMENTATION_STATUS: class=/, ""); cls=$0 }
     /^INSTRUMENTATION_STATUS: test=/ { sub(/^INSTRUMENTATION_STATUS: test=/, ""); method=$0 }
     /^INSTRUMENTATION_STATUS_CODE:/ {
-      if ($2 == 0 && cls && method) print cls "#" method
+      if ($2 == 0 && cls && method) print cls "#" method > passed
+      if ($2 < 0) print "  " cls "#" method " (" $2 ")" > not_passed
       cls = method = ""
     }
-  ' "$results/raw" > "$results/passed"
+  ' "$results/raw"
+  if [ -s "$results/not-passed" ]; then
+    echo "Device cases that did not pass in the run with -e $filter $selection, by status code: error (-1), failure (-2), ignored (-3), or assumption failure (-4)" >&2
+    cat "$results/not-passed" >&2
+    return 1
+  fi
+  if ! grep -qx 'INSTRUMENTATION_CODE: -1' "$results/raw" || ! grep -Eq '^OK \([0-9]+ tests?\)$' "$results/raw"; then
+    echo "The device run with -e $filter $selection did not finish with OK" >&2
+    return 1
+  fi
   for required in "$@"; do
     if ! grep -Fxq "$required" "$results/passed"; then
       echo "Missing passing device case: $required" >&2

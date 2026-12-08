@@ -37,7 +37,7 @@
     "lint:tooling": "eslint --cache --cache-location node_modules/.cache/eslint-tooling/ --suppressions-location eslint-tooling-suppressions.json scripts e2e tests release-smoke",
     "lint:a11y": "oxlint src/renderer",
     "lint:fix": "npm run lint:src -- --fix && npm run lint:tooling -- --fix && npm run lint:a11y -- --fix",
-    "lint:prune": "eslint --prune-suppressions src && eslint --prune-suppressions --suppressions-location eslint-tooling-suppressions.json scripts e2e tests release-smoke && npm run lint:a11y -- --prune-suppressions",
+    "lint:prune": "npm run lint:src -- --prune-suppressions && npm run lint:tooling -- --prune-suppressions && npm run lint:a11y -- --prune-suppressions",
     "check:cowork-purity": "node scripts/check-cowork-purity.mjs",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test:i18n-check": "node --test scripts/i18n/check-lib.test.mjs",

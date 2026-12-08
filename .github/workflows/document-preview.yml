@@ -1,8 +1,18 @@
 name: Document preview
 
-# The document preview suite (playwright.document-preview.config.ts):
-#   web       Chromium against the preview harness, one spec per document type.
-#   electron  The desktop isolation spec against the built app, under xvfb.
+# The document preview suite (playwright.document-preview.config.ts), plus the
+# desktop cases that need a real runtime:
+#   web           Chromium against the preview harness, one spec per document type.
+#   electron      The real Electron quit-signal case (e2e/quit-signals.spec.ts) and
+#                 the desktop isolation spec against the built app, under xvfb.
+#   macos-native  The quarantine attribute and case-insensitive path cases, the
+#                 OS-sandboxed preview frame, and the ten OTA lifecycle cases
+#                 against a shell built with a fixed CalVer version.
+#
+# Each suite runs even when an earlier suite failed. A suite that needs the
+# build skips when the build did not succeed, and the native filesystem cases
+# skip only when `npm ci` failed. scripts/check-native-results.py fails the job
+# when a required case skipped.
 #
 # `workflow_call` only, like tests-unit.yml: the pull-request, staging and prod
 # pipelines each call it, so every event lands in one run tree. Concurrency
@@ -61,16 +71,20 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: npx install-electron --no
-      - name: Build main + renderer
-        run: npm run build
       - name: Install Electron Linux runtime deps
         run: sudo apt-get update && sudo apt-get install -y libsecret-1-0
+      - name: Build main + renderer
+        id: build
+        run: npm run build
       - name: Real Electron quit signals
-        run: xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts --reporter=list,junit
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts --reporter=list,github,junit
+          python3 scripts/check-native-results.py quit-signals.xml --case 'stops the sidecar and exits cleanly when Ctrl-C arrives as several signals'
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: quit-signals.xml
-      - run: python3 scripts/check-native-results.py quit-signals.xml --case 'stops the sidecar and exits cleanly when Ctrl-C arrives as several signals'
       - name: Run the electron project (headless via xvfb)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: xvfb-run --auto-servernum -- npx playwright test --config playwright.document-preview.config.ts --project electron
         env:
           # Surface the Electron main process stdout/stderr in the CI log; a
@@ -94,36 +108,42 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - uses: ./.github/actions/retry
+      - id: deps
+        uses: ./.github/actions/retry
         with:
           command: npm ci
-      - name: Real quarantine attribute and case-insensitive file paths
-        run: |
-          npx vitest run --project main src/main/download-quarantine.test.ts src/main/html-lint-runner.test.ts --reporter=default --reporter=junit --outputFile.junit=macos-vitest.xml
-          python3 scripts/check-native-results.py macos-vitest.xml \
-            --case 'leaves the mark Gatekeeper reads' \
-            --case 'serves a target whose folder the caller spells in another case than the disk'
-          node --test --test-reporter=junit scripts/inspectable-copy.test.mjs > macos-node.xml
-          python3 scripts/check-native-results.py macos-node.xml --case 'a copy inside the installed app is refused when the path differs only in case'
       - name: Download Electron binary
         uses: ./.github/actions/retry
         with:
           command: npx install-electron --no
       - name: Build the shell with a fixed version for the OTA fixtures
+        id: build
         env:
           VITE_APP_VERSION: '1.26.12.7.1'
         run: npm run build
+      - name: Real quarantine attribute and case-insensitive file paths
+        # Needs neither Electron nor the build, so only a failed install skips it.
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
+        run: |
+          npx vitest run --project main src/main/download-quarantine.test.ts src/main/html-lint-runner.test.ts --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=macos-vitest.xml
+          python3 scripts/check-native-results.py macos-vitest.xml \
+            --case 'leaves the mark Gatekeeper reads' \
+            --case 'serves a target whose folder the caller spells in another case than the disk'
+          node --test --test-reporter=junit scripts/inspectable-copy.test.mjs > macos-node.xml
+          python3 scripts/check-native-results.py macos-node.xml --case 'a copy inside the installed app is refused when the path differs only in case'
       - name: Native document preview sandbox
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-sandbox.xml
         run: |
-          npx playwright test --config playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,junit
+          npx playwright test --config playwright.document-preview.config.ts --project electron --grep 'runs the frame in an OS-sandboxed process on macOS' --reporter=list,github,junit
           python3 scripts/check-native-results.py macos-sandbox.xml --case 'runs the frame in an OS-sandboxed process on macOS'
       - name: OTA lifecycle with real cache directories
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           PLAYWRIGHT_JUNIT_OUTPUT_NAME: macos-ota.xml
         run: |
-          npx playwright test e2e/ota-lifecycle.spec.ts --reporter=list,junit
+          npx playwright test e2e/ota-lifecycle.spec.ts --reporter=list,github,junit
           python3 scripts/check-native-results.py macos-ota.xml --all 10 \
             --case 'serves a fresh unconstrained cache newer than the bundled renderer' \
             --case 'deletes an unsigned cache left by a shell from before signing, and serves bundled' \
@@ -140,6 +160,7 @@ jobs:
         with:
           name: macos-native-results
           path: macos-*.xml
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
