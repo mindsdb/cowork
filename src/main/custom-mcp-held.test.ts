@@ -18,12 +18,25 @@ vi.mock('electron', () => ({
 vi.mock('./cowork-home', () => ({ buildKind: () => 'dev' }));
 vi.mock('./keychain-fallback', () => ({ getFallbackPassword: vi.fn(), setFallbackPassword: vi.fn(), deleteFallbackPassword: vi.fn() }));
 
-const keychain = vi.hoisted(() => ({ entries: new Map<string, string>(), failFind: false }));
+/** `onGet` runs before a read answers and `onDelete` after a delete, so a test can interleave a switch. */
+const keychain = vi.hoisted(() => ({
+  entries: new Map<string, string>(),
+  failFind: false,
+  onGet: null as null | ((account: string) => Promise<void>),
+  onDelete: null as null | ((account: string) => Promise<void>),
+}));
 vi.mock('keytar', () => ({
   default: {
-    getPassword: async (_svc: string, account: string) => keychain.entries.get(account) ?? null,
+    getPassword: async (_svc: string, account: string) => {
+      await keychain.onGet?.(account);
+      return keychain.entries.get(account) ?? null;
+    },
     setPassword: async (_svc: string, account: string, password: string) => { keychain.entries.set(account, password); },
-    deletePassword: async (_svc: string, account: string) => keychain.entries.delete(account),
+    deletePassword: async (_svc: string, account: string) => {
+      const had = keychain.entries.delete(account);
+      await keychain.onDelete?.(account);
+      return had;
+    },
     findCredentials: async () => {
       if (keychain.failFind) throw new Error('no secret service');
       return [...keychain.entries].map(([account, password]) => ({ account, password }));
@@ -33,7 +46,7 @@ vi.mock('keytar', () => ({
 
 import { handOverCustomConnection, syncCustomMcpConnections, writeToolSwitch } from './custom-mcp-held';
 import { listConnectionIds, readPart, writePart } from './custom-mcp-keychain';
-import { hasRefreshLoop, stopRefreshLoop } from './custom-mcp-refresh';
+import { hasRefreshLoop, stopAllCustomRefreshLoops, stopRefreshLoop } from './custom-mcp-refresh';
 
 const ROOT = '/home/user/.cowork';
 const OTHER_ROOT = '/home/user/.cowork/orgs/acme';
@@ -116,6 +129,8 @@ beforeEach(() => {
   trust.customMcp = true;
   keychain.entries.clear();
   keychain.failFind = false;
+  keychain.onGet = null;
+  keychain.onDelete = null;
   server.records = [ID];
   server.puts = [];
   server.listStatus = 200;
@@ -134,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopAllCustomRefreshLoops();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -220,6 +236,75 @@ describe('handing custom MCP connections over at server start', () => {
 
     expect(server.puts[0].body).not.toHaveProperty('allowed_tools');
     expect(server.puts[0].body).toHaveProperty('access_token', 'AT-2');
+  });
+
+  it('retries a hand-over whose tool list a switch replaced while it was read, and hands the switched list over', async () => {
+    vi.useFakeTimers();
+    await seed(ROOT, ID);
+    let switching: Promise<void> = Promise.resolve();
+    keychain.onGet = async (account) => {
+      if (!account.includes('|tools#')) return;
+      keychain.onGet = null;
+      switching = writeToolSwitch(ROOT, ID, ['other']);
+      await switching;
+    };
+
+    await syncCustomMcpConnections(ROOT, current, fetchFn);
+    await switching;
+    expect(server.puts).toEqual([]);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(server.puts).toHaveLength(1);
+    expect(server.puts[0].body).toHaveProperty('allowed_tools', ['other']);
+  });
+
+  it('retries when a switch that began first is still removing the old tool list as the hand-over reads it', async () => {
+    vi.useFakeTimers();
+    const before = Array.from({ length: 200 }, (_, i) => `tool_${i}`);
+    const after = Array.from({ length: 200 }, (_, i) => `next_${i}`);
+    await seed(ROOT, ID, { tools: before });
+    let atFirstRead!: () => void;
+    const switchAtFirstRead = new Promise<void>((resolve) => { atFirstRead = resolve; });
+    let resumeSwitch!: () => void;
+    const switchResumed = new Promise<void>((resolve) => { resumeSwitch = resolve; });
+    let oldPiecesGone!: () => void;
+    const removed = new Promise<void>((resolve) => { oldPiecesGone = resolve; });
+    let finishSwitch!: () => void;
+    const switchFinishing = new Promise<void>((resolve) => { finishSwitch = resolve; });
+    let switchPaused = false;
+    keychain.onGet = async (account) => {
+      if (account.endsWith('|tools') && !switchPaused) {
+        // The switch's own first read: it has counted its start and not written yet.
+        switchPaused = true;
+        atFirstRead();
+        await switchResumed;
+      } else if (account.includes('|tools#') && account.endsWith('#0')) {
+        // The hand-over holds the old count; let the switch replace the list under it.
+        keychain.onGet = null;
+        resumeSwitch();
+        await removed;
+      }
+    };
+    let deletes = 0;
+    keychain.onDelete = async (account) => {
+      if (!account.includes('|tools#')) return;
+      deletes += 1;
+      if (deletes === 2) {
+        oldPiecesGone();
+        await switchFinishing;
+      }
+    };
+
+    const switching = writeToolSwitch(ROOT, ID, after);
+    await switchAtFirstRead;
+    await syncCustomMcpConnections(ROOT, current, fetchFn);
+    expect(server.puts).toEqual([]);
+    finishSwitch();
+    await switching;
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(server.puts).toHaveLength(1);
+    expect(server.puts[0].body).toHaveProperty('allowed_tools', after);
   });
 
   it('asks for no retry and warns the user when the login server refuses the grant', async () => {

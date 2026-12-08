@@ -24,6 +24,9 @@ const LIST_RETRY_KEY = ':list';
 // Bumped by every tool switch, per store and connection, so a hand-over that
 // read the keychain earlier leaves the tool list to the switch's own request.
 const toolChanges = new Map<string, number>();
+// Switches still writing, per store and connection. A switch that began before a
+// hand-over's reads moved the count already, and deletes old pieces before it moves it again.
+const switchesInFlight = new Map<string, number>();
 
 function changeKey(storeRoot: string, id: string): string {
   return `${storeRoot}|${id}`;
@@ -43,12 +46,22 @@ function noteToolChange(storeRoot: string, id: string): void {
  * Side effects: the keychain write; throws what the keychain throws.
  */
 export async function writeToolSwitch(storeRoot: string, id: string, tools: string[]): Promise<void> {
+  const key = changeKey(storeRoot, id);
+  switchesInFlight.set(key, (switchesInFlight.get(key) ?? 0) + 1);
   noteToolChange(storeRoot, id);
   try {
     await writePart(storeRoot, id, 'tools', JSON.stringify(tools));
   } finally {
     noteToolChange(storeRoot, id);
+    const left = (switchesInFlight.get(key) ?? 1) - 1;
+    if (left > 0) switchesInFlight.set(key, left);
+    else switchesInFlight.delete(key);
   }
+}
+
+/** Whether a tool switch overlapped reads that began at `changesSeen`. */
+function switchOverlapped(storeRoot: string, id: string, changesSeen: number): boolean {
+  return toolChangeCount(storeRoot, id) !== changesSeen || switchesInFlight.has(changeKey(storeRoot, id));
 }
 
 function toolChangeCount(storeRoot: string, id: string): number {
@@ -60,7 +73,8 @@ export type HandOverOutcome = 'done' | 'retry' | 'unusable' | 'gone';
 /**
  * Hands one connection's keychain settings, tools and a fresh token to the
  * server. `unusable` when the keychain set is missing or broken: nothing is
- * handed over, so the connection stays without settings. `gone` when the
+ * handed over, so the connection stays without settings. `retry` instead when
+ * the tool list could not be read while a tool switch was rewriting it. `gone` when the
  * server says the record no longer exists; its keychain entries are removed.
  */
 export async function handOverCustomConnection(
@@ -83,6 +97,7 @@ async function handOverLocked(
     const changesSeen = toolChangeCount(storeRoot, id);
     const settings = await readStoredSettings(storeRoot, id);
     const tools = await readStoredTools(storeRoot, id);
+    if (settings && !tools && switchOverlapped(storeRoot, id, changesSeen)) return 'retry';
     if (!settings || !tools) return 'unusable';
     let tokenFailed = false;
     let refused = false;
