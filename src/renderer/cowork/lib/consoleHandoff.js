@@ -10,7 +10,7 @@
 //                                                    …and where in the console it came from
 //   /?from=console&placement=sign-in                 the console's landing after a fresh sign-in
 //
-// The website's sign-up and sign-in buttons, on the use case a landing page is
+// The website's sign-up buttons, on the use case a landing page is
 // about, and how the visitor reached it:
 //
 //   /?from=site&usecase=slides&start=make&landing=…&campaign=…&content=…

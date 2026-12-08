@@ -1,4 +1,4 @@
-// A website sign-up or sign-in button opens Home on the use case the visitor
+// A website sign-up button opens Home on the use case the visitor
 // came for: selected in the box, nothing placed or sent, and the gallery open
 // on it where the gallery is offered. It applies once, and the arrival records
 // where the visitor came from.

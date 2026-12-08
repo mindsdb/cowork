@@ -202,7 +202,7 @@ describe('console handoff', () => {
   });
 });
 
-// The website's sign-up and sign-in buttons send what the visitor came for.
+// The website's sign-up buttons send what the visitor came for.
 describe('website handoff', () => {
   const FULL = '?from=site&usecase=slides&start=make&landing=slides-maker&campaign=pres_q4.v2&content=ad~7';
   const land = (search) => {
