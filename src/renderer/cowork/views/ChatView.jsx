@@ -2256,7 +2256,9 @@ export function ModelUnavailableCard({
         time={time}
         agentLabel={agentLabel}
         kind={t('chatView.kinds.model')}
-        title={code === 'model_restricted' || zdr ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
+        title={zdr
+          ? t('chatView.model.zdrRestrictedTitle', { model: label })
+          : code === 'model_restricted' ? t('chatView.model.restrictedTitle', { model: label }) : t('chatView.model.unavailableTitle', { model: label })}
         body={!PLATFORM_UI
           ? t('chatView.model.askOperatorBody')
           : zdr ? t('chatView.model.zdrRestrictedBody') : t('chatView.model.restrictedBody')}

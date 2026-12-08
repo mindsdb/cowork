@@ -47,7 +47,7 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   },
   // Zero data retention rules the model out; no credit or sign-in lifts it.
   zdr_restricted: {
-    title: (modelName) => i18n.t('composerNotices.modelUnavailable.title', { ns: 'code', model: modelName }),
+    title: (modelName) => i18n.t('composerNotices.zdrRestricted.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.zdrRestricted.body', { ns: 'code' }),
   },
   rate_limited: {

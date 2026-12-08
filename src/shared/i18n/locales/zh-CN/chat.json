@@ -163,6 +163,7 @@
     "model": {
       "thisModel": "此模型",
       "restrictedTitle": "{model} 已受限",
+      "zdrRestrictedTitle": "{model} 在零数据保留模式下不可用",
       "unavailableTitle": "{model} 暂时不可用",
       "askOperatorBody": "请让运营方检查已配置的模型及其访问权限。",
       "restrictedBody": "你所在组织的管理员限制了此模型。请在“设置”中选择其他模型。",

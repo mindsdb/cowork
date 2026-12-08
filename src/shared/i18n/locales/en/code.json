@@ -1440,6 +1440,7 @@
       "body": "Choose another model, then continue in this task."
     },
     "zdrRestricted": {
+      "title": "{model} isn't available under zero data retention",
       "body": "Zero data retention is on for your organization, so this model isn't available. Choose another model, then continue in this task."
     },
     "rateLimited": {

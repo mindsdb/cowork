@@ -113,7 +113,8 @@ describe('ComposerLip', () => {
 
   it('says zero data retention rules the model out and offers a model change, not a sign-in', () => {
     const { onChooseModel } = renderFailure('zdr_restricted', 'server returned 403');
-    expect(screen.getByText('GPT 5.6 Sol is not available.')).toBeInTheDocument();
+    expect(screen.getByText("GPT 5.6 Sol isn't available under zero data retention.")).toBeInTheDocument();
+    expect(screen.queryByText('GPT 5.6 Sol is not available.')).not.toBeInTheDocument();
     expect(screen.getByText(/Zero data retention is on for your organization/)).toBeInTheDocument();
     expect(screen.queryByText('Your sign-in does not match this server.')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add credits' })).not.toBeInTheDocument();

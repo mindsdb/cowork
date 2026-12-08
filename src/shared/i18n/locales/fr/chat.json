@@ -163,6 +163,7 @@
     "model": {
       "thisModel": "Ce modèle",
       "restrictedTitle": "{model} est restreint",
+      "zdrRestrictedTitle": "{model} n’est pas disponible avec la conservation zéro des données",
       "unavailableTitle": "{model} n’est pas disponible pour le moment",
       "askOperatorBody": "Demandez à votre opérateur de vérifier le modèle configuré et ses accès.",
       "restrictedBody": "Un administrateur de votre organisation a restreint ce modèle. Choisissez un autre modèle dans les paramètres.",

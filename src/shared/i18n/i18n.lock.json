@@ -42703,6 +42703,40 @@
       "text": "f3136008e2db"
     }
   },
+  "chat:chatView.model.zdrRestrictedTitle": {
+    "de": {
+      "from": "bde8c67f2747",
+      "text": "40a7e65501c3"
+    },
+    "es": {
+      "from": "bde8c67f2747",
+      "text": "6b506e24dadc"
+    },
+    "fr": {
+      "from": "bde8c67f2747",
+      "text": "50470b795cf6"
+    },
+    "it": {
+      "from": "bde8c67f2747",
+      "text": "db01105c3282"
+    },
+    "ja": {
+      "from": "bde8c67f2747",
+      "text": "b4a772db6584"
+    },
+    "ko": {
+      "from": "bde8c67f2747",
+      "text": "c3d88aa6d37e"
+    },
+    "pt-BR": {
+      "from": "bde8c67f2747",
+      "text": "9e82c7ceea18"
+    },
+    "zh-CN": {
+      "from": "bde8c67f2747",
+      "text": "9441d2a81b9f"
+    }
+  },
   "chat:chatView.nextSteps.anotherFile": {
     "de": {
       "from": "80895a4bb89e",
@@ -62455,6 +62489,40 @@
     "zh-CN": {
       "from": "d8470900cf18",
       "text": "7e4eb37c052a"
+    }
+  },
+  "code:composerNotices.zdrRestricted.title": {
+    "de": {
+      "from": "bde8c67f2747",
+      "text": "40a7e65501c3"
+    },
+    "es": {
+      "from": "bde8c67f2747",
+      "text": "6b506e24dadc"
+    },
+    "fr": {
+      "from": "bde8c67f2747",
+      "text": "50470b795cf6"
+    },
+    "it": {
+      "from": "bde8c67f2747",
+      "text": "db01105c3282"
+    },
+    "ja": {
+      "from": "bde8c67f2747",
+      "text": "b4a772db6584"
+    },
+    "ko": {
+      "from": "bde8c67f2747",
+      "text": "c3d88aa6d37e"
+    },
+    "pt-BR": {
+      "from": "bde8c67f2747",
+      "text": "9e82c7ceea18"
+    },
+    "zh-CN": {
+      "from": "bde8c67f2747",
+      "text": "9441d2a81b9f"
     }
   },
   "code:connectors.addAccount": {

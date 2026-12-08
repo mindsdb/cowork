@@ -288,7 +288,8 @@ describe('zdr_restricted card', () => {
         onSwitchToAirAndResend={vi.fn()}
       />,
     );
-    expect(screen.getByText('Claude Opus 4.8 is restricted')).toBeInTheDocument();
+    expect(screen.getByText("Claude Opus 4.8 isn't available under zero data retention")).toBeInTheDocument();
+    expect(screen.queryByText('Claude Opus 4.8 is restricted')).toBeNull();
     expect(screen.getByText("Zero data retention is on for your organization, so this model isn't available. Choose another model in Settings.")).toBeInTheDocument();
     expect(screen.queryByText(/admin/i)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();

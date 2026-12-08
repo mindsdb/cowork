@@ -1440,6 +1440,7 @@
       "body": "Escolha outro modelo e continue nesta tarefa."
     },
     "zdrRestricted": {
+      "title": "{model} não está disponível com a retenção zero de dados",
       "body": "A retenção zero de dados está ativada na sua organização, então este modelo não está disponível. Escolha outro modelo e continue nesta tarefa."
     },
     "rateLimited": {

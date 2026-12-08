@@ -1440,6 +1440,7 @@
       "body": "Choisissez un autre modèle, puis continuez dans cette tâche."
     },
     "zdrRestricted": {
+      "title": "{model} n’est pas disponible avec la conservation zéro des données",
       "body": "La conservation zéro des données est activée pour votre organisation, ce modèle n'est donc pas disponible. Choisissez un autre modèle, puis poursuivez cette tâche."
     },
     "rateLimited": {
