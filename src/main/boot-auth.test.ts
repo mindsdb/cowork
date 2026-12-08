@@ -4,6 +4,7 @@ import path from 'path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runBootAuth, type BootAuthDeps } from './boot-auth';
+import { decideConfigured, type ConfiguredAnswer } from './boot-configured';
 import type { TokenRefreshResult } from './minds-auth';
 
 function deferred<T>() {
@@ -74,5 +75,53 @@ describe('runBootAuth, backend not installed', () => {
     expect(d.refreshTokensOnly).not.toHaveBeenCalled();
     expect(d.resolveBootServer).toHaveBeenCalledOnce();
     expect(d.bootUpdateDone).toHaveBeenCalledOnce();
+  });
+
+  /*
+   * The routing answer is read where checkConfigured reads it: the moment
+   * bootServerSettled resolves, with no sidecar running and the access token
+   * only in memory.
+   */
+  function signedInBoot(outcome: TokenRefreshResult) {
+    let accessToken: string | null = null;
+    let answer: ConfiguredAnswer | null = null;
+    const order: string[] = [];
+    const d = deps({
+      antonInstalled: false,
+      refreshTokensOnly: vi.fn(async (): Promise<TokenRefreshResult> => {
+        order.push('refresh');
+        accessToken = outcome.status === 'handoff_pending' ? outcome.token : null;
+        return outcome;
+      }),
+      resolveBootServer: vi.fn(() => {
+        order.push('resolve');
+        void decideConfigured({
+          env: { ANTON_TERMS_CONSENT: 'true', ANTON_MINDS_ENABLED: 'true' },
+          signOutRoutingActive: () => false,
+          readServer: async () => ({ kind: 'unreachable' }),
+          hasMindsCredential: async () => accessToken !== null,
+        }).then((a) => { answer = a; });
+      }),
+    });
+    return { d, order, answer: () => answer };
+  }
+
+  it('refreshes a stored session before routing, so a signed-in user goes to setup', async () => {
+    const boot = signedInBoot({ status: 'handoff_pending', token: 'access' });
+    expect(await runBootAuth(boot.d)).toBe('not-installed');
+    await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
+    expect(boot.answer()).toEqual({ configured: true, provider: 'minds_cloud' });
+    expect(boot.order).toEqual(['refresh', 'resolve']);
+    expect(boot.d.bootUpdateDone).toHaveBeenCalledOnce();
+  });
+
+  it('sends a dead session to sign-in, with the API keys stripped first', async () => {
+    fs.writeFileSync(envPath, 'ANTON_TERMS_CONSENT=true\nANTON_MINDS_API_KEY=old\nANTON_MINDS_ENABLED=true', 'utf-8');
+    const boot = signedInBoot({ status: 'invalid_grant' });
+    expect(await runBootAuth(boot.d)).toBe('not-installed');
+    await vi.waitFor(() => expect(boot.answer()).not.toBeNull());
+    expect(fs.readFileSync(envPath, 'utf-8')).toBe('ANTON_TERMS_CONSENT=true\nANTON_MINDS_ENABLED=true');
+    expect(boot.answer()).toEqual({ configured: false, provider: '' });
+    expect(boot.order).toEqual(['refresh', 'resolve']);
   });
 });

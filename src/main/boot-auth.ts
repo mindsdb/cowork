@@ -26,18 +26,23 @@ export type BootAuthNext = 'start-server' | 'not-installed';
 /**
  * Run the boot sign-in step.
  *
- * Not installed: releases both boot gates and returns `not-installed`.
- * Installed: awaits the stored session's refresh and returns `start-server`;
- * app.ts then starts the server and releases the gates itself.
+ * Both paths first await the stored session's refresh. The access token lives
+ * only in memory, so routing released before it would read a signed-in user
+ * as signed out.
+ * Not installed: then releases both boot gates and returns `not-installed`.
+ * Installed: returns `start-server`; app.ts then starts the server and
+ * releases the gates itself.
  */
 export async function runBootAuth(deps: BootAuthDeps): Promise<BootAuthNext> {
   if (!deps.antonInstalled) {
     diagnostic("main.app", "INFO", "server_skipped_cowork_server_not_installed_setup_screen_will_handle", '[server] skipped: cowork-server not installed; setup screen will handle.');
+  }
+  await refreshStoredSession(deps);
+  if (!deps.antonInstalled) {
     deps.resolveBootServer();
     deps.bootUpdateDone();  // no boot poll on this path — don't strand the gate
     return 'not-installed';
   }
-  await refreshStoredSession(deps);
   return 'start-server';
 }
 
