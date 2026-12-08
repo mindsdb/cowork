@@ -166,7 +166,8 @@
       "addFunds": "Guthaben aufladen",
       "setUpAutoTopUp": "Automatisches Aufladen einrichten",
       "manageAutoTopUp": "Automatisches Aufladen verwalten",
-      "updatePaymentMethod": "Zahlungsmethode aktualisieren"
+      "updatePaymentMethod": "Zahlungsmethode aktualisieren",
+      "turnOnBalanceUse": "Guthabennutzung aktivieren"
     },
     "free": {
       "title": "Gratiskontingent",

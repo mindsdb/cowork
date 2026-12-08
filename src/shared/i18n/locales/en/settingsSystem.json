@@ -166,7 +166,8 @@
       "addFunds": "Add funds",
       "setUpAutoTopUp": "Set up auto top up",
       "manageAutoTopUp": "Manage auto top up",
-      "updatePaymentMethod": "Update payment method"
+      "updatePaymentMethod": "Update payment method",
+      "turnOnBalanceUse": "Turn on balance use"
     },
     "free": {
       "title": "Free allowance",

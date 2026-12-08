@@ -166,7 +166,8 @@
       "addFunds": "Aggiungi fondi",
       "setUpAutoTopUp": "Configura ricarica automatica",
       "manageAutoTopUp": "Gestisci ricarica automatica",
-      "updatePaymentMethod": "Aggiorna metodo di pagamento"
+      "updatePaymentMethod": "Aggiorna metodo di pagamento",
+      "turnOnBalanceUse": "Attiva uso del saldo"
     },
     "free": {
       "title": "Quota gratuita",

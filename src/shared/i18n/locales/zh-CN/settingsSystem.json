@@ -166,7 +166,8 @@
       "addFunds": "充值",
       "setUpAutoTopUp": "设置自动充值",
       "manageAutoTopUp": "管理自动充值",
-      "updatePaymentMethod": "更新付款方式"
+      "updatePaymentMethod": "更新付款方式",
+      "turnOnBalanceUse": "开启余额使用"
     },
     "free": {
       "title": "免费额度",

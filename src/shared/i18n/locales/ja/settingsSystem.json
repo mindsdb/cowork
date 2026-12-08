@@ -166,7 +166,8 @@
       "addFunds": "残高を追加",
       "setUpAutoTopUp": "自動チャージを設定",
       "manageAutoTopUp": "自動チャージを管理",
-      "updatePaymentMethod": "支払い方法を更新"
+      "updatePaymentMethod": "支払い方法を更新",
+      "turnOnBalanceUse": "残高の利用をオンにする"
     },
     "free": {
       "title": "無料枠",

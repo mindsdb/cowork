@@ -166,7 +166,8 @@
       "addFunds": "Ajouter des fonds",
       "setUpAutoTopUp": "Configurer la recharge automatique",
       "manageAutoTopUp": "Gérer la recharge automatique",
-      "updatePaymentMethod": "Mettre à jour le moyen de paiement"
+      "updatePaymentMethod": "Mettre à jour le moyen de paiement",
+      "turnOnBalanceUse": "Activer l’utilisation du solde"
     },
     "free": {
       "title": "Quota gratuit",

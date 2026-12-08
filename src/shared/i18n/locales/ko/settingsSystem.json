@@ -166,7 +166,8 @@
       "addFunds": "잔액 충전",
       "setUpAutoTopUp": "자동 충전 설정",
       "manageAutoTopUp": "자동 충전 관리",
-      "updatePaymentMethod": "결제 수단 업데이트"
+      "updatePaymentMethod": "결제 수단 업데이트",
+      "turnOnBalanceUse": "잔액 사용 켜기"
     },
     "free": {
       "title": "무료 제공량",

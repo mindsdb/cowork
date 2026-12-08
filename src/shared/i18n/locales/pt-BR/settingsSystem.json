@@ -166,7 +166,8 @@
       "addFunds": "Adicionar fundos",
       "setUpAutoTopUp": "Configurar recarga automática",
       "manageAutoTopUp": "Gerenciar recarga automática",
-      "updatePaymentMethod": "Atualizar forma de pagamento"
+      "updatePaymentMethod": "Atualizar forma de pagamento",
+      "turnOnBalanceUse": "Ativar uso do saldo"
     },
     "free": {
       "title": "Cota gratuita",

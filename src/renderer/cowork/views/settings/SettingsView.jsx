@@ -3,16 +3,16 @@ import { Fragment, useState, useEffect, useMemo, useRef } from 'react';
 import { useId } from 'react';
 import Ico from '../../components/Icons';
 import { validateSettings, revealSettingKey, testProviders, fetchRecommendedModels } from '../../api';
-import { isModelLocked, isModelRestricted, isModelBudgetReached } from '../../lib/modelCatalog';
+import { isModelLocked, isModelRestricted, isModelBudgetReached, isModelNotInTier, WINDOW_ALLOWANCE_EXHAUSTED_REASON } from '../../lib/modelCatalog';
 import { providerTypeToKeyField, providerValueToType, resolveRoleModel, resolveModelPickerValue, resolveImageModel, buildModelOptions, displayModelLabel, effectiveRoleModel, effectiveRoleProvider, mergeRecommendedModels, budgetSpec, clampBudgetValue, clampBudgets, BUDGET_FIELDS, isBudgetUnlimited, resolveBudgetRestore, toDisplayUnits, toNaturalUnits, formatCount, routerRoleSubtitle, showJevSwitch, showRouterRoleRow, jevClassifySwitch } from '../../lib/settingsTransform';
 import { MODEL_REFRESH_TTL_MS } from '../../lib/modelRefresh';
 import { trackBillingOpened } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
-import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
+import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, formatResetTime, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
 import { offersBilling } from '../../lib/billingLinks';
-import { planOf } from '../../lib/subscriptionPlan';
+import { planOf, windowState } from '../../lib/subscriptionPlan';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
 import { Badge, Button, Input, Checkbox, Select, Tooltip } from '../../components/ui';
@@ -244,9 +244,11 @@ function ViewBudgetsLink({ children, fromDenial = false }) {
    names it and gives the way out. A restricted model has no billing way out,
    so its line has no link; a budget-stopped one links to Budgets. Exported
    for the visual fixture. */
-export function UnavailableModelHint({ label, restricted, budgetReached = false, isBillingOwner = false }) {
+export function UnavailableModelHint({ label, restricted, budgetReached = false, windowLocked = false, tierLocked = false, isBillingOwner = false }) {
   const { t } = useTranslation('settings');
   const consoleLink = useConsoleLink();
+  const usage = useHubUsageContext()?.usage || null;
+  const plan = planOf(usage);
   if (!PLATFORM_UI) {
     return <div className="text-[11.5px] text-ink-3">{t('agent.modelUnavailable', { model: label })}</div>;
   }
@@ -265,6 +267,39 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
       <div className="text-[11.5px] text-ink-3">
         {t('agent.modelBudgetReached', { model: label })}{' '}
         <ViewBudgetsLink>{t('agent.viewBudgets')}</ViewBudgetsLink>
+      </div>
+    );
+  }
+  // Balance use off (ENG-4707): credits alone won't run it, so link to the setting.
+  if (plan?.useBalanceBeyondPlan === false && (windowLocked || tierLocked)) {
+    const time = windowLocked ? formatResetTime(windowState(plan).exhausted?.resetsAt) : null;
+    const key = tierLocked ? 'agent.modelNotInPlanBalanceOff'
+      : time ? 'agent.modelPausedBalanceOff' : 'agent.modelPausedBalanceOffNoTime';
+    return (
+      <div className="text-[11.5px] text-ink-3">
+        {withLink(t(key, { model: label, time, link: LINK_TOKEN }), (
+          <button
+            type="button"
+            onClick={() => {
+              trackBillingOpened('balance_use_off');
+              return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
+            }}
+            className={LINK_BTN}
+          >{t('agent.turnOnBalanceUse')}</button>
+        ))}
+        {balanceKnownEmpty(usage) && (
+          <>
+            {' '}
+            <button
+              type="button"
+              onClick={() => {
+                trackBillingOpened('locked_model_hint');
+                return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+              }}
+              className={LINK_BTN}
+            >{t('agent.addFunds')}</button>
+          </>
+        )}
       </div>
     );
   }
@@ -2003,6 +2038,8 @@ export default function SettingsView({
                                   label={displayModelLabel(curModel, settings.modelLabels || {})}
                                   restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
                                   budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, curModel)}
+                                  windowLocked={(settings.modelDisabledReasons || {})[curModel] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                                  tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, curModel)}
                                   isBillingOwner={isBillingOwner}
                                 />
                               )}
@@ -2097,6 +2134,8 @@ export default function SettingsView({
                             label={displayModelLabel(curModel, settings.modelLabels || {})}
                             restricted={isModelRestricted(modelEnabled, settings.modelDisabledReasons, curModel)}
                             budgetReached={isModelBudgetReached(modelEnabled, settings.modelDisabledReasons, curModel)}
+                            windowLocked={(settings.modelDisabledReasons || {})[curModel] === WINDOW_ALLOWANCE_EXHAUSTED_REASON}
+                            tierLocked={isModelNotInTier(modelEnabled, settings.modelDisabledReasons, curModel)}
                             isBillingOwner={isBillingOwner}
                           />
                         )}

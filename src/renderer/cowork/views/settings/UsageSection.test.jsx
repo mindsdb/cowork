@@ -10,7 +10,7 @@ vi.mock('../../hooks/useAccountUser', () => ({ useAccountUser: () => accountMock
 
 import UsageSection from './UsageSection';
 import { HubUsageContext } from '../../lib/hubUsageContext';
-import { MINDS_ADD_FUNDS_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../../lib/mindsUrls';
+import { MINDS_ADD_FUNDS_URL, MINDS_BALANCE_USE_URL, MINDS_BILLING_URL, consoleUrlFor } from '../../../lib/mindsUrls';
 
 // Console links name the session's organization and account (ENG-4333).
 const forOrg = (url) => consoleUrlFor(url, { organizationId: 'org-1', subject: 'u1' });
@@ -242,6 +242,19 @@ describe('UsageSection plan card', () => {
     personal();
     renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));
     expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('offers Turn on balance use only while the setting is off (ENG-4707)', async () => {
+    personal();
+    const { unmount } = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));
+    await userEvent.click(screen.getByRole('button', { name: /Turn on balance use/ }));
+    expect(hostMock.host.openExternal.mock.calls.at(-1)[0]).toBe(forOrg(MINDS_BALANCE_USE_URL));
+    unmount();
+    for (const on of [true, null]) {
+      const r = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));
+      expect(screen.queryByRole('button', { name: /Turn on balance use/ })).toBeNull();
+      r.unmount();
+    }
   });
 
   it('on Plus, shows the plan, its renewal, both windows as percentages, and Upgrade and Manage', async () => {

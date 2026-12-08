@@ -158813,6 +158813,40 @@
       "text": "44455611b910"
     }
   },
+  "settings:agent.addFunds": {
+    "de": {
+      "from": "e826c600400e",
+      "text": "330f792f9b94"
+    },
+    "es": {
+      "from": "e826c600400e",
+      "text": "6e13a24bfea0"
+    },
+    "fr": {
+      "from": "e826c600400e",
+      "text": "a5eff847a8e0"
+    },
+    "it": {
+      "from": "e826c600400e",
+      "text": "0388f701c9f2"
+    },
+    "ja": {
+      "from": "e826c600400e",
+      "text": "b5b6a8d7ba26"
+    },
+    "ko": {
+      "from": "e826c600400e",
+      "text": "500860c811a4"
+    },
+    "pt-BR": {
+      "from": "e826c600400e",
+      "text": "71002459f890"
+    },
+    "zh-CN": {
+      "from": "e826c600400e",
+      "text": "2c363db2eabc"
+    }
+  },
   "settings:agent.checking": {
     "de": {
       "from": "4b52b70219a9",
@@ -159219,6 +159253,108 @@
     "zh-CN": {
       "from": "1672b6c1e3db",
       "text": "9cb400840d5c"
+    }
+  },
+  "settings:agent.modelNotInPlanBalanceOff": {
+    "de": {
+      "from": "740a3e077c8b",
+      "text": "c4bcba189a3a"
+    },
+    "es": {
+      "from": "740a3e077c8b",
+      "text": "3d9951e1c63e"
+    },
+    "fr": {
+      "from": "740a3e077c8b",
+      "text": "67c1c59249a1"
+    },
+    "it": {
+      "from": "740a3e077c8b",
+      "text": "cce2331fcc7b"
+    },
+    "ja": {
+      "from": "740a3e077c8b",
+      "text": "fcaca6d2daaa"
+    },
+    "ko": {
+      "from": "740a3e077c8b",
+      "text": "f0278a133fd3"
+    },
+    "pt-BR": {
+      "from": "740a3e077c8b",
+      "text": "4d7909c3f883"
+    },
+    "zh-CN": {
+      "from": "740a3e077c8b",
+      "text": "e0935ff4d0fc"
+    }
+  },
+  "settings:agent.modelPausedBalanceOff": {
+    "de": {
+      "from": "cff5e9352230",
+      "text": "62b66be1fa3a"
+    },
+    "es": {
+      "from": "cff5e9352230",
+      "text": "5c4ce43f310d"
+    },
+    "fr": {
+      "from": "cff5e9352230",
+      "text": "e3bd73713645"
+    },
+    "it": {
+      "from": "cff5e9352230",
+      "text": "5b7c223e545b"
+    },
+    "ja": {
+      "from": "cff5e9352230",
+      "text": "3a243d84cb28"
+    },
+    "ko": {
+      "from": "cff5e9352230",
+      "text": "a56db2f01451"
+    },
+    "pt-BR": {
+      "from": "cff5e9352230",
+      "text": "f1ac39b973d8"
+    },
+    "zh-CN": {
+      "from": "cff5e9352230",
+      "text": "6329270881c5"
+    }
+  },
+  "settings:agent.modelPausedBalanceOffNoTime": {
+    "de": {
+      "from": "0589d549a01b",
+      "text": "1a372bbd6ec5"
+    },
+    "es": {
+      "from": "0589d549a01b",
+      "text": "b1ec25eb4917"
+    },
+    "fr": {
+      "from": "0589d549a01b",
+      "text": "360497f7ae23"
+    },
+    "it": {
+      "from": "0589d549a01b",
+      "text": "abcf0fedc142"
+    },
+    "ja": {
+      "from": "0589d549a01b",
+      "text": "7ada3c2e0175"
+    },
+    "ko": {
+      "from": "0589d549a01b",
+      "text": "645e673ec2af"
+    },
+    "pt-BR": {
+      "from": "0589d549a01b",
+      "text": "8b67bb2c51ae"
+    },
+    "zh-CN": {
+      "from": "0589d549a01b",
+      "text": "f1948c8e4e7e"
     }
   },
   "settings:agent.modelRestricted": {
@@ -159695,6 +159831,40 @@
     "zh-CN": {
       "from": "7274a6b3f958",
       "text": "19dd57394b91"
+    }
+  },
+  "settings:agent.turnOnBalanceUse": {
+    "de": {
+      "from": "89d4af5addb9",
+      "text": "f11b9871a37b"
+    },
+    "es": {
+      "from": "89d4af5addb9",
+      "text": "38fb810b054e"
+    },
+    "fr": {
+      "from": "89d4af5addb9",
+      "text": "da79b6b8e252"
+    },
+    "it": {
+      "from": "89d4af5addb9",
+      "text": "08c9e214673c"
+    },
+    "ja": {
+      "from": "89d4af5addb9",
+      "text": "775853bad7a7"
+    },
+    "ko": {
+      "from": "89d4af5addb9",
+      "text": "04ca7dd72dbe"
+    },
+    "pt-BR": {
+      "from": "89d4af5addb9",
+      "text": "aaa3bcb74a9b"
+    },
+    "zh-CN": {
+      "from": "89d4af5addb9",
+      "text": "0532ba7ef6bf"
     }
   },
   "settings:agent.unknownNotConfigured": {
@@ -174791,6 +174961,40 @@
     "zh-CN": {
       "from": "e33ca64f796a",
       "text": "db9748c1a0c1"
+    }
+  },
+  "settingsSystem:usage.actions.turnOnBalanceUse": {
+    "de": {
+      "from": "89d4af5addb9",
+      "text": "f11b9871a37b"
+    },
+    "es": {
+      "from": "89d4af5addb9",
+      "text": "38fb810b054e"
+    },
+    "fr": {
+      "from": "89d4af5addb9",
+      "text": "da79b6b8e252"
+    },
+    "it": {
+      "from": "89d4af5addb9",
+      "text": "08c9e214673c"
+    },
+    "ja": {
+      "from": "89d4af5addb9",
+      "text": "775853bad7a7"
+    },
+    "ko": {
+      "from": "89d4af5addb9",
+      "text": "04ca7dd72dbe"
+    },
+    "pt-BR": {
+      "from": "89d4af5addb9",
+      "text": "aaa3bcb74a9b"
+    },
+    "zh-CN": {
+      "from": "89d4af5addb9",
+      "text": "0532ba7ef6bf"
     }
   },
   "settingsSystem:usage.actions.updatePaymentMethod": {
