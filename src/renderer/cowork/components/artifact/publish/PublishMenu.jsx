@@ -18,11 +18,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import Ico from '../../Icons';
-import { Alert, Button, OutsidePressLayer, Spinner, Tooltip } from '../../ui';
+import { Alert, Button, Checkbox, OutsidePressLayer, Spinner, Tooltip } from '../../ui';
 import { unrecordedLinkWarning } from './linkLeftLive';
 import i18n, { useTranslation } from '../../../../lib/i18n';
 import { copyText } from '../../../lib/clipboard';
-import { reportLinkCopied, reportShareOpened } from '../../../lib/artifactShareAnalytics';
+import {
+  reportCopyWarningAnswered, reportLinkCopied, reportShareOpened, reportSharePanelShown, shareSnapshot,
+} from '../../../lib/artifactShareAnalytics';
+import { SHARE_PANEL, copyNeedsWarning, sharePanelFor } from './sharePanel';
+import { COPY_WARNING_CHOICE, OwnerOnlyCopyWarning } from './OwnerOnlyCopyWarning';
 import {
   ACCESS_LABELS,
   AccessChooser,
@@ -117,11 +121,13 @@ function FooterButton({ onClick, disabled, primary, busy, busyLabel, title, chil
   );
 }
 
-function UrlField({ url, onCopied }) {
+// `beforeCopy`, when given, runs instead of the copy (the owner-only warning).
+function UrlField({ url, onCopied, beforeCopy = null }) {
   const { t } = useTranslation('artifacts');
   const [copied, setCopied] = useState(false);
   const display = (url || '').replace(/^https?:\/\//, '');
   const onCopy = async () => {
+    if (beforeCopy) { beforeCopy(); return; }
     if (await copyText(url)) {
       onCopied?.();
       setCopied(true);
@@ -258,6 +264,41 @@ export function NotifyConfirm({ added, sharing, orgName, busy, choice, onDecide 
   );
 }
 
+/* "Email Sam Lee a link": who the people a share adds are, by name, the
+   first few then "and N others". */
+function useAddedNames(added, { sharing, orgName }) {
+  const items = useRecipientItems(
+    { userIds: added.userIds, emails: added.emails },
+    { teamsState: sharing?.teams || null, orgName, emailsOnly: !sharing },
+  );
+  const first = items.slice(0, NOTIFY_SHOWN).map((item) => item.primary).join(', ');
+  return { first, more: Math.max(0, items.length - NOTIFY_SHOWN), all: items.map((item) => item.primary).join(', ') };
+}
+
+// The choose panel's "email them" box, ticked by default, beside Share.
+function EmailAddedCheckbox({ added, sharing, orgName, checked, onCheckedChange, disabled }) {
+  const { t } = useTranslation('artifacts');
+  const names = useAddedNames(added, { sharing, orgName });
+  return (
+    <label className="flex min-w-0 flex-1 items-center gap-2 cursor-pointer font-body text-[13px] text-ink" title={names.all} data-testid="email-added">
+      <Checkbox size="sm" checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
+      <span className="truncate">{t('publish.emailAdded', { names: names.first, more: names.more })}</span>
+    </label>
+  );
+}
+
+// After a share from the choose panel: that it saved, and who was emailed
+// when the server says the email went out.
+function SharedResult({ added, sharing, orgName, emailed }) {
+  const { t } = useTranslation('artifacts');
+  const names = useAddedNames(added, { sharing, orgName });
+  return (
+    <Alert variant="success" className={ALERT_ROW} data-testid="share-result">
+      {emailed ? t('publish.result.sharedEmailed', { names: names.first, more: names.more }) : t('publish.result.shared')}
+    </Alert>
+  );
+}
+
 function ErrorRow({ message }) {
   if (!message) return null;
   return <Alert variant="danger" className={ALERT_ROW}>{message}</Alert>;
@@ -341,6 +382,9 @@ const openedRequests = new WeakSet();
 export function PublishMenu({
   controller, disabled = false, disabledReason = '', noun = 'app', followsEdits = false,
   openRequest = null, onRequestClosed,
+  // A count the viewer header raises to open the panel on the choices
+  // ("Choose who" at its copy warning).
+  chooseSignal = 0,
 }) {
   const { t } = useTranslation('artifacts');
   const whoCanAccess = t(noun === 'doc' ? 'publish.whoCanAccessDoc' : 'publish.whoCanAccess');
@@ -351,6 +395,7 @@ export function PublishMenu({
   const [open, setOpen] = useState(fromRequest);
   const close = () => {
     setOpen(false);
+    setCopyWarning(false);
     if (!fromRequest) return;
     setFromRequest(false);
     onRequestClosed?.();
@@ -401,6 +446,15 @@ export function PublishMenu({
   // `then` being 'publish' (first share) or 'apply' (an access change).
   const [notifyPrompt, setNotifyPrompt] = useState(null);
   const [notifyChoice, setNotifyChoice] = useState(null);
+  // The choose panel (Web, Only me): email the people a share adds (ticked
+  // by default), the owner-only copy warning, and what the share added.
+  const [emailAdded, setEmailAdded] = useState(true);
+  const [copyWarning, setCopyWarning] = useState(false);
+  const [sharedAdded, setSharedAdded] = useState(null);
+  const panelShownRef = useRef(false);
+  const footerRef = useRef(null);
+  const panel = sharePanelFor(pub);
+  const freshChooseDraft = () => newAccessDraft({ preselect: false });
 
   // Re-seed the panel each time it opens (and whenever published-state
   // flips underneath it) so it never shows a stale draft.
@@ -410,9 +464,18 @@ export function PublishMenu({
     setPwd({ value: '', reveal: false });
     setDraftDirty(false);
     setNotifyPrompt(null);
+    setEmailAdded(true);
+    setCopyWarning(false);
+    setSharedAdded(null);
+    panelShownRef.current = false;
     if (isPublished) {
-      setView('summary');
-      setDraft(seedDraft());
+      if (panel === SHARE_PANEL.CHOOSE) {
+        setView('choose');
+        setDraft(freshChooseDraft());
+      } else {
+        setView('summary');
+        setDraft(seedDraft());
+      }
       if (!followsEdits) pub.loadVersions();  // lazy-load history for the rollback section
     } else {
       setView('publish');
@@ -431,6 +494,34 @@ export function PublishMenu({
     setDraft(seedDraft());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status, !!orgAudience]);
+
+  // Web reads who can open the artifact after the panel opens: once it is
+  // known to be Only me, the panel turns to the choices, unless the person
+  // already moved on or just shared from it.
+  if (open && view === 'summary' && !draftDirty && !sharedAdded && panel === SHARE_PANEL.CHOOSE) {
+    setView('choose');
+    setDraft(freshChooseDraft());
+  }
+
+  // Which panel this open showed, once it is known.
+  useEffect(() => {
+    if (!open || panelShownRef.current || panel === null) return;
+    panelShownRef.current = true;
+    reportSharePanelShown(pub.artifact, { entry, panel });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, panel]);
+
+  // "Choose who" at the viewer header's copy warning opens the panel, which
+  // opens on the choices for an artifact only its owner can open.
+  const [chooseSeen, setChooseSeen] = useState(chooseSignal);
+  const [chooseOpened, setChooseOpened] = useState(0);
+  if (chooseSignal !== chooseSeen) {
+    setChooseSeen(chooseSignal);
+    if (!disabled && !open) {
+      setOpen(true);
+      setChooseOpened(chooseSignal);
+    }
+  }
 
   // On Desktop, an Everyone draft whose card went away (the organization
   // changed, or the audience turned off) is rebuilt as the panel would open,
@@ -488,6 +579,30 @@ export function PublishMenu({
     if (!draftValid(draft) || !draftDiffers(draft, current)) return;
     await saveAccess(draft, current, 'apply');
   };
+  // The choose panel shares in one press: the people it adds are emailed
+  // when the box is ticked, with no question afterwards.
+  const chosenAdded = addedIndividuals(draft, newAccessDraft(), { orgSharing: !!sharing });
+  const chosenAddsPeople = chosenAdded.userIds.length + chosenAdded.emails.length > 0;
+  const chooseReady = sharingReady && pub.accessLoaded && draftValid(draft) && draft.mode !== AUDIENCE_CHOICE.PRIVATE;
+  const doShareChosen = async () => {
+    if (pub.busy || !chooseReady) return;
+    const notify = chosenAddsPeople && emailAdded ? chosenAdded : null;
+    const ok = await pub.publish(accessPayload(draft, notify), { approvedDatasources: pub.pendingDatasources });
+    // Set together, so the panel never turns back to the choices in between.
+    if (ok) {
+      setSharedAdded(notify || { userIds: [], emails: [] });
+      setView('summary');
+    }
+  };
+  const copyAccess = () => shareSnapshot(pub, { teams: sharing?.teams?.teams || [] }).audience;
+  const answerCopyWarning = async (choice) => {
+    reportCopyWarningAnswered(pub.artifact, { entry, choice, copiedFrom: 'panel' });
+    setCopyWarning(false);
+    if (choice === COPY_WARNING_CHOICE.COPY_FOR_MYSELF && await copyText(pub.publishedUrl)) {
+      reportLinkCopied(pub.artifact, { entry, access: copyAccess(), copiedFrom: 'panel' });
+    }
+  };
+
   const notifyConfirm = notifyPrompt && (
     <NotifyConfirm
       added={notifyPrompt.added}
@@ -532,6 +647,11 @@ export function PublishMenu({
       ? null
       : isSharedWithSomeone,
   });
+  // An open from the header's "Choose who" reports once, as a click does.
+  useEffect(() => {
+    if (chooseOpened) reportOpened();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chooseOpened]);
   // A panel opened by a request reports its open once, as a click does.
   useEffect(() => {
     if (!fromRequest || openedRequests.has(openRequest)) return;
@@ -557,6 +677,11 @@ export function PublishMenu({
         open={open}
         onOpenChange={(v, details) => {
           if (disabled) return;
+          // Escape at the copy warning goes back to the panel.
+          if (!v && copyWarning && details?.reason === 'escape-key') {
+            void answerCopyWarning(COPY_WARNING_CHOICE.DISMISSED);
+            return;
+          }
           // Escape while asking about notifying goes back to editing.
           if (!v && notifyPrompt && details?.reason === 'escape-key') {
             if (!pub.busy) setNotifyPrompt(null);
@@ -643,18 +768,80 @@ export function PublishMenu({
                 </>
               )}
   
+              {/* WEB, ONLY ME: the copy warning, in place of the panel. */}
+              {isPublished && copyWarning && (
+                <OwnerOnlyCopyWarning
+                  onChooseWho={() => answerCopyWarning(COPY_WARNING_CHOICE.CHOOSE_WHO)}
+                  onCopyForMyself={() => answerCopyWarning(COPY_WARNING_CHOICE.COPY_FOR_MYSELF)}
+                />
+              )}
+
+              {/* WEB, ONLY ME: who should see it, the choices and Share. The
+                  link comes after sharing; "Copy link for myself" warns. */}
+              {isPublished && !copyWarning && view === 'choose' && (
+                <>
+                  <PanelHeader title={t('publish.share')} />
+                  <div className={`py-3 px-4 ${SCROLL_BODY}`} data-testid="publish-menu-body">
+                    <SectionLabel>{t('publish.whoShouldSee')}</SectionLabel>
+                    {sharingSettingsStatus || accessLoadStatus || (
+                      <>
+                        {permissionsNotice}
+                        <AccessChooser
+                          listed
+                          value={draft}
+                          onChange={(d) => { editDraft(d); setDraftDirty(true); }}
+                          onSubmit={doShareChosen}
+                          sharing={chooserSharing}
+                          ariaLabel={t('publish.whoShouldSee')}
+                          website={offerWebsite}
+                          menuBoundaryRef={footerRef}
+                        />
+                      </>
+                    )}
+                  </div>
+                  <ErrorRow message={pub.error} />
+                  <div ref={footerRef} className="flex items-center justify-between gap-3 py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
+                    {chosenAddsPeople ? (
+                      <EmailAddedCheckbox
+                        added={chosenAdded}
+                        sharing={sharing}
+                        orgName={orgName}
+                        checked={emailAdded}
+                        onCheckedChange={setEmailAdded}
+                        disabled={pub.busy}
+                      />
+                    ) : (
+                      <LinkButton onClick={() => setCopyWarning(true)}>{t('publish.copyForMyself')}</LinkButton>
+                    )}
+                    <FooterButton primary onClick={doShareChosen}
+                      disabled={pub.busy || !chooseReady}
+                      busy={pub.phase === 'publishing'} busyLabel={t('publish.sharingBusy')}>
+                      {pub.error ? t('publish.tryAgain') : t('publish.share')}
+                    </FooterButton>
+                  </div>
+                </>
+              )}
+
               {/* PUBLISHED */}
-              {isPublished && (
+              {isPublished && !copyWarning && view !== 'choose' && (
                 <>
                   {/* The same claim as the trigger: an owner-only artifact
                       is published but not shared. */}
                   <PanelHeader title={isSharedWithSomeone ? t('publish.shared') : t('publish.share')} />
   
                   <div className={SCROLL_BODY} data-testid="publish-menu-body">
-                    <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
-                      <SectionLabel>{isWebsite ? t('publish.websiteAddress') : t('publish.websiteUrl')}</SectionLabel>
-                      <UrlField url={pub.publishedUrl} onCopied={() => reportLinkCopied(pub.artifact, { entry })} />
-                    </div>
+                    {/* On Web the link waits until who can open it is known,
+                        so an Only me artifact never leads with it. */}
+                    {(!orgMode || pub.accessLoaded) && (
+                      <div className="py-3 px-4 border-b border-t-0 border-x-0 border-solid border-line">
+                        <SectionLabel>{isWebsite ? t('publish.websiteAddress') : t('publish.websiteUrl')}</SectionLabel>
+                        <UrlField
+                          url={pub.publishedUrl}
+                          beforeCopy={copyNeedsWarning(pub) ? () => setCopyWarning(true) : null}
+                          onCopied={() => reportLinkCopied(pub.artifact, { entry, access: copyAccess(), copiedFrom: 'panel' })}
+                        />
+                      </div>
+                    )}
 
                     <div className="py-3 px-4">
                       {view === 'summary' && (
@@ -778,6 +965,14 @@ export function PublishMenu({
                     )}
                   </div>
   
+                  {sharedAdded && view === 'summary' && (
+                    <SharedResult
+                      added={sharedAdded}
+                      sharing={sharing}
+                      orgName={orgName}
+                      emailed={pub.lastNotified === true}
+                    />
+                  )}
                   <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice || (pub.linkOwnerRecorded === false ? unrecordedLinkWarning() : '')} />
                   <ErrorRow message={pub.error} />

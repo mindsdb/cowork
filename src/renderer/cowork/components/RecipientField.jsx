@@ -108,8 +108,10 @@ function SkeletonRow({ width }) {
   );
 }
 
-/** Where the dropdown goes: under the input, or above when there's no room. */
-function useMenuPosition(anchorRef, open) {
+/** Where the dropdown goes: under the input, or above when there's no room.
+    `boundaryRef`, when given, is an element the dropdown must stop above
+    (a panel's footer, so its buttons stay in view). */
+function useMenuPosition(anchorRef, open, boundaryRef = null) {
   const [position, setPosition] = useState(null);
   useLayoutEffect(() => {
     if (!open) { setPosition(null); return undefined; }
@@ -118,14 +120,18 @@ function useMenuPosition(anchorRef, open) {
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
       const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
-      const below = viewport - rect.bottom - MENU_GAP - 12;
+      const boundaryTop = boundaryRef?.current?.getBoundingClientRect().top;
+      const floor = typeof boundaryTop === 'number' && boundaryTop > rect.bottom ? Math.min(viewport, boundaryTop) : viewport;
+      const below = floor - rect.bottom - MENU_GAP - 12;
       const above = rect.top - MENU_GAP - 12;
       const flip = below < MENU_MIN_BELOW && above > below;
       setPosition({
         left: rect.left,
         width: rect.width,
         ...(flip ? { bottom: viewport - rect.top + MENU_GAP } : { top: rect.bottom + MENU_GAP }),
-        maxHeight: Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
+        maxHeight: boundaryRef?.current
+          ? Math.max(0, Math.min(MENU_MAX_HEIGHT, flip ? above : below))
+          : Math.max(160, Math.min(MENU_MAX_HEIGHT, flip ? above : below)),
       });
     };
     place();
@@ -139,7 +145,7 @@ function useMenuPosition(anchorRef, open) {
       window.removeEventListener('scroll', place, true);
       observer?.disconnect();
     };
-  }, [open, anchorRef]);
+  }, [open, anchorRef, boundaryRef]);
   return position;
 }
 
@@ -153,6 +159,7 @@ function useMenuPosition(anchorRef, open) {
  *   teamsState?: { status: string, reachable: boolean, failure?: import('../lib/sharingContract').MindsHubFailure | null, teams: Array<{ id: string, display_name: string, is_default?: boolean }> } | null,
  *   label?: string,
  *   autoFocus?: boolean,
+ *   menuBoundaryRef?: import('react').RefObject<HTMLElement | null> | null,
  * }} props
  */
 export function RecipientField({
@@ -164,6 +171,7 @@ export function RecipientField({
   teamsState: teamsProp = null,
   label,
   autoFocus = false,
+  menuBoundaryRef = null,
 }) {
   const { t } = useTranslation('library');
   const consoleLink = useConsoleLink();
@@ -264,7 +272,7 @@ export function RecipientField({
   const menuOpen = open && !emailsOnly ? true : open && options.length > 0;
   // A typed email nobody in the org has, where only the org may be named.
   const showOrgOnlyHint = !emailsOnly && !allowExternal && typedIsEmail && emailAnswered && !matchedPerson && !typedIsOwn;
-  const position = useMenuPosition(anchorRef, menuOpen);
+  const position = useMenuPosition(anchorRef, menuOpen, menuBoundaryRef);
 
   // Keep the highlighted row in view as the arrows move it.
   useEffect(() => {

@@ -398,7 +398,21 @@
       "listWithheld": "Only the teams and people it's shared with"
     },
     "websiteAddress": "Website address",
-    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it."
+    "websiteEmailGateNotice": "A public website doesn't ask visitors for their email. Anyone can open it.",
+    "whoShouldSee": "Who should see it?",
+    "copyForMyself": "Copy link for myself",
+    "tryAgain": "Try again",
+    "emailAdded": "{more, plural, =0 {Email {names} a link} one {Email {names} and 1 other a link} other {Email {names} and # others a link}}",
+    "result": {
+      "shared": "Shared.",
+      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}"
+    },
+    "copyWarning": {
+      "title": "Only you can open this link",
+      "body": "Anyone you send it to will be asked to sign in, then told they don't have access. Choose who should see it first.",
+      "chooseWho": "Choose who",
+      "copyForMyself": "Copy for myself"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {The preview reported # error} other {The preview reported # errors}}",

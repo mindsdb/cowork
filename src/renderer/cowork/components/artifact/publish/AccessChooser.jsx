@@ -396,6 +396,12 @@ export function AccessChooser({
   showEditor = true,
   chosenDesc = '',
   website = false,
+  // `listed` shows every choice as a card, with no Only me (the panel asks
+  // who else should see it), instead of the dropdown card.
+  listed = false,
+  // An element the people field's suggestions must stop above, such as the
+  // panel's footer, so its Share button stays in view.
+  menuBoundaryRef = null,
 }) {
   const { t } = useTranslation('artifacts');
   const draft = value;
@@ -425,6 +431,7 @@ export function AccessChooser({
     emailsOnly: !orgSharing,
     orgName,
     teamsState: orgSharing ? sharing.teams || null : null,
+    menuBoundaryRef,
   };
 
   const specificPeople = ACCESS_LABELS.specificPeople;
@@ -468,6 +475,21 @@ export function AccessChooser({
       value: AUDIENCE_CHOICE.WEBSITE, icon: ACCESS_LABELS.website.icon(16), title: ACCESS_LABELS.website.title, desc: ACCESS_LABELS.website.desc,
     },
   ].filter(Boolean);
+
+  if (listed) {
+    return (
+      <AudiencePanel
+        ariaLabel={ariaLabel ?? t('publish.whoCanAccess')}
+        value={draft.mode}
+        onValueChange={(m) => set({ mode: m })}
+        options={options.filter((option) => option.value !== AUDIENCE_CHOICE.PRIVATE)}
+        specificValue={AUDIENCE_CHOICE.SPECIFIC}
+        recipients={recipients}
+      >
+        {draft.keepOrgAllowed && <OrgAlsoHasAccessNote />}
+      </AudiencePanel>
+    );
+  }
 
   return (
     <AccessDropdown

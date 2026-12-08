@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 
 vi.mock('../../../../lib/deployment', () => ({ PLATFORM_UI: true }));
-vi.mock('../../../lib/artifactShareAnalytics', () => ({ reportShareOpened: vi.fn(), reportLinkCopied: vi.fn() }));
+vi.mock('../../../lib/artifactShareAnalytics', async (importOriginal) => ({ ...(await importOriginal()), reportShareOpened: vi.fn(), reportLinkCopied: vi.fn(), reportSharePanelShown: vi.fn(), reportCopyWarningAnswered: vi.fn() }));
 
 import { PublishMenu } from './PublishMenu';
 

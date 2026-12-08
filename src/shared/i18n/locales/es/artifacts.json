@@ -398,7 +398,21 @@
       "listWithheld": "Solo los equipos y las personas con quienes se comparte"
     },
     "websiteAddress": "Dirección del sitio",
-    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo."
+    "websiteEmailGateNotice": "Un sitio web público no pide el correo electrónico a los visitantes. Cualquiera puede abrirlo.",
+    "whoShouldSee": "¿Quién debería verlo?",
+    "copyForMyself": "Copiar el enlace para mí",
+    "tryAgain": "Reintentar",
+    "emailAdded": "{more, plural, =0 {Enviar el enlace por correo a {names}} one {Enviar el enlace por correo a {names} y 1 persona más} other {Enviar el enlace por correo a {names} y # personas más}}",
+    "result": {
+      "shared": "Compartido.",
+      "sharedEmailed": "{more, plural, =0 {Compartido. {names} recibió un correo con el enlace.} one {Compartido. {names} y 1 persona más recibieron un correo con el enlace.} other {Compartido. {names} y # personas más recibieron un correo con el enlace.}}"
+    },
+    "copyWarning": {
+      "title": "Solo tú puedes abrir este enlace",
+      "body": "A quien se lo envíes se le pedirá que inicie sesión y luego verá que no tiene acceso. Primero elige quién debería verlo.",
+      "chooseWho": "Elegir quién",
+      "copyForMyself": "Copiar para mí"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {La vista previa informó # error} other {La vista previa informó # errores}}",

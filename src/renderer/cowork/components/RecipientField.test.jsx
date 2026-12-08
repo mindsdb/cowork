@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 const api = vi.hoisted(() => ({ byIds: vi.fn(), byEmails: vi.fn(), directory: vi.fn() }));
 vi.mock('../api', async (importOriginal) => ({
@@ -1054,5 +1054,58 @@ describe('<RecipientField>', () => {
       expect(api.byIds).not.toHaveBeenCalled();
       expect(api.directory).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('<RecipientField> menu boundary', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // An 900px window; the panel's footer starts at `footerTop`.
+  function layout({ inputTop, footerTop }) {
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(900);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect() {
+      const top = this.dataset.testid === 'footer' ? footerTop : inputTop;
+      return { top, bottom: top + 40, left: 0, right: 300, width: 300, height: 40, x: 0, y: top, toJSON: () => ({}) };
+    });
+  }
+
+  function WithFooter() {
+    const footerRef = useRef(null);
+    return (
+      <>
+        <Harness menuBoundaryRef={footerRef} />
+        <div ref={footerRef} data-testid="footer" />
+      </>
+    );
+  }
+
+  it('stops the suggestions above the footer, so the button there stays in view', async () => {
+    layout({ inputTop: 100, footerTop: 300 });
+    const user = userEvent.setup();
+    render(<WithFooter />);
+    await user.click(input());
+    const menu = screen.getByTestId('recipient-menu');
+    // 300 (footer) − 140 (input bottom) − 4 (gap) − 12 (margin).
+    expect(menu.style.maxHeight).toBe('144px');
+    expect(menu.style.top).toBe('144px');
+  });
+
+  it('opens above the input when the footer leaves too little room under it', async () => {
+    layout({ inputTop: 400, footerTop: 480 });
+    const user = userEvent.setup();
+    render(<WithFooter />);
+    await user.click(input());
+    const menu = screen.getByTestId('recipient-menu');
+    expect(menu.style.top).toBe('');
+    // Its bottom edge sits above the input: 900 − 400 + 4.
+    expect(menu.style.bottom).toBe('504px');
+  });
+
+  it('keeps using the whole window without a boundary', async () => {
+    layout({ inputTop: 100, footerTop: 300 });
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(input());
+    expect(screen.getByTestId('recipient-menu').style.maxHeight).toBe('320px');
   });
 });

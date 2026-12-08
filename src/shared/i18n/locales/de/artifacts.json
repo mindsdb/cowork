@@ -398,7 +398,21 @@
       "listWithheld": "Nur die Teams und Personen, mit denen es geteilt ist"
     },
     "websiteAddress": "Website-Adresse",
-    "websiteEmailGateNotice": "Eine öffentliche Website fragt Besucher nicht nach ihrer E-Mail-Adresse. Alle können sie öffnen."
+    "websiteEmailGateNotice": "Eine öffentliche Website fragt Besucher nicht nach ihrer E-Mail-Adresse. Alle können sie öffnen.",
+    "whoShouldSee": "Wer soll es sehen?",
+    "copyForMyself": "Link für mich kopieren",
+    "tryAgain": "Erneut versuchen",
+    "emailAdded": "{more, plural, =0 {{names} den Link per E-Mail senden} one {{names} und 1 weiteren Person den Link per E-Mail senden} other {{names} und # weiteren Personen den Link per E-Mail senden}}",
+    "result": {
+      "shared": "Geteilt.",
+      "sharedEmailed": "{more, plural, =0 {Geteilt. {names} hat eine E-Mail mit dem Link erhalten.} one {Geteilt. {names} und 1 weitere Person haben eine E-Mail mit dem Link erhalten.} other {Geteilt. {names} und # weitere Personen haben eine E-Mail mit dem Link erhalten.}}"
+    },
+    "copyWarning": {
+      "title": "Nur du kannst diesen Link öffnen",
+      "body": "Wer ihn von dir bekommt, wird zur Anmeldung aufgefordert und erfährt dann, dass er keinen Zugriff hat. Wähle zuerst aus, wer es sehen soll.",
+      "chooseWho": "Auswählen, wer",
+      "copyForMyself": "Für mich kopieren"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, one {Die Vorschau hat # Fehler gemeldet} other {Die Vorschau hat # Fehler gemeldet}}",

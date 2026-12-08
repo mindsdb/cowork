@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const copyText = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../lib/clipboard', () => ({ copyText }));
@@ -48,5 +48,38 @@ describe('ArtifactAddressPill', () => {
     expect(document.querySelector('.artifact-address-pill-tail')).toHaveTextContent(/^mindshub-explainer-a8c2272e$/);
     expect(splitAddress('a.example')).toEqual({ head: '', tail: 'a.example' });
     expect(splitAddress('a.example/x/y')).toEqual({ head: 'a.example/x/', tail: 'y' });
+  });
+
+  describe('a link only its owner can open', () => {
+    const pill = (props) => render(
+      <ArtifactAddressPill kind="published" url="https://pages.example/a/" fallback="a" canOpen={false} onOpen={vi.fn()} warnBeforeCopy {...props} />,
+    );
+
+    it('warns before copying, and copies on "Copy for myself"', async () => {
+      copyText.mockClear();
+      const onWarningAnswered = vi.fn();
+      const onCopied = vi.fn();
+      pill({ onWarningAnswered, onCopied });
+      fireEvent.click(screen.getByRole('button', { name: 'Copy address' }));
+
+      expect(await screen.findByText('Only you can open this link')).toBeInTheDocument();
+      expect(copyText).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Copy for myself' }));
+      expect(onWarningAnswered).toHaveBeenCalledWith('copy_for_myself');
+      await waitFor(() => expect(onCopied).toHaveBeenCalledTimes(1));
+      expect(copyText).toHaveBeenCalledWith('https://pages.example/a/');
+    });
+
+    it('copies nothing on "Choose who"', async () => {
+      copyText.mockClear();
+      const onWarningAnswered = vi.fn();
+      pill({ onWarningAnswered });
+      fireEvent.click(screen.getByRole('button', { name: 'Copy address' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Choose who' }));
+
+      expect(onWarningAnswered).toHaveBeenCalledWith('choose_who');
+      expect(copyText).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByText('Only you can open this link')).toBeNull());
+    });
   });
 });

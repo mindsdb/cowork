@@ -398,7 +398,21 @@
       "listWithheld": "共有されているチームとユーザーのみ"
     },
     "websiteAddress": "Webサイトのアドレス",
-    "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。"
+    "websiteEmailGateNotice": "公開Webサイトでは閲覧者にメールアドレスを求めません。誰でも開けます。",
+    "whoShouldSee": "誰に見せますか？",
+    "copyForMyself": "自分用にリンクをコピー",
+    "tryAgain": "再試行",
+    "emailAdded": "{more, plural, =0 {{names}にリンクをメールで送る} other {{names}ほか#人にリンクをメールで送る}}",
+    "result": {
+      "shared": "共有しました。",
+      "sharedEmailed": "{more, plural, =0 {共有しました。{names}にリンク付きのメールが届きました。} other {共有しました。{names}ほか#人にリンク付きのメールが届きました。}}"
+    },
+    "copyWarning": {
+      "title": "このリンクを開けるのはあなただけです",
+      "body": "送った相手はサインインを求められ、その後アクセス権がないと表示されます。先に誰に見せるかを選んでください。",
+      "chooseWho": "相手を選ぶ",
+      "copyForMyself": "自分用にコピー"
+    }
   },
   "previewErrors": {
     "reported": "{count, plural, other {プレビューで#件のエラーが報告されました}}",

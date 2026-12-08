@@ -9,10 +9,12 @@
 // an ellipsis first. The full address is the tooltip.
 
 import { useEffect, useState } from 'react';
+import { Popover } from '@base-ui/react/popover';
 import Ico from '../Icons';
 import { Tooltip } from '../ui';
 import { copyText } from '../../lib/clipboard';
 import { useTranslation } from '../../../lib/i18n';
+import { COPY_WARNING_CHOICE, OwnerOnlyCopyWarning } from './publish/OwnerOnlyCopyWarning';
 
 /** `text` cut in the middle to at most `max` characters, keeping its end. */
 export function middleEllipsis(text, max = 56) {
@@ -48,10 +50,29 @@ export function displayAddress(url) {
  * @param {string} props.fallback  What names the draft without an address (its slug).
  * @param {boolean} props.canOpen  Whether ↗ is offered (the old button's rule).
  * @param {() => void} props.onOpen
+ * @param {boolean} [props.warnBeforeCopy]  The link opens only for its owner:
+ *   copy asks first (OwnerOnlyCopyWarning).
+ * @param {(choice: string) => void} [props.onWarningAnswered]  What the owner did at that warning.
+ * @param {() => void} [props.onCopied]  The link went on the clipboard.
  */
-export function ArtifactAddressPill({ kind, url, fallback, canOpen, onOpen }) {
+export function ArtifactAddressPill({
+  kind, url, fallback, canOpen, onOpen,
+  warnBeforeCopy = false, onWarningAnswered, onCopied,
+}) {
   const { t } = useTranslation('artifacts');
   const [copied, setCopied] = useState(false);
+  const [warning, setWarning] = useState(false);
+  const copy = async () => {
+    if (await copyText(url)) {
+      setCopied(true);
+      onCopied?.();
+    }
+  };
+  const answer = (choice) => {
+    setWarning(false);
+    onWarningAnswered?.(choice);
+    if (choice === COPY_WARNING_CHOICE.COPY_FOR_MYSELF) void copy();
+  };
   useEffect(() => {
     if (!copied) return undefined;
     const timer = setTimeout(() => setCopied(false), 1400);
@@ -71,16 +92,39 @@ export function ArtifactAddressPill({ kind, url, fallback, canOpen, onOpen }) {
         <span className="artifact-address-pill-tail"><bdi>{middleEllipsis(tail, 48)}</bdi></span>
       </span>
       {url && (
-        <Tooltip content={copied ? t('address.copied') : t('address.copy')}>
-          <button
-            type="button"
-            className="artifact-address-pill-action"
-            aria-label={copied ? t('address.copied') : t('address.copy')}
-            onClick={async () => { if (await copyText(url)) setCopied(true); }}
-          >
-            {copied ? Ico.check(14) : Ico.copy(14)}
-          </button>
-        </Tooltip>
+        <Popover.Root
+          open={warning}
+          onOpenChange={(next) => { if (!next && warning) answer(COPY_WARNING_CHOICE.DISMISSED); }}
+        >
+          <Popover.Trigger
+            render={(props) => (
+              <Tooltip content={warning ? null : (copied ? t('address.copied') : t('address.copy'))}>
+                <button
+                  type="button"
+                  {...props}
+                  className="artifact-address-pill-action"
+                  aria-label={copied ? t('address.copied') : t('address.copy')}
+                  onClick={() => { if (warnBeforeCopy) setWarning(true); else void copy(); }}
+                >
+                  {copied ? Ico.check(14) : Ico.copy(14)}
+                </button>
+              </Tooltip>
+            )}
+          />
+          <Popover.Portal>
+            <Popover.Positioner side="bottom" align="center" sideOffset={8} style={{ zIndex: 90 }}>
+              <Popover.Popup style={{
+                width: 'min(340px, 92vw)', background: 'var(--surface)', borderRadius: 14,
+                boxShadow: 'var(--sh-popup)', outline: 'none',
+              }}>
+                <OwnerOnlyCopyWarning
+                  onChooseWho={() => answer(COPY_WARNING_CHOICE.CHOOSE_WHO)}
+                  onCopyForMyself={() => answer(COPY_WARNING_CHOICE.COPY_FOR_MYSELF)}
+                />
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
       )}
       {canOpen && (
         <Tooltip content={t('header.openInTab')}>
