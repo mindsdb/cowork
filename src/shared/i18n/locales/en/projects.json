@@ -12,11 +12,11 @@
       "noFreeGrant": "This account does not include free tokens. Every model uses your balance.",
       "allowanceStop": {
         "noGrant": "{noGrant} Your balance is empty, so add funds to continue.",
-        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at {time}.",
+        "withTime": "Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at {time}.",
         "noTime": "Your free allowance is used up and your balance is empty. Add funds to keep working.",
         "noTimeMobile": "Your free allowance is used up and your balance is empty.",
         "noGrantMobile": "{noGrant} Your balance is empty.",
-        "withTimeMobile": "Your free allowance is used up and your balance is empty. Resets at {time}."
+        "withTimeMobile": "Your free allowance is used up and your balance is empty. More available at {time}."
       },
       "freeServingPaused": {
         "until": "Free models are paused for everyone until {until}. This doesn't use your allowance. Add funds to keep working now.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Balance empty",
         "body": "Add funds to start another task.",
-        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait for it to reset.",
-        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait for it to reset at {time}.",
+        "freeUsedToo": "Your free allowance is used up too. Add funds, or wait until more is available.",
+        "freeUsedTooWithTime": "Your free allowance is used up too. Add funds, or wait until more is available at {time}.",
         "freeUsedTooMobile": "Your free allowance is used up too.",
-        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. Resets at {time}.",
+        "freeUsedTooWithTimeMobile": "Your free allowance is used up too. More available at {time}.",
         "bodyMobile": "Your balance is empty. Paid models are unavailable."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Free allowance used up",
-        "body": "Free models now use your balance until your allowance resets.",
-        "bodyWithTime": "Free models now use your balance until your allowance resets at {time}."
+        "body": "Free models now use your balance until more of your allowance is available.",
+        "bodyWithTime": "Free models now use your balance until more of your allowance is available at {time}."
       },
       "freeLow": {
-        "body": "After that, free models use your balance until your allowance resets.",
-        "bodyWithTime": "After that, free models use your balance until your allowance resets at {time}.",
+        "body": "After that, free models use your balance until more is available.",
+        "bodyWithTime": "After that, free models use your balance until more is available at {time}.",
         "balanceLowToo": "Your balance is low too ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Weekly allowance used up} other {5-hour allowance used up}}",
-        "onWallet": "Continuing from your wallet at API rates until it resets.",
-        "onWalletWithTime": "Continuing from your wallet at API rates until it resets at {time}.",
-        "paused": "Tasks on your plan are paused until it resets. Add funds to keep going.",
+        "onWallet": "Continuing from your wallet at API rates until more is available.",
+        "onWalletWithTime": "Continuing from your wallet at API rates until more is available at {time}.",
+        "paused": "Tasks on your plan are paused until more is available. Add funds to keep going.",
         "pausedWithTime": "Tasks on your plan are paused until {time}. Add funds to keep going.",
-        "pausedMobile": "Tasks on your plan are paused until it resets.",
+        "pausedMobile": "Tasks on your plan are paused until more is available.",
         "pausedWithTimeMobile": "Tasks on your plan are paused until {time}.",
-        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance used",
-        "lowThenWallet": "After that, tasks continue from your wallet at API rates until it resets.",
-        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until it resets at {time}.",
-        "lowThenPause": "After that, tasks pause until it resets.",
+        "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
+        "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
+        "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until more is available at {time}.",
+        "lowThenPause": "After that, tasks pause until more is available.",
         "lowThenPauseWithTime": "After that, tasks pause until {time}."
       },
-      "resetsAt": "Resets at {time}."
+      "resetsAt": "More available at {time}."
     },
     "scheduleWhen": {
       "timeZone": "{city} time",
@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "Add at least one team, person or email.",
         "addTeamOrPerson": "Add at least one team or person."
       },
-      "teamBadge": "Team: {team}",
       "sections": {
         "mine": "Yours",
-        "sharedWithMe": "Shared with me",
         "sharedByOthers": "Shared by others",
-        "team": "My teams",
         "builtin": "Built-in"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "Public link: anyone with the URL can open it",
         "password": "Password protected",
         "shared": "Shared"
-      }
+      },
+      "restrictedDesc": "Shared with chosen teams and people"
     },
     "sharedResourceAccess": {
       "otherActor": "Another member",
@@ -596,6 +594,7 @@
     "autoPaused": "Auto-paused",
     "paused": "Paused",
     "missed": "Missed",
+    "disabled": "Can’t run",
     "lastFailed": "Last failed",
     "lastRunFailed": "Last run failed",
     "stoppedAtLimit": "Stopped at a limit",
@@ -625,6 +624,8 @@
     "finishingTitle": "Paused — the current run will finish",
     "finishingNote": "Nothing else starts while it’s paused. Stop run ends it now; anything it has already done stays done.",
     "missedNote": "It was more than an hour late, so it didn’t run on its own. Run it now, or edit it to give it a new time.",
+    "disabledTitle": "This task can’t run",
+    "disabledNote": "The account it belongs to can’t be found. Delete it and create it again.",
     "autoPausedTitleCount": "Paused after {count} failed runs in a row",
     "autoPausedTitle": "Paused after repeated failed runs",
     "autoPausedNote": "Resume turns the schedule back on and may catch up a pending run. Run now runs it once, now.",
@@ -710,6 +711,10 @@
     "project": "Project",
     "model": "Model",
     "connections": "Connections",
+    "connectionsAll": "{count, plural, one {# connection} other {All # connections}}",
+    "connectionsSome": "{used} of {total, plural, one {# connection} other {# connections}}",
+    "connectionsChange": "Change",
+    "connectionsDone": "Done",
     "accountDefault": "Account default",
     "cancel": "Cancel",
     "saveAndRunOnce": "Save and run once",
@@ -918,7 +923,9 @@
     "cancel": "Cancel",
     "moving": "Moving…",
     "moveTo": "Move to {name}",
-    "move": "Move"
+    "move": "Move",
+    "subtitleMany": "{count, plural, one {Move # task and its work} other {Move # tasks and their work}}",
+    "alreadyInMany": "These tasks are already in “{name}”."
   },
   "projectsView": {
     "newProject": "New project",
@@ -963,6 +970,86 @@
       "title": "No projects yet",
       "description": "Create your first project to start grouping conversations and outputs.",
       "action": "Create your first project"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Start from an idea",
+    "competitiveIntel": {
+      "title": "Competitive & price intelligence",
+      "description": "Scan competitor websites, pricing pages, job boards and Product Hunt launches, compare against the last run, and flag only material changes.",
+      "prompt": "Check my competitors' websites, pricing pages, job postings and recent Product Hunt launches. Compare what you find with the previous run of this task and report only material changes: new or changed prices and plans, new products or features, notable hires or roles, and launches. For each change, say what changed, when, and why it matters. If nothing material changed, say so in one line. If you don't know who my competitors are yet, ask me once and remember them."
+    },
+    "morningBriefing": {
+      "title": "Personalized morning briefing",
+      "description": "A daily digest at a set morning time: industry news, market moves, SEC filings, weather and sports scores.",
+      "prompt": "Prepare my morning briefing. Cover the top industry news, stock market moves for the companies and indexes I follow, new SEC filings worth knowing about, today's weather where I am, and last night's scores for my teams. Keep each section to a few bullets, most important first, with links to sources. If you don't know my industry, tickers, location or teams yet, ask me once and remember them."
+    },
+    "pipelineWatchdog": {
+      "title": "Pipeline & SLA watchdog",
+      "description": "Check Salesforce, Linear or GitHub for stalled deals, and alert the team when a deployment or deadline slips.",
+      "prompt": "Review my connected tools (Salesforce, Linear, GitHub) for anything stalled or at risk: deals with no activity in over a week, issues past their due date or blocked, pull requests waiting on review for more than two days, and scheduled deployments or deadlines that were missed. List each item with its owner, how long it has been stuck, and a suggested next step. Lead with the most urgent."
+    },
+    "priceTracking": {
+      "title": "Dynamic price & utility tracking",
+      "description": "Watch prices that change through the day, such as local electricity rates for overnight EV charging, and alert by email or Slack.",
+      "prompt": "Check today's local electricity rates for my area and tell me the cheapest window tonight to charge my EV, with the expected price compared to the usual rate. Alert me by email or Slack if prices are unusually high or low. If you don't know my area or utility yet, ask me once and remember them."
+    },
+    "inboxBrief": {
+      "title": "Morning executive & inbox brief",
+      "description": "An 8:00 AM summary that cross-references your calendar, flags high-priority emails and lists what's due today.",
+      "prompt": "Prepare my morning brief. Go through today's calendar and my unread email. List today's meetings with one line of context each, flag the emails that need my attention today and why, and list the action items due today. Keep it short enough to read in two minutes."
+    },
+    "fileOrganization": {
+      "title": "Local file & folder cleanup",
+      "description": "A weekly cleanup that sorts your Downloads folder, renames receipts and files loose notes into folders.",
+      "prompt": "Tidy my Downloads folder. Sort files into folders by type and purpose, rename receipts and invoices as date, vendor and amount, and move loose notes into a Notes folder by topic. Don't delete anything. When you're done, list what you moved and anything you weren't sure about."
+    },
+    "crmHygiene": {
+      "title": "CRM & sales pipeline hygiene",
+      "description": "Triage new leads daily, draft follow-ups for stale leads or failed payments, and send a Monday pipeline snapshot.",
+      "prompt": "Triage yesterday's inbound leads in my CRM: score them, flag the best ones, and note any missing details. Draft follow-up emails for leads with no reply in over a week and for customers with failed payments, for me to review before sending. On Mondays, add a snapshot of the pipeline by stage with week-over-week changes."
+    },
+    "financialRollup": {
+      "title": "Weekly business & financial rollup",
+      "description": "A Friday report that pulls transactions from Stripe or bank statements into your trackers and accounting sheets.",
+      "prompt": "Build my weekly financial rollup. Pull this week's transactions from Stripe and my connected bank or statements, then update my revenue tracker, subscription log and monthly accounting sheet. Summarize revenue, refunds, new and cancelled subscriptions, and notable expenses compared with last week, and flag anything unusual."
+    },
+    "teamStatus": {
+      "title": "Team status & meeting prep",
+      "description": "A Monday status report built from Slack and your project trackers, plus action items swept from meeting transcripts.",
+      "prompt": "Write this week's team status report. Pull updates from Slack and my project trackers: what shipped last week, what's in progress, what's blocked and who owns it. Add the open action items from last week's meeting transcripts, with owners and due dates. Format it so I can paste it into Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Who can open this project",
+    "sharedBy": "Shared by {name}",
+    "ownerOnly": "Only its owner can change who it's shared with.",
+    "changeFailed": "Couldn't change who can open this project.",
+    "notice": {
+      "message": "After an update, this project is shared with everyone at {org}.",
+      "change": "Change",
+      "keep": "Keep",
+      "keepFailed": "Couldn't save that. Try again."
+    },
+    "remove": {
+      "menuItem": "Remove from project",
+      "title": "Remove \"{name}\" from this project?",
+      "message": "{owner} made this. Delete it, or give it back to them in their own private project.",
+      "delete": "Delete it",
+      "giveBack": "Give it back to {owner}",
+      "failed": "Couldn't remove it. Try again.",
+      "deleted": "Deleted",
+      "givenBack": "Given back"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} and # other} other {{names} and # others}} worked here too. What should happen to their conversations and artifacts?",
+    "deleteOthers": {
+      "label": "Their conversations and artifacts",
+      "giveBack": "Give them back to them, in their own private project",
+      "delete": "Delete them with the project"
+    },
+    "notShareable": {
+      "label": "Not shareable",
+      "hint": "General is your own private space, so it can't be shared. To work with others, create a project and share that."
     }
   }
 }

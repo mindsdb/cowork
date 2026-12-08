@@ -11,7 +11,7 @@
 
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
-import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep } from './subscriptionPlan';
+import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
 import { billingCopyKey, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
@@ -281,6 +281,15 @@ function isWalletEmpty(usage) {
   return typeof usage?.walletCanConsume === 'boolean' ? !usage.walletCanConsume : isBalanceEmpty(usage?.balance);
 }
 
+/** Whether a usage read says the paid wallet can cover a paid-only model
+ *  such as live voice (ENG-4923): money in it, or auth's own yes when the
+ *  read carries no balance. An unread or unreachable usage is a no, so a
+ *  surface that offers voice up front waits until it knows. */
+export function walletCanPay(usage) {
+  if (!usage?.reachable || isWalletEmpty(usage)) return false;
+  return isBalanceUsable(usage.balance) || (!usage.balance && usage.walletCanConsume === true);
+}
+
 /** What in a usage read decides model locks, as a comparable string (null if unknown). Reads
  *  the wallet through `isWalletEmpty`, so `walletCanConsume` (set for members too; never shown
  *  in UI) wins over the balance (ENG-4147). */
@@ -356,7 +365,7 @@ function pickedModelId(modelIn) {
  *  not one either: it runs on the free allowance while that has room, as Air
  *  does. On Plus or Pro such a pick counts as paid, since the plan's windows,
  *  not the free allowance, carry it. Unknown coverage counts as paid. */
-function isExplicitPaidModel(model, coveredByTier, plan) {
+export function isExplicitPaidModel(model, coveredByTier, plan) {
   if (!model || model === MINDSHUB_AIR_MODEL_ID || model === MODEL_ROUTER_ID) return false;
   return isPaidPlan(plan) || coveredByTier !== 'free';
 }
@@ -449,6 +458,11 @@ export function deriveUsageWarning(usage, {
   // tokens last, so it keeps running; only an explicit paid pick is stuck.
   const balanceEmptyStopsNextTask = balanceEmpty && (isPaidModel || !f.available);
   const usd = balance ? formatUsd(balance.usd) : null;
+  // A Free organization out of allowance or funds is offered the plan that
+  // covers the pick. The bar drops it where none can be bought
+  // (useUsageActions), so a team member or the mobile app sees no change.
+  const offerTier = freePlanOfferTier(plan?.tier, coveredByTier);
+  const planOffer = offerTier ? [upgradeAction(offerTier)] : [];
 
   if (auto?.status === 'payment_failed') {
     return {
@@ -479,8 +493,8 @@ export function deriveUsageWarning(usage, {
       title: tr('balanceEmpty.title'),
       body,
       actions: auto?.enabled
-        ? [USAGE_ACTIONS.addFunds]
-        : [USAGE_ACTIONS.addFunds, USAGE_ACTIONS.setUpAutoTopUp],
+        ? [...planOffer, USAGE_ACTIONS.addFunds]
+        : [...planOffer, USAGE_ACTIONS.addFunds, USAGE_ACTIONS.setUpAutoTopUp],
     };
   }
 
@@ -536,7 +550,7 @@ export function deriveUsageWarning(usage, {
       tone: 'info',
       title: tr('freeUsed.title'),
       body: withResetTime(free, 'freeUsed.body'),
-      actions: [USAGE_ACTIONS.viewUsage],
+      actions: [...planOffer, USAGE_ACTIONS.viewUsage],
     };
   }
 
@@ -544,7 +558,7 @@ export function deriveUsageWarning(usage, {
   // wallet can't carry Air past it (ENG-4208, ENG-4719).
   if (freeInUse && !f.out && allowanceNearlyGone(f) && !balanceCarries) {
     let body = withResetTime(free, 'freeLow.body');
-    const actions = [USAGE_ACTIONS.viewUsage];
+    const actions = [...planOffer, USAGE_ACTIONS.viewUsage];
     if (balanceEmpty) {
       body += ` ${tr('balanceEmptySentence')}`;
       actions.push(USAGE_ACTIONS.addFunds);
@@ -617,7 +631,8 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
   }
   if (warning) {
     const time = formatResetTime(warning.resetsAt);
-    const vars = { window: windowName(warning.window), percent: `${Math.round(warning.percentUsed)}%`, time: time || '' };
+    // The share left, as every usage surface says it; auth's percent_used is whole and rounded down.
+    const vars = { window: windowName(warning.window), percent: `${Math.max(0, 100 - Math.round(warning.percentUsed))}%`, time: time || '' };
     let body;
     if (!balanceUsable) body = time ? tr('window.lowThenPauseWithTime', vars) : tr('window.lowThenPause', vars);
     else if (sells) body = time ? tr('window.lowThenWalletWithTime', vars) : tr('window.lowThenWallet', vars);

@@ -364,6 +364,10 @@
     "actFirst": {
       "title": "Actuar primero, preguntar después",
       "subtitle": "Actúa con valores razonables y explica sus suposiciones sobre la marcha, en lugar de detenerse a preguntar."
+    },
+    "inlineVisuals": {
+      "title": "Gráficos y widgets en las respuestas",
+      "subtitle": "Dibuja gráficos, diagramas y pequeñas páginas interactivas dentro de las respuestas. Desactívalo para que las respuestas tengan solo texto, tablas y artefactos completos."
     }
   },
   "advanced": {

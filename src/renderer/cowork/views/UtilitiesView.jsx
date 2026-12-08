@@ -420,6 +420,20 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 />
               </div>
             </>
+          ) : totalFiles === 0 ? (
+            /* Nothing remembered yet (ENG-5106): what goes here and how it
+               gets here, in plain words, instead of a prompt to pick nothing. */
+            <div className="h-full flex items-center justify-center">
+              <Alert variant="info" title={t('memory.emptyHelp.title')} className="max-w-[520px]">
+                <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
+                <ul className="my-2 pl-5">
+                  <li>{t('memory.emptyHelp.profile')}</li>
+                  <li>{t('memory.emptyHelp.rules')}</li>
+                  <li>{t('memory.emptyHelp.lessons')}</li>
+                </ul>
+                <p className="m-0">{t('memory.emptyHelp.howTo', { product: PRODUCT_NAME })}</p>
+              </Alert>
+            </div>
           ) : (
             <div className="h-full flex items-center justify-center">
               <EmptyState description={t('memory.selectHint')} />

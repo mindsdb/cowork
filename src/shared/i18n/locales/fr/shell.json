@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(facultatif)"
+    },
+    "selection": {
+      "toolbar": "Sélection",
+      "select": "Sélectionner",
+      "done": "Terminé",
+      "clear": "Effacer",
+      "selectAll": "Tout sélectionner",
+      "clearAll": "Effacer la sélection",
+      "count": "{count, plural, one {# sélectionné} other {# sélectionnés}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Espace de travail : {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Mode Cowork : confiez des tâches",
+    "codeHint": "Mode Code : codez avec l’IA",
+    "compareHint": "Mode Comparer : comparez les modèles sur une tâche"
   },
   "search": {
     "label": "Rechercher dans {product}",
@@ -279,14 +291,7 @@
     "toClose": "pour fermer"
   },
   "recents": {
-    "untitled": "Sans titre",
-    "deleteTask": "Supprimer cette tâche",
-    "searchPlaceholder": "Rechercher dans les tâches récentes…",
-    "searchAriaLabel": "Rechercher dans les tâches récentes",
-    "count": "{shown} sur {total}",
-    "noMatch": "Aucune tâche ne correspond.",
-    "empty": "Aucune tâche récente.",
-    "noProject": "(aucun projet)"
+    "untitled": "Sans titre"
   },
   "serverHelp": {
     "online": {
@@ -337,7 +342,9 @@
     "help": "Aide et commentaires",
     "manageOrg": "Gérer l’organisation",
     "logout": "Se déconnecter",
-    "signingOut": "Déconnexion…"
+    "signingOut": "Déconnexion…",
+    "appearance": "Apparence",
+    "installApp": "Obtenir l’application de bureau"
   },
   "sidebar": {
     "soon": "Bientôt",
@@ -349,6 +356,7 @@
     "scheduledTask": "Tâche planifiée",
     "expand": "Développer la barre latérale",
     "collapse": "Réduire la barre latérale",
+    "rail": "Navigation",
     "newTask": "Nouvelle tâche",
     "newCodeTask": "Nouvelle tâche de code",
     "nav": {
@@ -361,17 +369,14 @@
       "connectors": "Connecteurs",
       "skills": "Compétences",
       "memories": "Souvenirs",
-      "skillsLibrary": "Bibliothèque de compétences",
       "compare": "Comparer les modèles"
     },
-    "agent": "Agent",
+    "agent": "Mémoire et compétences",
     "pinned": "Épinglées",
-    "viewAllTasks": "Voir toutes les tâches",
-    "viewAll": "Tout voir →",
+    "viewAllTasks": "Voir toutes les tâches et conversations",
     "loadingTasks": "Chargement des tâches",
     "loadFailed": "Impossible de charger vos tâches.",
     "noTasks": "Aucune tâche pour l’instant",
-    "showMore": "Afficher plus",
     "update": {
       "manualTooltip": "Une nouvelle version de {product} est disponible : téléchargez le programme d’installation, quittez l’app, puis {step}",
       "manualTooltipVersion": "Une nouvelle version de {product} est disponible ({version}) : téléchargez le programme d’installation, quittez l’app, puis {step}",
@@ -386,7 +391,9 @@
       "offline": "hors ligne"
     },
     "settings": "Paramètres",
-    "openSettings": "Ouvrir les paramètres"
+    "openSettings": "Ouvrir les paramètres",
+    "more": "Plus",
+    "viewAll": "Tout voir →"
   },
   "mobile": {
     "tasks": "Tâches",
@@ -404,8 +411,8 @@
     "newProject": "Nouveau projet",
     "closeCreateMenu": "Fermer le menu de création",
     "createNew": "Créer",
-    "chat": "Discussion",
-    "chatSubtitle": "Démarrer ou reprendre une conversation",
+    "chat": "Nouveau chat",
+    "chatSubtitle": "Démarrer une nouvelle conversation",
     "noProjects": "Aucun projet pour l’instant.",
     "tapToStart": "Touchez pour commencer à discuter",
     "taskCount": "{count, plural, one {# tâche} other {# tâches}}",
@@ -449,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "On attaque quoi dans votre liste ?",
-    "active": "En cours",
-    "clearActive": "Vider la liste",
+    "active": "Vos tâches",
+    "clearActive": "Effacer",
     "connectProvider": {
       "title": "Connectez un fournisseur pour commencer à discuter",
       "operatorTitle": "Un fournisseur doit être configuré",
@@ -465,7 +472,15 @@
       "dismiss": "Fermer"
     },
     "ownWorkHeading": "Sur quoi {product} doit-il travailler ?",
-    "galleryHint": "D'après l'exemple {title}. Modifiez ce que vous voulez, puis appuyez sur Envoyer."
+    "galleryHint": "À partir de « {title} ». Modifiez ce que vous voulez, puis appuyez sur Envoyer.",
+    "finished": {
+      "done": "Terminée",
+      "made": "Terminée · a créé {title}",
+      "waiting": "En attente de votre réponse",
+      "stopped": "Vous avez arrêté cette tâche avant la fin.",
+      "failed": "Cette tâche ne s’est pas terminée."
+    },
+    "compareHelp": "Comparer confie votre tâche à deux modèles à la fois. Chacun travaille sur sa propre copie des fichiers, côte à côte, pour voir lequel s'en sort le mieux. Choisissez les deux modèles, puis envoyez."
   },
   "logout": {
     "title": "Se déconnecter de {product} ?",
@@ -493,8 +508,6 @@
   "gallery": {
     "open": "Galerie de cas d'usage",
     "title": "Galerie de cas d'usage",
-    "welcomeTitle": "Bienvenue dans {product}",
-    "welcomeIntro": "Vous ne savez pas par où commencer ? Voici ce que {product} a fait à partir d'un seul message. Ouvrez un exemple pour voir le résultat, puis partez de là.",
     "intro": "À court d'idées ? Voici ce que {product} a fait à partir d'un seul message. Ouvrez un exemple pour voir le résultat, puis partez de là.",
     "hide": "Masquer la galerie",
     "searchLabel": "Rechercher des exemples",
@@ -525,6 +538,56 @@
     "tryIt": "Essayer cet exemple",
     "startNote": "Place le message dans la zone. Rien ne s'exécute tant que vous n'avez pas appuyé sur Envoyer.",
     "tryItNote": "Le lance maintenant avec des données d’exemple, comme une nouvelle tâche.",
-    "ownFile": "Utiliser mon propre fichier"
+    "ownFile": "Utiliser mon propre fichier",
+    "makeSomethingNew": "Créer quelque chose de nouveau",
+    "showingMode": "Cas d'usage : {mode}",
+    "clearMode": "Afficher tous les cas d'usage, pas seulement {mode}",
+    "modeIntro": "Des idées pour bien démarrer avec {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite sur 5 heures",
+      "7d": "Limite hebdomadaire",
+      "allowance": "Quota gratuit"
+    },
+    "left": "{percent} restant",
+    "usedUp": "Épuisé",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Plus disponible à {time}",
+    "payingFromBalance": "Paiement depuis votre solde · {usd} restants",
+    "payingFromBalanceNoAmount": "Paiement depuis votre solde",
+    "payingFromOrgBalance": "Paiement depuis le solde de votre organisation",
+    "payingFromOrgBalanceAmount": "Paiement depuis le solde de votre organisation · {usd} restants",
+    "balanceShort": "Solde · {usd}",
+    "balanceShortPaying": "Solde · en cours",
+    "balanceEmpty": "Solde épuisé",
+    "noLimits": "Aucune limite d'utilisation",
+    "loading": "Chargement de l'utilisation",
+    "ariaLabel": "Utilisation : {summary}",
+    "reason": {
+      "noAllowance": "Ce compte n'a pas de quota gratuit",
+      "outsidePlan": "Ce modèle n'est pas inclus dans votre forfait",
+      "outsideFree": "Ce modèle n'est pas inclus dans le quota gratuit",
+      "limitSpent": "Votre quota est épuisé pour le moment",
+      "limitSpentAt": "Votre quota : plus disponible à {time}"
+    },
+    "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
+    "paused": "Les tâches sont en pause pour le moment.",
+    "source": {
+      "label": "Source d'utilisation",
+      "plan": "{tier, select, plus {Votre forfait Plus} pro {Votre forfait Pro} other {Votre forfait}}",
+      "free": "Votre quota gratuit",
+      "balance": "Votre solde",
+      "orgBalance": "Le solde de votre organisation"
+    },
+    "balance": "Solde",
+    "askOwner": "Demandez à un propriétaire de votre organisation d'ajouter des fonds.",
+    "manage": "Gérer l'utilisation",
+    "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Mettre à niveau}}",
+    "error": {
+      "title": "Impossible de charger l'utilisation",
+      "body": "L'utilisation s'affichera de nouveau dès qu'elle pourra être lue.",
+      "tryAgain": "Réessayer"
+    }
   }
 }
