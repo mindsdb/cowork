@@ -110,7 +110,9 @@ describe.skipIf(process.platform === 'win32')('the lookups on macOS and Linux', 
     expect(identity?.startedAt).toBeTruthy();
     expect(await processStartedAt(pid)).toBe(identity?.startedAt);
     // Process 1 started long before this test; this worker may have started within the same second as the listener.
-    expect(await processStartedAt(1)).not.toBe(identity?.startedAt);
+    const initStartedAt = await processStartedAt(1);
+    expect(initStartedAt).toBeTruthy();
+    expect(initStartedAt).not.toBe(identity?.startedAt);
   });
 
   it('reads a port as held while a process listens on it, even a paused one', async () => {
