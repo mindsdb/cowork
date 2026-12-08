@@ -2,8 +2,9 @@
 // chat's doc context: the blocks it spans, its words, and the editable it sits
 // in when it sits in one (formatting needs exactly one).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { elementOf } from './crossEdit';
 
-const editableOf = (node) => (node && (node.nodeType === 1 ? node : node.parentElement))?.closest('.doc-editable') || null;
+const editableOf = (node) => elementOf(node)?.closest('.doc-editable') || null;
 
 /**
  * What a selection in the page picks: its range, the blocks it spans and its

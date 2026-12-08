@@ -16,6 +16,7 @@ import { escapeHtml, htmlToInline, inlineToHtml } from './docModel';
 import { caretOffset, placeCaret } from './caret';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
 import { useEditRoot } from './editRoot';
+import { oneLine } from './canvasOps';
 
 export const COMMIT_MS = 450;
 
@@ -105,8 +106,8 @@ const EditableText = forwardRef(function EditableText(
 
   useEffect(() => {
     if (value === lastValue.current) return;
-    if (dirty.current && hasCaret()) return; // their edit wins
     const focused = hasCaret();
+    if (dirty.current && focused) return; // their edit wins
     const offset = focused ? caretOffset(el.current) : null;
     write(value);
     lastValue.current = value;
@@ -154,24 +155,24 @@ const EditableText = forwardRef(function EditableText(
     const text = e.clipboardData?.getData('text/plain') ?? '';
     if (onPaste && onPaste(e, text)) return;
     e.preventDefault();
-    const clean = singleLine ? text.replace(/\s*\n+\s*/g, ' ') : text;
+    const clean = singleLine ? oneLine(text) : text;
     document.execCommand('insertText', false, clean);
   };
 
-  const handlers = useRef(null);
-  useLayoutEffect(() => {
-    handlers.current = {
-      keyDown: (e) => onKeyDown?.(e, { flush, read, el: el.current }),
-      input: handleInput,
-      paste: handlePaste,
-      focus: () => onFocus?.(),
-      blur: () => {
-        flush(true);
-        onBlur?.();
-      },
-      singleLine,
-    };
-  });
+  // One set of handlers: the root calls them through the ref, a field on its own takes them as props.
+  const own = {
+    keyDown: (e) => onKeyDown?.(e, { flush, read, el: el.current }),
+    input: handleInput,
+    paste: handlePaste,
+    focus: (e) => onFocus?.(e),
+    blur: (e) => {
+      flush(true);
+      onBlur?.(e);
+    },
+    singleLine,
+  };
+  const handlers = useRef(own);
+  useLayoutEffect(() => { handlers.current = own; });
   useEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot]);
 
   return (
@@ -189,14 +190,11 @@ const EditableText = forwardRef(function EditableText(
       data-block={dataBlock}
       data-doc-leaf={leaf}
       {...(inRoot ? {} : {
-        onInput: editable ? handleInput : undefined,
-        onKeyDown: editable ? (e) => onKeyDown?.(e, { flush, read, el: el.current }) : undefined,
-        onPaste: editable ? handlePaste : undefined,
-        onFocus,
-        onBlur: (e) => {
-          flush(true);
-          onBlur?.(e);
-        },
+        onInput: editable ? own.input : undefined,
+        onKeyDown: editable ? own.keyDown : undefined,
+        onPaste: editable ? own.paste : undefined,
+        onFocus: own.focus,
+        onBlur: own.blur,
       })}
     />
   );

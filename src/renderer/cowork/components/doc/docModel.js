@@ -342,7 +342,8 @@ export function inlineToPlain(text) {
   return new DOMParser().parseFromString(inlineToHtml(text), 'text/html').body.textContent || '';
 }
 
-function escapeMd(text) {
+/** Plain text as inline Markdown: its marks escaped. */
+export function escapeMd(text) {
   let s = String(text).replace(/\\/g, '\\\\').replace(/\*/g, '\\*').replace(/`/g, '\\`')
     .replace(/~~/g, '\\~\\~').replace(/\{\{/g, '\\{{')
     // Only an underscore that could open or close emphasis: one inside a word
@@ -397,6 +398,13 @@ function serializeNode(node) {
 }
 
 /** A contentEditable's DOM (or a fragment of it) → inline Markdown. */
+/** Inline Markdown of what a DOM range holds. */
+export function rangeToInline(range) {
+  const wrap = document.createElement('div');
+  wrap.appendChild(range.cloneContents());
+  return htmlToInline(wrap);
+}
+
 export function htmlToInline(root) {
   if (!root) return '';
   let out = '';

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Bold, Code, Italic, Link, MessageSquarePlus, Sparkles, Strikethrough } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import FloatPanel from './FloatPanel';
-import { applyInlineFormat, wrapSelection } from './caret';
+import { applyInlineFormat, focusField, wrapSelection } from './caret';
 import { useTranslation } from '../../../lib/i18n';
 
 const FORMATS = [
@@ -28,7 +28,7 @@ export default function FloatingToolbar({ toolbar, canFormat, canAsk, onLinkMode
       sel.removeAllRanges();
       sel.addRange(range);
       if (wrapSelection(el, 'a', { href: url })) el.dispatchEvent(new Event('input', { bubbles: true }));
-      el.focus();
+      focusField(el);
     }
     onClose();
   };

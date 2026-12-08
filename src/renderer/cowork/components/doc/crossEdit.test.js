@@ -1,7 +1,8 @@
 // The doc change an edit over a selection across blocks makes, read off a page
 // of leaves the way DocCanvas draws them.
 import { afterEach, describe, expect, it } from 'vitest';
-import { crossEditPlan, editingHost, inlineOfText, leafOf, selectionSpan } from './crossEdit';
+import { crossEditPlan, editingHost, leafOf, selectionSpan } from './crossEdit';
+import { escapeMd } from './docModel';
 
 function page(html) {
   const root = document.createElement('div');
@@ -37,7 +38,6 @@ describe('crossEditPlan', () => {
       { op: 'delete', target: ['c_1', 'b_2', 'b_3'] },
     ]);
     expect(plan.focus).toEqual({ id: 'b_1', field: 'text', where: 6 });
-    expect(plan.discard).toEqual(['c_1', 'b_2', 'b_3']);
   });
 
   it('Enter keeps the last block apart, with what followed the selection, and the caret goes to its start', () => {
@@ -55,8 +55,8 @@ describe('crossEditPlan', () => {
     const root = page(text('b_1', 'a <strong>bold</strong> word') + text('b_2', 'an <em>em</em> end'));
     const strong = root.querySelector('strong').firstChild;
     const plan = crossEditPlan(root, rangeOf(strong, 2, leafNode(root, 'b_2'), 3), { text: '*' });
-    expect(plan.ops[0]).toEqual({ op: 'update', id: 'b_1', set: { text: `a **bo**${inlineOfText('*')}*em* end` } });
-    expect(inlineOfText('*')).not.toBe('*');
+    expect(plan.ops[0]).toEqual({ op: 'update', id: 'b_1', set: { text: `a **bo**${escapeMd('*')}*em* end` } });
+    expect(escapeMd('*')).not.toBe('*');
   });
 
   it('a block selected to its end goes whole, even with Enter', () => {

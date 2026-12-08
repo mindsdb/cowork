@@ -33,10 +33,11 @@ function caretAt(el, offset) {
   sel.addRange(range);
 }
 
-function select(el, start, end) {
+/** Select from `start` in `el` to `end` in `to` (`el` itself unless given). */
+function select(el, start, end, to = el) {
   const range = document.createRange();
   range.setStart(el.firstChild, start);
-  range.setEnd(el.firstChild, end);
+  range.setEnd(to.firstChild, end);
   window.getSelection().removeAllRanges();
   window.getSelection().addRange(range);
   act(() => { document.dispatchEvent(new Event('selectionchange')); });
@@ -521,14 +522,12 @@ describe('DocCanvas selection across blocks', () => {
   ]);
   const root = () => document.querySelector('.doc-blocks');
 
-  function selectAcross(from, fromOffset, to, toOffset) {
-    const range = document.createRange();
-    range.setStart(from.firstChild, fromOffset);
-    range.setEnd(to.firstChild, toOffset);
-    window.getSelection().removeAllRanges();
-    window.getSelection().addRange(range);
-    act(() => { document.dispatchEvent(new Event('selectionchange')); });
-  }
+  /** An edit the browser announces before making it, as it does for every key over a selection. */
+  const announce = (inputType, data) => {
+    const e = new InputEvent('beforeinput', { inputType, data, bubbles: true, cancelable: true });
+    act(() => { root().dispatchEvent(e); });
+    return e;
+  };
 
   it('puts the blocks in one editable root: text fields are its leaves, the rest are not editable', () => {
     render(<Live initial={docWith([
@@ -550,8 +549,8 @@ describe('DocCanvas selection across blocks', () => {
   it('Backspace over a selection from one block into another takes the selection out and joins the two', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);
-    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
-    fireEvent.keyDown(root(), { key: 'Backspace' });
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    expect(announce('deleteContentBackward').defaultPrevented).toBe(true);
     expect(onOps).toHaveBeenLastCalledWith([
       { op: 'update', id: 'b_1', set: { text: 'Hello line' } },
       { op: 'delete', target: ['b_2', 'b_3'] },
@@ -563,10 +562,8 @@ describe('DocCanvas selection across blocks', () => {
   it('typing over a selection across blocks replaces it with what was typed', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);
-    selectAcross(screen.getByText('Hello world'), 6, screen.getByText('Middle'), 3);
-    const typed = new InputEvent('beforeinput', { inputType: 'insertText', data: 'there, ', bubbles: true, cancelable: true });
-    act(() => { root().dispatchEvent(typed); });
-    expect(typed.defaultPrevented).toBe(true);
+    select(screen.getByText('Hello world'), 6, 3, screen.getByText('Middle'));
+    expect(announce('insertText', 'there, ').defaultPrevented).toBe(true);
     expect(onOps).toHaveBeenLastCalledWith([
       { op: 'update', id: 'b_1', set: { text: 'Hello there, dle' } },
       { op: 'delete', target: ['b_2'] },
@@ -576,8 +573,8 @@ describe('DocCanvas selection across blocks', () => {
   it('Enter over a selection across blocks keeps the last block, with what followed', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);
-    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
-    fireEvent.keyDown(root(), { key: 'Enter' });
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
+    announce('insertParagraph');
     expect(onOps).toHaveBeenLastCalledWith([
       { op: 'update', id: 'b_1', set: { text: 'Hello' } },
       { op: 'update', id: 'b_3', set: { text: ' line' } },
@@ -589,7 +586,7 @@ describe('DocCanvas selection across blocks', () => {
   it('pasting lines over a selection across blocks puts them between what is left', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);
-    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
     fireEvent.paste(root(), { clipboardData: { files: [], getData: () => '- one\n- two' } });
     const ops = onOps.mock.calls.at(-1)[0];
     expect(ops.slice(0, 3)).toEqual([
@@ -603,7 +600,7 @@ describe('DocCanvas selection across blocks', () => {
   it('a formatting shortcut over a selection across blocks changes nothing', () => {
     const onOps = vi.fn();
     render(<Live initial={three()} onOps={onOps} />);
-    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    select(screen.getByText('Hello world'), 5, 4, screen.getByText('Last line'));
     const bold = fireEvent.keyDown(root(), { key: 'b', metaKey: true });
     expect(bold).toBe(false);
     expect(onOps).not.toHaveBeenCalled();
@@ -640,7 +637,7 @@ describe('DocCanvas selection across blocks', () => {
       first.focus();
       first.textContent = 'Hello world!';
       fireEvent.input(first);
-      selectAcross(first, 2, screen.getByText('Middle'), 2);
+      select(first, 2, 2, screen.getByText('Middle'));
       expect(onOps).toHaveBeenLastCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Hello world!' } }]);
     } finally {
       vi.useRealTimers();

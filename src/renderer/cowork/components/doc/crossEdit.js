@@ -5,25 +5,29 @@
 // `data-doc-leaf` with its field, `text` or `title`); everything else in the page
 // is contenteditable="false". The browser is never left to edit across leaves:
 // an edit over a selection that spans them becomes doc ops here.
-import { htmlToInline } from './docModel';
+import { escapeMd, rangeToInline } from './docModel';
 
 export const LEAF = '[data-doc-leaf]';
 
-const elementOf = (node) => (node && (node.nodeType === 1 ? node : node.parentElement)) || null;
+/** `node` if it is an element, else its parent element. */
+export const elementOf = (node) => (node && (node.nodeType === 1 ? node : node.parentElement)) || null;
 
 /** The leaf (text field) `node` sits in, or null. */
 export function leafOf(node) {
   return elementOf(node)?.closest(LEAF) || null;
 }
 
-/** The element the focus goes to for `el`: the outermost editable it inherits editing from. */
-export function editingHost(el) {
+/**
+ * The element the focus goes to for `el`: the outermost editable it inherits
+ * editing from. `stop`, an editable known to be the outermost, ends the walk early.
+ */
+export function editingHost(el, stop = null) {
   let host = el;
   for (let p = el?.parentElement; p; p = p.parentElement) {
     const v = p.getAttribute('contenteditable');
-    if (v === null) continue;
     if (v === 'false') break;
-    host = p;
+    if (v !== null) host = p;
+    if (p === stop) break;
   }
   return host;
 }
@@ -37,25 +41,11 @@ export function selectionSpan(root, sel = typeof window !== 'undefined' ? window
   if (!root || !sel || sel.rangeCount === 0) return {};
   const range = sel.getRangeAt(0);
   // A table cell or a code block in the page is an editable of its own: its selections are its own.
-  if (editingHost(elementOf(range.commonAncestorContainer)) !== root) return {};
+  if (editingHost(elementOf(range.commonAncestorContainer), root) !== root) return {};
   const start = leafOf(range.startContainer);
   if (start && start === leafOf(range.endContainer)) return { leaf: start, range };
   if (range.collapsed) return { range };
   return { cross: true, range };
-}
-
-/** Inline Markdown of what `range` holds. */
-function inlineOf(range) {
-  const wrap = document.createElement('div');
-  wrap.appendChild(range.cloneContents());
-  return htmlToInline(wrap);
-}
-
-/** Inline Markdown of typed text: its marks escaped, as the leaf would serialise them. */
-export function inlineOfText(text) {
-  const wrap = document.createElement('div');
-  wrap.textContent = text;
-  return htmlToInline(wrap);
 }
 
 function covers(range, el) {
@@ -72,21 +62,19 @@ const blockIdOf = (el) => el.closest('[data-block-id]')?.dataset.blockId;
  * `split` (Enter) keeps the last block apart, with what followed the selection,
  * instead of joining it to the first. Blocks the selection covers whole go.
  *
- * Returns `{ ops, write, discard, focus }` for DocCanvas's perform: `write` the
- * text fields to set on the page now, `discard` the blocks whose typed text no
- * longer counts, `focus` where the caret goes; null when nothing changes.
+ * Returns `{ ops, focus, first }`: `focus` is where the caret goes
+ * (`{ id, field, where }`, or null), `first` the block the edit lands in;
+ * null when nothing changes.
  */
 export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   const leaves = [...root.querySelectorAll(LEAF)].filter((el) => range.intersectsNode(el));
   const startLeaf = leafOf(range.startContainer);
   const endLeaf = leafOf(range.endContainer);
-  const first = startLeaf && leaves.includes(startLeaf) ? startLeaf : leaves[0];
-  const last = endLeaf && leaves.includes(endLeaf) ? endLeaf : leaves.at(-1);
+  const first = startLeaf ?? leaves[0];
+  const last = endLeaf ?? leaves.at(-1);
   const covered = [...root.querySelectorAll('[data-block-id]')].filter((el) => covers(range, el)).map((el) => el.dataset.blockId);
 
-  if (!first) {
-    return covered.length ? { ops: [{ op: 'delete', target: covered }], write: [], discard: covered, focus: null } : null;
-  }
+  if (!first) return covered.length ? { ops: [{ op: 'delete', target: covered }], focus: null } : null;
 
   const headRange = document.createRange();
   headRange.selectNodeContents(first);
@@ -98,42 +86,33 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   if (endInLast) tailRange.setStart(range.endContainer, range.endOffset);
   else tailRange.collapse(false);
 
-  const head = inlineOf(headRange);
-  const tail = inlineOf(tailRange);
-  const typed = text ? inlineOfText(text) : '';
-  const caret = headRange.toString().length + text.length;
+  const head = rangeToInline(headRange);
+  const tail = rangeToInline(tailRange);
+  const typed = escapeMd(text);
   const a = { id: blockIdOf(first), field: first.dataset.docLeaf };
   const z = { id: blockIdOf(last), field: last.dataset.docLeaf };
 
   const ops = [];
-  const write = [];
   const drop = new Set(covered.filter((id) => id !== a.id && id !== z.id));
-  let focus = { id: a.id, field: a.field, where: caret };
-
+  let focus = { ...a, where: headRange.toString().length + text.length };
   const set = (who, value) => {
     const prior = ops.find((op) => op.op === 'update' && op.id === who.id);
     if (prior) prior.set[who.field] = value;
     else ops.push({ op: 'update', id: who.id, set: { [who.field]: value } });
-    write.push({ id: who.id, field: who.field, text: value });
   };
 
   if (first === last) {
     set(a, head + typed + tail);
-  } else if (a.id === z.id) {
-    // A callout's title and its body: two fields of one block, each keeps its side.
-    set(a, head + typed);
-    set(z, tail);
-    if (split) focus = { id: z.id, field: z.field, where: 0 };
-  } else if (!endInLast || (z.field === 'text' && !split)) {
+  } else if (a.id !== z.id && (!endInLast || (z.field === 'text' && !split))) {
     // The last block joins the first (or was selected to its end): it goes.
     set(a, head + typed + (endInLast ? tail : ''));
     drop.add(z.id);
   } else {
+    // Each side keeps what is left of it: Enter, or a callout's title and body.
     set(a, head + typed);
     set(z, tail);
-    if (split) focus = { id: z.id, field: z.field, where: 0 };
+    if (split) focus = { ...z, where: 0 };
   }
   if (drop.size) ops.push({ op: 'delete', target: [...drop] });
-  return { ops, write, discard: [...drop], focus, first: a.id };
+  return { ops, focus, first: a.id };
 }
-

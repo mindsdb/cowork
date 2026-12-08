@@ -36,7 +36,7 @@ import { EditRootContext, useEditableRoot } from './editRoot';
 import { crossEditPlan } from './crossEdit';
 import {
   INSERTABLE, backspaceOps, blockLabel, deleteOps, enterOps, formatShortcut, indentOps, insertAboveOps, listNumbers,
-  matchShortcut, pasteOps, turnIntoSet,
+  matchShortcut, oneLine, pasteOps, pastesAsBlocks, turnIntoSet,
 } from './canvasOps';
 import { blockPlainText, isListBlock, isTextBlock, makeBlock } from './docModel';
 import { useTranslation } from '../../../lib/i18n';
@@ -82,7 +82,7 @@ export default function DocCanvas({
   const blockEl = (id) => root.current?.querySelector(`[data-block-id="${id}"]`);
   /** A canvasOps answer: the editable's text now, then the ops, then the caret. */
   const perform = ({ ops, write, focus }) => {
-    if (write) handle(write.id)?.set(write.text);
+    [].concat(write || []).forEach((w) => handle(w.id)?.set(w.text));
     // A block these ops delete had its text read into them (a merge): what it
     // still holds must not be committed once it is gone.
     ops.filter((op) => op.op === 'delete').flatMap((op) => op.target).forEach((id) => handle(id)?.discard());
@@ -91,21 +91,21 @@ export default function DocCanvas({
   };
   /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
   const onCross = ({ kind, text = '', range }) => {
-    const lines = kind === 'paste' ? text.split('\n').filter((l) => l.trim()) : [];
-    const many = lines.length > 1;
+    const asBlocks = kind === 'paste' && pastesAsBlocks(text);
     const plan = crossEditPlan(blocksRoot.current, range, {
-      text: kind === 'paste' ? (many ? '' : text.replace(/\s*\n+\s*/g, ' ')) : text,
-      split: kind === 'split' || many,
+      text: kind !== 'paste' ? text : asBlocks ? '' : oneLine(text),
+      split: kind === 'split' || asBlocks,
     });
     if (!plan) return;
-    plan.discard.forEach((id) => handle(id)?.discard());
-    // Text fields take their new text now; a callout's title follows from its value.
-    plan.write.filter((w) => w.field === 'text').forEach((w) => handle(w.id)?.set(w.text));
-    run(many ? [...plan.ops, { op: 'insert', position: { after: plan.first }, markdown: text }] : plan.ops);
     const to = plan.focus;
+    perform({
+      ops: asBlocks ? [...plan.ops, ...pasteOps({ id: plan.first }, text, false)] : plan.ops,
+      // Text fields take their new text now; a callout's title follows from its value.
+      write: plan.ops.filter((op) => op.op === 'update' && 'text' in op.set).map((op) => ({ id: op.id, text: op.set.text })),
+      focus: to?.field === 'text' ? to : null,
+    });
     if (!to) window.getSelection()?.removeAllRanges();
-    else if (to.field === 'text') focusBlock(to.id, to.where);
-    else requestAnimationFrame(() => placeCaret(blockEl(to.id)?.querySelector(`[data-doc-leaf="${to.field}"]`), to.where));
+    else if (to.field !== 'text') requestAnimationFrame(() => placeCaret(blockEl(to.id)?.querySelector(`[data-doc-leaf="${to.field}"]`), to.where));
   };
   const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
   const turnInto = (b, spec, text) => run([{ op: 'update', id: b.id, set: turnIntoSet(b, spec, text) }]);

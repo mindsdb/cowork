@@ -5,6 +5,7 @@
 // of their own. An edit over a selection that spans leaves goes to `onCross`.
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { formatShortcut } from './canvasOps';
+import { placeCaret } from './caret';
 import { editingHost, leafOf, selectionSpan } from './crossEdit';
 
 /** What a leaf registers with: `register(el, handlersRef)` and `hasCaret(el)`; null outside a root. */
@@ -25,7 +26,10 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   const current = useRef(null);
   const cross = useRef(onCross);
   useLayoutEffect(() => { cross.current = onCross; });
+  const emit = (kind, range, text = '') => cross.current({ kind, text, range });
 
+  /** `el` if it is a leaf registered here, else null. */
+  const known = (el) => (el && leaves.current.has(el) ? el : null);
   const handlersOf = (el) => leaves.current.get(el)?.current;
   const moveCaretTo = (to) => {
     const from = current.current;
@@ -47,14 +51,10 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   }), []);
 
   /** The root's own events: one from a table cell or a code block in the page is not. */
-  const ours = (e) => editingHost(e.target) === rootRef.current;
+  const ours = (e) => editingHost(e.target, rootRef.current) === rootRef.current;
 
   /** The leaf an event is for: the one it was sent to, else the one the caret is in. */
-  const leafFor = (e, span) => {
-    const target = leafOf(e.target);
-    if (target && leaves.current.has(target)) return target;
-    return span.leaf && leaves.current.has(span.leaf) ? span.leaf : null;
-  };
+  const leafFor = (e, span) => known(leafOf(e.target)) ?? known(span.leaf);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -63,19 +63,19 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       const active = document.activeElement;
       if (!active || !root.contains(active)) return;
       const span = selectionSpan(root);
-      if (span.leaf && leaves.current.has(span.leaf)) moveCaretTo(span.leaf);
       // A leaf focused on its own (a test DOM) keeps the caret while its selection catches up.
-      else if (!span.cross && leaves.current.has(active)) moveCaretTo(active);
-      else moveCaretTo(null);
+      moveCaretTo(known(span.leaf) ?? (span.cross ? null : known(active)));
     };
     const onFocusIn = (e) => {
-      const leaf = leafOf(e.target);
-      if (leaf && leaves.current.has(leaf)) moveCaretTo(leaf);
+      const leaf = known(leafOf(e.target));
+      if (leaf) moveCaretTo(leaf);
       else caretMoved();
     };
     const onFocusOut = (e) => {
       if (!root.contains(e.relatedTarget)) moveCaretTo(null);
     };
+    // Every edit of the root's text passes here, keyboard or not (cut, the Edit
+    // menu, a phone's keyboard): over a selection across leaves it becomes ops.
     const onBeforeInput = (e) => {
       const type = e.inputType || '';
       if (type.startsWith('history') || !ours(e)) return;
@@ -87,10 +87,10 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
       const span = selectionSpan(root);
       if (span.cross) {
         e.preventDefault();
-        if (type === 'insertParagraph') cross.current?.({ kind: 'split', range: span.range });
-        else if (type.startsWith('delete')) cross.current?.({ kind: 'replace', text: '', range: span.range });
+        if (type === 'insertParagraph') emit('split', span.range);
+        else if (type.startsWith('delete')) emit('replace', span.range);
         else if (type.startsWith('insert') && type !== 'insertCompositionText' && type !== 'insertFromPaste') {
-          cross.current?.({ kind: 'replace', text: e.data ?? e.dataTransfer?.getData('text/plain') ?? '', range: span.range });
+          emit('replace', span.range, e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
         }
         return;
       }
@@ -124,48 +124,30 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     // Not a return on defaultPrevented: the pane takes Cmd+B, I and K from the
     // app's shortcuts that way, and the leaf still formats with them.
     if (!ours(e)) return;
-    const root = rootRef.current;
-    const span = selectionSpan(root);
+    const span = selectionSpan(rootRef.current);
     if (span.cross) {
-      crossKey(e, span.range);
+      // A composition cannot be cancelled: the selection goes before it starts.
+      if (e.isComposing || e.keyCode === 229) emit('replace', span.range);
+      // No formatting or indenting across blocks; the edits are beforeinput's.
+      else if (e.key === 'Tab' || formatShortcut(e)) e.preventDefault();
       return;
     }
     const leaf = leafFor(e, span);
     if (!leaf) return;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a' && !wholeOf(leaf, span.range)) {
+    if (mod && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'a' && span.range?.toString() !== leaf.textContent) {
       // Select all takes the block's text first, then everything.
       e.preventDefault();
-      const sel = window.getSelection();
-      const range = document.createRange();
-      range.selectNodeContents(leaf);
-      sel.removeAllRanges();
-      sel.addRange(range);
+      placeCaret(leaf, 'all');
       return;
     }
     handlersOf(leaf)?.keyDown(e);
   };
 
-  const crossKey = (e, range) => {
-    if (e.isComposing || e.keyCode === 229) {
-      // A composition cannot be cancelled: clear the selection before it starts.
-      cross.current?.({ kind: 'replace', text: '', range });
-      return;
-    }
-    if (e.key === 'Backspace' || e.key === 'Delete') {
-      e.preventDefault();
-      cross.current?.({ kind: 'replace', text: '', range });
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      cross.current?.({ kind: 'split', range });
-    } else if (e.key === 'Tab' || formatShortcut(e)) {
-      e.preventDefault();
-    }
-  };
-
   const onInput = (e) => {
     if (!ours(e)) return;
-    const leaf = leafFor(e, selectionSpan(rootRef.current));
+    // The caret is where it was at the key that typed this.
+    const leaf = known(leafOf(e.target)) ?? current.current;
     if (leaf) handlersOf(leaf)?.input(e);
   };
 
@@ -174,7 +156,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     const span = selectionSpan(rootRef.current);
     if (span.cross) {
       e.preventDefault();
-      cross.current?.({ kind: 'paste', text: e.clipboardData?.getData('text/plain') ?? '', range: span.range });
+      emit('paste', span.range, e.clipboardData?.getData('text/plain') ?? '');
       return;
     }
     const leaf = leafFor(e, span);
@@ -183,11 +165,4 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   };
 
   return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste } : EMPTY };
-}
-
-function wholeOf(leaf, range) {
-  if (!range) return false;
-  const all = document.createRange();
-  all.selectNodeContents(leaf);
-  return range.toString() === all.toString();
 }

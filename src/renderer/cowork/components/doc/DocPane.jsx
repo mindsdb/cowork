@@ -22,6 +22,7 @@ import { Button, Menu, Spinner, Tooltip } from '../ui';
 import DocAskBar from './DocAskBar';
 import DocCommentModeSwitch from './DocCommentModeSwitch';
 import DocCanvas from './DocCanvas';
+import { elementOf } from './crossEdit';
 import DocHeaderTitle from './DocHeaderTitle';
 import { ShowTabsButton, TabRail, TabStrip, tabElementId, useTabsHidden } from './DocTabs';
 import { docPageTarget } from './docArtifact';
@@ -436,9 +437,9 @@ export default function DocPane({
     // an undo that takes the block away, a split put back, leaves the caret
     // where its text went.
     // In the canvas the editable root holds the focus; the caret says which block.
-    const anchor = window.getSelection()?.anchorNode;
-    const caret = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
-    const at = (inPane ? (active.closest('[data-block-id]') ? active : caret) : from)?.closest?.('[data-block-id]');
+    const at = inPane
+      ? active.closest('[data-block-id]') ?? elementOf(window.getSelection()?.anchorNode)?.closest('[data-block-id]')
+      : from?.closest?.('[data-block-id]');
     const blocks = at ? [...root.querySelectorAll('[data-block-id]')] : [];
     const near = [at, blocks[blocks.indexOf(at) - 1]].map((b) => b?.dataset.blockId).filter(Boolean);
     if (inPane) active.blur();
