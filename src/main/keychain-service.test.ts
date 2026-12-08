@@ -107,6 +107,21 @@ describe('keychain-service — per-channel service namespacing', () => {
     await expect(svc.isMcpAccessModeMigrated('/home/.cowork/accounts/b')).resolves.toBe(false);
     expect(keytar.setPassword).toHaveBeenCalledWith('cowork-mcp-access-mode-preview', expect.stringMatching(/^__migration_done__\|[0-9a-f]{32}$/), '1');
   });
+
+  it('reads that start together all reach the same keychain', async () => {
+    storingKeytar();
+    const svc = await loadForKind('dev');
+    // Accounts no real keychain holds, so a read that misses this mock finds nothing anywhere.
+    await svc.setRefreshToken('probe-engine', 'first@probe.invalid', 'one');
+    await svc.setRefreshToken('probe-engine', 'second@probe.invalid', 'two');
+
+    const tokens = await Promise.all([
+      svc.getRefreshToken('probe-engine', 'first@probe.invalid'),
+      svc.getRefreshToken('probe-engine', 'second@probe.invalid'),
+    ]);
+
+    expect(tokens).toEqual(['one', 'two']);
+  });
 });
 
 // keytar throws (rather than returning null) when the OS secure-store

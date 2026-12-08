@@ -11,8 +11,20 @@ import { getFallbackPassword, setFallbackPassword, deleteFallbackPassword } from
 // actually runs. `import()` is still intercepted by `vi.mock('keytar', ...)`
 // the same way a static import would be, so keychain-service.test.ts is
 // unaffected.
-async function getKeytar() {
+/** The keytar module itself; callers use `getKeytar()`, which imports it only once. */
+async function importKeytar() {
   return (await import('keytar')).default;
+}
+
+let keytarModule: ReturnType<typeof importKeytar> | null = null;
+
+/** keytar, imported once and shared, so calls that start together all use the same module. */
+async function getKeytar() {
+  keytarModule ??= importKeytar().catch((err: unknown) => {
+    keytarModule = null;
+    throw err;
+  });
+  return keytarModule;
 }
 
 // Namespace the keychain service per channel so build kinds on one machine don't
