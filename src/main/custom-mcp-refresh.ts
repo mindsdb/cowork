@@ -3,6 +3,13 @@
  * id. A loop refreshes the access token from the keychain's refresh token a
  * few minutes before it expires and hands the new one to the server.
  *
+ * When a refresh is due is decided from the wall clock, not from a timer per
+ * loop: timers stop counting while the computer sleeps, so a timer set for a
+ * token's expiry fires late by the length of the sleep. One shared tick checks
+ * every loop while any exists, and a wake checks at once and twice more soon
+ * after, clearing each loop's wait for a retry first, so a refresh the sleep
+ * cut off or a network still coming back is tried again within seconds.
+ *
  * A loop belongs to one server run: before every call to the login server it
  * checks that run is still current (no restart, no account switch) and still
  * reports custom MCP, and stops otherwise; the next start's hand-over starts
@@ -22,31 +29,42 @@ import { customMcpFetch, readStoredSettings, refreshedToken } from './custom-mcp
 
 // Refresh this long before the token expires.
 const LEAD_MS = 5 * 60_000;
-const MIN_DELAY_MS = 30_000;
 // A token with no lifetime is refreshed this often.
-const NO_EXPIRY_DELAY_MS = 30 * 60_000;
+const NO_EXPIRY_EVERY_MS = 30 * 60_000;
+// Even a long-lived token is refreshed at least this often.
+const MAX_AGE_MS = 24 * 60 * 60_000;
 const RETRY_DELAYS_MS = [60_000, 5 * 60_000];
 const RETRY_STEADY_MS = 15 * 60_000;
-// Node runs a timer over 2^31-1 ms after 1 ms; a long-lived token waits at most a day.
-const MAX_DELAY_MS = 24 * 60 * 60_000;
+const TICK_MS = 30_000;
+// After a wake, checked at once and again at these delays.
+const WAKE_RECHECKS_MS = [10_000, 30_000];
 
 interface Loop {
-  timer: ReturnType<typeof setTimeout> | null;
   stopped: boolean;
   generation: string | null;
   fetchFn: GuardedFetch;
+  /** The held token's expiry in wall-clock milliseconds, if known. */
+  expiresAt: number | undefined;
+  /** Wall-clock time of the last refresh, or of the start. */
+  refreshedAt: number;
+  /** No refresh before this wall-clock time, after a failure. */
+  nextAttemptAt: number;
+  failures: number;
+  /** Set from when a refresh is queued on the lock until it ends. */
+  busy: boolean;
 }
 
 const loops = new Map<string, Loop>();
 const chains = new Map<string, Promise<unknown>>();
+let ticker: ReturnType<typeof setInterval> | null = null;
+const wakeRechecks = new Set<ReturnType<typeof setTimeout>>();
 
 function loopKey(storeRoot: string, id: string): string {
   return `${storeRoot}|${id}`;
 }
 
-function delayUntilRefresh(expiresAt: number | undefined, now: number): number {
-  if (expiresAt === undefined) return NO_EXPIRY_DELAY_MS;
-  return Math.min(MAX_DELAY_MS, Math.max(MIN_DELAY_MS, expiresAt - LEAD_MS - now));
+function splitKey(key: string): [string, string] {
+  return [key.slice(0, key.lastIndexOf('|')), key.slice(key.lastIndexOf('|') + 1)];
 }
 
 /**
@@ -69,24 +87,39 @@ export function withConnectionLock<T>(storeRoot: string, id: string, run: () => 
 
 /**
  * Starts (or restarts) the refresh loop of one connection for the current
- * server run. `expiresAt` is the held token's expiry in milliseconds, if known.
- * Side effects: replaces any loop of the same store and id.
+ * server run. `expiresAt` is the held token's expiry in milliseconds, if known;
+ * the token was just refreshed or handed over, so its age starts now.
+ * Side effects: replaces any loop of the same store and id; starts the tick.
  */
 export function startRefreshLoop(storeRoot: string, id: string, expiresAt: number | undefined, fetchFn: GuardedFetch = customMcpFetch()): void {
   stopRefreshLoop(storeRoot, id);
-  const loop: Loop = { timer: null, stopped: false, generation: appSecretGeneration(), fetchFn };
-  loops.set(loopKey(storeRoot, id), loop);
-  schedule(storeRoot, id, loop, delayUntilRefresh(expiresAt, Date.now()), 0);
+  loops.set(loopKey(storeRoot, id), {
+    stopped: false,
+    generation: appSecretGeneration(),
+    fetchFn,
+    expiresAt,
+    refreshedAt: Date.now(),
+    nextAttemptAt: 0,
+    failures: 0,
+    busy: false,
+  });
+  if (!ticker) {
+    ticker = setInterval(refreshDueConnections, TICK_MS);
+    ticker.unref?.();
+  }
 }
 
 /** Stops `loop`, and removes it from the map only while it is still the
- *  connection's loop, so a stopped loop never ends a newer one. */
+ *  connection's loop, so a stopped loop never ends a newer one. The tick
+ *  ends with the last loop. */
 function stopLoop(storeRoot: string, id: string, loop: Loop): void {
   loop.stopped = true;
-  if (loop.timer) clearTimeout(loop.timer);
-  loop.timer = null;
   const key = loopKey(storeRoot, id);
   if (loops.get(key) === loop) loops.delete(key);
+  if (loops.size === 0 && ticker) {
+    clearInterval(ticker);
+    ticker = null;
+  }
 }
 
 /** Stops the loop of one connection, so no later refresh runs for it. A
@@ -96,24 +129,67 @@ export function stopRefreshLoop(storeRoot: string, id: string): void {
   if (loop) stopLoop(storeRoot, id, loop);
 }
 
-/** Stops every loop, as the app quits. */
+/** Stops every loop and the pending checks after a wake, as the app quits. */
 export function stopAllCustomRefreshLoops(): void {
   for (const key of [...loops.keys()]) {
-    const [storeRoot, id] = [key.slice(0, key.lastIndexOf('|')), key.slice(key.lastIndexOf('|') + 1)];
+    const [storeRoot, id] = splitKey(key);
     stopRefreshLoop(storeRoot, id);
   }
+  for (const timer of wakeRechecks) clearTimeout(timer);
+  wakeRechecks.clear();
 }
 
 export function hasRefreshLoop(storeRoot: string, id: string): boolean {
   return loops.has(loopKey(storeRoot, id));
 }
 
-function schedule(storeRoot: string, id: string, loop: Loop, delay: number, failures: number): void {
-  if (loop.stopped) return;
-  loop.timer = setTimeout(() => {
-    loop.timer = null;
-    void withConnectionLock(storeRoot, id, () => refreshOnce(storeRoot, id, loop, failures));
-  }, delay);
+/**
+ * Run when the computer wakes: checks every loop at once and again 10 s and
+ * 30 s later. Each check first clears every loop's wait for a retry, so a
+ * refresh that fails while the network comes back is tried at the next one.
+ * Side effects: replaces the pending checks of an earlier wake.
+ */
+export function checkCustomMcpRefreshesAfterResume(): void {
+  for (const timer of wakeRechecks) clearTimeout(timer);
+  wakeRechecks.clear();
+  checkAfterWake();
+  for (const delay of WAKE_RECHECKS_MS) {
+    const timer = setTimeout(() => {
+      wakeRechecks.delete(timer);
+      checkAfterWake();
+    }, delay);
+    timer.unref?.();
+    wakeRechecks.add(timer);
+  }
+}
+
+function checkAfterWake(): void {
+  for (const loop of loops.values()) {
+    loop.failures = 0;
+    loop.nextAttemptAt = 0;
+  }
+  refreshDueConnections();
+}
+
+/** Whether `loop` should refresh at wall-clock time `now`. */
+function isDue(loop: Loop, now: number): boolean {
+  if (loop.stopped || loop.busy || now < loop.nextAttemptAt) return false;
+  if (now - loop.refreshedAt >= MAX_AGE_MS) return true;
+  if (loop.expiresAt === undefined) return now - loop.refreshedAt >= NO_EXPIRY_EVERY_MS;
+  return now >= loop.expiresAt - LEAD_MS;
+}
+
+/** Queues the refresh of every loop that is due, each under its connection's lock. */
+function refreshDueConnections(): void {
+  const now = Date.now();
+  for (const [key, loop] of loops) {
+    if (!isDue(loop, now)) continue;
+    const [storeRoot, id] = splitKey(key);
+    loop.busy = true;
+    void withConnectionLock(storeRoot, id, () => refreshOnce(storeRoot, id, loop)).finally(() => {
+      loop.busy = false;
+    });
+  }
 }
 
 /** The "reconnect needed" warning built-in connectors show, named by the server's label. */
@@ -126,7 +202,7 @@ function stillOwned(storeRoot: string, loop: Loop): boolean {
   return !loop.stopped && isCustomMcpAvailable() && activeStoreRoot() === storeRoot && appSecretGeneration() === loop.generation;
 }
 
-async function refreshOnce(storeRoot: string, id: string, loop: Loop, failures: number): Promise<void> {
+async function refreshOnce(storeRoot: string, id: string, loop: Loop): Promise<void> {
   if (!stillOwned(storeRoot, loop)) {
     stopLoop(storeRoot, id, loop);
     return;
@@ -145,7 +221,10 @@ async function refreshOnce(storeRoot: string, id: string, loop: Loop, failures: 
       access_token: tokens.accessToken,
       ...(tokens.expiresAt ? { expires_at: new Date(tokens.expiresAt).toISOString() } : {}),
     });
-    schedule(storeRoot, id, loop, delayUntilRefresh(tokens.expiresAt, Date.now()), 0);
+    loop.expiresAt = tokens.expiresAt;
+    loop.refreshedAt = Date.now();
+    loop.failures = 0;
+    loop.nextAttemptAt = 0;
   } catch (err) {
     if (err instanceof CustomMcpRouteError && err.status === 404 && err.error === CONNECTION_MISSING) {
       stopLoop(storeRoot, id, loop);
@@ -161,6 +240,7 @@ async function refreshOnce(storeRoot: string, id: string, loop: Loop, failures: 
       return;
     }
     diagnostic('main.custom-mcp', 'WARNING', 'custom_mcp_refresh_failed', `[custom-mcp] refresh of ${id} failed: ${errorName(err)}`);
-    schedule(storeRoot, id, loop, RETRY_DELAYS_MS[failures] ?? RETRY_STEADY_MS, failures + 1);
+    loop.nextAttemptAt = Date.now() + (RETRY_DELAYS_MS[loop.failures] ?? RETRY_STEADY_MS);
+    loop.failures += 1;
   }
 }

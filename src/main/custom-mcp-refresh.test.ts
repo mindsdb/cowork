@@ -29,7 +29,7 @@ vi.mock('keytar', () => ({
 }));
 
 import {
-  hasRefreshLoop, startRefreshLoop, stopAllCustomRefreshLoops, stopRefreshLoop, withConnectionLock,
+  checkCustomMcpRefreshesAfterResume, hasRefreshLoop, startRefreshLoop, stopAllCustomRefreshLoops, stopRefreshLoop, withConnectionLock,
 } from './custom-mcp-refresh';
 import { listConnectionIds, readPart, writePart } from './custom-mcp-keychain';
 
@@ -85,7 +85,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  stopRefreshLoop(ROOT, ID);
+  stopAllCustomRefreshLoops();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -311,5 +311,166 @@ describe('custom MCP refresh loops', () => {
 
     expect(login.calls).toBe(0);
     expect(hasRefreshLoop(ROOT, ID)).toBe(false);
+  });
+});
+
+/** The computer sleeps: the wall clock moves on and no timer runs. */
+function sleepFor(ms: number): void {
+  vi.setSystemTime(Date.now() + ms);
+}
+
+/** A refresh whose login request hangs until the test ends it with a network failure. */
+function cutOffFirstRequest(): { fetch: GuardedFetch; fail: () => void } {
+  let fail = () => {};
+  let first = true;
+  return {
+    fetch: async (input, init) => {
+      if (first) {
+        first = false;
+        login.calls += 1;
+        await new Promise<void>((_resolve, reject) => { fail = () => reject(new TypeError('network down')); });
+      }
+      return fetchFn(input, init);
+    },
+    fail: () => fail(),
+  };
+}
+
+describe('custom MCP refresh loops across a sleep', () => {
+  it('refreshes at wake a token that ran out during the sleep, and hands the new one over', async () => {
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    sleepFor(2 * HOUR);
+    expect(login.calls).toBe(0);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(login.calls).toBe(1);
+    expect(server.puts).toEqual([expect.objectContaining({ access_token: 'AT-2' })]);
+  });
+
+  it('refreshes a token with time left after the sleep when it falls due, not when its paused wait ends', async () => {
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    sleepFor(30 * 60_000);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(15 * 60_000 - 1_000);
+    expect(login.calls).toBe(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(login.calls).toBe(1);
+  });
+
+  it('refreshes within one tick after a sleep the app was not told about', async () => {
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    sleepFor(2 * HOUR);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(login.calls).toBe(1);
+  });
+
+  it('runs a refresh that waits on the lock at wake once, and keeps one refresh per lifetime after', async () => {
+    let releaseLock = () => {};
+    void withConnectionLock(ROOT, ID, () => new Promise<void>((resolve) => { releaseLock = resolve; }));
+    startRefreshLoop(ROOT, ID, Date.now() + 10 * 60_000, fetchFn);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    sleepFor(HOUR);
+
+    checkCustomMcpRefreshesAfterResume();
+    releaseLock();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(login.calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(2 * HOUR);
+
+    expect(login.calls).toBe(3);
+  });
+
+  it.each([
+    ['3 s', 3_000, 10_000],
+    ['15 s', 15_000, 30_000],
+  ])('tries a refresh cut off by the sleep again at the next check after wake when it fails %s after', async (_label, failAt, retryAt) => {
+    const cut = cutOffFirstRequest();
+    startRefreshLoop(ROOT, ID, Date.now() + 10 * 60_000, cut.fetch);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(login.calls).toBe(1);
+    sleepFor(8 * HOUR);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(failAt);
+    cut.fail();
+    await vi.advanceTimersByTimeAsync(retryAt - failAt - 1);
+    expect(login.calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(login.calls).toBe(2);
+    expect(server.puts).toEqual([expect.objectContaining({ access_token: 'AT-2' })]);
+  });
+
+  it('waits the usual minute after a failure that ends once the checks after wake are over', async () => {
+    const cut = cutOffFirstRequest();
+    startRefreshLoop(ROOT, ID, Date.now() + 10 * 60_000, cut.fetch);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    sleepFor(8 * HOUR);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(40_000);
+    cut.fail();
+    await vi.advanceTimersByTimeAsync(60_000 - 1);
+    expect(login.calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    expect(login.calls).toBe(2);
+  });
+
+  it('refreshes at wake a token with no lifetime once its usual half hour has passed in the sleep', async () => {
+    startRefreshLoop(ROOT, ID, undefined, fetchFn);
+    sleepFor(40 * 60_000);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(login.calls).toBe(1);
+  });
+
+  it('refreshes nothing at wake for a stopped loop', async () => {
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    stopRefreshLoop(ROOT, ID);
+    sleepFor(2 * HOUR);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(HOUR);
+
+    expect(login.calls).toBe(0);
+  });
+
+  it('refreshes at wake only the connection that is due, and the other when it falls due', async () => {
+    const other = `cm-${'c'.repeat(32)}`;
+    await writePart(ROOT, other, 'settings', JSON.stringify(SETTINGS));
+    await writePart(ROOT, other, 'refresh', 'RT-9');
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    startRefreshLoop(ROOT, other, Date.now() + 100 * 60_000, fetchFn);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    sleepFor(70 * 60_000);
+
+    checkCustomMcpRefreshesAfterResume();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(login.calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(15 * 60_000);
+
+    expect(login.calls).toBe(2);
+    expect(await readPart(ROOT, other, 'refresh')).toBe('RT-2');
+  });
+
+  it('leaves no timer running once the last loop stops', async () => {
+    startRefreshLoop(ROOT, ID, Date.now() + HOUR, fetchFn);
+    checkCustomMcpRefreshesAfterResume();
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+
+    stopAllCustomRefreshLoops();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
