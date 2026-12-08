@@ -858,10 +858,12 @@ export default function HomeView({
     >
       {desktopWelcome && (
         // Out of the flow, so the centred greeting and composer do not move
-        // when the notice appears or is dismissed.
+        // when the notice appears or is dismissed. It sits below the buttons at
+        // the top right: on one line with them, they cover its close button at
+        // narrower panes, and longer languages and the plan offer widen them.
         <div
           role="status"
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
+          className="absolute top-[52px] left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-32px)] flex items-center gap-2 w-max rounded-lg border border-line bg-surface-2 pl-4 pr-1.5 py-1 text-[12.5px] text-ink-2 shadow-sm"
         >
           <span className="min-w-0">{t('home.signupWelcome.fromDesktop', { product: productName('Cowork') })}</span>
           <button
