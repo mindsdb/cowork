@@ -323,12 +323,6 @@ export default function DocCanvas({
     onPaste: onPaste(b),
     onPasteImages: canImage ? (files) => insertImages(files, b) : undefined,
     onBlur: () => setTimeout(() => slashMenu.closeFor(b.id), 120),
-    // The menu under the block, and its active item, for a screen reader:
-    // the focus stays in the block while the arrows move through the menu.
-    aria: slash?.blockId === b.id ? {
-      'aria-controls': slashId,
-      'aria-activedescendant': slashMenu.items[slash.index] ? slashOptionId(slashId, slash.index) : undefined,
-    } : undefined,
   });
 
   // ── The page ────────────────────────────────────────────────────────
@@ -457,6 +451,15 @@ export default function DocCanvas({
 
       <EditRootContext.Provider value={editRoot.context}>
         <div className="doc-blocks" ref={blocksRoot} contentEditable={editable || undefined} suppressContentEditableWarning
+          {...(editable ? {
+            // The root holds the focus, so it is what a screen reader reads: the
+            // page's text box, and while the "/" menu is open, its active item.
+            role: 'textbox', 'aria-multiline': 'true', 'aria-label': title,
+            ...(slash ? {
+              'aria-controls': slashId,
+              'aria-activedescendant': slashMenu.items[slash.index] ? slashOptionId(slashId, slash.index) : undefined,
+            } : {}),
+          } : {})}
           {...editRoot.rootProps}>
           {blocks.map((b, i) => (
             <div

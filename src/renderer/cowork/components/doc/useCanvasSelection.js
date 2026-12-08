@@ -1,7 +1,7 @@
 // The person's selection inside the page, for the formatting bar and for the
 // chat's doc context: the blocks it spans, its words, and the editable it sits
 // in when it sits in one (formatting needs exactly one).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { elementOf } from './crossEdit';
 
 const editableOf = (node) => elementOf(node)?.closest('.doc-editable') || null;
@@ -29,7 +29,9 @@ export function useCanvasSelection(rootRef, onSelectionChange) {
   const report = useRef(onSelectionChange);
   useLayoutEffect(() => { report.current = onSelectionChange; }, [onSelectionChange]);
 
-  useEffect(() => {
+  // Before paint: a selection made right after the page renders, before passive
+  // effects run, would otherwise go unseen.
+  useLayoutEffect(() => {
     let frame = 0;
     const onSel = () => {
       cancelAnimationFrame(frame);

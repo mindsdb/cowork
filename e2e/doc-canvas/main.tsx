@@ -30,6 +30,8 @@ const initial = {
         rows: [{ id: 'r_1', cells: { c_1: 'Apples', c_2: 'Fresh' } }],
       },
       { id: 'b_4', type: 'paragraph', text: 'Last paragraph here' },
+      { id: 'co', type: 'callout', tone: 'info', title: 'Note 2*3 here', text: 'Callout body text' },
+      { id: 'b_5', type: 'numbered', indent: 0, text: 'After callout item' },
     ],
   }],
 };

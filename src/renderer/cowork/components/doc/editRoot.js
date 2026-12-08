@@ -13,13 +13,15 @@ export const EditRootContext = createContext(null);
 export const useEditRoot = () => useContext(EditRootContext);
 
 const EMPTY = {};
+// What a click in a non-editable part of the page still belongs to.
+const CONTROLS = 'button, a[href], input, textarea, select, label, [role="button"], [role="checkbox"], [role="menuitem"], [tabindex], svg[role]';
 
 /**
  * `onCross({ kind, text, range })` takes an edit over a selection across
  * leaves: kind 'replace' (typing, deleting, cutting; `text` replaces the
  * selection), 'split' (Enter) or 'paste' (`text` is what was pasted).
  * Returns `{ context, rootProps }`: the value for EditRootContext and the
- * root element's key, input and paste handlers.
+ * root element's key, input, paste and mouse-down handlers.
  */
 export function useEditableRoot(rootRef, { enabled, onCross }) {
   const leaves = useRef(new Map());
@@ -57,16 +59,26 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
   const leafFor = (e, span) => known(leafOf(e.target)) ?? known(span.leaf);
 
   // Before paint, like the leaves' registration: no input may reach the root unguarded.
+  /**
+   * Bring the caret's leaf up to date with the live selection. selectionchange
+   * comes as a task of its own, after a key typed right behind a click or an
+   * Enter: every event syncs first, so it never goes to the leaf before.
+   */
+  const sync = () => {
+    const root = rootRef.current;
+    const active = document.activeElement;
+    if (!root || !active || !root.contains(active)) return null;
+    const span = selectionSpan(root);
+    // A leaf focused on its own (a test DOM) keeps the caret while its selection catches up.
+    moveCaretTo(known(span.leaf) ?? (span.cross ? null : known(active)));
+    return span;
+  };
+
+  // Only refs are read in here, so it attaches once per root.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!enabled || !root) return undefined;
-    const caretMoved = () => {
-      const active = document.activeElement;
-      if (!active || !root.contains(active)) return;
-      const span = selectionSpan(root);
-      // A leaf focused on its own (a test DOM) keeps the caret while its selection catches up.
-      moveCaretTo(known(span.leaf) ?? (span.cross ? null : known(active)));
-    };
+    const caretMoved = () => { sync(); };
     const onFocusIn = (e) => {
       const leaf = known(leafOf(e.target));
       if (leaf) moveCaretTo(leaf);
@@ -75,17 +87,24 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     const onFocusOut = (e) => {
       if (!root.contains(e.relatedTarget)) moveCaretTo(null);
     };
+    // A drag that starts in the page: its drop is refused, a drop from elsewhere lands in one field.
+    let dragging = false;
+    const onDragStart = () => { dragging = true; };
+    const onDragEnd = () => { dragging = false; };
     // Every edit of the root's text passes here, keyboard or not (cut, the Edit
     // menu, a phone's keyboard): over a selection across leaves it becomes ops.
     const onBeforeInput = (e) => {
       const type = e.inputType || '';
       if (type.startsWith('history') || !ours(e)) return;
-      if (type === 'insertFromDrop' || type === 'deleteByDrag') {
-        // Text dragged within the page would move under React's feet.
-        e.preventDefault();
+      if (type === 'deleteByDrag' || type === 'insertFromDrop') {
+        // Text dragged within the page would move under React's feet; text
+        // dropped from elsewhere lands only inside one field.
+        const at = e.getTargetRanges?.()[0];
+        const leaf = at && known(leafOf(at.startContainer));
+        if (dragging || type === 'deleteByDrag' || !leaf || !leaf.contains(at.endContainer)) e.preventDefault();
         return;
       }
-      const span = selectionSpan(root);
+      const span = sync() ?? selectionSpan(root);
       if (span.cross) {
         e.preventDefault();
         if (type === 'insertParagraph') emit('split', span.range);
@@ -112,7 +131,11 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     root.addEventListener('focusin', onFocusIn);
     root.addEventListener('focusout', onFocusOut);
     root.addEventListener('beforeinput', onBeforeInput);
+    root.addEventListener('dragstart', onDragStart);
+    document.addEventListener('dragend', onDragEnd);
     return () => {
+      root.removeEventListener('dragstart', onDragStart);
+      document.removeEventListener('dragend', onDragEnd);
       document.removeEventListener('selectionchange', caretMoved);
       root.removeEventListener('focusin', onFocusIn);
       root.removeEventListener('focusout', onFocusOut);
@@ -125,7 +148,7 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     // Not a return on defaultPrevented: the pane takes Cmd+B, I and K from the
     // app's shortcuts that way, and the leaf still formats with them.
     if (!ours(e)) return;
-    const span = selectionSpan(rootRef.current);
+    const span = sync() ?? selectionSpan(rootRef.current);
     if (span.cross) {
       // A composition cannot be cancelled: the selection goes before it starts.
       if (e.isComposing || e.keyCode === 229) emit('replace', span.range);
@@ -145,16 +168,32 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     handlersOf(leaf)?.keyDown(e);
   };
 
+  // A click on a list mark, a callout's icon or a block's empty margin is not on
+  // text: the browser would put the caret at the first spot it can edit, the
+  // top of the page. It goes to the start of that block's text instead; a click
+  // on a non-text block takes the caret out of the page, as before the root.
+  const onMouseDown = (e) => {
+    const root = rootRef.current;
+    const island = e.button === 0 ? e.target.closest?.('[contenteditable="false"]') : null;
+    if (!island || !root.contains(island) || leafOf(island)) return;
+    const own = e.target.closest('[contenteditable="true"]');
+    if ((own && island.contains(own)) || e.target.closest(CONTROLS)) return;
+    e.preventDefault();
+    const leaf = known(island.closest('[data-block-id]')?.querySelector('[data-doc-leaf="text"]'));
+    if (leaf) placeCaret(leaf, 'start');
+    else if (document.activeElement === root) root.blur();
+  };
+
   const onInput = (e) => {
     if (!ours(e)) return;
-    // The caret is where it was at the key that typed this.
+    sync();
     const leaf = known(leafOf(e.target)) ?? current.current;
     if (leaf) handlersOf(leaf)?.input(e);
   };
 
   const onPaste = (e) => {
     if (!ours(e)) return;
-    const span = selectionSpan(rootRef.current);
+    const span = sync() ?? selectionSpan(rootRef.current);
     if (span.cross) {
       e.preventDefault();
       emit('paste', span.range, e.clipboardData?.getData('text/plain') ?? '');
@@ -165,5 +204,5 @@ export function useEditableRoot(rootRef, { enabled, onCross }) {
     else e.preventDefault();
   };
 
-  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste } : EMPTY };
+  return { context: enabled ? context : null, rootProps: enabled ? { onKeyDown, onInput, onPaste, onMouseDown } : EMPTY };
 }

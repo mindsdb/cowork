@@ -4,7 +4,8 @@ import { test, expect, type Page, type Locator } from '@playwright/test';
 // cannot leave it, so selecting across blocks, and editing over such a
 // selection, needs the canvas's one editable root, which happy-dom cannot show.
 
-const ops = (page: Page) => page.evaluate(() => (window as unknown as { docOps: unknown[][] }).docOps);
+type Op = { op: string; id?: string; set?: Record<string, unknown> };
+const ops = (page: Page) => page.evaluate(() => (window as unknown as { docOps: Op[][] }).docOps);
 const leaf = (page: Page, id: string) => page.locator(`[data-block-id="${id}"] [data-doc-leaf="text"]`);
 
 /** Drag from `at` characters into `from` to `to` characters into `into`, as a person would. */
@@ -122,4 +123,45 @@ test("a table cell keeps its own editing inside the page's editable root", async
   await expect(cell).toHaveText('Appless');
   await page.keyboard.press('Backspace');
   await expect(cell).toHaveText('Apples');
+});
+
+const lastOps = async (page: Page) => (await ops(page)).flat();
+
+test('a key typed right behind a click is committed to the field clicked', async ({ page }) => {
+  // No pause between the steps: the caret's selectionchange may come after the key.
+  await leaf(page, 'b_1').click();
+  await page.keyboard.type('1', { delay: 0 });
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End', { delay: 0 });
+  await page.keyboard.type('2', { delay: 0 });
+  await expect.poll(async () => lastOps(page)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ op: 'update', id: 'b_4', set: { text: 'Last paragraph here2' } }),
+  ]));
+  expect(await lastOps(page)).toEqual(expect.arrayContaining([
+    expect.objectContaining({ op: 'update', id: 'b_1', set: expect.objectContaining({ text: expect.stringContaining('1') }) }),
+  ]));
+});
+
+test('a key typed right behind Enter lands in the new block and is committed', async ({ page }) => {
+  await leaf(page, 'b_4').click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter', { delay: 0 });
+  await page.keyboard.type('N', { delay: 0 });
+  await expect.poll(async () => (await lastOps(page)).filter((op) => op.op === 'update' && op.set?.text === 'N')).toHaveLength(1);
+});
+
+test("a selection from a callout's title into the next block keeps the title plain and empties the body", async ({ page }) => {
+  const title = page.locator('[data-block-id="co"] [data-doc-leaf="title"]');
+  await drag(page, title, 5, leaf(page, 'b_5'), 6);
+  await page.keyboard.type('X');
+  await expect(title).toHaveText('Note X');
+  await expect(leaf(page, 'co')).toHaveText('');
+  await expect(leaf(page, 'b_5')).toHaveText('callout item');
+});
+
+test('a click on a list mark puts the caret at the start of that item', async ({ page }) => {
+  await page.locator('[data-block-id="b_5"] .doc-li__mark').click();
+  await page.keyboard.type('Q');
+  await expect(leaf(page, 'b_5')).toHaveText('QAfter callout item');
+  await expect(leaf(page, 'b_1')).toHaveText('Alpha beta gamma delta');
 });

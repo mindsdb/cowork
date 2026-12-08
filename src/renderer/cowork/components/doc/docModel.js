@@ -397,7 +397,6 @@ function serializeNode(node) {
   return inner;
 }
 
-/** A contentEditable's DOM (or a fragment of it) → inline Markdown. */
 /** Inline Markdown of what a DOM range holds. */
 export function rangeToInline(range) {
   const wrap = document.createElement('div');
@@ -405,6 +404,7 @@ export function rangeToInline(range) {
   return htmlToInline(wrap);
 }
 
+/** A contentEditable's DOM (or a fragment of it) → inline Markdown. */
 export function htmlToInline(root) {
   if (!root) return '';
   let out = '';

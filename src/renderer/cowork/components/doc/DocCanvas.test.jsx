@@ -181,17 +181,18 @@ describe('DocCanvas slash menu', () => {
     await user.type(p, '/');
     const options = () => screen.getAllByRole('option');
     expect(options()[0]).toHaveAttribute('aria-selected', 'true');
-    // The block keeps the focus; a screen reader follows the active item.
-    expect(p).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
-    expect(p).toHaveAttribute('aria-activedescendant', options()[0].id);
+    // The page's editable root keeps the focus; a screen reader follows the active item.
+    const page = screen.getByRole('textbox', { name: 'Plan' });
+    expect(page).toHaveAttribute('aria-controls', screen.getByRole('listbox').id);
+    expect(page).toHaveAttribute('aria-activedescendant', options()[0].id);
     await user.keyboard('{ArrowDown}');
     expect(options()[1]).toHaveAttribute('aria-selected', 'true');
-    expect(p).toHaveAttribute('aria-activedescendant', options()[1].id);
+    expect(page).toHaveAttribute('aria-activedescendant', options()[1].id);
     await user.keyboard('{ArrowUp}{ArrowUp}');
     expect(options().at(-1)).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('listbox')).toBeNull();
-    expect(p).not.toHaveAttribute('aria-activedescendant');
+    expect(page).not.toHaveAttribute('aria-activedescendant');
   });
 
   it('turns the line into the block picked', async () => {
@@ -544,6 +545,20 @@ describe('DocCanvas selection across blocks', () => {
   it('has no editable root when the page is read-only', () => {
     render(<DocCanvas doc={three()} tab={three().tabs[0]} editable={false} apply={vi.fn()} />);
     expect(root().hasAttribute('contenteditable')).toBe(false);
+    expect(root().hasAttribute('role')).toBe(false);
+  });
+
+  it('a click on a list mark puts the caret at the start of that item, not of the page', () => {
+    render(<Live initial={docWith([
+      { id: 'b_1', type: 'paragraph', text: 'Intro' },
+      { id: 'b_2', type: 'numbered', text: 'Second item' },
+    ])} />);
+    const mark = document.querySelector('[data-block-id="b_2"] .doc-li__mark');
+    expect(fireEvent.mouseDown(mark, { button: 0 })).toBe(false);
+    const sel = window.getSelection();
+    const at = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement;
+    expect(at).toBe(screen.getByText('Second item'));
+    expect(sel.anchorOffset).toBe(0);
   });
 
   it('Backspace over a selection from one block into another takes the selection out and joins the two', () => {

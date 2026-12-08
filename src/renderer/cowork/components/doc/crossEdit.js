@@ -2,10 +2,12 @@
 // of one block into another: a selection that starts inside an editable element
 // cannot leave it, so blocks that were each their own editable could only ever
 // be selected one at a time. Each text field is a leaf inside the root (marked
-// `data-doc-leaf` with its field, `text` or `title`); everything else in the page
-// is contenteditable="false". The browser is never left to edit across leaves:
-// an edit over a selection that spans them becomes doc ops here.
-import { escapeMd, rangeToInline } from './docModel';
+// `data-doc-leaf` with its field, `text` or `title`); everything else in it is
+// contenteditable="false": the gutter (BlockGutter), list marks, the to-do box
+// and the callout icon (TextBlock), and each non-text block's `.doc-island`
+// (DocCanvas). The browser is never left to edit across leaves: an edit over a
+// selection that spans them becomes doc ops here.
+import { escapeMd, makeBlock, rangeToInline } from './docModel';
 
 export const LEAF = '[data-doc-leaf]';
 
@@ -59,8 +61,11 @@ const blockIdOf = (el) => el.closest('[data-block-id]')?.dataset.blockId;
 /**
  * The doc change for an edit over `range`, a selection across blocks in `root`:
  * the selection goes and plain `text` (maybe empty) takes its place.
- * `split` (Enter) keeps the last block apart, with what followed the selection,
- * instead of joining it to the first. Blocks the selection covers whole go.
+ * `split` (Enter) keeps what followed the selection in a block of its own,
+ * instead of joining it to the first. Blocks the selection covers whole go,
+ * and a field it covers whole inside a block that stays (a callout's body
+ * after its title) is emptied. A callout's title is plain text, never
+ * Markdown, and nothing from another block joins into it.
  *
  * Returns `{ ops, focus, first }`: `focus` is where the caret goes
  * (`{ id, field, where }`, or null), `first` the block the edit lands in;
@@ -86,11 +91,15 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
   if (endInLast) tailRange.setStart(range.endContainer, range.endOffset);
   else tailRange.collapse(false);
 
-  const head = rangeToInline(headRange);
-  const tail = rangeToInline(tailRange);
-  const typed = escapeMd(text);
-  const a = { id: blockIdOf(first), field: first.dataset.docLeaf };
-  const z = { id: blockIdOf(last), field: last.dataset.docLeaf };
+  const fieldOf = (el) => ({ id: blockIdOf(el), field: el.dataset.docLeaf });
+  const a = fieldOf(first);
+  const z = fieldOf(last);
+  const plain = (who) => who.field !== 'text';
+  // Each side in its own field's form: inline Markdown for text, plain for a title.
+  const head = plain(a) ? headRange.toString() : rangeToInline(headRange);
+  const typed = plain(a) ? text : escapeMd(text);
+  const tail = endInLast ? (plain(z) ? tailRange.toString() : rangeToInline(tailRange)) : '';
+  const tailAsText = endInLast && plain(z) ? escapeMd(tail) : tail;
 
   const ops = [];
   const drop = new Set(covered.filter((id) => id !== a.id && id !== z.id));
@@ -100,15 +109,25 @@ export function crossEditPlan(root, range, { text = '', split = false } = {}) {
     if (prior) prior.set[who.field] = value;
     else ops.push({ op: 'update', id: who.id, set: { [who.field]: value } });
   };
+  // Fields between the first and the last that a block kept still holds.
+  leaves.slice(leaves.indexOf(first) + 1, leaves.indexOf(last)).map(fieldOf)
+    .filter((who) => !drop.has(who.id))
+    .forEach((who) => set(who, ''));
 
-  if (first === last) {
-    set(a, head + typed + tail);
-  } else if (a.id !== z.id && (!endInLast || (z.field === 'text' && !split))) {
-    // The last block joins the first (or was selected to its end): it goes.
-    set(a, head + typed + (endInLast ? tail : ''));
-    drop.add(z.id);
+  const joins = first !== last && a.id !== z.id && !split && a.field === 'text' && z.field === 'text';
+  if (first === last || joins || (!endInLast && a.id !== z.id)) {
+    // One field takes the edit; a last block selected to its end, or joined, goes.
+    if (first === last) set(a, head + typed + (split ? '' : tail));
+    else set(a, head + typed + (joins ? tail : ''));
+    if (first !== last && a.id !== z.id) drop.add(z.id);
+    if (split) {
+      // Enter: what followed the selection starts a paragraph of its own.
+      const nb = makeBlock('paragraph', { text: first === last ? tailAsText : '' });
+      ops.push({ op: 'insert', position: { after: a.id }, blocks: [nb] });
+      focus = { id: nb.id, field: 'text', where: 0 };
+    }
   } else {
-    // Each side keeps what is left of it: Enter, or a callout's title and body.
+    // Each side keeps what is left of it: Enter, a title, or a callout's title and body.
     set(a, head + typed);
     set(z, tail);
     if (split) focus = { ...z, where: 0 };
