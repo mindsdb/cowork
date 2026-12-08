@@ -1350,3 +1350,29 @@ describe('startedAt', () => {
     expect(state.startedAt).toBe(9_000_000);
   });
 });
+
+describe('a scratchpad cell that failed', () => {
+  const start = { type: 'response.in_progress', thought_role: 'thought.scratchpad.start', tool_use_id: 'a' };
+  const result = (cell, extra = {}) => ({
+    type: 'response.in_progress', thought_role: 'thought.scratchpad.result', tool_use_id: 'a',
+    content: JSON.stringify(cell), ...extra,
+  });
+
+  it('is marked failed from its error field when the server sends no status, as a reopened turn does', () => {
+    const state = reduceAll([start, result({ stdout: '', stderr: '', error: "ModuleNotFoundError: No module named 'nope'" })]);
+    expect(state.steps[0].cellStatus).toBe('error');
+  });
+
+  it('is marked failed when the server says so', () => {
+    const state = reduceAll([start, result({ stdout: '', error: null }, { cell_status: 'error' })]);
+    expect(state.steps[0].cellStatus).toBe('error');
+  });
+
+  // A command the cell ran itself (subprocess.run without check=True) that
+  // exits non-zero leaves the cell's error empty: the code may read the exit
+  // code on purpose, so only an exception marks the cell failed.
+  it('is marked clean when a command exits non-zero without raising', () => {
+    const state = reduceAll([start, result({ stdout: '', stderr: 'No module named nope\n', error: null })]);
+    expect(state.steps[0].cellStatus).toBe('ok');
+  });
+});

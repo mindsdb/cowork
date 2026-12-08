@@ -4501,10 +4501,10 @@ body[data-theme="light"] :is(.anton-code-block, .doc-code) .hljs-addition { colo
 .channels-input-sm { padding: 5px 8px; font-size: 12px; width: 100%; }
 .channels-route-actions { display: flex; gap: 6px; white-space: nowrap; }
 
-@keyframes step-error-dot-fade {
+@keyframes step-error-dot-settle {
   0%   { opacity: 1; }
   70%  { opacity: 1; }
-  100% { opacity: 0; }
+  100% { opacity: 0.45; }
 }
 
 /* ─── Artifacts grid — responsive columns (pure CSS, container-query) ───────
