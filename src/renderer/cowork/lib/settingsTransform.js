@@ -174,7 +174,7 @@ export function routerPlanningModel(settings) {
   const stored = effectiveRoleModel(settings, 'planning');
   if (stored) return stored;
   const pair = (settings?.recommendedPair || {})[effectiveRoleProvider(settings, 'planning')] || [];
-  return pair[0] || pair[1] || '';
+  return pair[0] || '';
 }
 
 export function effectiveRoleProvider(settings, role) {
