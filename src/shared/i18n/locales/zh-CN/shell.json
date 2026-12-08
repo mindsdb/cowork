@@ -564,6 +564,8 @@
     "balanceShort": "余额 · {usd}",
     "balanceShortPaying": "余额 · 支付中",
     "balanceEmpty": "余额已用完",
+    "balanceUseOff": "余额使用已关闭",
+    "turnOnBalanceUse": "开启余额使用",
     "noLimits": "无使用限额",
     "loading": "正在加载用量",
     "ariaLabel": "用量：{summary}",

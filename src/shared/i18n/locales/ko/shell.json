@@ -564,6 +564,8 @@
     "balanceShort": "잔액 · {usd}",
     "balanceShortPaying": "잔액 · 결제 중",
     "balanceEmpty": "잔액 없음",
+    "balanceUseOff": "잔액 사용이 꺼져 있습니다",
+    "turnOnBalanceUse": "잔액 사용 켜기",
     "noLimits": "사용 한도 없음",
     "loading": "사용량을 불러오는 중",
     "ariaLabel": "사용량: {summary}",

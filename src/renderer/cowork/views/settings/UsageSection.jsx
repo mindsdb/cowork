@@ -146,8 +146,8 @@ function PlanCard({ plan, upgrade, isBillingOwner = false }) {
       {/* The way to the setting the line above names (ENG-4707). */}
       {(upgrade.eligible || balanceOff) && (
         <div className="flex flex-wrap gap-2 mt-3">
-          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant="primary" />}
-          {balanceOff && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} />}
+          {balanceOff && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
+          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff ? 'default' : 'primary'} />}
           {upgrade.eligible && <Button
             variant="default"
             size="sm"

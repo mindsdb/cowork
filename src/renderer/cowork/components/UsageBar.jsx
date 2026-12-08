@@ -83,7 +83,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
         <span className="font-semibold">{shown.title}.</span>{' '}
         <span>{shown.body}</span>
         {actions.length > 0 && (
-          <span className="inline-flex flex-wrap gap-x-3 ml-2">
+          <span className="flex flex-wrap gap-x-3 mt-0.5">
             {actions.map((a) => (
               <button
                 key={a.key}

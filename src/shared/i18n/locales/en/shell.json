@@ -564,6 +564,8 @@
     "balanceShort": "Balance · {usd}",
     "balanceShortPaying": "Balance · paying",
     "balanceEmpty": "Balance empty",
+    "balanceUseOff": "Balance use is off",
+    "turnOnBalanceUse": "Turn on balance use",
     "noLimits": "No usage limits",
     "loading": "Loading usage",
     "ariaLabel": "Usage: {summary}",

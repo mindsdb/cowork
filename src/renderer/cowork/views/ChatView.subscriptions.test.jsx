@@ -571,7 +571,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
-  it('offers the upgrade first and balance use second on a model outside the plan', async () => {
+  it('makes balance use the filled action and the upgrade the quiet one on a model outside the plan', async () => {
     render(withUsage(usageWith(PLUS, FUNDED), (
       <ModelUnavailableCard code="model_not_in_tier" failedModel="claude-opus-5-5" requiredTier="pro" balanceUse="off" isBillingOwner />
     )));
@@ -579,7 +579,7 @@ describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
     expect(screen.getByText(/is included with Pro\. Upgrade, or turn on balance use in Billing to use it at API rates\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
     // The action bar puts the quiet secondary left of the filled primary.
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Turn on balance use', 'Upgrade to Pro']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Upgrade to Pro', 'Turn on balance use']);
     await userEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
     expectBalanceUseOpened();
   });

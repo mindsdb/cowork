@@ -509,8 +509,10 @@ export function ModelSelect({
               ...(freeCover ? { tag: t('picker.includedIn', { tier: freeCover }) } : {}),
               action: (
                 <span className="inline-flex shrink-0 items-center gap-[4px]">
+                  {/* Balance use off: "Use balance" leads, as everywhere else (ENG-4707). */}
+                  {offBalance && credits}
                   {upgradeRowAction(t, tier, (pick) => openUpgrade(pick, 'model_picker'))}
-                  {credits}
+                  {!offBalance && credits}
                 </span>
               ),
             };

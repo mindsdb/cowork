@@ -564,6 +564,8 @@
     "balanceShort": "Guthaben · {usd}",
     "balanceShortPaying": "Guthaben · zahlt",
     "balanceEmpty": "Guthaben leer",
+    "balanceUseOff": "Guthabennutzung ist deaktiviert",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren",
     "noLimits": "Keine Nutzungslimits",
     "loading": "Nutzung wird geladen",
     "ariaLabel": "Nutzung: {summary}",

@@ -61,8 +61,8 @@ export function ComposerLip({ notice, more = 0, onShowMore = () => {}, onChooseM
     ? { label: t('composerLip.addCredits'), button: t('composerLip.addCredits'), onClick: () => onAddCredits(notice.fundsTrigger || notice.billingTrigger || 'unknown') }
     : null;
   const primary = notice.addCredits && !fundsToo ? { label: t('composerLip.addCredits'), onClick: () => onAddCredits(notice.billingTrigger || 'unknown') }
-    : upgrade ? upgrade
     : balanceUse ? balanceUse
+    : upgrade ? upgrade
     : notice.viewBudgets ? { label: t('composerLip.viewBudgets'), onClick: onViewBudgets }
     : notice.reopen ? { label: notice.reopening ? t('composerLip.reopening') : t('composerLip.reopen'), onClick: onReopen, disabled: notice.reopening }
     : notice.allowWrites ? { label: t('composerLip.allowWrites'), onClick: onAllowWrites, disabled: notice.actionDisabled }

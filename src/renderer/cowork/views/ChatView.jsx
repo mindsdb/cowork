@@ -2365,19 +2365,21 @@ export function ModelUnavailableCard({
           : t('chatView.model.askOperatorBody')}
         buttons={[
           ...billingActions([
+            // Balance use off: the setting leads, as everywhere else (ENG-4707).
+            ...(balanceOff ? [balanceUseButton(consoleLink, true)] : []),
             ...(canUpgrade ? [{
               label: upgradeAction(offerTier).label,
               onClick: () => upgrade.open(offerTier, 'model_card'),
-              primary: true,
+              primary: !balanceOff,
             }] : []),
-            balanceOff ? balanceUseButton(consoleLink, !canUpgrade) : {
+            ...(balanceOff ? [] : [{
               label: t('chatView.cards.addFunds'),
               onClick: () => {
                 trackBillingOpened('model_not_in_tier');
                 host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
               },
               primary: !canUpgrade,
-            },
+            }]),
             ...(offFunds ? [addFundsButton(consoleLink, isBillingOwner, 'model_not_in_tier')] : []),
           ]),
           ...switchToAirButtons(onSwitchToAir),

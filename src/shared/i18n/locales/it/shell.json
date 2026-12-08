@@ -564,6 +564,8 @@
     "balanceShort": "Saldo · {usd}",
     "balanceShortPaying": "Saldo · in uso",
     "balanceEmpty": "Saldo esaurito",
+    "balanceUseOff": "L’uso del saldo è disattivato",
+    "turnOnBalanceUse": "Attiva uso del saldo",
     "noLimits": "Nessun limite di utilizzo",
     "loading": "Caricamento dell'utilizzo",
     "ariaLabel": "Utilizzo: {summary}",

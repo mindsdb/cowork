@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 const hostMock = vi.hoisted(() => ({ host: { openExternal: vi.fn(), isMobileShell: false, onWindowVisibility: vi.fn(() => () => {}) }, getAccessToken: vi.fn(async () => null) }));
 vi.mock('../../../platform/host', () => hostMock);
 const analyticsMock = vi.hoisted(() => ({
+  trackBillingOpened: vi.fn(),
   trackUpgradeClicked: vi.fn(),
   trackUsagePanelOpened: vi.fn(),
   trackUsagePanelAction: vi.fn(),
@@ -309,5 +310,37 @@ describe('UsagePanel: the balance figure', () => {
 
   it('stays plain when it is empty but the plan still covers the next task', async () => {
     expect(await balanceFigure(plusRead(30, 10, 0))).not.toHaveClass('text-danger');
+  });
+});
+
+describe('UsageGauge with balance use off (ENG-4707)', () => {
+  const offRead = (fiveUsed, balanceUsd) => {
+    const r = plusRead(fiveUsed, 40, balanceUsd);
+    return { ...r, isBillingOwner: true, plan: { ...r.plan, useBalanceBeyondPlan: false } };
+  };
+
+  it('says the limit is used up, not that the balance pays, and leads with Turn on balance use', async () => {
+    renderRail(offRead(100, 9.8));
+    const trigger = screen.getByRole('button', { name: /^Usage:/ });
+    expect(trigger.getAttribute('aria-label')).not.toMatch(/Paying from your balance/);
+    await userEvent.click(trigger);
+    expect(await screen.findByText(/^Tasks pause until/)).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button').map((b) => b.textContent);
+    expect(buttons.indexOf('Turn on balance use')).toBeLessThan(buttons.indexOf('Upgrade to Pro'));
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expect(analyticsMock.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+  });
+
+  it('names the setting, not an empty balance, on a model outside the plan', () => {
+    renderRail(offRead(10, 9.8), { model: 'opus', coveredByTier: 'pro' });
+    expect(screen.getByRole('button', { name: /Usage: Balance use is off\. This model isn't in your plan/ })).toBeInTheDocument();
+  });
+
+  it('offers no Turn on balance use while the balance can pay', async () => {
+    renderRail(plusRead(100, 40, 9.8));
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    await screen.findByRole('button', { name: 'Manage usage' });
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
   });
 });

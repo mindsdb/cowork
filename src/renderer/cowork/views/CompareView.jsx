@@ -185,8 +185,9 @@ function CreditNotice({ notice, isBillingOwner, trigger }) {
         <span>{notice.body}</span>
         {actions.length > 0 && (
           <span className="flex flex-wrap gap-2">
+            {/* Bordered, so the buttons' edges line up with the copy above. */}
             {actions.map((action) => (
-              <Button key={action.key} size="sm" variant={action.key === 'addFunds' ? 'primary' : 'subtle'} onClick={() => (usageActions.isUpgrade(action)
+              <Button key={action.key} size="sm" variant={action.key === 'addFunds' ? 'primary' : 'default'} onClick={() => (usageActions.isUpgrade(action)
                 ? usageActions.openUpgrade(action, 'compare')
                 : openBilling(action, isBillingOwner, trigger, consoleLink))}>
                 {action.label}

@@ -564,6 +564,8 @@
     "balanceShort": "残高 · {usd}",
     "balanceShortPaying": "残高 · 支払い中",
     "balanceEmpty": "残高がありません",
+    "balanceUseOff": "残高の利用はオフです",
+    "turnOnBalanceUse": "残高の利用をオンにする",
     "noLimits": "利用上限なし",
     "loading": "利用状況を読み込み中",
     "ariaLabel": "利用状況: {summary}",
