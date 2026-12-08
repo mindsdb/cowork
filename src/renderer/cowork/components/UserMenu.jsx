@@ -61,6 +61,7 @@ import { trackBillingOpened, trackMenuApiDocsClicked, trackMenuApiKeysClicked } 
 import { offersBilling } from '../lib/billingLinks';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { badgeVariants } from './ui/Badge';
+import { cn } from '../lib/cn';
 import { openExternal } from '../../platform/host';
 import { desktopDownloadUrl, desktopOfferAvailable } from '../lib/desktopOffer';
 import { useLanguagePicker } from '../views/settings/LanguageSection';
@@ -141,7 +142,8 @@ function PlanStatus({ upgrade, placement = null, className = '' }) {
           type="button"
           onClick={() => upgrade.open(upgrade.tier, placement)}
           // The accent badge's look, as a control: a button can't hold a Badge's span semantics.
-          className={`${badgeVariants({ variant: 'accent', size: 'md' })} font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95`}
+          // Wraps rather than overflows in the narrowest sidebar with a long label; 11px is a pill's radius at one line and stays a rounded box at two.
+          className={cn(badgeVariants({ variant: 'accent', size: 'md' }), 'h-auto min-h-[22px] max-w-full py-0.5 rounded-[11px] whitespace-normal text-left font-semibold cursor-pointer [-webkit-app-region:no-drag] hover:brightness-95')}
         >
           {t('usageGauge.upgrade', { tier: upgrade.tier })}
         </button>
