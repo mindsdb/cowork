@@ -320,8 +320,8 @@ describe('window_allowance_exhausted card', () => {
     render(withUsage(usageWith(PLUS), (
       <ChatView task={taskWith(failedTurn('window_allowance_exhausted', { resetAt, allowanceWindow: '5h' }))} />
     )));
-    const stop = card('Plan allowance used up');
-    expect(stop.getByText(new RegExp(`5-hour allowance and your balance is empty\\. Paused until ${formatResetTime(resetAt)}\\.`)))
+    const stop = card('Plan limit used up');
+    expect(stop.getByText(new RegExp(`session limit and your balance is empty\\. Paused until ${formatResetTime(resetAt)}\\.`)))
       .toBeInTheDocument();
     expect(screen.queryByText(/\$/)).toBeNull();
     await userEvent.click(stop.getByRole('button', { name: 'Add funds' }));
@@ -335,7 +335,7 @@ describe('window_allowance_exhausted card', () => {
     render(withUsage(usageWith(PRO), (
       <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" isBillingOwner />
     )));
-    expect(screen.getByText(/weekly allowance and your balance is empty\. Paused until it resets\./)).toBeInTheDocument();
+    expect(screen.getByText(/weekly limit and your balance is empty\. Paused until more is available\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Upgrade/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
   });
@@ -347,7 +347,7 @@ describe('window_allowance_exhausted card', () => {
     )));
     expect(screen.getByText('Usage')).toBeInTheDocument();
     expect(screen.queryByText('Billing')).toBeNull();
-    expect(screen.getByText("You've used your 5-hour allowance. Paused until it resets.")).toBeInTheDocument();
+    expect(screen.getByText("You've used your session limit. Paused until more is available.")).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/balance|wallet|funds|API rates|\$/i);
     expect(screen.queryByRole('button', { name: /Add funds|Upgrade/ })).toBeNull();
   });
@@ -360,7 +360,7 @@ describe('window_allowance_exhausted card', () => {
     const error = { role: 'error', content: meta.message, ...meta };
     expect(error).toMatchObject({ code: 'window_allowance_exhausted', allowanceWindow: '7d', requiredTier: null });
     render(withUsage(usageWith(PLUS), <ChatView task={taskWith([{ role: 'user', content: 'q' }, error])} />));
-    expect(screen.getByText(/weekly allowance/)).toBeInTheDocument();
+    expect(screen.getByText(/weekly limit/)).toBeInTheDocument();
   });
 });
 

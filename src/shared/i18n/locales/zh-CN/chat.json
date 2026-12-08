@@ -124,11 +124,11 @@
       "balanceRanOutMobile": "任务完成前你的余额已用完。",
       "autoTopUpFailedBodyMobile": "无法从你的银行卡扣款。",
       "connectProviderBodyMobile": "在“设置”中连接你自己的提供商。",
-      "windowUsedUpTitle": "套餐额度已用完",
-      "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停至 {time}。充值即可继续。",
-      "windowPaused": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度，且余额已用完。已暂停，直到额度重置。充值即可继续。",
-      "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停至 {time}。",
-      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。",
+      "windowUsedUpTitle": "套餐限额已用完",
+      "windowPausedUntil": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额，且余额已用完。已暂停至 {time}。充值即可继续。",
+      "windowPaused": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额，且余额已用完。已暂停，直到有更多可用。充值即可继续。",
+      "windowPausedUntilMobile": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停至 {time}。",
+      "windowPausedMobile": "你已用完{window, select, 7d {每周} 5h {短时} other {套餐}}限额。已暂停，直到有更多可用。",
       "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
       "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
     },
@@ -137,11 +137,11 @@
       "freeLowRefills": "免费额度剩余 {percent} · {time} 有更多可用",
       "freeUsed": "免费额度已用完 · 正在使用你的余额",
       "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
-      "windowLow": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
-      "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
-      "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
-      "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
-      "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额"
+      "windowLow": "{window, select, 7d {每周} other {短时}}限额剩余 {percent}",
+      "windowLowResets": "{window, select, 7d {每周} other {短时}}限额剩余 {percent} · {time} 有更多可用",
+      "windowUsed": "{window, select, 7d {每周限额已用完} other {短时限额已用完}}",
+      "windowUsedUntil": "{window, select, 7d {每周限额已用完} other {短时限额已用完}} · 暂停至 {time}",
+      "windowOnWallet": "{window, select, 7d {每周限额已用完} other {短时限额已用完}} · 正在按 API 价格使用你的余额"
     },
     "reconnect": {
       "couldNotReconnect": "无法重新连接。请尝试退出登录后重新登录。",

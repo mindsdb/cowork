@@ -124,11 +124,11 @@
       "balanceRanOutMobile": "タスクの完了前に残高がなくなりました。",
       "autoTopUpFailedBodyMobile": "カードに請求できませんでした。",
       "connectProviderBodyMobile": "設定で自分のプロバイダーを接続してください。",
-      "windowUsedUpTitle": "プランの利用枠を使い切りました",
-      "windowPausedUntil": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
-      "windowPaused": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。リセットされるまで一時停止します。続けるには残高を追加してください。",
-      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。{time}まで一時停止します。",
-      "windowPausedMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。",
+      "windowUsedUpTitle": "プランの上限に達しました",
+      "windowPausedUntil": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。{time}まで一時停止します。続けるには残高を追加してください。",
+      "windowPaused": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達し、残高もありません。さらに利用可能になるまで一時停止します。続けるには残高を追加してください。",
+      "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。{time}まで一時停止します。",
+      "windowPausedMobile": "{window, select, 7d {週間} 5h {セッション} other {プラン}}の上限に達しました。さらに利用可能になるまで一時停止します。",
       "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
       "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
     },
@@ -137,11 +137,11 @@
       "freeLowRefills": "無料枠の残り {percent} · {time}にさらに利用可能",
       "freeUsed": "無料枠を使い切りました · 現在は残高から支払っています",
       "freeUsedUntil": "無料枠を使い切りました · {time}まで残高から支払います",
-      "windowLow": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent}",
-      "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent} · {time}にさらに利用可能",
-      "windowUsed": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
-      "windowUsedUntil": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · {time}まで一時停止",
-      "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中"
+      "windowLow": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent}",
+      "windowLowResets": "{window, select, 7d {週間} other {セッション}}の上限の残り {percent} · {time}にさらに利用可能",
+      "windowUsed": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}}",
+      "windowUsedUntil": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · {time}まで一時停止",
+      "windowOnWallet": "{window, select, 7d {週間の上限に達しました} other {セッションの上限に達しました}} · 残高からAPI料金で支払い中"
     },
     "reconnect": {
       "couldNotReconnect": "再接続できませんでした。サインアウトしてから、もう一度サインインしてください。",

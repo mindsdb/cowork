@@ -40019,172 +40019,172 @@
   },
   "chat:chatView.cards.windowPaused": {
     "de": {
-      "from": "6678a107d212",
-      "text": "648b63d13c18"
+      "from": "05ae7828ab68",
+      "text": "d3a0e0576717"
     },
     "es": {
-      "from": "6678a107d212",
-      "text": "0df74600aa32"
+      "from": "05ae7828ab68",
+      "text": "376cbffa6c0f"
     },
     "fr": {
-      "from": "6678a107d212",
-      "text": "bad2c334beb3"
+      "from": "05ae7828ab68",
+      "text": "516d29861612"
     },
     "it": {
-      "from": "6678a107d212",
-      "text": "59aafbe3da57"
+      "from": "05ae7828ab68",
+      "text": "c1e30c674ec0"
     },
     "ja": {
-      "from": "6678a107d212",
-      "text": "715acf27c17d"
+      "from": "05ae7828ab68",
+      "text": "df1b3f0d45a9"
     },
     "ko": {
-      "from": "6678a107d212",
-      "text": "14e44f5c8c1d"
+      "from": "05ae7828ab68",
+      "text": "daf048e84e05"
     },
     "pt-BR": {
-      "from": "6678a107d212",
-      "text": "8cf16d230aa3"
+      "from": "05ae7828ab68",
+      "text": "9a14bf9803a7"
     },
     "zh-CN": {
-      "from": "6678a107d212",
-      "text": "6a2de8e9ff74"
+      "from": "05ae7828ab68",
+      "text": "8b38646e2e43"
     }
   },
   "chat:chatView.cards.windowPausedMobile": {
     "de": {
-      "from": "7b51e20f306b",
-      "text": "cce2961aa138"
+      "from": "6f266d14d0d0",
+      "text": "a6f22f074ff6"
     },
     "es": {
-      "from": "7b51e20f306b",
-      "text": "c5cd6ea704c9"
+      "from": "6f266d14d0d0",
+      "text": "d235cc7847b5"
     },
     "fr": {
-      "from": "7b51e20f306b",
-      "text": "3594cdf36c26"
+      "from": "6f266d14d0d0",
+      "text": "d022a6696e4f"
     },
     "it": {
-      "from": "7b51e20f306b",
-      "text": "89504b23549c"
+      "from": "6f266d14d0d0",
+      "text": "abb5b570b748"
     },
     "ja": {
-      "from": "7b51e20f306b",
-      "text": "7c3c9cf95fc6"
+      "from": "6f266d14d0d0",
+      "text": "cc1d025ecf17"
     },
     "ko": {
-      "from": "7b51e20f306b",
-      "text": "7a9e676ca47f"
+      "from": "6f266d14d0d0",
+      "text": "78cd8ea85be5"
     },
     "pt-BR": {
-      "from": "7b51e20f306b",
-      "text": "21f0c745b8ec"
+      "from": "6f266d14d0d0",
+      "text": "53ce7125b92c"
     },
     "zh-CN": {
-      "from": "7b51e20f306b",
-      "text": "1203eb8c543c"
+      "from": "6f266d14d0d0",
+      "text": "3310f9e5d105"
     }
   },
   "chat:chatView.cards.windowPausedUntil": {
     "de": {
-      "from": "6f5100ce01db",
-      "text": "d4022392cede"
+      "from": "05a9ce15217a",
+      "text": "0ec93b9a13f3"
     },
     "es": {
-      "from": "6f5100ce01db",
-      "text": "416ceaf1f7ac"
+      "from": "05a9ce15217a",
+      "text": "e5759b7d0e93"
     },
     "fr": {
-      "from": "6f5100ce01db",
-      "text": "98d3a0313340"
+      "from": "05a9ce15217a",
+      "text": "ee210577b2b0"
     },
     "it": {
-      "from": "6f5100ce01db",
-      "text": "0497c0ba2506"
+      "from": "05a9ce15217a",
+      "text": "5a460e5dd86c"
     },
     "ja": {
-      "from": "6f5100ce01db",
-      "text": "2469a7f1852b"
+      "from": "05a9ce15217a",
+      "text": "d6a348cc9b72"
     },
     "ko": {
-      "from": "6f5100ce01db",
-      "text": "cf41f185ff6d"
+      "from": "05a9ce15217a",
+      "text": "21586510ba35"
     },
     "pt-BR": {
-      "from": "6f5100ce01db",
-      "text": "556741c92e7e"
+      "from": "05a9ce15217a",
+      "text": "1785b3cded87"
     },
     "zh-CN": {
-      "from": "6f5100ce01db",
-      "text": "52529b412d93"
+      "from": "05a9ce15217a",
+      "text": "a154244a1ee9"
     }
   },
   "chat:chatView.cards.windowPausedUntilMobile": {
     "de": {
-      "from": "c72b33ce5a9e",
-      "text": "287105e356c0"
+      "from": "f777fa4f0926",
+      "text": "df99b0fb99d1"
     },
     "es": {
-      "from": "c72b33ce5a9e",
-      "text": "ad3111d83ccd"
+      "from": "f777fa4f0926",
+      "text": "0d16e64413ef"
     },
     "fr": {
-      "from": "c72b33ce5a9e",
-      "text": "a2867015ee56"
+      "from": "f777fa4f0926",
+      "text": "f5ca9443fb57"
     },
     "it": {
-      "from": "c72b33ce5a9e",
-      "text": "1cd929c26b38"
+      "from": "f777fa4f0926",
+      "text": "05d77ee752d2"
     },
     "ja": {
-      "from": "c72b33ce5a9e",
-      "text": "145c7779061b"
+      "from": "f777fa4f0926",
+      "text": "dc3f0bceae15"
     },
     "ko": {
-      "from": "c72b33ce5a9e",
-      "text": "66e22597b886"
+      "from": "f777fa4f0926",
+      "text": "a4a47cfa99df"
     },
     "pt-BR": {
-      "from": "c72b33ce5a9e",
-      "text": "dd2ca94c8e22"
+      "from": "f777fa4f0926",
+      "text": "1af185320e06"
     },
     "zh-CN": {
-      "from": "c72b33ce5a9e",
-      "text": "bede0936cf39"
+      "from": "f777fa4f0926",
+      "text": "4ca51e62fe60"
     }
   },
   "chat:chatView.cards.windowUsedUpTitle": {
     "de": {
-      "from": "25d2072940e3",
-      "text": "97784744eba4"
+      "from": "293b7c87d017",
+      "text": "33e83cfe698d"
     },
     "es": {
-      "from": "25d2072940e3",
-      "text": "febfa642ad9b"
+      "from": "293b7c87d017",
+      "text": "5f716b1136f5"
     },
     "fr": {
-      "from": "25d2072940e3",
-      "text": "69365b16e05d"
+      "from": "293b7c87d017",
+      "text": "637c447c9451"
     },
     "it": {
-      "from": "25d2072940e3",
-      "text": "306d9b20681e"
+      "from": "293b7c87d017",
+      "text": "9c6aa24a47cb"
     },
     "ja": {
-      "from": "25d2072940e3",
-      "text": "ee66e19d2571"
+      "from": "293b7c87d017",
+      "text": "a1f70dc677c7"
     },
     "ko": {
-      "from": "25d2072940e3",
-      "text": "db786d01e8fb"
+      "from": "293b7c87d017",
+      "text": "dbc3f278f157"
     },
     "pt-BR": {
-      "from": "25d2072940e3",
-      "text": "d52366f44de3"
+      "from": "293b7c87d017",
+      "text": "5587084fdd15"
     },
     "zh-CN": {
-      "from": "25d2072940e3",
-      "text": "4760d7157fba"
+      "from": "293b7c87d017",
+      "text": "77c22f809bf5"
     }
   },
   "chat:chatView.composer.replyPlaceholder": {
@@ -44303,172 +44303,172 @@
   },
   "chat:chatView.usageAlert.windowLow": {
     "de": {
-      "from": "d1961dfc6cf8",
-      "text": "91e9ee0d4fe6"
+      "from": "a558fa653f7c",
+      "text": "00896f476526"
     },
     "es": {
-      "from": "d1961dfc6cf8",
-      "text": "9a869ebb6654"
+      "from": "a558fa653f7c",
+      "text": "d7630bc17d64"
     },
     "fr": {
-      "from": "d1961dfc6cf8",
-      "text": "0e9955612608"
+      "from": "a558fa653f7c",
+      "text": "5e9981c918aa"
     },
     "it": {
-      "from": "d1961dfc6cf8",
-      "text": "c4a3858df0b5"
+      "from": "a558fa653f7c",
+      "text": "b56556ad0cfb"
     },
     "ja": {
-      "from": "d1961dfc6cf8",
-      "text": "cbfe1a65845c"
+      "from": "a558fa653f7c",
+      "text": "2313b9458835"
     },
     "ko": {
-      "from": "d1961dfc6cf8",
-      "text": "6029eac80056"
+      "from": "a558fa653f7c",
+      "text": "ccc650d65b1e"
     },
     "pt-BR": {
-      "from": "d1961dfc6cf8",
-      "text": "6dea4147d930"
+      "from": "a558fa653f7c",
+      "text": "56b7387cee70"
     },
     "zh-CN": {
-      "from": "d1961dfc6cf8",
-      "text": "5f21e32ca371"
+      "from": "a558fa653f7c",
+      "text": "1d9ec03beafc"
     }
   },
   "chat:chatView.usageAlert.windowLowResets": {
     "de": {
-      "from": "c95476ee3cd9",
-      "text": "f3c735c3d2e8"
+      "from": "870e2f03f2ee",
+      "text": "c9256206a49a"
     },
     "es": {
-      "from": "c95476ee3cd9",
-      "text": "4a006fc3088b"
+      "from": "870e2f03f2ee",
+      "text": "c9ebfe907c9f"
     },
     "fr": {
-      "from": "c95476ee3cd9",
-      "text": "6b3e6fffdf5d"
+      "from": "870e2f03f2ee",
+      "text": "c1e828378c01"
     },
     "it": {
-      "from": "c95476ee3cd9",
-      "text": "b09e8f4dd649"
+      "from": "870e2f03f2ee",
+      "text": "4578f7405eb7"
     },
     "ja": {
-      "from": "c95476ee3cd9",
-      "text": "b0d4ea307b74"
+      "from": "870e2f03f2ee",
+      "text": "1439637b9fc4"
     },
     "ko": {
-      "from": "c95476ee3cd9",
-      "text": "71e0ded56514"
+      "from": "870e2f03f2ee",
+      "text": "323ef51b81e0"
     },
     "pt-BR": {
-      "from": "c95476ee3cd9",
-      "text": "c973d2efa1a5"
+      "from": "870e2f03f2ee",
+      "text": "6e3648b286c4"
     },
     "zh-CN": {
-      "from": "c95476ee3cd9",
-      "text": "9a3b6897157d"
+      "from": "870e2f03f2ee",
+      "text": "577c0865fad5"
     }
   },
   "chat:chatView.usageAlert.windowOnWallet": {
     "de": {
-      "from": "4ea045e4bcc3",
-      "text": "46add5eb36bd"
+      "from": "85e7f77ca551",
+      "text": "db5df1b4c47c"
     },
     "es": {
-      "from": "4ea045e4bcc3",
-      "text": "e11cbc5038f6"
+      "from": "85e7f77ca551",
+      "text": "a27dfab98daa"
     },
     "fr": {
-      "from": "4ea045e4bcc3",
-      "text": "7704fbfc40aa"
+      "from": "85e7f77ca551",
+      "text": "3e8b224f728f"
     },
     "it": {
-      "from": "4ea045e4bcc3",
-      "text": "83e4c1abfa4b"
+      "from": "85e7f77ca551",
+      "text": "616111452e84"
     },
     "ja": {
-      "from": "4ea045e4bcc3",
-      "text": "5413c813733c"
+      "from": "85e7f77ca551",
+      "text": "7b63bc02e378"
     },
     "ko": {
-      "from": "4ea045e4bcc3",
-      "text": "f0dc018dfcd5"
+      "from": "85e7f77ca551",
+      "text": "880828033ed8"
     },
     "pt-BR": {
-      "from": "4ea045e4bcc3",
-      "text": "8bed940600f5"
+      "from": "85e7f77ca551",
+      "text": "b6e2b70c0fcc"
     },
     "zh-CN": {
-      "from": "4ea045e4bcc3",
-      "text": "7d107be1e2f7"
+      "from": "85e7f77ca551",
+      "text": "83ccefdb197b"
     }
   },
   "chat:chatView.usageAlert.windowUsed": {
     "de": {
-      "from": "3154477bc245",
-      "text": "27ad719ea8d0"
+      "from": "aeb12eb5d213",
+      "text": "0addd2e5a178"
     },
     "es": {
-      "from": "3154477bc245",
-      "text": "db82092bf317"
+      "from": "aeb12eb5d213",
+      "text": "8873b6bf22cd"
     },
     "fr": {
-      "from": "3154477bc245",
-      "text": "75877c6f1165"
+      "from": "aeb12eb5d213",
+      "text": "5c770e0dd842"
     },
     "it": {
-      "from": "3154477bc245",
-      "text": "e83a4b089adc"
+      "from": "aeb12eb5d213",
+      "text": "9fd832214de7"
     },
     "ja": {
-      "from": "3154477bc245",
-      "text": "92e68ae3bd60"
+      "from": "aeb12eb5d213",
+      "text": "1078cac088d2"
     },
     "ko": {
-      "from": "3154477bc245",
-      "text": "9623b2bfcdd6"
+      "from": "aeb12eb5d213",
+      "text": "098a4344f6f6"
     },
     "pt-BR": {
-      "from": "3154477bc245",
-      "text": "c4a065be11bd"
+      "from": "aeb12eb5d213",
+      "text": "09e1531ad5fe"
     },
     "zh-CN": {
-      "from": "3154477bc245",
-      "text": "0f48502e385b"
+      "from": "aeb12eb5d213",
+      "text": "08861c491e67"
     }
   },
   "chat:chatView.usageAlert.windowUsedUntil": {
     "de": {
-      "from": "29764e72c71c",
-      "text": "f51605dd3460"
+      "from": "3df219887583",
+      "text": "6c29be2a12ca"
     },
     "es": {
-      "from": "29764e72c71c",
-      "text": "03be15610df2"
+      "from": "3df219887583",
+      "text": "8cf3dc934ad0"
     },
     "fr": {
-      "from": "29764e72c71c",
-      "text": "d964070524ed"
+      "from": "3df219887583",
+      "text": "c9318b71a1ab"
     },
     "it": {
-      "from": "29764e72c71c",
-      "text": "08892d40bd88"
+      "from": "3df219887583",
+      "text": "8ba82b631268"
     },
     "ja": {
-      "from": "29764e72c71c",
-      "text": "31354cdcd927"
+      "from": "3df219887583",
+      "text": "e4d57f6d068d"
     },
     "ko": {
-      "from": "29764e72c71c",
-      "text": "3b075a77d6be"
+      "from": "3df219887583",
+      "text": "782566a97ed5"
     },
     "pt-BR": {
-      "from": "29764e72c71c",
-      "text": "806cb2a70216"
+      "from": "3df219887583",
+      "text": "0e9a1708688e"
     },
     "zh-CN": {
-      "from": "29764e72c71c",
-      "text": "52beb9cc32a7"
+      "from": "3df219887583",
+      "text": "4d4e8c20a26f"
     }
   },
   "chat:codingTerminal.couldNotStart": {
@@ -143345,36 +143345,36 @@
   },
   "projects:messages.usage.window.lowTitle": {
     "de": {
-      "from": "d1961dfc6cf8",
-      "text": "91e9ee0d4fe6"
+      "from": "a558fa653f7c",
+      "text": "00896f476526"
     },
     "es": {
-      "from": "d1961dfc6cf8",
-      "text": "9a869ebb6654"
+      "from": "a558fa653f7c",
+      "text": "d7630bc17d64"
     },
     "fr": {
-      "from": "d1961dfc6cf8",
-      "text": "0e9955612608"
+      "from": "a558fa653f7c",
+      "text": "5e9981c918aa"
     },
     "it": {
-      "from": "d1961dfc6cf8",
-      "text": "c4a3858df0b5"
+      "from": "a558fa653f7c",
+      "text": "b56556ad0cfb"
     },
     "ja": {
-      "from": "d1961dfc6cf8",
-      "text": "cbfe1a65845c"
+      "from": "a558fa653f7c",
+      "text": "2313b9458835"
     },
     "ko": {
-      "from": "d1961dfc6cf8",
-      "text": "6029eac80056"
+      "from": "a558fa653f7c",
+      "text": "ccc650d65b1e"
     },
     "pt-BR": {
-      "from": "d1961dfc6cf8",
-      "text": "6dea4147d930"
+      "from": "a558fa653f7c",
+      "text": "56b7387cee70"
     },
     "zh-CN": {
-      "from": "d1961dfc6cf8",
-      "text": "5f21e32ca371"
+      "from": "a558fa653f7c",
+      "text": "1d9ec03beafc"
     }
   },
   "projects:messages.usage.window.onWallet": {
@@ -143617,36 +143617,36 @@
   },
   "projects:messages.usage.window.usedUpTitle": {
     "de": {
-      "from": "41db5ec89c78",
-      "text": "27ad719ea8d0"
+      "from": "aeb12eb5d213",
+      "text": "0addd2e5a178"
     },
     "es": {
-      "from": "41db5ec89c78",
-      "text": "db82092bf317"
+      "from": "aeb12eb5d213",
+      "text": "8873b6bf22cd"
     },
     "fr": {
-      "from": "41db5ec89c78",
-      "text": "75877c6f1165"
+      "from": "aeb12eb5d213",
+      "text": "5c770e0dd842"
     },
     "it": {
-      "from": "41db5ec89c78",
-      "text": "e83a4b089adc"
+      "from": "aeb12eb5d213",
+      "text": "9fd832214de7"
     },
     "ja": {
-      "from": "41db5ec89c78",
-      "text": "92e68ae3bd60"
+      "from": "aeb12eb5d213",
+      "text": "1078cac088d2"
     },
     "ko": {
-      "from": "41db5ec89c78",
-      "text": "9623b2bfcdd6"
+      "from": "aeb12eb5d213",
+      "text": "098a4344f6f6"
     },
     "pt-BR": {
-      "from": "41db5ec89c78",
-      "text": "c4a065be11bd"
+      "from": "aeb12eb5d213",
+      "text": "09e1531ad5fe"
     },
     "zh-CN": {
-      "from": "41db5ec89c78",
-      "text": "0f48502e385b"
+      "from": "aeb12eb5d213",
+      "text": "08861c491e67"
     }
   },
   "projects:messages.witPhrases.reasoning.0": {

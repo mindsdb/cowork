@@ -124,11 +124,11 @@
       "balanceRanOutMobile": "Your balance ran out before this task finished.",
       "autoTopUpFailedBodyMobile": "We couldn't charge your card.",
       "connectProviderBodyMobile": "Connect your own provider in Settings.",
-      "windowUsedUpTitle": "Plan allowance used up",
-      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until {time}. Add funds to keep going.",
-      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance and your balance is empty. Paused until it resets. Add funds to keep going.",
-      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until {time}.",
-      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets.",
+      "windowUsedUpTitle": "Plan limit used up",
+      "windowPausedUntil": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until {time}. Add funds to keep going.",
+      "windowPaused": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit and your balance is empty. Paused until more is available. Add funds to keep going.",
+      "windowPausedUntilMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until {time}.",
+      "windowPausedMobile": "You've used your {window, select, 7d {weekly} 5h {session} other {plan}} limit. Paused until more is available.",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
       "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
     },
@@ -137,11 +137,11 @@
       "freeLowRefills": "Free allowance {percent} left · more available at {time}",
       "freeUsed": "Free allowance used up · now using your balance",
       "freeUsedUntil": "Free allowance used up · now using your balance until {time}",
-      "windowLow": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
-      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left · more available at {time}",
-      "windowUsed": "{window, select, 7d {Weekly} other {5-hour}} allowance used up",
-      "windowUsedUntil": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · paused until {time}",
-      "windowOnWallet": "{window, select, 7d {Weekly} other {5-hour}} allowance used up · now using your wallet at API rates"
+      "windowLow": "{percent} of your {window, select, 7d {weekly} other {session}} limit left",
+      "windowLowResets": "{percent} of your {window, select, 7d {weekly} other {session}} limit left · more available at {time}",
+      "windowUsed": "{window, select, 7d {Weekly limit used up} other {Session limit used up}}",
+      "windowUsedUntil": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · paused until {time}",
+      "windowOnWallet": "{window, select, 7d {Weekly limit used up} other {Session limit used up}} · now using your wallet at API rates"
     },
     "reconnect": {
       "couldNotReconnect": "Could not reconnect. Try signing out and back in.",

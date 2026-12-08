@@ -345,7 +345,7 @@ describe('ComposerLip with a usage warning', () => {
     const onAddCredits = vi.fn();
     const onUpgrade = vi.fn();
     const notice = usageNotice({
-      kind: 'window_exhausted', tone: 'danger', title: '5-hour allowance used up', body: 'Tasks on your plan are paused until 3:40 PM.',
+      kind: 'window_exhausted', tone: 'danger', title: 'Session limit used up', body: 'Tasks on your plan are paused until 3:40 PM.',
       actions: [{ key: 'addFunds' }, { key: 'upgrade', tier: 'pro' }],
     }, () => true)!;
     render(<ComposerLip {...base} notice={notice} onAddCredits={onAddCredits} onUpgrade={onUpgrade} />);

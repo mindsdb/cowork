@@ -124,11 +124,11 @@
       "balanceRanOutMobile": "이 작업이 끝나기 전에 잔액이 모두 소진되었습니다.",
       "autoTopUpFailedBodyMobile": "카드 결제를 처리하지 못했습니다.",
       "connectProviderBodyMobile": "설정에서 직접 공급자를 연결하세요.",
-      "windowUsedUpTitle": "플랜 제공량 모두 사용",
-      "windowPausedUntil": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPaused": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했고 잔액이 없습니다. 초기화될 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
-      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. {time}까지 일시 중지됩니다.",
-      "windowPausedMobile": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다.",
+      "windowUsedUpTitle": "플랜 한도 모두 사용",
+      "windowPausedUntil": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. {time}까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPaused": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했고 잔액이 없습니다. 더 사용할 수 있을 때까지 일시 중지됩니다. 계속하려면 잔액을 충전하세요.",
+      "windowPausedUntilMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. {time}까지 일시 중지됩니다.",
+      "windowPausedMobile": "{window, select, 7d {주간} 5h {세션} other {플랜}} 한도를 모두 사용했습니다. 더 사용할 수 있을 때까지 일시 중지됩니다.",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
       "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
     },
@@ -137,11 +137,11 @@
       "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "freeUsed": "무료 제공량 모두 사용 · 이제 잔액에서 차감됨",
       "freeUsedUntil": "무료 제공량 모두 사용 · {time}까지 잔액에서 차감됨",
-      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
-      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음 · {time}에 더 사용 가능",
-      "windowUsed": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
-      "windowUsedUntil": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · {time}까지 일시 중지",
-      "windowOnWallet": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 잔액에서 API 요금으로 차감 중"
+      "windowLow": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음",
+      "windowLowResets": "{window, select, 7d {주간} other {세션}} 한도 {percent} 남음 · {time}에 더 사용 가능",
+      "windowUsed": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}}",
+      "windowUsedUntil": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · {time}까지 일시 중지",
+      "windowOnWallet": "{window, select, 7d {주간 한도 모두 사용} other {세션 한도 모두 사용}} · 잔액에서 API 요금으로 차감 중"
     },
     "reconnect": {
       "couldNotReconnect": "다시 연결할 수 없습니다. 로그아웃한 후 다시 로그인해 보세요.",

@@ -64,14 +64,14 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} est bloqué jusqu’à ce qu’un propriétaire ou un administrateur augmente le budget dans « Budgets ». Les autres modèles fonctionnent toujours.} other {{model} est bloqué jusqu’à ce qu’un administrateur augmente le budget dans « Budgets ». Les autres modèles fonctionnent toujours.}}} other {{scope, select, org {Les modèles payants sont bloqués jusqu’à ce qu’un propriétaire ou un administrateur augmente le budget dans « Budgets ». MindsHub Air reste disponible tant que votre quota gratuit n’est pas épuisé.} other {Les modèles payants sont bloqués jusqu’à ce qu’un administrateur augmente le budget dans « Budgets ». MindsHub Air reste disponible tant que votre quota gratuit n’est pas épuisé.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}}",
+        "usedUpTitle": "{window, select, 7d {Limite hebdomadaire atteinte} other {Limite de session atteinte}}",
         "onWallet": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "onWalletWithTime": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
         "paused": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Ajoutez des fonds pour continuer.",
         "pausedWithTime": "Les tâches de votre forfait sont en pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
         "pausedMobile": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible.",
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
-        "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
+        "lowTitle": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restant",
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "lowThenWalletWithTime": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
         "lowThenPause": "Ensuite, les tâches sont en pause jusqu'à ce que plus soit disponible.",

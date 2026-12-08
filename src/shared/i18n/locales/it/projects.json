@@ -64,14 +64,14 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {{model} non può essere usato finché un proprietario o un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.} other {{model} non può essere usato finché un amministratore non aumenta il limite in «Budget». Gli altri modelli continuano a funzionare.}}} other {{scope, select, org {I modelli a pagamento non possono essere usati finché un proprietario o un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.} other {I modelli a pagamento non possono essere usati finché un amministratore non aumenta il limite in «Budget». MindsHub Air funziona ancora finché dura la tua quota gratuita.}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
+        "usedUpTitle": "{window, select, 7d {Limite settimanale esaurito} other {Limite di sessione esaurito}}",
         "onWallet": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "onWalletWithTime": "Si continua dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
         "paused": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Aggiungi fondi per continuare.",
         "pausedWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Aggiungi fondi per continuare.",
         "pausedMobile": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile.",
         "pausedWithTimeMobile": "Le attività del tuo piano sono in pausa fino alle {time}.",
-        "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
+        "lowTitle": "Resta il {percent} del limite {window, select, 7d {settimanale} other {di sessione}}",
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "lowThenWalletWithTime": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile alle {time}.",
         "lowThenPause": "Dopo, le attività vanno in pausa finché non ci sarà altro disponibile.",

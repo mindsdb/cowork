@@ -586,7 +586,7 @@ export function deriveUsageWarning(usage, {
   return null;
 }
 
-/* Which window, in words: "5-hour" or "weekly". */
+/* Which window the copy names: the session limit ("5h") or the weekly one ("7d"). */
 const windowName = (w) => (w === '7d' ? '7d' : '5h');
 
 /* The bar for a paid plan: a used-up window first (work on the plan has

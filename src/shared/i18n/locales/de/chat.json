@@ -124,11 +124,11 @@
       "balanceRanOutMobile": "Ihr Guthaben war aufgebraucht, bevor diese Aufgabe abgeschlossen war.",
       "autoTopUpFailedBodyMobile": "Ihre Karte konnte nicht belastet werden.",
       "connectProviderBodyMobile": "Verbinden Sie Ihren eigenen Anbieter in den Einstellungen.",
-      "windowUsedUpTitle": "Plan-Kontingent aufgebraucht",
-      "windowPausedUntil": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
-      "windowPaused": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis zum Zurücksetzen. Laden Sie Guthaben auf, um weiterzumachen.",
-      "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis {time}.",
-      "windowPausedMobile": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen.",
+      "windowUsedUpTitle": "Planlimit aufgebraucht",
+      "windowPausedUntil": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert bis {time}. Laden Sie Guthaben auf, um weiterzumachen.",
+      "windowPaused": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht und Ihr Guthaben ist leer. Pausiert, bis wieder mehr verfügbar ist. Laden Sie Guthaben auf, um weiterzumachen.",
+      "windowPausedUntilMobile": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert bis {time}.",
+      "windowPausedMobile": "Ihr {window, select, 7d {Wochenlimit} 5h {Sitzungslimit} other {Planlimit}} ist aufgebraucht. Pausiert, bis wieder mehr verfügbar ist.",
       "planOffer": "{tier, select, pro {Oder holen Sie sich Pro, das dieses Modell enthält, für ein größeres Kontingent statt nutzungsbasierter Abrechnung.} other {Oder holen Sie sich Plus für ein größeres Kontingent statt nutzungsbasierter Abrechnung.}}",
       "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren."
     },
@@ -137,11 +137,11 @@
       "freeLowRefills": "Gratiskontingent: {percent} übrig · mehr verfügbar um {time}",
       "freeUsed": "Gratiskontingent aufgebraucht · Ihr Guthaben wird jetzt verwendet",
       "freeUsedUntil": "Gratiskontingent aufgebraucht · Ihr Guthaben wird bis {time} verwendet",
-      "windowLow": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
-      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig · mehr verfügbar um {time}",
-      "windowUsed": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}}",
-      "windowUsedUntil": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · pausiert bis {time}",
-      "windowOnWallet": "{window, select, 7d {Wochenkontingent aufgebraucht} other {5-Stunden-Kontingent aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet"
+      "windowLow": "{percent} Ihres {window, select, 7d {Wochenlimits} other {Sitzungslimits}} übrig",
+      "windowLowResets": "{percent} Ihres {window, select, 7d {Wochenlimits} other {Sitzungslimits}} übrig · mehr verfügbar um {time}",
+      "windowUsed": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}}",
+      "windowUsedUntil": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}} · pausiert bis {time}",
+      "windowOnWallet": "{window, select, 7d {Wochenlimit aufgebraucht} other {Sitzungslimit aufgebraucht}} · Ihr Guthaben wird zu API-Preisen verwendet"
     },
     "reconnect": {
       "couldNotReconnect": "Erneute Verbindung fehlgeschlagen. Melden Sie sich ab und wieder an.",

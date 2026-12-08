@@ -64,14 +64,14 @@
         "airHasRoom": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。免费额度未用完时，MindsHub Air 仍可使用。}}}}"
       },
       "window": {
-        "usedUpTitle": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
+        "usedUpTitle": "{window, select, 7d {每周限额已用完} other {短时限额已用完}}",
         "onWallet": "在有更多可用之前，将按 API 价格从余额继续。",
         "onWalletWithTime": "在 {time} 有更多可用之前，将按 API 价格从余额继续。",
         "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
         "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
-        "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+        "lowTitle": "{window, select, 7d {每周} other {短时}}限额剩余 {percent}",
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenWalletWithTime": "之后，在 {time} 有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenPause": "之后，任务将暂停到有更多可用时。",

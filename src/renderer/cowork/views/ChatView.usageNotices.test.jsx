@@ -112,9 +112,9 @@ describe('ChatView usage notices', () => {
         { kind: 'window_exhausted', window: '7d', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
         { kind: 'window_exhausted', window: '5h', onWallet: false, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
       ])} />);
-      expect(screen.getByText(/^18% of your 5-hour allowance left · more available at /)).toBeInTheDocument();
-      expect(screen.getByText(/^5-hour allowance used up · paused until Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
-      expect(screen.queryByText(/Weekly allowance used up/)).toBeNull();
+      expect(screen.getByText(/^18% of your session limit left · more available at /)).toBeInTheDocument();
+      expect(screen.getByText(/^Session limit used up · paused until Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
+      expect(screen.queryByText(/Weekly limit used up/)).toBeNull();
       expect(screen.queryByText(/wallet|balance/i)).toBeNull();
       expect(screen.queryByRole('button', { name: 'View usage' })).toBeNull();
     } finally {
