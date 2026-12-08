@@ -1446,6 +1446,10 @@
       "title": "Your included allowance is used up",
       "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task."
     },
+    "windowExhausted": {
+      "title": "Your plan limit is used up",
+      "body": "Add credits to continue now, or wait until more is available, then continue in this task."
+    },
     "freeAirPaused": {
       "title": "Free models are paused",
       "body": "They resume when the daily budget resets. Add credits or choose another model to continue now."

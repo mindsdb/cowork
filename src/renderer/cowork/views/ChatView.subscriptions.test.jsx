@@ -340,6 +340,15 @@ describe('window_allowance_exhausted card', () => {
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
   });
 
+  it('inside the mobile app, names the session limit and when it is paused until', () => {
+    mobile.current = true;
+    const resetAt = new Date(Date.now() + 3600 * 1000).toISOString();
+    render(withUsage(usageWith(PLUS), (
+      <WindowAllowanceExhaustedCard resetAt={resetAt} allowanceWindow="5h" isBillingOwner />
+    )));
+    expect(screen.getByText(`You've used your session limit. Paused until ${formatResetTime(resetAt)}.`)).toBeInTheDocument();
+  });
+
   it('inside the mobile app, reads as a usage stop with nothing to buy', () => {
     mobile.current = true;
     render(withUsage(usageWith(PLUS), (

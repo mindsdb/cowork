@@ -137,8 +137,8 @@
       "freeLowRefills": "Quota gratuit : {percent} restant · plus disponible à {time}",
       "freeUsed": "Quota gratuit épuisé · votre solde est désormais utilisé",
       "freeUsedUntil": "Quota gratuit épuisé · votre solde est utilisé jusqu’à {time}",
-      "windowLow": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restant",
-      "windowLowResets": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restant · plus disponible à {time}",
+      "windowLow": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restante",
+      "windowLowResets": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restante · plus disponible à {time}",
       "windowUsed": "{window, select, 7d {Limite hebdomadaire atteinte} other {Limite de session atteinte}}",
       "windowUsedUntil": "{window, select, 7d {Limite hebdomadaire atteinte} other {Limite de session atteinte}} · en pause jusqu’à {time}",
       "windowOnWallet": "{window, select, 7d {Limite hebdomadaire atteinte} other {Limite de session atteinte}} · votre solde est utilisé aux tarifs API"

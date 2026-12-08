@@ -1446,6 +1446,10 @@
       "title": "Hai esaurito la quota inclusa",
       "body": "Aggiungi crediti per continuare subito oppure attendi che la quota si rinnovi, poi continua in questa attività."
     },
+    "windowExhausted": {
+      "title": "Hai esaurito il limite del piano",
+      "body": "Aggiungi crediti per continuare subito oppure attendi che ci sia altro disponibile, poi continua in questa attività."
+    },
     "freeAirPaused": {
       "title": "I modelli gratuiti sono in pausa",
       "body": "Riprenderanno quando il budget giornaliero verrà azzerato. Aggiungi crediti o scegli un altro modello per continuare subito."

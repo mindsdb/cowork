@@ -63,11 +63,12 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
     addCredits: true,
     billingTrigger: 'free_serving_paused',
   },
-  // A Plus or Pro window is used up and the wallet is empty: the window is
-  // the plan's included allowance, so it reads like the free one running out.
+  // A plan window is used up and the wallet is empty. The event doesn't say
+  // which window, so it names the plan limit; the window rolls rather than
+  // resets, so the wait is for more to become available.
   window_allowance_exhausted: {
-    title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
-    body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    title: () => i18n.t('composerNotices.windowExhausted.title', { ns: 'code' }),
+    body: () => i18n.t('composerNotices.windowExhausted.body', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'window_allowance_exhausted',
   },

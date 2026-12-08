@@ -1446,6 +1446,10 @@
       "title": "Ihr enthaltenes Kontingent ist aufgebraucht",
       "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
     },
+    "windowExhausted": {
+      "title": "Ihr Planlimit ist aufgebraucht",
+      "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis wieder mehr verfügbar ist, und fahren Sie dann in dieser Aufgabe fort."
+    },
     "freeAirPaused": {
       "title": "Kostenlose Modelle sind pausiert",
       "body": "Kostenlose Modelle sind wieder verfügbar, sobald das Tagesbudget zurückgesetzt wird. Laden Sie Guthaben auf oder wählen Sie ein anderes Modell, um sofort weiterzumachen."

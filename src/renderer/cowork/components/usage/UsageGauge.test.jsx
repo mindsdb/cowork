@@ -60,6 +60,11 @@ describe('UsageGaugeRail', () => {
     expect(screen.getByRole('button', { name: /Paying from your balance · \$18\.60 left\. This model isn't in your plan/ })).toBeInTheDocument();
   });
 
+  it('names the plan limit, not an allowance, while the balance pays past a used-up limit', () => {
+    renderRail(plusRead(100, 40, 30));
+    expect(screen.getByRole('button', { name: /Paying from your balance · \$30\.00 left\. Your plan limit: more available at / })).toBeInTheDocument();
+  });
+
   it('draws nothing on an own model key', () => {
     renderRail(plusRead(10, 10), { providerType: 'openai' });
     expect(screen.queryByRole('button')).toBeNull();

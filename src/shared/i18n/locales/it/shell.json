@@ -571,8 +571,8 @@
       "noAllowance": "Questo account non ha una quota gratuita",
       "outsidePlan": "Questo modello non è incluso nel tuo piano",
       "outsideFree": "Questo modello non è incluso nella quota gratuita",
-      "limitSpent": "La tua quota è esaurita per ora",
-      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+      "limitSpent": "Il limite del piano è esaurito per ora",
+      "limitSpentAt": "Limite del piano: altro disponibile alle {time}"
     },
     "pausedUntil": "Le attività sono in pausa fino alle {time}.",
     "paused": "Le attività sono in pausa per ora.",

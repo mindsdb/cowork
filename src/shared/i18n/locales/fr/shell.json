@@ -571,8 +571,8 @@
       "noAllowance": "Ce compte n'a pas de quota gratuit",
       "outsidePlan": "Ce modèle n'est pas inclus dans votre forfait",
       "outsideFree": "Ce modèle n'est pas inclus dans le quota gratuit",
-      "limitSpent": "Votre quota est épuisé pour le moment",
-      "limitSpentAt": "Votre quota : plus disponible à {time}"
+      "limitSpent": "La limite de votre forfait est atteinte pour le moment",
+      "limitSpentAt": "Limite de votre forfait : plus disponible à {time}"
     },
     "pausedUntil": "Les tâches sont en pause jusqu'à {time}.",
     "paused": "Les tâches sont en pause pour le moment.",

@@ -1446,6 +1446,10 @@
       "title": "Agotaste tu cupo incluido",
       "body": "Agrega créditos para continuar ahora o espera a que se renueve el cupo, y luego continúa en esta tarea."
     },
+    "windowExhausted": {
+      "title": "Agotaste el límite de tu plan",
+      "body": "Agrega créditos para continuar ahora o espera a que haya más disponible, y luego continúa en esta tarea."
+    },
     "freeAirPaused": {
       "title": "Los modelos gratuitos están en pausa",
       "body": "Se reanudan cuando se reinicie el presupuesto diario. Agrega créditos o elige otro modelo para continuar ahora."

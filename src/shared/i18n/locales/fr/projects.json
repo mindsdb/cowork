@@ -71,7 +71,7 @@
         "pausedWithTime": "Les tâches de votre forfait sont en pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
         "pausedMobile": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible.",
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
-        "lowTitle": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restant",
+        "lowTitle": "{percent} de votre limite {window, select, 7d {hebdomadaire} other {de session}} restante",
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "lowThenWalletWithTime": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
         "lowThenPause": "Ensuite, les tâches sont en pause jusqu'à ce que plus soit disponible.",

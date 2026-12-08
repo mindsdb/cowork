@@ -571,8 +571,8 @@
       "noAllowance": "Esta cuenta no tiene cupo gratuito",
       "outsidePlan": "Este modelo no está en tu plan",
       "outsideFree": "Este modelo no está en el cupo gratuito",
-      "limitSpent": "Tu cupo está agotado por ahora",
-      "limitSpentAt": "Tu cupo: más disponible a las {time}"
+      "limitSpent": "El límite de tu plan está agotado por ahora",
+      "limitSpentAt": "Límite de tu plan: más disponible a las {time}"
     },
     "pausedUntil": "Las tareas se pausan hasta las {time}.",
     "paused": "Las tareas están en pausa por ahora.",

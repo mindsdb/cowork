@@ -1446,6 +1446,10 @@
       "title": "Sua cota incluída acabou",
       "body": "Adicione créditos para continuar agora ou aguarde a renovação da cota e continue nesta tarefa."
     },
+    "windowExhausted": {
+      "title": "O limite do seu plano acabou",
+      "body": "Adicione créditos para continuar agora ou aguarde até haver mais disponível e continue nesta tarefa."
+    },
     "freeAirPaused": {
       "title": "Os modelos gratuitos estão pausados",
       "body": "Eles voltam quando o orçamento diário for reiniciado. Adicione créditos ou escolha outro modelo para continuar agora."

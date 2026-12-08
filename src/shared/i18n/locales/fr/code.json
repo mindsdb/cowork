@@ -1446,6 +1446,10 @@
       "title": "Votre quota inclus est épuisé",
       "body": "Ajoutez des crédits pour continuer maintenant, ou attendez la réinitialisation du quota, puis continuez dans cette tâche."
     },
+    "windowExhausted": {
+      "title": "Vous avez atteint la limite de votre forfait",
+      "body": "Ajoutez des crédits pour continuer maintenant, ou attendez que plus soit disponible, puis continuez dans cette tâche."
+    },
     "freeAirPaused": {
       "title": "Les modèles gratuits sont en pause",
       "body": "Ils reprendront à la réinitialisation du budget quotidien. Ajoutez des crédits ou choisissez un autre modèle pour continuer maintenant."

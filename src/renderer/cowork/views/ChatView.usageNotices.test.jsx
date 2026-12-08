@@ -122,6 +122,18 @@ describe('ChatView usage notices', () => {
     }
   });
 
+  it('names the session and weekly limits in every plan window line, with or without a time', () => {
+    render(<ChatView task={task([
+      { kind: 'window_low', window: '7d', percentUsed: 82, resetsAt: null, createdAt: '2099-08-28T10:00:00Z' },
+      { kind: 'window_exhausted', window: '5h', onWallet: false, resetsAt: null, createdAt: '2099-08-28T10:01:00Z' },
+      { kind: 'window_exhausted', window: '7d', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
+    ])} />);
+    expect(screen.getByText('18% of your weekly limit left')).toBeInTheDocument();
+    expect(screen.getByText('Session limit used up')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit used up · now using your wallet at API rates')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/allowance/i);
+  });
+
   // The cards used to be appended after every turn, so after a top-up a
   // "running low" card sat below the newer messages.
   it('leaves a notice at the turn it happened in when the conversation continues', () => {

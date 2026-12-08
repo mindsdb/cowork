@@ -571,8 +571,8 @@
       "noAllowance": "Dieses Konto hat kein Gratiskontingent",
       "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
       "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
-      "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
-      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
+      "limitSpent": "Ihr Planlimit ist vorerst aufgebraucht",
+      "limitSpentAt": "Ihr Planlimit: mehr verfügbar um {time}"
     },
     "pausedUntil": "Aufgaben pausieren bis {time}.",
     "paused": "Aufgaben sind vorerst pausiert.",
