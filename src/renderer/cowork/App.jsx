@@ -15,7 +15,7 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitOrOnline, RECONNECT_DELAYS_MS,
+  waitToRetry, reconnectDelayMs, retryAt,
 } from './lib/droppedTurn';
 import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
@@ -3149,8 +3149,11 @@ function AppCore() {
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error. The error stays, without "Trying to reconnect", once the tries run
-   * out, the turn is gone without an ending, or another turn takes over.
+   * error: what opening the app again would show. It keeps trying while the
+   * error is on screen, a few seconds apart and then every half minute, with
+   * the error counting down to the next try, and tries at once when the app
+   * comes back (a phone unlocked). The error stays, without the countdown,
+   * once the turn is gone without an ending or another turn takes over.
    */
   const recoverDroppedTurn = useCallback(async (cid) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
@@ -3161,9 +3164,12 @@ function AppCore() {
       t.id === cid && droppedError(t) ? update(t) : t
     )));
     try {
-      for (const delay of RECONNECT_DELAYS_MS) {
-        await waitOrOnline(delay);
+      for (let attempt = 0; ; attempt += 1) {
+        const delay = reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        await waitToRetry(delay);
         if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });

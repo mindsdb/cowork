@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "Tentative de reconnexion",
+    "reconnectIn": "Impossible de joindre la tâche. Nouvel essai dans {seconds, plural, one {# seconde} other {# secondes}}.",
+    "reconnectNow": "Réessayer",
     "nextSteps": {
       "groupLabel": "Étapes suivantes",
       "ownData": "Le faire avec mes propres données",

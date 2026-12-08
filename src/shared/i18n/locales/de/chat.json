@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "Verbindung wird wiederhergestellt",
+    "reconnectIn": "Die Aufgabe ist nicht erreichbar. Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}.",
+    "reconnectNow": "Jetzt versuchen",
     "nextSteps": {
       "groupLabel": "Nächste Schritte",
       "ownData": "Mit meinen eigenen Daten machen",
