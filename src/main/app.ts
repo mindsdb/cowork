@@ -21,6 +21,7 @@ import { recordUpdatePhase, registerUpdateJournalHandlers } from './update-journ
 import { registerKeepAwakeHandlers } from './keep-awake';
 import { initUpdater, registerUpdateHandlers, feedServerUpdateStatus } from './updater';
 import { awaitBootSettled } from './boot-gate';
+import { runBootAuth } from './boot-auth';
 import { decideConfigured, probeServerReadiness, type ConfiguredAnswer, type ServerAnswer, type ServerReadiness } from './boot-configured';
 import { installQuitSignalHandlers } from './quit-signals';
 import { awaitUpdateMaintenanceIdle } from './update-maintenance';
@@ -2104,45 +2105,15 @@ app.whenReady().then(async () => {
   bootUpdateSettled = new Promise<void>((resolve) => { resolveBootUpdate = resolve; });
   const bootUpdateDone = () => resolveBootUpdate();
   checkInstallStatus().then(async ({ antonInstalled }) => {
-    if (!antonInstalled) {
-      diagnostic("main.app", "INFO", "server_skipped_cowork_server_not_installed_setup_screen_will_handle", '[server] skipped: cowork-server not installed; setup screen will handle.');
-      resolveBootServer();
-      bootUpdateDone();  // no boot poll on this path — don't strand the gate
-      return;
-    }
-    // If MindsHub SSO tokens are stored, silently refresh before the Python
-    // server starts — it reads .env at boot and needs a valid JWT.
-    //
-    // ENG-761: destroy local auth state ONLY on a definitive
-    // `invalid_grant` from Keycloak. The old code cleared tokens (and
-    // stripped env credentials) on ANY falsy refresh — so a network
-    // blip at launch (Windows boots the app before the network is up)
-    // permanently signed the user out. A transient failure now keeps
-    // everything; minds-auth retries on its own timer and the next
-    // successful refresh broadcasts the signed-in state to the UI.
-    const existingRefresh = getRefreshToken();
-    if (existingRefresh) {
-      const outcome = await refreshTokensOnly();
-      if (outcome.status === 'invalid_grant') {
-        // Session is dead for real (tokens already cleared by
-        // refreshTokensOnly) — strip stale credentials so
-        // checkConfigured() returns false and the renderer routes
-        // back to onboarding.
-        const envPath = getAntonEnvPath();
-        if (fs.existsSync(envPath)) {
-          const lines = fs.readFileSync(envPath, 'utf-8').split('\n')
-            .filter(l => !l.startsWith('ANTON_OPENAI_API_KEY=') && !l.startsWith('ANTON_MINDS_API_KEY='));
-          fs.writeFileSync(envPath, lines.join('\n'), 'utf-8');
-        }
-      } else if (outcome.status === 'transient') {
-        diagnostic("main.app", "WARNING", "auth_boot_token_refresh_failed_transiently_keeping_session_retry_scheduled", '[auth] boot token refresh failed transiently — keeping session, retry scheduled');
-      } else if (outcome.status === 'handoff_pending') {
-        // Expected at boot: the sidecar starts below, and its start hook pushes.
-        diagnostic("main.app", "INFO", "auth_boot_token_refreshed_sidecar_gets_it_when_it_starts", '[auth] boot token refreshed — sidecar gets it when it starts');
-      } else if (outcome.status !== 'ok') {
-        diagnostic("main.app", "WARNING", "auth_boot_token_refresh_skipped_keeping_session", `[auth] boot token refresh skipped (${outcome.status}) — keeping session`);
-      }
-    }
+    const next = await runBootAuth({
+      antonInstalled,
+      getRefreshToken,
+      refreshTokensOnly,
+      getEnvPath: getAntonEnvPath,
+      resolveBootServer,
+      bootUpdateDone,
+    });
+    if (next === 'not-installed') return;
 
     let result = await startServer();
     if (!result.ok) {
