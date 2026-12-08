@@ -103,8 +103,6 @@ function seededAudience(a) {
   return { ...audience, ownerOnly: audience.ownerOnly === true };
 }
 
-// What a save's answer warns about: a link left live, connections published
-// without credentials.
 /* Whether a save's answer says the people it was asked to email were emailed:
    null when it asked nobody, or the answer doesn't say. */
 export function notifiedFromAnswer(r, access) {
@@ -114,6 +112,8 @@ export function notifiedFromAnswer(r, access) {
   return typeof r?.notified === 'boolean' ? r.notified : null;
 }
 
+// What a save's answer warns about: a link left live, connections published
+// without credentials.
 function savedNotice(r) {
   return [republishNotice(r), unapprovedDatasourcesNotice(r)].filter(Boolean).join(' ');
 }

@@ -106,7 +106,7 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
     expect(screen.getByTestId('share-result')).toHaveTextContent('Shared. sam@x.io got an email with the link.');
   });
 
-  it('does not say anyone was emailed when the server does not confirm it', async () => {
+  it('does not say anyone was emailed when the server does not say (an older server)', async () => {
     const user = userEvent.setup();
     const pub = makeController();
     const { rerender } = render(<PublishMenu controller={pub} />);
@@ -114,10 +114,77 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
     await addEmail(user, 'sam@x.io');
     await user.click(shareButton());
 
-    for (const lastNotified of [null, false]) {
-      rerender(<PublishMenu controller={{ ...pub, ownerOnly: false, accessEmails: ['sam@x.io'], lastNotified }} />);
-      expect(screen.getByTestId('share-result')).toHaveTextContent(/^Shared\.$/);
+    rerender(<PublishMenu controller={{ ...pub, ownerOnly: false, accessEmails: ['sam@x.io'], lastNotified: null }} />);
+    expect(screen.getByTestId('share-result')).toHaveTextContent(/^Shared\.$/);
+  });
+
+  it('says the email did not go out when the server could not ask MindsHub to send it', async () => {
+    const user = userEvent.setup();
+    const pub = makeController();
+    const { rerender } = render(<PublishMenu controller={pub} />);
+    await openPanel(user);
+    await addEmail(user, 'sam@x.io');
+    await user.click(shareButton());
+
+    rerender(<PublishMenu controller={{ ...pub, ownerOnly: false, accessEmails: ['sam@x.io'], lastNotified: false }} />);
+    expect(screen.getByTestId('share-result')).toHaveTextContent(
+      "Shared, but the email to sam@x.io didn't go out. Send them the link yourself.",
+    );
+    expect(screen.getByTestId('share-result')).toHaveAttribute('role', 'alert');
+  });
+
+  it('announces a successful share', async () => {
+    const user = userEvent.setup();
+    const pub = makeController();
+    const { rerender } = render(<PublishMenu controller={pub} />);
+    await openPanel(user);
+    await user.click(screen.getByRole('radio', { name: /^Public/ }));
+    await user.click(shareButton());
+
+    rerender(<PublishMenu controller={{ ...pub, ownerOnly: false, accessMode: 'public' }} />);
+    const result = screen.getByTestId('share-result');
+    expect(result).toHaveAttribute('role', 'status');
+    expect(result).toHaveTextContent(/^Shared\.$/);
+  });
+
+  describe('the result line belongs to the share that made it', () => {
+    async function shareWithSam(user, pub) {
+      const view = render(<PublishMenu controller={pub} />);
+      await openPanel(user);
+      await addEmail(user, 'sam@x.io');
+      await user.click(shareButton());
+      const shared = { ...pub, ownerOnly: false, accessEmails: ['sam@x.io'], lastNotified: true };
+      view.rerender(<PublishMenu controller={shared} />);
+      expect(screen.getByTestId('share-result')).toHaveTextContent('sam@x.io got an email');
+      return { ...view, shared };
     }
+
+    it('goes when a later save narrows it back to Only me', async () => {
+      const user = userEvent.setup();
+      const { rerender, shared } = await shareWithSam(user, makeController());
+      await user.click(screen.getByTestId('access-dropdown'));
+      await user.click(screen.getByRole('radio', { name: /^Only me/ }));
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      rerender(<PublishMenu controller={{ ...shared, ownerOnly: true, accessEmails: [], lastNotified: null }} />);
+
+      expect(screen.queryByTestId('share-result')).toBeNull();
+    });
+
+    it('goes after a second save, so it never names people another save emailed', async () => {
+      const user = userEvent.setup();
+      const { rerender, shared } = await shareWithSam(user, makeController());
+      await user.click(screen.getByText('Edit list'));
+      await user.type(screen.getByRole('combobox', { name: 'Add people by email' }), 'lee@x.io{Enter}');
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+      await user.click(screen.getByRole('button', { name: 'Notify' }));
+      expect(shared.publish).toHaveBeenLastCalledWith(
+        expect.objectContaining({ notify: { user_ids: [], emails: ['lee@x.io'] } }), expect.anything(),
+      );
+      rerender(<PublishMenu controller={{ ...shared, accessEmails: ['sam@x.io', 'lee@x.io'], lastNotified: true }} />);
+
+      expect(screen.getByText('view.example/r/a')).toBeInTheDocument();
+      expect(screen.queryByTestId('share-result')).toBeNull();
+    });
   });
 
   it('sends no notify when the box is unticked', async () => {
@@ -176,6 +243,18 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
       expect(screen.getByText('Who should see it?')).toBeInTheDocument();
       expect(clipboard.copyText).not.toHaveBeenCalled();
       expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'choose_who', copiedFrom: 'panel' });
+    });
+
+    it('closing the panel at the warning records it as dismissed', async () => {
+      const user = userEvent.setup();
+      render(<PublishMenu controller={makeController()} />);
+      await openPanel(user);
+      await user.click(screen.getByRole('button', { name: 'Copy link for myself' }));
+      await user.click(screen.getByTestId('publish-menu-outside-dismiss'));
+
+      expect(screen.queryByTestId('owner-only-copy-warning')).toBeNull();
+      expect(report.reportCopyWarningAnswered).toHaveBeenCalledTimes(1);
+      expect(report.reportCopyWarningAnswered).toHaveBeenCalledWith(ARTIFACT, { entry: 'viewer', choice: 'dismissed', copiedFrom: 'panel' });
     });
 
     it('Escape at the warning goes back to the panel, recorded as dismissed', async () => {

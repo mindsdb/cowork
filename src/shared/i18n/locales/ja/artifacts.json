@@ -405,7 +405,8 @@
     "emailAdded": "{more, plural, =0 {{names}にリンクをメールで送る} other {{names}ほか#人にリンクをメールで送る}}",
     "result": {
       "shared": "共有しました。",
-      "sharedEmailed": "{more, plural, =0 {共有しました。{names}にリンク付きのメールが届きました。} other {共有しました。{names}ほか#人にリンク付きのメールが届きました。}}"
+      "sharedEmailed": "{more, plural, =0 {共有しました。{names}にリンク付きのメールが届きました。} other {共有しました。{names}ほか#人にリンク付きのメールが届きました。}}",
+      "sharedNotEmailed": "{more, plural, =0 {共有しましたが、{names}へのメールは送信されませんでした。リンクはご自身で送ってください。} other {共有しましたが、{names}ほか#人へのメールは送信されませんでした。リンクはご自身で送ってください。}}"
     },
     "copyWarning": {
       "title": "このリンクを開けるのはあなただけです",

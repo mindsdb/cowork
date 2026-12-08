@@ -23085,6 +23085,40 @@
       "text": "596f1947390e"
     }
   },
+  "artifacts:publish.result.sharedNotEmailed": {
+    "de": {
+      "from": "1ce19b059e89",
+      "text": "4a34605ee08e"
+    },
+    "es": {
+      "from": "1ce19b059e89",
+      "text": "b2c13ee9a1a2"
+    },
+    "fr": {
+      "from": "1ce19b059e89",
+      "text": "d1fd1e12d96d"
+    },
+    "it": {
+      "from": "1ce19b059e89",
+      "text": "94ea8bd82b4c"
+    },
+    "ja": {
+      "from": "1ce19b059e89",
+      "text": "e6baa7daad41"
+    },
+    "ko": {
+      "from": "1ce19b059e89",
+      "text": "36afc2750c36"
+    },
+    "pt-BR": {
+      "from": "1ce19b059e89",
+      "text": "152fd92a2b58"
+    },
+    "zh-CN": {
+      "from": "1ce19b059e89",
+      "text": "cda92be76d5d"
+    }
+  },
   "artifacts:publish.rollingBack": {
     "de": {
       "from": "f89ef2e4150d",

@@ -405,7 +405,8 @@
     "emailAdded": "{more, plural, =0 {通过电子邮件将链接发给{names}} other {通过电子邮件将链接发给{names}等另外#人}}",
     "result": {
       "shared": "已共享。",
-      "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}"
+      "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}",
+      "sharedNotEmailed": "{more, plural, =0 {已共享，但发给{names}的电子邮件未能发出。请自行将链接发给对方。} other {已共享，但发给{names}等另外#人的电子邮件未能发出。请自行将链接发给对方。}}"
     },
     "copyWarning": {
       "title": "只有你能打开此链接",

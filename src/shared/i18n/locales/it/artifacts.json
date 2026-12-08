@@ -405,7 +405,8 @@
     "emailAdded": "{more, plural, =0 {Invia il link via email a {names}} one {Invia il link via email a {names} e a 1 altra persona} other {Invia il link via email a {names} e ad altre # persone}}",
     "result": {
       "shared": "Condiviso.",
-      "sharedEmailed": "{more, plural, =0 {Condiviso. {names} ha ricevuto un'email con il link.} one {Condiviso. {names} e 1 altra persona hanno ricevuto un'email con il link.} other {Condiviso. {names} e altre # persone hanno ricevuto un'email con il link.}}"
+      "sharedEmailed": "{more, plural, =0 {Condiviso. {names} ha ricevuto un'email con il link.} one {Condiviso. {names} e 1 altra persona hanno ricevuto un'email con il link.} other {Condiviso. {names} e altre # persone hanno ricevuto un'email con il link.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Condiviso, ma l'email a {names} non è stata inviata. Invia tu il link.} one {Condiviso, ma l'email a {names} e a 1 altra persona non è stata inviata. Invia tu il link.} other {Condiviso, ma l'email a {names} e ad altre # persone non è stata inviata. Invia tu il link.}}"
     },
     "copyWarning": {
       "title": "Solo tu puoi aprire questo link",

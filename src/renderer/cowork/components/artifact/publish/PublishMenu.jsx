@@ -289,12 +289,22 @@ function EmailAddedCheckbox({ added, sharing, orgName, checked, onCheckedChange,
 
 // After a share from the choose panel: that it saved, and who was emailed
 // when the server says the email went out.
+// `emailed`: true when the server took the request to email them, false
+// when that request failed, null when it asked nobody or does not say.
 function SharedResult({ added, sharing, orgName, emailed }) {
   const { t } = useTranslation('artifacts');
   const names = useAddedNames(added, { sharing, orgName });
+  const named = { names: names.first, more: names.more };
+  if (emailed === false) {
+    return (
+      <Alert variant="warning" className={ALERT_ROW} data-testid="share-result">
+        {t('publish.result.sharedNotEmailed', named)}
+      </Alert>
+    );
+  }
   return (
-    <Alert variant="success" className={ALERT_ROW} data-testid="share-result">
-      {emailed ? t('publish.result.sharedEmailed', { names: names.first, more: names.more }) : t('publish.result.shared')}
+    <Alert variant="success" role="status" className={ALERT_ROW} data-testid="share-result">
+      {emailed ? t('publish.result.sharedEmailed', named) : t('publish.result.shared')}
     </Alert>
   );
 }
@@ -393,8 +403,12 @@ export function PublishMenu({
   const entry = pub.entry || 'viewer';
   const [fromRequest, setFromRequest] = useState(() => !!openRequest && !disabled && !openedRequests.has(openRequest));
   const [open, setOpen] = useState(fromRequest);
+  // The owner-only copy warning, shown in place of the panel (choose view).
+  const [copyWarning, setCopyWarning] = useState(false);
   const close = () => {
     setOpen(false);
+    // Closing the panel at the copy warning (an outside press) leaves it unanswered.
+    if (copyWarning) reportCopyWarningAnswered(pub.artifact, { entry, choice: COPY_WARNING_CHOICE.DISMISSED, copiedFrom: 'panel' });
     setCopyWarning(false);
     if (!fromRequest) return;
     setFromRequest(false);
@@ -449,7 +463,6 @@ export function PublishMenu({
   // The choose panel (Web, Only me): email the people a share adds (ticked
   // by default), the owner-only copy warning, and what the share added.
   const [emailAdded, setEmailAdded] = useState(true);
-  const [copyWarning, setCopyWarning] = useState(false);
   const [sharedAdded, setSharedAdded] = useState(null);
   const panelShownRef = useRef(false);
   const footerRef = useRef(null);
@@ -495,10 +508,15 @@ export function PublishMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, view, draftDirty, pub.accessLoaded, pub.accessMode, pub.orgAllowed, (pub.accessEmails || []).join(','), (pub.allowedTeamIds || []).join(','), (pub.allowedUserIds || []).join(','), !!sharing, sharing?.teams?.status, !!orgAudience]);
 
+  // The share's result line belongs to the summary that share opened on.
+  // Every later save starts from another view, so leaving it takes the line away.
+  if (sharedAdded && view !== 'summary') setSharedAdded(null);
+
+
   // Web reads who can open the artifact after the panel opens: once it is
   // known to be Only me, the panel turns to the choices, unless the person
   // already moved on or just shared from it.
-  if (open && view === 'summary' && !draftDirty && !sharedAdded && panel === SHARE_PANEL.CHOOSE) {
+  if (open && view === 'summary' && !draftDirty && panel === SHARE_PANEL.CHOOSE) {
     setView('choose');
     setDraft(freshChooseDraft());
   }
@@ -970,7 +988,7 @@ export function PublishMenu({
                       added={sharedAdded}
                       sharing={sharing}
                       orgName={orgName}
-                      emailed={pub.lastNotified === true}
+                      emailed={pub.lastNotified ?? null}
                     />
                   )}
                   <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />

@@ -405,7 +405,8 @@
     "emailAdded": "{more, plural, =0 {Envoyer le lien par e-mail à {names}} one {Envoyer le lien par e-mail à {names} et 1 autre personne} other {Envoyer le lien par e-mail à {names} et # autres personnes}}",
     "result": {
       "shared": "Partagé.",
-      "sharedEmailed": "{more, plural, =0 {Partagé. {names} a reçu un e-mail avec le lien.} one {Partagé. {names} et 1 autre personne ont reçu un e-mail avec le lien.} other {Partagé. {names} et # autres personnes ont reçu un e-mail avec le lien.}}"
+      "sharedEmailed": "{more, plural, =0 {Partagé. {names} a reçu un e-mail avec le lien.} one {Partagé. {names} et 1 autre personne ont reçu un e-mail avec le lien.} other {Partagé. {names} et # autres personnes ont reçu un e-mail avec le lien.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Partagé, mais l'e-mail à {names} n'est pas parti. Envoyez-lui le lien vous-même.} one {Partagé, mais l'e-mail à {names} et 1 autre personne n'est pas parti. Envoyez-leur le lien vous-même.} other {Partagé, mais l'e-mail à {names} et # autres personnes n'est pas parti. Envoyez-leur le lien vous-même.}}"
     },
     "copyWarning": {
       "title": "Vous seul pouvez ouvrir ce lien",

@@ -98,7 +98,9 @@ export function ArtifactAddressPill({
         >
           <Popover.Trigger
             render={(props) => (
-              <Tooltip content={warning ? null : (copied ? t('address.copied') : t('address.copy'))}>
+              // Held shut while the warning is open; dropping its content would
+              // remount the button and lose focus when the warning closes.
+              <Tooltip content={copied ? t('address.copied') : t('address.copy')} open={warning ? false : undefined}>
                 <button
                   type="button"
                   {...props}

@@ -70,6 +70,18 @@ describe('ArtifactAddressPill', () => {
       expect(copyText).toHaveBeenCalledWith('https://pages.example/a/');
     });
 
+    it('gives focus back to the copy button when the warning is dismissed with Escape', async () => {
+      pill({ onWarningAnswered: vi.fn() });
+      const copy = screen.getByRole('button', { name: 'Copy address' });
+      copy.focus();
+      fireEvent.click(copy);
+      await screen.findByText('Only you can open this link');
+      fireEvent.keyDown(document.activeElement, { key: 'Escape' });
+
+      await waitFor(() => expect(screen.queryByText('Only you can open this link')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Copy address' })));
+    });
+
     it('copies nothing on "Choose who"', async () => {
       copyText.mockClear();
       const onWarningAnswered = vi.fn();

@@ -405,7 +405,8 @@
     "emailAdded": "{more, plural, =0 {Email {names} a link} one {Email {names} and 1 other a link} other {Email {names} and # others a link}}",
     "result": {
       "shared": "Shared.",
-      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}"
+      "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}",
+      "sharedNotEmailed": "{more, plural, =0 {Shared, but the email to {names} didn't go out. Send them the link yourself.} one {Shared, but the email to {names} and 1 other didn't go out. Send them the link yourself.} other {Shared, but the email to {names} and # others didn't go out. Send them the link yourself.}}"
     },
     "copyWarning": {
       "title": "Only you can open this link",
