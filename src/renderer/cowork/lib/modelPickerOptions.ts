@@ -176,6 +176,7 @@ export function modelRouterDetail(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
+  requestDefault: string | null = null,
 ): string | null {
   const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
@@ -218,10 +219,15 @@ export function modelRouterDetail(
   }
   const levels = effortLevelsFor(id, modelMeta.modelEfforts);
   // A task's own effort pick still goes out under Model Router, and the server
-  // applies it over Settings. Otherwise the saved effort, which belongs to the
-  // stored pick: the server applies it only while that pick is the model
-  // running, else the model's own default.
+  // applies it over Settings. A surface whose server sets its own level when
+  // none is sent (`requestDefault`: the quick edit's "medium", else the
+  // model's default) does the same. Otherwise the saved effort, which belongs
+  // to the stored pick: the server applies it only while that pick is the
+  // model running, else the model's own default.
+  const unpicked = requestDefault && levels
+    ? (levels.levels.includes(requestDefault) ? requestDefault : levels.modelDefault)
+    : null;
   const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
-  const effort = levels ? resolveEffort(pickedEffort, saved, levels) : null;
+  const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
   return effort ? `${name} · ${effortLabel(effort)}` : name;
 }

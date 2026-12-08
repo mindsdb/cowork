@@ -103,8 +103,18 @@ describe('the Model Router pill names the model it will run', () => {
     expect(pill()).toHaveTextContent('GPT-6 Astra · Medium');
   });
 
-  it("keeps the saved effort in the chat bar, whose Model Router send carries none", () => {
-    render(<ModelEffortPicker models={models} modelMeta={baseMeta} model={MODEL_ROUTER} effort="high" onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
+  it("names the quick edit's own default in the chat bar, whose Model Router send carries no effort", () => {
+    const savedLow = { ...baseMeta, planningReasoningEffort: 'low' };
+    render(<ModelEffortPicker models={models} modelMeta={savedLow} model={MODEL_ROUTER} effort="high" onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
     expect(pill()).toHaveTextContent('GPT-6 Astra · Medium');
+  });
+
+  it("falls back to the model's own default in the chat bar when it offers no medium", () => {
+    const noMedium = {
+      ...baseMeta, planningReasoningEffort: 'low',
+      modelEfforts: { [astra.id]: { efforts: ['low', 'high'], default: 'high' } },
+    };
+    render(<ModelEffortPicker models={models} modelMeta={noMedium} model={MODEL_ROUTER} onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
+    expect(pill()).toHaveTextContent('GPT-6 Astra · High');
   });
 });

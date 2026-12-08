@@ -242,6 +242,14 @@ describe('modelRouterDetail', () => {
     expect(modelRouterDetail(models, meta, '')).toBe('GPT-6 Astra · Medium');
   });
 
+  it("names a surface's own request default over Settings, unless a pick was made", () => {
+    const meta = { planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'low', modelEnabled: { [astra.id]: true } };
+    expect(modelRouterDetail(models, meta, null, 'medium')).toBe('GPT-6 Astra · Medium');
+    expect(modelRouterDetail(models, meta, 'high', 'medium')).toBe('GPT-6 Astra · High');
+    expect(modelRouterDetail(models, meta, null, 'xhigh')).toBe('GPT-6 Astra · High');
+    expect(modelRouterDetail(models, meta)).toBe('GPT-6 Astra · Low');
+  });
+
   it('shows a planning model missing from the catalog by its id', () => {
     expect(modelRouterDetail(models, { planningModel: 'my-custom-model' })).toBe('my-custom-model');
   });
