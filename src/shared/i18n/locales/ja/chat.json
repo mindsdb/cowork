@@ -253,6 +253,8 @@
       }
     },
     "reconnecting": "再接続しています",
+    "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
+    "reconnectNow": "今すぐ再試行",
     "nextSteps": {
       "groupLabel": "次のステップ",
       "ownData": "自分のデータで同じことをする",

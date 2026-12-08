@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { axeViolations } from './helpers/axe';
 
 // A long project name must truncate inside its row, not widen the page.
 // happy-dom has no layout, so this needs a real browser.
@@ -24,6 +25,14 @@ async function checkProjectLinks(page: Page) {
     expect(result.truncated, 'project label is truncated').toBe(true);
   }
 }
+
+test('scheduled page accessibility with Run and the menu visible', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Weekly metrics')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run', exact: true })).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'More actions' })).toHaveCount(2);
+  expect(await axeViolations(page, '#root')).toEqual([]);
+});
 
 const WIDTHS = [320, 390, 1280];
 
