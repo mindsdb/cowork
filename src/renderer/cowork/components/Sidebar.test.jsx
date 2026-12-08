@@ -195,6 +195,7 @@ describe('Sidebar — persistent Cowork / Code workspace switch', () => {
       const rows = screen.getAllByRole('listitem').map((row) => row.textContent);
       expect(rows).toEqual(['Task 11', 'Task 10', 'Task 9', 'Task 8', 'Task 7', 'Task 6', 'Task 5', 'Task 4']);
 
+      expect(screen.getByRole('button', { name: 'Task 10' })).toHaveAttribute('title', 'Task 10');
       fireEvent.click(screen.getByRole('button', { name: 'Task 10' }));
       expect(onSelectTask).toHaveBeenCalledWith('t10');
 

@@ -91,7 +91,7 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
         <Popover.Positioner side="right" align="start" sideOffset={10} style={{ zIndex: 90 }}>
           <Popover.Popup
             className="bg-surface rounded-[14px] shadow-sh-popup overflow-hidden outline-none font-body"
-            style={{ width: 'min(280px, 92vw)' }}
+            style={{ width: 'min(360px, 92vw)' }}
             initialFocus={false}
             onMouseEnter={hoverIn}
             onMouseLeave={hoverOut}
@@ -112,6 +112,8 @@ export default function RailRecentTasks({ icon, label, active = false, tasks, se
                   <button
                     type="button"
                     className={`recent-item w-full${task.id === selectedId ? ' is-selected' : ''}`}
+                    // The whole title on hover, since the row cuts it short.
+                    title={task.title || t('recents.untitled')}
                     onClick={() => go(() => onOpenTask(task))}
                   >
                     <span className="recent-row__title flex-1 min-w-0 text-left">{task.title || t('recents.untitled')}</span>
