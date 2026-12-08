@@ -7,6 +7,7 @@ import { Popover } from '@base-ui/react/popover';
 import { Button, Meter, Tooltip } from '../ui';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { deriveUsageGauge, GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
+import { shownWindows } from '../../lib/subscriptionPlan';
 import { formatPercentShort, formatUsd } from '../../lib/usageWarnings';
 import { trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
@@ -201,6 +202,9 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           {gauge.limits.map((limit) => (
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
+          {shownWindows(gauge.limits) && (
+            <div className="text-[11.5px] leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
+          )}
         </div>
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
