@@ -1911,7 +1911,7 @@ describe('the desktop sandbox switch', () => {
     setPlatform(platform);
     const child = makeChild();
     vi.mocked(cp.spawn).mockImplementation((() => {
-      setTimeout(() => { healthOwner = 'owner-token'; child.exitCode = 0; child.emit('exit', 0); }, 0);
+      setTimeout(() => { healthUp = true; }, 0);
       return child as never;
     }) as never);
     await startServer({ port: PORT, readyTimeoutMs: 60_000 });
