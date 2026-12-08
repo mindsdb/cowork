@@ -236,6 +236,7 @@
       "windowLeftMore": "Resta {percent} · Mais disponível às {time}",
       "windowUsedUp": "Esgotado",
       "windowUsedUpMore": "Esgotado · Mais disponível às {time}",
+      "windowPaused": "{window, select, 7d {Pausado · Aguardando o limite semanal} other {Pausado · Aguardando o limite da sessão}}",
       "windowMeterLabel": "{window, select, 7d {Limite semanal restante} other {Limite da sessão restante}}",
       "afterCap": "Ao atingir um limite, as tarefas continuam com seu saldo a preços de API, ou pausam até haver mais disponível.",
       "refresh": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",

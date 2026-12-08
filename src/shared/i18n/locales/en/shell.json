@@ -552,6 +552,8 @@
     },
     "left": "{percent} left",
     "usedUp": "Used up",
+    "limitPaused": "Paused",
+    "waitingOn": "{window, select, 7d {Waiting on the weekly limit} other {Waiting on the session limit}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "More available at {time}",
     "limitsExplained": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",

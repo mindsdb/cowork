@@ -552,6 +552,8 @@
     },
     "left": "剩余 {percent}",
     "usedUp": "已用完",
+    "limitPaused": "已暂停",
+    "waitingOn": "{window, select, 7d {等待每周限额恢复} other {等待短时限额恢复}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time} 有更多可用",
     "limitsExplained": "{windows, select, 5h {短时限额计算你最近 5 小时的用量，不会在固定日期重置。} 7d {每周限额计算你最近 7 天的用量，不会在固定日期重置。} other {短时限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。}}",

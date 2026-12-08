@@ -236,6 +236,7 @@
       "windowLeftMore": "剩余 {percent} · {time} 有更多可用",
       "windowUsedUp": "已用完",
       "windowUsedUpMore": "已用完 · {time} 有更多可用",
+      "windowPaused": "{window, select, 7d {已暂停 · 等待每周限额恢复} other {已暂停 · 等待短时限额恢复}}",
       "windowMeterLabel": "{window, select, 7d {每周限额剩余} other {短时限额剩余}}",
       "afterCap": "达到限额后，任务将按 API 价格从余额继续，或暂停到有更多可用时。",
       "refresh": "{windows, select, 5h {短时限额计算你最近 5 小时的用量，不会在固定日期重置。} 7d {每周限额计算你最近 7 天的用量，不会在固定日期重置。} other {短时限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。}}",

@@ -552,6 +552,8 @@
     },
     "left": "残り{percent}",
     "usedUp": "使い切りました",
+    "limitPaused": "一時停止中",
+    "waitingOn": "{window, select, 7d {週間の上限の回復待ち} other {セッションの上限の回復待ち}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "{time}にさらに利用可能",
     "limitsExplained": "{windows, select, 5h {セッションの上限は直近5時間の利用分を数えます。決まった曜日にリセットされることはありません。} 7d {週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。} other {セッションの上限は直近5時間、週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。}}",

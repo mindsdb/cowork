@@ -273,6 +273,47 @@ describe('UsageSection plan card', () => {
     expect(screen.queryByText(/^0% left/)).toBeNull();
   });
 
+  it('pauses a limit with room while the other is used up, as the gauge panel does', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 4, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByText('Session limit')).toHaveClass('text-ink-3');
+    const bar = screen.getByRole('progressbar', { name: 'Session limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the weekly limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('names no time of its own on a paused limit, even a low one', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 85, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    // Only the used-up limit says when more is available.
+    expect(screen.getAllByText(/More available at/)).toHaveLength(1);
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('pauses a Free limit the same way', () => {
+    personal();
+    renderWith(usage({ plan: plan('free', { windows: [
+      { window: '5h', percentUsed: 100, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 30, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the session limit')).toBeInTheDocument();
+    expect(screen.queryByText('70% left')).toBeNull();
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the session limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up/)).toBeInTheDocument();
+  });
+
   it('on Free, shows its two limits when auth sends them', () => {
     personal();
     renderWith(usage({ plan: plan('free', { windows: [

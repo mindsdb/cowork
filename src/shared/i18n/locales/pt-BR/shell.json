@@ -552,6 +552,8 @@
     },
     "left": "Resta {percent}",
     "usedUp": "Esgotado",
+    "limitPaused": "Pausado",
+    "waitingOn": "{window, select, 7d {Aguardando o limite semanal} other {Aguardando o limite da sessão}}",
     "limitLeft": "{window} · {left}",
     "moreAvailableAt": "Mais disponível às {time}",
     "limitsExplained": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",

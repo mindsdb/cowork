@@ -236,6 +236,7 @@
       "windowLeftMore": "{percent} left · More available at {time}",
       "windowUsedUp": "Used up",
       "windowUsedUpMore": "Used up · More available at {time}",
+      "windowPaused": "{window, select, 7d {Paused · Waiting on the weekly limit} other {Paused · Waiting on the session limit}}",
       "windowMeterLabel": "{window, select, 7d {Weekly limit left} other {Session limit left}}",
       "afterCap": "When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.",
       "refresh": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",
