@@ -235,6 +235,13 @@ describe('modelRouterDetail', () => {
     }
   });
 
+  it("names the task's own effort pick, which the server applies over Settings", () => {
+    const meta = { planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'medium', modelEnabled: { [astra.id]: true } };
+    expect(modelRouterDetail(models, meta, 'high')).toBe('GPT-6 Astra · High');
+    expect(modelRouterDetail(models, meta, 'xhigh')).toBe('GPT-6 Astra · Medium');
+    expect(modelRouterDetail(models, meta, '')).toBe('GPT-6 Astra · Medium');
+  });
+
   it('shows a planning model missing from the catalog by its id', () => {
     expect(modelRouterDetail(models, { planningModel: 'my-custom-model' })).toBe('my-custom-model');
   });
@@ -264,6 +271,13 @@ describe('modelRouterDetail on a stored pin MindsHub does not serve', () => {
     expect(modelRouterDetail(models, {
       ...minds, planningModel: 'claude-opus-4-8', modelEnabled: { [astra.id]: true, [air.id]: true },
     })).toBe('GPT-6 Astra · claude-opus-4-8 is unavailable');
+  });
+
+  it('never sends a model on your own key to the MindsHub fallback', () => {
+    expect(modelRouterDetail(models, {
+      planningProvider: 'openai', planningModel: astra.id, modelEnabled: { [air.id]: true, [astra.id]: false },
+      modelDisabledReasons: { [astra.id]: 'wallet_empty' },
+    })).toBe('GPT-6 Astra');
   });
 
   it('keeps an id it cannot judge: on your own provider, or with no availability map', () => {

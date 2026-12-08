@@ -572,7 +572,7 @@ export default function Composer({
         label: modelRouterLabel(),
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
-        detail: modelRouterDetail(models, modelMeta) || undefined,
+        detail: modelRouterDetail(models, modelMeta, effort) || undefined,
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening
@@ -600,7 +600,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this

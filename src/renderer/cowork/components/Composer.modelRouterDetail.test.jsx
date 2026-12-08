@@ -92,8 +92,19 @@ describe('the Model Router pill names the model it will run', () => {
     expect(pill()).not.toHaveClass('meta-pill-stacked');
   });
 
+  it('names an effort the task still carries, since the send keeps it', () => {
+    renderComposer({ effort: 'high' });
+    expect(pill()).toHaveTextContent('GPT-6 Astra · High');
+    expect(pill()).toHaveAttribute('aria-description', 'Model Router: GPT-6 Astra · High');
+  });
+
   it("names it in the artifact viewer's chat bar too", () => {
     render(<ModelEffortPicker models={models} modelMeta={baseMeta} model={MODEL_ROUTER} onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
+    expect(pill()).toHaveTextContent('GPT-6 Astra · Medium');
+  });
+
+  it("keeps the saved effort in the chat bar, whose Model Router send carries none", () => {
+    render(<ModelEffortPicker models={models} modelMeta={baseMeta} model={MODEL_ROUTER} effort="high" onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
     expect(pill()).toHaveTextContent('GPT-6 Astra · Medium');
   });
 });

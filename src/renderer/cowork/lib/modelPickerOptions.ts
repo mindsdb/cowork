@@ -175,6 +175,7 @@ function firstRunnableModel(
 export function modelRouterDetail(
   models: ModelPickerSource[] = [],
   modelMeta: ModelPickerMeta = {},
+  pickedEffort: string | null = null,
 ): string | null {
   const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
@@ -188,9 +189,13 @@ export function modelRouterDetail(
   // map as not served (a stale or foreign pin) and answers with another model.
   const notServed = modelMeta.planningProvider === 'minds-cloud'
     && Object.keys(enabledMap).length > 0 && !(id in enabledMap);
-  const lock = (notServed
-    ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
-    : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier)
+  // The availability map and the server's fallback are MindsHub's alone: a
+  // model on one's own key runs, or fails, as itself.
+  const onOwnKey = !!modelMeta.planningProvider && modelMeta.planningProvider !== 'minds-cloud';
+  const lock = (onOwnKey ? {}
+    : notServed
+      ? { tag: i18n.t('picker.unavailable', { ns: 'models' }), unserved: true }
+      : unavailableModelFields(enabledMap, modelMeta.modelDisabledReasons, id, modelMeta.modelCoveredByTier)
   ) as { tag?: string; locked?: boolean; budgetReached?: boolean; restricted?: boolean; unserved?: boolean };
   if (lock.tag) {
     // The mobile app names no purchase, as on the picker row.
@@ -212,9 +217,11 @@ export function modelRouterDetail(
     return `${name} · ${tag}`;
   }
   const levels = effortLevelsFor(id, modelMeta.modelEfforts);
-  // The saved effort belongs to the stored pick: the server applies it only
-  // while that pick is the model running, else the model's own default.
+  // A task's own effort pick still goes out under Model Router, and the server
+  // applies it over Settings. Otherwise the saved effort, which belongs to the
+  // stored pick: the server applies it only while that pick is the model
+  // running, else the model's own default.
   const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
-  const effort = levels ? resolveEffort(null, saved, levels) : null;
+  const effort = levels ? resolveEffort(pickedEffort, saved, levels) : null;
   return effort ? `${name} · ${effortLabel(effort)}` : name;
 }
