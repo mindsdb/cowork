@@ -7,9 +7,10 @@ name: Mobile smoke
 #
 # Node 22, not 20: Capacitor 8's CLI requires Node >= 22.
 
-# `workflow_call` from the PR pipeline (dev-build-deploy.yml, only when the PR
-# touches mobile/, this file, or build-android.yml), so every PR event lands in one run tree.
-# Concurrency belongs to the caller. `workflow_dispatch` for a manual run.
+# `workflow_call` from pr-test-suite.yml when the tested merge changes the mobile
+# shell, its filter, its workflows, or the shared retry action, so every PR
+# event lands in one run tree. Concurrency belongs to the caller.
+# `workflow_dispatch` for a manual run.
 on:
   workflow_call:
   workflow_dispatch:
