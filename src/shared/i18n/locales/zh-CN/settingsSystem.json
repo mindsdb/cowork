@@ -60,12 +60,15 @@
         "availableHint": "更新已可下载。",
         "workingHint": "{product} 准备更新期间，你可以继续工作。",
         "download": "下载更新",
-        "retry": "重试"
+        "retry": "重试",
+        "readyHintWith": "重启 {product} 以完成已下载更新的安装（{changes}）。",
+        "checkFailedPassive": "上次检查应用更新失败{hasMessage, select, yes {（{message}）} other {}}。将自动重试。"
       },
       "newAppVersion": "新版应用 {version}",
       "downloadAgain": "重新下载",
       "downloadInstaller": "下载安装程序",
-      "applyFailed": "无法应用更新，请重试。"
+      "applyFailed": "无法应用更新，请重试。",
+      "applyFailedRetry": "无法应用更新，请重试以重启。"
     }
   },
   "backend": {
@@ -168,14 +171,13 @@
     "free": {
       "title": "免费额度",
       "badge": "仅限免费模型",
-      "resetsAt": "{time} 重置",
+      "resetsAt": "{time} 有更多可用",
       "unlimited": "此账户无限制。",
-      "used": "已使用 {percent} 的额度",
-      "left": "剩余 {percent}",
-      "meterLabel": "免费额度已用量",
-      "usedUpUntil": "已用完。在 {time} 额度重置前，免费模型将使用你的余额。",
-      "usedUp": "已用完。在额度重置前，免费模型将使用你的余额。",
-      "afterUntil": "用完后，在 {time} 额度重置前，免费模型将使用你的余额。",
+      "leftOfAllowance": "剩余 {percent} 的额度",
+      "meterLabel": "免费额度剩余",
+      "usedUpUntil": "已用完。在 {time} 有更多可用之前，免费模型将使用你的余额。",
+      "usedUp": "已用完。在有更多可用之前，免费模型将使用你的余额。",
+      "afterUntil": "之后，在 {time} 有更多可用之前，免费模型将使用你的余额。",
       "after": "用完后，免费模型将使用你的余额。"
     },
     "autoTopUp": {
@@ -229,11 +231,14 @@
       "ending": "即将结束",
       "pastDue": "付款失败",
       "pastDueBody": "我们无法续订你的套餐。请在“管理”中更新银行卡以保留套餐。",
-      "windowName": "{window, select, 7d {每周额度} other {5 小时额度}}",
-      "windowUsed": "已使用 {percent}",
-      "windowUsedResets": "已使用 {percent} · {time} 重置",
-      "windowMeterLabel": "{window, select, 7d {每周额度用量} other {5 小时额度用量}}",
-      "afterCap": "超出任一额度后，任务将按 API 价格使用你的余额，或暂停至额度重置。",
+      "windowName": "{window, select, 7d {每周限额} other {5 小时限额}}",
+      "windowLeft": "剩余 {percent}",
+      "windowLeftMore": "剩余 {percent} · {time} 有更多可用",
+      "windowUsedUp": "已用完",
+      "windowUsedUpMore": "已用完 · {time} 有更多可用",
+      "windowMeterLabel": "{window, select, 7d {每周限额剩余} other {5 小时限额剩余}}",
+      "afterCap": "超出任一限额后，任务将按 API 价格从余额继续，或暂停到有更多可用时。",
+      "refresh": "两个限额都会持续恢复：用量在 5 小时或 7 天后不再计入。",
       "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
       "manage": "管理"
     }

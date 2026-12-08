@@ -2,6 +2,7 @@ import type { BeforeSendResponse, OnBeforeSendHeadersListenerDetails } from 'ele
 
 import { WINDOW_PROOF_HEADER } from '../shared/server-launch';
 import type { DocumentPreviewGuard, GuardedFrame } from './document-preview-guard';
+import { routesThroughProxy } from './loopback-proxy';
 
 /*
  * The listener that adds the server's bearer token and the window proof to the
@@ -67,6 +68,9 @@ export interface ServerTokenListenerDeps {
   readonly mainWindow: () => MainWindowContents | null;
   /* Vite's port when the renderer is served from Vite, else null. */
   readonly viteDevPort: string | null;
+  /* The port Vite's /api proxy forwards to (vite.config.ts), when the
+     renderer is served from Vite, else null. */
+  readonly viteProxyPort: number | null;
   /* Returns false to let the request go now, or true after taking it to
      settle later. */
   readonly gate: (details: TokenRequestDetails, settle: SettleHeldRequest) => boolean;
@@ -127,6 +131,46 @@ export function holdWhileServerStarts(
   };
 }
 
+/* A gate that sends a request to the server's address only when the session
+   routes it directly, past any proxy (loopback-proxy.ts says why). It holds
+   each such request while `resolveProxy` answers for the request's URL, and
+   Chromium answers with the proxy configuration in force at that moment. The
+   answer holds for that moment only, so the caller puts this gate last
+   (gatesInOrder(otherGates, requireDirectRoute(...))): the lookup then runs
+   after every other wait, right before the listener adds the headers, and a
+   setting changed while a request waits on another gate counts for that
+   request. An answer that routes the request through a proxy
+   (routesThroughProxy), and a lookup that fails, cancel the request: the
+   listener then adds neither header. `onFirstRefusal` runs at the first
+   cancel only. A request elsewhere, and one whose URL does not parse, go
+   straight on. */
+export function requireDirectRoute(
+  serverPort: () => number,
+  resolveProxy: (url: string) => Promise<string>,
+  onFirstRefusal: () => void,
+): RequestGate {
+  let refused = false;
+  /* Async, so a lookup that throws rather than rejecting fails the same way. */
+  const routeIsDirect = async (url: string): Promise<boolean> => !routesThroughProxy(await resolveProxy(url));
+  return (details, settle) => {
+    try {
+      if (!isServerAddress(new URL(details.url), serverPort())) return false;
+    } catch {
+      return false;
+    }
+    void routeIsDirect(details.url)
+      .catch(() => false)
+      .then((direct) => {
+        settle(direct);
+        if (!direct && !refused) {
+          refused = true;
+          onFirstRefusal();
+        }
+      });
+    return true;
+  };
+}
+
 /* A gate that runs `first`, then `second` once `first` lets the request go.
    Either one's cancel cancels it. */
 export function gatesInOrder(first: RequestGate, second: RequestGate): RequestGate {
@@ -159,9 +203,12 @@ export function serverTokenListener(deps: ServerTokenListenerDeps): ServerTokenL
            Vite's own port and Vite proxies them to the sidecar. This
            listener never sees the proxied request, so it adds the headers to
            the call to Vite. Only /api/ paths, so Vite's static asset and
-           module requests go without them. */
+           module requests go without them, and only while Vite forwards to
+           the server's own port: otherwise the call reaches whatever else
+           listens on the port Vite forwards to. */
         const isViteProxiedApiCall =
-          deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/');
+          deps.viteDevPort !== null && url.port === deps.viteDevPort && url.pathname.startsWith('/api/')
+          && deps.viteProxyPort === deps.serverPort();
         if (isDirectServerCall || isViteProxiedApiCall) {
           removeHeader(details.requestHeaders, WINDOW_PROOF_HEADER);
           const token = tokenAllowed ? deps.token() : null;

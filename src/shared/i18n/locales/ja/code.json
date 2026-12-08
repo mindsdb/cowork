@@ -1420,7 +1420,9 @@
     "moreOptions": "その他のオプション",
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
-    "allowWrites": "編集を許可"
+    "allowWrites": "編集を許可",
+    "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
+    "viewUsage": "使用量を表示"
   },
   "composerNotices": {
     "thisModel": "このモデル",
@@ -1633,6 +1635,7 @@
       "label": "デフォルト",
       "title": "タスクごとのフォルダとコンピュータに応じて{product}が選択します。"
     },
+    "initializeAndStart": "Git を初期化してタスクを開始",
     "initializeGit": "Git を初期化",
     "initializeFailed": "Git を初期化できませんでした。もう一度お試しください。",
     "unavailable": "このフォルダーで利用できるワークスペースモードはありません。",

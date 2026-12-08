@@ -12,11 +12,11 @@
       "noFreeGrant": "Esta conta não inclui tokens gratuitos. Todos os modelos usam seu saldo.",
       "allowanceStop": {
         "noGrant": "{noGrant} Seu saldo está vazio, então adicione fundos para continuar.",
-        "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou espere ela ser renovada às {time}.",
+        "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou aguarde até haver mais disponível às {time}.",
         "noTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando.",
         "noTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio.",
         "noGrantMobile": "{noGrant} Seu saldo está vazio.",
-        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Renova às {time}."
+        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}."
       },
       "freeServingPaused": {
         "until": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Saldo vazio",
         "body": "Adicione fundos para iniciar outra tarefa.",
-        "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou espere ela ser renovada.",
-        "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou espere ela ser renovada às {time}.",
+        "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível.",
+        "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível às {time}.",
         "freeUsedTooMobile": "Sua cota gratuita também acabou.",
-        "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Renova às {time}.",
+        "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Mais disponível às {time}.",
         "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Cota gratuita esgotada",
-        "body": "Os modelos gratuitos agora usam seu saldo até sua cota ser renovada.",
-        "bodyWithTime": "Os modelos gratuitos agora usam seu saldo até sua cota ser renovada às {time}."
+        "body": "Os modelos gratuitos agora usam seu saldo até haver mais cota disponível.",
+        "bodyWithTime": "Os modelos gratuitos agora usam seu saldo até haver mais cota disponível às {time}."
       },
       "freeLow": {
-        "body": "Depois disso, os modelos gratuitos usarão seu saldo até sua cota ser renovada.",
-        "bodyWithTime": "Depois disso, os modelos gratuitos usarão seu saldo até sua cota ser renovada às {time}.",
+        "body": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível.",
+        "bodyWithTime": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
         "balanceLowToo": "Seu saldo também está baixo ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,19 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
-        "onWallet": "Continuando com seu saldo a preços de API até a renovação.",
-        "onWalletWithTime": "Continuando com seu saldo a preços de API até a renovação às {time}.",
-        "paused": "As tarefas do seu plano estão pausadas até a renovação. Adicione fundos para continuar.",
+        "onWallet": "Continuando com seu saldo a preços de API até haver mais disponível.",
+        "onWalletWithTime": "Continuando com seu saldo a preços de API até haver mais disponível às {time}.",
+        "paused": "As tarefas do seu plano estão pausadas até haver mais disponível. Adicione fundos para continuar.",
         "pausedWithTime": "As tarefas do seu plano estão pausadas até {time}. Adicione fundos para continuar.",
-        "pausedMobile": "As tarefas do seu plano estão pausadas até a renovação.",
+        "pausedMobile": "As tarefas do seu plano estão pausadas até haver mais disponível.",
         "pausedWithTimeMobile": "As tarefas do seu plano estão pausadas até {time}.",
-        "lowTitle": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados",
-        "lowThenWallet": "Depois disso, as tarefas usam seu saldo a preços de API até a renovação.",
-        "lowThenWalletWithTime": "Depois disso, as tarefas usam seu saldo a preços de API até a renovação às {time}.",
-        "lowThenPause": "Depois disso, as tarefas ficam pausadas até a renovação.",
+        "lowTitle": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+        "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
+        "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
+        "lowThenPause": "Depois disso, as tarefas ficam pausadas até haver mais disponível.",
         "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}."
       },
-      "resetsAt": "Renova às {time}."
+      "resetsAt": "Mais disponível às {time}."
     },
     "scheduleWhen": {
       "timeZone": "horário de {city}",
@@ -318,12 +318,9 @@
         "addTeamPersonOrEmail": "Adicione pelo menos uma equipe, pessoa ou e-mail.",
         "addTeamOrPerson": "Adicione pelo menos uma equipe ou pessoa."
       },
-      "teamBadge": "Equipe: {team}",
       "sections": {
         "mine": "Suas",
-        "sharedWithMe": "Compartilhadas comigo",
         "sharedByOthers": "Compartilhados por outros",
-        "team": "Minhas equipes",
         "builtin": "Integradas"
       },
       "share": {
@@ -334,7 +331,8 @@
         "public": "Link público: qualquer pessoa com a URL pode abrir",
         "password": "Protegido por senha",
         "shared": "Compartilhado"
-      }
+      },
+      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas"
     },
     "sharedResourceAccess": {
       "otherActor": "Outro membro",
@@ -596,6 +594,7 @@
     "autoPaused": "Pausada automaticamente",
     "paused": "Pausada",
     "missed": "Perdida",
+    "disabled": "Não pode ser executada",
     "lastFailed": "Última falhou",
     "lastRunFailed": "Última execução falhou",
     "stoppedAtLimit": "Parada em um limite",
@@ -625,6 +624,8 @@
     "finishingTitle": "Pausada: a execução atual vai terminar",
     "finishingNote": "Nada mais começa enquanto estiver pausada. Parar execução a encerra agora; o que ela já fez continua feito.",
     "missedNote": "Ela atrasou mais de uma hora, então não foi executada sozinha. Execute agora ou edite para definir um novo horário.",
+    "disabledTitle": "Esta tarefa não pode ser executada",
+    "disabledNote": "A conta a que ela pertence não foi encontrada. Exclua a tarefa e crie-a novamente.",
     "autoPausedTitleCount": "Pausada após {count} execuções com falha seguidas",
     "autoPausedTitle": "Pausada após várias execuções com falha",
     "autoPausedNote": "Retomar reativa o agendamento e pode recuperar uma execução pendente. Executar agora a executa uma vez, agora.",
@@ -710,6 +711,10 @@
     "project": "Projeto",
     "model": "Modelo",
     "connections": "Conexões",
+    "connectionsAll": "{count, plural, one {# conexão} other {Todas as # conexões}}",
+    "connectionsSome": "{used} de {total, plural, one {# conexão} other {# conexões}}",
+    "connectionsChange": "Alterar",
+    "connectionsDone": "Concluído",
     "accountDefault": "Padrão da conta",
     "cancel": "Cancelar",
     "saveAndRunOnce": "Salvar e executar uma vez",
@@ -918,7 +923,9 @@
     "cancel": "Cancelar",
     "moving": "Movendo…",
     "moveTo": "Mover para {name}",
-    "move": "Mover"
+    "move": "Mover",
+    "subtitleMany": "{count, plural, one {Mover # tarefa e seu trabalho} other {Mover # tarefas e seu trabalho}}",
+    "alreadyInMany": "Estas tarefas já estão em “{name}”."
   },
   "projectsView": {
     "newProject": "Novo projeto",
@@ -963,6 +970,86 @@
       "title": "Ainda não há projetos",
       "description": "Crie seu primeiro projeto para começar a agrupar conversas e resultados.",
       "action": "Criar seu primeiro projeto"
+    }
+  },
+  "scheduleStarters": {
+    "heading": "Comece com uma ideia",
+    "competitiveIntel": {
+      "title": "Inteligência competitiva e de preços",
+      "description": "Verifique sites de concorrentes, páginas de preços, vagas de emprego e lançamentos no Product Hunt, compare com a execução anterior e sinalize só as mudanças relevantes.",
+      "prompt": "Verifique os sites dos meus concorrentes, suas páginas de preços, vagas abertas e lançamentos recentes no Product Hunt. Compare o que encontrar com a execução anterior desta tarefa e relate só as mudanças relevantes: preços ou planos novos ou alterados, novos produtos ou recursos, contratações ou vagas notáveis e lançamentos. Para cada mudança, diga o que mudou, quando e por que importa. Se nada relevante mudou, diga isso em uma linha. Se ainda não souber quem são meus concorrentes, pergunte uma vez e lembre-se."
+    },
+    "morningBriefing": {
+      "title": "Resumo matinal personalizado",
+      "description": "Um resumo diário no horário que você escolher: notícias do setor, movimentos do mercado, registros na SEC, previsão do tempo e resultados esportivos.",
+      "prompt": "Prepare meu resumo matinal. Inclua as principais notícias do setor, os movimentos da bolsa das empresas e índices que acompanho, novos registros na SEC que valham a pena conhecer, a previsão do tempo de hoje onde estou e os resultados de ontem à noite dos meus times. Limite cada seção a poucos tópicos, o mais importante primeiro, com links para as fontes. Se ainda não souber meu setor, minhas ações, minha localização ou meus times, pergunte uma vez e lembre-se."
+    },
+    "pipelineWatchdog": {
+      "title": "Vigilância de pipeline e SLA",
+      "description": "Verifique Salesforce, Linear ou GitHub em busca de negócios parados e avise a equipe quando um deploy ou prazo atrasar.",
+      "prompt": "Revise minhas ferramentas conectadas (Salesforce, Linear, GitHub) em busca de qualquer coisa parada ou em risco: negócios sem atividade há mais de uma semana, issues vencidas ou bloqueadas, pull requests aguardando revisão há mais de dois dias e deploys ou prazos programados que não foram cumpridos. Liste cada item com o responsável, há quanto tempo está parado e um próximo passo sugerido. Comece pelo mais urgente."
+    },
+    "priceTracking": {
+      "title": "Acompanhamento de preços e serviços",
+      "description": "Acompanhe preços que mudam ao longo do dia, como a tarifa de energia local para carregar o carro elétrico à noite, e avise por e-mail ou Slack.",
+      "prompt": "Verifique a tarifa de energia elétrica de hoje na minha região e me diga o horário mais barato esta noite para carregar meu carro elétrico, com o preço esperado comparado à tarifa habitual. Me avise por e-mail ou Slack se os preços estiverem muito altos ou muito baixos. Se ainda não souber minha região ou minha distribuidora, pergunte uma vez e lembre-se."
+    },
+    "inboxBrief": {
+      "title": "Resumo executivo e da caixa de entrada",
+      "description": "Um resumo às 8h que cruza sua agenda, destaca e-mails prioritários e lista o que vence hoje.",
+      "prompt": "Prepare meu resumo da manhã. Percorra a agenda de hoje e meus e-mails não lidos. Liste as reuniões de hoje com uma linha de contexto cada, destaque os e-mails que precisam da minha atenção hoje e por quê, e liste as tarefas que vencem hoje. Deixe curto o bastante para ler em dois minutos."
+    },
+    "fileOrganization": {
+      "title": "Organização de arquivos e pastas locais",
+      "description": "Uma limpeza semanal que organiza sua pasta Downloads, renomeia recibos e arquiva anotações soltas em pastas.",
+      "prompt": "Organize minha pasta Downloads. Separe os arquivos em pastas por tipo e finalidade, renomeie recibos e notas fiscais com data, fornecedor e valor, e mova anotações soltas para uma pasta Notas, por assunto. Não apague nada. Ao terminar, liste o que você moveu e o que ficou em dúvida."
+    },
+    "crmHygiene": {
+      "title": "Higiene do CRM e do pipeline de vendas",
+      "description": "Faça a triagem diária de novos leads, redija follow-ups para leads parados ou pagamentos com falha e envie um retrato do pipeline às segundas.",
+      "prompt": "Faça a triagem dos leads que entraram ontem no meu CRM: pontue-os, destaque os melhores e anote dados que estejam faltando. Redija e-mails de follow-up para leads sem resposta há mais de uma semana e para clientes com pagamentos que falharam, para eu revisar antes de enviar. Às segundas, acrescente um retrato do pipeline por etapa com as mudanças em relação à semana anterior."
+    },
+    "financialRollup": {
+      "title": "Consolidação semanal de negócios e finanças",
+      "description": "Um relatório de sexta-feira que leva as transações do Stripe ou dos extratos bancários para suas planilhas de controle e contabilidade.",
+      "prompt": "Monte minha consolidação financeira semanal. Puxe as transações desta semana do Stripe e do meu banco ou extratos conectados e atualize minha planilha de receita, o registro de assinaturas e a planilha contábil do mês. Resuma receita, reembolsos, assinaturas novas e canceladas e despesas relevantes em comparação com a semana anterior, e sinalize qualquer coisa fora do normal."
+    },
+    "teamStatus": {
+      "title": "Status da equipe e preparação de reuniões",
+      "description": "Um relatório de status às segundas montado a partir do Slack e das suas ferramentas de projeto, mais os itens de ação extraídos das transcrições de reuniões.",
+      "prompt": "Escreva o relatório de status da equipe desta semana. Reúna atualizações do Slack e das minhas ferramentas de projeto: o que foi entregue na semana passada, o que está em andamento, o que está bloqueado e quem é o responsável. Acrescente os itens de ação em aberto das transcrições das reuniões da semana passada, com responsáveis e prazos. Formate para eu colar no Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Quem pode abrir este projeto",
+    "sharedBy": "Compartilhado por {name}",
+    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
+    "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
+    "notice": {
+      "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",
+      "change": "Mudar",
+      "keep": "Manter",
+      "keepFailed": "Não foi possível salvar. Tente de novo."
+    },
+    "remove": {
+      "menuItem": "Remover do projeto",
+      "title": "Remover \"{name}\" deste projeto?",
+      "message": "{owner} criou isto. Exclua ou devolva para o projeto privado dessa pessoa.",
+      "delete": "Excluir",
+      "giveBack": "Devolver para {owner}",
+      "failed": "Não foi possível remover. Tente de novo.",
+      "deleted": "Excluído",
+      "givenBack": "Devolvido"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e mais # pessoa} other {{names} e mais # pessoas}} também trabalharam aqui. O que deve acontecer com as conversas e os artefatos dessas pessoas?",
+    "deleteOthers": {
+      "label": "As conversas e os artefatos dessas pessoas",
+      "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
+      "delete": "Excluir com o projeto"
+    },
+    "notShareable": {
+      "label": "Não pode ser compartilhado",
+      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }

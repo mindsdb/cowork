@@ -60,12 +60,15 @@
         "availableHint": "L’aggiornamento è pronto per il download.",
         "workingHint": "Puoi continuare a lavorare mentre {product} prepara l’aggiornamento.",
         "download": "Scarica aggiornamento",
-        "retry": "Riprova"
+        "retry": "Riprova",
+        "readyHintWith": "Riavvia {product} per completare l’installazione dell’aggiornamento scaricato ({changes}).",
+        "checkFailedPassive": "L’ultima ricerca di aggiornamenti dell’app non è riuscita{hasMessage, select, yes { ({message})} other {}}. Verrà ripetuta automaticamente."
       },
       "newAppVersion": "Nuova versione dell’app: {version}",
       "downloadAgain": "Scarica di nuovo",
       "downloadInstaller": "Scarica programma di installazione",
-      "applyFailed": "Impossibile applicare l’aggiornamento. Riprova."
+      "applyFailed": "Impossibile applicare l’aggiornamento. Riprova.",
+      "applyFailedRetry": "Impossibile applicare l’aggiornamento. Riprova per riavviare."
     }
   },
   "backend": {
@@ -168,14 +171,13 @@
     "free": {
       "title": "Quota gratuita",
       "badge": "Solo modelli gratuiti",
-      "resetsAt": "Si azzera alle {time}",
+      "resetsAt": "Altro disponibile alle {time}",
       "unlimited": "Illimitata per questo account.",
-      "used": "Hai usato il {percent} della quota",
-      "left": "{percent} rimanente",
-      "meterLabel": "Quota gratuita usata",
-      "usedUpUntil": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché la quota non si rinnova alle {time}.",
-      "usedUp": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché la quota non si rinnova.",
-      "afterUntil": "Dopo, i modelli gratuiti usano il tuo saldo finché la quota non si rinnova alle {time}.",
+      "leftOfAllowance": "{percent} della tua quota rimanente",
+      "meterLabel": "Quota gratuita rimanente",
+      "usedUpUntil": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché non ci sarà altro disponibile alle {time}.",
+      "usedUp": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché non ci sarà altro disponibile.",
+      "afterUntil": "Dopo, i modelli gratuiti usano il tuo saldo finché non ci sarà altro disponibile alle {time}.",
       "after": "Dopo, i modelli gratuiti usano il tuo saldo."
     },
     "autoTopUp": {
@@ -229,11 +231,14 @@
       "ending": "In scadenza",
       "pastDue": "Pagamento non riuscito",
       "pastDueBody": "Non siamo riusciti a rinnovare il tuo piano. Aggiorna la carta in Gestisci per mantenerlo.",
-      "windowName": "{window, select, 7d {Quota settimanale} other {Quota di 5 ore}}",
-      "windowUsed": "{percent} usato",
-      "windowUsedResets": "{percent} usato · si rinnova alle {time}",
-      "windowMeterLabel": "{window, select, 7d {Quota settimanale usata} other {Quota di 5 ore usata}}",
-      "afterCap": "Superata una delle due quote, le attività usano il tuo saldo a tariffe API o vanno in pausa fino al rinnovo.",
+      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di 5 ore}}",
+      "windowLeft": "{percent} rimanente",
+      "windowLeftMore": "{percent} rimanente · Altro disponibile alle {time}",
+      "windowUsedUp": "Esaurito",
+      "windowUsedUpMore": "Esaurito · Altro disponibile alle {time}",
+      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di 5 ore rimanente}}",
+      "afterCap": "Superato uno dei due limiti, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
+      "refresh": "Entrambi i limiti si rinnovano di continuo: l'utilizzo smette di contare 5 ore, o 7 giorni, dopo che è avvenuto.",
       "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
       "manage": "Gestisci"
     }

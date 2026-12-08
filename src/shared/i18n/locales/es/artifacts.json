@@ -203,7 +203,12 @@
     "option": "Revisión {number} · {summary}{current, select, yes { (actual)} other {}}",
     "discard": "Descartar",
     "saveTooltip": "Guardar revisión (⌘S)",
-    "save": "Guardar"
+    "save": "Guardar",
+    "notPublished": "Sin publicar",
+    "publishChanges": "Publicar cambios",
+    "publishing": "Publicando…",
+    "publishChangesLabel": "Publicar {count, plural, one {# cambio} other {# cambios}}",
+    "publishChangesTooltip": "{count, plural, one {# cambio aún no está} other {# cambios aún no están}} en la página publicada. Todavía muestra la revisión {number}. Publica para actualizarla en el mismo enlace."
   },
   "sourceEditor": {
     "source": "Código fuente del artefacto",
@@ -338,6 +343,8 @@
       "restrictedDesc": "Aún no se sabe quién puede abrir el enlace",
       "specificTitle": "Personas específicas",
       "specificDesc": "Solo las personas que indiques",
+      "orgAlsoHasAccess": "La organización también puede abrirlo.",
+      "orgAlsoHasAccessHint": "Para evitarlo, elige Solo yo, Protegido con contraseña o Público.",
       "websiteTitle": "Sitio web público",
       "websiteDesc": "Su propia dirección web, abierta a cualquier persona en internet"
     },
@@ -500,6 +507,13 @@
     "openFailed": "No se pudo abrir",
     "conflict": "Este borrador cambió en otro lugar. Tu texto sigue aquí; recarga la última revisión antes de guardar.",
     "linkExpired": "El enlace de esta vista previa expiró, así que las páginas y archivos que abra a partir de ahora podrían no cargar. Recarga para obtener un enlace nuevo.",
+    "publishedSessionEnded": "La sesión de esta vista previa ha terminado. Recarga para seguir usando la app.",
+    "publishedNoAccess": "No tienes acceso a la página publicada de esta app.",
+    "publishedPassword": "La página publicada de esta app está protegida con contraseña.",
+    "publishedUpdateNeeded": "La vista previa de esta app necesita un enlace publicado más reciente. Se crea la próxima vez que cambie la app.",
+    "publishedRetry": "No se pudo cargar la vista previa de la app. Inténtalo de nuevo en un momento.",
+    "publishedUnavailable": "La vista previa de la app no está disponible aquí.",
+    "openPublishedPage": "Abrir la página publicada",
     "suggestionSuperseded": "Sigue abierta una sugerencia del agente de antes de tu última edición.",
     "suggestionWaiting": "Una sugerencia del agente espera tu decisión.",
     "openSuggestionFailed": "No se pudo abrir esa sugerencia.",
@@ -513,7 +527,12 @@
     "deleteTitle": "¿Eliminar artefacto?",
     "deleteMessage": "\"{title}\" se eliminará de forma permanente. No se puede deshacer.",
     "changedElsewhere": "Este artefacto cambió. Volver a cargar",
-    "changePublished": "Publicado"
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Se muestra la página con los datos con los que se creó. Los datos en vivo empiezan cuando la app se publique, en unos minutos.",
+    "frontendInsteadOfLive": "Esta vista previa muestra la app con los datos con los que se creó.",
+    "openLiveApp": "Abrir la app en vivo",
+    "publishedRevisionNote": "Publicado. La página en vivo ya muestra la revisión {number}.",
+    "publishedNote": "Publicado. La página en vivo está al día."
   },
   "artifactsView": {
     "sort": {
@@ -560,7 +579,12 @@
       "allAccess": "Todos los niveles de acceso"
     },
     "openComments": "{count, plural, one {# comentario abierto} other {# comentarios abiertos}}",
-    "openCommentsHint": "Abrir la vista previa en sus comentarios"
+    "openCommentsHint": "Abrir la vista previa en sus comentarios",
+    "selectItem": "Seleccionar {title}",
+    "bulkDeleteTitle": "{count, plural, one {¿Eliminar # artefacto?} other {¿Eliminar # artefactos?}}",
+    "bulkDeleteMessage": "Primero dejan de funcionar los enlaces compartidos y después se eliminan los archivos. No se puede deshacer.",
+    "bulkDeleted": "{count, plural, one {Se eliminó # artefacto.} other {Se eliminaron # artefactos.}}",
+    "bulkDeleteFailed": "No se pudieron eliminar {failed} de {total}: {message}"
   },
   "compare": {
     "refused": "Este lado aún trabajaba en su último turno, así que no recibió tu mensaje. Lo dejamos de nuevo en el cuadro de abajo.",
@@ -611,18 +635,9 @@
     "modelSide": "Modelo {side}",
     "chooseModel": "Elige un modelo",
     "startFailed": "No se pudo iniciar la comparación.",
-    "vs": "VS",
     "newTitle": "Compara dos modelos",
     "newSubtitle": "Da la misma tarea a dos modelos y compara sus respuestas y su velocidad lado a lado.",
-    "taskPlaceholder": "¿Qué deben hacer ambos modelos?",
-    "taskAria": "Tarea para ambos modelos",
-    "addFiles": "Agregar archivos",
-    "files": "{count, plural, one {# archivo} other {# archivos}}",
-    "noProject": "Sin proyecto",
-    "start": "Iniciar comparación",
     "swap": "Intercambiar lados",
-    "isolationNote": "Cada modelo trabaja en su propia copia de los archivos. Nada se publica ni se envía por apps de mensajería hasta que continúes con un lado.",
-    "examplesLabel": "Comparaciones de ejemplo",
     "loadSideFailed": "No se pudo cargar este lado.",
     "loadOneFailed": "No se pudo cargar esta comparación.",
     "attachFailed": "No se pudieron adjuntar los archivos.",
@@ -673,49 +688,7 @@
     "continueBody": "Este lado se convierte en una tarea normal en el proyecto que elijas, con su historial y artefactos. Los archivos que creó o modificó van a una carpeta nueva allí, con el nombre de esta comparación y {name}, para que no se sobrescriba nada del proyecto. La comparación conserva lo que se comparó.",
     "projectToContinue": "Proyecto donde continuar",
     "openTask": "Abrir la tarea",
-    "continueFailed": "No se pudo continuar con este modelo.",
-    "examples": {
-      "website": {
-        "pillLabel": "Crear sitio web",
-        "hint": "Compara gusto y pulido en el diseño",
-        "prompt": "Crea una landing page para una suscripción de café inventada llamada Night Owl Roasters, como un único archivo HTML: una portada con una llamada a la acción clara, tres planes con precios, testimonios de clientes y preguntas frecuentes. Haz que parezca un producto real lanzado este año."
-      },
-      "games": {
-        "pillLabel": "Crear juegos",
-        "hint": "Compara la programación creativa y si de verdad funciona",
-        "prompt": "Haz un pequeño juego de navegador en un único archivo HTML: el jugador esquiva obstáculos que caen, la velocidad aumenta con el tiempo y hay un marcador y un botón para reiniciar. Mantén el código enfocado y asegúrate de que se pueda jugar."
-      },
-      "visualization": {
-        "pillLabel": "Visualización",
-        "hint": "Compara la elección de gráficos y las conclusiones sacadas de los datos",
-        "prompt": "Inventa un año realista de datos de ventas mensuales para una tienda en línea en tres regiones y cuatro líneas de producto, y luego crea un panel de una página con los gráficos que mejor cuenten su historia. Termina con las tres conclusiones más importantes."
-      },
-      "spreadsheet": {
-        "pillLabel": "Hoja de cálculo",
-        "hint": "Compara la exactitud numérica",
-        "prompt": "Crea una hoja de cálculo que proyecte tres años de ingresos de un producto SaaS que empieza con 200 clientes a $49 al mes, con crecimiento, cancelaciones y un aumento de precio en el segundo año como supuestos explícitos. Agrega una hoja que verifique que los totales cuadren."
-      },
-      "research": {
-        "pillLabel": "Investigación amplia",
-        "hint": "Compara la precisión y las fuentes",
-        "prompt": "Investiga en qué punto están hoy las baterías de estado sólido para autos eléctricos: quién está más cerca de la producción en masa, qué falta resolver y plazos realistas. Cita tus fuentes y di claramente qué es incierto."
-      },
-      "slides": {
-        "pillLabel": "Crear diapositivas",
-        "hint": "Compara la estructura y la narrativa",
-        "prompt": "Crea una presentación de seis diapositivas para inversionistas de una app ficticia que ayuda a restaurantes pequeños a reducir el desperdicio de comida: el problema, la solución, cómo funciona, el mercado, el modelo de negocio y lo que se pide."
-      },
-      "reasoning": {
-        "pillLabel": "Razonamiento",
-        "hint": "Compara cómo piensa un problema a fondo",
-        "prompt": "Cinco personas deben dar cada una una charla de 30 minutos entre las 9:00 y las 12:00 en dos salas. Ana y Ben no pueden coincidir, Carla debe hablar antes que Ben, Dev solo después de las 10:30 y Eli necesita la misma sala que Ana. Encuentra un horario, explica el razonamiento y compruébalo contra cada regla."
-      },
-      "writing": {
-        "pillLabel": "Redacción",
-        "hint": "Compara el tono y el seguimiento de instrucciones",
-        "prompt": "Escribe el anuncio de lanzamiento de un nuevo modo oscuro en una app de notas en tres versiones: un tuit de menos de 280 caracteres, un correo amigable de menos de 120 palabras y una entrada del registro de cambios de menos de 50 palabras. Cada una debe sonar adecuada para su canal."
-      }
-    }
+    "continueFailed": "No se pudo continuar con este modelo."
   },
   "quickEdit": {
     "ariaLabel": "Edición rápida",
@@ -732,7 +705,8 @@
       "reading": "Leyendo el artefacto…",
       "writing": "Escribiendo el cambio…",
       "checking": "Comprobando la vista previa…",
-      "fixing": "Corrigiendo lo que encontró la comprobación…"
+      "fixing": "Corrigiendo lo que encontró la comprobación…",
+      "publishing": "Publicando el cambio…"
     },
     "handingOff": "Enviando al chat…",
     "applied": "Hecho.",

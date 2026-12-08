@@ -33,7 +33,7 @@ const LIST = {
 // The app's shape: the column exists only while the gallery is open.
 function Home() {
   const gallery = useHomeGallery({
-    onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true, preview: false,
+    onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: true,
   });
   return (
     <>
@@ -61,6 +61,8 @@ describe('folding and reopening the gallery', () => {
   it('returns to the same tab, search and opened example', async () => {
     const user = userEvent.setup();
     render(<Home />);
+    // It starts closed (ENG-5106): open it as the person does.
+    await user.click(screen.getByRole('button', { name: 'Reopen' }));
     await waitFor(() => expect(screen.getByRole('searchbox')).toBeInTheDocument());
 
     await user.click(screen.getByRole('tab', { name: /^Games/ }));

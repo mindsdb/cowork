@@ -203,7 +203,12 @@
     "option": "修订版本 {number} · {summary}{current, select, yes {（当前）} other {}}",
     "discard": "放弃",
     "saveTooltip": "保存修订版本（⌘S）",
-    "save": "保存"
+    "save": "保存",
+    "notPublished": "未发布",
+    "publishChanges": "发布更改",
+    "publishing": "正在发布…",
+    "publishChangesLabel": "发布 {count, plural, other {# 项更改}}",
+    "publishChangesTooltip": "{count, plural, other {# 项更改}}尚未显示在已发布的页面上。该页面仍显示修订版 {number}。发布后会在同一链接更新。"
   },
   "sourceEditor": {
     "source": "产物源代码",
@@ -338,6 +343,8 @@
       "restrictedDesc": "尚不清楚谁能打开此链接",
       "specificTitle": "特定人员",
       "specificDesc": "仅限你列出的人",
+      "orgAlsoHasAccess": "组织成员也可以打开。",
+      "orgAlsoHasAccessHint": "如需停止，请选择“仅自己”“密码保护”或“公开”。",
       "websiteTitle": "公开网站",
       "websiteDesc": "拥有独立网址，互联网上的任何人都能打开"
     },
@@ -500,6 +507,13 @@
     "openFailed": "打开失败",
     "conflict": "此草稿已在其他地方被更改。你的文本仍保留在这里；保存前请重新加载最新的修订版本。",
     "linkExpired": "此预览的链接已过期，之后打开的页面和文件可能无法加载。请重新加载以获取新链接。",
+    "publishedSessionEnded": "此预览的会话已结束。请重新加载以继续使用该应用。",
+    "publishedNoAccess": "你无权访问此应用的发布页面。",
+    "publishedPassword": "此应用的发布页面受密码保护。",
+    "publishedUpdateNeeded": "此应用的预览需要更新的发布链接。该链接会在应用下次更改时创建。",
+    "publishedRetry": "无法加载应用预览。请稍后重试。",
+    "publishedUnavailable": "此处无法使用应用预览。",
+    "openPublishedPage": "打开发布页面",
     "suggestionSuperseded": "你上次编辑之前的一条智能体建议仍待处理。",
     "suggestionWaiting": "一条智能体建议正在等待你的决定。",
     "openSuggestionFailed": "无法打开该建议。",
@@ -513,7 +527,12 @@
     "deleteTitle": "删除产物？",
     "deleteMessage": "“{title}”将被永久删除。此操作无法撤销。",
     "changedElsewhere": "此产物已更改。重新加载",
-    "changePublished": "已发布"
+    "changePublished": "已发布",
+    "frontendBeforePublish": "正在用创建时的数据显示页面。应用发布后（几分钟内）开始显示实时数据。",
+    "frontendInsteadOfLive": "此预览显示的是用创建时数据生成的应用。",
+    "openLiveApp": "打开实时应用",
+    "publishedRevisionNote": "已发布。已发布的页面现在显示修订版 {number}。",
+    "publishedNote": "已发布。已发布的页面已是最新。"
   },
   "artifactsView": {
     "sort": {
@@ -560,7 +579,12 @@
       "allAccess": "所有访问级别"
     },
     "openComments": "{count, plural, other {# 条未解决评论}}",
-    "openCommentsHint": "打开预览并查看评论"
+    "openCommentsHint": "打开预览并查看评论",
+    "selectItem": "选择 {title}",
+    "bulkDeleteTitle": "{count, plural, other {删除 # 个产出物？}}",
+    "bulkDeleteMessage": "先停用共享链接，再删除文件。此操作无法撤销。",
+    "bulkDeleted": "{count, plural, other {已删除 # 个产出物。}}",
+    "bulkDeleteFailed": "{total} 个中有 {failed} 个无法删除：{message}"
   },
   "compare": {
     "refused": "这一侧仍在处理上一轮，因此没有收到你的消息。消息已放回下方的输入框中。",
@@ -611,18 +635,9 @@
     "modelSide": "模型 {side}",
     "chooseModel": "选择模型",
     "startFailed": "无法开始对比。",
-    "vs": "VS",
     "newTitle": "对比两个模型",
     "newSubtitle": "将同一任务交给两个模型，并排对比它们的回答和速度。",
-    "taskPlaceholder": "要让两个模型做什么？",
-    "taskAria": "两个模型的任务",
-    "addFiles": "添加文件",
-    "files": "{count, plural, other {# 个文件}}",
-    "noProject": "无项目",
-    "start": "开始对比",
     "swap": "交换两侧",
-    "isolationNote": "每个模型都在各自的文件副本上工作。在你选择其中一侧继续之前，不会发布任何内容，也不会通过消息应用发送任何内容。",
-    "examplesLabel": "对比示例",
     "loadSideFailed": "无法加载这一侧。",
     "loadOneFailed": "无法加载此对比。",
     "attachFailed": "无法附加文件。",
@@ -673,49 +688,7 @@
     "continueBody": "这一侧将成为你所选项目中的普通任务，并保留其历史记录和产物。它生成或更改的文件会放入该项目中的一个新文件夹，以此对比和 {name} 命名，因此不会覆盖项目中已有的任何内容。对比本身会保留所对比的内容。",
     "projectToContinue": "继续所在的项目",
     "openTask": "打开任务",
-    "continueFailed": "无法使用此模型继续。",
-    "examples": {
-      "website": {
-        "pillLabel": "构建网站",
-        "hint": "对比设计品味和完成度",
-        "prompt": "为一个虚构的咖啡订阅服务 Night Owl Roasters 制作一个落地页，以单个 HTML 文件呈现：包含带有明确行动号召的首屏、三个带价格的套餐、客户评价和常见问题。让它看起来像今年刚发布的真实产品。"
-      },
-      "games": {
-        "pillLabel": "制作游戏",
-        "hint": "对比创意编程能力，以及能否真正运行",
-        "prompt": "用单个 HTML 文件制作一个小型浏览器游戏：玩家躲避下落的障碍物，速度随时间加快，并有计分和重新开始按钮。保持代码精简，并确保可以正常游玩。"
-      },
-      "visualization": {
-        "pillLabel": "可视化",
-        "hint": "对比图表选择和从数据中得出的洞察",
-        "prompt": "为一家网店虚构一年真实可信的月度销售数据，涵盖三个地区和四条产品线，然后制作一个单页仪表板，用最能讲清数据故事的图表呈现。最后总结三个最重要的洞察。"
-      },
-      "spreadsheet": {
-        "pillLabel": "电子表格",
-        "hint": "对比数值计算的准确性",
-        "prompt": "制作一个电子表格，预测一款 SaaS 产品三年的收入：起步时有 200 位客户，每月 49 美元，将增长率、流失率和第二年的提价作为明确的假设条件。再添加一个工作表，核对各项合计是否一致。"
-      },
-      "research": {
-        "pillLabel": "广度研究",
-        "hint": "对比准确性和信息来源",
-        "prompt": "调研电动汽车固态电池的现状：谁最接近量产、还有哪些问题未解决，以及现实的时间表。请注明信息来源，并清楚说明哪些内容尚不确定。"
-      },
-      "slides": {
-        "pillLabel": "制作幻灯片",
-        "hint": "对比结构和叙事能力",
-        "prompt": "为一款虚构的应用制作一份六页的融资演示文稿，该应用帮助小餐馆减少食物浪费：涵盖问题、解决方案、运作方式、市场、商业模式和融资需求。"
-      },
-      "reasoning": {
-        "pillLabel": "推理",
-        "hint": "对比深入思考问题的能力",
-        "prompt": "五个人需要在 9:00 到 12:00 之间、在两个房间里各做一场 30 分钟的演讲。Ana 和 Ben 的时间不能重叠，Carla 必须在 Ben 之前演讲，Dev 只能在 10:30 之后，Eli 需要和 Ana 使用同一个房间。请找出一个日程安排，解释推理过程，并逐条核对每项规则。"
-      },
-      "writing": {
-        "pillLabel": "写作",
-        "hint": "对比语气和遵循指令的能力",
-        "prompt": "为一款笔记应用新推出的深色模式撰写发布公告，共三个版本：一条不超过 280 个字符的推文、一封不超过 120 词的友好邮件，以及一条不超过 50 词的更新日志。每个版本都要符合各自渠道的风格。"
-      }
-    }
+    "continueFailed": "无法使用此模型继续。"
   },
   "quickEdit": {
     "ariaLabel": "快速编辑",
@@ -732,7 +705,8 @@
       "reading": "正在读取产物…",
       "writing": "正在写入修改…",
       "checking": "正在检查预览…",
-      "fixing": "正在修复检查发现的问题…"
+      "fixing": "正在修复检查发现的问题…",
+      "publishing": "正在发布更改…"
     },
     "handingOff": "正在发送到聊天…",
     "applied": "已完成。",
