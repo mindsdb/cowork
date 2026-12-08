@@ -710,11 +710,11 @@ export default function HomeView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [composerUsable]);
 
-  // A console link that finds the connect-a-provider panel instead of a
-  // composer is still an arrival. Once the panel has held for a few seconds
-  // (a slow /health can report it briefly at boot), it is recorded on its own
-  // and the link is left waiting, so the sample still lands if the composer
-  // becomes usable later, without a second record.
+  // A console or website link that finds the connect-a-provider panel
+  // instead of a composer is still an arrival. Once the panel has held for a
+  // few seconds (a slow /health can report it briefly at boot), it is recorded
+  // on its own and the link is left waiting, so the sample or use case still
+  // lands if the composer becomes usable later, without a second record.
   const [blockedSettled, setBlockedSettled] = useState(false);
   useEffect(() => {
     if (!blocked) {
