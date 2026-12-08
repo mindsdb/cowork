@@ -259,7 +259,10 @@
     "addFunds": "Add funds →",
     "slowDown": "{sentence} This isn't a credits problem.",
     "budgetReached": "A budget is used up. {detail}",
-    "viewBudgetsArrow": "View budgets →"
+    "viewBudgetsArrow": "View budgets →",
+    "planLimit": "Plan limit reached.",
+    "planLimitFunds": "Plan limit reached, and your balance is empty.",
+    "turnOnBalanceUse": "Turn on balance use →"
   },
   "providers": {
     "title": "LLM Providers",

@@ -520,3 +520,105 @@ describe('stopped-task cards on Plus or Pro', () => {
     }
   });
 });
+
+describe('plan stops with balance use beyond the plan off (ENG-4707)', () => {
+  const FUNDED = { balance: { usd: 40, canConsume: true, hasToppedUp: true, alert: null } };
+  const expectBalanceUseOpened = () => {
+    expect(trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+    const url = new URL(vi.mocked(host.openExternal).mock.calls.at(-1)[0]);
+    expect(url.pathname).toBe('/settings/organization/billing');
+    expect(url.searchParams.get('highlight')).toBe('balance-use');
+    expect(url.searchParams.get('organization')).toBe('org-1');
+  };
+
+  it('points a spent window at the Billing setting, not at funds', async () => {
+    const resetAt = inHours(2);
+    render(withUsage(usageWith(PRO, { balance: { usd: 40, canConsume: true, hasToppedUp: true, alert: null } }), (
+      <ChatView task={taskWith(failedTurn('window_allowance_exhausted', { resetAt, allowanceWindow: '5h', balanceUse: 'off' }))} />
+    )));
+    const stop = card("You've used your 5-hour allowance");
+    expect(stop.getByText(`Paused until ${formatResetTime(resetAt)}. To keep going now, turn on balance use in Billing to pay at API rates.`))
+      .toBeInTheDocument();
+    expect(stop.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    await userEvent.click(stop.getByRole('button', { name: 'Turn on balance use' }));
+    expectBalanceUseOpened();
+  });
+
+  it('says paused until it resets when the stop carries no time', () => {
+    render(withUsage(usageWith(PRO, FUNDED), (
+      <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="7d" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText("You've used your weekly allowance")).toBeInTheDocument();
+    expect(screen.getByText(/^Paused until it resets\. To keep going now, turn on balance use in Billing/)).toBeInTheDocument();
+  });
+
+  it('keeps the empty-balance card when the flag is absent', () => {
+    render(withUsage(usageWith(PRO), (
+      <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" isBillingOwner />
+    )));
+    expect(screen.getByText('Plan allowance used up')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
+  });
+
+  it('inside the mobile app, reads as before with nothing to turn on', () => {
+    mobile.current = true;
+    render(withUsage(usageWith(PLUS), (
+      <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText("You've used your 5-hour allowance. Paused until it resets.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/balance|Billing|API rates/i);
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('offers the upgrade first and balance use second on a model outside the plan', async () => {
+    render(withUsage(usageWith(PLUS, FUNDED), (
+      <ModelUnavailableCard code="model_not_in_tier" failedModel="claude-opus-5-5" requiredTier="pro" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText(/isn't in your plan/)).toBeInTheDocument();
+    expect(screen.getByText(/is included with Pro\. Upgrade, or turn on balance use in Billing to use it at API rates\./)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+    // The action bar puts the quiet secondary left of the filled primary.
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Turn on balance use', 'Upgrade to Pro']);
+    await userEvent.click(screen.getByRole('button', { name: 'Turn on balance use' }));
+    expectBalanceUseOpened();
+  });
+
+  it('with an empty wallet, asks for funds too and keeps Add funds', async () => {
+    render(withUsage(usageWith(PRO), (
+      <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeEnabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Add funds' }));
+    expect(trackBillingOpened).toHaveBeenCalledWith('window_allowance_exhausted');
+  });
+
+  it.each([
+    ['auto top-up at $0', { balance: { usd: 0, canConsume: true, hasToppedUp: true, alert: null }, autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' } }],
+    ['walletCanConsume at $0', { walletCanConsume: true }],
+  ])('a wallet that can still pay (%s) asks for the setting only', (_, over) => {
+    render(withUsage(usageWith(PRO, over), (
+      <WindowAllowanceExhaustedCard resetAt={null} allowanceWindow="5h" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds' })).toBeNull();
+  });
+
+  it('with an empty wallet, a model outside the plan offers upgrade, balance use and funds', () => {
+    render(withUsage(usageWith(PLUS), (
+      <ModelUnavailableCard code="model_not_in_tier" failedModel="claude-opus-5-5" requiredTier="pro" balanceUse="off" isBillingOwner />
+    )));
+    expect(screen.getByText(/Upgrade, or turn on balance use and add funds in Billing to use it at API rates\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Upgrade to Pro' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeEnabled();
+  });
+
+  it('is dispatched from a turn that carries the flag', () => {
+    render(withUsage(usageWith(PLUS), (
+      <ChatView task={taskWith(failedTurn('model_not_in_tier', { failedModel: 'glm-5.3', requiredTier: 'pro', balanceUse: 'off' }))} />
+    )));
+    const stop = card(screen.getByText(/isn't in your plan/).textContent);
+    expect(stop.getByRole('button', { name: 'Turn on balance use' })).toBeEnabled();
+  });
+});

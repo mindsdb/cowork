@@ -112,6 +112,9 @@ function waitingOnOf(windows, w) {
   return spent && w.percentUsed < 100 ? spent.window : null;
 }
 
+// What happens past a limit, by the balance-use setting (ENG-4707); null means unknown.
+const AFTER_CAP_KEY = { true: 'usage.plan.afterCap', false: 'usage.plan.afterCapBalanceOff', null: 'usage.plan.afterCapIfOn' };
+
 /* Settings → Usage's plan card for Plus and Pro (ENG-4186): which plan, when
    it renews or ends, the two window meters, and Upgrade or Manage. Free and
    no plan render no card: Free sees its allowance as before, plus Get Plus. */
@@ -138,7 +141,7 @@ function PlanCard({ plan, upgrade }) {
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
       {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
-      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
+      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t(AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}</div>}
       {upgrade.eligible && (
         <div className="flex flex-wrap gap-2 mt-3">
           <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant="primary" />

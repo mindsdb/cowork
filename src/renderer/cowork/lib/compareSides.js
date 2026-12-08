@@ -61,6 +61,7 @@ export function turnsOf(messages = []) {
         replyAt: null,
         failureCode: null,
         budgetScope: null,
+        balanceUse: null,
       });
       continue;
     }
@@ -76,6 +77,8 @@ export function turnsOf(messages = []) {
       turn.replyAt = message.created_at || turn.replyAt;
       turn.failureCode = message.code || null;
       turn.budgetScope = message.budgetScope || null;
+      // 'off' when a plan stop happened only because balance use is off (ENG-4707).
+      turn.balanceUse = message.balanceUse === 'off' ? 'off' : null;
     }
   }
   return turns;
@@ -139,6 +142,10 @@ export function unjudgeableReason(aTurns = [], bTurns = [], names = { a: 'A', b:
   // Both sides name one budget only when they agree on whose it is.
   const scopes = new Set(out.map((l) => budgetScopeOf(sides[l].budgetScope)));
   const scope = scopes.size === 1 ? [...scopes][0] : 'other';
+  // A plan stop with balance use off isn't running out of credits either (ENG-4707).
+  if (out.every((l) => sides[l].balanceUse === 'off')) {
+    return out.length === 2 ? tr('unjudgeable.bothPlanLimit') : tr('unjudgeable.onePlanLimit', { name: names[out[0]] });
+  }
   if (out.length === 2) return budget ? tr('unjudgeable.bothBudget', { scope }) : tr('unjudgeable.both');
   return budget ? tr('unjudgeable.oneBudget', { name: names[out[0]], scope }) : tr('unjudgeable.one', { name: names[out[0]] });
 }
@@ -255,6 +262,7 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
   if (last.reply === 'done') return { tone: 'done', label: tr('status.done') };
   if (isCreditFailure(last)) {
     if (!offersBilling()) return { tone: 'failed', label: tr('status.stopped') };
+    if (last.balanceUse === 'off') return { tone: 'failed', label: tr('status.planLimit') };
     return { tone: 'failed', label: last.failureCode === 'budget_exceeded' ? tr('status.budgetReached') : tr('status.outOfCredits') };
   }
   if (last.reply === 'failed' && last.failureCode === 'rate_limited') return { tone: 'failed', label: tr('status.rateLimited') };
@@ -269,7 +277,7 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
  * `starting`: 'loading', 'loadFailed', 'checkFailed', 'sending' or 'firstFailed' while the
  * comparison is not yet past its first prompt; null once it is.
  */
-export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], starting = null } = {}) {
+export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null } = {}) {
   // A follow-up must come after the task both sides were given: until both
   // have loaded and the first prompt has gone out to both, nothing else goes.
   if (starting === 'loadFailed') {
@@ -287,6 +295,19 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
   // credits any follow-up would stop too. Blocks until the account can pay.
   if (outOfCredits.length > 0) {
     if (!offersBilling()) return { message: tr('status.stopped'), canSwitch: false };
+    // Every stopped side hit the plan with balance use off (ENG-4707): funds alone won't help.
+    if (outOfCredits.every((l) => balanceOff.includes(l))) {
+      // An empty wallet needs funds as well as the setting.
+      const funds = walletEmpty ? 'Funds' : '';
+      return {
+        message: outOfCredits.length === 2
+          ? tr(`block.balanceOff${funds}Both`)
+          : tr(`block.balanceOff${funds}One`, { name: names[outOfCredits[0]] }),
+        canSwitch: false,
+        action: 'turnOnBalanceUse',
+        ...(walletEmpty ? { addFunds: true } : {}),
+      };
+    }
     return {
       message: outOfCredits.length === 2
         ? tr('block.outOfCreditsBoth')

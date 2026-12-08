@@ -25,7 +25,7 @@ import { initialStreamState, reduceStream } from '../lib/responseStreamAdapter';
 import { relativeAge } from '../lib/formatTime';
 import { projectLabel } from '../lib/projectLabel';
 import { useHubUsageContext } from '../lib/hubUsageContext';
-import { USAGE_ACTIONS, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useElementWidth } from '../hooks/useElementWidth';
 import { billingActions, offersBilling } from '../lib/billingLinks';
@@ -1000,7 +1000,9 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   else if (unloaded.some((label) => unknown[label])) starting = 'checkFailed';
   else if (unloaded.length) starting = 'loading';
   else if (firstSend) starting = firstSendFailed ? 'firstFailed' : 'sending';
-  const block = composerBlock(target, sideState, names, { outOfCredits, starting });
+  const balanceOff = SIDE_LABELS.filter((l) => turns[l][turns[l].length - 1]?.balanceUse === 'off');
+  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const block = composerBlock(target, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting });
   const cannotJudge = unjudgeableReason(turns.a, turns.b, names);
 
   const submit = () => {
@@ -1121,7 +1123,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             // What the pane itself sends (a pick on a question that timed out)
             // follows the composer's rules for that side alone, so a pane never
             // sends what the composer would refuse, or nothing at all.
-            onSendHere={composerBlock(label, sideState, names, { outOfCredits, starting })
+            onSendHere={composerBlock(label, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting })
               ? undefined
               : (text) => sendToSides(text, [label])}
             onContinue={() => setContinuing(label)}
@@ -1180,8 +1182,13 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
                   {rechecking ? t('compare.checking') : t('compare.checkAgain')}
                 </Button>
               )}
-              {block.action === 'addFunds' && offersBilling() && (
-                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
+              {block.action === 'turnOnBalanceUse' && offersBilling() && (
+                <Button size="sm" variant="primary" onClick={() => openBilling(USAGE_ACTIONS.turnOnBalanceUse, credits.isBillingOwner, 'balance_use_off', consoleLink)}>
+                  {t('compare.turnOnBalanceUse')}
+                </Button>
+              )}
+              {(block.action === 'addFunds' || block.addFunds) && offersBilling() && (
+                <Button size="sm" variant={block.addFunds ? 'subtle' : 'primary'} onClick={() => openBilling(USAGE_ACTIONS.addFunds, credits.isBillingOwner, 'compare_follow_up', consoleLink)}>
                   {t('compare.addFunds')}
                 </Button>
               )}

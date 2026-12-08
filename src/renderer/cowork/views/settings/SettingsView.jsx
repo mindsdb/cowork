@@ -10,8 +10,9 @@ import { trackBillingOpened } from '../../lib/analytics';
 import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
-import { USAGE_ACTIONS, usageActionUrl, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
+import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
 import { offersBilling } from '../../lib/billingLinks';
+import { planOf } from '../../lib/subscriptionPlan';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
 import { Badge, Button, Input, Checkbox, Select, Tooltip } from '../../components/ui';
@@ -104,10 +105,42 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
   if (!PLATFORM_UI || !providerTestsAvailable) {
     return <div className="text-[12px] text-ink-3">{t('providers.unavailable')}</div>;
   }
-  if (!offersBilling() && ['no_credits', 'budget_reached', 'billing_unavailable'].includes(notice.kind)) {
+  if (!offersBilling() && ['no_credits', 'plan_limit', 'budget_reached', 'billing_unavailable'].includes(notice.kind)) {
     return <div className="text-[12px] text-ink-3">{t('providers.unavailable')}</div>;
   }
   const byok = <div className="text-ink-3">{t('probe.byok')}</div>;
+  if (notice.kind === 'plan_limit') {
+    // An empty wallet needs funds as well as the setting (ENG-4707).
+    const walletEmpty = balanceKnownEmpty(usage);
+    return (
+      <div className="text-[12px] leading-[1.6] grid gap-px">
+        <div>
+          <span className="text-danger font-semibold">{t(walletEmpty ? 'probe.planLimitFunds' : 'probe.planLimit')}{' '}</span>
+          <button
+            type="button"
+            onClick={() => {
+              trackBillingOpened('balance_use_off');
+              return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
+            }}
+            className={LINK_BTN}
+          >{t('probe.turnOnBalanceUse')}</button>
+          {walletEmpty && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={() => {
+                  trackBillingOpened('no_credits_notice');
+                  return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+                }}
+                className={LINK_BTN}
+              >{t('probe.addFunds')}</button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
   if (notice.kind === 'no_credits') {
     return (
       <div className="text-[12px] leading-[1.6] grid gap-px">
@@ -912,6 +945,9 @@ export default function SettingsView({
   const hubUsageCtx = useHubUsageContext();
   const hubUsage = hubUsageCtx?.usage || null;
   const isBillingOwner = !!hubUsage?.isBillingOwner;
+  // Balance use beyond the plan turned off (ENG-4707); unknown counts as not off.
+  const balanceOff = planOf(hubUsage)?.useBalanceBeyondPlan === false;
+  const walletEmpty = balanceKnownEmpty(hubUsage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState(null);
   const [validation, setValidation] = useState(null);
@@ -1479,7 +1515,7 @@ export default function SettingsView({
                 const neutralProbeError = (!PLATFORM_UI || !providerTestsAvailable) && p.type === 'minds-cloud'
                   && mindsProbeNotice({ detail, reason: configured ? st.reason : null })
                   ? t('providers.unavailable') : '';
-                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null);
+                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null, { balanceOff, walletEmpty });
                 const statusBadge = providerStatusBadge(status, configured);
                 const statusPillTitle = status === 'ok'
                   ? (!providerTestsAvailable && st.raw !== 'ok'
@@ -1802,7 +1838,7 @@ export default function SettingsView({
                   // sidecar's reason, or the legacy detail check when an older
                   // sidecar sends no reasons map (see mindsProbeNotice).
                   const probeNotice = providerFailed && !st.checking && curType === 'minds-cloud'
-                    ? mindsProbeNotice({ reason: st.reason, detail: st.detail })
+                    ? mindsProbeNotice({ reason: st.reason, detail: st.detail, balanceOff })
                     : null;
                   const providerUnusable = (providerUnconfigured || providerFailed) && !probeNotice && !st.checking;
                   const providerCheckingNotice = st.checking;

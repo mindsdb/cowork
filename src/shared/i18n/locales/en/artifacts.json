@@ -654,6 +654,7 @@
     "checking": "Checking…",
     "checkAgain": "Check again",
     "addFunds": "Add funds",
+    "turnOnBalanceUse": "Turn on balance use",
     "followUpBoth": "Ask a follow-up question to both models…",
     "followUpOne": "Ask {name} a follow-up…",
     "bothGet": "Both models get this message.",

@@ -98,7 +98,7 @@ export default function UsageBar({ warning, isBillingOwner = false, usageKnown =
                     onViewUsage();
                     return;
                   }
-                  trackBillingOpened(trigger);
+                  trackBillingOpened(a.key === 'turnOnBalanceUse' ? 'balance_use_off' : trigger);
                   host.openExternal(consoleLink(usageActionUrl(a, { isBillingOwner })));
                 }}
                 className="border-0 bg-transparent p-0 m-0 font-body text-[13px] font-semibold underline underline-offset-2 text-[color:inherit] cursor-pointer hover:opacity-80"

@@ -271,6 +271,11 @@ describe('isModelRestricted / unavailableModelFields', () => {
     expect(unavailableModelFields(ENABLED, REASONS, id)).toEqual({ disabled: true, locked: true, tag: 'Needs credits' });
   });
 
+  it('marks a row a spent plan window closes, still on Needs credits (ENG-4707)', () => {
+    expect(unavailableModelFields({ opus: false }, { opus: 'window_allowance_exhausted' }, 'opus'))
+      .toEqual({ disabled: true, locked: true, windowLocked: true, tag: 'Needs credits' });
+  });
+
   it('reads a disabled row with no reason, as an older server sends it, as Needs credits', () => {
     expect(unavailableModelFields(ENABLED, undefined, 'opus')).toEqual({ disabled: true, locked: true, tag: 'Needs credits' });
     expect(unavailableModelFields(ENABLED, {}, 'opus')).toEqual({ disabled: true, locked: true, tag: 'Needs credits' });

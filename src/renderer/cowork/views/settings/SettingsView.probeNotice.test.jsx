@@ -296,6 +296,21 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
   });
 });
 
+describe('the plan-limit notice with balance use off (ENG-4707)', () => {
+  it('offers the setting, and funds too when the balance is empty', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 12 } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds →' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on balance use →' }));
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 0, alert: 'depleted' } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached, and your balance is empty.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add funds →' })).toBeInTheDocument();
+  });
+});
+
 describe('credit links open the add-credits dialog for a billing owner', () => {
   it.each([
     [true, MINDS_ADD_FUNDS_URL],

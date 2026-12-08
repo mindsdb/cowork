@@ -17,6 +17,7 @@ vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => account.curren
 import { ModelSelect } from './ModelSelect';
 import { HubUsageContext } from '../lib/hubUsageContext';
 import { buildModelPickerOptions } from '../lib/modelPickerOptions';
+import { formatResetTime } from '../lib/usageWarnings';
 
 const MODELS = [
   { id: 'mindshub_air', name: 'MindsHub Air' },
@@ -30,8 +31,8 @@ const META = {
 };
 const plan = (tier) => ({ tier, status: 'active', renewsAt: null, cancelAtPeriodEnd: false, windows: [] });
 
-const open = async (planValue) => {
-  const usage = { reachable: true, isBillingOwner: true, plan: planValue };
+const open = async (planValue, balance = undefined) => {
+  const usage = { reachable: true, isBillingOwner: true, plan: planValue, balance };
   render(
     <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
       <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, META)} />
@@ -57,6 +58,21 @@ describe('ModelSelect on a plan', () => {
     expect(analyticsSpies.trackUpgradeClicked).toHaveBeenCalledWith('model_picker', 'pro', 'plus');
   });
 
+  it('with balance use off, offers the setting instead of credits beside Upgrade (ENG-4707)', async () => {
+    const row = await open({ ...plan('plus'), useBalanceBeyondPlan: false });
+    expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Upgrade' })).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole('button', { name: 'Use balance' }));
+    expect(new URL(hostSpies.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+    expect(analyticsSpies.trackBillingOpened).toHaveBeenCalledWith('balance_use_off');
+  });
+
+  it('with balance use off and an empty wallet, the row outside the plan still offers Use balance', async () => {
+    const row = await open({ ...plan('plus'), useBalanceBeyondPlan: false }, { usd: 0, canConsume: false, alert: 'depleted' });
+    expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+    expect(within(row).getByRole('button', { name: 'Use balance' })).toBeInTheDocument();
+  });
+
   it('on Plus, an open covered row names its plan; a free-tier row stays bare', async () => {
     await open(plan('plus'));
     expect(within(screen.getByRole('option', { name: /GLM 5\.3/ })).getByText('Plus')).toBeInTheDocument();
@@ -68,6 +84,47 @@ describe('ModelSelect on a plan', () => {
     expect(within(row).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(within(row).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
     expect(within(screen.getByRole('option', { name: /GLM 5\.3/ })).queryByText('Plus')).toBeNull();
+  });
+});
+
+describe('ModelSelect: a row a spent plan window closes (ENG-4707)', () => {
+  const WINDOW_META = {
+    modelEnabled: { mindshub_air: true, 'glm-5.3': false, opus: true },
+    modelDisabledReasons: { 'glm-5.3': 'window_allowance_exhausted' },
+    modelCoveredByTier: { mindshub_air: 'free', 'glm-5.3': 'plus', opus: 'pro' },
+  };
+  const resetsAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  const openGlm = async (useBalanceBeyondPlan, balance = undefined) => {
+    const planValue = { ...plan('plus'), windows: [{ window: '5h', percentUsed: 100, resetsAt }], useBalanceBeyondPlan };
+    render(
+      <HubUsageContext.Provider value={{ usage: { reachable: true, isBillingOwner: true, plan: planValue, balance }, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, WINDOW_META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    return screen.findByRole('option', { name: /GLM 5\.3/ });
+  };
+
+  it('with balance use off, reads as paused until the window frees up and offers the setting', async () => {
+    const row = await openGlm(false);
+    expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: 'Use balance' }));
+    expect(new URL(hostSpies.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+  });
+
+  it('with balance use off and an empty wallet, still offers Use balance, never Add credits', async () => {
+    const row = await openGlm(false, { usd: 0, canConsume: false, alert: 'depleted' });
+    expect(within(row).getByText(`Paused until ${formatResetTime(resetsAt)}`)).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'Add credits' })).toBeNull();
+    await userEvent.click(within(row).getByRole('button', { name: 'Use balance' }));
+    expect(new URL(hostSpies.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+  });
+
+  it.each([[null], [true]])('with the setting %s, keeps Needs credits and Add credits', async (on) => {
+    const row = await openGlm(on);
+    expect(within(row).getByText('Needs credits')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Add credits' })).toBeInTheDocument();
   });
 });
 
