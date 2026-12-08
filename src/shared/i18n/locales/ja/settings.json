@@ -333,6 +333,7 @@
     "notConfigured": "{provider}は設定されていません。上の「LLMプロバイダ」で認証情報を追加するか、別のプロバイダを選択してください。",
     "unknownNotConfigured": "このプロバイダは設定されていません。上の「LLMプロバイダ」で追加してください。",
     "failed": "{provider}は前回のテストに失敗しました。上の「LLMプロバイダ」で確認するか、別のプロバイダを選択してください。",
+    "failedHosted": "{provider}は前回のテストに失敗しました。少し待ってからもう一度お試しください。",
     "modelUnavailable": "{model}は利用できません。別のモデルを選択するか、管理者にお問い合わせください。",
     "modelRestricted": "{model}は組織の管理者によって制限されています。別のモデルを選択してください。",
     "modelNeedsCredits": "{model}にはクレジットが必要です。使用するには{link}。",

@@ -1092,8 +1092,14 @@ export default function SettingsView({
   // on Save settings. The save handler routes through the providers path
   // when `providers` is included on the patch.
   const configuredProviders = Array.isArray(settings.providers) ? settings.providers : [];
-  const providers = !PLATFORM_UI || configuredProviders.some((p) => p.type === 'minds-cloud')
-    ? configuredProviders : [makeEmptyProvider('minds-cloud'), ...configuredProviders];
+  // A hosted organization runs every turn on MindsHub, with a key minted for
+  // the turn, so MindsHub is its only provider. A card for any other provider
+  // can only have been written through the settings API; it is ignored here,
+  // and a save moves a role still pointing at it back to MindsHub.
+  const providers = orgMode
+    ? [configuredProviders.find((p) => p.type === 'minds-cloud') || makeEmptyProvider('minds-cloud')]
+    : !PLATFORM_UI || configuredProviders.some((p) => p.type === 'minds-cloud')
+      ? configuredProviders : [makeEmptyProvider('minds-cloud'), ...configuredProviders];
   const visibleProviders = visibleProviderCards(settings, providers, PLATFORM_UI);
   const modelMode = settings.modelMode === 'custom' ? 'custom' : 'default';
   const overrides = settings.modelOverrides || {};
@@ -1356,7 +1362,9 @@ export default function SettingsView({
   };
 
   const withResolvedRoles = (s) => {
-    if (modelMode === 'custom') return s;
+    // Custom mode keeps the roles the user picked, except in a hosted
+    // organization, where only MindsHub can run.
+    if (modelMode === 'custom' && !orgMode) return s;
     const type = defaultModeProviderType;
     const next = { ...s };
     // Default mode means "the server decides the models" — so a repoint writes
@@ -2071,7 +2079,7 @@ export default function SettingsView({
                               ? (provider
                                 ? t('agent.notConfigured', { provider: providerDisplayName(provider) })
                                 : t('agent.unknownNotConfigured'))
-                              : t('agent.failed', { provider: providerDisplayName(provider) })}
+                              : t(orgMode ? 'agent.failedHosted' : 'agent.failed', { provider: providerDisplayName(provider) })}
                           </div>
                         )}
                       </div>

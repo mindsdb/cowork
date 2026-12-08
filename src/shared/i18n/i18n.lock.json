@@ -159289,6 +159289,40 @@
       "text": "6491006b3e77"
     }
   },
+  "settings:agent.failedHosted": {
+    "de": {
+      "from": "e453827f68fb",
+      "text": "3624954bc9d8"
+    },
+    "es": {
+      "from": "e453827f68fb",
+      "text": "916aa592c6c4"
+    },
+    "fr": {
+      "from": "e453827f68fb",
+      "text": "97aaa7cf3234"
+    },
+    "it": {
+      "from": "e453827f68fb",
+      "text": "1df2ea324ad9"
+    },
+    "ja": {
+      "from": "e453827f68fb",
+      "text": "ffe95e210f00"
+    },
+    "ko": {
+      "from": "e453827f68fb",
+      "text": "35cda047d400"
+    },
+    "pt-BR": {
+      "from": "e453827f68fb",
+      "text": "e8733a7911fd"
+    },
+    "zh-CN": {
+      "from": "e453827f68fb",
+      "text": "853008642dec"
+    }
+  },
   "settings:agent.imageModelHint": {
     "de": {
       "from": "4a6b4e858be7",

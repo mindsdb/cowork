@@ -333,6 +333,7 @@
     "notConfigured": "{provider} n’est pas configuré : ajoutez ses identifiants dans Fournisseurs de LLM ci-dessus, ou choisissez un autre fournisseur.",
     "unknownNotConfigured": "Ce fournisseur n’est pas configuré. Ajoutez-le dans Fournisseurs de LLM ci-dessus.",
     "failed": "{provider} a échoué à son dernier test : vérifiez-le dans Fournisseurs de LLM ci-dessus, ou choisissez un autre fournisseur.",
+    "failedHosted": "{provider} a échoué à son dernier test. Réessayez dans un instant.",
     "modelUnavailable": "{model} est indisponible. Choisissez un autre modèle ou contactez votre administrateur.",
     "modelRestricted": "{model} est restreint par un administrateur de votre organisation. Choisissez un autre modèle.",
     "modelNeedsCredits": "{model} nécessite des crédits. {link} pour l’utiliser.",
