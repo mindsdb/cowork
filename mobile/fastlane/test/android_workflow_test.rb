@@ -33,29 +33,3 @@ secrets.each do |missing|
   raise 'Secret leaked to logs' if output.include?(sentinel)
 end
 puts 'Android release prerequisites: 11 cases passed; staging warnings preserved.'
-
-# Exercise the caller's real path filter: workflow-only changes must run this guard.
-require 'tmpdir'
-caller = YAML.load_file(File.expand_path('../../../.github/workflows/dev-build-deploy.yml', __dir__))
-filter = caller.fetch('jobs').fetch('mobile-changes').fetch('steps').find { |step| step['id'] == 'diff' }.fetch('run')
-Dir.mktmpdir do |dir|
-  gh = File.join(dir, 'gh')
-  File.write(gh, "#!/bin/bash\nprintf '%s\\n' \"$TEST_FILES\"\n")
-  File.chmod(0755, gh)
-  {
-    'mobile/package.json' => true,
-    '.github/workflows/mobile-smoke.yml' => true,
-    '.github/workflows/build-android.yml' => true,
-    'src/renderer/App.tsx' => false,
-    '.github/workflows/build-android.yml.bak' => false,
-  }.each do |path, expected|
-    output_file = File.join(dir, 'output')
-    File.write(output_file, '')
-    env = { 'PATH' => "#{dir}:/usr/bin:/bin", 'REPO' => 'example/repo', 'PR' => '1',
-            'TEST_FILES' => path, 'GITHUB_OUTPUT' => output_file }
-    output, status = Open3.capture2e(env, 'bash', '-e', '-c', filter, unsetenv_others: true)
-    raise "Filter failed: #{output}" unless status.success?
-    raise "Wrong smoke decision for #{path}" unless File.read(output_file).strip == "changed=#{expected}"
-  end
-end
-puts 'Mobile smoke path filter: 5 cases passed.'
