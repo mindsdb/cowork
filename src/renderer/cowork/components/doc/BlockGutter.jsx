@@ -37,7 +37,7 @@ export function blockMenuItems({ blocks, index, onOps, readText, turnInto, askAg
 export default function BlockGutter({ label, open, onOpenChange, onAdd, items }) {
   const { t } = useTranslation('docs');
   return (
-    <div className="doc-gutter" data-open={open}>
+    <div className="doc-gutter" data-open={open} contentEditable={false}>
       <button type="button" className="doc-gutter__btn" aria-label={t('block.addBelow', { block: label })} onClick={onAdd}>
         <Icon of={Plus} size={14} />
       </button>

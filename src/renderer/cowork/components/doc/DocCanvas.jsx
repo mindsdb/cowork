@@ -1,6 +1,8 @@
 // DocCanvas — one tab of a doc as an editable page.
 //
-// Each block is its own editable region; the canvas owns what crosses block
+// The blocks sit in one editable root, each text field a leaf of it, so a
+// selection can run across blocks (editRoot.js, crossEdit.js); an edit over
+// such a selection is doc ops. The canvas owns what crosses block
 // boundaries: Enter splits, Backspace merges, Tab indents, arrows hop, a
 // leading "# " or "- " converts, "/" opens the block menu, and a text
 // selection raises the formatting bar with "Edit with agent". What each key
@@ -29,7 +31,9 @@ import AskAgent from './AskAgent';
 import { selectionPick, useCanvasSelection } from './useCanvasSelection';
 import { useFocusAfterCommit } from './useFocusAfterCommit';
 import { useSlashMenu } from './useSlashMenu';
-import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, splitAtCaret } from './caret';
+import { applyInlineFormat, caretOffset, caretOnEdgeLine, caretState, placeCaret, splitAtCaret } from './caret';
+import { EditRootContext, useEditableRoot } from './editRoot';
+import { crossEditPlan } from './crossEdit';
 import {
   INSERTABLE, backspaceOps, blockLabel, deleteOps, enterOps, formatShortcut, indentOps, insertAboveOps, listNumbers,
   matchShortcut, pasteOps, turnIntoSet,
@@ -49,6 +53,7 @@ export default function DocCanvas({
 }) {
   const { t } = useTranslation('docs');
   const root = useRef(null);
+  const blocksRoot = useRef(null);
   const picker = useRef(null);
   const pickFor = useRef(null);
   const handles = useRef(new Map());
@@ -84,6 +89,25 @@ export default function DocCanvas({
     run(ops);
     if (focus) focusBlock(focus.id, focus.where);
   };
+  /** An edit over a selection across blocks (editRoot): the selection goes, what was typed or pasted takes its place. */
+  const onCross = ({ kind, text = '', range }) => {
+    const lines = kind === 'paste' ? text.split('\n').filter((l) => l.trim()) : [];
+    const many = lines.length > 1;
+    const plan = crossEditPlan(blocksRoot.current, range, {
+      text: kind === 'paste' ? (many ? '' : text.replace(/\s*\n+\s*/g, ' ')) : text,
+      split: kind === 'split' || many,
+    });
+    if (!plan) return;
+    plan.discard.forEach((id) => handle(id)?.discard());
+    // Text fields take their new text now; a callout's title follows from its value.
+    plan.write.filter((w) => w.field === 'text').forEach((w) => handle(w.id)?.set(w.text));
+    run(many ? [...plan.ops, { op: 'insert', position: { after: plan.first }, markdown: text }] : plan.ops);
+    const to = plan.focus;
+    if (!to) window.getSelection()?.removeAllRanges();
+    else if (to.field === 'text') focusBlock(to.id, to.where);
+    else requestAnimationFrame(() => placeCaret(blockEl(to.id)?.querySelector(`[data-doc-leaf="${to.field}"]`), to.where));
+  };
+  const editRoot = useEditableRoot(blocksRoot, { enabled: editable, onCross });
   const turnInto = (b, spec, text) => run([{ op: 'update', id: b.id, set: turnIntoSet(b, spec, text) }]);
   /** Put a block above `b` for its "/" line, the line cleared; a code block takes the caret. */
   const insertForLine = (b, type) => {
@@ -251,7 +275,8 @@ export default function DocCanvas({
       if (ops) run(ops);
       return;
     }
-    const hop = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    // With Shift the selection carries on into the next block: the browser's own.
+    const hop = e.shiftKey ? 0 : e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
     if (hop && caretOnEdgeLine(el, hop < 0 ? 'top' : 'bottom')) {
       const to = neighborText(b.id, hop);
       if (to) { e.preventDefault(); api.flush(); handle(to.id)?.focus(hop < 0 ? 'end' : 'start'); }
@@ -291,6 +316,7 @@ export default function DocCanvas({
     value: b.text || '',
     editable,
     dataBlock: b.id,
+    leaf: 'text',
     onCommit: (text) => run([{ op: 'update', id: b.id, set: { text } }]),
     onKeyDown: onKeyDown(b, i),
     onInput: onInput(b),
@@ -360,6 +386,18 @@ export default function DocCanvas({
     if (isTextBlock(b)) {
       return <TextBlock block={b} edit={editProps(b, i)} editable={editable} number={numbers[b.id]} lonely={blocks.length === 1} onOps={run} />;
     }
+    const content = renderOther(b);
+    if (!editable || !content) return content;
+    // Not text: the root's editing stops here, and a table's cells or a code
+    // block's text are editables of their own again.
+    return (
+      <EditRootContext.Provider value={null}>
+        <div className="doc-island" contentEditable={false}>{content}</div>
+      </EditRootContext.Provider>
+    );
+  };
+
+  const renderOther = (b) => {
     switch (b.type) {
       case 'table': return <TableBlock block={b} editable={editable} onOps={run} />;
       case 'chart': return (
@@ -417,33 +455,38 @@ export default function DocCanvas({
         onNamed={onNamed}
       />
 
-      {blocks.map((b, i) => (
-        <div
-          key={b.id}
-          data-block-id={b.id}
-          className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''}`}
-        >
-          {editable && (
-            <BlockGutter
-              label={blockLabel(b)}
-              open={menu.open && menu.id === b.id}
-              onOpenChange={(o) => setMenu((m) => (o ? { id: b.id, open: true } : m.id === b.id ? { ...m, open: false } : m))}
-              onAdd={() => addBelow(b)}
-              items={menu.id === b.id ? blockMenuItems({
-                blocks,
-                index: i,
-                onOps: run,
-                readText: () => handle(b.id)?.read() ?? b.text,
-                turnInto: (spec, text) => turnInto(b, spec, text),
-                askAgent: onAskAgent && (() => setAskFor({
-                  rect: blockEl(b.id)?.getBoundingClientRect(), blockIds: [b.id], quote: blockPlainText(b).slice(0, 600), mode: 'edit',
-                })),
-              }) : NO_ITEMS}
-            />
-          )}
-          {renderBlock(b, i)}
+      <EditRootContext.Provider value={editRoot.context}>
+        <div className="doc-blocks" ref={blocksRoot} contentEditable={editable || undefined} suppressContentEditableWarning
+          {...editRoot.rootProps}>
+          {blocks.map((b, i) => (
+            <div
+              key={b.id}
+              data-block-id={b.id}
+              className={`doc-block doc-block--${b.type} ${flash[b.id] ? 'doc-block--flash' : ''} ${askTargets.has(b.id) || highlighted.has(b.id) ? 'doc-block--selected' : ''} ${changed.has(b.id) ? 'doc-block--changed' : ''} ${commented.has(b.id) ? 'doc-block--commented' : ''}`}
+            >
+              {editable && (
+                <BlockGutter
+                  label={blockLabel(b)}
+                  open={menu.open && menu.id === b.id}
+                  onOpenChange={(o) => setMenu((m) => (o ? { id: b.id, open: true } : m.id === b.id ? { ...m, open: false } : m))}
+                  onAdd={() => addBelow(b)}
+                  items={menu.id === b.id ? blockMenuItems({
+                    blocks,
+                    index: i,
+                    onOps: run,
+                    readText: () => handle(b.id)?.read() ?? b.text,
+                    turnInto: (spec, text) => turnInto(b, spec, text),
+                    askAgent: onAskAgent && (() => setAskFor({
+                      rect: blockEl(b.id)?.getBoundingClientRect(), blockIds: [b.id], quote: blockPlainText(b).slice(0, 600), mode: 'edit',
+                    })),
+                  }) : NO_ITEMS}
+                />
+              )}
+              {renderBlock(b, i)}
+            </div>
+          ))}
         </div>
-      ))}
+      </EditRootContext.Provider>
 
       {editable && (
         <div style={{ minHeight: 120, cursor: 'text' }} onMouseDown={(e) => { e.preventDefault(); startWriting(); }} aria-hidden="true">

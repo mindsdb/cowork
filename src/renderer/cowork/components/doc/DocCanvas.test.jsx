@@ -512,3 +512,138 @@ describe('DocCanvas, from the QA round of 2026-10-26', () => {
     expect(screen.getByRole('option', { name: /Image/ })).toBeInTheDocument();
   });
 });
+
+describe('DocCanvas selection across blocks', () => {
+  const three = () => docWith([
+    { id: 'b_1', type: 'paragraph', text: 'Hello world' },
+    { id: 'b_2', type: 'heading', level: 2, text: 'Middle' },
+    { id: 'b_3', type: 'paragraph', text: 'Last line' },
+  ]);
+  const root = () => document.querySelector('.doc-blocks');
+
+  function selectAcross(from, fromOffset, to, toOffset) {
+    const range = document.createRange();
+    range.setStart(from.firstChild, fromOffset);
+    range.setEnd(to.firstChild, toOffset);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    act(() => { document.dispatchEvent(new Event('selectionchange')); });
+  }
+
+  it('puts the blocks in one editable root: text fields are its leaves, the rest are not editable', () => {
+    render(<Live initial={docWith([
+      { id: 'b_1', type: 'task', text: 'Ship it' },
+      { id: 'c_1', type: 'code', lang: 'js', code: 'x()' },
+    ])} />);
+    expect(root().getAttribute('contenteditable')).toBe('true');
+    expect(screen.getByText('Ship it').dataset.docLeaf).toBe('text');
+    expect(screen.getByRole('checkbox').getAttribute('contenteditable')).toBe('false');
+    expect(document.querySelector('[data-block-id="c_1"] .doc-island').getAttribute('contenteditable')).toBe('false');
+    expect(document.querySelector('[data-block-id="b_1"] .doc-gutter').getAttribute('contenteditable')).toBe('false');
+  });
+
+  it('has no editable root when the page is read-only', () => {
+    render(<DocCanvas doc={three()} tab={three().tabs[0]} editable={false} apply={vi.fn()} />);
+    expect(root().hasAttribute('contenteditable')).toBe(false);
+  });
+
+  it('Backspace over a selection from one block into another takes the selection out and joins the two', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    fireEvent.keyDown(root(), { key: 'Backspace' });
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello line' } },
+      { op: 'delete', target: ['b_2', 'b_3'] },
+    ]);
+    expect(blockIds()).toEqual(['b_1']);
+    expect(screen.getByText('Hello line')).toBeInTheDocument();
+  });
+
+  it('typing over a selection across blocks replaces it with what was typed', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    selectAcross(screen.getByText('Hello world'), 6, screen.getByText('Middle'), 3);
+    const typed = new InputEvent('beforeinput', { inputType: 'insertText', data: 'there, ', bubbles: true, cancelable: true });
+    act(() => { root().dispatchEvent(typed); });
+    expect(typed.defaultPrevented).toBe(true);
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello there, dle' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+  });
+
+  it('Enter over a selection across blocks keeps the last block, with what followed', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    fireEvent.keyDown(root(), { key: 'Enter' });
+    expect(onOps).toHaveBeenLastCalledWith([
+      { op: 'update', id: 'b_1', set: { text: 'Hello' } },
+      { op: 'update', id: 'b_3', set: { text: ' line' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+    expect(blockIds()).toEqual(['b_1', 'b_3']);
+  });
+
+  it('pasting lines over a selection across blocks puts them between what is left', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    fireEvent.paste(root(), { clipboardData: { files: [], getData: () => '- one\n- two' } });
+    const ops = onOps.mock.calls.at(-1)[0];
+    expect(ops.slice(0, 3)).toEqual([
+      { op: 'update', id: 'b_1', set: { text: 'Hello' } },
+      { op: 'update', id: 'b_3', set: { text: ' line' } },
+      { op: 'delete', target: ['b_2'] },
+    ]);
+    expect(ops[3]).toEqual({ op: 'insert', position: { after: 'b_1' }, markdown: '- one\n- two' });
+  });
+
+  it('a formatting shortcut over a selection across blocks changes nothing', () => {
+    const onOps = vi.fn();
+    render(<Live initial={three()} onOps={onOps} />);
+    selectAcross(screen.getByText('Hello world'), 5, screen.getByText('Last line'), 4);
+    const bold = fireEvent.keyDown(root(), { key: 'b', metaKey: true });
+    expect(bold).toBe(false);
+    expect(onOps).not.toHaveBeenCalled();
+  });
+
+  it('a delete at the edge of a block is not left to the browser, which would join the markup', () => {
+    render(<Live initial={three()} />);
+    const last = screen.getByText('Last line');
+    caretAt(last, 0);
+    const del = new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true });
+    const middle = screen.getByText('Middle').firstChild;
+    const target = document.createRange();
+    target.setStart(middle, 6);
+    target.setEnd(last.firstChild, 0);
+    del.getTargetRanges = () => [target];
+    act(() => { last.dispatchEvent(del); });
+    expect(del.defaultPrevented).toBe(true);
+  });
+
+  it('Select all takes the block it is in first', () => {
+    render(<Live initial={three()} />);
+    const middle = screen.getByText('Middle');
+    caretAt(middle, 2);
+    fireEvent.keyDown(middle, { key: 'a', metaKey: true });
+    expect(window.getSelection().toString()).toBe('Middle');
+  });
+
+  it('commits what was typed in a block when the selection runs out of it', () => {
+    vi.useFakeTimers();
+    try {
+      const onOps = vi.fn();
+      render(<Live initial={three()} onOps={onOps} />);
+      const first = screen.getByText('Hello world');
+      first.focus();
+      first.textContent = 'Hello world!';
+      fireEvent.input(first);
+      selectAcross(first, 2, screen.getByText('Middle'), 2);
+      expect(onOps).toHaveBeenLastCalledWith([{ op: 'update', id: 'b_1', set: { text: 'Hello world!' } }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

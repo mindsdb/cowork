@@ -1,5 +1,6 @@
 // Caret and selection helpers for contentEditable blocks.
 import { htmlToInline } from './docModel';
+import { editingHost } from './crossEdit';
 
 function selectionIn(el) {
   const sel = typeof window !== 'undefined' ? window.getSelection() : null;
@@ -68,6 +69,8 @@ export function splitAtCaret(el) {
 export function placeCaret(el, where = 'end') {
   if (!el) return;
   el.focus({ preventScroll: true });
+  // A field inside the canvas's editable root takes no focus of its own: the root does.
+  if (document.activeElement !== el) editingHost(el)?.focus({ preventScroll: true });
   const sel = window.getSelection();
   if (!sel) return;
   const range = document.createRange();

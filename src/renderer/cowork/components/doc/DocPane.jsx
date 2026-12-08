@@ -435,7 +435,10 @@ export default function DocPane({
     // The block the caret is in (or the input names), and the one before it:
     // an undo that takes the block away, a split put back, leaves the caret
     // where its text went.
-    const at = (inPane ? active : from)?.closest?.('[data-block-id]');
+    // In the canvas the editable root holds the focus; the caret says which block.
+    const anchor = window.getSelection()?.anchorNode;
+    const caret = anchor && (anchor.nodeType === 1 ? anchor : anchor.parentElement);
+    const at = (inPane ? (active.closest('[data-block-id]') ? active : caret) : from)?.closest?.('[data-block-id]');
     const blocks = at ? [...root.querySelectorAll('[data-block-id]')] : [];
     const near = [at, blocks[blocks.indexOf(at) - 1]].map((b) => b?.dataset.blockId).filter(Boolean);
     if (inPane) active.blur();

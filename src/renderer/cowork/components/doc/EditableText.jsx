@@ -8,10 +8,14 @@
 // reported as pending to the editor's save indicator (PendingEdits).
 // `onCommit` may return false to refuse a value (an emptied name): the field
 // keeps it while the person is in it and shows the last good value after.
+// `leaf` names the doc field it edits ('text', 'title') when it sits in the
+// canvas's editable root (editRoot.js): the root then hands it its keys, input
+// and paste, and says when the caret comes in and goes.
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { escapeHtml, htmlToInline, inlineToHtml } from './docModel';
 import { caretOffset, placeCaret } from './caret';
 import { useFlushOnUnmount, usePendingEdit } from './useSaveIndicator';
+import { useEditRoot } from './editRoot';
 
 export const COMMIT_MS = 450;
 
@@ -33,11 +37,19 @@ const EditableText = forwardRef(function EditableText(
     ariaLabel,
     singleLine = false,
     dataBlock,
+    leaf,
     aria,
   },
   ref,
 ) {
   const el = useRef(null);
+  const editRoot = useEditRoot();
+  const inRoot = !!(editRoot && leaf && editable);
+  /** Whether the person is in this field: in a root, the caret is; else the focus. */
+  const hasCaret = useCallback(
+    () => !!el.current && (inRoot ? editRoot.hasCaret(el.current) : document.activeElement === el.current),
+    [inRoot, editRoot],
+  );
   const timer = useRef(null);
   const lastValue = useRef(value);
   const refused = useRef(false);
@@ -93,13 +105,13 @@ const EditableText = forwardRef(function EditableText(
 
   useEffect(() => {
     if (value === lastValue.current) return;
-    if (dirty.current && el.current && document.activeElement === el.current) return; // their edit wins
-    const focused = el.current && document.activeElement === el.current;
+    if (dirty.current && hasCaret()) return; // their edit wins
+    const focused = hasCaret();
     const offset = focused ? caretOffset(el.current) : null;
     write(value);
     lastValue.current = value;
     if (focused && offset != null) placeCaret(el.current, Math.min(offset, (el.current.textContent || '').length));
-  }, [value, write]);
+  }, [value, write, hasCaret]);
 
   useFlushOnUnmount(flush);
 
@@ -146,6 +158,22 @@ const EditableText = forwardRef(function EditableText(
     document.execCommand('insertText', false, clean);
   };
 
+  const handlers = useRef(null);
+  useLayoutEffect(() => {
+    handlers.current = {
+      keyDown: (e) => onKeyDown?.(e, { flush, read, el: el.current }),
+      input: handleInput,
+      paste: handlePaste,
+      focus: () => onFocus?.(),
+      blur: () => {
+        flush(true);
+        onBlur?.();
+      },
+      singleLine,
+    };
+  });
+  useEffect(() => (inRoot && el.current ? editRoot.register(el.current, handlers) : undefined), [inRoot, editRoot]);
+
   return (
     <Tag
       ref={el}
@@ -159,14 +187,17 @@ const EditableText = forwardRef(function EditableText(
       {...aria}
       data-placeholder={placeholder}
       data-block={dataBlock}
-      onInput={editable ? handleInput : undefined}
-      onKeyDown={editable ? (e) => onKeyDown?.(e, { flush, read, el: el.current }) : undefined}
-      onPaste={editable ? handlePaste : undefined}
-      onFocus={onFocus}
-      onBlur={(e) => {
-        flush(true);
-        onBlur?.(e);
-      }}
+      data-doc-leaf={leaf}
+      {...(inRoot ? {} : {
+        onInput: editable ? handleInput : undefined,
+        onKeyDown: editable ? (e) => onKeyDown?.(e, { flush, read, el: el.current }) : undefined,
+        onPaste: editable ? handlePaste : undefined,
+        onFocus,
+        onBlur: (e) => {
+          flush(true);
+          onBlur?.(e);
+        },
+      })}
     />
   );
 });
