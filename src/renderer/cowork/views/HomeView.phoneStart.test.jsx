@@ -1,13 +1,14 @@
 // On a phone the Use Case Gallery is not shown, so a start that arrived
 // picked is offered on Home itself, above the box.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { __resetDraftsForTests } from '../lib/draftStore';
 import { captureConsoleHandoff } from '../lib/consoleHandoff';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
@@ -63,6 +64,7 @@ function PhoneHome({ props, arrival = null }) {
       galleryOffered={false}
       onShowUseCase={null}
       onHoldUseCaseStart={gallery.showFor}
+      onReleaseUseCaseStart={gallery.releaseStart}
       onUseCaseCleared={gallery.clearMode}
       useCaseStartMode={gallery.place.mode}
       useCaseStart={gallery.pickedStart}
@@ -189,5 +191,72 @@ describe('Home on a phone, arriving with a start', () => {
     expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
     expect(startsGroup()).toBeNull();
     expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+  });
+});
+
+/* The app keeps the gallery's state above Home: Home is left for a task and
+   opened again, and is rebuilt when the window crosses the phone width
+   (AppShell swaps MobileShell in or out), while the held start lives on. */
+function AppLike({ props, arrival = null, onHandle }) {
+  const [arrived] = useState(() => {
+    if (arrival) arriveFromSite(arrival);
+    return true;
+  });
+  const gallery = useHomeGallery({ onHome: arrived, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: false });
+  const [prefill, setPrefill] = useState(null);
+  const [onHome, setOnHome] = useState(true);
+  useEffect(() => { onHandle?.({ setOnHome }); }, [onHandle]);
+  const { isMobile } = useBreakpoint();
+  if (!onHome) return <div>task</div>;
+  return (
+    <HomeView
+      key={isMobile ? 'phone' : 'wide'}
+      {...props}
+      prefill={prefill}
+      onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
+      onPrefillConsumed={() => setPrefill(null)}
+      galleryOffered={false}
+      onShowUseCase={null}
+      onHoldUseCaseStart={gallery.showFor}
+      onReleaseUseCaseStart={gallery.releaseStart}
+      onUseCaseCleared={gallery.clearMode}
+      useCaseStartMode={gallery.place.mode}
+      useCaseStart={gallery.pickedStart}
+      onPickUseCaseStart={gallery.pickStart}
+    />
+  );
+}
+
+const expectNormalSlides = () => {
+  expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+  expect(startsGroup()).toBeNull();
+  expect(screen.queryByTestId('start-attach')).toBeNull();
+  expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+  expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+  expect(screen.getByText('Sample prompts')).toBeInTheDocument();
+};
+
+describe('Home on a phone, the start used up', () => {
+  it('does not bring the arrival\'s start back when Slides is picked on a later Home, after a send', async () => {
+    const props = baseProps();
+    let handle;
+    render(<AppLike props={props} arrival={IMPROVE_ARRIVAL} onHandle={(h) => { handle = h; }} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(IMPROVE), 'Cut it to 10 slides{Enter}');
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+    act(() => handle.setOnHome(false));
+    act(() => handle.setOnHome(true));
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    expectNormalSlides();
+  });
+
+  it('does not bring it back after Home is rebuilt across the phone width', async () => {
+    render(<AppLike props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    expect(startsGroup()).not.toBeNull();
+    setWidth(800);
+    setWidth(390);
+    expect(startsGroup()).toBeNull();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Create slides' }));
+    expectNormalSlides();
   });
 });
