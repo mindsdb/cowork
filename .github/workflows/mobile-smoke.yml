@@ -8,8 +8,9 @@ name: Mobile smoke
 # Node 22, not 20: Capacitor 8's CLI requires Node >= 22.
 
 # `workflow_call` from pr-test-suite.yml when the tested merge changes the mobile
-# shell, its filter, or its workflows, so every PR event lands in one run tree.
-# Concurrency belongs to the caller. `workflow_dispatch` for a manual run.
+# shell, its filter, its workflows, or the shared retry action, so every PR
+# event lands in one run tree. Concurrency belongs to the caller.
+# `workflow_dispatch` for a manual run.
 on:
   workflow_call:
   workflow_dispatch:

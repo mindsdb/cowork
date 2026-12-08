@@ -18,17 +18,13 @@ jobs:
         if: >-
           github.event.pull_request.head.repo.full_name == github.repository &&
           github.head_ref != 'staging' && github.head_ref != 'main'
+        # The caller runs this workflow when a PR opens, reopens, or gets a push, and
+        # when an installer label changes. Each run replaces any earlier build, so it
+        # rebuilds each macOS or Linux platform whose label the PR carries now.
         env:
           LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-          LABEL: ${{ github.event.label.name }}
-          ACTION: ${{ github.event.action }}
         run: |
-          case "$ACTION" in
-            labeled) labels=$(jq -cn --arg label "$LABEL" '[$label]') ;;
-            unlabeled) labels='[]' ;;
-            *) labels=$LABELS ;;
-          esac
-          jq -r '"macos=\(index("signed-macos-pkg") != null)", "linux=\(index("build-linux-deb") != null)"' <<< "$labels" >> "$GITHUB_OUTPUT"
+          jq -r '"macos=\(index("signed-macos-pkg") != null)", "linux=\(index("build-linux-deb") != null)"' <<< "$LABELS" >> "$GITHUB_OUTPUT"
 
       - name: Authorize Windows signing for the labeled PR head
         id: authorize-windows

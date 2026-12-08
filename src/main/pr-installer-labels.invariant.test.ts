@@ -66,26 +66,26 @@ describe('every PR installer platform is gated by a label', () => {
     }
   });
 
+  // The caller starts this workflow when a PR opens, reopens, or gets a push, and
+  // when an installer label changes. The new run cancels the older build, so it
+  // rebuilds every labeled macOS or Linux platform.
   it.skipIf(process.platform === 'win32').each([
-    ['synchronize', '', true, true],
-    ['labeled', 'signed-macos-pkg', true, false],
-    ['labeled', 'build-linux-deb', false, true],
-    ['labeled', 'signed-windows-ev', false, false],
-    ['labeled', 'documentation', false, false],
-    ['unlabeled', 'signed-macos-pkg', false, false],
-  ] as const)('selects only the requested platforms on %s %s', (action, label, macos, linux) => {
+    [['signed-macos-pkg', 'build-linux-deb'], true, true],
+    [['signed-macos-pkg', 'deploy'], true, false],
+    [['build-linux-deb', 'signed-windows-ev'], false, true],
+    [['signed-windows-ev', 'documentation'], false, false],
+    [[], false, false],
+  ] as const)('selects every macOS or Linux platform the PR is labeled for: %j', (labels, macos, linux) => {
     const workflow = yaml.load(readFileSync(CALLER, 'utf8')) as {
-      jobs: { gate: { steps: { id: string; run: string }[] } };
+      jobs: { gate: { steps: { id: string; run: string; env: Record<string, string> }[] } };
     };
     const select = workflow.jobs.gate.steps.find(step => step.id === 'platforms')!;
+    expect(Object.keys(select.env)).toEqual(['LABELS']);
     const folder = mkdtempSync(path.join(tmpdir(), 'installer-platforms-'));
     const output = path.join(folder, 'output');
     try {
       execFileSync('bash', ['-ec', select.run], {
-        env: {
-          PATH: process.env.PATH, ACTION: action, LABEL: label, LABELS: '["signed-macos-pkg","build-linux-deb"]',
-          GITHUB_OUTPUT: output,
-        },
+        env: { PATH: process.env.PATH, LABELS: JSON.stringify(labels), GITHUB_OUTPUT: output },
       });
       expect(readFileSync(output, 'utf8').trim().split('\n')).toEqual([`macos=${macos}`, `linux=${linux}`]);
     } finally {
