@@ -1895,6 +1895,47 @@ describe('the Slack connector switch', () => {
   });
 });
 
+describe('the desktop sandbox switch', () => {
+  const realPlatform = process.platform;
+  const setPlatform = (value: string) => Object.defineProperty(process, 'platform', { value });
+
+  afterEach(async () => {
+    envState.kind = 'prod';
+    setPlatform(realPlatform);
+    delete process.env.COWORK_DESKTOP_SANDBOX;
+    if (isServerRunning()) await stopServer();
+  });
+
+  async function spawnedEnvFor(kind: string, platform: string): Promise<Record<string, string>> {
+    envState.kind = kind;
+    setPlatform(platform);
+    const child = makeChild();
+    vi.mocked(cp.spawn).mockImplementation((() => {
+      setTimeout(() => { healthUp = true; }, 0);
+      return child as never;
+    }) as never);
+    await startServer({ port: PORT, readyTimeoutMs: 60_000 });
+    return (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
+  }
+
+  it.each(['stable', 'preview', 'dev'])('is on for a %s build on macOS', async (kind) => {
+    expect((await spawnedEnvFor(kind, 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('on');
+  });
+
+  it('is left unset for a prod build', async () => {
+    expect(await spawnedEnvFor('prod', 'darwin')).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
+  });
+
+  it.each(['win32', 'linux'])('is left unset on %s', async (platform) => {
+    expect(await spawnedEnvFor('stable', platform)).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
+  });
+
+  it('stays off when the app is launched with COWORK_DESKTOP_SANDBOX=off', async () => {
+    process.env.COWORK_DESKTOP_SANDBOX = 'off';
+    expect((await spawnedEnvFor('stable', 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('off');
+  });
+});
+
 describe('the sidecar analytics destination', () => {
   afterEach(async () => {
     envState.kind = 'prod';
