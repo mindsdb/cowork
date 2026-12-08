@@ -247,7 +247,7 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('90% left')).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: 'Session limit left' })).toHaveAttribute('aria-valuenow', '58');
     expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
-    expect(screen.getByText('Past either limit, tasks continue from your balance at API rates, or pause until more is available.')).toBeInTheDocument();
+    expect(screen.getByText('When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Upgrade to Pro/ })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: /Manage/ }));
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).pathname).toBe('/settings/organization/billing');
@@ -294,6 +294,7 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText('Weekly limit')).toBeInTheDocument();
     expect(screen.queryByText('Session limit')).toBeNull();
     expect(screen.getByText("The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+    expect(screen.getByText(/^When you reach a limit, tasks continue from your balance/)).toBeInTheDocument();
   });
 
   it('explains no limits on a plan card that shows none', () => {
@@ -301,6 +302,7 @@ describe('UsageSection plan card', () => {
     renderWith(usage({ plan: plan('plus', { windows: [] }) }));
     expect(screen.getByText('Plus plan')).toBeInTheDocument();
     expect(screen.queryByText(/^The session limit counts your last 5 hours of use/)).toBeNull();
+    expect(screen.queryByText(/^When you reach a limit/)).toBeNull();
   });
 
   it('on a failed renewal, flags the payment and says how to keep the plan', () => {

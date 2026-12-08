@@ -237,7 +237,7 @@
       "windowUsedUp": "Aufgebraucht",
       "windowUsedUpMore": "Aufgebraucht · Mehr verfügbar um {time}",
       "windowMeterLabel": "{window, select, 7d {Verbleibendes Wochenlimit} other {Verbleibendes Sitzungslimit}}",
-      "afterCap": "Nach einem der beiden Limits laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
+      "afterCap": "Wenn Sie ein Limit erreichen, laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
       "refresh": "{windows, select, 5h {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden. Es wird nicht an einem festen Tag zurückgesetzt.} 7d {Das Wochenlimit zählt Ihre Nutzung der letzten 7 Tage. Es wird nicht an einem festen Tag zurückgesetzt.} other {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.}}",
       "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
       "manage": "Verwalten"

@@ -111,6 +111,7 @@ function PlanCard({ plan, upgrade }) {
   // Inside the mobile app the card shows the plan and its windows only: no
   // failed payment and no word about the wallet, like the Free card there.
   const billing = offersBilling();
+  const windows = shownWindows(plan.windows);
   const pastDue = billing && plan.status === 'past_due';
   const date = formatResetDate(plan.renewsAt);
   const ending = plan.cancelAtPeriodEnd || plan.status === 'canceled';
@@ -126,8 +127,8 @@ function PlanCard({ plan, upgrade }) {
       {periodLine && <div className="text-[12px] text-ink-3">{periodLine}</div>}
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} />)}
-      {shownWindows(plan.windows) && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows: shownWindows(plan.windows) })}</div>}
-      {billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
+      {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
+      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
       {upgrade.eligible && (
         <div className="flex flex-wrap gap-2 mt-3">
           <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant="primary" />
