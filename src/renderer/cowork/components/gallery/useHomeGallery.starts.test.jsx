@@ -117,7 +117,7 @@ describe('useHomeGallery starts', () => {
     expect(result.current.pickedStart).toBe('improve');
     rerender();
     expect(trackUseCaseStartPicked).toHaveBeenCalledTimes(1);
-    expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'improve', { fromLink: true });
+    expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'improve', { fromLink: true, where: 'gallery' });
   });
 
   it('records each start the person picks as their own pick, and switches to it', async () => {
@@ -129,8 +129,8 @@ describe('useHomeGallery starts', () => {
     act(() => result.current.pickStart('improve'));
     expect(result.current.pickedStart).toBe('improve');
     expect(trackUseCaseStartPicked.mock.calls).toEqual([
-      ['slides', 'document', { fromLink: false }],
-      ['slides', 'improve', { fromLink: false }],
+      ['slides', 'document', { fromLink: false, where: 'gallery' }],
+      ['slides', 'improve', { fromLink: false, where: 'gallery' }],
     ]);
   });
 
@@ -176,5 +176,19 @@ describe('useHomeGallery starts', () => {
     act(() => result.current.releaseStart());
     expect(result.current.pickedStart).toBeNull();
     expect(result.current.place.mode).toBe('slides');
+  });
+
+  it('records a start held where the gallery is not offered (a phone) as picked on Home', async () => {
+    const hook = renderHook(() => useHomeGallery({
+      onHome: true, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: false,
+    }));
+    act(() => hook.result.current.showFor('slides', { start: 'improve' }));
+    expect(hook.result.current.open).toBe(false);
+    expect(hook.result.current.pickedStart).toBe('improve');
+    act(() => hook.result.current.pickStart('make'));
+    expect(trackUseCaseStartPicked.mock.calls).toEqual([
+      ['slides', 'improve', { fromLink: true, where: 'home' }],
+      ['slides', 'make', { fromLink: false, where: 'home' }],
+    ]);
   });
 });

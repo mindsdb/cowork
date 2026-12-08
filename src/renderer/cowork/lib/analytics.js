@@ -81,7 +81,7 @@ const EVENTS = {
   HOME_GALLERY_USE_CASE_OPENED: 'home_gallery_use_case_opened', // { use_case, from: 'list'|'search' } — a use case picked from the list at the top of the column's first view, which opens the column on it and selects it in the box
   HOME_GALLERY_SEARCHED:    'home_gallery_searched',    // { query_length, results } — once a typed search settles; never the text
   HOME_GALLERY_UNAVAILABLE: 'home_gallery_unavailable', // { reason: 'network'|'http'|'invalid'|'empty' } — the console's list did not load
-  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click
+  USE_CASE_START_PICKED:    'use_case_start_picked',    // { use_case, start, from_link, where: 'gallery'|'home' } — a way to begin a use case was picked (Slides: 'make'|'improve'|'document'); from_link = it came picked from a website link, not a click; 'home' = on Home on a phone, where the gallery is not shown
   // A finished task on Home (lib/finishedTasks, ENG-5106), a task that
   // finished since the person last had it open. The names are kept from the
   // Continue card it replaced, so its dashboards carry on. `state` is how the

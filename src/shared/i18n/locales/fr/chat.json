@@ -593,7 +593,8 @@
           "placeholder": "Que faut-il changer ? Par exemple : un design plus épuré, la réduire à 10 diapositives, ajouter des notes de l’orateur",
           "attachTitle": "Joignez votre présentation",
           "attachHint": "PowerPoint ou PDF",
-          "fallback": "Pas de présentation sous la main ? Choisissez plutôt {start}."
+          "fallback": "Pas de présentation sous la main ? Choisissez plutôt {start}.",
+          "phoneFallback": "La présentation n’est pas sur ce téléphone ? Décrivez-la plutôt"
         },
         "document": {
           "label": "Transformer un document en diapositives",

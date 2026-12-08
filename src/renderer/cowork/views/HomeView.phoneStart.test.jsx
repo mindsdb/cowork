@@ -1,0 +1,193 @@
+// On a phone the Use Case Gallery is not shown, so a start that arrived
+// picked is offered on Home itself, above the box.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
+import { act, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import HomeView from './HomeView';
+import { useHomeGallery } from '../components/gallery/useHomeGallery';
+import { __resetDraftsForTests } from '../lib/draftStore';
+import { captureConsoleHandoff } from '../lib/consoleHandoff';
+
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...actual, fetchSkills: vi.fn(async () => []) };
+});
+const { trackUseCaseStartPicked } = vi.hoisted(() => ({ trackUseCaseStartPicked: vi.fn() }));
+vi.mock('../lib/analytics', async (importOriginal) => ({ ...(await importOriginal()), trackUseCaseStartPicked }));
+
+const MAKE = "What's your presentation about? Paste notes or attach a document";
+const IMPROVE = 'What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes';
+const IMPROVE_ARRIVAL = 'improve';
+const MAKE_ARRIVAL = 'make';
+const FALLBACK = 'Deck not on this phone? Describe it instead';
+
+const baseProps = () => ({
+  onSend: vi.fn(async () => true),
+  activeTasks: [],
+  onSelectTask: vi.fn(),
+  onClearActive: vi.fn(),
+  project: { name: 'general' },
+  projects: [{ name: 'general' }],
+  models: [],
+  onProjectChange: vi.fn(),
+  onModelChange: vi.fn(),
+  configReady: true,
+  serverOnline: true,
+  skipIntro: true,
+  onUseCaseCleared: vi.fn(),
+  onAttachFiles: vi.fn(),
+});
+
+// A website link to Cowork Web, captured as the app captures it at load.
+const arriveFromSite = (start) => {
+  window.history.replaceState(null, '', `/?from=site&usecase=slides&start=${start}&landing=slides&campaign=c1`);
+  captureConsoleHandoff();
+};
+
+/* Home as the app wires it on a phone: no gallery (not offered), so the
+   gallery's state only holds the use case and its start. */
+function PhoneHome({ props, arrival = null }) {
+  const [arrived] = useState(() => {
+    if (arrival) arriveFromSite(arrival);
+    return true;
+  });
+  const gallery = useHomeGallery({ onHome: arrived, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: false });
+  const [prefill, setPrefill] = useState(null);
+  return (
+    <HomeView
+      {...props}
+      prefill={prefill}
+      onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
+      onPrefillConsumed={() => setPrefill(null)}
+      galleryOffered={false}
+      onShowUseCase={null}
+      onHoldUseCaseStart={gallery.showFor}
+      onUseCaseCleared={gallery.clearMode}
+      useCaseStartMode={gallery.place.mode}
+      useCaseStart={gallery.pickedStart}
+      onPickUseCaseStart={gallery.pickStart}
+    />
+  );
+}
+
+const setWidth = (width) => {
+  act(() => {
+    window.innerWidth = width;
+    window.dispatchEvent(new Event('resize'));
+  });
+};
+const startsGroup = () => screen.queryByRole('radiogroup', { name: 'How do you want to start?' });
+const startsAboveBox = (placeholder) => {
+  const textarea = screen.getByPlaceholderText(placeholder);
+  return Boolean(startsGroup().compareDocumentPosition(textarea) & Node.DOCUMENT_POSITION_FOLLOWING);
+};
+
+let width;
+beforeEach(() => {
+  width = window.innerWidth;
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/');
+  __resetDraftsForTests();
+  trackUseCaseStartPicked.mockClear();
+  setWidth(390);
+});
+afterEach(() => setWidth(width));
+
+describe('Home on a phone, arriving with a start', () => {
+  it('shows the three starts above the box, the arrival\'s picked, with Slides in the box and nothing sent', () => {
+    const props = baseProps();
+    render(<PhoneHome props={props} arrival={IMPROVE_ARRIVAL} />);
+    const group = startsGroup();
+    expect(within(group).getAllByRole('radio')).toHaveLength(3);
+    expect(within(group).getByRole('radio', { name: /Improve my deck/ })).toHaveAttribute('aria-checked', 'true');
+    expect(startsAboveBox(IMPROVE)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('start-attach')).getByText('Attach your deck')).toBeInTheDocument();
+    // The starts stand in for the sample prompts here.
+    expect(screen.queryByText('Sample prompts')).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'improve', { fromLink: true, where: 'home' });
+  });
+
+  it('"Describe it instead" switches to Make a new deck with the box focused', async () => {
+    const props = baseProps();
+    render(<PhoneHome props={props} arrival={IMPROVE_ARRIVAL} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: FALLBACK }));
+    expect(within(startsGroup()).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+    const box = screen.getByPlaceholderText(MAKE);
+    expect(document.activeElement).toBe(box);
+    expect(screen.queryByTestId('start-attach')).toBeNull();
+    expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+    expect(trackUseCaseStartPicked).toHaveBeenLastCalledWith('slides', 'make', { fromLink: false, where: 'home' });
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('switches start when another is picked', async () => {
+    render(<PhoneHome props={baseProps()} arrival={MAKE_ARRIVAL} />);
+    expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+    await userEvent.setup().click(within(startsGroup()).getByRole('radio', { name: /Turn a document into slides/ }));
+    expect(within(screen.getByTestId('start-attach')).getByText('Attach your document')).toBeInTheDocument();
+  });
+
+  it('shows once: gone after a send, and Home is normal again', async () => {
+    const props = baseProps();
+    render(<PhoneHome props={props} arrival={MAKE_ARRIVAL} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByPlaceholderText(MAKE), 'A talk on our Q3 results{Enter}');
+    expect(props.onSend).toHaveBeenCalledTimes(1);
+    expect(startsGroup()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('is normal Home on the next visit', () => {
+    const { unmount } = render(<PhoneHome props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    expect(startsGroup()).not.toBeNull();
+    unmount();
+    render(<PhoneHome props={baseProps()} />);
+    expect(startsGroup()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Create slides' })).toBeInTheDocument();
+  });
+
+  it('opens Slides with no starts for a link without a start', () => {
+    window.history.replaceState(null, '', '/?from=site&usecase=slides');
+    captureConsoleHandoff();
+    render(<PhoneHome props={baseProps()} />);
+    expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(startsGroup()).toBeNull();
+  });
+
+  it('goes with Slides when the person takes it out of the box', async () => {
+    render(<PhoneHome props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(startsGroup()).toBeNull();
+    expect(screen.queryByTestId('start-attach')).toBeNull();
+  });
+
+  it('shows no starts for Slides picked on Home without an arrival', async () => {
+    render(<PhoneHome props={baseProps()} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Create slides' }));
+    expect(startsGroup()).toBeNull();
+    expect(screen.getByText('Sample prompts')).toBeInTheDocument();
+  });
+
+  it('leaves desktop as it is: no starts on Home there', () => {
+    setWidth(1280);
+    render(<PhoneHome props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    expect(startsGroup()).toBeNull();
+    expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+    // The start is not held for Home either: the box keeps the use case's own placeholder.
+    expect(screen.queryByPlaceholderText(IMPROVE)).toBeNull();
+  });
+
+  it('on desktop a start picked in the gallery sets up the box but adds no starts to Home', () => {
+    setWidth(1280);
+    const props = { ...baseProps(), onPickUseCaseStart: vi.fn() };
+    const view = render(<HomeView {...props} />);
+    view.rerender(<HomeView {...props} useCaseStartMode="slides" useCaseStart="improve" />);
+    expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
+    expect(startsGroup()).toBeNull();
+    expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
+  });
+});

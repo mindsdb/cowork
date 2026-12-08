@@ -8012,6 +8012,7 @@ function AppCore() {
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}
             useCaseLeaveRequest={useCaseLeaveRequest}
+            onHoldUseCaseStart={gallery.showFor}
             codingModeEnabled={false}
           />
         ))}

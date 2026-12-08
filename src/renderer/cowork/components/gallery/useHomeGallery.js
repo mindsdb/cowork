@@ -209,19 +209,21 @@ export function useHomeGallery({
   // A start the column was opened with came from a link; one picked in the
   // column is recorded as it is clicked. Each is recorded once.
   const recordedStartRef = useRef(null);
+  // Where the starts are offered: in the column, or on Home where there is none.
+  const startsWhere = offered ? 'gallery' : 'home';
   useEffect(() => {
     const key = place.mode && pickedStart ? `${place.mode}:${pickedStart}` : null;
-    if (key && key !== recordedStartRef.current) trackUseCaseStartPicked(place.mode, pickedStart, { fromLink: true });
+    if (key && key !== recordedStartRef.current) trackUseCaseStartPicked(place.mode, pickedStart, { fromLink: true, where: startsWhere });
     recordedStartRef.current = key;
-  }, [place.mode, pickedStart]);
+  }, [place.mode, pickedStart, startsWhere]);
 
   // The person picked how to begin with the use case the column is on.
   const pickStart = useCallback((startId) => {
     if (!place.mode) return;
     recordedStartRef.current = `${place.mode}:${startId}`;
-    trackUseCaseStartPicked(place.mode, startId, { fromLink: false });
+    trackUseCaseStartPicked(place.mode, startId, { fromLink: false, where: startsWhere });
     setPickedStart(startId);
-  }, [place.mode]);
+  }, [place.mode, startsWhere]);
 
   // Home's box no longer has the start's use case, so the column stops
   // showing the start as picked; the use case itself stays.

@@ -24,14 +24,16 @@
 // `starts` (optional) are the ways to begin with a use case, offered in the
 // Use Case Gallery when it is opened on that use case. Picking one selects the
 // use case in the box and gives the box that start's placeholder; a start
-// with `attach` puts an attach area in the box first. `accept` only narrows
+// with `attach` puts an attach area in the box first, and `phoneFallback`
+// offers another start on a phone. `accept` only narrows
 // the file picker: any file can still be dropped or pasted. Nothing is sent.
 // `summary` (optional) is one line on what the use case gives the person,
 // under its name when the gallery is opened on it.
 // A start's `heading` (optional) takes the place of Home's greeting while
 // that start is in the box. Its `fallback` (optional) is a way out to another
 // start, offered under the box: `line` names that start where it says
-// {start}.
+// {start}. On a phone, where Home shows the starts, `phoneFallback` takes its
+// place.
 //
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
@@ -77,6 +79,8 @@ export const TASK_MODES = [
         },
         // For someone who has no deck at hand after all.
         fallback: { start: 'make', line: 'No deck to hand? Pick {start} instead.' },
+        // On a phone the deck is often on another computer.
+        phoneFallback: { start: 'make', label: 'Deck not on this phone? Describe it instead' },
       },
       {
         id: 'document',
@@ -591,6 +595,7 @@ for (const mode of TASK_MODES) {
     for (const field of ['label', 'description', 'placeholder', 'heading']) {
       if (field in start) translated(start, field, `${key}.${field}`);
     }
+    if (start.phoneFallback) translated(start.phoneFallback, 'label', `${key}.phoneFallback`);
     if (start.attach) {
       translated(start.attach, 'title', `${key}.attachTitle`);
       translated(start.attach, 'hint', `${key}.attachHint`);
