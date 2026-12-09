@@ -16,7 +16,7 @@
 // The report comes from inside the artifact: only our frame may send it, and
 // its numbers are checked.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 
 // Below this the page would be too small to read; it is left as it is.
 export const MIN_FIT_SCALE = 0.35;
@@ -48,7 +48,9 @@ export function previewReportFrom(event, frame) {
 export function usePreviewFit(iframeRef, { enabled = true, resetKey = '' } = {}) {
   const [fit, setFit] = useState(null);
   const fitRef = useRef(null);
-  fitRef.current = fit;
+  useInsertionEffect(() => {
+    fitRef.current = fit;
+  });
   const boxRef = useRef('');
 
   const reset = () => {

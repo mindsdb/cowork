@@ -16,7 +16,7 @@
  * too. Every note renders inside this component, and a crash in it shows the
  * same note instead of a blank viewer.
  */
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode, useInsertionEffect } from 'react';
 
 import { host } from '../../platform/host';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -215,7 +215,9 @@ function DocumentPreviewBody({ source, fetchFile, download, openInDefaultApp, on
   const [summary, setSummary] = useState<RenderSummary | null>(null);
   const [failure, setFailure] = useState<PreviewFailure | null>(null);
   const onLoadErrorRef = useRef(onLoadError);
-  onLoadErrorRef.current = onLoadError;
+  useInsertionEffect(() => {
+    onLoadErrorRef.current = onLoadError;
+  });
 
   /* One file per mount: DocumentPreview keys this body by its source. The
      bundle loads beside the file, but the file decides first: a failed fetch

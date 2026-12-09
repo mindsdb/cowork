@@ -15,7 +15,7 @@
 // Comments opened from the rail start in comment mode (the Comment / Edit
 // switch over the page): the page is read-only to the person, and a click on a
 // block comments on it. The agent's writes still land and show.
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import { ArrowUpRight, ChevronDown, FilePlus, FileText, Maximize2, Minimize2, X } from 'lucide-react';
 import { Icon } from '../ui/Icon';
 import { Button, Menu, Spinner, Tooltip } from '../ui';
@@ -184,7 +184,9 @@ export default function DocPane({
   // Every edit from the page and the tabs comes through here: a deletion,
   // once it lands, offers its undo.
   const docRef = useRef(doc);
-  docRef.current = doc;
+  useInsertionEffect(() => {
+    docRef.current = doc;
+  });
   const apply = useCallback((ops, opts = {}) => {
     const what = deletionNotice(docRef.current, ops, opts.tab);
     const sent = applyOps(ops, opts);

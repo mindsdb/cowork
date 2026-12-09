@@ -7,7 +7,7 @@
 // stream, one source of truth. Talks only to cowork-server, which attaches the
 // user's MindsHub creds and proxies to the inference backend.
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import {
   addCommentReply,
   createCommentThread,
@@ -52,9 +52,13 @@ export function useArtifactComments(userDir, reportId, { enabled = true, onUnrea
   const [capabilities, setCapabilities] = useState(null);
   const [unreadCount, setUnreadCount] = useState(0);
   const viewerRef = useRef(null);
-  viewerRef.current = viewer;
+  useInsertionEffect(() => {
+    viewerRef.current = viewer;
+  });
   const onUnreadRef = useRef(onUnread);
-  onUnreadRef.current = onUnread;
+  useInsertionEffect(() => {
+    onUnreadRef.current = onUnread;
+  });
   const unreadRequestRef = useRef(0);
 
   const apply = useCallback((event) => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useInsertionEffect } from 'react';
 import { modelAccessSignature } from '../lib/usageWarnings';
 import {
   creditsFlowState, endCreditsFlow, followUpDelay, isCreditsFlowArmed, noteCreditsFlowAway,
@@ -31,7 +31,9 @@ export function useModelAvailabilityTriggers({
   const creditLocked = hasCreditLock(modelEnabled, modelDisabledReasons, mindsIds);
   const lastUnarmedFocus = useRef(-Infinity);
   const narrowRef = useRef(canNarrowRefresh);
-  narrowRef.current = canNarrowRefresh;
+  useInsertionEffect(() => {
+    narrowRef.current = canNarrowRefresh;
+  });
 
   useEffect(() => {
     if (!creditLocked) {

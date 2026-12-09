@@ -37,7 +37,7 @@
 // by a scrolling panel. It stays in the React tree of the field, so the
 // Share popover around it counts a press inside it as inside.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useInsertionEffect } from 'react';
 import { createPortal } from 'react-dom';
 import Ico from './Icons';
 import { openExternal } from '../../platform/host';
@@ -173,7 +173,9 @@ export function RecipientField({
   // Several additions can land from one paste, so each builds on the last
   // rather than on this render's value.
   const latest = useRef({ teamIds, userIds, emails });
-  latest.current = { teamIds, userIds, emails };
+  useInsertionEffect(() => {
+    latest.current = { teamIds, userIds, emails };
+  });
   const emit = (patch) => {
     latest.current = { ...latest.current, ...patch };
     onChange(latest.current);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useInsertionEffect } from 'react';
 import { host } from '../../../platform/host';
 import { PLATFORM_UI } from '../../../lib/deployment';
 import { MINDS_CONSOLE_URL } from '../../../lib/mindsUrls';
@@ -45,7 +45,9 @@ export function useHomeGallery({
   const [place, setPlace] = useState(START_PLACE);
   const requestedRef = useRef(false);
   const openRef = useRef(false);
-  openRef.current = offered && open;
+  useInsertionEffect(() => {
+    openRef.current = offered && open;
+  });
 
   const load = useCallback(async () => {
     setList((prev) => ({ ...prev, failure: null }));

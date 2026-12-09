@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useInsertionEffect } from 'react';
 import Ico from '../Icons';
 import { ActionBar, Button, Card, Input, Tabs, TabList, Tab } from '../ui';
 import { Crumb, CrumbSep } from '../ui/Crumb';
@@ -229,7 +229,9 @@ export default function GalleryColumn({
   const [ownPlace, setOwnPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null });
   const place = placeProp ?? ownPlace;
   const placeRef = useRef(place);
-  placeRef.current = place;
+  useInsertionEffect(() => {
+    placeRef.current = place;
+  });
   const update = (patch) => {
     const next = { ...placeRef.current, ...patch };
     placeRef.current = next;
@@ -303,7 +305,9 @@ export default function GalleryColumn({
   // One search is one event: keyed on the text alone, so a tab clicked while
   // searching does not record it again. The count is the one at settle time.
   const viewRef = useRef(view);
-  viewRef.current = view;
+  useInsertionEffect(() => {
+    viewRef.current = view;
+  });
   const searching = Boolean(view?.searching);
   useEffect(() => {
     if (!searching) return undefined;

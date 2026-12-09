@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useInsertionEffect } from 'react';
 
 import { codingApi, type CodingSession } from './api';
 
@@ -12,7 +12,9 @@ export function useCodeWorkspace(openCode: () => void) {
   const [tasksProjectId, setTasksProjectId] = useState<string | null>(null);
   // Row actions settle after the list may have polled or the selection moved.
   const latest = useRef({ sessions, selectedId, managementRoute });
-  latest.current = { sessions, selectedId, managementRoute };
+  useInsertionEffect(() => {
+    latest.current = { sessions, selectedId, managementRoute };
+  });
 
   const openNewTask = useCallback(() => {
     setNewTask(true);
