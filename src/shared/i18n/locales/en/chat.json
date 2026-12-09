@@ -105,6 +105,7 @@
       "balanceRanOut": "Your balance ran out before this task finished. Add funds before starting another task.",
       "balanceEmptyAirLeft": "Your balance is empty, so this model can't run. MindsHub Air can still run on your free allowance.",
       "askAdmin": "Ask an admin of your organization to add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "providerUnavailableTitle": "The provider is temporarily unavailable",
       "providerPausedBody": "The provider has paused requests. Try again later or contact your administrator.",
       "freeAirPausedTitle": "Free models are paused",
@@ -137,9 +138,13 @@
       "windowPausedMember": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance. Paused until it resets. Ask an admin of your organization to add funds.",
       "windowUsedUpBalanceOffTitle": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
       "windowPausedUntilBalanceOff": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
       "windowPausedBalanceOff": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "windowPausedBalanceOffMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
       "windowPausedUntilBalanceOffFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedUntilBalanceOffFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
       "windowPausedBalanceOffFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "windowPausedBalanceOffFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
       "turnOnBalanceUse": "Turn on balance use",
       "planOffer": "{tier, select, pro {Or get Pro, which includes this model, for a larger allowance instead of paying as you go.} other {Or get Plus for a larger allowance instead of paying as you go.}}",
       "planNowActive": "You're on {tier, select, pro {Pro} other {Plus}} now. Send the task again to keep going."
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or add funds to use it at API rates.",
       "notInTierBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an admin of your organization to add funds.",
       "notInTierBalanceOffBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use in Billing to use it at API rates.",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} is included with Plus.} pro {{model} is included with Pro.} other {Your plan doesn't include {model}.}} Ask an owner of your organization to turn on balance use and add funds."
     },
     "overloaded": {
       "theModelProvider": "The model provider",

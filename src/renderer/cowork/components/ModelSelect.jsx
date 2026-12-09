@@ -105,7 +105,7 @@ import { cn } from '../lib/cn';
 import { groupModelOptions, modelMaker } from '../lib/modelCatalog';
 import { USAGE_ACTIONS, balanceKnownEmpty, formatResetTime, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
-import { asksAdminForFunds, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../lib/billingLinks';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
@@ -464,6 +464,7 @@ export function ModelSelect({
   const walletEmpty = balanceKnownEmpty(hubRead);
   // A member can't add funds: a locked row says why on hover and offers no button.
   const asksAdmin = asksAdminForFunds(hubRead);
+  const asksOwner = asksOwnerForPlan(hubRead);
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
   const paidTier = isPaidPlan(upgrade.plan) ? upgrade.plan.tier : null;
@@ -483,6 +484,19 @@ export function ModelSelect({
         }
         if (!PLATFORM_UI && o.locked) return { ...o, tag: t('picker.unavailable') };
         // A spent window with balance use off (ENG-4707): paused, and credits alone won't run it.
+        // Only the plan's owner can turn balance use on: anyone else is told
+        // to ask them, with no button. A pick outside the plan says so rather
+        // than "Needs credits", since funds alone won't unlock it.
+        if (balanceOff && asksOwner && (o.windowLocked || (o.locked && o.tierLocked)) && !o.action) {
+          return {
+            ...o,
+            tag: o.windowLocked
+              ? (pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'))
+              : t('picker.notInPlan'),
+            title: t(walletEmpty ? 'picker.askOwnerBalanceUseFunds' : 'picker.askOwnerBalanceUse'),
+            action: undefined,
+          };
+        }
         if (balanceOff && o.windowLocked && !o.action) {
           return {
             ...o,
@@ -544,7 +558,7 @@ export function ModelSelect({
       ...grouped,
       ...(bottom.length ? [{ key: PIN_BOTTOM, name: null, items: bottom }] : []),
     ];
-  }, [options, t, isBillingOwner, asksAdmin, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
+  }, [options, t, isBillingOwner, asksAdmin, asksOwner, paidTier, freeTier, canOffer, openUpgrade, upgrade.tier, consoleLink, balanceOff, pausedUntil, walletEmpty]);
 
   // This component takes over the Combobox's open state ONLY when the effort
   // feature is opted into (`modelEfforts` passed at all) — a footer pick

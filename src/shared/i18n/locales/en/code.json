@@ -1453,14 +1453,20 @@
     "windowBalanceOff": {
       "title": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
       "body": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyMember": "Paused until it resets. Ask an owner of your organization to turn on balance use.",
       "bodyUntil": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyUntilMember": "Paused until {time}. Ask an owner of your organization to turn on balance use.",
       "bodyFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
-      "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates."
+      "bodyFundsMember": "Paused until it resets. Ask an owner of your organization to turn on balance use and add funds.",
+      "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyUntilFundsMember": "Paused until {time}. Ask an owner of your organization to turn on balance use and add funds."
     },
     "notInTierBalanceOff": {
       "title": "{model} isn't in your plan",
       "body": "Upgrade, or turn on balance use in Billing to use it at API rates.",
-      "bodyFunds": "Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
+      "bodyMember": "Ask an owner of your organization to turn on balance use.",
+      "bodyFunds": "Upgrade, or turn on balance use and add funds in Billing to use it at API rates.",
+      "bodyFundsMember": "Ask an owner of your organization to turn on balance use and add funds."
     },
     "freeAirPaused": {
       "title": "Free models are paused",

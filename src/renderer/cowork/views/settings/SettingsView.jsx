@@ -11,7 +11,7 @@ import { copyText as copyToClipboard } from '../../lib/clipboard';
 import { deriveProviderStatus, friendlyProviderError, mindsProbeNotice, probePolicyUnavailableSentence, probeRateLimitedSentence } from '../../lib/providerStatus';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { USAGE_ACTIONS, usageActionUrl, balanceKnownEmpty, formatResetTime, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../../lib/usageWarnings';
-import { asksAdminForFunds, offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, offersBilling } from '../../lib/billingLinks';
 import { isPaidPlan, planOf, windowState } from '../../lib/subscriptionPlan';
 import { ToggleGroup } from '../../components/ui/ToggleGroup';
 import { Switch } from '../../components/ui/Switch';
@@ -120,15 +120,19 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
       <div className="text-[12px] leading-[1.6] grid gap-px">
         <div>
           <span className="text-danger font-semibold">{t(walletEmpty ? 'probe.planLimitFunds' : 'probe.planLimit')}{' '}</span>
-          <button
+          {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
+          {asksOwnerForPlan(usage) && (
+            <span className="text-danger">{t(walletEmpty ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
+          )}
+          {!asksOwnerForPlan(usage) && <button
             type="button"
             onClick={() => {
               trackBillingOpened('balance_use_off');
               return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner })));
             }}
             className={LINK_BTN}
-          >{t('probe.turnOnBalanceUse')}</button>
-          {walletEmpty && !asksAdmin && (
+          >{t('probe.turnOnBalanceUse')}</button>}
+          {walletEmpty && !asksAdmin && !asksOwnerForPlan(usage) && (
             <>
               {' '}
               <button
@@ -282,6 +286,10 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
     const funds = balanceKnownEmpty(usage) ? 'Funds' : '';
     const key = tierLocked ? 'agent.modelNotInPlanBalanceOff'
       : time ? 'agent.modelPausedBalanceOff' : 'agent.modelPausedBalanceOffNoTime';
+    // Only the plan's owner can turn balance use on; anyone else is asked to get them to, with no links.
+    if (asksOwnerForPlan(usage)) {
+      return <div className="text-[11.5px] text-ink-3">{t(`${key}${funds}Member`, { model: label, time })}</div>;
+    }
     const [head, tail = ''] = t(`${key}${funds}`, { model: label, time, link: LINK_TOKEN, funds: FUNDS_TOKEN }).split(FUNDS_TOKEN);
     return (
       <div className="text-[11.5px] text-ink-3">
@@ -1562,7 +1570,7 @@ export default function SettingsView({
                 const neutralProbeError = (!PLATFORM_UI || !providerTestsAvailable) && p.type === 'minds-cloud'
                   && mindsProbeNotice({ detail, reason: configured ? st.reason : null })
                   ? t('providers.unavailable') : '';
-                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null, { balanceOff, walletEmpty, asksAdmin });
+                const friendlyError = neutralProbeError || friendlyProviderError(detail, configured ? st.reason : null, { balanceOff, walletEmpty, asksAdmin, asksOwner: asksOwnerForPlan(hubUsage) });
                 const statusBadge = providerStatusBadge(status, configured);
                 const statusPillTitle = status === 'ok'
                   ? (!providerTestsAvailable && st.raw !== 'ok'

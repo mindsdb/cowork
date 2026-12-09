@@ -105,6 +105,7 @@
       "balanceRanOut": "Ihr Guthaben war aufgebraucht, bevor diese Aufgabe abgeschlossen war. Laden Sie Guthaben auf, bevor Sie eine weitere Aufgabe starten.",
       "balanceEmptyAirLeft": "Ihr Guthaben ist leer, daher kann dieses Modell nicht ausgeführt werden. MindsHub Air läuft weiterhin über Ihr Gratiskontingent.",
       "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "providerUnavailableTitle": "Der Anbieter ist vorübergehend nicht verfügbar",
       "providerPausedBody": "Der Anbieter hat Anfragen pausiert. Versuchen Sie es später erneut, oder wenden Sie sich an Ihren Administrator.",
       "freeAirPausedTitle": "Kostenlose Modelle sind pausiert",
@@ -137,9 +138,13 @@
       "windowPausedMember": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht. Pausiert bis zum Zurücksetzen. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
       "windowUsedUpBalanceOffTitle": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
       "windowPausedUntilBalanceOff": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "windowPausedUntilBalanceOffMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "windowPausedBalanceOff": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "windowPausedBalanceOffMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "windowPausedUntilBalanceOffFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "windowPausedUntilBalanceOffFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "windowPausedBalanceOffFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "windowPausedBalanceOffFundsMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "turnOnBalanceUse": "Guthabennutzung aktivieren",
       "planOffer": "{tier, select, pro {Oder holen Sie sich Pro, das dieses Modell enthält, für ein größeres Kontingent statt nutzungsbasierter Abrechnung.} other {Oder holen Sie sich Plus für ein größeres Kontingent statt nutzungsbasierter Abrechnung.}}",
       "planNowActive": "Sie haben jetzt {tier, select, pro {Pro} other {Plus}}. Senden Sie die Aufgabe erneut, um fortzufahren."
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Upgraden Sie oder laden Sie Guthaben auf, um es zu API-Preisen zu nutzen.",
       "notInTierBodyMember": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
       "notInTierBalanceOffBody": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} ist in Plus enthalten.} pro {{model} ist in Pro enthalten.} other {Ihr Plan enthält {model} nicht.}} Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "overloaded": {
       "theModelProvider": "Der Modellanbieter",

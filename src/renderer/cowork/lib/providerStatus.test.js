@@ -179,6 +179,8 @@ describe('mindsProbeNotice', () => {
     expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true }))
       .toBe('Plan limit reached. Turn on balance use in Billing to keep going.');
     expect(friendlyProviderError('HTTP 429', reason)).toBe('No credits available. Add funds to use MindsHub.');
+    expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, asksOwner: true }))
+      .toBe('Plan limit reached. Ask an owner of your organization to turn on balance use.');
     expect(friendlyProviderError('HTTP 429', reason, { balanceOff: true, walletEmpty: true }))
       .toBe('Plan limit reached, and the balance is empty. Turn on balance use and add funds in Billing to keep going.');
   });

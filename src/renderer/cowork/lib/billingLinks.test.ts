@@ -57,6 +57,13 @@ describe('the copy for someone who cannot add funds', () => {
 });
 
 describe('each wallet action needs its own permission', () => {
+  it('keeps the balance-use setting for whoever can change the plan', () => {
+    expect(mayTakeBillingAction({ reachable: true, isBillingOwner: false, walletCanConsume: true }, 'turnOnBalanceUse')).toBe(false);
+    expect(mayTakeBillingAction({ reachable: true, isBillingOwner: true, walletCanConsume: true }, 'turnOnBalanceUse')).toBe(true);
+    // A read that failed says nothing about the viewer.
+    expect(mayTakeBillingAction({ reachable: false, isBillingOwner: false }, 'turnOnBalanceUse')).toBe(true);
+  });
+
   const read = (billingAccess: Record<string, boolean> | null) => ({
     reachable: true, isBillingOwner: false, walletCanConsume: true, billingAccess,
   });

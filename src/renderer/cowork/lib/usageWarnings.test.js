@@ -1004,6 +1004,13 @@ describe('deriveComposerWarning on a plan', () => {
       expect(usageActionUrl(w.actions[0], { isBillingOwner: false })).toBe(MINDS_BALANCE_USE_URL);
     });
 
+    it('off, for someone who cannot change the plan: asks an owner to turn it on, with no button for it', () => {
+      const member = { ...read(100, false), isBillingOwner: false, walletCanConsume: true };
+      const w = deriveComposerWarning(member);
+      expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Ask an owner of your organization to turn on balance use. Each use stops counting 5 hours after it happens.`);
+      expect(w.actions.map((a) => a.key)).not.toContain('turnOnBalanceUse');
+    });
+
     it('off with an empty wallet: asks for funds as well, and offers both', () => {
       const w = deriveComposerWarning(read(100, false, EMPTY_WALLET));
       expect(w.body).toMatch(/^Tasks on your plan are paused until .+\. Turn on balance use and add funds in Billing to keep going at API rates\./);
@@ -1057,6 +1064,24 @@ describe('deriveComposerWarning on a plan', () => {
     expect(funded.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'upgrade']);
     // A model no tier covers still runs on the wallet.
     expect(deriveComposerWarning(off(EMPTY_WALLET), { model: 'claude-opus-5-5', coveredByTier: null })?.kind).not.toBe('not_in_tier_balance_off');
+  });
+
+  it('with balance use off, asks someone who cannot change the plan to get an owner to, for a pick outside it', () => {
+    const read = planRead('plus', [{ window: '5h', percentUsed: 10, resetsAt: IN_2H }], { balance: { usd: 50, canConsume: true, hasToppedUp: true } });
+    const member = { ...read, isBillingOwner: false, walletCanConsume: true, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    const w = deriveComposerWarning(member, { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(w.body).toBe('Ask an owner of your organization to turn on balance use.');
+    expect(w.actions.map((a) => a.key)).not.toContain('turnOnBalanceUse');
+  });
+
+  it('tells someone who may set up auto top up but not add funds that they can, beside its button', () => {
+    const read = { reachable: true, isBillingOwner: false, walletCanConsume: false, balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+      autoTopUp: { enabled: false, status: 'ok' }, billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true } };
+    const w = deriveComposerWarning(read);
+    expect(w.actions.map((a) => a.key)).toContain('setUpAutoTopUp');
+    expect(w.body).toMatch(/You can also set up auto top up\.$/);
+    const none = deriveComposerWarning({ ...read, billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: false } });
+    expect(none.body).not.toMatch(/auto top up/);
   });
 
   it('says nothing about plan windows on a provider other than MindsHub', () => {

@@ -32,6 +32,9 @@
       },
       "balanceEmptySentence": "你的余额已用完。",
       "balanceEmptySentenceMember": "你的余额已用完。请让你所在组织的管理员充值。",
+      "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
+      "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
+      "autoTopUpYouCan": "你也可以设置自动充值。",
       "percentLeft": "免费额度剩余 {percent}",
       "autoTopUpFailed": {
         "title": "自动充值失败",
@@ -92,9 +95,13 @@
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
         "pausedWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你所在组织的管理员充值。",
         "pausedBalanceOff": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffMember": "在有更多可用之前，你套餐中的任务已暂停。请让你组织的所有者开启余额使用。",
         "pausedBalanceOffWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用即可按 API 价格继续。",
+        "pausedBalanceOffWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你组织的所有者开启余额使用。",
         "pausedBalanceOffFunds": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用并充值即可按 API 价格继续。",
+        "pausedBalanceOffFundsMember": "在有更多可用之前，你套餐中的任务已暂停。请让你组织的所有者开启余额使用并充值。",
         "pausedBalanceOffFundsWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用并充值即可按 API 价格继续。",
+        "pausedBalanceOffFundsWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
         "lowTitle": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
         "lowThenWallet": "之后，在有更多可用之前，任务将按 API 价格从余额继续。",
         "lowThenWalletIfOn": "之后，如已在账单中开启余额使用，任务将按 API 价格从余额继续；否则将暂停到有更多可用时。",
@@ -108,7 +115,9 @@
       "notInPlan": {
         "title": "此模型不在你的套餐内",
         "balanceOff": "在账单中开启余额使用即可按 API 费率使用。",
-        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。"
+        "balanceOffMember": "请让你组织的所有者开启余额使用。",
+        "balanceOffFunds": "在账单中开启余额使用并充值即可按 API 费率使用。",
+        "balanceOffFundsMember": "请让你组织的所有者开启余额使用并充值。"
       }
     },
     "scheduleWhen": {
@@ -158,7 +167,9 @@
         "freeAirPaused": "免费模型目前已暂停。",
         "budgetExceeded": "预算已用完。",
         "planLimit": "已达套餐上限。在账单中开启余额使用即可继续。",
+        "planLimitMember": "已达套餐上限。请让你组织的所有者开启余额使用。",
         "planLimitFunds": "已达套餐上限，且余额已用完。在账单中开启余额使用并充值即可继续。",
+        "planLimitFundsMember": "已达套餐上限，且余额已用完。请让你组织的所有者开启余额使用并充值。",
         "walletEmptyMobile": "没有可用积分。",
         "walletEmptyMember": "没有可用积分。请让你所在组织的管理员充值。"
       },
@@ -288,9 +299,13 @@
         "outOfCreditsBoth": "余额已用完，两个模型均已停止。请充值以继续对比。",
         "outOfCreditsOne": "余额已用完，{name} 已停止。请充值以继续对比。",
         "balanceOffBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffBothMember": "两个模型都已在套餐上限处停止。请让你组织的所有者开启余额使用。",
         "balanceOffOne": "{name} 已在套餐上限处停止。在账单中开启余额使用即可继续对比。",
+        "balanceOffOneMember": "{name} 已在套餐上限处停止。请让你组织的所有者开启余额使用。",
         "balanceOffFundsBoth": "两个模型都已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
+        "balanceOffFundsBothMember": "两个模型都已在套餐上限处停止。请让你组织的所有者开启余额使用并充值。",
         "balanceOffFundsOne": "{name} 已在套餐上限处停止。在账单中开启余额使用并充值即可继续对比。",
+        "balanceOffFundsOneMember": "{name} 已在套餐上限处停止。请让你组织的所有者开启余额使用并充值。",
         "bothWorking": "两个模型都完成后，即可继续发送。",
         "oneWorking": "{name} 完成后，即可继续发送。",
         "bothContinued": "两侧都已作为任务继续，此对比无法再发送消息。",

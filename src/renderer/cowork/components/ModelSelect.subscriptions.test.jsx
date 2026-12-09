@@ -163,6 +163,39 @@ describe('ModelSelect for a member who cannot add funds', () => {
   });
 });
 
+describe('ModelSelect with balance use off, for someone who cannot change the plan', () => {
+  const open = async (usage, name) => {
+    render(
+      <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud' }}>
+        <ModelSelect value="mindshub_air" onValueChange={vi.fn()} options={buildModelPickerOptions(MODELS, META)} />
+      </HubUsageContext.Provider>,
+    );
+    await userEvent.click(screen.getByRole('combobox'));
+    return screen.findByRole('option', { name });
+  };
+  const offPlan = { ...plan('plus'), useBalanceBeyondPlan: false };
+
+  it('reads a row outside the plan as not in the plan, not Needs credits, and says on hover to ask an owner', async () => {
+    const balance = { usd: 12, canConsume: true, alert: null };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: true, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(within(opus).getByText('Not in your plan')).toBeInTheDocument();
+    expect(within(opus).queryByText('Needs credits')).toBeNull();
+    expect(within(opus).queryByRole('button')).toBeNull();
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use.');
+  });
+
+  it('with an empty balance, asks the owner for funds as well', async () => {
+    const balance = { usd: 0, canConsume: false, alert: 'depleted' };
+    const opus = await open({ reachable: true, isBillingOwner: false, walletCanConsume: false, plan: offPlan, balance }, /Claude Opus 5\.5/);
+    expect(opus).toHaveAttribute('title', 'Ask an owner of your organization to turn on balance use and add funds.');
+  });
+
+  it('keeps the owner\'s Use balance on the same row', async () => {
+    const opus = await open({ reachable: true, isBillingOwner: true, plan: offPlan }, /Claude Opus 5\.5/);
+    expect(within(opus).getByRole('button', { name: 'Use balance' })).toBeInTheDocument();
+  });
+});
+
 describe('ModelSelect on Free: a row the wallet locks names the plan that includes it', () => {
   // A Free org with an empty wallet: auth locks priced models with no reason,
   // never model_not_in_tier.

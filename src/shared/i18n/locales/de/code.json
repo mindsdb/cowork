@@ -1453,14 +1453,20 @@
     "windowBalanceOff": {
       "title": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
       "body": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyUntilMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "bodyFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
-      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen."
+      "bodyFundsMember": "Pausiert, bis es zurückgesetzt wird. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyUntilFundsMember": "Pausiert bis {time}. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "notInTierBalanceOff": {
       "title": "{model} ist nicht in Ihrem Plan enthalten",
       "body": "Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
-      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
+      "bodyMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+      "bodyFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
     },
     "freeAirPaused": {
       "title": "Kostenlose Modelle sind pausiert",

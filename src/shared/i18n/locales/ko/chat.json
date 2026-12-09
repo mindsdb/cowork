@@ -105,6 +105,7 @@
       "balanceRanOut": "이 작업이 끝나기 전에 잔액이 모두 소진되었습니다. 다른 작업을 시작하기 전에 잔액을 충전하세요.",
       "balanceEmptyAirLeft": "잔액이 없어 이 모델을 실행할 수 없습니다. MindsHub Air는 아직 무료 제공량으로 실행할 수 있습니다.",
       "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
+      "autoTopUpYouCan": "자동 충전을 설정할 수도 있습니다.",
       "providerUnavailableTitle": "공급자를 일시적으로 사용할 수 없습니다",
       "providerPausedBody": "공급자가 요청을 일시 중지했습니다. 나중에 다시 시도하거나 관리자에게 문의하세요.",
       "freeAirPausedTitle": "무료 모델이 일시 중지되었습니다",
@@ -137,9 +138,13 @@
       "windowPausedMember": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다. 초기화될 때까지 일시 중지됩니다. 조직 관리자에게 잔액 충전을 요청하세요.",
       "windowUsedUpBalanceOffTitle": "{window, select, 7d {주간} 5h {5시간} other {플랜}} 제공량을 모두 사용했습니다",
       "windowPausedUntilBalanceOff": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "windowPausedUntilBalanceOffMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
       "windowPausedBalanceOff": "초기화될 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffMember": "초기화될 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
       "windowPausedUntilBalanceOffFunds": "{time}까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "windowPausedUntilBalanceOffFundsMember": "{time}까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "windowPausedBalanceOffFunds": "초기화될 때까지 일시 중지됩니다. 지금 계속하려면 결제에서 잔액 사용을 켜고 잔액을 충전해 API 요금으로 결제하세요.",
+      "windowPausedBalanceOffFundsMember": "초기화될 때까지 일시 중지됩니다. 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "turnOnBalanceUse": "잔액 사용 켜기",
       "planOffer": "{tier, select, pro {또는 이 모델이 포함된 Pro를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.} other {또는 Plus를 구독하면 사용한 만큼 결제하는 대신 더 많은 제공량을 받을 수 있습니다.}}",
       "planNowActive": "이제 {tier, select, pro {Pro} other {Plus}} 플랜입니다. 계속하려면 작업을 다시 보내세요."
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나 잔액을 충전하면 API 요금으로 사용할 수 있습니다.",
       "notInTierBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 관리자에게 잔액 충전을 요청하세요.",
       "notInTierBalanceOffBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나 결제에서 잔액 사용을 켜면 API 요금으로 사용할 수 있습니다.",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다."
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 업그레이드하거나, 결제에서 잔액 사용을 켜고 잔액을 충전하면 API 요금으로 사용할 수 있습니다.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model}은(는) Plus에 포함됩니다.} pro {{model}은(는) Pro에 포함됩니다.} other {현재 플랜에 {model}이(가) 포함되지 않습니다.}} 조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요."
     },
     "overloaded": {
       "theModelProvider": "모델 공급자",

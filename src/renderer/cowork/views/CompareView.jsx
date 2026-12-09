@@ -28,7 +28,7 @@ import { useHubUsageContext } from '../lib/hubUsageContext';
 import { USAGE_ACTIONS, balanceKnownEmpty, deriveUsageWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useElementWidth } from '../hooks/useElementWidth';
-import { asksAdminForFunds, billingActions, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingActions, offersBilling } from '../lib/billingLinks';
 import {
   trackBillingOpened,
   trackCompareViewOpened,
@@ -140,7 +140,7 @@ function useCreditNotices(modelIds, modelCoveredByTier = null) {
     model: model || null,
     coveredByTier: modelCoveredByTier?.[model] ?? null,
   }));
-  return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage) };
+  return { notices, isBillingOwner: !!usage?.isBillingOwner, asksAdmin: asksAdminForFunds(usage), asksOwner: asksOwnerForPlan(usage) };
 }
 
 function openBilling(action, isBillingOwner, trigger, consoleLink) {
@@ -1004,7 +1004,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
   else if (firstSend) starting = firstSendFailed ? 'firstFailed' : 'sending';
   const balanceOff = SIDE_LABELS.filter((l) => turns[l][turns[l].length - 1]?.balanceUse === 'off');
   const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
-  const block = composerBlock(target, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin });
+  const block = composerBlock(target, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner });
   const cannotJudge = unjudgeableReason(turns.a, turns.b, names);
 
   const submit = () => {
@@ -1125,7 +1125,7 @@ function ComparisonDetail({ comparisonId, models, modelMeta, projects, agentLabe
             // What the pane itself sends (a pick on a question that timed out)
             // follows the composer's rules for that side alone, so a pane never
             // sends what the composer would refuse, or nothing at all.
-            onSendHere={composerBlock(label, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin })
+            onSendHere={composerBlock(label, sideState, names, { outOfCredits, balanceOff, walletEmpty, starting, asksAdmin: credits.asksAdmin, asksOwner: credits.asksOwner })
               ? undefined
               : (text) => sendToSides(text, [label])}
             onContinue={() => setContinuing(label)}

@@ -6,7 +6,7 @@ import { useAccountUser } from '../../hooks/useAccountUser';
 import { useConsoleLink } from '../../hooks/useConsoleLink';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
 import { trackBillingOpened } from '../../lib/analytics';
-import { asksAdminForFunds, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from '../../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from '../../lib/billingLinks';
 import {
   USAGE_ACTIONS,
   usageActionUrl,
@@ -118,7 +118,7 @@ const AFTER_CAP_KEY = { true: 'usage.plan.afterCap', false: 'usage.plan.afterCap
 /* Settings → Usage's plan card for Plus and Pro (ENG-4186): which plan, when
    it renews or ends, the two window meters, and Upgrade or Manage. Free and
    no plan render no card: Free sees its allowance as before, plus Get Plus. */
-function PlanCard({ plan, upgrade, isBillingOwner = false }) {
+function PlanCard({ plan, upgrade, isBillingOwner = false, asksOwner = false }) {
   const { t } = useTranslation('settingsSystem');
   if (!isPaidPlan(plan)) return null;
   // Inside the mobile app the card shows the plan and its windows only: no
@@ -142,12 +142,17 @@ function PlanCard({ plan, upgrade, isBillingOwner = false }) {
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
       {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
       {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
-      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t(AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}</div>}
+      {windows && billing && (
+        <div className="text-[12px] text-ink-3 mt-1">
+          {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
+          {t(balanceOff && asksOwner ? 'usage.plan.afterCapBalanceOffMember' : AFTER_CAP_KEY[String(plan.useBalanceBeyondPlan)])}
+        </div>
+      )}
       {/* The way to the setting the line above names (ENG-4707). */}
-      {(upgrade.eligible || balanceOff) && (
+      {(upgrade.eligible || (balanceOff && !asksOwner)) && (
         <div className="flex flex-wrap gap-2 mt-3">
-          {balanceOff && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
-          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff ? 'default' : 'primary'} />}
+          {balanceOff && !asksOwner && <ActionButton action={USAGE_ACTIONS.turnOnBalanceUse} isBillingOwner={isBillingOwner} variant="primary" />}
+          {upgrade.eligible && <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant={balanceOff && !asksOwner ? 'default' : 'primary'} />}
           {upgrade.eligible && <Button
             variant="default"
             size="sm"
@@ -300,7 +305,9 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
       <div className={`text-[12px] mt-3 ${autoLine.tone}`}>{autoLine.text}</div>
       {/* A member can't add funds or change auto top up: they're asked to get an admin to, with no buttons for it. */}
       {asksAdmin && offersBilling() && (
-        <div className="text-[12px] text-ink-3 mt-2">{t('usage.balance.askAdmin')}</div>
+        <div className="text-[12px] text-ink-3 mt-2">
+          {may('setUpAutoTopUp') ? `${t('usage.balance.askAdmin')} ${t('usage.balance.autoTopUpYouCan')}` : t('usage.balance.askAdmin')}
+        </div>
       )}
       {/* Only when the read can't say what this viewer may do. */}
       {!billingAccessOf(usage) && !isBillingOwner && offersBilling() && (
@@ -365,7 +372,7 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
   } else {
     body = (
       <>
-        <PlanCard plan={upgrade.plan} upgrade={upgrade} isBillingOwner={!!usage?.isBillingOwner} />
+        <PlanCard plan={upgrade.plan} upgrade={upgrade} isBillingOwner={!!usage?.isBillingOwner} asksOwner={asksOwnerForPlan(usage)} />
         {!paidPlan && (
           <FreeTokensCard
             free={usage.freeTokens}

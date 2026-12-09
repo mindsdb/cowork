@@ -263,7 +263,9 @@
     "viewBudgetsArrow": "查看预算 →",
     "planLimit": "已达套餐上限。",
     "planLimitFunds": "已达套餐上限，且你的余额已用完。",
-    "turnOnBalanceUse": "开启余额使用 →"
+    "turnOnBalanceUse": "开启余额使用 →",
+    "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
+    "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。"
   },
   "providers": {
     "title": "LLM 服务商",
@@ -341,11 +343,17 @@
     "modelNeedsCreditsNoLink": "{model} 需要积分。",
     "topUpBalance": "充值余额",
     "modelPausedBalanceOff": "{model} 已暂停，{time} 恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffMember": "{model} 已暂停，{time} 恢复。请让你组织的所有者开启余额使用。",
     "modelPausedBalanceOffNoTime": "{model} 已暂停，待你的套餐额度重置后恢复。{link}即可继续使用。",
+    "modelPausedBalanceOffNoTimeMember": "{model} 已暂停，待你的套餐额度重置后恢复。请让你组织的所有者开启余额使用。",
     "modelNotInPlanBalanceOff": "{model} 不在你的套餐内。{link}即可用余额使用。",
+    "modelNotInPlanBalanceOffMember": "{model} 不在你的套餐内。请让你组织的所有者开启余额使用。",
     "modelPausedBalanceOffFunds": "{model} 已暂停，{time} 恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffFundsMember": "{model} 已暂停，{time} 恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "modelPausedBalanceOffNoTimeFunds": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。{link}并{funds}即可继续使用。",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} 已暂停，待你的套餐额度重置后恢复，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "modelNotInPlanBalanceOffFunds": "{model} 不在你的套餐内，且你的余额为空。{link}并{funds}即可用余额使用。",
+    "modelNotInPlanBalanceOffFundsMember": "{model} 不在你的套餐内，且你的余额为空。请让你组织的所有者开启余额使用并充值。",
     "turnOnBalanceUse": "开启余额使用",
     "addFundsInline": "充值",
     "modelBudgetReached": "适用的预算已用完，无法运行 {model}。",

@@ -146,6 +146,30 @@ describe('stopped-task cards for a member who cannot add funds', () => {
     expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['the plan-window card', () => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" balanceUse="off" />],
+    ['the model-outside-the-plan card', () => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" balanceUse="off" />],
+  ])('%s with balance use off asks a member to get an owner to turn it on, with no button for it', (_name, card) => {
+    const { unmount } = render(withUsage(MEMBER, card()));
+    expect(screen.getByText(/Ask an owner of your organization to turn on balance use and add funds\./)).toBeInTheDocument();
+    expect(screen.queryByText(/turn on balance use (and add funds )?in Billing/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
+    unmount();
+    render(withUsage(OWNER, card()));
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
+    expect(screen.queryByText(/Ask an owner/)).toBeNull();
+  });
+
+  it('tells someone asked to get an admin to add funds that they may still set up auto top up, beside its button', () => {
+    const AUTO_ONLY = read({ billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true } });
+    const { unmount } = render(withUsage(AUTO_ONLY, <AllowanceExhaustedCard usage={AUTO_ONLY} />));
+    expect(screen.getByText(/You can also set up auto top up\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Set up auto top up' })).toBeInTheDocument();
+    unmount();
+    render(withUsage(MEMBER, <AllowanceExhaustedCard usage={MEMBER} />));
+    expect(screen.queryByText(/You can also set up auto top up/)).toBeNull();
+  });
+
   it("asks a member to get an admin to fix a failed auto top up, with neither of the owner's buttons", () => {
     const task = {
       id: 'conv-a',

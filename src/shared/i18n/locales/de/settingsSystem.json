@@ -211,6 +211,8 @@
       "spentThisPeriod": "Guthaben in diesem Zeitraum verbraucht",
       "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern.",
       "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "emptyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
     },
     "signIn": {
@@ -243,6 +245,7 @@
       "afterCap": "Wenn Sie ein Limit erreichen, laufen Aufgaben zu API-Preisen über Ihr Guthaben weiter oder pausieren, bis wieder mehr verfügbar ist.",
       "afterCapIfOn": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist, es sei denn, Sie haben die Guthabennutzung unter Abrechnung aktiviert. Dann laufen sie zu API-Preisen weiter.",
       "afterCapBalanceOff": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung unter Abrechnung, damit sie zu API-Preisen weiterlaufen.",
+      "afterCapBalanceOffMember": "Wenn Sie ein Limit erreichen, pausieren Aufgaben, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "refresh": "{windows, select, 5h {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden. Es wird nicht an einem festen Tag zurückgesetzt.} 7d {Das Wochenlimit zählt Ihre Nutzung der letzten 7 Tage. Es wird nicht an einem festen Tag zurückgesetzt.} other {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.}}",
       "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
       "manage": "Verwalten"

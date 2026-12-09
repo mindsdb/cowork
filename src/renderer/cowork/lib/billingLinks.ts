@@ -53,6 +53,14 @@ export function billingAccessOf(usage: UsageRead): BillingAccess | null {
   return null;
 }
 
+/** Whether this viewer can't change the plan's settings, such as balance use
+ *  beyond the plan, so the copy asks an owner to. Plans exist only on personal
+ *  organizations, and only their owner may change one (auth's plan endpoints),
+ *  so anyone the entitlements read says is not an owner or admin is asked to. */
+export function asksOwnerForPlan(usage: UsageRead): boolean {
+  return !!usage?.reachable && usage.isBillingOwner === false && typeof usage.walletCanConsume === 'boolean';
+}
+
 /** Whether this viewer can't add funds, so the copy asks an admin to. */
 export function asksAdminForFunds(usage: UsageRead): boolean {
   const access = billingAccessOf(usage);
@@ -62,6 +70,7 @@ export function asksAdminForFunds(usage: UsageRead): boolean {
 /** Whether this viewer may take a usage action (`USAGE_ACTIONS` key): each
  *  wallet action needs its own permission, and anything else is open. */
 export function mayTakeBillingAction(usage: UsageRead, key: string | undefined): boolean {
+  if (key === 'turnOnBalanceUse') return !asksOwnerForPlan(usage);
   const access = billingAccessOf(usage);
   if (!access) return true;
   if (key === 'addFunds') return access.topUp;

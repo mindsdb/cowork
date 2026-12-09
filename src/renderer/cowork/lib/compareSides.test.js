@@ -666,6 +666,12 @@ describe('composerBlock when the balance ran out', () => {
     expect(member.addFunds).toBeUndefined();
   });
 
+  it('asks someone who cannot change the plan to get an owner to turn on balance use, with no button', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'], balanceOff: ['a', 'b'], walletEmpty: true, asksAdmin: true, asksOwner: true })).toEqual({
+      message: "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use and add funds.", canSwitch: false, action: 'askOwner',
+    });
+  });
+
   it('asks an owner to add funds with a button, and a member to get an admin to, with none', () => {
     expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'] })).toEqual({
       message: 'Both models stopped because the balance ran out. Add funds to keep comparing.', canSwitch: false, action: 'addFunds',

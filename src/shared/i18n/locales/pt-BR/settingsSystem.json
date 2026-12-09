@@ -211,6 +211,8 @@
       "spentThisPeriod": "de crédito gasto neste período",
       "notOwner": "Somente o responsável pelo faturamento da sua organização pode adicionar fundos ou alterar a recarga automática.",
       "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+      "askOwnerBalanceUse": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "emptyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
     },
     "signIn": {
@@ -243,6 +245,7 @@
       "afterCap": "Ao atingir um limite, as tarefas continuam com seu saldo a preços de API, ou pausam até haver mais disponível.",
       "afterCapIfOn": "Ao atingir um limite, as tarefas pausam até haver mais disponível, a menos que você tenha ativado o uso do saldo em Cobrança, que as mantém a preços de API.",
       "afterCapBalanceOff": "Ao atingir um limite, as tarefas pausam até haver mais disponível. Ative o uso do saldo em Cobrança para mantê-las a preços de API.",
+      "afterCapBalanceOffMember": "Ao atingir um limite, as tarefas pausam até haver mais disponível. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "refresh": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",
       "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
       "manage": "Gerenciar"

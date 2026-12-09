@@ -32,6 +32,9 @@
       },
       "balanceEmptySentence": "Il tuo saldo è a zero.",
       "balanceEmptySentenceMember": "Il tuo saldo è a zero. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+      "askOwnerBalanceUse": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "askOwnerBalanceUseFunds": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "autoTopUpYouCan": "Puoi anche configurare la ricarica automatica.",
       "percentLeft": "Ti resta il {percent} della quota gratuita",
       "autoTopUpFailed": {
         "title": "Ricarica automatica non riuscita",
@@ -92,9 +95,13 @@
         "pausedWithTimeMobile": "Le attività del tuo piano sono in pausa fino alle {time}.",
         "pausedWithTimeMember": "Le attività del tuo piano sono in pausa fino alle {time}. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
         "pausedBalanceOff": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Attiva l'uso del saldo in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffMember": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
         "pausedBalanceOffWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffWithTimeMember": "Le attività del tuo piano sono in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
         "pausedBalanceOffFunds": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffFundsMember": "Le attività del tuo piano sono in pausa finché non ci sarà altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "pausedBalanceOffFundsWithTime": "Le attività del tuo piano sono in pausa fino alle {time}. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare a tariffe API.",
+        "pausedBalanceOffFundsWithTimeMember": "Le attività del tuo piano sono in pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "lowTitle": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}}",
         "lowThenWallet": "Dopo, le attività continuano dal tuo saldo a tariffe API finché non ci sarà altro disponibile.",
         "lowThenWalletIfOn": "Dopo, le attività continuano dal tuo saldo a tariffe API se hai attivato l'uso del saldo in Fatturazione, altrimenti vanno in pausa finché non ci sarà altro disponibile.",
@@ -108,7 +115,9 @@
       "notInPlan": {
         "title": "Questo modello non è incluso nel tuo piano",
         "balanceOff": "Attiva l’uso del saldo in Fatturazione per usarlo alle tariffe API.",
-        "balanceOffFunds": "Attiva l’uso del saldo e aggiungi fondi in Fatturazione per usarlo alle tariffe API."
+        "balanceOffMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+        "balanceOffFunds": "Attiva l’uso del saldo e aggiungi fondi in Fatturazione per usarlo alle tariffe API.",
+        "balanceOffFundsMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
       }
     },
     "scheduleWhen": {
@@ -158,7 +167,9 @@
         "freeAirPaused": "I modelli gratuiti sono sospesi al momento.",
         "budgetExceeded": "Un budget è esaurito.",
         "planLimit": "Limite del piano raggiunto. Attiva l'uso del saldo in Fatturazione per continuare.",
+        "planLimitMember": "Limite del piano raggiunto. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
         "planLimitFunds": "Limite del piano raggiunto e il saldo è a zero. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare.",
+        "planLimitFundsMember": "Limite del piano raggiunto e il saldo è a zero. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "walletEmptyMobile": "Nessun credito disponibile.",
         "walletEmptyMember": "Nessun credito disponibile. Chiedi a un amministratore della tua organizzazione di aggiungere fondi."
       },
@@ -288,9 +299,13 @@
         "outOfCreditsBoth": "Entrambi i modelli si sono fermati perché il saldo è esaurito. Aggiungi fondi per continuare il confronto.",
         "outOfCreditsOne": "{name} si è fermato perché il saldo è esaurito. Aggiungi fondi per continuare il confronto.",
         "balanceOffBoth": "Entrambi i modelli si sono fermati al limite del tuo piano. Attiva l'uso del saldo in Fatturazione per continuare il confronto.",
+        "balanceOffBothMember": "Entrambi i modelli si sono fermati al limite del tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
         "balanceOffOne": "{name} si è fermato al limite del tuo piano. Attiva l'uso del saldo in Fatturazione per continuare il confronto.",
+        "balanceOffOneMember": "{name} si è fermato al limite del tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
         "balanceOffFundsBoth": "Entrambi i modelli si sono fermati al limite del tuo piano. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare il confronto.",
+        "balanceOffFundsBothMember": "Entrambi i modelli si sono fermati al limite del tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "balanceOffFundsOne": "{name} si è fermato al limite del tuo piano. Attiva l'uso del saldo e aggiungi fondi in Fatturazione per continuare il confronto.",
+        "balanceOffFundsOneMember": "{name} si è fermato al limite del tuo piano. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
         "bothWorking": "Potrai continuare quando entrambi i modelli avranno finito.",
         "oneWorking": "Potrai continuare quando {name} avrà finito.",
         "bothContinued": "Entrambi i lati sono proseguiti come attività, quindi questo confronto non accetta altri messaggi.",

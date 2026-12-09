@@ -105,6 +105,7 @@
       "balanceRanOut": "Seu saldo acabou antes de esta tarefa terminar. Adicione fundos antes de iniciar outra tarefa.",
       "balanceEmptyAirLeft": "Seu saldo está vazio, então este modelo não pode ser executado. O MindsHub Air ainda pode ser executado com sua cota gratuita.",
       "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
+      "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "providerUnavailableTitle": "O provedor está temporariamente indisponível",
       "providerPausedBody": "O provedor pausou as solicitações. Tente novamente mais tarde ou fale com seu administrador.",
       "freeAirPausedTitle": "Os modelos gratuitos estão pausados",
@@ -137,9 +138,13 @@
       "windowPausedMember": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}. Pausado até a renovação. Peça a um administrador da sua organização para adicionar fundos.",
       "windowUsedUpBalanceOffTitle": "Você usou sua cota {window, select, 7d {semanal} 5h {de 5 horas} other {do plano}}",
       "windowPausedUntilBalanceOff": "Pausado até {time}. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "windowPausedUntilBalanceOffMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "windowPausedBalanceOff": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo em Cobrança para pagar a preços de API.",
+      "windowPausedBalanceOffMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "windowPausedUntilBalanceOffFunds": "Pausado até {time}. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "windowPausedUntilBalanceOffFundsMember": "Pausado até {time}. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "windowPausedBalanceOffFunds": "Pausado até a cota renovar. Para continuar agora, ative o uso do saldo e adicione fundos em Cobrança para pagar a preços de API.",
+      "windowPausedBalanceOffFundsMember": "Pausado até a cota renovar. Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "turnOnBalanceUse": "Ativar uso do saldo",
       "planOffer": "{tier, select, pro {Ou assine o Pro, que inclui este modelo, para ter uma cota maior em vez de pagar conforme o uso.} other {Ou assine o Plus para ter uma cota maior em vez de pagar conforme o uso.}}",
       "planNowActive": "Agora você está no {tier, select, pro {Pro} other {Plus}}. Envie a tarefa de novo para continuar."
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Faça upgrade ou adicione fundos para usá-lo a preços de API.",
       "notInTierBodyMember": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Peça a um administrador da sua organização para adicionar fundos.",
       "notInTierBalanceOffBody": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Faça upgrade ou ative o uso do saldo em Cobrança para usá-lo a preços de API.",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API."
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Peça a um proprietário da sua organização para ativar o uso do saldo.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} está incluído no Plus.} pro {{model} está incluído no Pro.} other {Seu plano não inclui {model}.}} Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos."
     },
     "overloaded": {
       "theModelProvider": "O provedor do modelo",

@@ -105,6 +105,7 @@
       "balanceRanOut": "Il saldo si è esaurito prima del completamento dell’attività. Aggiungi fondi prima di avviarne un’altra.",
       "balanceEmptyAirLeft": "Il saldo è esaurito, quindi questo modello non può essere eseguito. MindsHub Air può ancora funzionare con la tua quota gratuita.",
       "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+      "autoTopUpYouCan": "Puoi anche configurare la ricarica automatica.",
       "providerUnavailableTitle": "Il provider è temporaneamente non disponibile",
       "providerPausedBody": "Il provider ha sospeso le richieste. Riprova più tardi o contatta l’amministratore.",
       "freeAirPausedTitle": "I modelli gratuiti sono sospesi",
@@ -137,9 +138,13 @@
       "windowPausedMember": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino al rinnovo. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
       "windowUsedUpBalanceOffTitle": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
       "windowPausedUntilBalanceOff": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "windowPausedUntilBalanceOffMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "windowPausedBalanceOff": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "windowPausedBalanceOffMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "windowPausedUntilBalanceOffFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "windowPausedUntilBalanceOffFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
       "windowPausedBalanceOffFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "windowPausedBalanceOffFundsMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
       "turnOnBalanceUse": "Attiva uso del saldo",
       "planOffer": "{tier, select, pro {Oppure passa a Pro, che include questo modello, per una quota più ampia invece di pagare a consumo.} other {Oppure passa a Plus per una quota più ampia invece di pagare a consumo.}}",
       "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare."
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o aggiungi fondi per usarlo a tariffe API.",
       "notInTierBodyMember": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
       "notInTierBalanceOffBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API.",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "overloaded": {
       "theModelProvider": "Il provider del modello",

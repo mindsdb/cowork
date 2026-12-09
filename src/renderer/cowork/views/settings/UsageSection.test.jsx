@@ -303,6 +303,21 @@ describe('UsageSection plan card', () => {
     expect(screen.getByText(line)).toBeInTheDocument();
   });
 
+  it('asks someone who cannot change the plan to get an owner to turn on balance use, with no button', () => {
+    renderWith(usage({ isBillingOwner: false, walletCanConsume: true, plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));
+    expect(screen.getByText('When you reach a limit, tasks pause until more is available. Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Turn on balance use/ })).toBeNull();
+  });
+
+  it('tells someone who may set up auto top up but not add funds that they can, beside its button', () => {
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true,
+      billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true },
+    }));
+    expect(screen.getByText('Ask an admin of your organization to add funds. You can also set up auto top up.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Set up auto top up/ })).toBeInTheDocument();
+  });
+
   it('offers Turn on balance use only while the setting is off (ENG-4707)', async () => {
     personal();
     const { unmount } = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));

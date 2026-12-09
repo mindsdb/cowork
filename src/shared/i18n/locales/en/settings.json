@@ -263,7 +263,9 @@
     "viewBudgetsArrow": "View budgets →",
     "planLimit": "Plan limit reached.",
     "planLimitFunds": "Plan limit reached, and your balance is empty.",
-    "turnOnBalanceUse": "Turn on balance use →"
+    "turnOnBalanceUse": "Turn on balance use →",
+    "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
+    "askOwnerBalanceUseFunds": "Ask an owner of your organization to turn on balance use and add funds."
   },
   "providers": {
     "title": "LLM Providers",
@@ -341,11 +343,17 @@
     "modelNeedsCreditsNoLink": "{model} needs credits.",
     "topUpBalance": "Top up your balance",
     "modelPausedBalanceOff": "{model} is paused until {time}. {link} to keep using it.",
+    "modelPausedBalanceOffMember": "{model} is paused until {time}. Ask an owner of your organization to turn on balance use.",
     "modelPausedBalanceOffNoTime": "{model} is paused until your plan allowance resets. {link} to keep using it.",
+    "modelPausedBalanceOffNoTimeMember": "{model} is paused until your plan allowance resets. Ask an owner of your organization to turn on balance use.",
     "modelNotInPlanBalanceOff": "{model} isn't in your plan. {link} to use it from your balance.",
+    "modelNotInPlanBalanceOffMember": "{model} isn't in your plan. Ask an owner of your organization to turn on balance use.",
     "modelPausedBalanceOffFunds": "{model} is paused until {time}, and your balance is empty. {link} and {funds} to keep using it.",
+    "modelPausedBalanceOffFundsMember": "{model} is paused until {time}, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
     "modelPausedBalanceOffNoTimeFunds": "{model} is paused until your plan allowance resets, and your balance is empty. {link} and {funds} to keep using it.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} is paused until your plan allowance resets, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
     "modelNotInPlanBalanceOffFunds": "{model} isn't in your plan, and your balance is empty. {link} and {funds} to use it from your balance.",
+    "modelNotInPlanBalanceOffFundsMember": "{model} isn't in your plan, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
     "turnOnBalanceUse": "Turn on balance use",
     "addFundsInline": "add funds",
     "modelBudgetReached": "{model} can't run because a budget covering it is used up.",

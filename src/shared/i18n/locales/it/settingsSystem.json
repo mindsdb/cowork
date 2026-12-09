@@ -211,6 +211,8 @@
       "spentThisPeriod": "di credito usato in questo periodo",
       "notOwner": "Solo il responsabile della fatturazione della tua organizzazione può aggiungere fondi o modificare la ricarica automatica.",
       "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
+      "askOwnerBalanceUse": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "autoTopUpYouCan": "Puoi anche configurare la ricarica automatica.",
       "emptyMobile": "Il tuo saldo è esaurito. I modelli a pagamento non sono disponibili."
     },
     "signIn": {
@@ -243,6 +245,7 @@
       "afterCap": "Quando raggiungi un limite, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
       "afterCapIfOn": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile, a meno che tu non abbia attivato l'uso del saldo in Fatturazione, che le fa continuare a tariffe API.",
       "afterCapBalanceOff": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile. Attiva l'uso del saldo in Fatturazione per farle continuare a tariffe API.",
+      "afterCapBalanceOffMember": "Quando raggiungi un limite, le attività si mettono in pausa finché non c'è altro disponibile. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "refresh": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
       "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
       "manage": "Gestisci"

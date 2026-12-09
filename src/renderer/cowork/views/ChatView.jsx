@@ -103,7 +103,7 @@ import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
 import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
 import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL } from '../../lib/mindsUrls';
-import { asksAdminForFunds, billingAccessOf, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
@@ -1616,7 +1616,10 @@ export function AllowanceExhaustedCard({
       // balance to fall onto, so the turn ended.
       kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
-      body={allowanceStopCopy({ resetAt, usage })}
+      // Asked to get an admin to add funds but free to set up auto top up: said so beside its button.
+      body={asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
+        ? `${allowanceStopCopy({ resetAt, usage })} ${t('chatView.cards.autoTopUpYouCan')}`
+        : allowanceStopCopy({ resetAt, usage })}
       buttons={billingActions([
         ...(getPlus ? [{
           label: upgradeAction('plus').label,
@@ -1683,7 +1686,8 @@ export function WindowAllowanceExhaustedCard({
   const { t } = useTranslation('chat');
   const upgrade = useUpgradeOffer();
   const consoleLink = useConsoleLink();
-  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
   const asksAdmin = useAsksAdmin();
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   const until = formatResetTime(resetAt);
@@ -1700,6 +1704,9 @@ export function WindowAllowanceExhaustedCard({
   // Balance use is off (ENG-4707): money in the balance doesn't help until it's turned on.
   if (balanceUse === 'off' && offersBilling()) {
     const funds = walletEmpty ? 'Funds' : '';
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    const asksOwner = asksOwnerForPlan(hubUsageForCard);
+    const ownerAsk = asksOwner ? 'Member' : '';
     return (
       <ActionCard
         deleting={deleting}
@@ -1708,10 +1715,10 @@ export function WindowAllowanceExhaustedCard({
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.windowUsedUpBalanceOffTitle', { window: windowKey })}
         body={until
-          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}`, { time: until })
-          : t(`chatView.cards.windowPausedBalanceOff${funds}`)}
+          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}${ownerAsk}`, { time: until })
+          : t(`chatView.cards.windowPausedBalanceOff${funds}${ownerAsk}`)}
         buttons={[
-          balanceUseButton(consoleLink, true),
+          ...(asksOwner ? [] : [balanceUseButton(consoleLink, true)]),
           ...(walletEmpty && !asksAdmin ? [addFundsButton(consoleLink, isBillingOwner, 'window_allowance_exhausted')] : []),
           ...proButton,
         ]}
@@ -2336,7 +2343,8 @@ export function ModelUnavailableCard({
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
-  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
+  const hubUsageForCard = useHubUsageContext()?.usage;
+  const walletEmpty = balanceKnownEmpty(hubUsageForCard);
   const asksAdmin = useAsksAdmin();
   // Same naming rule as the picker (ENG-1638): MindsHub's catalog label when we
   // hold one, else the id-derived form. This card used to call the bare
@@ -2380,6 +2388,8 @@ export function ModelUnavailableCard({
     // Balance use is off (ENG-4707): funds alone won't run it, so offer the setting instead.
     const balanceOff = billing && balanceUse === 'off';
     const offFunds = balanceOff && walletEmpty;
+    // Only the plan's owner can turn balance use on; anyone else asks them to.
+    const ownerAsk = balanceOff && asksOwnerForPlan(hubUsageForCard) ? 'Member' : '';
     return (
       <ActionCard
         deleting={deleting}
@@ -2390,14 +2400,14 @@ export function ModelUnavailableCard({
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
         body={billing
-          ? t(offFunds ? 'chatView.model.notInTierBalanceOffFundsBody'
-            : balanceOff ? 'chatView.model.notInTierBalanceOffBody'
+          ? t(offFunds ? `chatView.model.notInTierBalanceOffFundsBody${ownerAsk}`
+            : balanceOff ? `chatView.model.notInTierBalanceOffBody${ownerAsk}`
               : billingCopyKey('chatView.model.notInTierBody', { asksAdmin }), { model: label, tier: tier || 'other' })
           : t('chatView.model.askOperatorBody')}
         buttons={[
           ...billingActions([
             // Balance use off: the setting leads, as everywhere else (ENG-4707).
-            ...(balanceOff ? [balanceUseButton(consoleLink, true)] : []),
+            ...(balanceOff && !ownerAsk ? [balanceUseButton(consoleLink, true)] : []),
             ...(canUpgrade ? [{
               label: upgradeAction(offerTier).label,
               onClick: () => upgrade.open(offerTier, 'model_card'),

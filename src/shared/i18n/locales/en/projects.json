@@ -32,6 +32,9 @@
       },
       "balanceEmptySentence": "Your balance is empty.",
       "balanceEmptySentenceMember": "Your balance is empty. Ask an admin of your organization to add funds.",
+      "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
+      "askOwnerBalanceUseFunds": "Ask an owner of your organization to turn on balance use and add funds.",
+      "autoTopUpYouCan": "You can also set up auto top up.",
       "percentLeft": "{percent} of your free allowance left",
       "autoTopUpFailed": {
         "title": "Auto top up failed",
@@ -92,9 +95,13 @@
         "pausedWithTimeMobile": "Tasks on your plan are paused until {time}.",
         "pausedWithTimeMember": "Tasks on your plan are paused until {time}. Ask an admin of your organization to add funds.",
         "pausedBalanceOff": "Tasks on your plan are paused until more is available. Turn on balance use in Billing to keep going at API rates.",
+        "pausedBalanceOffMember": "Tasks on your plan are paused until more is available. Ask an owner of your organization to turn on balance use.",
         "pausedBalanceOffWithTime": "Tasks on your plan are paused until {time}. Turn on balance use in Billing to keep going at API rates.",
+        "pausedBalanceOffWithTimeMember": "Tasks on your plan are paused until {time}. Ask an owner of your organization to turn on balance use.",
         "pausedBalanceOffFunds": "Tasks on your plan are paused until more is available. Turn on balance use and add funds in Billing to keep going at API rates.",
+        "pausedBalanceOffFundsMember": "Tasks on your plan are paused until more is available. Ask an owner of your organization to turn on balance use and add funds.",
         "pausedBalanceOffFundsWithTime": "Tasks on your plan are paused until {time}. Turn on balance use and add funds in Billing to keep going at API rates.",
+        "pausedBalanceOffFundsWithTimeMember": "Tasks on your plan are paused until {time}. Ask an owner of your organization to turn on balance use and add funds.",
         "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
         "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
         "lowThenWalletIfOn": "After that, tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available.",
@@ -108,7 +115,9 @@
       "notInPlan": {
         "title": "This model isn't in your plan",
         "balanceOff": "Turn on balance use in Billing to use it at API rates.",
-        "balanceOffFunds": "Turn on balance use and add funds in Billing to use it at API rates."
+        "balanceOffMember": "Ask an owner of your organization to turn on balance use.",
+        "balanceOffFunds": "Turn on balance use and add funds in Billing to use it at API rates.",
+        "balanceOffFundsMember": "Ask an owner of your organization to turn on balance use and add funds."
       }
     },
     "scheduleWhen": {
@@ -158,7 +167,9 @@
         "freeAirPaused": "Free models are paused right now.",
         "budgetExceeded": "A budget is used up.",
         "planLimit": "Plan limit reached. Turn on balance use in Billing to keep going.",
+        "planLimitMember": "Plan limit reached. Ask an owner of your organization to turn on balance use.",
         "planLimitFunds": "Plan limit reached, and the balance is empty. Turn on balance use and add funds in Billing to keep going.",
+        "planLimitFundsMember": "Plan limit reached, and the balance is empty. Ask an owner of your organization to turn on balance use and add funds.",
         "walletEmptyMobile": "No credits available.",
         "walletEmptyMember": "No credits available. Ask an admin of your organization to add funds."
       },
@@ -288,9 +299,13 @@
         "outOfCreditsBoth": "Both models stopped because the balance ran out. Add funds to keep comparing.",
         "outOfCreditsOne": "{name} stopped because the balance ran out. Add funds to keep comparing.",
         "balanceOffBoth": "Both models stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        "balanceOffBothMember": "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use.",
         "balanceOffOne": "{name} stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        "balanceOffOneMember": "{name} stopped at your plan's limit. Ask an owner of your organization to turn on balance use.",
         "balanceOffFundsBoth": "Both models stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
+        "balanceOffFundsBothMember": "Both models stopped at your plan's limit. Ask an owner of your organization to turn on balance use and add funds.",
         "balanceOffFundsOne": "{name} stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
+        "balanceOffFundsOneMember": "{name} stopped at your plan's limit. Ask an owner of your organization to turn on balance use and add funds.",
         "bothWorking": "You can follow up when both models finish.",
         "oneWorking": "You can follow up when {name} finishes.",
         "bothContinued": "Both sides were continued as tasks, so this comparison takes no more messages.",

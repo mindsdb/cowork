@@ -189,6 +189,16 @@ describe('ComposerLip', () => {
       expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
     });
 
+    it.each([['window_allowance_exhausted', { window: '5h' }, 'Paused until it resets.'], ['model_not_in_tier', {}, '']])(
+      '%s asks someone who cannot change the plan to get an owner to turn on balance use, with no button for it', (code, extra, lead) => {
+        const notice = failureNotice(accountFailure(session(), undefined, offFailure(code, extra)), 'GPT 5.6 Sol', undefined, false, { asksOwner: true });
+        if (!notice) throw new Error('no notice');
+        expect(notice.turnOnBalanceUse).toBeUndefined();
+        render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onTurnOnBalanceUse={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+        expect(screen.getByText(`${lead ? `${lead} ` : ''}Ask an owner of your organization to turn on balance use.`)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Turn on balance use' })).toBeNull();
+      });
+
     it('with an empty wallet, asks for funds too and shows Add credits beside the setting', () => {
       const { onAddCredits, onTurnOnBalanceUse } = renderOff('window_allowance_exhausted', { window: '5h' }, true);
       expect(screen.getByText('Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.')).toBeInTheDocument();

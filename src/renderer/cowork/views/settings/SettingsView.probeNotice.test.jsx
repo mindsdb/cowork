@@ -363,7 +363,7 @@ describe('a member who cannot add funds', () => {
     expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
   });
 
-  it('keeps the words but drops the Add funds link under a model outside the plan with balance use off', () => {
+  it('asks an owner to turn on balance use under a model outside the plan with balance use off, with no links', () => {
     const plusOff = {
       ...member,
       balance: { usd: 0, canConsume: false, alert: 'depleted' },
@@ -375,11 +375,18 @@ describe('a member who cannot add funds', () => {
       </HubUsageContext.Provider>
     );
     const { unmount } = render(hint(plusOff, true));
-    expect(screen.getByRole('button', { name: /balance use/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /add funds/i })).toBeNull();
+    expect(screen.getByText("Claude Opus 5 isn't in your plan, and your balance is empty. Ask an owner of your organization to turn on balance use and add funds.")).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
     unmount();
     render(hint({ ...plusOff, isBillingOwner: true }, false));
+    expect(screen.getByRole('button', { name: /balance use/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add funds/i })).toBeInTheDocument();
+  });
+
+  it('asks an owner to turn on balance use on the plan-limit notice, with no link for it', () => {
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ ...member, balance: { usd: 12, canConsume: true }, walletCanConsume: true }} isBillingOwner={false} />);
+    expect(screen.getByText('Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /balance use/ })).toBeNull();
   });
 
   it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {

@@ -1453,14 +1453,20 @@
     "windowBalanceOff": {
       "title": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}",
       "body": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo.",
       "bodyUntil": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "bodyUntilMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo.",
       "bodyFunds": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
-      "bodyUntilFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API."
+      "bodyFundsMember": "En pausa hasta que se restablezca. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
+      "bodyUntilFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "bodyUntilFundsMember": "En pausa hasta las {time}. Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
     },
     "notInTierBalanceOff": {
       "title": "{model} no está en tu plan",
       "body": "Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
-      "bodyFunds": "Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
+      "bodyMember": "Pide a un propietario de tu organización que active el uso del saldo.",
+      "bodyFunds": "Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API.",
+      "bodyFundsMember": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos."
     },
     "freeAirPaused": {
       "title": "Los modelos gratuitos están en pausa",

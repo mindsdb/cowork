@@ -105,6 +105,7 @@
       "balanceRanOut": "タスクの完了前に残高がなくなりました。新しいタスクを始める前に残高を追加してください。",
       "balanceEmptyAirLeft": "残高がないため、このモデルは実行できません。MindsHub Airは引き続き無料枠で実行できます。",
       "askAdmin": "組織の管理者に残高の追加を依頼してください。",
+      "autoTopUpYouCan": "自動チャージを設定することもできます。",
       "providerUnavailableTitle": "プロバイダーが一時的に利用できません",
       "providerPausedBody": "プロバイダーがリクエストの受け付けを一時停止しています。しばらくしてからもう一度お試しいただくか、管理者にお問い合わせください。",
       "freeAirPausedTitle": "無料モデルは一時停止中です",
@@ -137,9 +138,13 @@
       "windowPausedMember": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。組織の管理者に残高の追加を依頼してください。",
       "windowUsedUpBalanceOffTitle": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました",
       "windowPausedUntilBalanceOff": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
       "windowPausedBalanceOff": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedBalanceOffMember": "リセットされるまで一時停止します。組織のオーナーに残高の利用をオンにするよう依頼してください。",
       "windowPausedUntilBalanceOffFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffFundsMember": "{time}まで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
       "windowPausedBalanceOffFunds": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedBalanceOffFundsMember": "リセットされるまで一時停止します。組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
       "turnOnBalanceUse": "残高の利用をオンにする",
       "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
       "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。",
       "notInTierBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織の管理者に残高の追加を依頼してください。",
       "notInTierBalanceOffBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。"
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにするよう依頼してください。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。"
     },
     "overloaded": {
       "theModelProvider": "モデルプロバイダー",

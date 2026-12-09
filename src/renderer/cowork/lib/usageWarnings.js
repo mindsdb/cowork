@@ -12,7 +12,7 @@
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
-import { asksAdminForFunds, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
+import { asksAdminForFunds, asksOwnerForPlan, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
 
@@ -459,9 +459,13 @@ export function deriveUsageWarning(usage, options = {}) {
   // them, and a role that may only top up keeps Add funds alone. A notice that
   // loses its wallet actions keeps View usage.
   const actions = warning.actions.filter((a) => mayTakeBillingAction(usage, a?.key));
-  if (actions.length === warning.actions.length) return warning;
+  // Someone asked to get an admin to add funds who may still set up auto top
+  // up is told so, since that button stays.
+  const autoTopUpToo = asksAdminForFunds(usage) && actions.some((a) => a?.key === 'setUpAutoTopUp' || a?.key === 'manageAutoTopUp');
+  const body = autoTopUpToo && warning.body ? `${warning.body} ${tr('autoTopUpYouCan')}` : warning.body;
+  if (actions.length === warning.actions.length) return body === warning.body ? warning : { ...warning, body };
   if (!actions.some((a) => a?.key === 'viewUsage')) actions.push(USAGE_ACTIONS.viewUsage);
-  return { ...warning, actions };
+  return { ...warning, body, actions };
 }
 
 function usageWarningFor(usage, {
@@ -527,7 +531,7 @@ function usageWarningFor(usage, {
   // is to say about it. A null or Free plan never enters here, so every
   // surface reads exactly as before plans existed.
   if (isPaidPlan(plan) && tierCovers(plan.tier, coveredByTier)) {
-    return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage), asksAdmin });
+    return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage), asksAdmin, asksOwner: asksOwnerForPlan(usage) });
   }
   // A pick a higher tier covers, with balance use off (ENG-4707): the wallet can't pay for it, whatever it holds.
   if (isPaidPlan(plan) && coveredByTier && plan.useBalanceBeyondPlan === false && offersBilling()) {
@@ -536,7 +540,8 @@ function usageWarningFor(usage, {
       kind: 'not_in_tier_balance_off',
       tone: 'danger',
       title: tr('notInPlan.title'),
-      body: tr(walletEmpty ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'),
+      // Only the plan's owner can turn balance use on; anyone else is asked to get them to.
+      body: tr(`${walletEmpty ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'}${asksOwnerForPlan(usage) ? 'Member' : ''}`),
       actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), upgradeAction(coveredByTier)],
     };
   }
@@ -658,7 +663,7 @@ const windowName = (w) => (w === '7d' ? '7d' : '5h');
    share of the window and when it frees up. Inside the mobile app the bar still says
    how full a window is and when it resets, but it names no wallet and offers
    no action (see billingLinks). */
-function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false }) {
+function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false, asksOwner = false }) {
   const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   // Balance use off (ENG-4707): the wallet never pays past the plan, whatever it holds.
   const balanceOff = plan.useBalanceBeyondPlan === false;
@@ -697,8 +702,8 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
         title: tr('window.usedUpTitle', vars),
         // An empty wallet needs funds as well as the setting.
         body: withRolling(time
-          ? tr(walletEmpty ? 'window.pausedBalanceOffFundsWithTime' : 'window.pausedBalanceOffWithTime', vars)
-          : tr(walletEmpty ? 'window.pausedBalanceOffFunds' : 'window.pausedBalanceOff', vars), vars),
+          ? tr(`${walletEmpty ? 'window.pausedBalanceOffFundsWithTime' : 'window.pausedBalanceOffWithTime'}${asksOwner ? 'Member' : ''}`, vars)
+          : tr(`${walletEmpty ? 'window.pausedBalanceOffFunds' : 'window.pausedBalanceOff'}${asksOwner ? 'Member' : ''}`, vars), vars),
         actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), ...upgrade],
       };
     }

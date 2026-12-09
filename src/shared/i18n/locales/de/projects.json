@@ -32,6 +32,9 @@
       },
       "balanceEmptySentence": "Ihr Guthaben ist aufgebraucht.",
       "balanceEmptySentenceMember": "Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+      "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+      "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+      "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "percentLeft": "Noch {percent} Ihres Gratiskontingents übrig",
       "autoTopUpFailed": {
         "title": "Automatische Aufladung fehlgeschlagen",
@@ -92,9 +95,13 @@
         "pausedWithTimeMobile": "Aufgaben in Ihrem Plan sind bis {time} pausiert.",
         "pausedWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "pausedBalanceOff": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
         "pausedBalanceOffWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
         "pausedBalanceOffFunds": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffFundsMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "pausedBalanceOffFundsWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen weiterzumachen.",
+        "pausedBalanceOffFundsWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "lowTitle": "{percent} Ihres {window, select, 7d {Wochenkontingents} other {5-Stunden-Kontingents}} übrig",
         "lowThenWallet": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, bis wieder mehr verfügbar ist.",
         "lowThenWalletIfOn": "Danach laufen Aufgaben über Ihr Guthaben zu API-Preisen weiter, wenn Sie die Guthabennutzung unter Abrechnung aktiviert haben, sonst pausieren sie, bis wieder mehr verfügbar ist.",
@@ -108,7 +115,9 @@
       "notInPlan": {
         "title": "Dieses Modell ist nicht in Ihrem Plan enthalten",
         "balanceOff": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
-        "balanceOffFunds": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
+        "balanceOffMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+        "balanceOffFunds": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen.",
+        "balanceOffFundsMember": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen."
       }
     },
     "scheduleWhen": {
@@ -158,7 +167,9 @@
         "freeAirPaused": "Kostenlose Modelle sind derzeit pausiert.",
         "budgetExceeded": "Ein Budget ist aufgebraucht.",
         "planLimit": "Plan-Limit erreicht. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiterzumachen.",
+        "planLimitMember": "Plan-Limit erreicht. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
         "planLimitFunds": "Plan-Limit erreicht und das Guthaben ist leer. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiterzumachen.",
+        "planLimitFundsMember": "Plan-Limit erreicht und das Guthaben ist leer. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "walletEmptyMobile": "Kein Guthaben verfügbar.",
         "walletEmptyMember": "Kein Guthaben verfügbar. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
@@ -288,9 +299,13 @@
         "outOfCreditsBoth": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist. Laden Sie Guthaben auf, um weiter zu vergleichen.",
         "outOfCreditsOne": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist. Laden Sie Guthaben auf, um weiter zu vergleichen.",
         "balanceOffBoth": "Beide Modelle haben am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiter zu vergleichen.",
+        "balanceOffBothMember": "Beide Modelle haben am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
         "balanceOffOne": "{name} hat am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiter zu vergleichen.",
+        "balanceOffOneMember": "{name} hat am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
         "balanceOffFundsBoth": "Beide Modelle haben am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiter zu vergleichen.",
+        "balanceOffFundsBothMember": "Beide Modelle haben am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "balanceOffFundsOne": "{name} hat am Limit Ihres Plans angehalten. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiter zu vergleichen.",
+        "balanceOffFundsOneMember": "{name} hat am Limit Ihres Plans angehalten. Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
         "bothWorking": "Sie können nachfragen, sobald beide Modelle fertig sind.",
         "oneWorking": "Sie können nachfragen, sobald {name} fertig ist.",
         "bothContinued": "Beide Seiten wurden als Aufgaben fortgesetzt, daher nimmt dieser Vergleich keine weiteren Nachrichten an.",

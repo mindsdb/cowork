@@ -32,6 +32,9 @@
       },
       "balanceEmptySentence": "Votre solde est épuisé.",
       "balanceEmptySentenceMember": "Votre solde est épuisé. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+      "askOwnerBalanceUse": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "askOwnerBalanceUseFunds": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
+      "autoTopUpYouCan": "Vous pouvez aussi configurer la recharge automatique.",
       "percentLeft": "{percent} de votre quota gratuit restant",
       "autoTopUpFailed": {
         "title": "Échec de la recharge auto",
@@ -92,9 +95,13 @@
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
         "pausedWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "pausedBalanceOff": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffMember": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "pausedBalanceOffWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "pausedBalanceOffFunds": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFundsMember": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "pausedBalanceOffFundsWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFundsWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "lowThenWalletIfOn": "Ensuite, les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible.",
@@ -108,7 +115,9 @@
       "notInPlan": {
         "title": "Ce modèle n’est pas inclus dans votre forfait",
         "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",
-        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API."
+        "balanceOffMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API.",
+        "balanceOffFundsMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
       }
     },
     "scheduleWhen": {
@@ -158,7 +167,9 @@
         "freeAirPaused": "Les modèles gratuits sont actuellement suspendus.",
         "budgetExceeded": "Un budget est épuisé.",
         "planLimit": "Limite du forfait atteinte. Activez l'utilisation du solde dans Facturation pour continuer.",
+        "planLimitMember": "Limite du forfait atteinte. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "planLimitFunds": "Limite du forfait atteinte et le solde est épuisé. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer.",
+        "planLimitFundsMember": "Limite du forfait atteinte et le solde est épuisé. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "walletEmptyMobile": "Aucun crédit disponible.",
         "walletEmptyMember": "Aucun crédit disponible. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
@@ -288,9 +299,13 @@
         "outOfCreditsBoth": "Les deux modèles se sont arrêtés, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
         "outOfCreditsOne": "{name} s’est arrêté, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
         "balanceOffBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffBothMember": "Les deux modèles se sont arrêtés à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "balanceOffOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffOneMember": "{name} s'est arrêté à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "balanceOffFundsBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
+        "balanceOffFundsBothMember": "Les deux modèles se sont arrêtés à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "balanceOffFundsOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
+        "balanceOffFundsOneMember": "{name} s'est arrêté à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "bothWorking": "Vous pourrez poursuivre quand les deux modèles auront terminé.",
         "oneWorking": "Vous pourrez poursuivre quand {name} aura terminé.",
         "bothContinued": "Les deux côtés ont été poursuivis en tâches : cette comparaison n’accepte plus de messages.",

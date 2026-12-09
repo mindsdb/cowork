@@ -1453,14 +1453,20 @@
     "windowBalanceOff": {
       "title": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}",
       "body": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyMember": "En pause jusqu’à sa réinitialisation. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
       "bodyUntil": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "bodyUntilMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
       "bodyFunds": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
-      "bodyUntilFunds": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API."
+      "bodyFundsMember": "En pause jusqu’à sa réinitialisation. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
+      "bodyUntilFunds": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "bodyUntilFundsMember": "En pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
     },
     "notInTierBalanceOff": {
       "title": "{model} n’est pas inclus dans votre forfait",
       "body": "Changez de forfait ou activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs API.",
-      "bodyFunds": "Changez de forfait, ou activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs API."
+      "bodyMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+      "bodyFunds": "Changez de forfait, ou activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs API.",
+      "bodyFundsMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
     },
     "freeAirPaused": {
       "title": "Les modèles gratuits sont en pause",

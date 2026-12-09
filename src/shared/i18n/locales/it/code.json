@@ -1453,14 +1453,20 @@
     "windowBalanceOff": {
       "title": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
       "body": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "bodyUntil": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "bodyUntilMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
       "bodyFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
-      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API."
+      "bodyFundsMember": "In pausa finché non si ripristina. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
+      "bodyUntilFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "bodyUntilFundsMember": "In pausa fino alle {time}. Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "notInTierBalanceOff": {
       "title": "{model} non è incluso nel tuo piano",
       "body": "Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
-      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
+      "bodyMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
+      "bodyFunds": "Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API.",
+      "bodyFundsMember": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi."
     },
     "freeAirPaused": {
       "title": "I modelli gratuiti sono in pausa",

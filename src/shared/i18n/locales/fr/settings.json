@@ -263,7 +263,9 @@
     "viewBudgetsArrow": "Voir les budgets →",
     "planLimit": "Limite du forfait atteinte.",
     "planLimitFunds": "Limite du forfait atteinte et votre solde est épuisé.",
-    "turnOnBalanceUse": "Activer l’utilisation du solde →"
+    "turnOnBalanceUse": "Activer l’utilisation du solde →",
+    "askOwnerBalanceUse": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+    "askOwnerBalanceUseFunds": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
   },
   "providers": {
     "title": "Fournisseurs de LLM",
@@ -341,11 +343,17 @@
     "modelNeedsCreditsNoLink": "{model} nécessite des crédits.",
     "topUpBalance": "Rechargez votre solde",
     "modelPausedBalanceOff": "{model} est en pause jusqu’à {time}. {link} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffMember": "{model} est en pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
     "modelPausedBalanceOffNoTime": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait. {link} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffNoTimeMember": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
     "modelNotInPlanBalanceOff": "{model} n’est pas inclus dans votre forfait. {link} pour l’utiliser avec votre solde.",
+    "modelNotInPlanBalanceOffMember": "{model} n’est pas inclus dans votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
     "modelPausedBalanceOffFunds": "{model} est en pause jusqu’à {time} et votre solde est vide. {link} et {funds} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffFundsMember": "{model} est en pause jusqu’à {time} et votre solde est vide. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
     "modelPausedBalanceOffNoTimeFunds": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait et votre solde est vide. {link} et {funds} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffNoTimeFundsMember": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait et votre solde est vide. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
     "modelNotInPlanBalanceOffFunds": "{model} n’est pas inclus dans votre forfait et votre solde est vide. {link} et {funds} pour l’utiliser avec votre solde.",
+    "modelNotInPlanBalanceOffFundsMember": "{model} n’est pas inclus dans votre forfait et votre solde est vide. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
     "turnOnBalanceUse": "Activer l’utilisation du solde",
     "addFundsInline": "ajoutez des fonds",
     "modelBudgetReached": "{model} ne peut pas s’exécuter, car un budget qui le couvre est épuisé.",

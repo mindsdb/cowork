@@ -105,6 +105,7 @@
       "balanceRanOut": "任务完成前你的余额已用完。开始其他任务前，请先充值。",
       "balanceEmptyAirLeft": "你的余额为零，因此无法运行此模型。MindsHub Air 仍可使用你的免费额度运行。",
       "askAdmin": "请让你所在组织的管理员充值。",
+      "autoTopUpYouCan": "你也可以设置自动充值。",
       "providerUnavailableTitle": "提供商暂时不可用",
       "providerPausedBody": "提供商已暂停处理请求。请稍后重试，或联系管理员。",
       "freeAirPausedTitle": "免费模型已暂停",
@@ -137,9 +138,13 @@
       "windowPausedMember": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度。已暂停，直到额度重置。请让你所在组织的管理员充值。",
       "windowUsedUpBalanceOffTitle": "你已用完{window, select, 7d {每周} 5h {5 小时} other {套餐}}额度",
       "windowPausedUntilBalanceOff": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedUntilBalanceOffMember": "已暂停至 {time}。请让你组织的所有者开启余额使用。",
       "windowPausedBalanceOff": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用，按 API 价格支付。",
+      "windowPausedBalanceOffMember": "已暂停至额度重置。请让你组织的所有者开启余额使用。",
       "windowPausedUntilBalanceOffFunds": "已暂停至 {time}。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedUntilBalanceOffFundsMember": "已暂停至 {time}。请让你组织的所有者开启余额使用并充值。",
       "windowPausedBalanceOffFunds": "已暂停至额度重置。如需立即继续，请在账单中开启余额使用并充值，按 API 价格支付。",
+      "windowPausedBalanceOffFundsMember": "已暂停至额度重置。请让你组织的所有者开启余额使用并充值。",
       "turnOnBalanceUse": "开启余额使用",
       "planOffer": "{tier, select, pro {或者订阅包含此模型的 Pro，获得更多额度，而不是按用量付费。} other {或者订阅 Plus，获得更多额度，而不是按用量付费。}}",
       "planNowActive": "你现在使用的是 {tier, select, pro {Pro} other {Plus}}。重新发送任务即可继续。"
@@ -189,7 +194,9 @@
       "notInTierBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或充值后按 API 价格使用。",
       "notInTierBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你所在组织的管理员充值。",
       "notInTierBalanceOffBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用后按 API 价格使用。",
-      "notInTierBalanceOffFundsBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用并充值后按 API 价格使用。"
+      "notInTierBalanceOffBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你组织的所有者开启余额使用。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}升级，或在账单中开启余额使用并充值后按 API 价格使用。",
+      "notInTierBalanceOffFundsBodyMember": "{tier, select, plus {Plus 包含 {model}。} pro {Pro 包含 {model}。} other {你的套餐不包含 {model}。}}请让你组织的所有者开启余额使用并充值。"
     },
     "overloaded": {
       "theModelProvider": "模型提供商",
