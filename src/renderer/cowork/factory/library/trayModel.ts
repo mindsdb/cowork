@@ -177,7 +177,7 @@ export type TrayRecipient =
 /* The sidecar's STATE_ANSWERS in cowork/factory/tray.py, by Agents state. The
    sidecar also holds a `working` writer whose ask is still open, which the
    snapshot's row doesn't show, so writerState reads the open ask beside it. */
-const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
+export const STATE_ANSWERS: Readonly<Record<SessionState, TrayRowAnswer>> = {
   starting: 'no_input_state',
   waiting_on_trust: 'needs_you',
   waiting_on_approval: 'needs_you',

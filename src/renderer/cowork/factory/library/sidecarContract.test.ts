@@ -8,7 +8,7 @@ import { PAGE_ACTION_RETRY_MS } from './pageActionQueue';
 import { ANCHOR_CONTEXT_MAX, ANCHOR_QUOTE_MAX, ANCHOR_QUOTE_PART } from './anchorResolver';
 import type { PageImageResult } from './pageImages';
 import { usePageImages } from './usePageImages';
-import { WAITING_ASK_KINDS } from './trayModel';
+import { STATE_ANSWERS, WAITING_ASK_KINDS, type TrayRowAnswer } from './trayModel';
 import { FACTORY_LIBRARY_ATTACHMENT_AVAILABILITY_PATH, FACTORY_LIBRARY_ATTACHMENT_PATH, FACTORY_LIBRARY_PAGES_PATH, LIBRARY_MAX_BODY_BYTES, LIBRARY_MAX_TITLE_CHARS, LIBRARY_WATCH_ENTRY_LIMIT } from '../../../../shared/factory-contract';
 import {
   ANALYSIS_KINDS, applyPageAction, DELETABLE_KINDS, moveToTrash, PAGE_ACTOR_KINDS, PAGE_FILE_STATES, refusedFileState, restoreFile, restoreFromTrash, undoPageAction,
@@ -57,6 +57,10 @@ const DETAIL_FIELDS = { file_state: true, watcher_stopped: true } satisfies Part
 interface SidecarContract {
   factory_api_version: number;
   waiting_ask_kinds: string[];
+  /* What each Agents state answers a send (STATE_ANSWERS), and every
+     answer the WriterAnswer literal allows. */
+  state_answers: Record<string, string>;
+  writer_answers: string[];
   actions: { kinds: PageAction[]; request: string[]; target: string[]; result: string[]; undo: string[]; reminder: string[] };
   anchor: Record<'ANCHOR_QUOTE_MAX' | 'ANCHOR_QUOTE_PART' | 'ANCHOR_CONTEXT_MAX', number>;
   source: Record<string, number | string>;
@@ -96,7 +100,7 @@ import json, typing
 from unittest import mock
 from fastapi import HTTPException
 from fastapi.routing import APIRoute
-from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes
+from cowork.factory import contract as factory, library_contracts as contracts, library_routes as routes, tray
 from cowork.factory import library_action_contracts as actions
 from cowork.factory.library_actions import RECEIPT_RETENTION
 from cowork.factory.events import LibraryWatcherStoppedData, ReportWrittenData
@@ -144,6 +148,8 @@ watcher_status = routes.PageList.model_fields["watcher_stopped"].annotation
 print(json.dumps({
     "factory_api_version": FACTORY_API_VERSION,
     "waiting_ask_kinds": sorted(WAITING_ASK_KINDS),
+    "state_answers": dict(tray.STATE_ANSWERS),
+    "writer_answers": sorted(typing.get_args(tray.WriterAnswer)),
     "action_receipt_retention_ms": int(RECEIPT_RETENTION.total_seconds() * 1000),
     "actions": {
         "kinds": sorted(typing.get_args(actions.LibraryAction)),
@@ -233,6 +239,17 @@ it.skipIf(!sidecar)('mirrors the paired sidecar\'s anchor limits, report.written
    kinds as needs_you, as the sidecar's writer_answer holds its send. */
 it.skipIf(!sidecar)('names the ask kinds the paired sidecar holds a send for', () => {
   expect(readContract().waiting_ask_kinds).toEqual([...WAITING_ASK_KINDS].sort());
+}, 30_000);
+
+/* The tray's Send menu reads the writer's Agents row as the sidecar's
+   writer_answer does. */
+it.skipIf(!sidecar)("answers each Agents state as the paired sidecar's STATE_ANSWERS does, from the same answers", () => {
+  const contract = readContract();
+  const answers = {
+    idle: true, working: true, needs_you: true, no_input_state: true, stopped: true, tab_gone: true,
+  } satisfies Record<TrayRowAnswer, true>;
+  expect(contract.state_answers).toEqual(STATE_ANSWERS);
+  expect(contract.writer_answers).toEqual(Object.keys(answers).sort());
 }, 30_000);
 
 it.skipIf(!sidecar)('posts and undoes the exact Library action accepted by the paired sidecar', async () => {

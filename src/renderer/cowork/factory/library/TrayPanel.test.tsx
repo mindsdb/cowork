@@ -508,6 +508,14 @@ describe('the Notes tab', () => {
     expect(panel.getByText('1 note on this page')).toBeInTheDocument();
   });
 
+  it('shows the load error for a notes row the contract doesn’t allow, as one without an anchor', async () => {
+    const unanchored = Object.fromEntries(Object.entries(RUNS).filter(([key]) => key !== 'anchor'));
+    sidecar({ notes: [unanchored as unknown as TrayNote, PART] });
+    await show();
+    const panel = await openTray();
+    expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t load your notes.');
+  });
+
   it('numbers each row and shows its quote in its words, its file:line, its note and Remove', async () => {
     const state = sidecar({ notes: [RUNS, PART, CHANGED] });
     await show();
@@ -3668,6 +3676,12 @@ describe('the Sent tab', () => {
     fireEvent.click(panel.getByRole('button', { name: 'Retry' }));
     await settle();
     expect(panel.getByText('Typed into Start work')).toBeInTheDocument();
+  });
+
+  it('shows the load error for a sends row the contract doesn’t allow, as one without its note count', async () => {
+    const uncounted = Object.fromEntries(Object.entries(sendRow('s1', 'typed', 1)).filter(([key]) => key !== 'note_count'));
+    const { panel } = await sentTab({ sends: [uncounted as unknown as TraySendRow] });
+    expect(panel.getByRole('alert')).toHaveTextContent('Couldn’t load your sends.');
   });
 
   it('reads each send’s state, with the writer’s minutes while it works on the notes, newest first', async () => {

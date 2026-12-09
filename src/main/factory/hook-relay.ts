@@ -7,7 +7,9 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import { Readable } from 'node:stream';
 import { diagnostic } from '../../shared/diagnostics';
 import { DENIED_LAUNCH_SWITCHES } from '../launch-guard';
-import { type ClaudeHookSeen, factoryHookSocket, MAX_HOOK_BYTES, runClaudeHook } from './cowork-hook';
+import {
+  type ClaudeHookSeen, factoryHookSocket, type HookObserver, type HookRunEnd, MAX_HOOK_BYTES, runClaudeHook,
+} from './cowork-hook';
 import { installHookShim } from './hook-shim';
 
 export interface HookRelay {
@@ -16,9 +18,59 @@ export interface HookRelay {
 }
 
 /* Sees each hook the relay runs, with its session: the session folder's name,
-   which is the Cowork session id. It only observes, and the relay passes the
-   hook on as it would without it. */
-export type HookTap = (sessionId: string, hook: ClaudeHookSeen) => void;
+   which is the Cowork session id. It observes, and the relay passes the
+   hook on as it would without it, except that it may answer a wait for a
+   PreToolUse: the receipt of Cowork's Enter on its way to the session's pty
+   (redirects.ts's claudeHook). The relay then answers that hook once the
+   wait settles, or after ENTER_RECEIPT_WAIT_MS. `end` settles once the
+   hook's run ends, with how it ended, so the counter learns when a
+   PermissionRequest's ask closed. */
+export type HookTap = (sessionId: string, hook: ClaudeHookSeen, end: Promise<HookRunEnd>) => Promise<void> | null | void;
+
+/* How long the relay holds a PreToolUse's answer for Cowork's Enter on its
+   way to the pty. A receipt comes within milliseconds while the host runs,
+   and this stays well under the hook's 2 s timeout (session-settings.ts's
+   TOOL_GATE_HOOK_TIMEOUT_SECONDS), past which Claude Code goes on without
+   the hook. */
+export const ENTER_RECEIPT_WAIT_MS = 1_000;
+/* How long after Cowork's Enter registers (redirects.ts's coworkEnterSent)
+   the pty host may still write it. Past this the host refuses it with
+   nothing written (coding-pty-host.ts), so no Enter reaches the pty after the
+   relay stopped waiting for it, and the rest of ENTER_RECEIPT_WAIT_MS leaves
+   room for the receipt's way back to desktop main. A PreToolUse the relay
+   taps waits from its own tap, which comes no earlier than the Enter's
+   registration it waits for. */
+export const ENTER_WRITE_WINDOW_MS = ENTER_RECEIPT_WAIT_MS - 250;
+const LOGGER = 'main.factory.hook-relay';
+
+/* Whether a hook's answer holds a decision Claude Code applies, as the
+   sidecar's answer to a PermissionRequest does. */
+function holdsDecision(answer: string | undefined): boolean {
+  if (!answer) return false;
+  try {
+    const behavior = (JSON.parse(answer) as { hookSpecificOutput?: { decision?: { behavior?: unknown } } })?.hookSpecificOutput?.decision?.behavior;
+    return behavior === 'allow' || behavior === 'deny';
+  } catch {
+    return false;
+  }
+}
+
+/* The tap's wait, cut at ENTER_RECEIPT_WAIT_MS, which logs a warning. */
+function boundedWait(wait: Promise<void> | null | void): Promise<void> | null {
+  if (!wait) return null;
+  return new Promise<void>((resolve) => {
+    const bound = setTimeout(() => {
+      diagnostic(LOGGER, 'WARNING', 'factory_hook_relay_enter_wait_bound');
+      resolve();
+    }, ENTER_RECEIPT_WAIT_MS);
+    bound.unref?.();
+    const done = () => {
+      clearTimeout(bound);
+      resolve();
+    };
+    wait.then(done, done);
+  });
+}
 
 function isSessionFolder(folder: string, accountHome: string): boolean {
   const sessions = join(accountHome, 'factory', 'sessions');
@@ -136,10 +188,18 @@ function receiveHook(socket: Socket, accountHome: string, client: string, tap: H
       socket.on('data', () => socket.destroy());
       socket.write(HOOK_FRAME_MARKER);
       const sessionId = basename(folder);
-      const observe = tap && ((hook: ClaudeHookSeen) => tap(sessionId, hook));
+      let ended: (end: HookRunEnd) => void = () => undefined;
+      const end = new Promise<HookRunEnd>((resolve) => { ended = resolve; });
+      const observe: HookObserver | undefined = tap && ((hook) => boundedWait(tap(sessionId, hook, end)));
       void runClaudeHook(folder, Readable.from([body]), started, disconnected.signal, observe).then(answer => {
+        /* The client leaves only once the answer went, so one gone before it
+           is Claude Code's cancel. */
+        ended(disconnected.signal.aborted ? 'cancelled' : holdsDecision(answer) ? 'answered' : 'no_decision');
         if (!socket.destroyed) socket.end(answer ?? '');
-      }, () => socket.destroy());
+      }, () => {
+        ended('no_decision');
+        socket.destroy();
+      });
     } catch {
       socket.destroy();
     }
@@ -234,7 +294,7 @@ export type ColdHookCause = 'instrumentation' | 'no_client' | 'stale_client';
    no tap, so the counter sees no dialog or turn of the writer's and the
    restore watch no prompt hook. */
 function keepCold(cause: ColdHookCause): undefined {
-  diagnostic('main.factory.hook-relay', 'WARNING', `factory_hook_relay_cold_${cause}`);
+  diagnostic(LOGGER, 'WARNING', `factory_hook_relay_cold_${cause}`);
   return undefined;
 }
 

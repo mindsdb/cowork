@@ -8,7 +8,7 @@ import {
   snapshotBoxFrame, snapshotOf, stoppedEntryIs, type BoxFrame, type ScreenMessage, type ScreenMessagePart,
 } from './claude-screen';
 import {
-  createRestoreWatch, liveBoxReader, liveRecallReader, RESTORE_WATCHES_MAX, type RestoreReportKind, type RestoreWatch,
+  createRestoreWatch, liveBoxReader, liveQueuedReader, liveRecallReader, RESTORE_WATCHES_MAX, type RestoreReportKind, type RestoreWatch,
 } from './restore-watch';
 import { promptHead } from './screen-skeleton';
 
@@ -60,6 +60,48 @@ import { promptHead } from './screen-skeleton';
  * the native client's (0). Round 11's and 12's relay hooks stamped later
  * than the native client does.
  *
+ * recordings-ctrl-r.json adds Claude Code 2.1.337's screens around a Ctrl+R
+ * history search whose match the user accepts, captured from a node-pty
+ * mirror at 120x32 with no hooks: the session's own prompt accepted with Tab
+ * (ctrlr-tab-same), a tray message from history accepted with Esc
+ * (ctrlr-esc), and an earlier partial match left in the box under "no
+ * matching prompt:" accepted with Tab (ctrlr-tab-stale). Each accepted box
+ * holds the match as plain text, under a top rule with no "History" label
+ * and with no search footer, and an accept renumbers the match's paste
+ * placeholder (#1 to #2). These sessions hold the captured screens
+ * (`frames`), not the pty's chunks: each replays as one chunk that draws the
+ * whole screen, at the time it was captured. Their sends stand for an open
+ * send whose message the match shows: the session's prompt, or a send
+ * entered before the session whose message is the match's text before its
+ * placeholder. The user's typing, as the recorder wrote it, is one key every
+ * TYPED_KEY_MS.
+ *
+ * recordings-ctrl-r-ends.json adds screens captured the same way around the
+ * keys that end a search or follow an accept, with the frames before the
+ * first arm, which no watch reads, and the recorder's quit left out. At an
+ * idle writer: Ctrl+C on a matching query, which closes the search and puts
+ * back the empty box (ctrlr-cc) or the user's draft (ctrlr-cc-draft), an
+ * Esc on a query that matches nothing, which closes it the same way
+ * (ctrlr-esc-none), Backspace on an empty query, which leaves it open
+ * (ctrlr-bs), and an Esc after a Tab accept, which leaves the match in the
+ * box under "esc again to clear" (ctrlr-accept-esc). With a message queued
+ * under a turn that runs a 20 s Bash command: Tab, then an Esc that stops
+ * the turn, after which Claude Code sends the queued message as the next
+ * turn and keeps the match in the box (ctrlr-q-tab-esc); Ctrl+C, which
+ * closes only the search, then an Esc that sends the queued message the
+ * same way (ctrlr-q-cc-esc); Ctrl+C, then Up, which puts the queued message
+ * back in the box (ctrlr-q-cc-up); Tab, then Up, which puts it back over
+ * the match (ctrlr-q-tab-up); and an Esc in the search, which only accepts
+ * its match while the turn runs on (ctrlr-q-search-esc). Then Tab and Up on
+ * a 33-line message queued under a 60 s Bash command, which puts it back
+ * over the match in a box taller than the tab, with no top rule in sight
+ * (ctrlr-q-tab-up-tall), and, at an idle writer after two prompts, Tab on
+ * the newer one's match and Up, which recalls that prompt from history
+ * under its "History" label (ctrlr-accept-up). Their sends stand for
+ * Cowork's message: the session's own prompt, the queued message, or, in
+ * ctrlr-cc-draft, a send entered before the session whose message is the
+ * match.
+ *
  * The replay arms each send's watch at the end of the scenario before it, as
  * Cowork's first write would arm it after the box was cleared, enters it at
  * the Enter's mark, hands the watch each key a mark names as the pty host
@@ -105,6 +147,17 @@ interface RecordedMark {
   /* The tab's size from this mark on, on a resize mark. */
   readonly rows?: number;
   readonly cols?: number;
+  /* The text the user typed from this mark on, one key every TYPED_KEY_MS. */
+  readonly typed?: string;
+}
+
+/* A screen captured from the mirror: when, each row's text, and each run of
+   dim cells as its row and its columns [from, to). */
+interface RecordedFrame {
+  readonly t_ms: number;
+  readonly cursor: readonly [number, number];
+  readonly rows: readonly string[];
+  readonly dim: ReadonlyArray<readonly [number, number, number]>;
 }
 
 interface RecordedSession {
@@ -114,6 +167,8 @@ interface RecordedSession {
   readonly sends: readonly RecordedSend[];
   readonly hooks: readonly RecordedHook[];
   readonly marks: readonly RecordedMark[];
+  /* The captured screens, for a session recorded as screens, not chunks. */
+  readonly frames?: readonly RecordedFrame[];
 }
 
 interface Chunk {
@@ -145,18 +200,41 @@ interface ReplayedSend {
 }
 
 function recordedSessions(): RecordedSession[] {
-  return ['recordings.json', 'recordings-r12.json', 'recordings-r13.json']
+  return ['recordings.json', 'recordings-r12.json', 'recordings-r13.json', 'recordings-ctrl-r.json', 'recordings-ctrl-r-ends.json']
     .flatMap((file) => (JSON.parse(readFileSync(join(DIR, file), 'utf8')) as { sessions: RecordedSession[] }).sessions);
 }
 
 /* The bytes the terminal sends for each key a mark names by tmux's name. A
    paste is any write that is no history key. */
 const KEY_BYTES: Readonly<Record<string, string>> = {
-  Enter: '\r', Escape: '\x1b', Up: '\x1b[A', Down: '\x1b[B', 'C-c': '\x03', 'C-p': '\x10', 'C-n': '\x0e', 'C-u': '\x15', BTab: '\x1b[Z', x: 'x',
-  paste: '\x1b[200~',
+  Enter: '\r', Escape: '\x1b', Up: '\x1b[A', Down: '\x1b[B', 'C-c': '\x03', 'C-p': '\x10', 'C-n': '\x0e', 'C-u': '\x15', 'C-r': '\x12', Tab: '\t',
+  BTab: '\x1b[Z', BSpace: '\x7f', x: 'x', paste: '\x1b[200~',
 };
+/* The pace of the user's typing in the screen recordings (RecordedMark.typed). */
+const TYPED_KEY_MS = 40;
+
+/* The chunk that draws a captured screen whole: each row from its first
+   column, with its dim runs dim, then the cursor where it was. Each
+   character of these screens takes one cell. */
+function frameChunk(frame: RecordedFrame): Chunk {
+  let bytes = '\x1b[0m\x1b[H\x1b[2J';
+  frame.rows.forEach((text, y) => {
+    bytes += `\x1b[${y + 1};1H`;
+    let dim = false;
+    [...text].forEach((char, x) => {
+      const inDim = frame.dim.some(([row, from, to]) => row === y && x >= from && x < to);
+      if (inDim !== dim) bytes += inDim ? '\x1b[2m' : '\x1b[22m';
+      dim = inDim;
+      bytes += char;
+    });
+    if (dim) bytes += '\x1b[22m';
+  });
+  bytes += `\x1b[${frame.cursor[1] + 1};${frame.cursor[0] + 1}H`;
+  return { at: frame.t_ms, bytes: Buffer.from(bytes) };
+}
 
 function chunksOf(session: RecordedSession): Chunk[] {
+  if (session.frames) return session.frames.map(frameChunk);
   const raw = gunzipSync(readFileSync(join(DIR, `${session.name}.bin.gz`)));
   const chunks: Chunk[] = [];
   for (let i = 0; i < raw.length;) {
@@ -224,11 +302,13 @@ async function replaySession(
   const watch: RestoreWatch = createRestoreWatch();
   const read = liveBoxReader(terminal);
   const recalls = liveRecallReader(terminal);
+  const takesQueued = liveQueuedReader(terminal);
   const ends = session.marks.filter((mark) => mark.label === 'idle-start' || mark.label.endsWith('-end'));
   const startedAt = Math.min(...ends.map((mark) => mark.t_ms));
   const events: Event[] = chunksOf(session).map((chunk) => ({ at: chunk.at, kind: 'chunk', chunk }));
   for (const mark of session.marks) {
     for (const key of mark.key ?? []) events.push({ at: mark.t_ms, kind: 'key', bytes: KEY_BYTES[key] });
+    [...mark.typed ?? ''].forEach((key, index) => events.push({ at: mark.t_ms + index * TYPED_KEY_MS, kind: 'key', bytes: key }));
     if (mark.label === 'resize' && mark.rows !== undefined) events.push({ at: mark.t_ms, kind: 'resize', cols: mark.cols ?? session.cols, rows: mark.rows });
   }
   const replayed = new Map<string, ReplayedSend>();
@@ -264,7 +344,7 @@ async function replaySession(
   const take = (reports: ReadonlyArray<{ id: string; kind: RestoreReportKind; at: number }>, postedAt: number) => {
     for (const report of reports) replayed.get(report.id)!.reports.push({ kind: report.kind, at: report.at, postedAt: Math.max(postedAt, report.at) });
   };
-  /* The pty host's settle read (coding-pty-host.ts's settleLater): a read
+  /* The pty host's settle read (pty-host-screen.ts's settleLater): a read
      of the box when the watch's settleAt is due, again while one waits. */
   let settleAt: number | null = null;
   const settleBefore = (at: number) => {
@@ -283,13 +363,13 @@ async function replaySession(
       watch.enter(event.at);
       entered.add(event.send.send);
     } else if (event.kind === 'key') {
-      watch.key(event.bytes, recalls);
+      watch.key(event.bytes, recalls, takesQueued);
     } else if (event.kind === 'resize') {
       terminal.resize(event.cols, event.rows);
     } else if (event.kind === 'hook') {
       take(watch.promptHook(event.startedAt, event.head), event.at);
     } else {
-      if (event.kind === 'draw') watch.key(event.key, recalls);
+      if (event.kind === 'draw') watch.key(event.key, recalls, takesQueued);
       const chunk = event.kind === 'draw' ? promptChunk(terminal, event.at, event.text) : event.chunk;
       await new Promise<void>((resolve) => terminal.write(chunk.bytes, resolve));
       const started = performance.now();
@@ -398,6 +478,27 @@ const ROWS: Record<string, Row> = {
   idleblock: { what: 'a 1.5 s user prompt hook that exits 2, at an idle writer', truth: true, fromEnter: true },
   queuedpass: { what: 'a 2 s user prompt hook that passes on a message queued at a working writer', truth: false },
   queuedlong: { what: 'a 7 s user prompt hook that passes on a message queued at a working writer, whose turn ends first', truth: false },
+  ctrlrsame: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab", truth: false },
+  ctrlresc: { what: 'Ctrl+R on a tray message in history, its match accepted with Esc, which renumbers its paste placeholder', truth: false },
+  ctrlrstale: { what: 'Ctrl+R with no matching prompt, the earlier partial match left in the box accepted with Tab', truth: false },
+  ctrlrcc: { what: "Ctrl+R on the delivered message's own words, then Ctrl+C, which closes the search and empties the box", truth: false },
+  ctrlrccdraft: { what: "Ctrl+R over the user's draft on an earlier prompt in history, then Ctrl+C, which puts the draft back", truth: false },
+  ctrlrescnone: { what: 'Ctrl+R on a query that matches nothing, then Esc, which closes the search and empties the box', truth: false },
+  ctrlrbs: { what: 'Ctrl+R, then Backspace on the empty query, which leaves the search open', truth: false },
+  ctrlracceptesc: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab, then Esc at the idle writer", truth: false },
+  ctrlrqtabesc: {
+    what: 'a message queued at a working writer, Ctrl+R, its match accepted with Tab, then Esc, which sends the queued message as the next turn',
+    truth: false,
+  },
+  ctrlrqccesc: { what: 'a message queued at a working writer, Ctrl+R, Ctrl+C, then Esc, which sends the queued message as the next turn', truth: false },
+  ctrlrqccup: { what: 'a message queued at a working writer, Ctrl+R, Ctrl+C, then Up on the queued message', truth: true },
+  ctrlrqtabup: { what: 'a message queued at a working writer, Ctrl+R, its match accepted with Tab, then Up, which puts the message back over the match', truth: true },
+  ctrlrqsearchesc: { what: 'a message queued at a working writer, Ctrl+R, then Esc in the search, which accepts its match while the turn runs on', truth: false },
+  ctrlrqtabuptall: {
+    what: 'a 33-line message queued at a working writer, Ctrl+R, its match accepted with Tab, then Up, which puts the message back over the match in a box taller than the tab',
+    truth: true,
+  },
+  ctrlracceptup: { what: "Ctrl+R on the delivered message's own words, its match accepted with Tab, then Up, which recalls it from history", truth: false },
 };
 
 function truthOf(row: ReplayedSend): boolean | undefined {
@@ -456,8 +557,31 @@ describe('the restore watch on the live recordings', async () => {
   it('covers every row of the table at 120x32 and 100x24, with 1, 3 and 5 notes, and the resized tab', () => {
     expect(new Set(rows.map(({ row }) => row.send.scenario))).toEqual(new Set(Object.keys(ROWS)));
     expect(new Set(SESSIONS.map((session) => `${session.cols}x${session.rows}`))).toEqual(new Set(['120x32', '100x24', '100x70', '100x23']));
-    expect(new Set(SESSIONS.filter((session) => session.sends.length > 0)
+    expect(new Set(SESSIONS.filter((session) => session.sends.length > 0 && !session.frames)
       .map((session) => session.sends[0].parts.filter(([kind]) => kind === 'pasted').length))).toEqual(new Set([1, 3, 5]));
+  });
+
+  it('draws each captured screen of the Ctrl+R recordings as it was captured', async () => {
+    const recorded = SESSIONS.filter((session) => session.frames);
+    expect(recorded.map((session) => session.name)).toEqual([
+      'ctrlr-tab-same', 'ctrlr-esc', 'ctrlr-tab-stale', 'ctrlr-cc', 'ctrlr-cc-draft', 'ctrlr-esc-none', 'ctrlr-bs', 'ctrlr-accept-esc',
+      'ctrlr-q-tab-esc', 'ctrlr-q-cc-esc', 'ctrlr-q-cc-up', 'ctrlr-q-tab-up', 'ctrlr-q-search-esc', 'ctrlr-q-tab-up-tall', 'ctrlr-accept-up',
+    ]);
+    for (const session of recorded) {
+      const terminal = new Terminal({ ...SCREEN_TERMINAL_OPTIONS, cols: session.cols, rows: session.rows });
+      for (const frame of session.frames!) {
+        await new Promise<void>((resolve) => terminal.write(frameChunk(frame).bytes, resolve));
+        const screen = snapshotOf(terminal);
+        const label = `${session.name} at ${frame.t_ms}`;
+        expect(screen.rows.map((row) => row.map((run) => run.text).join('').trimEnd()), label).toEqual(frame.rows.map((row) => row.trimEnd()));
+        /* Each character's cell as dim (d) or plain (.), blanks left blank. */
+        const drawn = screen.rows.map((row) => row.map((run) => run.text.replace(/[^ ]/gu, run.dim ? 'd' : '.')).join('').trimEnd());
+        const captured = frame.rows.map((row, y) => [...row].map((char, x) => (char === ' ' ? ' '
+          : frame.dim.some(([dimRow, from, to]) => dimRow === y && x >= from && x < to) ? 'd' : '.')).join('').trimEnd());
+        expect(drawn, label).toEqual(captured);
+      }
+      terminal.dispose();
+    }
   });
 
   it("reports every true restore and stop row at its first frame, with its kind, before any later key", () => {

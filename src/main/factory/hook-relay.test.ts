@@ -6,10 +6,12 @@ import { createConnection, createServer as createSocketServer, type Socket } fro
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import {
-  canHostHookRelay, clientStart, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim, reinstallHookShim,
-  startHookRelay,
+  canHostHookRelay, clientStart, ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS, HOOK_FRAME_MARKER, type HookRelay, installWarmHookShim, keepWarmHookShim,
+  reinstallHookShim, startHookRelay,
 } from './hook-relay';
+import type { HookRunEnd } from './cowork-hook';
 import { installHookShim } from './hook-shim';
+import { TOOL_GATE_HOOK_TIMEOUT_SECONDS } from './session-settings';
 
 const inspectorState = vi.hoisted(() => ({ url: undefined as string | undefined }));
 vi.mock('node:inspector', () => ({ url: () => inspectorState.url }));
@@ -154,8 +156,90 @@ describe.skipIf(process.platform === 'win32')('the checkout Electron hook relay'
     expect(await response(client)).toBe(ACCEPTED + decision);
     expect(seen).toEqual([{
       sessionId: 'one', event: 'PermissionRequest', notificationType: null, source: null, reason: null, via: null, toolName: null,
-      toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
+      toolUseId: null, toolCall: null, agentId: null, startedAt: expect.any(Number), promptHead: null,
     }]);
+  });
+
+  /* Cowork's tool gate: Claude Code checks a tool's permission only once its
+     PreToolUse answers, so Cowork's Enter on its way to the pty lands before
+     any dialog that check opens. */
+  it("answers a PreToolUse once the tap's wait settles, and posts nothing to the sidecar", async () => {
+    await relay.stop();
+    let land: () => void = () => undefined;
+    const receipt = new Promise<void>((resolve) => { land = resolve; });
+    relay = await startHookRelay(home, peerChecker, (_sessionId, hook) => (hook.event === 'PreToolUse' ? receipt : undefined));
+    const posted: string[] = [];
+    sidecar.on('request', (req, res) => { posted.push(String(req.url)); req.resume(); res.end('{}'); });
+    const client = createConnection(relay.socketPath);
+    let answered = false;
+    const answer = response(client).then((text) => { answered = true; return text; });
+    client.write(frame(folder, 'PreToolUse'));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(answered).toBe(false);
+    land();
+    expect(await answer).toBe(ACCEPTED);
+    expect(posted).toEqual([]);
+  });
+
+  /* The counter clears a call's mark once its ask closed: Claude Code
+     applies a decision, or aborts the hook as the user denies the dialog in
+     the tab. A hook that ends with no decision leaves the dialog to the
+     user. */
+  it("hands its tap how each hook's run ended: with a decision, by Claude Code leaving first, or with no decision", async () => {
+    await relay.stop();
+    const ends: Array<Promise<HookRunEnd>> = [];
+    relay = await startHookRelay(home, peerChecker, (_sessionId, _hook, end) => { ends.push(end); });
+    const decision = '{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny"}}}';
+    const answers = [decision, '{}', null];
+    let held!: () => void;
+    const holding = new Promise<void>((resolve) => { held = resolve; });
+    sidecar.on('request', (req, res) => {
+      req.resume();
+      const answer = answers.shift();
+      if (answer === null) held();
+      else res.end(answer);
+    });
+    const decided = createConnection(relay.socketPath);
+    decided.write(frame(folder, 'PermissionRequest'));
+    expect(await response(decided)).toBe(ACCEPTED + decision);
+    const empty = createConnection(relay.socketPath);
+    empty.write(frame(folder, 'PermissionRequest'));
+    await response(empty);
+    const cancelled = createConnection(relay.socketPath);
+    cancelled.write(frame(folder, 'PermissionRequest'));
+    await holding;
+    cancelled.destroy();
+    await vi.waitFor(() => expect(ends).toHaveLength(3));
+    expect(await Promise.all(ends)).toEqual(['answered', 'no_decision', 'cancelled']);
+  });
+
+  it('answers a PreToolUse after ENTER_RECEIPT_WAIT_MS when the wait never settles, and logs a warning', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      await relay.stop();
+      relay = await startHookRelay(home, peerChecker, () => new Promise<void>(() => undefined));
+      const client = createConnection(relay.socketPath);
+      const started = performance.now();
+      client.write(frame(folder, 'PreToolUse'));
+      expect(await response(client)).toBe(ACCEPTED);
+      const took = performance.now() - started;
+      expect(ENTER_RECEIPT_WAIT_MS).toBe(1_000);
+      expect(took).toBeGreaterThanOrEqual(ENTER_RECEIPT_WAIT_MS - 5);
+      expect(took).toBeLessThan(ENTER_RECEIPT_WAIT_MS + 1_000);
+      expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)).event)).toContain('factory_hook_relay_enter_wait_bound');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  /* The pty host refuses Cowork's Enter from ENTER_WRITE_WINDOW_MS after it
+     registers, so an Enter whose receipt the relay stopped waiting for, or
+     whose PreToolUse Claude Code stopped waiting for, never reaches the
+     pty, and its receipt has the rest of the bound to come back. */
+  it("gives Cowork's Enter a write window inside the relay's bound and the hook's timeout", () => {
+    expect(ENTER_WRITE_WINDOW_MS).toBeGreaterThan(0);
+    expect(ENTER_RECEIPT_WAIT_MS - ENTER_WRITE_WINDOW_MS).toBeGreaterThanOrEqual(200);
+    expect(ENTER_RECEIPT_WAIT_MS).toBeLessThan(TOOL_GATE_HOOK_TIMEOUT_SECONDS * 1_000);
   });
 
   it("stamps a hook with its client's wall start, not the relay's accept", async () => {

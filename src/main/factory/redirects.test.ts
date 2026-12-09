@@ -6,7 +6,7 @@ import { promptDigest } from '../../shared/claude-submit-text';
 import { clearServerCredentials, publishServerCredentials } from '../server-auth';
 import { transcriptScreen } from '../../../tests/helpers/claudeScreens';
 import type { ScreenSnapshot } from './claude-screen';
-import type { ClaudeHookSeen } from './cowork-hook';
+import type { ClaudeHookSeen, HookRunEnd } from './cowork-hook';
 import {
   countTerminalInput,
   createRedirectCounter,
@@ -21,6 +21,7 @@ import {
   type TakeBackKey,
 } from './redirects';
 import { RESTORE_WATCHES_MAX } from './restore-watch';
+import type { TerminalWriteReceipt } from './terminal-typing';
 
 interface RecordedCall {
   readonly url: string;
@@ -43,7 +44,10 @@ const MARKER = 'zebrafjord';
 /* A hook as the relay's tap hands it on, the writer's own, with no source,
    reason, via or tool unless the test names one. */
 function hookSeen(event: string, notificationType: string | null = null, more: Partial<ClaudeHookSeen> = {}): ClaudeHookSeen {
-  return { event, notificationType, source: null, reason: null, via: null, toolName: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null, ...more };
+  return {
+    event, notificationType, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
+    startedAt: 0, promptHead: null, ...more,
+  };
 }
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -303,6 +307,8 @@ describe('what the prompt holds for a tray send', () => {
     ['a lone Esc on words, which only interrupts', ['abc', ESC]],
     ['two Escs on words more than 1 s apart', ['abc', ESC, { wait: 901 }, ESC]],
     ['a lone Esc closing an @ mention\'s suggestions', ['check @src/ma', ESC]],
+    ["a lone Esc closing a : token's emoji suggestions", ['see :smile', ESC]],
+    ["a lone Esc closing a # token's channel suggestions", ['ping #general', ESC]],
   ])('is a draft: %s', async (_name, steps, context) => {
     expect(await promptAfter(steps, context)).toEqual({ kind: 'draft' });
   });
@@ -355,6 +361,12 @@ describe('what the prompt holds for a tray send', () => {
     ['words Ctrl+C may have left, then Esc Esc', ['draft', '\x03', '\x1b', '\x1b'], 'menu'],
     ['Enter on a line whose last word holds @', ['check @src/ma', '\r'], 'menu'],
     ["an Esc closing an @ mention's suggestions, then Esc Esc", ['check @src/ma', '\x1b', '\x1b', '\x1b'], 'menu'],
+    /* Claude Code 2.1.337's emoji list for a : token, and its Slack channel
+       list for a # token, take Enter as a pick of the selected entry. */
+    ['Enter on a line whose last word is a : token', ['see :smile', '\r'], 'menu'],
+    ['Enter on a line whose last word is a # token', ['ping #general', '\r'], 'menu'],
+    ['Enter on a : token on a later line', ['see', '\n', ':tada', '\r'], 'menu'],
+    ["an Esc closing a : token's suggestions, then Esc Esc", ['see :smile', '\x1b', '\x1b', '\x1b'], 'menu'],
     ['a lone stop Esc', ['draft', { stopKey: '\x1b' }], 'esc'],
     ['words a stop Ctrl+C may have left', ['draft', { stopKey: '\x03' }], 'esc'],
     ['Ctrl+C on an empty line', ['\x03'], 'interrupt'],
@@ -479,6 +491,11 @@ describe('what the prompt holds for a tray send', () => {
     ['a prompt the writer reported, typed over two lines', [UP, 'go', '\n', 'on\r', { prompt: 'go\non' }]],
     ['a prompt the writer reported, as it submits blanks and hidden characters', [UP, '  go​ on \r', { prompt: 'go on' }]],
     ['Enter on an @ mention whose prompt the writer reported', ['check @src/main.ts', '\r', { prompt: 'check @src/main.ts' }]],
+    ['Enter on a : token whose prompt the writer reported', ['see :smile', '\r', { prompt: 'see :smile' }]],
+    ['Enter on a time, where no : list opens', ['meet at 10:30', '\r']],
+    ['Enter after C#, where no # list opens', ['written in C#', '\r']],
+    ['Enter after :), which no emoji name matches', ['thanks :)', '\r']],
+    ['Enter after a # that no channel name follows', ['item #!', '\r']],
     ['Ctrl+S, a prompt, then a prompt the writer reported', ['draft', '\x13', 'go on\r', { prompt: 'go on' }, '\x15', 'next\r', { prompt: 'next' }]],
     ['vim mode, nothing typed', [], VIM],
     ['vim mode, a submit the writer reported', ['fix it\r', { prompt: 'fix it' }], VIM],
@@ -637,6 +654,8 @@ describe('what the prompt holds for a tray send', () => {
     ['Ctrl+T on words, then a submit', ['fix it', '\x14', '\r'], { kind: 'clear' }],
     ['Shift+Tab on an @ mention', ['check @src/ma', '\x1b[Z'], { kind: 'not_clear', cause: 'menu' }],
     ['Ctrl+T on an @ mention', ['check @src/ma', '\x14'], { kind: 'not_clear', cause: 'menu' }],
+    ['Shift+Tab on a # token', ['ping #general', '\x1b[Z'], { kind: 'not_clear', cause: 'menu' }],
+    ['Ctrl+T on a : token', ['see :smile', '\x14'], { kind: 'not_clear', cause: 'menu' }],
     ['Shift+Tab on a / line', ['/mod', '\x1b[Z'], { kind: 'not_clear', cause: 'command' }],
     ['Ctrl+O', ['\x0f'], { kind: 'not_clear', cause: 'edit' }],
     ['Shift+Tab on an empty line in a bypassPermissions launch', ['\x1b[Z'], { kind: 'not_clear', cause: 'menu' }, BYPASS],
@@ -1895,5 +1914,313 @@ describe('the both-ways replay', () => {
   it('keeps every id once', () => {
     const ids = REPLAY.map((replay) => replay.id);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
+/* Cowork's Enter holds while a tool of the writer's is pending, since a lone
+   Enter that reaches a permission dialog approves it (terminal-typing.ts). */
+describe('the tool marks', () => {
+  const pre = (toolUseId: string | null, agentId: string | null = null) => hookSeen('PreToolUse', null, { toolUseId, agentId, toolName: 'Bash' });
+
+  it("marks a tool pending at its PreToolUse, the writer's or an agent's, until that call's end", () => {
+    for (const end of ['PostToolUse', 'PostToolUseFailure', 'PermissionDenied']) {
+      for (const agentId of [null, 'agent_a']) {
+        const { counter } = harness();
+        expect(counter.toolPending('s1')).toBe(false);
+        counter.claudeHook('s1', pre('toolu_1', agentId));
+        expect(counter.toolPending('s1')).toBe(true);
+        expect(counter.toolPending('s2')).toBe(false);
+        counter.claudeHook('s1', hookSeen(end, null, { toolUseId: 'toolu_other', agentId }));
+        expect(counter.toolPending('s1')).toBe(true);
+        counter.claudeHook('s1', hookSeen(end, null, { toolUseId: 'toolu_1', agentId }));
+        expect(counter.toolPending('s1')).toBe(false);
+      }
+    }
+  });
+
+  it('counts parallel calls, and calls whose hooks carry no id', () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', pre('toolu_2', 'agent_a'));
+    counter.claudeHook('s1', pre(null));
+    counter.claudeHook('s1', pre(null));
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1' }));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2', agentId: 'agent_a' }));
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: null }));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUseFailure', null, { toolUseId: null }));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  /* A background subagent or a teammate goes on after the writer's turn
+     ends, and its tool can still open a dialog in the tab. */
+  it.each(['Stop', 'StopFailure', 'Interrupt'])("clears only the writer's own marks at the writer's %s, so an agent's call stays pending", (event) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', pre(null));
+    counter.claudeHook('s1', pre('toolu_bg', 'bg_agent'));
+    counter.claudeHook('s1', hookSeen(event));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_bg', agentId: 'bg_agent' }));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it.each(['Stop', 'StopFailure', 'Interrupt', 'SubagentStop'])("clears an agent's own marks at that agent's %s, and no one else's", (event) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', pre('toolu_2', 'agent_a'));
+    counter.claudeHook('s1', pre(null, 'agent_a'));
+    counter.claudeHook('s1', pre('toolu_3', 'agent_b'));
+    counter.claudeHook('s1', hookSeen(event, null, { agentId: 'agent_a' }));
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_3', agentId: 'agent_b' }));
+    /* The writer's call is still pending. */
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1' }));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it("keeps the writer's marks at a SubagentStop that names no agent", () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', hookSeen('SubagentStop'));
+    expect(counter.toolPending('s1')).toBe(true);
+  });
+
+  it('clears every mark at SessionEnd and when the session is forgotten', () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', pre('toolu_1'));
+    counter.claudeHook('s1', hookSeen('SessionEnd'));
+    expect(counter.toolPending('s1')).toBe(false);
+    counter.claudeHook('s1', pre('toolu_2'));
+    counter.forget('s1');
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it("makes a PreToolUse wait for Cowork's Enter on its way to the pty, until the pty host's receipt", async () => {
+    const { counter } = harness();
+    expect(counter.claudeHook('s1', pre('toolu_1'))).toBeNull();
+    let receipt!: (value: TerminalWriteReceipt) => void;
+    counter.coworkEnterSent('s1', new Promise<TerminalWriteReceipt>((resolve) => { receipt = resolve; }));
+    expect(counter.claudeHook('s2', pre('toolu_2'))).toBeNull();
+    expect(counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_1' }))).toBeNull();
+    const wait = counter.claudeHook('s1', pre('toolu_3'));
+    expect(wait).not.toBeNull();
+    /* The tap marks the tool before the wait, so a later Enter holds. */
+    expect(counter.toolPending('s1')).toBe(true);
+    let answered = false;
+    void wait?.then(() => { answered = true; });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(answered).toBe(false);
+    receipt(false);
+    await wait;
+    expect(answered).toBe(true);
+    /* The Enter landed, so the next PreToolUse waits for nothing. */
+    expect(counter.claudeHook('s1', pre('toolu_4'))).toBeNull();
+  });
+
+  it("answers a PreToolUse with the Enter's wait, and keeps its call's mark, when the hook's log throws", async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      let clockBroken = false;
+      const { counter } = harness(undefined, () => {
+        if (clockBroken) throw new Error('clock gone');
+        return NOW;
+      });
+      let receipt!: (value: TerminalWriteReceipt) => void;
+      counter.coworkEnterSent('s1', new Promise<TerminalWriteReceipt>((resolve) => { receipt = resolve; }));
+      clockBroken = true;
+      const wait = counter.claudeHook('s1', pre('toolu_1'));
+      clockBroken = false;
+      expect(wait).not.toBeNull();
+      expect(counter.toolPending('s1')).toBe(true);
+      receipt(false);
+      await expect(wait).resolves.toBeUndefined();
+      expect(warn.mock.calls.map(([line]) => JSON.parse(String(line)).event)).toEqual(['factory_redirect_hook_log_failed']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("answers the wait when the Enter's receipt rejects", async () => {
+    const { counter } = harness();
+    counter.coworkEnterSent('s1', Promise.reject(new Error('host gone')));
+    await expect(counter.claudeHook('s1', pre('toolu_1'))).resolves.toBeUndefined();
+  });
+
+  /* Claude Code 2.1.337's PermissionRequest names no tool_use_id, so its
+     call is matched by the tool call's digest, which its PreToolUse shares. */
+  const asked = (toolCall: string, toolUseId: string | null = null) => hookSeen('PermissionRequest', null, { toolName: 'Bash', toolCall, toolUseId });
+  const preOf = (toolUseId: string, toolCall: string, toolName = 'Bash', agentId: string | null = null) => (
+    hookSeen('PreToolUse', null, { toolUseId, toolCall, toolName, agentId }));
+
+  it.each<HookRunEnd>(['answered', 'cancelled'])("clears a call's mark once its ask closes (%s), with no end hook after it", async (end) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-2'));
+    let close: (how: HookRunEnd) => void = () => undefined;
+    counter.claudeHook('s1', asked('call-2'), new Promise<HookRunEnd>((resolve) => { close = resolve; }));
+    await Promise.resolve();
+    expect(counter.toolPending('s1')).toBe(true);
+    close(end);
+    await Promise.resolve();
+    /* The other call's mark stays. */
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', asked('call-1'), Promise.resolve(end));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  it('keeps the mark of a call whose ask ended with no decision, which leaves its dialog to the user, or whose ask names another call', async () => {
+    const { counter } = harness();
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1'));
+    const ended = [
+      counter.claudeHook('s1', asked('call-1'), Promise.resolve<HookRunEnd>('no_decision')),
+      counter.claudeHook('s1', asked('call-9'), Promise.resolve<HookRunEnd>('cancelled')),
+      counter.claudeHook('s1', asked('call-1', 'toolu_9'), Promise.resolve<HookRunEnd>('answered')),
+    ];
+    expect(ended).toEqual([null, null, null]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(counter.toolPending('s1')).toBe(true);
+    /* An ask that names its tool_use_id is matched by it. */
+    counter.claudeHook('s1', asked('call-9', 'toolu_1'), Promise.resolve<HookRunEnd>('answered'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  /* Claude Code 2.1.337 goes on running a subagent's PermissionRequest hook
+     after the user denies its dialog in the tab, so the ask closes at the
+     agent's own turn end, where the counter closes the agent's dialogs. */
+  it("clears a call's mark when the counter closes its dialog, at its agent's turn end", () => {
+    const { counter } = harness();
+    const running = new Promise<HookRunEnd>(() => undefined);
+    counter.claudeHook('s1', preOf('toolu_1', 'call-1', 'Bash', 'agent_a'));
+    counter.claudeHook('s1', preOf('toolu_2', 'call-1', 'Bash', 'agent_b'));
+    counter.claudeHook('s1', hookSeen('PermissionRequest', null, { toolName: 'Bash', toolCall: 'call-1', agentId: 'agent_a' }), running);
+    counter.claudeHook('s1', hookSeen('SubagentStop', null, { agentId: 'agent_a' }));
+    /* The same call of another agent keeps its mark. */
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_2', agentId: 'agent_b' }));
+    expect(counter.toolPending('s1')).toBe(false);
+  });
+
+  /* Claude Code 2.1.337 names its subagent tool Agent, with Task as its
+     older name, and its SubagentStart carries the new agent's id and type,
+     not the call that started it. */
+  it.each(['Agent', 'Task'])("clears one pending %s call's mark at each SubagentStart, while the subagent's own tools keep their marks", (tool) => {
+    const { counter } = harness();
+    counter.claudeHook('s1', preOf('toolu_a', 'call-a', tool));
+    counter.claudeHook('s1', preOf('toolu_b', 'call-b', tool));
+    counter.claudeHook('s1', hookSeen('SubagentStart', null, { agentId: 'sub_1' }));
+    counter.claudeHook('s1', preOf('toolu_c', 'call-c', 'Bash', 'sub_1'));
+    counter.claudeHook('s1', hookSeen('SubagentStart', null, { agentId: 'sub_2' }));
+    expect(counter.toolPending('s1')).toBe(true);
+    counter.claudeHook('s1', hookSeen('PostToolUse', null, { toolUseId: 'toolu_c', agentId: 'sub_1' }));
+    expect(counter.toolPending('s1')).toBe(false);
+    /* A SubagentStart with no such call pending clears no other mark. */
+    counter.claudeHook('s1', preOf('toolu_d', 'call-d'));
+    counter.claudeHook('s1', hookSeen('SubagentStart', null, { agentId: 'sub_3' }));
+    expect(counter.toolPending('s1')).toBe(true);
+  });
+});
+
+/* A dialog Cowork's Enter may have answered: Claude Code makes a permission
+   dialog live before it draws, and a lone Enter there approves it. */
+describe("a dialog right after Cowork's Enter", () => {
+  /* A session id as desktop main makes them, which the log keeps. */
+  const SESSION = '0b0a8a52-4b1e-4c2d-9e3f-5a6b7c8d9e0f';
+  let warn: MockInstance<typeof console.warn>;
+
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  function records(): Record<string, unknown>[] {
+    return warn.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+  }
+
+  /* A counter on a clock the test moves, and Cowork's words and Enter as the
+     launcher hands them over: the Enter on its way, then the pty host's
+     receipt, by default one that says the host wrote it right then. */
+  function clocked() {
+    let at = NOW.getTime();
+    const sending = harness(undefined, () => new Date(at));
+    async function coworkSends(receipt: TerminalWriteReceipt = { writtenAt: new Date(at).toISOString() }): Promise<void> {
+      await sending.counter.input(SESSION, 'fix the intro', { typedByCowork: true });
+      const landed = Promise.resolve(receipt);
+      sending.counter.coworkEnterSent(SESSION, landed);
+      await sending.counter.input(SESSION, '\r', { typedByCowork: true });
+      await landed;
+      await Promise.resolve();
+    }
+    return { ...sending, advance: (ms: number) => { at += ms; }, coworkSends };
+  }
+
+  it('logs a PermissionRequest that lands within 150 ms after the Enter, with the session and tool', async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { counter, advance, coworkSends } = clocked();
+    await coworkSends();
+    advance(120);
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    expect(records()).toEqual([expect.objectContaining({
+      logger: 'main.factory.redirects', log_level: 'WARNING', event: 'factory_tray_enter_near_dialog_Bash', session_id: SESSION,
+      duration_ms: 120,
+    })]);
+  });
+
+  it('logs a dialog close that lands within 150 ms after the Enter, with the tool of the dialog that closed', async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { counter, advance, coworkSends } = clocked();
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Edit', toolCall: 'call-1' }));
+    advance(5_000);
+    await coworkSends();
+    advance(60);
+    counter.claudeHook(SESSION, hookSeen('PostToolUse', null, { toolCall: 'call-1' }));
+    expect(records().map((record) => [record.event, record.duration_ms])).toEqual([['factory_tray_enter_near_dialog_Edit', 60]]);
+  });
+
+  it("names an MCP tool's dialog as mcp, with no server name", async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { counter, coworkSends } = clocked();
+    await coworkSends();
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'mcp__private-server__run' }));
+    expect(records().map((record) => record.event)).toEqual(['factory_tray_enter_near_dialog_mcp']);
+    expect(JSON.stringify(records())).not.toContain('private-server');
+  });
+
+  it('logs nothing for a dialog more than 150 ms after the Enter, or one before it', async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { counter, advance, coworkSends } = clocked();
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    advance(1_000);
+    await coworkSends();
+    advance(151);
+    counter.claudeHook(SESSION, hookSeen('Stop'));
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    expect(records()).toEqual([]);
+  });
+
+  /* An Enter the host refused never reached the dialog, and one whose
+     receipt never came has no time to measure from. */
+  it.each<[string, TerminalWriteReceipt]>([['refused', false], ['never receipted', 'unknown']])(
+    'logs nothing for a dialog right after an Enter the pty host %s',
+    async (_name, receipt) => {
+      warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const { counter, advance, coworkSends } = clocked();
+      await coworkSends(receipt);
+      advance(120);
+      counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+      expect(records()).toEqual([]);
+    },
+  );
+
+  it('measures from the time the pty host wrote the Enter, which its receipt gives', async () => {
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { counter, advance, coworkSends } = clocked();
+    await coworkSends({ writtenAt: new Date(NOW.getTime() + 30).toISOString() });
+    advance(120);
+    counter.claudeHook(SESSION, hookSeen('PermissionRequest', null, { toolName: 'Bash' }));
+    expect(records().map((record) => [record.event, record.duration_ms])).toEqual([['factory_tray_enter_near_dialog_Bash', 90]]);
   });
 });

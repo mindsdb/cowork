@@ -16,7 +16,7 @@ import { execFile } from 'child_process';
 import { basename } from 'path';
 
 import type { PtyHostForeground } from '../shared/user-terminal';
-import { createPtyHostScreen } from './factory/pty-host-screen';
+import { createPtyHostScreen, type PtyHostWrite } from './factory/pty-host-screen';
 import { receiptWhenDrained } from './factory/pty-write-drain';
 
 type ParentPort = {
@@ -68,8 +68,38 @@ function reportError(err: unknown, where: string) {
 process.on('uncaughtException', (err) => reportError(err, 'uncaughtException'));
 process.on('unhandledRejection', (err) => reportError(err, 'unhandledRejection'));
 
-// The tray send's screen mirror and restore watch, one call per message type.
-const screen = createPtyHostScreen({ post: (message) => parentPort.postMessage(message), reportError });
+/* The one write to the pty, which the screen calls in the order its rule
+   keeps (pty-host-screen.ts): the user's keys as they come, and Cowork's
+   write only while the pty runs, its receipt hasn't expired and the screen
+   `allowed` it, with the drained receipt once node-pty's queue is empty
+   (pty-write-drain.ts). Answers whether the data went to the pty, or may
+   have. */
+function writePty(write: PtyHostWrite, allowed: boolean): boolean {
+  if (write.kind === 'user') {
+    try {
+      proc?.write(write.data);
+    } catch (err) {
+      reportError(err, 'write');
+    }
+    return true;
+  }
+  let writtenAt: string | false | null = false;
+  if (allowed && proc && !exited && !killed && Date.now() < write.expiresAt) {
+    try {
+      proc.write(write.data);
+      writtenAt = new Date().toISOString();
+    } catch {
+      /* A failed write can have reached the PTY. */
+      writtenAt = null;
+    }
+  }
+  receiptWhenDrained(proc, writtenAt, write.expiresAt, (at) => parentPort.postMessage({ type: 'write-receipt', receiptId: write.receiptId, writtenAt: at }));
+  return writtenAt !== false;
+}
+
+// The tray send's screen mirror, restore watch and the order of the writes
+// around Cowork's Enter, one call per message type.
+const screen = createPtyHostScreen({ post: (message) => parentPort.postMessage(message), reportError, write: writePty });
 
 /* ps's output, trimmed, or null when ps fails or runs past `timeoutMs`. */
 function readPs(args: string[], timeoutMs: number): Promise<string | null> {
@@ -151,26 +181,9 @@ parentPort.on('message', async (e) => {
       }
       break;
     }
-    case 'write': {
-      if (typeof msg.receiptId !== 'string') {
-        proc?.write(msg.data);
-        screen.userWrite(msg.data);
-        break;
-      }
-      let writtenAt: string | false | null = false;
-      if (proc && !exited && !killed && Date.now() < msg.expiresAt) {
-        try {
-          proc.write(msg.data);
-          writtenAt = new Date().toISOString();
-        } catch {
-          /* A failed write can have reached the PTY. */
-          writtenAt = null;
-        }
-      }
-      if (writtenAt !== false) screen.coworkWrite(msg.data, msg.restore);
-      receiptWhenDrained(proc, writtenAt, msg.expiresAt, (at) => parentPort.postMessage({ type: 'write-receipt', receiptId: msg.receiptId, writtenAt: at }));
+    case 'write':
+      screen.write(msg);
       break;
-    }
     // Desktop main's word on the restore watch: a send left the open states
     // (unwatch), or a UserPromptSubmit hook of the writer's started (hook).
     case 'restore-unwatch':

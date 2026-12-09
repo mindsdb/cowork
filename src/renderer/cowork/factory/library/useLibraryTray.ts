@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import {
   TRAY_SEND_MAX_NOTES,
+  TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayAnchor,
   type TrayNote,
   type TrayNoteList,
@@ -120,9 +121,9 @@ export type TrayTab = 'notes' | 'sent';
    Cowork's words may still sit in the writer's input. `otherWords` says the
    screen check stopped the typing, with no blocker, because the writer's
    input didn't hold what Cowork had typed so far, as when Claude Code puts
-   a prompt a hook blocked back into it, so Cowork pressed no Enter
-   (claude-screen.ts's boxHoldsWritten). All three are false for a reason
-   the notes list gives. */
+   a prompt a hook blocked back into it, or never showed all of it before
+   Enter, so Cowork pressed no Enter (claude-screen.ts's readBoxWritten).
+   All three are false for a reason the notes list gives. */
 export type TrayNotice =
   | {
     kind: 'returned';
@@ -201,15 +202,15 @@ function saveKey(pageId: string, anchor: TrayAnchor, note: string | null): strin
     anchor.suffix, note]);
 }
 
-/* The sends the sidecar's sweep returns with `not_delivered` 120 s after
-   their last change, on the next list read (`_return_lost_sends` in
-   cowork-server's cowork/factory/tray.py): one still `sending`, and one
-   `typed` that no prompt holds. A prompt that holds a typed send moves it to
+/* The sends the sidecar's sweep returns with `not_delivered`
+   TRAY_SENDING_TIMEOUT_SECONDS after their last change, on the next list
+   read (`_return_lost_sends` in cowork-server's cowork/factory/tray.py): one
+   still `sending`, and one `typed` that no prompt holds. A prompt that holds a typed send moves it to
    `next_step` or `read` (`_read` in cowork/factory/tray_joins.py), so every
    `typed` row is one no prompt holds yet. */
 const SWEPT_STATES: ReadonlySet<TraySendState> = new Set<TraySendState>(['sending', 'typed']);
-/* The tray reads its lists again just after a swept send is due. */
-const TRAY_SWEEP_RELOAD_MS = 121_000;
+/* The tray reads its lists again 1 s after a swept send is due. */
+const TRAY_SWEEP_RELOAD_MS = TRAY_SENDING_TIMEOUT_SECONDS * 1_000 + 1_000;
 /* A list read past that time leaves the send as it was when the sidecar's
    sweep found the writer lock busy, so the tray reads them again this often
    until the send comes back or moves on. */

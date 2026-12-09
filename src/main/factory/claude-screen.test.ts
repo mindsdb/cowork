@@ -10,6 +10,7 @@ import {
   HOOKLESS_DIALOGS,
   boxStartOf,
   dialogHoldsSend,
+  dialogShows,
   findInputBox,
   historyKeyRecalls,
   readBoxMessage,
@@ -25,6 +26,7 @@ import {
   screenTypable,
   stoppedEntries,
   stoppedEntryIs,
+  toolMayAsk,
   type ScreenBlocker,
   type ScreenMessage,
   type ScreenMessagePart,
@@ -543,6 +545,16 @@ describe('the box against what Cowork wrote, before each later write and its Ent
     expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +3 lines]', 80), '', written)).toBe('other');
   });
 
+  /* Claude Code 2.1.337 took a 4,000-character typed note written at once
+     as four pastes and drew this row. */
+  it('never reads a paste placeholder as a typed part, however long the part', () => {
+    const note = 'a'.repeat(3_997).replace(/a{999}/gu, (run) => `${run}\n`);
+    const placeholders = inputScreen('[Pasted text #2][Pasted text #3][Pasted text #4][Pasted text #5]', 120);
+    expect(readBoxWritten(placeholders, '', [typed(note)])).toBe('other');
+    expect(readBoxWritten(inputScreen('[Pasted text #2 +3 lines]', 120), '', [typed(note)])).toBe('other');
+    expect(readBoxWritten(inputScreen(note.slice(0, 1_200), 120), '', [typed(note)])).toBe('part');
+  });
+
   it("reads the user's own prompt, put back after Cowork's words when the user's hook blocks it, as words Cowork didn't write", () => {
     const written = [typed('Notes on the intro\n'), pasted('line one\nline two')];
     expect(readBoxWritten(inputScreen('Notes on the intro\n[Pasted text #1 +1 lines]run the tests again', 80), '', written)).toBe('other');
@@ -793,3 +805,53 @@ describe("Cowork's message on the screen", () => {
     expect(dialogHoldsSend(null, TRAY_MESSAGE)).toBe(false);
   });
 });
+
+/* Rows Claude Code 2.1.337 drew around a Bash call that asks for permission:
+   its tool line while the PreToolUse hook runs, the dialog's first chunk,
+   which already takes the box's place, and the whole dialog. */
+describe('the screen around a tool call that may ask', () => {
+  const COLS = 120;
+  const prompt = '❯ Run exactly this shell command with the Bash tool: touch q4-ran.txt   Do nothing else and do not explain.';
+  const rule = '─'.repeat(COLS);
+  const dashes = '╌'.repeat(COLS);
+  const rows = (texts: readonly string[]): ScreenSnapshot => ({ cols: COLS, rows: texts.map((text) => [{ text, dim: false }]) });
+  const toolLine = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', '✻ Baking… (running PreToolUse hook · 1s)', ''], '', COLS);
+  const firstDraw = rows([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', rule, ' Bash command', ' Create empty file q4-ran.txt', '',
+    dashes, ' touch q4-ran.txt', '╌'.repeat(27)]);
+  const dialog = rows([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', rule, ' Bash command', ' Create empty file q4-ran.txt', '',
+    dashes, ' touch q4-ran.txt', dashes, '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow access to', '   4. No', '',
+    ' Esc to cancel · Tab to amend · ctrl+x r to report unwanted prompt']);
+  const running = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Running…', '', '✻ Baking… (1s)', ''], '', COLS);
+  const done = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Done', '', '⏺ Created q4-ran.txt.', '', '✻ Cooked for 4s · done 1:14 AM', ''], '', COLS);
+
+  it("holds Cowork's Enter while the latest tool line waits or the PreToolUse hooks run", () => {
+    expect(readScreenVerdict(toolLine, 'normal')).toEqual({ kind: 'clear' });
+    expect(toolMayAsk(toolLine)).toBe(true);
+    const hooksOnly = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '', '✻ Baking… (running PreToolUse hooks… 1/2 · 2s)', ''], 'fix it', COLS);
+    expect(toolMayAsk(hooksOnly)).toBe(true);
+    const waitingOnly = transcriptScreen([prompt, '', '⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', '', '  ⎿  Tip: press ? for shortcuts', ''], 'fix it', COLS);
+    expect(toolMayAsk(waitingOnly)).toBe(true);
+    expect(toolMayAsk(running)).toBe(false);
+    expect(toolMayAsk(done)).toBe(false);
+    expect(toolMayAsk(inputScreen('fix it', COLS))).toBe(false);
+    expect(toolMayAsk(null)).toBe(false);
+  });
+
+  it('reads a dialog from its first chunk, which takes the place of the box, and no dialog on a box nothing blocks', () => {
+    expect(dialogShows(firstDraw)).toBe(true);
+    expect(dialogShows(dialog)).toBe(true);
+    expect(dialogShows(toolLine)).toBe(false);
+    expect(dialogShows(done)).toBe(false);
+    expect(dialogShows(inputScreen('fix it', COLS))).toBe(false);
+  });
+
+  it("reads a dialog under the box, the hookless ones included, as the screen check's dialog blocker reads it", () => {
+    const marked = transcriptScreen([prompt], 'fix it', COLS);
+    const below = (row: string): ScreenSnapshot => ({ ...marked, rows: [...marked.rows, [{ text: row, dim: false }]] });
+    expect(dialogShows(below(' Auto mode can learn your environment: set it up?'))).toBe(true);
+    expect(dialogShows(below(' ❯ 1. Yes'))).toBe(true);
+    expect(dialogShows(below(rule))).toBe(true);
+    expect(dialogShows(below('  ⏸ manual mode on · ? for shortcuts · ← for agents'))).toBe(false);
+  });
+});
+

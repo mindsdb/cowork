@@ -1,22 +1,45 @@
 /*
  * The pty host's screen (coding-pty-host.ts): the headless terminal that
  * mirrors an agent's screen for the tray send's screen check
- * (claude-screen.ts), and the restore watch on the mirror's input box for
- * each tray message Cowork typed (restore-watch.ts). The host runs in a
- * utilityProcess and makes one call here for each message type it gets, so
- * the host's own file keeps one-line hooks. Only an agent's start asks for
- * the mirror. Without it, a screen read answers null and every other call
- * does nothing.
+ * (claude-screen.ts), the restore watch on the mirror's input box for each
+ * tray message Cowork typed (restore-watch.ts), and the order of the writes
+ * to the pty around Cowork's Enter. The host runs in a utilityProcess and
+ * makes one call here for each message type it gets, so the host's own file
+ * keeps one-line hooks. It hands in the one function that writes to the pty
+ * and answers a Cowork write's receipt (PtyHostScreenDeps.write). Only an
+ * agent's start asks for the mirror. Without it, a screen read answers null,
+ * a write goes straight to the pty, and every other call does nothing.
+ *
+ * Cowork's Enter (a write with `enter: true`) goes to the pty only once the
+ * mirror has parsed every chunk so far and shows no dialog (claude-screen.ts's
+ * dialogShows), since a lone Enter there would answer it. The host refuses it,
+ * with nothing written, when the mirror shows one, when the mirror went before
+ * the check or goes while it waits, or when the Enter's receipt expires
+ * first, at the deadline the launcher gave it. A tab that never had a mirror
+ * writes it at once: its screen check held the send before the Enter. The writes that reach the host while the check waits, the user's
+ * keys and Cowork's alike, wait behind the Enter in the order they came and
+ * go once it was written or refused, so no key passes it; a second Enter
+ * among them waits for its own check there.
  */
 import type { Terminal } from '@xterm/headless';
 
-import { SCREEN_TERMINAL_OPTIONS, snapshotOf, type BoxFrame, type ScreenSnapshot } from './claude-screen';
+import { SCREEN_TERMINAL_OPTIONS, dialogShows, snapshotOf, type BoxFrame, type ScreenSnapshot } from './claude-screen';
 import type { PtyHostMessage } from './launcher';
-import { createRestoreWatch, liveBoxReader, liveRecallReader, readRestoreArm, type RestoreReport } from './restore-watch';
+import { createRestoreWatch, liveBoxReader, liveQueuedReader, liveRecallReader, readRestoreArm, type RestoreReport } from './restore-watch';
 
 /* What the screen posts to desktop main: a screen read's answer, or a
    restore watch's report. */
 export type PtyHostScreenMessage = Extract<PtyHostMessage, { readonly type: 'screen' | 'restored' }>;
+
+/* A 'write' as the screen reads it: the user's keys, with no receipt, or
+   Cowork's write, which the host answers with a receipt, and `enter` for
+   Cowork's Enter. */
+export type PtyHostWrite =
+  | { readonly kind: 'user'; readonly data: string }
+  | {
+    readonly kind: 'cowork'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore: unknown;
+    readonly enter: boolean;
+  };
 
 export interface PtyHostScreenDeps {
   /* Posts a message to desktop main. */
@@ -24,6 +47,11 @@ export interface PtyHostScreenDeps {
   /* Reports a mirror that failed and went, as the host reports its own
      errors. */
   readonly reportError: (err: unknown, where: 'screen') => void;
+  /* Writes a write's data to the pty: the user's keys as they come, and
+     Cowork's write, whose receipt it answers, only while the pty runs, the
+     receipt hasn't expired and `allowed`. Answers whether the data went to
+     the pty, or may have. */
+  readonly write: (write: PtyHostWrite, allowed: boolean) => boolean;
 }
 
 /* The host's calls, one for each message type. Each takes the message's
@@ -34,12 +62,11 @@ export interface PtyHostScreen {
   start(screen: unknown, cols: number, rows: number): Promise<void>;
   /* An output chunk of the pty, right after the host passed it to main. */
   output(data: string): void;
-  /* 'write' with no receipt: the user's keys. */
-  userWrite(data: unknown): void;
-  /* 'write' with a receipt, which the pty took or may have: Cowork's own
-     write, whose `restore` arms the watch of the tray message it starts
-     typing. */
-  coworkWrite(data: unknown, restore: unknown): void;
+  /* 'write': the user's keys, or Cowork's write with its receipt, to the pty
+     through deps.write, in the order they came and behind any Enter of
+     Cowork's that waits for its check (module header). Cowork's first write
+     of a tray message carries the `restore` that arms its watch. */
+  write(message: unknown): void;
   /* 'resize', once the running pty took the size. */
   resize(cols: number, rows: number): void;
   /* 'screen': answers with the mirror's visible rows. */
@@ -48,6 +75,19 @@ export interface PtyHostScreen {
   unwatch(id: unknown): void;
   /* 'restore-hook': a UserPromptSubmit hook of the writer's started. */
   promptHook(startedAt: unknown, head: unknown): void;
+}
+
+/* A 'write' message as the screen reads it, or null for keys that aren't a
+   string. A Cowork write with no deadline gets one already past, so the host
+   refuses it and answers its receipt. */
+function readWrite(message: unknown): PtyHostWrite | null {
+  const msg = (message ?? {}) as { data?: unknown; receiptId?: unknown; expiresAt?: unknown; restore?: unknown; enter?: unknown };
+  if (typeof msg.data !== 'string') return null;
+  if (typeof msg.receiptId !== 'string') return { kind: 'user', data: msg.data };
+  return {
+    kind: 'cowork', data: msg.data, receiptId: msg.receiptId, restore: msg.restore, enter: msg.enter === true,
+    expiresAt: typeof msg.expiresAt === 'number' && Number.isFinite(msg.expiresAt) ? msg.expiresAt : 0,
+  };
 }
 
 /* The mirror of `@xterm/headless`, or null when it can't load. A missing
@@ -72,21 +112,30 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
   let mirrorDropped = false;
   // The restore watch on the mirror's input box for each tray message Cowork
   // typed with its Enter here, the reader of the mirror's box it uses, and
-  // the reader that says whether a history key on the box as it stands
-  // recalls from history. With no watch armed, a chunk or a key costs it
+  // the readers that say whether a history key on the box as it stands
+  // recalls from history and whether it takes a queued message back into
+  // the box. With no watch armed, a chunk or a key costs it
   // nothing. `settle` is the timer that reads the box again when a restore
   // waits for a later frame and no chunk may come.
   const restores = createRestoreWatch();
   let readBox: (() => BoxFrame | null) | null = null;
   let readRecall: (() => boolean) | null = null;
+  let readQueued: (() => boolean) | null = null;
   let settle: ReturnType<typeof setTimeout> | null = null;
+  // The writes that came while Cowork's Enter waits for the mirror's check,
+  // in the order they came, or null while no Enter waits, and that Enter's
+  // answer, which a mirror that goes meanwhile gives at once.
+  let afterEnter: PtyHostWrite[] | null = null;
+  let enterWaits: ((allowed: boolean) => void) | null = null;
 
-  /* Drops a mirror that failed, so every later read answers null. */
+  /* Drops a mirror that failed, so every later read answers null, and
+     refuses the Enter that waits for its check. */
   function dropMirror(mirror: Terminal, err: unknown): void {
     screen = null;
     mirrorDropped = true;
     mirror.dispose();
     deps.reportError(err, 'screen');
+    enterWaits?.(false);
   }
 
   /* Writes to the mirror, which throws once its unparsed input passes its
@@ -116,7 +165,8 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
      stands, so a history key on an empty box reads as a recall. */
   function watchKey(data: string): void {
     const recall = readRecall;
-    if (screen && recall) restores.key(data, recall);
+    const queued = readQueued;
+    if (screen && recall && queued) restores.key(data, recall, queued);
   }
 
   /* Reads the mirror's input box for the restore watch once it parsed a
@@ -125,6 +175,57 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
     if (screen !== mirror || !readBox) return;
     postRestores(restores.frame(readBox, at));
     settleLater();
+  }
+
+  /* Writes a write now, or after the Enter that waits for its check. */
+  function inOrder(write: PtyHostWrite): void {
+    if (afterEnter) afterEnter.push(write);
+    else if (write.kind === 'cowork' && write.enter) coworkEnter(write);
+    else writePty(write, true);
+  }
+
+  /* Hands a write to the pty, then to the restore watch: the user's keys
+     always, and Cowork's write once the pty took it, or may have. Cowork's
+     first write of a tray message arms its watch, and Cowork's Enter submits
+     the message of each watch still typing. */
+  function writePty(write: PtyHostWrite, allowed: boolean): void {
+    const wrote = deps.write(write, allowed);
+    if (write.kind === 'cowork') {
+      if (!wrote || !screen) return;
+      const arm = readRestoreArm(write.restore);
+      if (arm) restores.arm(arm);
+    }
+    watchKey(write.data);
+    if (write.kind === 'cowork' && write.data.includes('\r')) restores.enter(Date.now());
+  }
+
+  /* Cowork's Enter: written once the mirror parsed every chunk so far and
+     shows no dialog, and refused when it shows one, when it goes first, or
+     when the Enter's receipt expires first. A tab that never had a mirror
+     writes it at once. The writes that came meanwhile go after it, in order,
+     and the next Enter among them waits for its own check. */
+  function coworkEnter(enter: PtyHostWrite & { readonly kind: 'cowork' }): void {
+    afterEnter = [];
+    let answered = false;
+    const answer = (allowed: boolean) => {
+      if (answered) return;
+      answered = true;
+      clearTimeout(expiry);
+      enterWaits = null;
+      writePty(enter, allowed);
+      const waiting = afterEnter ?? [];
+      afterEnter = null;
+      for (const write of waiting) inOrder(write);
+    };
+    const expiry = setTimeout(() => answer(false), Math.max(0, enter.expiresAt - Date.now()));
+    expiry.unref?.();
+    const mirror = screen;
+    if (!mirror) {
+      answer(!mirrorDropped);
+      return;
+    }
+    enterWaits = answer;
+    if (!writeMirror('', () => answer(screen === mirror && !dialogShows(snapshotOf(mirror))))) answer(false);
   }
 
   /* Reads the box once more when a restore that waits for a later read is
@@ -153,6 +254,7 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
       if (!screen) return;
       readBox = liveBoxReader(screen);
       readRecall = liveRecallReader(screen);
+      readQueued = liveQueuedReader(screen);
     },
 
     output(data) {
@@ -161,19 +263,9 @@ export function createPtyHostScreen(deps: PtyHostScreenDeps): PtyHostScreen {
       writeMirror(data, mirror && restores.size() > 0 ? () => watchChunk(mirror, at) : undefined);
     },
 
-    userWrite(data) {
-      if (typeof data === 'string') watchKey(data);
-    },
-
-    /* Cowork's first write of a tray message carries its restore watch,
-       armed once the pty took it, or may have, and Cowork's Enter submits
-       the message of each watch still typing. */
-    coworkWrite(data, restore) {
-      if (!screen || typeof data !== 'string') return;
-      const arm = readRestoreArm(restore);
-      if (arm) restores.arm(arm);
-      watchKey(data);
-      if (data.includes('\r')) restores.enter(Date.now());
+    write(message) {
+      const write = readWrite(message);
+      if (write) inOrder(write);
     },
 
     /* The mirror takes the pty's size, and a mirror that can't resize goes

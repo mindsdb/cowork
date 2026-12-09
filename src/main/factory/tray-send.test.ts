@@ -16,6 +16,7 @@ import {
   TRAY_RECENT_PROMPTS,
   TRAY_REOPENABLE_KEPT,
   TRAY_REOPENABLE_REASONS,
+  TRAY_SENDING_TIMEOUT_SECONDS,
   type TrayDelivery,
   type TrayReason,
   type TraySendAnswer,
@@ -34,7 +35,7 @@ import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './
 import { createRedirectCounter, type EditorMode, type PromptInput, type SendContext, type TakeBackKey } from './redirects';
 import { PASTE_END, PASTE_START, type TerminalWriteReceipt, type TypingClock, type TypingHarness } from './terminal-typing';
 import {
-  agentListHold, createTraySender, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence,
+  agentListHold, createTraySender, deliveryFor, parseTraySendAnswer, partsOnScreen, readTraySendRequest, takeBackEvidence, WRITTEN_REPEAT_MS,
 } from './tray-send';
 
 /* The input box's text for Cowork's writes since its last Enter, as Claude
@@ -169,6 +170,10 @@ class FakeTerminal implements TypingTerminal {
   unread: ScreenUnread = 'timeout';
   /* The count of writes at each screen read. */
   readonly screenReads: number[] = [];
+  /* Whether a tool call of the writer's is pending (redirects.ts's
+     toolPending), asked at each Enter's last check. */
+  pending: () => boolean = () => false;
+  toolPending(): boolean { return this.pending(); }
   private marks = 0;
   private lastKey = 0;
   private lastStop = 0;
@@ -1673,6 +1678,175 @@ describe("the window's held Enter", () => {
   });
 });
 
+describe('a long typed part, and an Enter while a tool may ask', () => {
+  const HELD = [{ result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }];
+  const NOTE = 'n'.repeat(1_000);
+
+  function clocked() {
+    let at = 0;
+    return { clock: { now: () => at, sleep: async (ms: number) => { at += ms; } } as TypingClock, now: () => at };
+  }
+
+  /* Claude Code 2.1.337 took a 4,000-character typed note written at once as
+     pastes, so the part goes in writes of at most 400 characters, each once
+     the screen drew the one before. */
+  it('types a long typed part in writes of at most 400 characters, each once the screen drew the one before', async () => {
+    const { clock } = clocked();
+    const terminal = new FakeTerminal();
+    let drawn = 0;
+    /* Each write draws at the second read after it. */
+    terminal.screenFor = (written) => {
+      const shown = inputScreen(boxText(written.slice(0, drawn)), 120);
+      drawn = written.length;
+      return shown;
+    };
+    const { send } = sidecar({ terminal, clock, send: () => json(200, answer({ parts: [{ kind: 'typed', text: NOTE }] })) });
+    expect(await send(REQUEST)).toEqual(typedAs('typed'));
+    expect(terminal.written.map((data) => data.length)).toEqual([400, 400, 200, 1]);
+    expect(terminal.written.join('')).toBe(`${NOTE}\r`);
+    /* The turn's and the start's reads, then two reads after each write. */
+    expect(terminal.screenReads.slice(2, 8)).toEqual([1, 1, 2, 2, 3, 3]);
+  });
+
+  it('stops a long typed part with no Enter when the screen never draws a write, and says words may be left', async () => {
+    const { clock } = clocked();
+    const terminal = new FakeTerminal();
+    terminal.screenFor = (written) => inputScreen(boxText(written.slice(0, 1)).slice(0, 100), 120);
+    const { send, deliveries } = sidecar({ terminal, clock, send: () => json(200, answer({ parts: [{ kind: 'typed', text: NOTE }] })) });
+    expect(await send(REQUEST)).toEqual(leftover(screened(returned('input_not_clear'))));
+    expect(terminal.written).toEqual([NOTE.slice(0, 400)]);
+    expect(deliveries()).toEqual(HELD);
+  });
+
+  /* Rows Claude Code 2.1.337 drew for a Bash call whose PreToolUse hook
+     runs: on the cold path no hook reaches desktop main, so only the screen
+     holds the Enter there. */
+  it('holds the Enter while the latest tool line waits for its PreToolUse hook and permission check, then sends', async () => {
+    const { clock } = clocked();
+    const terminal = new FakeTerminal();
+    let reads = 0;
+    terminal.screenFor = (written) => {
+      reads += 1;
+      const line = written.length < 2 || reads < 6 ? '  ⎿  Waiting…' : '  ⎿  Running…';
+      return transcriptScreen(['⏺ Bash(touch q4-ran.txt)', line, ''], boxText(written), 120);
+    };
+    const { send } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toEqual(typedAs('typed'));
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r']);
+    expect(reads).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each([
+    ['the counter marks a tool pending', (terminal: FakeTerminal) => { terminal.pending = () => true; }, 'ready'],
+    ['the screen shows a tool that may ask', () => undefined, 'waiting'],
+  ] as const)("stops with no Enter once %s past the sending clock's margin, and takes Cowork's words back out", async (_name, hold, line) => {
+    const { clock, now } = clocked();
+    const terminal = new FakeTerminal();
+    hold(terminal);
+    let shown = '';
+    terminal.afterWrite = () => { shown = terminal.written.at(-1) === '\x15' ? afterCtrlU(shown) : boxText(terminal.written); };
+    terminal.screenFor = () => transcriptScreen(line === 'waiting' ? ['⏺ Bash(touch q4-ran.txt)', '  ⎿  Waiting…', ''] : [], shown, 120);
+    const { send, deliveries } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear')));
+    /* The box held the words on one line, which one Ctrl+U empties. */
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\x15']);
+    expect(shown).toBe('');
+    expect(deliveries()).toEqual(HELD);
+    /* The sidecar's clock runs 120 s from the post, and the report goes
+       well inside it. */
+    expect(now()).toBeGreaterThan(90_000);
+    expect(now()).toBeLessThan(110_000);
+  });
+
+  /* The rows of a permission dialog Claude Code 2.1.337 draws over the box,
+     as the pty host's mirror shows it when it refuses Cowork's Enter. */
+  const dialogScreen = (cols = 120): ScreenSnapshot => ({
+    cols,
+    rows: [' Bash command', ' touch q4-ran.txt', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No'].map((text) => [{ text, dim: false }]),
+  });
+
+  /* A writer whose pty host refuses Cowork's Enter: the box shows the
+     message once the dialog that refused it closes, after `dialogReads`
+     reads, and each Ctrl+U changes the box as Claude Code's does. */
+  function refusedEnter(dialogReads: number) {
+    const { clock, now } = clocked();
+    const terminal = new FakeTerminal();
+    let shown = '';
+    let dialogLeft = -1;
+    terminal.write = async (data) => {
+      terminal.written.push(data);
+      if (data === '\r') {
+        dialogLeft = dialogReads;
+        return false;
+      }
+      shown = data === '\x15' ? afterCtrlU(shown) : boxText(terminal.written);
+      terminal.afterWrite(terminal.written.length);
+      return RECEIPT;
+    };
+    terminal.screenFor = () => {
+      if (dialogLeft > 0) {
+        dialogLeft -= 1;
+        return dialogScreen();
+      }
+      return inputScreen(shown, 120);
+    };
+    return { clock, now, terminal, shown: () => shown };
+  }
+
+  it("takes Cowork's words back out of the box when the pty host refused the Enter, and returns the send with the screen as its reason", async () => {
+    const { clock, terminal, shown } = refusedEnter(0);
+    const { send, deliveries } = sidecar({ terminal, clock });
+    expect(await send(REQUEST)).toEqual(screened(returned('input_not_clear')));
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r', '\x15']);
+    expect(shown()).toBe('');
+    expect(deliveries()).toEqual(HELD);
+  });
+
+  it("waits for the dialog that refused the Enter to close, then takes Cowork's words back out, and names the dialog", async () => {
+    const { clock, now, terminal, shown } = refusedEnter(30);
+    const { send, deliveries } = sidecar({ terminal, clock });
+    const outcome = await send(REQUEST);
+    expect(outcome).toMatchObject({ kind: 'returned', reason: 'input_not_clear', detail: 'screen' });
+    expect(outcome).not.toHaveProperty('leftover');
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~', '\r', '\x15']);
+    expect(shown()).toBe('');
+    expect(deliveries()).toEqual(HELD);
+    expect(now()).toBeLessThan(10_000);
+  });
+
+  it("leaves the words and says so when the dialog that refused the Enter outlasts the Enter's bound, or the user types once it closes", async () => {
+    const outlasts = refusedEnter(Number.POSITIVE_INFINITY);
+    const late = sidecar({ terminal: outlasts.terminal, clock: outlasts.clock });
+    expect(await late.send(REQUEST)).toMatchObject({ kind: 'returned', reason: 'input_not_clear', detail: 'screen', leftover: true });
+    expect(outlasts.terminal.written).not.toContain('\x15');
+    expect(outlasts.now()).toBeGreaterThan(90_000);
+    expect(outlasts.now()).toBeLessThan(110_000);
+
+    const typing = refusedEnter(3);
+    let reads = 0;
+    const box = typing.terminal.screenFor;
+    typing.terminal.screenFor = (written) => {
+      const screen = box(written);
+      if (written.includes('\r') && (reads += 1) === 4) typing.terminal.userKey();
+      return screen;
+    };
+    const keyed = sidecar({ terminal: typing.terminal, clock: typing.clock });
+    expect(await keyed.send(REQUEST)).toMatchObject({ kind: 'returned', reason: 'input_not_clear', detail: 'screen', leftover: true });
+    expect(typing.terminal.written).not.toContain('\x15');
+  });
+
+  it("leaves a Send anyway's words, typed after the user's draft, when the Enter holds past its bound, and says words may be left", async () => {
+    const { clock } = clocked();
+    const terminal = new FakeTerminal();
+    terminal.prompt = { kind: 'draft' };
+    terminal.pending = () => true;
+    terminal.screenFor = (written) => inputScreen(`my draft${boxText(written)}`, 120);
+    const { send } = sidecar({ terminal, clock });
+    expect(await send({ ...REQUEST, sendAnyway: true })).toEqual(leftover(screened(returned('input_not_clear'))));
+    expect(terminal.written).toEqual(['Notes on the intro (ts_1):', '\x1b[200~the intro\x1b[201~']);
+  });
+});
+
 /* Claude Code 2.1.337's Ctrl+U in the input box, as round 10 saw it live:
    it deletes the last line's words, or the line break before an empty last
    line. */
@@ -1875,6 +2049,12 @@ describe('a typed send a dialog with no hook holds', () => {
     });
     return { ...harness, terminal, at: () => at };
   }
+
+  /* Each repeat restarts the sidecar's clock for a typed send before it
+     runs out. */
+  it("repeats written well inside the sidecar's sending clock", () => {
+    expect(WRITTEN_REPEAT_MS).toBeLessThan(TRAY_SENDING_TIMEOUT_SECONDS * 1_000);
+  });
 
   it('posts the same written again every 30 s while the dialog holds the message, and stops once the message shows', async () => {
     const { send, deliveries, at } = held((writtens) => (writtens < 4 ? NUDGE : transcriptScreen([...ENTRY, '', '✻ Whirlpooling…'])));
@@ -2091,27 +2271,33 @@ describe('the take-back reports', () => {
     expect(terminal.takeBackWatches.size).toBe(0);
   });
 
-  it("stops posting a report again once the page's open sends no longer list its send", async () => {
+  /* The sidecar fails the report with 503 each time, so only the watch's
+     end stops it: the sidecar closed the send for good, as the open sends
+     poll says, or the watch ended, as when its terminal stopped running. */
+  it.each<[string, (follow: { open: boolean; readonly terminal: FakeTerminal }) => void]>([
+    ["the page's open sends no longer list its send", (follow) => { follow.open = false; }],
+    ['its terminal stopped running, which ends its watch', (follow) => { follow.terminal.live = false; }],
+  ])('stops posting a report again once %s', async (_name, stopFollowing) => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       let at = 0;
       /* Each sleep yields to timers, so the open sends poll runs while the
          report posts again. */
       const clock: TypingClock = { now: () => at, sleep: async (ms) => { at += ms; await new Promise((done) => setTimeout(done, 0)); } };
-      let open = true;
-      const terminal = new FakeTerminal();
+      const follow = { open: true, terminal: new FakeTerminal() };
+      const { terminal } = follow;
       const harness = sidecar({
         terminal, clock, openSendsPollMs: 5,
         send: () => json(200, answer({ parts: TRAY_PARTS, writer_state: 'working' })),
         delivery: (posted) => (posted.result === 'written' ? json(200, { state: 'next_step' }) : json(503, {})),
-        sends: () => json(200, { sends: open ? [{ send_id: 'ts_1', state: 'next_step' }] : [] }),
+        sends: () => json(200, { sends: follow.open ? [{ send_id: 'ts_1', state: 'next_step' }] : [] }),
       });
       expect(await harness.send(REQUEST)).toEqual(typedAs('next_step'));
       terminal.takeBackKey(KEY_AT, 'up', OUT);
       await vi.waitFor(() => expect(harness.deliveries().length).toBeGreaterThan(3));
       /* While the list names the send, the report still posts again. */
       expect(terminal.takeBackWatches.size).toBe(1);
-      open = false;
+      stopFollowing(follow);
       await vi.waitFor(() => expect(terminal.stoppedRestores).toEqual(['ts_1']));
       await new Promise((done) => setTimeout(done, 10));
       const posts = harness.deliveries().length;
@@ -2369,19 +2555,22 @@ describe("the agent list's hold", () => {
 });
 
 describe('what desktop main reports', () => {
+  /* The part a stopped typing wrote, or may have, before it stopped. */
+  const SOME_WRITTEN = [{ kind: 'typed', text: 'Notes on the intro (ts_1):' }] as const;
+
   it.each([
     ['a confirmed Enter', { kind: 'submitted', confirmed: true, enteredAt: ENTERED }, false, { result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }],
     ['an Enter whose receipt was lost, on a live terminal', { kind: 'submitted', confirmed: false, enteredAt: ENTERED }, true, { result: 'written', reason: null, at: null, entered_at: ENTERED, evidence: null }],
     ['an Enter whose receipt was lost, on an ended terminal', { kind: 'submitted', confirmed: false, enteredAt: ENTERED }, false, { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
     ['a refused message', { kind: 'refused', reason: 'command' }, true, { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }],
-    ['a stop after the process ended', { kind: 'stopped', cause: 'write_failed', wrote: true }, false, { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
-    ["a stop for the user's keys before any write", { kind: 'stopped', cause: 'user_input', wrote: false }, true, { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null }],
-    ["a stop for the user's keys after part of the message", { kind: 'stopped', cause: 'user_input', wrote: true }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
-    ['a failed write after part of the message', { kind: 'stopped', cause: 'write_failed', wrote: true }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
-    ['a failed first write', { kind: 'stopped', cause: 'write_failed', wrote: false }, true, { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }],
-    ['a stop for the screen after part of the message', { kind: 'stopped', cause: 'screen', wrote: true }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
-    ['a stop for the screen before any write', { kind: 'stopped', cause: 'screen', wrote: false }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
-    ['a stop for the screen after the process ended', { kind: 'stopped', cause: 'screen', wrote: true }, false, { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
+    ['a stop after the process ended', { kind: 'stopped', cause: 'write_failed', wrote: true, written: SOME_WRITTEN }, false, { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
+    ["a stop for the user's keys before any write", { kind: 'stopped', cause: 'user_input', wrote: false, written: [] }, true, { result: 'queued', reason: 'unsent_text', at: null, entered_at: null, evidence: null }],
+    ["a stop for the user's keys after part of the message", { kind: 'stopped', cause: 'user_input', wrote: true, written: SOME_WRITTEN }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
+    ['a failed write after part of the message', { kind: 'stopped', cause: 'write_failed', wrote: true, written: SOME_WRITTEN }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
+    ['a failed first write', { kind: 'stopped', cause: 'write_failed', wrote: false, written: [] }, true, { result: 'queued', reason: 'not_delivered', at: null, entered_at: null, evidence: null }],
+    ['a stop for the screen after part of the message', { kind: 'stopped', cause: 'screen', wrote: true, written: SOME_WRITTEN }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
+    ['a stop for the screen before any write', { kind: 'stopped', cause: 'screen', wrote: false, written: [] }, true, { result: 'queued', reason: 'input_not_clear', at: null, entered_at: null, evidence: null }],
+    ['a stop for the screen after the process ended', { kind: 'stopped', cause: 'screen', wrote: true, written: SOME_WRITTEN }, false, { result: 'tab_gone', reason: null, at: null, entered_at: null, evidence: null }],
   ] as const)('%s', (_name, result, running, delivery) => {
     expect(deliveryFor(result, running)).toEqual(delivery);
   });

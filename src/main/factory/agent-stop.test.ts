@@ -396,7 +396,10 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
   const TOOLED = ['❯ Notes on the intro (ts_1):', '', '  Bash(ls docs)', '  ⎿  Running… (2s)', ''];
 
   function hookSeen(event: string): ClaudeHookSeen {
-    return { event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolCall: null, agentId: null, startedAt: 0, promptHead: null };
+    return {
+      event, notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null, toolCall: null, agentId: null,
+      startedAt: 0, promptHead: null,
+    };
   }
 
   /* A tray send typed into an idle writer through the real redirect counter,
@@ -411,6 +414,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
     /* The words in the writer's input, as its screen shows them. */
     let input = '';
     const terminal: TypingTerminal = {
+      harness: 'claude_code',
       running: () => true,
       inputHold: async () => null,
       watchRestore: () => () => {},
@@ -422,6 +426,7 @@ describe("Cowork's stop key and a tray send's take-back watch", () => {
       stoppedSince: (mark) => counter.stopKeysSince(SESSION, mark),
       inputMark: () => counter.inputMark(),
       typedSince: (mark) => counter.keysSince(SESSION, mark),
+      toolPending: () => counter.toolPending(SESSION),
       async write(data) {
         input = data === '\r' ? '' : input + data;
         void counter.input(SESSION, data, { typedByCowork: true });

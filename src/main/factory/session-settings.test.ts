@@ -8,6 +8,7 @@ import {
   PERMISSION_REQUEST_STATUS,
   PERMISSION_REQUEST_TIMEOUT_SECONDS,
   SESSION_END_HOOK_TIMEOUT_SECONDS,
+  TOOL_GATE_HOOK_TIMEOUT_SECONDS,
   buildSessionSettings,
   hookCommand,
   type SessionSettingsInput,
@@ -42,20 +43,22 @@ describe('buildSessionSettings', () => {
     for (const event of HOOK_EVENTS) {
       const timeout = event === 'PermissionRequest'
         ? PERMISSION_REQUEST_TIMEOUT_SECONDS
-        : event === 'SessionEnd' ? SESSION_END_HOOK_TIMEOUT_SECONDS : OBSERVATIONAL_HOOK_TIMEOUT_SECONDS;
+        : event === 'SessionEnd' ? SESSION_END_HOOK_TIMEOUT_SECONDS
+          : event === 'PreToolUse' || event === 'PermissionDenied' ? TOOL_GATE_HOOK_TIMEOUT_SECONDS : OBSERVATIONAL_HOOK_TIMEOUT_SECONDS;
       const hook = event === 'PermissionRequest'
         ? { type: 'command', command, timeout, statusMessage: PERMISSION_REQUEST_STATUS }
         : { type: 'command', command, timeout };
       expect(settings.hooks[event]).toEqual([{ hooks: [hook] }]);
     }
-    expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS]).toEqual([86_400, 1.5, 3]);
+    expect([PERMISSION_REQUEST_TIMEOUT_SECONDS, SESSION_END_HOOK_TIMEOUT_SECONDS, OBSERVATIONAL_HOOK_TIMEOUT_SECONDS, TOOL_GATE_HOOK_TIMEOUT_SECONDS])
+      .toEqual([86_400, 1.5, 3, 2]);
   });
 
   it('adds PostModelSwitch only from Claude Code 2.1.251', () => {
     expect(buildSessionSettings(input({ claudeVersion: '2.1.250' })).hooks).not.toHaveProperty('PostModelSwitch');
     expect(buildSessionSettings(input({ claudeVersion: '2.1.251' })).hooks).toHaveProperty('PostModelSwitch');
     expect(buildSessionSettings(input({ claudeVersion: null })).hooks).not.toHaveProperty('PostModelSwitch');
-    expect(Object.keys(buildSessionSettings(input({ claudeVersion: '2.1.250' })).hooks)).toHaveLength(HOOK_EVENTS.length - 2);
+    expect(Object.keys(buildSessionSettings(input({ claudeVersion: '2.1.250' })).hooks)).toHaveLength(HOOK_EVENTS.length - 3);
   });
 
   it('adds Interrupt only from Claude Code 2.1.337, the release that fired it', () => {
@@ -63,17 +66,35 @@ describe('buildSessionSettings', () => {
     expect(buildSessionSettings(input({ claudeVersion: '2.1.336' })).hooks).toHaveProperty('PostModelSwitch');
     expect(buildSessionSettings(input({ claudeVersion: '2.1.337' })).hooks).toHaveProperty('Interrupt');
     expect(buildSessionSettings(input({ claudeVersion: null })).hooks).not.toHaveProperty('Interrupt');
-    expect(Object.keys(buildSessionSettings(input({ claudeVersion: '2.1.336' })).hooks)).toHaveLength(HOOK_EVENTS.length - 1);
+    expect(Object.keys(buildSessionSettings(input({ claudeVersion: '2.1.336' })).hooks)).toHaveLength(HOOK_EVENTS.length - 2);
   });
 
-  /* The screen tells what a turn showed, so no hook runs per tool call or
-     per streamed batch of a reply, and none holds each batch of tool calls,
-     where a shim run added a median of more than 25 ms. */
-  it('never adds PostToolBatch, PreToolUse or MessageDisplay', () => {
+  /* Cowork's Enter holds from a tool's PreToolUse to its end, since a lone
+     Enter that reaches a permission dialog approves it, and Claude Code
+     awaits PreToolUse before its permission check. */
+  it('adds PreToolUse for every tool on every version, with the tool gate timeout', () => {
+    for (const claudeVersion of ['2.1.250', '2.1.337', null]) {
+      expect(buildSessionSettings(input({ claudeVersion })).hooks.PreToolUse, String(claudeVersion)).toEqual([{
+        hooks: [{ type: 'command', command: hookCommand(HOME, FOLDER), timeout: TOOL_GATE_HOOK_TIMEOUT_SECONDS }],
+      }]);
+    }
+  });
+
+  it('adds PermissionDenied, which clears a tool that auto mode denied, only from Claude Code 2.1.337', () => {
+    expect(buildSessionSettings(input({ claudeVersion: '2.1.336' })).hooks).not.toHaveProperty('PermissionDenied');
+    expect(buildSessionSettings(input({ claudeVersion: '2.1.337' })).hooks.PermissionDenied).toEqual([{
+      hooks: [{ type: 'command', command: hookCommand(HOME, FOLDER), timeout: TOOL_GATE_HOOK_TIMEOUT_SECONDS }],
+    }]);
+    expect(buildSessionSettings(input({ claudeVersion: null })).hooks).not.toHaveProperty('PermissionDenied');
+  });
+
+  /* The screen tells what a turn showed, so no hook runs per streamed batch
+     of a reply, and none holds each batch of tool calls, where a shim run
+     added a median of more than 25 ms. */
+  it('never adds PostToolBatch or MessageDisplay', () => {
     for (const claudeVersion of ['2.1.250', '2.1.337', null]) {
       const { hooks } = buildSessionSettings(input({ claudeVersion }));
       expect(hooks, String(claudeVersion)).not.toHaveProperty('PostToolBatch');
-      expect(hooks, String(claudeVersion)).not.toHaveProperty('PreToolUse');
       expect(hooks, String(claudeVersion)).not.toHaveProperty('MessageDisplay');
     }
   });

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import type { TrayPart } from '../../shared/factory-contract';
+import type { ClaudeHookSeen, HookRunEnd } from './cowork-hook';
+import { createRedirectCounter } from './redirects';
 import {
   ENTER_GAP_MS,
+  ENTER_HOLD_POLL_MS,
   PASTE_END,
   PASTE_START,
   pastedText,
+  TYPED_WRITE_MAX_CHARS,
   typedKeys,
   typeMessage,
+  type ScreenAnswer,
   type TerminalWriteReceipt,
   type TypingClock,
   type TypingHarness,
@@ -24,12 +29,16 @@ class FakeClock implements TypingClock {
   /* The reading when typing last read the wall clock. */
   enterAt = Number.NaN;
   readonly sleeps: number[] = [];
+  /* Runs after each sleep with the clock's reading, to land a hook while
+     the typing holds. */
+  afterSleep: (at: number) => void = () => {};
   /* How much of each sleep the clock really advances, as a timer that fires early would. */
   constructor(private readonly share = 1) {}
   now(): number { return this.at; }
   async sleep(ms: number): Promise<void> {
     this.sleeps.push(ms);
     this.at += Math.max(1, Math.floor(ms * this.share));
+    this.afterSleep(this.at);
   }
 }
 
@@ -41,17 +50,31 @@ class FakeTerminal implements TypingTarget {
   /* Runs after each write with the count so far, to press a key mid-send. */
   afterWrite: (count: number) => void = () => {};
   writeTakesMs = 0;
+  /* Whether a tool of the writer's is pending, asked at each check. */
+  pending: () => boolean = () => false;
+  /* Whether a tool was pending as each write started. */
+  readonly pendingAtWrite: boolean[] = [];
   private marks = 0;
   private lastKey = 0;
+  private pendingNow = false;
 
   constructor(private readonly clock: FakeClock) {}
 
-  async write(data: string): Promise<TerminalWriteReceipt> {
+  write(data: string): Promise<TerminalWriteReceipt> {
     this.writes.push({ data, at: this.clock.at });
-    this.clock.at += this.writeTakesMs;
-    this.afterWrite(this.writes.length);
-    return this.receipts.shift() ?? RECEIPT;
+    this.pendingAtWrite.push(this.pendingNow);
+    return (async () => {
+      this.clock.at += this.writeTakesMs;
+      this.afterWrite(this.writes.length);
+      return this.receipts.shift() ?? RECEIPT;
+    })();
   }
+  toolPending(): boolean {
+    this.pendingNow = this.pending();
+    return this.pendingNow;
+  }
+  /* A PreToolUse the relay taps from here on marks a tool pending. */
+  toolStarts(): void { this.pendingNow = true; }
   inputMark(): number { return this.marks; }
   typedSince(mark: number): boolean { return this.lastKey > mark; }
   /* The user presses a key in the terminal. */
@@ -63,11 +86,11 @@ class FakeTerminal implements TypingTarget {
    once they run out. */
 class FakeScreen {
   readonly asked: Array<{ readonly step: TypingStep; readonly writes: number; readonly written: readonly WrittenPart[] }> = [];
-  readonly answers: boolean[] = [];
+  readonly answers: ScreenAnswer[] = [];
   /* Runs while the screen is read, to press a key during the read. */
   duringRead: () => void = () => {};
   constructor(private readonly target: FakeTerminal) {}
-  readonly allows = async (step: TypingStep, written: readonly WrittenPart[]): Promise<boolean> => {
+  readonly allows = async (step: TypingStep, written: readonly WrittenPart[]): Promise<ScreenAnswer> => {
     this.asked.push({ step, writes: this.target.writes.length, written });
     this.duringRead();
     return this.answers.shift() ?? true;
@@ -86,16 +109,22 @@ function entered(clock: FakeClock): string {
   return wallAt(clock.enterAt).toISOString();
 }
 
-function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock = new FakeClock(), mark?: number) {
+/* How long after the typing began its Enter may hold, unless a test says. */
+const HOLD_MS = 60_000;
+
+function typing(parts: TrayPart[], harness: TypingHarness = 'claude_code', clock = new FakeClock(), mark?: number, holdMs = HOLD_MS) {
   const target = new FakeTerminal(clock);
   const screen = new FakeScreen(target);
   const wallClock = () => {
     clock.enterAt = clock.at;
     return wallAt(clock.at);
   };
+  const holdEnterUntil = clock.at + holdMs;
   return {
     target, clock, screen,
-    run: () => typeMessage({ parts, harness, target, clock, screenAllows: screen.allows, wallClock, ...(mark === undefined ? {} : { mark }) }),
+    run: () => typeMessage({
+      parts, harness, target, clock, screenAllows: screen.allows, wallClock, holdEnterUntil, ...(mark === undefined ? {} : { mark }),
+    }),
   };
 }
 
@@ -184,15 +213,15 @@ describe('a message Claude Code would read as a command', () => {
      submittedText), so a `/` or `!` after one still starts the line it
      reads. */
   it.each<[string, string]>([
-    ['a zero-width space (U+200B)', '​'],
-    ['a soft hyphen (U+00AD)', '­'],
-    ['a word joiner (U+2060)', '⁠'],
-    ['a combining grapheme joiner (U+034F)', '͏'],
-    ['a Hangul filler (U+3164)', 'ㅤ'],
-    ['a blank Braille pattern (U+2800)', '⠀'],
-    ['a Mongolian vowel separator (U+180E)', '᠎'],
-    ['a zero-width non-joiner (U+200C)', '‌'],
-    ['a zero-width joiner (U+200D)', '‍'],
+    ['a zero-width space (U+200B)', '\u200B'],
+    ['a soft hyphen (U+00AD)', '\u00AD'],
+    ['a word joiner (U+2060)', '\u2060'],
+    ['a combining grapheme joiner (U+034F)', '\u034F'],
+    ['a Hangul filler (U+3164)', '\u3164'],
+    ['a blank Braille pattern (U+2800)', '\u2800'],
+    ['a Mongolian vowel separator (U+180E)', '\u180E'],
+    ['a zero-width non-joiner (U+200C)', '\u200C'],
+    ['a zero-width joiner (U+200D)', '\u200D'],
   ])('refuses a / or ! after %s, which Claude Code drops at submit, and writes nothing', async (_name, lead) => {
     for (const parts of [[typed(`${lead}/model opus`)], [typed(lead), pasted('!rm -rf x')], [typed(` ${lead} /clear`)]]) {
       const { target, run } = typing(parts);
@@ -208,15 +237,15 @@ describe('a message Claude Code would read as a command', () => {
   });
 
   it('refuses a message of only characters Claude Code drops at submit as empty', async () => {
-    const { target, run } = typing([typed('​⁠ '), pasted('­')]);
+    const { target, run } = typing([typed('\u200B\u2060 '), pasted('\u00AD')]);
     expect(await run()).toEqual({ kind: 'refused', reason: 'empty' });
     expect(target.writes).toEqual([]);
   });
 
   it('types a message that starts with such a character before words', async () => {
-    const { target, clock, run } = typing([typed('​Notes on the intro')]);
+    const { target, clock, run } = typing([typed('\u200BNotes on the intro')]);
     expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
-    expect(target.data).toEqual(['​Notes on the intro', '\r']);
+    expect(target.data).toEqual(['\u200BNotes on the intro', '\r']);
   });
 
   it('types a / or ! that is not the first character', async () => {
@@ -285,8 +314,10 @@ describe('the Codex skill picker', () => {
   });
 });
 
-/* Claude Code 2.1.337 opens its file list for the @ token at the cursor, and
-   the list takes the next write's line break or Enter. */
+/* Claude Code 2.1.337 opens its file list for the @ token at the cursor, its
+   emoji list for a : token and, with a Slack MCP server, its channel list for
+   a # token, each at the line's start or after a blank, and the list takes
+   the next write's line break or Enter. */
 describe("Claude Code's file list", () => {
   it.each<[string, TrayPart[], TypingHarness, string[]]>([
     ['typed words that end on an @ token', [typed('see @src/ma')], 'claude_code', ['see @src/ma ', '\r']],
@@ -298,6 +329,15 @@ describe("Claude Code's file list", () => {
     ['an @ token with a blank after it', [typed('see @notes now')], 'claude_code', ['see @notes now', '\r']],
     ['a Codex tab whose words end on an @ token', [typed('see @src/ma')], 'codex_tab', ['see @src/ma', '\r']],
     ['a paste that ends on an @ token', [typed('see '), pasted('mail @')], 'claude_code', ['see ', `${PASTE_START}mail @${PASTE_END}`, '\r']],
+    ['typed words that end on a # token', [typed('see #123')], 'claude_code', ['see #123 ', '\r']],
+    ['typed words that end on a : token', [typed('at :smile')], 'claude_code', ['at :smile ', '\r']],
+    ['a part that is a # token', [typed('#general')], 'claude_code', ['#general ', '\r']],
+    ['a : token on a later line', [typed('one\n:tada')], 'claude_code', ['one\n:tada ', '\r']],
+    ['typed words that end on a time', [typed('meet at 10:30')], 'claude_code', ['meet at 10:30', '\r']],
+    ['typed words that end on C#', [typed('written in C#')], 'claude_code', ['written in C#', '\r']],
+    ['typed words that end on :), which no emoji name matches', [typed('thanks :)')], 'claude_code', ['thanks :)', '\r']],
+    ['typed words that end on a # no channel name follows', [typed('item #!')], 'claude_code', ['item #!', '\r']],
+    ['a Codex tab whose words end on a # token', [typed('see #123')], 'codex_tab', ['see #123', '\r']],
   ])('%s', async (_name, parts, harness, writes) => {
     const { target, run } = typing(parts, harness);
     await run();
@@ -414,10 +454,13 @@ describe('a write the terminal did not take', () => {
     expect(target.data).toEqual(['one', `${PASTE_START}two${PASTE_END}`]);
   });
 
-  it('reports a refused Enter as stopped', async () => {
+  /* The pty host refuses Cowork's Enter while its mirror shows a dialog,
+     once its mirror went, or from the Enter's deadline on, so the caller
+     can take the words back out once the box shows again. */
+  it('reports an Enter the pty host refused as enter_refused, with every part in the prompt', async () => {
     const { target, run } = typing([typed('one')]);
     target.receipts.push(RECEIPT, false);
-    expect(await run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true, written: [typed('one')] });
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'enter_refused', wrote: true, written: [typed('one')] });
     expect(target.data).toEqual(['one', '\r']);
   });
 
@@ -425,6 +468,302 @@ describe('a write the terminal did not take', () => {
     const { target, clock, run } = typing([typed('one')]);
     target.receipts.push(RECEIPT, 'unknown');
     expect(await run()).toEqual({ kind: 'submitted', confirmed: false, enteredAt: entered(clock) });
+    expect(target.data).toEqual(['one', '\r']);
+  });
+});
+
+/* Words of the length the live check typed, as its driver made them: plain
+   words, with `breaks` of them turned into line breaks. */
+function liveNote(length: number, breaks = 0): string {
+  const words = ['note', 'alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india'];
+  let text = '';
+  for (let n = 0; text.length < length; n += 1) text += (text ? ' ' : '') + words[n % words.length] + n;
+  const chars = text.slice(0, length).split('');
+  for (let k = 1; k <= breaks; k += 1) chars[Math.floor((length * k) / (breaks + 1))] = '\n';
+  return chars.join('');
+}
+
+/* Claude Code 2.1.337 draws a typed read of more than 800 characters as a
+   "[Pasted text #N]" placeholder, and the macOS pty hands a long write over
+   in reads of about 1 KB. */
+describe('a long typed part', () => {
+  it.each<[string, string]>([
+    ['a 1,000-character note', liveNote(1_000)],
+    ['a 4,000-character note with three line breaks', liveNote(4_000, 3)],
+  ])('reaches the terminal as writes of at most 400 characters, each drawn before the next: %s', async (_name, note) => {
+    const { target, screen, clock, run } = typing([typed(note)]);
+    expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    const pieces = target.data.slice(0, -1);
+    expect(target.data.at(-1)).toBe('\r');
+    expect(pieces.length).toBe(Math.ceil(note.length / TYPED_WRITE_MAX_CHARS));
+    expect(pieces.every((piece) => piece.length <= TYPED_WRITE_MAX_CHARS)).toBe(true);
+    expect(pieces.join('')).toBe(note);
+    expect(note.split('\n')).toHaveLength(note === liveNote(1_000) ? 1 : 4);
+    /* After each sub-write but the last, the screen must show it drawn, with
+       the part so far as one typed part. */
+    expect(screen.asked).toEqual([
+      ...pieces.slice(1).map((_piece, index) => ({
+        step: 'drawn', writes: index + 1, written: [typed(pieces.slice(0, index + 1).join(''))],
+      })),
+      { step: 'enter', writes: pieces.length, written: [typed(note)] },
+    ]);
+  });
+
+  it('splits on a code point, never inside a surrogate pair', async () => {
+    const note = `${'a'.repeat(TYPED_WRITE_MAX_CHARS - 1)}😀${'b'.repeat(10)}`;
+    const { target, run } = typing([typed(note)]);
+    await run();
+    expect(target.data).toEqual(['a'.repeat(TYPED_WRITE_MAX_CHARS - 1), `😀${'b'.repeat(10)}`, '\r']);
+  });
+
+  /* Claude Code 2.1.337 opens a picker for the token at the cursor that
+     starts at an `@` (the file list), a `:` (the emoji list, on by default)
+     or a `#` (a Slack channel list, with a Slack MCP server) at the line's
+     start or after a blank. A sub-write that ended in one would leave the
+     picker open for the `drawn` step, which reads it as a menu and stops. */
+  it.each<[string, string, string]>([
+    ['inside an @ token', `${'x'.repeat(395)} @src/main/factory/tray-send.ts please check`, '@src/main/factory/tray-send.ts please check'],
+    ['right at the end of an @ token', `${'x'.repeat(385)} @src/main/a.ts and more`, '@src/main/a.ts and more'],
+    ['inside a : token', `${'x'.repeat(397)} :smile at the end`, ':smile at the end'],
+    ['inside a # token', `${'x'.repeat(397)} #general channel`, '#general channel'],
+    ['inside an @ token at a line start', `${'x'.repeat(390)}\n@notes/today.md first`, '@notes/today.md first'],
+  ])('cuts before a token that opens a picker rather than %s', async (_name, note, second) => {
+    const { target, screen, run } = typing([typed(note)]);
+    await run();
+    expect(target.data).toEqual([note.slice(0, note.length - second.length), second, '\r']);
+    expect(screen.asked[0]).toEqual({ step: 'drawn', writes: 1, written: [typed(note.slice(0, note.length - second.length))] });
+  });
+
+  it('cuts on a code point inside a token longer than a write, and anywhere in a token that opens no picker', async () => {
+    const long = ` @${'a'.repeat(TYPED_WRITE_MAX_CHARS + 50)} end`;
+    const longTyping = typing([typed(long)]);
+    await longTyping.run();
+    expect(longTyping.target.data).toEqual([long.slice(0, TYPED_WRITE_MAX_CHARS), long.slice(TYPED_WRITE_MAX_CHARS), '\r']);
+
+    const address = `${'x'.repeat(395)} me@example.com wrote`;
+    const addressTyping = typing([typed(address)]);
+    await addressTyping.run();
+    expect(addressTyping.target.data.slice(0, 2)).toEqual([address.slice(0, TYPED_WRITE_MAX_CHARS), address.slice(TYPED_WRITE_MAX_CHARS)]);
+  });
+
+  it('asks the screen as for any part before the next part, after a long part', async () => {
+    const note = liveNote(500);
+    const { screen, run } = typing([typed(note), pasted('the page')]);
+    await run();
+    expect(screen.asked.map(({ step, writes }) => [step, writes])).toEqual([['drawn', 1], ['write', 2], ['enter', 3]]);
+  });
+
+  it('stops between sub-writes when the screen never draws one, naming the part so far', async () => {
+    const note = liveNote(1_000);
+    const { target, screen, run } = typing([typed(note)]);
+    screen.answers.push(false);
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true, written: [typed(note.slice(0, TYPED_WRITE_MAX_CHARS))] });
+    expect(target.data).toEqual([note.slice(0, TYPED_WRITE_MAX_CHARS)]);
+  });
+
+  it("stops between sub-writes at the user's key, naming the part so far", async () => {
+    const note = liveNote(1_000);
+    const { target, run } = typing([pasted('the page'), typed(note)]);
+    target.afterWrite = (count) => { if (count === 3) target.userKey(); };
+    expect(await run()).toEqual({
+      kind: 'stopped', cause: 'user_input', wrote: true, written: [pasted('the page'), typed(note.slice(0, 2 * TYPED_WRITE_MAX_CHARS))],
+    });
+  });
+
+  it('counts a sub-write whose receipt was lost as written, and one the terminal refused as not', async () => {
+    const note = liveNote(1_000);
+    const lost = typing([typed(note)]);
+    lost.target.receipts.push(RECEIPT, 'unknown');
+    expect(await lost.run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true, written: [typed(note.slice(0, 800))] });
+
+    const refused = typing([typed(note)]);
+    refused.target.receipts.push(RECEIPT, false);
+    expect(await refused.run()).toEqual({ kind: 'stopped', cause: 'write_failed', wrote: true, written: [typed(note.slice(0, 400))] });
+  });
+});
+
+/* A lone Enter a permission dialog gets approves it, and Claude Code 2.1.337
+   makes the dialog live up to about 36 ms before it draws, so the Enter
+   follows the hooks Claude Code awaits before its permission check. */
+describe('Enter while a tool of the writer is pending', () => {
+  it('holds the Enter while a tool is pending and writes it once the tool ends', async () => {
+    const { target, clock, screen, run } = typing([typed('one')]);
+    let checks = 0;
+    target.pending = () => ++checks <= 3;
+    expect(await run()).toEqual({ kind: 'submitted', confirmed: true, enteredAt: entered(clock) });
+    expect(target.data).toEqual(['one', '\r']);
+    expect(checks).toBe(4);
+    /* The screen is read again before each try. */
+    expect(screen.asked.filter(({ step }) => step === 'enter')).toHaveLength(4);
+    expect(clock.sleeps.filter((ms) => ms === ENTER_HOLD_POLL_MS)).toHaveLength(3);
+  });
+
+  it('writes the Enter in the same step as its check, so a tool that starts after it sees the Enter on its way', async () => {
+    const { target, run } = typing([typed('one')]);
+    target.pending = () => {
+      queueMicrotask(() => target.toolStarts());
+      return false;
+    };
+    await run();
+    expect(target.data).toEqual(['one', '\r']);
+    expect(target.pendingAtWrite.at(-1)).toBe(false);
+  });
+
+  it('holds the Enter while the screen asks it to', async () => {
+    const { target, screen, run } = typing([typed('one')]);
+    screen.answers.push('hold', 'hold');
+    await run();
+    expect(target.data).toEqual(['one', '\r']);
+    expect(screen.asked.filter(({ step }) => step === 'enter')).toHaveLength(3);
+  });
+
+  it('stops with no Enter once the hold reaches its bound', async () => {
+    const { target, clock, run } = typing([typed('one')], 'claude_code', new FakeClock(), undefined, 1_000);
+    target.pending = () => true;
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'enter_held', wrote: true, written: [typed('one')] });
+    expect(target.data).toEqual(['one']);
+    expect(clock.at).toBeGreaterThanOrEqual(2_000);
+  });
+
+  it("stops at the user's key while it holds", async () => {
+    const { target, run } = typing([typed('one')]);
+    let checks = 0;
+    target.pending = () => {
+      if (++checks === 2) target.userKey();
+      return true;
+    };
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'user_input', wrote: true, written: [typed('one')] });
+    expect(target.data).toEqual(['one']);
+  });
+
+  it('stops when the screen stops allowing the Enter while it holds', async () => {
+    const { target, screen, run } = typing([typed('one')]);
+    target.pending = () => true;
+    screen.answers.push(true, false);
+    expect(await run()).toEqual({ kind: 'stopped', cause: 'screen', wrote: true, written: [typed('one')] });
+    expect(target.data).toEqual(['one']);
+  });
+});
+
+/* The relay hands the counter each hook; the typing target asks it whether a
+   tool is pending. */
+describe("Enter against the counter's tool marks", () => {
+  function hook(event: string, toolUseId: string | null, agentId: string | null = null): ClaudeHookSeen {
+    return {
+      event, notificationType: null, source: null, reason: null, via: null, toolName: 'Bash', toolUseId, toolCall: null, agentId,
+      startedAt: 0, promptHead: null,
+    };
+  }
+  function counted() {
+    const counter = createRedirectCounter({
+      fetch: async () => new Response('{}'), origin: () => 'http://127.0.0.1', headers: () => ({}), now: () => new Date(), timeoutMs: 1_000,
+    });
+    const sending = typing([typed('one')]);
+    sending.target.pending = () => counter.toolPending('s1');
+    return { counter, ...sending };
+  }
+
+  /* Calls `land` once the Enter has held for five polls, and answers the
+     clock's reading then. */
+  function landWhileHeld(clock: FakeClock, target: FakeTerminal, land: () => void): () => number {
+    let heldFrom: number | null = null;
+    let landedAt = Number.NaN;
+    clock.afterSleep = (at) => {
+      if (target.data.length === 0 || clock.sleeps.at(-1) !== ENTER_HOLD_POLL_MS) return;
+      heldFrom ??= at;
+      if (Number.isNaN(landedAt) && at - heldFrom >= 5 * ENTER_HOLD_POLL_MS) {
+        landedAt = at;
+        land();
+      }
+    };
+    return () => landedAt;
+  }
+
+  it('writes no Enter while a PreToolUse that landed before its check is pending, and writes it once its PostToolUse clears it', async () => {
+    const { counter, target, clock, run } = counted();
+    counter.claudeHook('s1', hook('PreToolUse', 'toolu_1'));
+    const landed = landWhileHeld(clock, target, () => counter.claudeHook('s1', hook('PostToolUse', 'toolu_1')));
+    expect(await run()).toMatchObject({ kind: 'submitted' });
+    expect(target.data).toEqual(['one', '\r']);
+    expect(target.writes[1].at).toBeGreaterThanOrEqual(landed());
+  });
+
+  it('keeps the Enter held after one of two parallel calls ends, until the second', async () => {
+    const { counter, target, clock, run } = counted();
+    counter.claudeHook('s1', hook('PreToolUse', 'toolu_1'));
+    counter.claudeHook('s1', hook('PreToolUse', 'toolu_2', 'agent_a'));
+    /* The hold's polls so far: the first call ends at the first, the
+       second at the sixth. */
+    let polls = 0;
+    const heldAt: number[] = [];
+    clock.afterSleep = () => {
+      if (clock.sleeps.at(-1) !== ENTER_HOLD_POLL_MS) return;
+      if (polls === 0) counter.claudeHook('s1', hook('PostToolUseFailure', 'toolu_1'));
+      if (polls === 5) counter.claudeHook('s1', hook('PostToolUse', 'toolu_2', 'agent_a'));
+      polls += 1;
+      heldAt.push(target.data.length);
+    };
+    expect(await run()).toMatchObject({ kind: 'submitted' });
+    expect(polls).toBe(6);
+    expect(heldAt).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(target.data).toEqual(['one', '\r']);
+  });
+
+  /* A dialog the user denied in the tab fires no PostToolUseFailure or
+     PermissionDenied, and Claude Code aborts its PermissionRequest hook,
+     which the relay sees as the ask's cancel. */
+  it("frees the Enter once a denied call's ask closes, with no PostToolUseFailure or PermissionDenied after it", async () => {
+    const { counter, target, clock, run } = counted();
+    counter.claudeHook('s1', { ...hook('PreToolUse', 'toolu_1'), toolCall: 'call-1' });
+    let closeAsk: (end: HookRunEnd) => void = () => undefined;
+    counter.claudeHook('s1', { ...hook('PermissionRequest', null), toolCall: 'call-1' }, new Promise<HookRunEnd>((resolve) => { closeAsk = resolve; }));
+    const landed = landWhileHeld(clock, target, () => closeAsk('cancelled'));
+    expect(await run()).toMatchObject({ kind: 'submitted' });
+    expect(target.data).toEqual(['one', '\r']);
+    expect(target.writes[1].at).toBeGreaterThanOrEqual(landed());
+  });
+
+  it("frees a Task call's mark at its SubagentStart, while the subagent's own tool still holds the Enter until it ends", async () => {
+    const { counter, target, clock, run } = counted();
+    counter.claudeHook('s1', { ...hook('PreToolUse', 'toolu_t'), toolName: 'Task' });
+    let polls = 0;
+    const heldAt: number[] = [];
+    clock.afterSleep = () => {
+      if (clock.sleeps.at(-1) !== ENTER_HOLD_POLL_MS) return;
+      if (polls === 1) {
+        counter.claudeHook('s1', hook('SubagentStart', null, 'sub_1'));
+        counter.claudeHook('s1', hook('PreToolUse', 'toolu_b', 'sub_1'));
+      }
+      if (polls === 2) counter.claudeHook('s1', hook('SubagentStart', null, 'sub_1'));
+      if (polls === 5) counter.claudeHook('s1', hook('PostToolUse', 'toolu_b', 'sub_1'));
+      polls += 1;
+      heldAt.push(target.data.length);
+    };
+    expect(await run()).toMatchObject({ kind: 'submitted' });
+    /* The Task call never reports its end here: its SubagentStart freed it. */
+    expect(polls).toBe(6);
+    expect(heldAt).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(target.data).toEqual(['one', '\r']);
+  });
+
+  /* A background subagent goes on after the writer's turn ends, and its
+     call can still open a dialog in the tab. */
+  it("keeps the Enter held past the writer's turn end while an agent's call is pending, and writes it once that agent stops", async () => {
+    const { counter, target, clock, run } = counted();
+    counter.claudeHook('s1', hook('PreToolUse', 'toolu_1'));
+    counter.claudeHook('s1', hook('PreToolUse', null, 'agent_a'));
+    let polls = 0;
+    const heldAt: number[] = [];
+    clock.afterSleep = () => {
+      if (clock.sleeps.at(-1) !== ENTER_HOLD_POLL_MS) return;
+      if (polls === 0) counter.claudeHook('s1', hook('Stop', null));
+      if (polls === 5) counter.claudeHook('s1', hook('SubagentStop', null, 'agent_a'));
+      polls += 1;
+      heldAt.push(target.data.length);
+    };
+    expect(await run()).toMatchObject({ kind: 'submitted' });
+    expect(polls).toBe(6);
+    expect(heldAt).toEqual([1, 1, 1, 1, 1, 1]);
     expect(target.data).toEqual(['one', '\r']);
   });
 });

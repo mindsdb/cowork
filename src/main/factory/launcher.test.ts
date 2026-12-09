@@ -18,6 +18,7 @@ import { createAgentList, wireAgentList, type AgentListRun } from './agent-list'
 import type { FactoryBranch } from './branch';
 import type { ScreenRead, ScreenSnapshot } from './claude-screen';
 import type { ClaudeHookSeen } from './cowork-hook';
+import { ENTER_RECEIPT_WAIT_MS, ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { RestoreArm } from './restore-watch';
 import type { LaunchPreflight } from './launch-checks';
 import {
@@ -79,11 +80,19 @@ class FakeHost implements PtyHost {
   /* The restore watch each receipted write armed, and the host's restore
      watch updates. */
   readonly arms: Array<RestoreArm | undefined> = [];
+  /* The receipted writes the host was told are Cowork's Enter, and the
+     time from which the host was to refuse each. */
+  readonly enters: string[] = [];
+  readonly enterBys: number[] = [];
   readonly restoreUpdates: RestoreWatchUpdate[] = [];
-  writeWithReceipt(data: string, restore?: RestoreArm): Promise<TerminalWriteReceipt> {
+  writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt> {
     if (this.receipt !== false) this.written.push(data);
     this.receipted.push(data);
     this.arms.push(restore);
+    if (enterBy !== undefined) {
+      this.enters.push(data);
+      this.enterBys.push(enterBy);
+    }
     return Promise.resolve(this.receipt);
   }
   updateRestoreWatch(update: RestoreWatchUpdate): void { this.restoreUpdates.push(update); }
@@ -116,8 +125,8 @@ class FakeHost implements PtyHost {
    waits for the gate set when it starts. */
 class GatedHost extends FakeHost {
   constructor(public gate: Promise<void>) { super(); }
-  override async writeWithReceipt(data: string): Promise<TerminalWriteReceipt> {
-    const receipt = super.writeWithReceipt(data);
+  override async writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt> {
+    const receipt = super.writeWithReceipt(data, restore, enterBy);
     await this.gate;
     return receipt;
   }
@@ -304,7 +313,7 @@ function harness(options: HarnessOptions = {}): Harness {
       input: vi.fn(async () => []), forget: vi.fn(), pause: vi.fn(),
       promptInput: vi.fn(() => ({ kind: 'clear' as const })), inputMark: vi.fn(() => 0), keysSince: vi.fn(() => false),
       coworkEnterRefused: vi.fn(), watchTakeBack: vi.fn(() => () => {}), resize: vi.fn(), submitHeld: vi.fn(() => false),
-      stopKeysSince: vi.fn(() => false),
+      stopKeysSince: vi.fn(() => false), toolPending: vi.fn(() => false), coworkEnterSent: vi.fn(),
     },
     readEditorMode: vi.fn(async () => 'normal' as const),
     forkPtyHost: () => {
@@ -1327,6 +1336,68 @@ describe("a running agent's typing terminal", () => {
     expect(h.deps.redirects.coworkEnterRefused).toHaveBeenCalledTimes(2);
   });
 
+  /* A PreToolUse the relay taps after the Enter's write started waits for
+     its receipt, so the Enter reaches the prompt before a dialog the tool's
+     permission check opens. */
+  it("tells the counter of Cowork's Enter as its write starts, before any await, with the receipt it waits for", async () => {
+    let release!: () => void;
+    const gated = new GatedHost(Promise.resolve());
+    const { h, launcher, host } = await running({ host: () => gated });
+    const terminal = launcher.typingTerminal(SESSION);
+    await terminal?.write('fix the intro');
+    expect(h.deps.redirects.coworkEnterSent).not.toHaveBeenCalled();
+    gated.gate = new Promise<void>((done) => { release = done; });
+    const enter = terminal?.write('\r');
+    expect(h.deps.redirects.coworkEnterSent).toHaveBeenCalledExactlyOnceWith(SESSION, expect.any(Promise));
+    const receipt = vi.mocked(h.deps.redirects.coworkEnterSent).mock.calls[0][1];
+    let landed = false;
+    void receipt.then(() => { landed = true; });
+    await vi.waitFor(() => expect(host.receipted).toEqual(['fix the intro', '\r']));
+    expect(landed).toBe(false);
+    release();
+    await enter;
+    await expect(receipt).resolves.toEqual(HOST_RECEIPT);
+    expect(landed).toBe(true);
+  });
+
+  /* The relay answers a PreToolUse that waits for the Enter's receipt
+     ENTER_RECEIPT_WAIT_MS after its tap at most, and the tap comes no
+     earlier than the Enter's registration. An Enter the host wrote after
+     that could reach the dialog the tool's permission check opens. */
+  it("gives the host Cowork's Enter with a deadline ENTER_WRITE_WINDOW_MS after it registers, even behind a slow earlier write", async () => {
+    let at = Date.UTC(2026, 11, 9, 9, 0);
+    let release!: () => void;
+    const gated = new GatedHost(Promise.resolve());
+    const { h, launcher, host } = await running({ host: () => gated, overrides: { now: () => at } });
+    const terminal = launcher.typingTerminal(SESSION);
+    gated.gate = new Promise<void>((done) => { release = done; });
+    const words = terminal?.write('fix the intro');
+    await vi.waitFor(() => expect(host.receipted).toEqual(['fix the intro']));
+    const registeredAt = at;
+    const enter = terminal?.write('\r');
+    expect(h.deps.redirects.coworkEnterSent).toHaveBeenCalledOnce();
+    at += 5_000;
+    release();
+    await words;
+    await enter;
+    expect(host.enters).toEqual(['\r']);
+    expect(host.enterBys).toEqual([registeredAt + ENTER_WRITE_WINDOW_MS]);
+    expect(ENTER_WRITE_WINDOW_MS).toBeLessThan(ENTER_RECEIPT_WAIT_MS);
+  });
+
+  it("asks the counter whether the writer's tools are pending, and marks Cowork's Enter for the host", async () => {
+    const { h, launcher, host } = await running();
+    const terminal = launcher.typingTerminal(SESSION);
+    expect(terminal?.toolPending()).toBe(false);
+    vi.mocked(h.deps.redirects.toolPending).mockReturnValue(true);
+    expect(terminal?.toolPending()).toBe(true);
+    expect(h.deps.redirects.toolPending).toHaveBeenLastCalledWith(SESSION);
+    await terminal?.write('fix the intro');
+    await terminal?.write('\r');
+    expect(host.receipted).toEqual(['fix the intro', '\r']);
+    expect(host.enters).toEqual(['\r']);
+  });
+
   it("keeps the user's keys that come between Enter's write and its receipt", async () => {
     let release!: () => void;
     const gate = new Promise<void>((done) => { release = done; });
@@ -1585,8 +1656,8 @@ describe("a running agent's typing terminal", () => {
     host.post({ type: 'restored', id: 'ts_1', kind: 'stopped', at: 1_500 });
     expect(restored.mock.calls).toEqual([[new Date(1_000), 'restored'], [new Date(1_500), 'stopped']]);
     const hook: ClaudeHookSeen = {
-      event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolCall: null,
-      agentId: null, startedAt: 900, promptHead: 'ts1',
+      event: 'UserPromptSubmit', notificationType: null, source: null, reason: null, via: null, toolName: null, toolUseId: null,
+      toolCall: null, agentId: null, startedAt: 900, promptHead: 'ts1',
     };
     launcher.claudeHook(SESSION, hook);
     launcher.claudeHook(SESSION, { ...hook, agentId: 'a1' });

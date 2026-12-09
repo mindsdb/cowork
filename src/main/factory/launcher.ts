@@ -52,6 +52,7 @@ import { TerminalBuffer } from './terminal-buffer';
 import { mayTakeBack, type EditorMode, type PromptInput, type RedirectCounter, type SendContext, type TakeBackKey } from './redirects';
 import { RESTORE_WATCHES_MAX, type RestoreArm, type RestoreReportKind } from './restore-watch';
 import type { ClaudeHookSeen } from './cowork-hook';
+import { ENTER_WRITE_WINDOW_MS } from './hook-relay';
 import type { TerminalWriteReceipt, TypingHarness, TypingTarget } from './terminal-typing';
 import type { PrepareRequest, ReleaseResult, WorktreesFailure, WorktreesResult, WorktreesSuccess } from './worktrees';
 
@@ -176,8 +177,13 @@ export type PtyHostRequest =
   | ({ readonly type: 'start'; readonly screen?: true } & PtyStartRequest)
   | { readonly type: 'write'; readonly data: string }
   /* `restore` arms the restore watch of the message this write starts
-     typing, once the pty took it (restore-watch.ts). */
-  | { readonly type: 'write'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore?: RestoreArm }
+     typing, once the pty took it (restore-watch.ts). `enter` marks Cowork's
+     Enter, which the host refuses while its mirror shows a dialog
+     (pty-host-screen.ts). The host writes nothing at or after `expiresAt`. */
+  | {
+    readonly type: 'write'; readonly data: string; readonly receiptId: string; readonly expiresAt: number; readonly restore?: RestoreArm;
+    readonly enter?: true;
+  }
   | { readonly type: 'resize'; readonly cols: number; readonly rows: number }
   | { readonly type: 'process'; readonly requestId: string }
   | { readonly type: 'screen'; readonly requestId: string }
@@ -192,8 +198,12 @@ export interface PtyHost {
   write(data: string): void;
   /* Cowork's own write, such as a stop key or a tray send's parts, which the
      host answers with a receipt. `restore` arms the host's restore watch for
-     the message a tray send's write starts typing (restore-watch.ts). */
-  writeWithReceipt(data: string, restore?: RestoreArm): Promise<TerminalWriteReceipt>;
+     the message a tray send's write starts typing (restore-watch.ts).
+     `enterBy` marks a tray send's Enter, which the host answers false
+     without writing while its mirror shows a dialog, since a lone Enter
+     there would answer it, and gives the time, in milliseconds since the
+     epoch, from which the host refuses it the same way. */
+  writeWithReceipt(data: string, restore?: RestoreArm, enterBy?: number): Promise<TerminalWriteReceipt>;
   /* The screen as the host's headless mirror renders it once every chunk the
      host got so far is parsed, or why there is none (claude-screen.ts). */
   readScreen(): Promise<ScreenRead>;
@@ -290,7 +300,7 @@ export interface FactoryLauncherDeps {
   readonly killProcessGroup: (pid: number) => void;
   readonly redirects: Pick<RedirectCounter,
     'input' | 'forget' | 'pause' | 'promptInput' | 'inputMark' | 'keysSince' | 'stopKeysSince' | 'coworkEnterRefused' | 'watchTakeBack'
-    | 'resize' | 'submitHeld'>;
+    | 'resize' | 'submitHeld' | 'toolPending' | 'coworkEnterSent'>;
   /* The editor mode Claude Code's settings set for a tab (editor-mode.ts). */
   readonly readEditorMode: (request: EditorModeRequest) => Promise<EditorMode>;
   readonly quitting: () => boolean;
@@ -2062,17 +2072,23 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
         stoppedSince: (mark) => deps.redirects.stopKeysSince(sessionId, mark),
         inputMark: () => deps.redirects.inputMark(),
         typedSince: (mark) => deps.redirects.keysSince(sessionId, mark),
+        toolPending: () => deps.redirects.toolPending(sessionId),
         write(data) {
           if (!running() || paused()) return Promise.resolve(false);
-          return writeInTurn(tab, async () => {
+          const enter = data.includes('\r');
+          /* The relay holds a PreToolUse for this Enter's receipt for at most
+             ENTER_RECEIPT_WAIT_MS from its tap, so the host refuses the Enter
+             ENTER_WRITE_WINDOW_MS after it registers here, even when it waits
+             behind an earlier write. */
+          const enterBy = enter ? now() + ENTER_WRITE_WINDOW_MS : undefined;
+          const written = writeInTurn(tab, async () => {
             if (!running() || paused()) return false;
-            const enter = data.includes('\r');
             const arm = nextArm;
             nextArm = undefined;
             /* No await between the two, so the counter reads Cowork's data
                in the pty's order among the user's keys. */
             void deps.redirects.input(sessionId, data, { typedByCowork: true });
-            const receipt = await host.writeWithReceipt(data, arm);
+            const receipt = await host.writeWithReceipt(data, arm, enterBy);
             /* An Enter that may have gone in starts a turn the sidecar may
                not have heard of yet, as the user's own does. */
             if (enter && receipt !== false) tab.lastEnterAt = now();
@@ -2081,6 +2097,11 @@ export function createFactoryLauncher(deps: FactoryLauncherDeps): FactoryLaunche
             }
             return receipt;
           });
+          /* The Enter is on its way from its write's start, in the same step
+             as typing's last check of toolPending, so a PreToolUse the relay
+             taps from here on answers once this receipt came (redirects.ts). */
+          if (enter) deps.redirects.coworkEnterSent(sessionId, written);
+          return written;
         },
       };
     },

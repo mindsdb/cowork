@@ -100,6 +100,22 @@ export type { ScreenBlocker };
  * for an input that isn't `blocked` and whose glyph row showed
  * (screenTypable).
  *
+ * Cowork's Enter and a tool's permission dialog (tray-send.ts, terminal-
+ * typing.ts): a lone Enter that reaches a permission dialog approves it,
+ * and Claude Code 2.1.337 makes the dialog live up to about 36 ms before
+ * its first chunk draws.
+ * - toolMayAsk: the screen shows a tool call whose permission check may
+ *   still open a dialog, so the Enter holds. Claude Code draws the call's
+ *   tool line with "⎿  Waiting…" under it (WAITING_TOOL_ROW) from its
+ *   PreToolUse hooks until the call runs ("⎿  Running…"), and its status row
+ *   reads "(running PreToolUse hook · 1s)" or "(running PreToolUse hooks…
+ *   1/2 · 2s)" while those hooks run (PRE_TOOL_HOOKS_ROW). Both are read
+ *   only in the RUNNING_ROW_REACH rows of text over the box. This is the
+ *   cold path's only gate, where no hook reaches desktop main's tap.
+ * - dialogShows: the pty host's last check right before it writes the
+ *   Enter, once its mirror parsed every chunk so far: no input box, as from
+ *   a permission dialog's first chunk, or a `dialog` blocker as above.
+ *
  * What the screen says of the writer's turn (readScreenTurn), for the send's
  * screen read (TraySendRequest.screen), only on a positive sign:
  * - `working` when the footer shows "esc to interrupt" or "Waiting for
@@ -255,6 +271,11 @@ const INTERRUPTING_ENTER = /enter to interrupt and send/iu;
 /* How many rows over the box the running-turn row may sit: tips, a todo
    list and teammates' notices draw between it and the box. */
 const RUNNING_ROW_REACH = 12;
+/* A tool call's line while its PreToolUse hooks and its permission check
+   run, as "  ⎿  Waiting…", and the status row's words while PreToolUse
+   hooks run (toolMayAsk). */
+const WAITING_TOOL_ROW = /^\s+⎿\s+Waiting…/u;
+const PRE_TOOL_HOOKS_ROW = /\(running PreToolUse hooks?\b/u;
 /* Claude Code 2.1.337's agents view: its box's placeholder, the notice and
    the header line over its list, and its footer's hints, as for a session
    row (enter to return) or for words in its box (enter to create). */
@@ -491,6 +512,28 @@ function showsHooklessDialog(rows: readonly string[]): boolean {
   return rows.some((row) => row !== '' && HOOKLESS_DIALOGS.some((marker) => marker.test(row)));
 }
 
+/* Whether the screen shows a dialog that a lone Enter would answer, under
+   the module header's rules: no input box, or a `dialog` blocker. */
+export function dialogShows(screen: ScreenSnapshot): boolean {
+  const area = readInputArea(screen);
+  if (!area || showsHooklessDialog(dialogRows(screen, area))) return true;
+  return area.below.some((row) => isRule(row, screen.cols) || DIALOG_MARKERS.some((marker) => marker.test(row)));
+}
+
+/* Whether the screen shows a tool call whose permission check may still
+   open a dialog, under the module header's rules. */
+export function toolMayAsk(screen: ScreenSnapshot | null): boolean {
+  const area = screen ? readInputArea(screen) : null;
+  if (!area) return false;
+  for (let y = area.above.length - 1, seen = 0; y >= 0 && seen < RUNNING_ROW_REACH; y -= 1) {
+    const row = area.above[y];
+    if (row === '') continue;
+    seen += 1;
+    if (WAITING_TOOL_ROW.test(row) || PRE_TOOL_HOOKS_ROW.test(row)) return true;
+  }
+  return false;
+}
+
 /* The transcript's rows: those over the input box, or with no box those over
    the screen's lowest rule row. */
 function transcriptRows(screen: ScreenSnapshot, area: InputArea | null): readonly string[] {
@@ -675,7 +718,9 @@ export function screenMessage(parts: readonly ScreenMessagePart[]): ScreenMessag
    `not_held` otherwise, and `unknown` when the screen shows no input box. A
    prompt that Up or Ctrl+P shows from history (the top rule's "History"
    label) and Ctrl+R's search hold nothing, since neither took the message
-   back. */
+   back. A match the search accepted with Tab or Esc shows neither the label
+   nor the search's footer, so one screen reads it as the message; the
+   restore watch (restore-watch.ts) tells it by the user's keys. */
 export type BoxMessage = 'held' | 'held_tall' | 'not_held' | 'unknown';
 
 /* What the input box shows, read once per screen for finding any number of
@@ -683,12 +728,13 @@ export type BoxMessage = 'held' | 'held_tall' | 'not_held' | 'unknown';
    cells left out (InputArea.text), whether the box's top rule is out of
    sight (a box taller than the screen), whether it shows a prompt Up,
    Ctrl+P or Ctrl+R recalled from history (the top rule's "History" label,
-   or Ctrl+R's search under the box), the prompt entries over the box that
-   Claude Code ended with its "Operation stopped by hook" row
-   (stoppedEntries), the box's rows from its top rule to its bottom rule as
-   plain text, which say whether a chunk changed any of its cells, and
-   whether the status row over it says Claude Code runs a prompt's
-   UserPromptSubmit hooks (PROMPT_HOOKS_ROW). */
+   or Ctrl+R's search under the box; a match the search accepted with Tab or
+   Esc shows neither, and the restore watch's keys say it is recalled), the
+   prompt entries over the box that Claude Code ended with its "Operation
+   stopped by hook" row (stoppedEntries), the box's rows from its top rule
+   to its bottom rule as plain text, which say whether a chunk changed any
+   of its cells, and whether the status row over it says Claude Code runs a
+   prompt's UserPromptSubmit hooks (PROMPT_HOOKS_ROW). */
 export interface BoxFrame {
   readonly skeleton: string;
   readonly tall: boolean;
@@ -749,15 +795,28 @@ export function stoppedEntryIs(entry: StoppedEntry, message: ScreenMessage): boo
   return entry.head === null || (entry.head !== '' && (message.first.startsWith(entry.head) || entry.head.startsWith(message.first)));
 }
 
+/* Whether a prompt over the box or the box's dim placeholder says Claude
+   Code queues a prompt, which a history key takes back into the box. */
+function queueShows(texts: readonly string[], box: InputBoxRows): boolean {
+  if (texts.slice(box.first, box.bottom).some((row) => QUEUED_HINT.test(row))) return true;
+  return texts.slice(0, Math.max(0, box.first - 1)).some((row) => QUEUED_ROW.test(row));
+}
+
 /* Whether a history key (Up, Down, Ctrl+P or Ctrl+N) recalls a prompt from
    history rather than taking a queued message back into the box: the box
-   shows its glyph and holds nothing, and neither a prompt over it nor the
-   box's dim placeholder says Claude Code queues one. */
+   shows its glyph and holds nothing, and Claude Code queues nothing
+   (queueShows). */
 export function historyKeyRecalls(texts: readonly string[], cols: number, boxText: (box: InputBoxRows) => string): boolean {
   const box = findInputBox(texts, cols);
   if (!box || box.glyph === null || boxText(box) !== '') return false;
-  if (texts.slice(box.first, box.bottom).some((row) => QUEUED_HINT.test(row))) return false;
-  return !texts.slice(0, Math.max(0, box.first - 1)).some((row) => QUEUED_ROW.test(row));
+  return !queueShows(texts, box);
+}
+
+/* Whether a history key takes a queued message back into the box, whatever
+   the box holds: the screen shows Claude Code queues one (queueShows). */
+export function historyKeyTakesQueued(texts: readonly string[], cols: number): boolean {
+  const box = findInputBox(texts, cols);
+  return box !== null && queueShows(texts, box);
 }
 
 /* The box's frame from the screen's rows as `plain` gives each, and
@@ -834,6 +893,13 @@ export function snapshotBoxFrame(screen: ScreenSnapshot): BoxFrame | null {
    liveRecallReader). */
 export function snapshotHistoryKeyRecalls(screen: ScreenSnapshot): boolean {
   return historyKeyRecalls(screen.rows.map(plain), screen.cols, (box) => snapshotBoxText(screen, box));
+}
+
+/* Whether a history key on a snapshot takes a queued message back into the
+   box, as the restore watch reads the live mirror's (restore-watch.ts's
+   liveQueuedReader). */
+export function snapshotHistoryKeyTakesQueued(screen: ScreenSnapshot): boolean {
+  return historyKeyTakesQueued(screen.rows.map(plain), screen.cols);
 }
 
 export function readBoxMessage(screen: ScreenSnapshot | null, message: ScreenMessage): BoxMessage {
