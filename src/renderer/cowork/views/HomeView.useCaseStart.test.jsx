@@ -906,6 +906,51 @@ describe('Home and the gallery with starts', () => {
       expect(props.onSend).not.toHaveBeenCalled();
     });
 
+    // Every text Home's heading shows, in order.
+    const watchHeading = () => {
+      const seen = [];
+      const record = () => {
+        const text = document.querySelector('h1')?.textContent ?? '';
+        if (seen[seen.length - 1] !== text) seen.push(text);
+      };
+      const observer = new MutationObserver(record);
+      observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+      return { seen, record, stop: () => observer.disconnect() };
+    };
+    const GREETING = "Let's knock something off your list";
+    const MAKE_HEADING = "Let's make your presentation";
+
+    it('on a fresh load types the start\'s heading, never the greeting, once', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const heading = watchHeading();
+      try {
+        render(<StrictMode><HomeWithGallery props={props} /></StrictMode>);
+        await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+        await expectSlidesWithMake();
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        heading.record();
+      } finally {
+        heading.stop();
+      }
+      const shown = heading.seen.filter(Boolean);
+      expect(shown.some((text) => text.startsWith("Let's k"))).toBe(false);
+      expect(shown.every((text) => MAKE_HEADING.startsWith(text))).toBe(true);
+      // Typed once: each text is longer than the one before.
+      expect(shown.every((text, i) => i === 0 || text.length > shown[i - 1].length)).toBe(true);
+      expect(shown[shown.length - 1]).toBe(MAKE_HEADING);
+    }, 15000);
+
+    it('gives the heading back to the greeting when setup blocks Home before the start is handed over', async () => {
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      const view = render(<HomeWithGallery props={props} />);
+      await waitFor(() => expect(document.querySelector('h1')?.textContent).toMatch(/^Let's m/), { timeout: 8000 });
+      view.rerender(<HomeWithGallery props={{ ...props, configReady: false }} />);
+      await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING), { timeout: 8000 });
+      expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    }, 15000);
+
     it('arriving while Home is closed still opens on Slides with Make once Home opens', async () => {
       const props = { ...baseProps(), galleryOffered: true };
       let handle;

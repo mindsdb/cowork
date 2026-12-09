@@ -1,8 +1,8 @@
 // On a phone the Use Case Gallery is not shown, so a start that arrived
 // picked is offered on Home itself, above the box.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { useEffect, useState } from 'react';
-import { act, render, screen, within } from '@testing-library/react';
+import { StrictMode, useEffect, useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
@@ -135,6 +135,30 @@ describe('Home on a phone, arriving with a start', () => {
     await userEvent.setup().click(within(startsGroup()).getByRole('radio', { name: /Make a new deck/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's make your presentation");
   });
+
+  it('on a fresh load types the arrival\'s heading, never the greeting, once', async () => {
+    const HEADING = "Let's improve your deck";
+    const seen = [];
+    const record = () => {
+      const text = document.querySelector('h1')?.textContent ?? '';
+      if (seen[seen.length - 1] !== text) seen.push(text);
+    };
+    const observer = new MutationObserver(record);
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true });
+    try {
+      render(<StrictMode><PhoneHome props={{ ...baseProps(), skipIntro: false }} arrival={IMPROVE_ARRIVAL} /></StrictMode>);
+      await waitFor(() => expect(startsGroup()).not.toBeNull(), { timeout: 8000 });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(HEADING);
+      record();
+    } finally {
+      observer.disconnect();
+    }
+    const shown = seen.filter(Boolean);
+    expect(shown.some((text) => text.startsWith("Let's k"))).toBe(false);
+    expect(shown.every((text) => HEADING.startsWith(text))).toBe(true);
+    expect(shown.every((text, i) => i === 0 || text.length > shown[i - 1].length)).toBe(true);
+    expect(shown[shown.length - 1]).toBe(HEADING);
+  }, 15000);
 
   it('switches start when another is picked', async () => {
     render(<PhoneHome props={baseProps()} arrival={MAKE_ARRIVAL} />);

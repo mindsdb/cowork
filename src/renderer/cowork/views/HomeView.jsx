@@ -707,9 +707,20 @@ export default function HomeView({
     return result;
   };
 
+  // A website link's start is named in the heading from the intro's first
+  // letter: the link is read here, not taken, since it is taken only once the
+  // box is usable, after the intro has typed. Only while the box can still get
+  // that start; see where the arrival is applied for when it stops.
+  const [arrivalHeading, setArrivalHeading] = useState(() => {
+    if (codingModeEnabled || ownWorkRequest || blocked || !(galleryOffered || isMobile)) return null;
+    const handoff = peekConsoleHandoff();
+    if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
+    const text = findStart(handoff.mode.id, handoff.start)?.heading;
+    return text ? { modeId: handoff.mode.id, text } : null;
+  });
   // A start in the box names what the person is doing in Home's heading;
   // without one, the greeting.
-  const headingText = boxStart?.heading || greetingText;
+  const headingText = boxStart?.heading || arrivalHeading?.text || greetingText;
   const { phase, typedCount, typingText } = useBootPhase({
     serverOnline, configReady,
     greeting: headingText,
@@ -889,6 +900,15 @@ export default function HomeView({
     setEntryAttribution(SITE_ENTRY_SOURCE, null, null, arrival);
     if (!handoff.recorded) trackComposerReady(SITE_ENTRY_SOURCE, null, false, null, { arrival });
   };
+  // The link's heading gives way once the box has the start, or once the box
+  // will not get it: setup blocks Home, the arrival is not applied, the
+  // person moved on, or nothing here hands the start over.
+  if (arrivalHeading) {
+    const notComing = siteArrival
+      ? taskMode?.id !== siteArrival.modeId || !siteArrival.start || (siteArrival.opens === SITE_OPENS_HOME && !isMobile)
+      : Boolean(taskMode) && taskMode.id !== arrivalHeading.modeId;
+    if (boxStart || blocked || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
+  }
   useEffect(() => {
     if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;
     // The person moved on (another use case, a send) before the list loaded.
