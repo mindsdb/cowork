@@ -317,6 +317,22 @@ async function attach(user, name = 'notes.txt') {
   return screen.findByText(name);
 }
 
+/* Fake setTimeout that also follows the wall clock, started before App mounts,
+   so a test waits out a settle time or a retry by moving the clock instead of
+   sleeping. Returns the user-event session that moves the same clock. */
+function fakeClock() {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+}
+
+async function settle(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 beforeEach(() => {
   // App uses createBrowserRouter under jsdom, which writes the shared window
   // history that happy-dom keeps across tests — so a URL one test pushes leaks
@@ -888,7 +904,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops retrying history when a failed read returns after unmount', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -907,7 +923,7 @@ describe('interrupted stream recovery', () => {
     spies.fetchSession.mockClear();
     resolveHistory(null);
     // Give the 50 ms retry time to issue its request.
-    await new Promise((resolve) => { setTimeout(resolve, 250); });
+    await settle(250);
     expect(spies.fetchSession.mock.calls.filter(([cid]) => cid === 'conv-a')).toEqual([]);
   });
 
@@ -942,7 +958,7 @@ describe('interrupted stream recovery', () => {
   });
 
   it('stops trying to reach a dropped turn once the app unmounts', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user);
     spies.fetchSession.mockResolvedValue({ messages: [{ id: 'user-current', role: 'user', content: 'do something' }] });
     await send(user, composer, 'do something');
@@ -958,7 +974,7 @@ describe('interrupted stream recovery', () => {
     cleanup();
     spies.fetchSession.mockClear();
     spies.fetchInFlightStatus.mockClear();
-    await new Promise((r) => { setTimeout(r, 1200); });
+    await settle(1200);
     // Only this conversation's: under a shuffled order, another test's
     // leftover work can still land here.
     const forThisTurn = (fn) => fn.mock.calls.filter(([cid]) => cid === 'conv-a');
@@ -1099,7 +1115,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('Stop during recovery waits for it, keeps the failed partial, and still cancels', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -1107,7 +1123,7 @@ describe('interrupted stream recovery', () => {
       spies.cancelResponse.mockClear();
 
       await user.click(screen.getByRole('button', { name: 'Stop generation' }));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(spies.cancelResponse).not.toHaveBeenCalled();
 
       // Later reads return a real page that ends at the question: a reload by
@@ -1118,7 +1134,7 @@ describe('interrupted stream recovery', () => {
       await release(null);
 
       await waitFor(() => expect(spies.cancelResponse).toHaveBeenCalledWith('conv-a'));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
       expect(screen.getByText('The provider rejected the request.')).toBeInTheDocument();
       const originalAlert = window.alert;
@@ -1171,7 +1187,7 @@ describe('interrupted stream recovery', () => {
       }
 
       it('holds sends until both recoveries settle, and only one writes the failed turn', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail, composer } = await failTwice(user);
         await act(async () => { tail.opts.onError('The provider rejected the request.', failure); });
         await waitFor(() => expect(reloads).toHaveLength(2));
@@ -1181,7 +1197,7 @@ describe('interrupted stream recovery', () => {
 
         // The replay's recovery lands first; the turn's own is still out.
         await act(async () => { reloads[1](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(sentTexts()).toEqual(['do something']);
 
         await act(async () => { reloads[0](pendingPage); });
@@ -1208,25 +1224,25 @@ describe('interrupted stream recovery', () => {
       });
 
       it('leaves a turn the reattached stream completed alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads, tail } = await failTwice(user);
         await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-done' });
         await act(async () => { tail.opts.onDone(); });
         trackTurnFailed.mockClear();
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         expect(screen.queryByText('The provider rejected the request.')).toBeNull();
         expect(trackTurnFailed).not.toHaveBeenCalled();
       });
 
       it('leaves the reattached stream\'s live row alone when the older recovery lands', async () => {
-        const user = userEvent.setup();
+        const user = fakeClock();
         const { reloads } = await failTwice(user);
 
         await act(async () => { reloads[0](pendingPage); });
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
 
         // The tail still owns the turn: no failed partial or error card from
         // the older recovery, and it is still streaming.
@@ -1236,7 +1252,7 @@ describe('interrupted stream recovery', () => {
     });
 
     it('a connect form submitted meanwhile starts its stream only after recovery', async () => {
-      const user = userEvent.setup();
+      const user = fakeClock();
       const { release } = await failWithReloadHeld(user, {
         type: 'response.failed', code: 'provider_error',
         assistant_message_id: 'assistant-partial', user_message_id: 'user-current',
@@ -1247,7 +1263,7 @@ describe('interrupted stream recovery', () => {
       const vaultStarted = () => streams.some((x) => x.kind === 'datavault');
       try {
         await user.click(await screen.findByRole('button', { name: /^submit$/i }));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(vaultStarted()).toBe(false);
         // The form stays busy while held, so a second click submits nothing more.
         const busyButton = screen.getByRole('button', { name: 'Working…' });
@@ -1257,7 +1273,7 @@ describe('interrupted stream recovery', () => {
         await release(null);
 
         await waitFor(() => expect(vaultStarted()).toBe(true));
-        await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+        await settle(50);
         expect(streams.filter((x) => x.kind === 'datavault')).toHaveLength(1);
         const answer = screen.getByText('Partial answer kept').closest('.answer-turn');
         expect(within(answer).getByRole('button', { name: 'Delete' })).toBeInTheDocument();
@@ -1800,7 +1816,7 @@ describe('the checklist\'s own-work row', () => {
 
 describe('a second Enter while a send from Home is still preparing', () => {
   it('starts one conversation, not two', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     await openTask(user);
     await user.click(screen.getByRole('button', { name: /new task/i }));
     const homeComposer = await waitFor(() => {
@@ -1824,7 +1840,7 @@ describe('a second Enter while a send from Home is still preparing', () => {
 
       await act(async () => { releaseUpload(); await Promise.resolve(); });
       await waitFor(() => expect(streams.some((x) => x.kind === 'new')).toBe(true));
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.filter((x) => x.kind === 'new')).toHaveLength(1);
     } finally {
       uploadAttachments.mockClear();
@@ -2133,7 +2149,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
   });
 
   it('reopening a task still uploading doesn\'t attach a second stream after another task took the slot', async () => {
-    const user = userEvent.setup();
+    const user = fakeClock();
     const composer = await openTask(user); // Alpha (conv-a)
     let releaseUpload;
     uploadAttachments.mockImplementationOnce(
@@ -2154,7 +2170,7 @@ describe('a send while a task is still setting up its turn (ENG-1378, ENG-4635)'
     spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: true }));
     try {
       await openByTitle(user, 'Alpha task');
-      await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+      await settle(50);
       expect(streams.some((h) => h.kind === 'tail')).toBe(false);
     } finally {
       spies.fetchInFlightStatus.mockImplementation(async () => ({ in_flight: false }));

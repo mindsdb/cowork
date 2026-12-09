@@ -3,7 +3,7 @@
 // warm-up only reads the newest conversations, and scheduled runs count among
 // them, so an account with a busy schedule had its own tasks past the warm-up.
 // Home reads those transcripts itself. Opening a task takes it off the list.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const spies = vi.hoisted(() => ({
@@ -71,7 +71,14 @@ const row = (id, msAgo, extra = {}) => ({
 const ownTask = row('own', 3 * HOUR, { title: 'Quarterly budget review' });
 const scheduledRuns = Array.from({ length: 60 }, (_, i) => row(`run-${i}`, 2 * HOUR - i * 60_000, { scheduledId: 'sched-1' }));
 
+/* Fake setTimeout that also follows the wall clock, so App keeps running and a
+   test can move its clock past a settle time instead of sleeping through it. */
+async function wait(ms) {
+  await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+}
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
   window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   // Seen marks from before these tasks, so they read as finished and unseen.
@@ -90,6 +97,10 @@ beforeEach(() => {
   } : null));
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('a finished task the warm-up never read', () => {
   it('reads the task itself and lists it, saying how it ended', async () => {
     render(<App />);
@@ -103,7 +114,7 @@ describe('a finished task the warm-up never read', () => {
     spies.fetchSession.mockReset().mockResolvedValue(null);
     render(<App />);
     await waitFor(() => expect(spies.fetchSession).toHaveBeenCalledWith('own'));
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(await screen.findByTestId('home-finished-task', {}, { timeout: 5000 })).toHaveTextContent('Quarterly budget review');
     expect(spies.fetchSession).toHaveBeenCalledTimes(1);
   });
@@ -145,7 +156,7 @@ describe('a finished task the warm-up never read', () => {
   it('reads the task once, not again after it loads', async () => {
     render(<App />);
     await screen.findByTestId('home-finished-task', {}, { timeout: 5000 });
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(spies.fetchSession.mock.calls.filter(([id]) => id === 'own')).toHaveLength(1);
   });
 
@@ -153,7 +164,7 @@ describe('a finished task the warm-up never read', () => {
     spies.fetchSessions.mockReset().mockResolvedValue([ownTask, ...scheduledRuns.slice(0, 5)]);
     render(<App />);
     await screen.findByText('Quarterly budget review');
-    await new Promise((r) => { setTimeout(r, 300); });
+    await wait(300);
     expect(spies.fetchSession).not.toHaveBeenCalledWith('own');
   });
 });
