@@ -306,7 +306,7 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
       {/* A member can't add funds or change auto top up: they're asked to get an admin to, with no buttons for it. */}
       {asksAdmin && offersBilling() && (
         <div className="text-[12px] text-ink-3 mt-2">
-          {may('setUpAutoTopUp') ? `${t('usage.balance.askAdmin')} ${t('usage.balance.autoTopUpYouCan')}` : t('usage.balance.askAdmin')}
+          {may('setUpAutoTopUp') && !auto?.enabled && auto?.status !== 'payment_failed' ? `${t('usage.balance.askAdmin')} ${t('usage.balance.autoTopUpYouCan')}` : t('usage.balance.askAdmin')}
         </div>
       )}
       {/* Only when the read can't say what this viewer may do. */}

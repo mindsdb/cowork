@@ -1617,7 +1617,7 @@ export function AllowanceExhaustedCard({
       kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
       // Asked to get an admin to add funds but free to set up auto top up: said so beside its button.
-      body={asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
+      body={offersBilling() && asksAdmin && mayTakeBillingAction(cardUsage, 'setUpAutoTopUp') && !usage?.autoTopUp?.enabled
         ? `${allowanceStopCopy({ resetAt, usage })} ${t('chatView.cards.autoTopUpYouCan')}`
         : allowanceStopCopy({ resetAt, usage })}
       buttons={billingActions([
@@ -1703,9 +1703,10 @@ export function WindowAllowanceExhaustedCard({
   }] : [];
   // Balance use is off (ENG-4707): money in the balance doesn't help until it's turned on.
   if (balanceUse === 'off' && offersBilling()) {
-    const funds = walletEmpty ? 'Funds' : '';
     // Only the plan's owner can turn balance use on; anyone else asks them to.
+    // One who may add funds themselves keeps Add funds, so the ask leaves funds out.
     const asksOwner = asksOwnerForPlan(hubUsageForCard);
+    const funds = walletEmpty && (!asksOwner || asksAdmin) ? 'Funds' : '';
     const ownerAsk = asksOwner ? 'Member' : '';
     return (
       <ActionCard
@@ -2400,7 +2401,7 @@ export function ModelUnavailableCard({
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
         body={billing
-          ? t(offFunds ? `chatView.model.notInTierBalanceOffFundsBody${ownerAsk}`
+          ? t(offFunds && (!ownerAsk || asksAdmin) ? `chatView.model.notInTierBalanceOffFundsBody${ownerAsk}`
             : balanceOff ? `chatView.model.notInTierBalanceOffBody${ownerAsk}`
               : billingCopyKey('chatView.model.notInTierBody', { asksAdmin }), { model: label, tier: tier || 'other' })
           : t('chatView.model.askOperatorBody')}

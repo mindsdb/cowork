@@ -211,7 +211,6 @@
       "spentThisPeriod": "credit spent this period",
       "notOwner": "Only your organization's billing owner can add funds or change auto top up.",
       "askAdmin": "Ask an admin of your organization to add funds.",
-      "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
       "autoTopUpYouCan": "You can also set up auto top up.",
       "emptyMobile": "Your balance is empty. Paid models are unavailable."
     },

@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "Ihr Guthaben ist aufgebraucht.",
       "balanceEmptySentenceMember": "Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
-      "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
-      "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
       "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "percentLeft": "Noch {percent} Ihres Gratiskontingents übrig",
       "autoTopUpFailed": {

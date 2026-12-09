@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "잔액이 없습니다.",
       "balanceEmptySentenceMember": "잔액이 없습니다. 조직 관리자에게 잔액 충전을 요청하세요.",
-      "askOwnerBalanceUse": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
-      "askOwnerBalanceUseFunds": "조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
       "autoTopUpYouCan": "자동 충전을 설정할 수도 있습니다.",
       "percentLeft": "무료 제공량 {percent} 남음",
       "autoTopUpFailed": {

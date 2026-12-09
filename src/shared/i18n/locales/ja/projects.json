@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "残高がありません。",
       "balanceEmptySentenceMember": "残高がありません。組織の管理者に残高の追加を依頼してください。",
-      "askOwnerBalanceUse": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
-      "askOwnerBalanceUseFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
       "autoTopUpYouCan": "自動チャージを設定することもできます。",
       "percentLeft": "無料枠の残り：{percent}",
       "autoTopUpFailed": {

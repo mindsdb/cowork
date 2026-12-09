@@ -298,7 +298,8 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
     // Every stopped side hit the plan with balance use off (ENG-4707): funds alone won't help.
     if (outOfCredits.every((l) => balanceOff.includes(l))) {
       // An empty wallet needs funds as well as the setting.
-      const funds = walletEmpty ? 'Funds' : '';
+      // Someone asked to get an owner who may add funds themselves keeps Add funds, so the ask leaves funds out.
+      const funds = walletEmpty && (!asksOwner || asksAdmin) ? 'Funds' : '';
       // Only the plan's owner can turn balance use on: anyone else is asked to
       // get them to, with no button (`askOwner` draws nothing but marks the block final).
       const owner = asksOwner ? 'Member' : '';

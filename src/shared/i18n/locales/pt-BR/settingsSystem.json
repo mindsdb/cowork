@@ -211,7 +211,6 @@
       "spentThisPeriod": "de crédito gasto neste período",
       "notOwner": "Somente o responsável pelo faturamento da sua organização pode adicionar fundos ou alterar a recarga automática.",
       "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
-      "askOwnerBalanceUse": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
       "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "emptyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
     },

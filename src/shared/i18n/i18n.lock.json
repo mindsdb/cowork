@@ -144771,74 +144771,6 @@
       "text": "c19a09c0f814"
     }
   },
-  "projects:messages.usage.askOwnerBalanceUse": {
-    "de": {
-      "from": "a1cd8c8bf13e",
-      "text": "108cf7671fb9"
-    },
-    "es": {
-      "from": "a1cd8c8bf13e",
-      "text": "7e945046a128"
-    },
-    "fr": {
-      "from": "a1cd8c8bf13e",
-      "text": "a8a3d7d984d1"
-    },
-    "it": {
-      "from": "a1cd8c8bf13e",
-      "text": "db6b327d5b3c"
-    },
-    "ja": {
-      "from": "a1cd8c8bf13e",
-      "text": "25b20ff9dd24"
-    },
-    "ko": {
-      "from": "a1cd8c8bf13e",
-      "text": "27ef43a39a11"
-    },
-    "pt-BR": {
-      "from": "a1cd8c8bf13e",
-      "text": "8504414d83bc"
-    },
-    "zh-CN": {
-      "from": "a1cd8c8bf13e",
-      "text": "de541a3c6312"
-    }
-  },
-  "projects:messages.usage.askOwnerBalanceUseFunds": {
-    "de": {
-      "from": "63e69b45562a",
-      "text": "fff971fb0955"
-    },
-    "es": {
-      "from": "63e69b45562a",
-      "text": "303daa9d8387"
-    },
-    "fr": {
-      "from": "63e69b45562a",
-      "text": "8cde90c22372"
-    },
-    "it": {
-      "from": "63e69b45562a",
-      "text": "1926e1ac01dd"
-    },
-    "ja": {
-      "from": "63e69b45562a",
-      "text": "fe167f808bd7"
-    },
-    "ko": {
-      "from": "63e69b45562a",
-      "text": "8946d2c64fbf"
-    },
-    "pt-BR": {
-      "from": "63e69b45562a",
-      "text": "69614c1e1938"
-    },
-    "zh-CN": {
-      "from": "63e69b45562a",
-      "text": "b22658c88f13"
-    }
-  },
   "projects:messages.usage.autoTopUpFailed.body": {
     "de": {
       "from": "9ac842622b10",
@@ -178463,40 +178395,6 @@
     "zh-CN": {
       "from": "e4769cfcb92f",
       "text": "73b20238dfe1"
-    }
-  },
-  "settingsSystem:usage.balance.askOwnerBalanceUse": {
-    "de": {
-      "from": "a1cd8c8bf13e",
-      "text": "108cf7671fb9"
-    },
-    "es": {
-      "from": "a1cd8c8bf13e",
-      "text": "7e945046a128"
-    },
-    "fr": {
-      "from": "a1cd8c8bf13e",
-      "text": "a8a3d7d984d1"
-    },
-    "it": {
-      "from": "a1cd8c8bf13e",
-      "text": "db6b327d5b3c"
-    },
-    "ja": {
-      "from": "a1cd8c8bf13e",
-      "text": "25b20ff9dd24"
-    },
-    "ko": {
-      "from": "a1cd8c8bf13e",
-      "text": "27ef43a39a11"
-    },
-    "pt-BR": {
-      "from": "a1cd8c8bf13e",
-      "text": "8504414d83bc"
-    },
-    "zh-CN": {
-      "from": "a1cd8c8bf13e",
-      "text": "de541a3c6312"
     }
   },
   "settingsSystem:usage.balance.autoTopUpYouCan": {

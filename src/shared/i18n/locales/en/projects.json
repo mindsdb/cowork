@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "Your balance is empty.",
       "balanceEmptySentenceMember": "Your balance is empty. Ask an admin of your organization to add funds.",
-      "askOwnerBalanceUse": "Ask an owner of your organization to turn on balance use.",
-      "askOwnerBalanceUseFunds": "Ask an owner of your organization to turn on balance use and add funds.",
       "autoTopUpYouCan": "You can also set up auto top up.",
       "percentLeft": "{percent} of your free allowance left",
       "autoTopUpFailed": {

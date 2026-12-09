@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "Il tuo saldo è a zero.",
       "balanceEmptySentenceMember": "Il tuo saldo è a zero. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
-      "askOwnerBalanceUse": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo.",
-      "askOwnerBalanceUseFunds": "Chiedi a un proprietario della tua organizzazione di attivare l’uso del saldo e aggiungere fondi.",
       "autoTopUpYouCan": "Puoi anche configurare la ricarica automatica.",
       "percentLeft": "Ti resta il {percent} della quota gratuita",
       "autoTopUpFailed": {

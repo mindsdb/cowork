@@ -122,7 +122,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
           <span className="text-danger font-semibold">{t(walletEmpty ? 'probe.planLimitFunds' : 'probe.planLimit')}{' '}</span>
           {/* Only the plan's owner can turn balance use on; anyone else is asked to get them to. */}
           {asksOwnerForPlan(usage) && (
-            <span className="text-danger">{t(walletEmpty ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
+            <span className="text-danger">{t(walletEmpty && asksAdmin ? 'probe.askOwnerBalanceUseFunds' : 'probe.askOwnerBalanceUse')}</span>
           )}
           {!asksOwnerForPlan(usage) && <button
             type="button"
@@ -132,7 +132,7 @@ export function MindsProbeNotice({ notice, usage = null, isBillingOwner = false,
             }}
             className={LINK_BTN}
           >{t('probe.turnOnBalanceUse')}</button>}
-          {walletEmpty && !asksAdmin && !asksOwnerForPlan(usage) && (
+          {walletEmpty && !asksAdmin && (
             <>
               {' '}
               <button
@@ -287,8 +287,26 @@ export function UnavailableModelHint({ label, restricted, budgetReached = false,
     const key = tierLocked ? 'agent.modelNotInPlanBalanceOff'
       : time ? 'agent.modelPausedBalanceOff' : 'agent.modelPausedBalanceOffNoTime';
     // Only the plan's owner can turn balance use on; anyone else is asked to get them to, with no links.
+    // One who may add funds themselves keeps that link, so the ask leaves funds out.
     if (asksOwnerForPlan(usage)) {
-      return <div className="text-[11.5px] text-ink-3">{t(`${key}${funds}Member`, { model: label, time })}</div>;
+      return (
+        <div className="text-[11.5px] text-ink-3">
+          {t(`${key}${funds && asksAdmin ? 'Funds' : ''}Member`, { model: label, time })}
+          {funds && !asksAdmin && (
+            <>
+              {' '}
+              <button
+                type="button"
+                onClick={() => {
+                  trackBillingOpened('locked_model_hint');
+                  return host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+                }}
+                className={LINK_BTN}
+              >{t('probe.addFunds')}</button>
+            </>
+          )}
+        </div>
+      );
     }
     const [head, tail = ''] = t(`${key}${funds}`, { model: label, time, link: LINK_TOKEN, funds: FUNDS_TOKEN }).split(FUNDS_TOKEN);
     return (

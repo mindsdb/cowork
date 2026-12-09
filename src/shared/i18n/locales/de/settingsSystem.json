@@ -211,7 +211,6 @@
       "spentThisPeriod": "Guthaben in diesem Zeitraum verbraucht",
       "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern.",
       "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
-      "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
       "autoTopUpYouCan": "Sie können auch die automatische Aufladung einrichten.",
       "emptyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
     },

@@ -461,7 +461,7 @@ export function deriveUsageWarning(usage, options = {}) {
   const actions = warning.actions.filter((a) => mayTakeBillingAction(usage, a?.key));
   // Someone asked to get an admin to add funds who may still set up auto top
   // up is told so, since that button stays.
-  const autoTopUpToo = asksAdminForFunds(usage) && actions.some((a) => a?.key === 'setUpAutoTopUp' || a?.key === 'manageAutoTopUp');
+  const autoTopUpToo = offersBilling() && asksAdminForFunds(usage) && actions.some((a) => a?.key === 'setUpAutoTopUp');
   const body = autoTopUpToo && warning.body ? `${warning.body} ${tr('autoTopUpYouCan')}` : warning.body;
   if (actions.length === warning.actions.length) return body === warning.body ? warning : { ...warning, body };
   if (!actions.some((a) => a?.key === 'viewUsage')) actions.push(USAGE_ACTIONS.viewUsage);
@@ -536,12 +536,15 @@ function usageWarningFor(usage, {
   // A pick a higher tier covers, with balance use off (ENG-4707): the wallet can't pay for it, whatever it holds.
   if (isPaidPlan(plan) && coveredByTier && plan.useBalanceBeyondPlan === false && offersBilling()) {
     const walletEmpty = balanceKnownEmpty(usage);
+    const asksOwner = asksOwnerForPlan(usage);
+    // Someone asked to get an owner who may add funds themselves keeps Add funds, so the ask leaves funds out.
+    const fundsInAsk = walletEmpty && (!asksOwner || asksAdminForFunds(usage));
     return {
       kind: 'not_in_tier_balance_off',
       tone: 'danger',
       title: tr('notInPlan.title'),
       // Only the plan's owner can turn balance use on; anyone else is asked to get them to.
-      body: tr(`${walletEmpty ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'}${asksOwnerForPlan(usage) ? 'Member' : ''}`),
+      body: tr(`${fundsInAsk ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'}${asksOwner ? 'Member' : ''}`),
       actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), upgradeAction(coveredByTier)],
     };
   }
@@ -664,6 +667,8 @@ const windowName = (w) => (w === '7d' ? '7d' : '5h');
    how full a window is and when it resets, but it names no wallet and offers
    no action (see billingLinks). */
 function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false, asksOwner = false }) {
+  // Someone asked to get an owner who may add funds themselves keeps Add funds, so the ask leaves funds out.
+  const fundsInAsk = walletEmpty && (!asksOwner || asksAdmin);
   const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   // Balance use off (ENG-4707): the wallet never pays past the plan, whatever it holds.
   const balanceOff = plan.useBalanceBeyondPlan === false;
@@ -702,8 +707,8 @@ function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: 
         title: tr('window.usedUpTitle', vars),
         // An empty wallet needs funds as well as the setting.
         body: withRolling(time
-          ? tr(`${walletEmpty ? 'window.pausedBalanceOffFundsWithTime' : 'window.pausedBalanceOffWithTime'}${asksOwner ? 'Member' : ''}`, vars)
-          : tr(`${walletEmpty ? 'window.pausedBalanceOffFunds' : 'window.pausedBalanceOff'}${asksOwner ? 'Member' : ''}`, vars), vars),
+          ? tr(`${fundsInAsk ? 'window.pausedBalanceOffFundsWithTime' : 'window.pausedBalanceOffWithTime'}${asksOwner ? 'Member' : ''}`, vars)
+          : tr(`${fundsInAsk ? 'window.pausedBalanceOffFunds' : 'window.pausedBalanceOff'}${asksOwner ? 'Member' : ''}`, vars), vars),
         actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), ...upgrade],
       };
     }

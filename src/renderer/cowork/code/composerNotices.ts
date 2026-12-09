@@ -279,7 +279,7 @@ export function failureNotice(
       modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod, failure.allowanceWindow || 'other',
     )),
     body: (member || ownerAsked) && recovery.bodyMember
-      ? recovery.bodyMember(formatResetTime(failure.resetAt) || null, fundsToo)
+      ? recovery.bodyMember(formatResetTime(failure.resetAt) || null, fundsToo && asksAdmin)
       : recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null, formatResetTime(failure.resetAt) || null, fundsToo),
     detail: failure.detail,
     chooseModel: !recovery.hideModelChoice,

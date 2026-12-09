@@ -318,6 +318,18 @@ describe('UsageSection plan card', () => {
     expect(screen.getByRole('button', { name: /Set up auto top up/ })).toBeInTheDocument();
   });
 
+  it.each([
+    ['already on', { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' }],
+    ['failed', { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' }],
+  ])('says nothing about setting up auto top up when it is %s', (_state, autoTopUp) => {
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, autoTopUp,
+      billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true },
+    }));
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByText(/You can also set up auto top up/)).toBeNull();
+  });
+
   it('offers Turn on balance use only while the setting is off (ENG-4707)', async () => {
     personal();
     const { unmount } = renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));

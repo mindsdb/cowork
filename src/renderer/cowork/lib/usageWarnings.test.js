@@ -1084,6 +1084,25 @@ describe('deriveComposerWarning on a plan', () => {
     expect(none.body).not.toMatch(/auto top up/);
   });
 
+  it('with balance use off, keeps the setting for a read that cannot say who the viewer is', () => {
+    const read = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], { balance: { usd: 50, canConsume: true, hasToppedUp: true } });
+    const partial = { ...read, isBillingOwner: false, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    const w = deriveComposerWarning(partial);
+    expect(w.actions.map((a) => a.key)).toContain('turnOnBalanceUse');
+    expect(w.body).not.toMatch(/Ask an owner/);
+  });
+
+  it('with balance use off and an empty wallet, asks a role that may add funds only to get an owner to turn it on, beside Add funds', () => {
+    const read = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET);
+    const topUpOnly = { ...read, isBillingOwner: false, walletCanConsume: false,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false }, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    const w = deriveComposerWarning(topUpOnly);
+    expect(w.body).toMatch(/Ask an owner of your organization to turn on balance use\./);
+    expect(w.body).not.toMatch(/and add funds/);
+    expect(w.actions.map((a) => a.key)).toEqual(expect.arrayContaining(['addFunds']));
+    expect(w.actions.map((a) => a.key)).not.toContain('turnOnBalanceUse');
+  });
+
   it('says nothing about plan windows on a provider other than MindsHub', () => {
     const full = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET);
     const half = planRead('plus', [{ window: '5h', percentUsed: 50, resetsAt: IN_2H }], EMPTY_WALLET);

@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "Tu saldo está vacío.",
       "balanceEmptySentenceMember": "Tu saldo está vacío. Pide a un administrador de tu organización que agregue fondos.",
-      "askOwnerBalanceUse": "Pide a un propietario de tu organización que active el uso del saldo.",
-      "askOwnerBalanceUseFunds": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
       "autoTopUpYouCan": "También puedes configurar la recarga automática.",
       "percentLeft": "Te queda {percent} de tu cupo gratuito",
       "autoTopUpFailed": {

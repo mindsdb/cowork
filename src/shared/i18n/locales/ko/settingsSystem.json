@@ -211,7 +211,6 @@
       "spentThisPeriod": "이번 기간 크레딧 사용",
       "notOwner": "조직의 결제 소유자만 잔액을 충전하거나 자동 충전을 변경할 수 있습니다.",
       "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
-      "askOwnerBalanceUse": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
       "autoTopUpYouCan": "자동 충전을 설정할 수도 있습니다.",
       "emptyMobile": "잔액이 없습니다. 유료 모델을 사용할 수 없습니다."
     },

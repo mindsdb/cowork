@@ -493,7 +493,7 @@ export function ModelSelect({
             tag: o.windowLocked
               ? (pausedUntil ? t('picker.pausedUntil', { time: pausedUntil }) : t('picker.planLimit'))
               : t('picker.notInPlan'),
-            title: t(walletEmpty ? 'picker.askOwnerBalanceUseFunds' : 'picker.askOwnerBalanceUse'),
+            title: t(walletEmpty && asksAdmin ? 'picker.askOwnerBalanceUseFunds' : 'picker.askOwnerBalanceUse'),
             action: undefined,
           };
         }

@@ -177,7 +177,7 @@ export function friendlyProviderError(detail, reason = null, { balanceOff = fals
   }
   // Balance use off (ENG-4707): the plan's limit, which funds alone don't lift.
   // Only the plan's owner can turn balance use on; anyone else is asked to get them to.
-  if (balanceOff && reason?.code === 'window_allowance_exhausted') return tr(`${walletEmpty ? 'row.planLimitFunds' : 'row.planLimit'}${asksOwner ? 'Member' : ''}`);
+  if (balanceOff && reason?.code === 'window_allowance_exhausted') return tr(`${walletEmpty && (!asksOwner || asksAdmin) ? 'row.planLimitFunds' : 'row.planLimit'}${asksOwner ? 'Member' : ''}`);
   // A member can't add funds, so the empty-wallet row asks an admin to.
   if (reason && Object.hasOwn(PROBE_REASON_ROW_COPY, reason.code)) return PROBE_REASON_ROW_COPY[reason.code]({ asksAdmin });
   if (!detail) return '';

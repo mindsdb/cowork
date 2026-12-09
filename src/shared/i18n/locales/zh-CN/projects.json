@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "你的余额已用完。",
       "balanceEmptySentenceMember": "你的余额已用完。请让你所在组织的管理员充值。",
-      "askOwnerBalanceUse": "请让你组织的所有者开启余额使用。",
-      "askOwnerBalanceUseFunds": "请让你组织的所有者开启余额使用并充值。",
       "autoTopUpYouCan": "你也可以设置自动充值。",
       "percentLeft": "免费额度剩余 {percent}",
       "autoTopUpFailed": {

@@ -29,6 +29,7 @@ import ChatView, {
   AllowanceExhaustedCard, BalanceEmptyCard, FreeServingPausedCard, ModelUnavailableCard, WindowAllowanceExhaustedCard,
 } from './ChatView';
 import { HubUsageContext } from '../lib/hubUsageContext';
+import { host } from '../../platform/host';
 
 const ASK_ADMIN = /Ask an admin of your organization to add funds/;
 const FUNDING = ['Add funds', 'Set up auto top up', 'Top up balance', 'Update payment method'];
@@ -168,6 +169,36 @@ describe('stopped-task cards for a member who cannot add funds', () => {
     unmount();
     render(withUsage(MEMBER, <AllowanceExhaustedCard usage={MEMBER} />));
     expect(screen.queryByText(/You can also set up auto top up/)).toBeNull();
+  });
+
+  it('says nothing about auto top up in the mobile app, where its button is not shown', () => {
+    const AUTO_ONLY = read({ billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true } });
+    host.isMobileShell = true;
+    try {
+      render(withUsage(AUTO_ONLY, <AllowanceExhaustedCard usage={AUTO_ONLY} />));
+      expect(screen.queryByText(/auto top up/)).toBeNull();
+    } finally {
+      host.isMobileShell = false;
+    }
+  });
+
+  it.each([
+    ['the plan-window card', () => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" balanceUse="off" />],
+    ['the model-outside-the-plan card', () => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" balanceUse="off" />],
+  ])('%s keeps Turn on balance use when the read cannot say who the viewer is', (_name, card) => {
+    render(withUsage(NO_ENTITLEMENTS, card()));
+    expect(screen.getByRole('button', { name: 'Turn on balance use' })).toBeInTheDocument();
+    expect(screen.queryByText(/Ask an owner/)).toBeNull();
+  });
+
+  it.each([
+    ['the plan-window card', () => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" balanceUse="off" />],
+    ['the model-outside-the-plan card', () => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" balanceUse="off" />],
+  ])('%s asks a role that may add funds only to get an owner to turn on balance use, beside its own Add funds', (_name, card) => {
+    render(withUsage(TOP_UP_ONLY, card()));
+    expect(screen.getByText(/Ask an owner of your organization to turn on balance use\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/turn on balance use and add funds/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add funds' })).toBeInTheDocument();
   });
 
   it("asks a member to get an admin to fix a failed auto top up, with neither of the owner's buttons", () => {

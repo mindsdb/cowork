@@ -32,8 +32,6 @@
       },
       "balanceEmptySentence": "Seu saldo está vazio.",
       "balanceEmptySentenceMember": "Seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
-      "askOwnerBalanceUse": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
-      "askOwnerBalanceUseFunds": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
       "autoTopUpYouCan": "Você também pode configurar a recarga automática.",
       "percentLeft": "Resta {percent} da sua cota gratuita",
       "autoTopUpFailed": {
