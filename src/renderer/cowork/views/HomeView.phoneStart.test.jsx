@@ -6,6 +6,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import HomeView from './HomeView';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
+import { homeGalleryInputs, homeGalleryProps } from '../components/gallery/homeGalleryWiring';
 import { __resetDraftsForTests } from '../lib/draftStore';
 import { captureConsoleHandoff } from '../lib/consoleHandoff';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -202,26 +203,25 @@ function AppLike({ props, arrival = null, onHandle }) {
     if (arrival) arriveFromSite(arrival);
     return true;
   });
-  const gallery = useHomeGallery({ onHome: arrived, tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: false });
   const [prefill, setPrefill] = useState(null);
   const [onHome, setOnHome] = useState(true);
-  useEffect(() => { onHandle?.({ setOnHome }); }, [onHandle]);
   const { isMobile } = useBreakpoint();
+  const gallery = useHomeGallery({
+    ...homeGalleryInputs({ route: arrived && onHome ? 'home' : 'task', workspaceMode: 'cowork', isMobile }),
+    tasks: [], tasksStatus: 'ready', consoleUrl: 'https://console.example.test', offered: false,
+  });
+  useEffect(() => { onHandle?.({ setOnHome, gallery }); }, [onHandle, gallery]);
   if (!onHome) return <div>task</div>;
   return (
     <HomeView
       key={isMobile ? 'phone' : 'wide'}
       {...props}
+      {...homeGalleryProps(gallery)}
       prefill={prefill}
       onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
       onPrefillConsumed={() => setPrefill(null)}
       galleryOffered={false}
-      onShowUseCase={null}
       onHoldUseCaseStart={gallery.showFor}
-      onReleaseUseCaseStart={gallery.releaseStart}
-      onUseCaseCleared={gallery.resetPlace}
-      useCaseStartMode={gallery.place.mode}
-      useCaseStart={gallery.pickedStart}
       onPickUseCaseStart={gallery.pickStart}
     />
   );
@@ -248,6 +248,20 @@ describe('Home on a phone, the start used up', () => {
     act(() => handle.setOnHome(true));
     await user.click(screen.getByRole('button', { name: 'Create slides' }));
     expectNormalSlides();
+  });
+
+  it('a phone start widened past the phone width leaves neither Slides nor the start, in the box or the gallery', () => {
+    let handle;
+    render(<AppLike props={baseProps()} arrival={MAKE_ARRIVAL} onHandle={(h) => { handle = h; }} />);
+    expect(within(startsGroup()).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+    expect(handle.gallery.place.mode).toBe('slides');
+    expect(handle.gallery.pickedStart).toBe('make');
+
+    setWidth(800);
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(startsGroup()).toBeNull();
+    expect(handle.gallery.place.mode).toBeNull();
+    expect(handle.gallery.pickedStart).toBeNull();
   });
 
   it('does not bring it back after Home is rebuilt across the phone width', async () => {
