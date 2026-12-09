@@ -884,6 +884,40 @@ describe('Home and the gallery with starts', () => {
     expect(trackGalleryShown.mock.calls).toEqual([['mode', { firstVisit: true, fromLink: true }]]);
   });
 
+  describe('a website link', () => {
+    const arriveFromSite = () => {
+      window.history.replaceState(null, '', '/?from=site&usecase=slides&start=make&landing=slides&campaign=c1');
+      captureConsoleHandoff();
+    };
+    afterEach(() => window.history.replaceState(null, '', '/'));
+    const expectSlidesWithMake = async () => {
+      const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+      expect(within(group).getByRole('radio', { name: /Make a new deck/ })).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByText('Use case: Slides')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+      expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+    };
+
+    it('on a fresh load opens the gallery on Slides with Make picked and Slides in the box', async () => {
+      const props = { ...baseProps(), galleryOffered: true };
+      arriveFromSite();
+      render(<StrictMode><HomeWithGallery props={props} /></StrictMode>);
+      await expectSlidesWithMake();
+      expect(props.onSend).not.toHaveBeenCalled();
+    });
+
+    it('arriving while Home is closed still opens on Slides with Make once Home opens', async () => {
+      const props = { ...baseProps(), galleryOffered: true };
+      let handle;
+      render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+      await waitFor(() => expect(handle?.gallery.manifest).toBeTruthy());
+      act(() => handle.leaveHome());
+      arriveFromSite();
+      act(() => handle.backHome());
+      await expectSlidesWithMake();
+    });
+  });
+
   it('keeps the start picked while the person types in the box with the gallery open', async () => {
     const props = baseProps();
     render(<HomeWithGallery props={props} linkStart="improve" />);
