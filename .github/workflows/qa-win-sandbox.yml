@@ -81,6 +81,15 @@ jobs:
           Set-Service -InputObject $svc -StartupType Manual
           Start-Service -InputObject $svc
           & "$env:PGBIN\pg_isready.exe" -h 127.0.0.1 -p 5432
+      - name: Diagnose a sandboxed spawn directly through the server's sandbox
+        if: always()
+        shell: pwsh
+        env:
+          PY: ${{ steps.install.outputs.py }}
+          PROFILE_DIR: ${{ steps.install.outputs.profile }}
+        run: |
+          New-Item -ItemType Directory -Force test-results/qa-admin | Out-Null
+          & $env:PY qa/win-sandbox/diag.py (Join-Path $env:RUNNER_TEMP 'qa-electron-server-env.json') $env:PROFILE_DIR test-results/qa-admin/diag.txt
       - name: Checks through the installed server, sandbox on
         shell: pwsh
         env:
@@ -116,8 +125,9 @@ jobs:
           & $env:PY -c "import cowork, pathlib, shutil; shutil.copy(pathlib.Path(cowork.__file__).parent / 'release-requirements.txt', r'C:\qa\release-requirements.txt')"
           $env:QA_PG | Out-File -Encoding ascii C:\qa\pg.json
           $pw = 'Qa' + [guid]::NewGuid().ToString('N').Substring(0, 14) + '!x9'
-          net user qastd $pw /add | Out-Null
-          net localgroup Administrators | Select-String qastd
+          New-LocalUser -Name qastd -Password (ConvertTo-SecureString $pw -AsPlainText -Force) -PasswordNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member qastd -ErrorAction SilentlyContinue
+          "qastd in Administrators: $([bool](Get-LocalGroupMember -Group Administrators | Where-Object Name -like '*qastd'))"
           icacls C:\qa /grant 'qastd:(OI)(CI)F' /T /Q | Out-Null
           $cred = New-Object System.Management.Automation.PSCredential('qastd', (ConvertTo-SecureString $pw -AsPlainText -Force))
           $started = $false

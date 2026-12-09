@@ -13,9 +13,8 @@ def _whoami():
     if sys.platform == "win32":
         import ctypes, ctypes.wintypes as wt
         adv = ctypes.WinDLL("advapi32", use_last_error=True); k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        k32.GetCurrentProcess.restype = wt.HANDLE
         tok = wt.HANDLE()
-        if adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(tok)):
+        if adv.OpenProcessToken(ctypes.c_void_p(-1), 0x0008, ctypes.byref(tok)):
             val = wt.DWORD(); ret = wt.DWORD()
             ok = adv.GetTokenInformation(tok, 29, ctypes.byref(val), 4, ctypes.byref(ret))  # TokenIsAppContainer
             info["token_is_appcontainer"] = bool(val.value) if ok else f"query failed {ctypes.get_last_error()}"
@@ -46,6 +45,8 @@ pid = P["server_pid"]
 if sys.platform == "win32":
     import ctypes
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
     for access, name in ((0x0410, "OpenProcess(QUERY_INFORMATION|VM_READ)"), (0x1000, "OpenProcess(QUERY_LIMITED_INFORMATION)")):
         h = k32.OpenProcess(access, False, pid)
         res["proc"][name] = "OPENED" if h else f"FAILED winerror={ctypes.get_last_error()}"
