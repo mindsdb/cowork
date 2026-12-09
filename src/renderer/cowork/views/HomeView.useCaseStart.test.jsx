@@ -12,7 +12,7 @@ import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { releasesUseCase } from '../components/gallery/galleryRules';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
-import { captureConsoleHandoff } from '../lib/consoleHandoff';
+import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
@@ -480,6 +480,94 @@ describe('Home and the gallery with starts', () => {
     expect(await screen.findByText('Use case: Slides')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('a console Your-work link taken after a list pick made during the intro takes Slides out of the gallery too', async () => {
+    captureConsoleHandoff({ search: '?from=console&start=own-work', pathname: '/', hash: '' });
+    const props = { ...baseProps(), skipIntro: false };
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    await waitFor(() => expect(handle?.gallery.manifest).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'Create slides' })).toBeNull();
+    act(() => handle.gallery.openUseCase('slides'));
+    expect(handle.gallery.place.mode).toBe('slides');
+
+    expect(await screen.findByText('What should Cowork work on?', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(handle.gallery.place.mode).toBeNull();
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
+  }, 15000);
+
+  it('a console Your-work link taken after a list pick made while setup blocks Home takes Slides out of the gallery too', async () => {
+    captureConsoleHandoff({ search: '?from=console&start=own-work', pathname: '/', hash: '' });
+    const props = { ...baseProps(), configReady: false };
+    let handle;
+    const onHandle = (h) => { handle = h; };
+    const view = render(<HomeWithGallery props={props} onHandle={onHandle} />);
+    await waitFor(() => expect(handle?.gallery.manifest).toBeTruthy());
+    act(() => handle.gallery.openUseCase('slides'));
+    expect(handle.gallery.place.mode).toBe('slides');
+
+    view.rerender(<HomeWithGallery props={{ ...props, configReady: true }} onHandle={onHandle} />);
+    expect(await screen.findByText('What should Cowork work on?')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+    expect(handle.gallery.place.mode).toBeNull();
+    expect(screen.queryByText('Use case: Slides')).toBeNull();
+  });
+
+  it('a console example placed while the gallery\'s list loads moves the gallery to its use case once it loads', async () => {
+    let loaded;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      loaded = () => resolve({ ok: true, json: async () => LIST });
+    })));
+    captureConsoleHandoff({ search: `?from=console&mode=slides&sample=${sampleId(slides.samples[0].label)}`, pathname: '/', hash: '' });
+    const props = baseProps();
+    let handle;
+    render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+    expect(await screen.findByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+    expect(handle.gallery.place.mode).toBeNull();
+
+    await act(async () => loaded());
+    await waitFor(() => expect(handle.gallery.place.mode).toBe('slides'));
+    expect(handle.gallery.open).toBe(false);
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByText('Use case: Slides')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
+    expect(props.onSend).not.toHaveBeenCalled();
+  });
+
+  it('a use case picked under the box while the gallery\'s list loads is the one the gallery opens on once it loads', async () => {
+    let loaded;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      loaded = () => resolve({ ok: true, json: async () => LIST });
+    })));
+    let handle;
+    render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Build website' }));
+    expect(handle.gallery.place.mode).toBeNull();
+
+    await act(async () => loaded());
+    await waitFor(() => expect(handle.gallery.place.mode).toBe('website'));
+    expect(handle.gallery.open).toBe(false);
+  });
+
+  it('Your work opened while the gallery\'s list loads leaves the gallery on the list once it loads', async () => {
+    let loaded;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => {
+      loaded = () => resolve({ ok: true, json: async () => LIST });
+    })));
+    let handle;
+    render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+    await screen.findByRole('button', { name: 'Create slides' });
+    act(() => handle.askOwnWork());
+    expect(await screen.findByText('What should Cowork work on?')).toBeInTheDocument();
+
+    await act(async () => loaded());
+    await waitFor(() => expect(handle.gallery.available).toBe(true));
+    expect(handle.gallery.place.mode).toBeNull();
+    act(() => handle.gallery.show('button'));
+    expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
   });
 
   it('keeps the start picked while the person types in the box with the gallery open', async () => {

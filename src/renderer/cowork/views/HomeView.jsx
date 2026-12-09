@@ -442,6 +442,16 @@ export default function HomeView({
   // with it: opened from its button on the next visit, it shows the list.
   const homeClosed = useEffectEvent(() => onUseCaseCleared?.());
   useEffect(() => () => homeClosed(), []);
+  // A use case that reached the box while the gallery's list was still
+  // loading: the gallery takes it once it can. Runs before a website link
+  // opens the gallery on its use case, which then sets the link's start.
+  const galleryCatchesUp = useEffectEvent(() => {
+    if (isUseCase(taskMode)) onUseCaseSelected?.(taskMode.id);
+  });
+  const galleryReady = Boolean(onUseCaseSelected);
+  useEffect(() => {
+    if (galleryReady) galleryCatchesUp();
+  }, [galleryReady]);
   const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
   if (useCaseClearRequest !== seenUseCaseClear) {
     setSeenUseCaseClear(useCaseClearRequest);
@@ -877,6 +887,7 @@ export default function HomeView({
     // The own-work start opens the own-work mode and places nothing.
     const ownWorkOpened = !sample && handoff.start === OWN_WORK_START && Boolean(onPrefill) && !codingModeEnabled;
     if (ownWorkOpened) {
+      galleryFollows(OWN_WORK_MODE);
       setTaskMode(OWN_WORK_MODE);
       ownWorkFromConsoleRef.current = true;
     }
