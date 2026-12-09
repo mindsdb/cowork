@@ -14,6 +14,7 @@ import { releasesUseCase } from '../components/gallery/galleryRules';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
 import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
+import { changeLocale } from '../../lib/i18n';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal();
@@ -73,6 +74,15 @@ describe('HomeView with a use case start', () => {
     expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
     expect(attachArea()).toBeNull();
     expect(home.onSend).not.toHaveBeenCalled();
+  });
+
+  it('the heading names the start only while it is in the box', async () => {
+    const home = renderHome();
+    home.rerender({ useCaseStartMode: 'slides', useCaseStart: 'make' });
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's make your presentation");
+    // Taken out of the box, even before the gallery lets go of it.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's knock something off your list");
   });
 
   it('Improve my deck puts an attach area for the deck first, and the file goes to the box\'s attachments', async () => {
@@ -841,6 +851,66 @@ describe('Home and the gallery with starts', () => {
     const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
     await user.click(within(group).getByRole('radio', { name: /Make a new deck/ }));
     expect(screen.getByPlaceholderText(MAKE)).toHaveValue(`${sample.prompt} for the board`);
+  });
+});
+
+describe('Home\'s heading follows the start in the box', () => {
+  beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => LIST }))));
+  afterEach(() => vi.unstubAllGlobals());
+  const GREETING = "Let's knock something off your list";
+  const heading = () => screen.getByRole('heading', { level: 1 });
+
+  it.each([
+    ['make', "Let's make your presentation"],
+    ['improve', "Let's improve your deck"],
+    ['document', "Let's turn your document into slides"],
+  ])('the %s start names itself in the heading', async (start, text) => {
+    render(<HomeWithGallery props={baseProps()} linkStart={start} />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(heading()).toHaveTextContent(text);
+  });
+
+  it('switching start changes the heading, and Slides with no start keeps the greeting', async () => {
+    render(<HomeWithGallery props={baseProps()} />);
+    const user = userEvent.setup();
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    await act(async () => {});
+    expect(heading()).toHaveTextContent(GREETING);
+    await user.click(screen.getByRole('button', { name: 'Create slides' }));
+    const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(heading()).toHaveTextContent(GREETING);
+    await user.click(within(group).getByRole('radio', { name: /Improve my deck/ }));
+    expect(heading()).toHaveTextContent("Let's improve your deck");
+    await user.click(within(group).getByRole('radio', { name: /Turn a document into slides/ }));
+    expect(heading()).toHaveTextContent("Let's turn your document into slides");
+  });
+
+  it('a send gives the heading back to the greeting', async () => {
+    const props = baseProps();
+    render(<HomeWithGallery props={props} linkStart="make" sendStaysOnHome />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    await userEvent.setup().type(screen.getByPlaceholderText(MAKE), 'A deck on Q3{Enter}');
+    await waitFor(() => expect(props.onSend).toHaveBeenCalledTimes(1));
+    expect(heading()).toHaveTextContent(GREETING);
+  });
+
+  it('"Back to use cases" gives the heading back to the greeting', async () => {
+    render(<HomeWithGallery props={baseProps()} linkStart="improve" />);
+    await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
+    expect(heading()).toHaveTextContent("Let's improve your deck");
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back to use cases' }));
+    expect(heading()).toHaveTextContent(GREETING);
+  });
+
+  it('reads in the person\'s language', async () => {
+    await act(async () => { await changeLocale('es'); });
+    try {
+      render(<HomeWithGallery props={baseProps()} linkStart="document" />);
+      await screen.findByRole('radiogroup', { name: '¿Cómo quieres empezar?' });
+      expect(heading()).toHaveTextContent('Convirtamos tu documento en diapositivas');
+    } finally {
+      await act(async () => { await changeLocale('en'); });
+    }
   });
 });
 

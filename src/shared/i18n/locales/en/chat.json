@@ -583,11 +583,13 @@
         "make": {
           "label": "Make a new deck",
           "description": "From an idea or a few notes",
+          "heading": "Let's make your presentation",
           "placeholder": "What's your presentation about? Paste notes or attach a document"
         },
         "improve": {
           "label": "Improve my deck",
           "description": "Redesign, shorten or add speaker notes",
+          "heading": "Let's improve your deck",
           "placeholder": "What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes",
           "attachTitle": "Attach your deck",
           "attachHint": "PowerPoint or PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "Turn a document into slides",
           "description": "From a report, doc or article",
+          "heading": "Let's turn your document into slides",
           "placeholder": "Paste your document here or attach it, and say who the talk is for",
           "attachTitle": "Attach your document",
           "attachHint": "Word, PDF or text, or paste it into the box"

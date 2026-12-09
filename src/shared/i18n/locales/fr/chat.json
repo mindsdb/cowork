@@ -583,11 +583,13 @@
         "make": {
           "label": "Créer une nouvelle présentation",
           "description": "À partir d’une idée ou de quelques notes",
+          "heading": "Créons votre présentation",
           "placeholder": "Quel est le sujet de votre présentation ? Collez vos notes ou joignez un document"
         },
         "improve": {
           "label": "Améliorer ma présentation",
           "description": "La repenser, la raccourcir ou ajouter des notes de l’orateur",
+          "heading": "Améliorons votre présentation",
           "placeholder": "Que faut-il changer ? Par exemple : un design plus épuré, la réduire à 10 diapositives, ajouter des notes de l’orateur",
           "attachTitle": "Joignez votre présentation",
           "attachHint": "PowerPoint ou PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "Transformer un document en diapositives",
           "description": "À partir d’un rapport, d’un document ou d’un article",
+          "heading": "Transformons votre document en diapositives",
           "placeholder": "Collez votre document ici ou joignez-le, et dites à qui s’adresse l’exposé",
           "attachTitle": "Joignez votre document",
           "attachHint": "Word, PDF ou texte, ou collez-le dans la zone"

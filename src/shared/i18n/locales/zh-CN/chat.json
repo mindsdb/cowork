@@ -583,11 +583,13 @@
         "make": {
           "label": "新建演示文稿",
           "description": "从一个想法或几条笔记开始",
+          "heading": "来制作你的演示文稿",
           "placeholder": "你的演示是关于什么的？粘贴笔记或附加文档"
         },
         "improve": {
           "label": "改进我的演示文稿",
           "description": "重新设计、精简或添加演讲者备注",
+          "heading": "来改进你的演示文稿",
           "placeholder": "需要改什么？例如：更简洁的设计、压缩到 10 页、添加演讲者备注",
           "attachTitle": "附加你的演示文稿",
           "attachHint": "PowerPoint 或 PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "把文档做成幻灯片",
           "description": "从报告、文档或文章开始",
+          "heading": "把你的文档变成幻灯片",
           "placeholder": "在这里粘贴文档或附加文档，并说明演讲对象",
           "attachTitle": "附加你的文档",
           "attachHint": "Word、PDF 或文本，也可以粘贴到输入框"

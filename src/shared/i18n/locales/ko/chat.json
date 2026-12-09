@@ -583,11 +583,13 @@
         "make": {
           "label": "새 프레젠테이션 만들기",
           "description": "아이디어나 간단한 메모에서",
+          "heading": "프레젠테이션을 만들어 봐요",
           "placeholder": "어떤 프레젠테이션인가요? 메모를 붙여넣거나 문서를 첨부하세요"
         },
         "improve": {
           "label": "내 프레젠테이션 개선하기",
           "description": "디자인 변경, 분량 줄이기, 발표자 노트 추가",
+          "heading": "프레젠테이션을 개선해 봐요",
           "placeholder": "무엇을 바꿀까요? 예: 더 깔끔한 디자인, 10장으로 줄이기, 발표자 노트 추가",
           "attachTitle": "프레젠테이션 첨부",
           "attachHint": "PowerPoint 또는 PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "문서를 슬라이드로 만들기",
           "description": "보고서, 문서, 기사에서",
+          "heading": "문서를 슬라이드로 바꿔 봐요",
           "placeholder": "문서를 여기에 붙여넣거나 첨부하고, 누구를 위한 발표인지 알려 주세요",
           "attachTitle": "문서 첨부",
           "attachHint": "Word, PDF, 텍스트 또는 입력란에 붙여넣기"

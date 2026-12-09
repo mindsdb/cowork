@@ -583,11 +583,13 @@
         "make": {
           "label": "Criar uma nova apresentação",
           "description": "A partir de uma ideia ou de algumas anotações",
+          "heading": "Vamos criar sua apresentação",
           "placeholder": "Sobre o que é sua apresentação? Cole suas anotações ou anexe um documento"
         },
         "improve": {
           "label": "Melhorar minha apresentação",
           "description": "Redesenhar, encurtar ou adicionar notas do apresentador",
+          "heading": "Vamos melhorar sua apresentação",
           "placeholder": "O que deve mudar? Por exemplo: um design mais limpo, reduzir para 10 slides, adicionar notas do apresentador",
           "attachTitle": "Anexe sua apresentação",
           "attachHint": "PowerPoint ou PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "Transformar um documento em slides",
           "description": "A partir de um relatório, documento ou artigo",
+          "heading": "Vamos transformar seu documento em slides",
           "placeholder": "Cole seu documento aqui ou anexe-o, e diga para quem é a apresentação",
           "attachTitle": "Anexe seu documento",
           "attachHint": "Word, PDF ou texto, ou cole na caixa"

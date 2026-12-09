@@ -28,6 +28,8 @@
 // the file picker: any file can still be dropped or pasted. Nothing is sent.
 // `summary` (optional) is one line on what the use case gives the person,
 // under its name when the gallery is opened on it.
+// A start's `heading` (optional) takes the place of Home's greeting while
+// that start is in the box.
 //
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
@@ -56,6 +58,7 @@ export const TASK_MODES = [
         icon: 'sparkle',
         label: 'Make a new deck',
         description: 'From an idea or a few notes',
+        heading: "Let's make your presentation",
         placeholder: "What's your presentation about? Paste notes or attach a document",
       },
       {
@@ -63,6 +66,7 @@ export const TASK_MODES = [
         icon: 'presentation',
         label: 'Improve my deck',
         description: 'Redesign, shorten or add speaker notes',
+        heading: "Let's improve your deck",
         placeholder: 'What should change? For example: a cleaner design, cut it to 10 slides, add speaker notes',
         attach: {
           title: 'Attach your deck',
@@ -75,6 +79,7 @@ export const TASK_MODES = [
         icon: 'doc',
         label: 'Turn a document into slides',
         description: 'From a report, doc or article',
+        heading: "Let's turn your document into slides",
         placeholder: 'Paste your document here or attach it, and say who the talk is for',
         attach: {
           title: 'Attach your document',
@@ -579,7 +584,9 @@ const translated = (target, field, key) => {
 for (const mode of TASK_MODES) {
   for (const start of mode.starts ?? []) {
     const key = `taskModes.${mode.id}.starts.${start.id}`;
-    for (const field of ['label', 'description', 'placeholder']) translated(start, field, `${key}.${field}`);
+    for (const field of ['label', 'description', 'placeholder', 'heading']) {
+      if (field in start) translated(start, field, `${key}.${field}`);
+    }
     if (start.attach) {
       translated(start.attach, 'title', `${key}.attachTitle`);
       translated(start.attach, 'hint', `${key}.attachHint`);

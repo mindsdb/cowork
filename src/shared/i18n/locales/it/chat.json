@@ -583,11 +583,13 @@
         "make": {
           "label": "Crea una nuova presentazione",
           "description": "Da un’idea o da qualche appunto",
+          "heading": "Creiamo la tua presentazione",
           "placeholder": "Di cosa parla la tua presentazione? Incolla gli appunti o allega un documento"
         },
         "improve": {
           "label": "Migliora la mia presentazione",
           "description": "Ridisegnala, accorciala o aggiungi le note del relatore",
+          "heading": "Miglioriamo la tua presentazione",
           "placeholder": "Cosa deve cambiare? Ad esempio: un design più pulito, ridurla a 10 slide, aggiungere le note del relatore",
           "attachTitle": "Allega la tua presentazione",
           "attachHint": "PowerPoint o PDF"
@@ -595,6 +597,7 @@
         "document": {
           "label": "Trasforma un documento in slide",
           "description": "Da un report, un documento o un articolo",
+          "heading": "Trasformiamo il tuo documento in slide",
           "placeholder": "Incolla qui il documento o allegalo, e indica a chi è rivolto l’intervento",
           "attachTitle": "Allega il tuo documento",
           "attachHint": "Word, PDF o testo, oppure incollalo nella casella"

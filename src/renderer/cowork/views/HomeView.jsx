@@ -679,9 +679,12 @@ export default function HomeView({
     return result;
   };
 
+  // A start in the box names what the person is doing in Home's heading;
+  // without one, the greeting.
+  const headingText = boxStart?.heading || greetingText;
   const { phase, typedCount } = useBootPhase({
     serverOnline, configReady,
-    greeting: greetingText,
+    greeting: headingText,
     skipIntro,
   });
 
@@ -767,8 +770,8 @@ export default function HomeView({
   // 'typing'; full opacity during settling/idle.
   const showText = phase === 'typing' || phase === 'settling' || phase === 'idle';
   const typedText = (phase === 'typing')
-    ? greetingText.slice(0, typedCount)
-    : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : greetingText);
+    ? headingText.slice(0, typedCount)
+    : (taskMode === OWN_WORK_MODE ? t('home.ownWorkHeading', { product: productName('Cowork') }) : headingText);
 
   // Composer fades in during 'settling' and stays for 'idle'.
   const showInteractiveSurface = phase === 'settling' || phase === 'idle';
