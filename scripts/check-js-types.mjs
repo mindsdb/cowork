@@ -21,7 +21,7 @@ const tsc = require.resolve('typescript/bin/tsc');
 
 /** Runs tsc and returns { file: errorCount } for every file with errors. */
 function currentErrors() {
-  let out = '';
+  let out;
   try {
     out = execFileSync(process.execPath, [tsc, '-p', 'tsconfig.checkjs.json', '--pretty', 'false'], {
       cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
