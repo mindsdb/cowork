@@ -17,6 +17,11 @@ export default defineConfig({
   build: {
     outDir: path.resolve(__dirname, '../../node_modules/.cache/harness-menu'),
     emptyOutDir: true,
-    rollupOptions: { input: path.join(renderer, 'composer-harness-picker-fixture.html') },
+    rollupOptions: {
+      input: path.join(renderer, 'composer-harness-picker-fixture.html'),
+      // The fixture's desktop-bridge stand-in must run before platform/host reads it,
+      // and without this a shared chunk can run first.
+      output: { strictExecutionOrder: true },
+    },
   },
 });
