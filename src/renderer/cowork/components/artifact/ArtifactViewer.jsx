@@ -103,7 +103,6 @@ import './artifactWorkspace.css';
 import {
   artifactExtension,
   countCsvRows,
-  draftNavigationIsAuthorized,
   draftPreviewErrorMessage,
   isTextArtifact,
   isAbsoluteArtifactPreviewUrl,
@@ -172,7 +171,6 @@ export function ArtifactViewer({
   const orgMode = useOrgMode();
   const liveApps = useLiveApps();
   const actionPath = artifact?.canonicalPath || artifact?.file_path || artifact?.path || '';
-  const displayPath = artifact?.displayPath || actionPath;
   const disabledReason = artifact?.actionDisabledReason || '';
   const hasActionPath = !!actionPath && !disabledReason;
   const draftPreviewUrl = artifact?.draftUrl || '';
@@ -1220,7 +1218,7 @@ export function ArtifactViewer({
       const handedOff = handedOffRef.current;
       handedOffRef.current = false;
       void (async () => {
-        let head = null;
+        let head;
         try {
           const { workspace: ws, artifact: card } = latestRef.current;
           const data = await loadArtifactRevisions(card, ws.source?.path || null);

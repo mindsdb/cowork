@@ -46,8 +46,8 @@ async function checkFileAccess(accessToken: string, fileId: string, resourceKey?
     const body = await res.json().catch(() => null) as { error?: { errors?: { reason?: string }[]; status?: string } } | null;
     const reason = body?.error?.errors?.[0]?.reason || body?.error?.status || `HTTP ${res.status}`;
     return { ok: false, reason };
-  } catch (err: any) {
-    return { ok: false, reason: err?.message || 'network error' };
+  } catch (err) {
+    return { ok: false, reason: (err as Error | null)?.message || 'network error' };
   }
 }
 
@@ -131,7 +131,7 @@ export async function savePickedFiles(engine: string, name: string, newFiles: Pi
     if (!res.ok) return { ok: false, reason: `Failed to save picked files (${res.status}).` };
     const data = await res.json() as { files?: PickedFile[] };
     return { ok: true, files: data.files || newFiles };
-  } catch (err: any) {
-    return { ok: false, reason: err?.message || 'Could not save picked files.' };
+  } catch (err) {
+    return { ok: false, reason: (err as Error | null)?.message || 'Could not save picked files.' };
   }
 }

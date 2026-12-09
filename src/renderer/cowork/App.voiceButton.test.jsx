@@ -4,7 +4,7 @@
  * once a read that failed is asked again and answers yes (ENG-4138).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const spies = vi.hoisted(() => ({
@@ -96,10 +96,8 @@ vi.mock('./code/useCodeModeLifecycle', () => ({ useCodeModeLifecycle: () => {} }
 
 import App from './App';
 import { __resetDraftsForTests } from './lib/draftStore';
-import { browserStep } from './lib/browserSession';
 
 const AVAILABLE = { enabled: true, available: true, status: 'none' };
-const NOT_ENTITLED = { enabled: true, available: false, status: 'not_entitled' };
 
 const width = window.innerWidth;
 let iframeLoading;
@@ -147,10 +145,6 @@ async function openHomeComposer(user) {
     if (!ta) throw new Error('composer not mounted');
     return ta;
   });
-}
-
-function pane() {
-  return screen.queryByRole('complementary', { name: 'Browser mode' });
 }
 
 // In Send's place while the box is empty (ENG-5106).

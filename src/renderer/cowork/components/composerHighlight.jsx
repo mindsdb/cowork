@@ -15,7 +15,7 @@
 //   - padding, margin, border, font-weight, font-style: forbidden on
 //     anything that holds text (use box-shadow for chip borders, keep
 //     weight/style unchanged from the textarea).
-//   - The trailing-newline phantom is a `​` so text + overlay end
+//   - The trailing-newline phantom is a `\u200B` so text + overlay end
 //     at the same logical position when value ends with '\n'.
 
 import { parseFences } from './composerFences';

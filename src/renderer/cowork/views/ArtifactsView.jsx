@@ -53,7 +53,7 @@ import { ArtifactViewer } from '../components/artifact';
 import DocModal from '../components/doc/DocModal';
 import { docPageTarget, isDocArtifact } from '../components/doc/docArtifact';
 import {
-  ARTIFACT_AUDIENCE_ORDER, AUDIENCE_CHOICE, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
+  ARTIFACT_AUDIENCE_ORDER, artifactAudienceChoice, groupArtifactsBySection, isOrgSharingOn, canRemoveFromProject,
 } from '../lib/orgSharing';
 import { useArtifactAudiencesState } from '../hooks/useArtifactAudiences';
 import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';

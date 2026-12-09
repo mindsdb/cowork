@@ -36,7 +36,7 @@ const tr = (key, vars) => i18n.t(`quickEdit.${key}`, { ns: 'artifacts', ...vars 
 const MAX_HISTORY = 12;
 
 function pickFields(picks) {
-  let picked = null;
+  let picked;
   try { picked = picks?.() || null; } catch { picked = null; }
   return { model: picked?.model ?? null, reasoningEffort: picked?.reasoningEffort ?? null };
 }
@@ -208,10 +208,10 @@ export function useQuickEdit(artifact, {
 
     const handOff = async (summary) => {
       const chatPrompt = quickEditChatPrompt(artifact, message);
-      let chatBefore = 0;
+      let chatBefore;
       try { chatBefore = depsRef.current.countInChat?.(chatPrompt) || 0; } catch { chatBefore = 0; }
       patchReply(replyId, { state: 'handing-off', summary, chatPrompt, chatBefore });
-      let started = false;
+      let started;
       try {
         started = await depsRef.current.continueInChat?.(chatPrompt, images, {
           // The chat it goes to may hold earlier copies the count above did

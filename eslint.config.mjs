@@ -26,19 +26,16 @@ export default tseslint.config(
       'react-hooks/exhaustive-deps': 'error',
       'react-hooks/incompatible-library': 'error',
       'react-hooks/unsupported-syntax': 'error',
+      // Best-effort calls (focus, cleanup, optional bridges) are caught on
+      // purpose; an empty catch says so as plainly as a comment would.
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      // `const { omitted, ...rest } = props` is how a prop is left out of a spread.
+      'no-unused-vars': ['error', { ignoreRestSiblings: true }],
     },
   },
   {
     files: ['src/**/*.{ts,tsx}', `${TOOLING_DIRS}/**/*.{ts,tsx,cts,mts}`],
     extends: [tseslint.configs.recommended],
-  },
-  // The launch helpers remove specific variables while copying the rest of an environment.
-  {
-    files: [`${TOOLING_DIRS}/**/*.{js,cjs,mjs,jsx}`],
-    rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] },
-  },
-  {
-    files: [`${TOOLING_DIRS}/**/*.{ts,tsx,cts,mts}`],
     rules: { '@typescript-eslint/no-unused-vars': ['error', { ignoreRestSiblings: true }] },
   },
   {
@@ -59,6 +56,11 @@ export default tseslint.config(
   {
     files: [`src/main/${SOURCE}`, 'src/renderer/vite.config.ts', 'src/**/*.test.{js,jsx,ts,tsx}'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: [`src/**/*.test.${SOURCE.slice(5)}`],
+    // Mocks and fixtures are typed loosely on purpose.
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   { files: [TOOLING], languageOptions: { globals: globals.node } },
   // Playwright specs use Node in the test and browser globals in page.evaluate.

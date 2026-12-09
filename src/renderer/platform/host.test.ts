@@ -635,7 +635,7 @@ describe('electron mode (bridge present)', () => {
     };
     /** A shell with UPDATE_STATE; `push` delivers a state from main. */
     const newerShell = (over: Record<string, unknown> = {}) => {
-      const ctl = { push: (_s: unknown) => {}, off: vi.fn() };
+      const ctl: { push: (s: unknown) => void; off: Fn } = { push: () => {}, off: vi.fn() };
       const bridge = setBridge({
         getUpdateState: vi.fn(async () => ({ action: null })),
         onUpdateState: vi.fn((cb: (s: unknown) => void) => { ctl.push = cb; return ctl.off; }),
@@ -986,7 +986,7 @@ describe('electron mode (bridge present)', () => {
   });
 
   it('a picked file is persisted to the connection before the pick reports success', async () => {
-    const { built, cleanup } = installFakeGooglePicker();
+    const { built } = installFakeGooglePicker();
     const calls = stubPickerFetch();
     const host = await importHost();
 

@@ -60,7 +60,7 @@ export function captureSettingsDeepLink(loc = window.location, storage = session
 
 /** Return the pending link and forget it, so it applies exactly once. */
 export function takeSettingsDeepLink(storage = sessionStore(), now = Date.now()) {
-  let raw = null;
+  let raw;
   try {
     raw = storage?.getItem(STORAGE_KEY) ?? null;
     storage?.removeItem(STORAGE_KEY);

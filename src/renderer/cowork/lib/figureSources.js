@@ -110,7 +110,7 @@ const nonEmptyString = (raw) => (typeof raw === 'string' && raw ? raw : null);
 /* A files-store id, or null. The attachment viewer puts it in a URL path as
    one segment, so an id with a slash, or a dot segment, never gets that far. */
 function attachmentId(raw) {
-  if (typeof raw !== 'string' || !raw || /[\/\\\0]/.test(raw)) return null;
+  if (typeof raw !== 'string' || !raw || /[/\\\0]/.test(raw)) return null;
   return raw === '.' || raw === '..' ? null : raw;
 }
 

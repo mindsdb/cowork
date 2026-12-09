@@ -264,11 +264,6 @@
       "count": 1
     }
   },
-  "src/renderer/cowork/components/datavault/DataVaultForm.jsx": {
-    "jsx-a11y/mouse-events-have-key-events": {
-      "count": 2
-    }
-  },
   "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
     "jsx-a11y/mouse-events-have-key-events": {
       "count": 6

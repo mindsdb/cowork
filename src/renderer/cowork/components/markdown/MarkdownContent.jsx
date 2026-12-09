@@ -370,7 +370,7 @@ function _normalizeFormFences(text) {
   // pattern is broad enough to cover any future `data-vault-form*`
   // variant we add without further changes.
   return text.replace(
-    /([^\n])?(```data-vault-form[a-z\-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
+    /([^\n])?(```data-vault-form[a-z-]*\b[^\n]*\n[\s\S]*?\n[ \t]*```)([^\n])?/g,
     (_match, before, block, after) => {
       const prefix = before ? `${before}\n\n` : '';
       const suffix = after ? `\n\n${after}` : '';
@@ -458,6 +458,7 @@ export function _normalizeMathDelimiters(text) {
     return token;
   });
   const converted = _convertMathDelimiters(stashed);
+  // eslint-disable-next-line no-control-regex -- NUL delimits the code-span placeholders stashed above
   return converted.replace(/\u0000(\d+)\u0000/g, (_m, i) => code[Number(i)]);
 }
 

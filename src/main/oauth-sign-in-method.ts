@@ -7,16 +7,37 @@
 
 const SIGN_IN_METHOD_IDS = new Set(['browser_oauth_builtin', 'mcp']);
 
+/** The `oauth` block of a connector spec's sign-in method. */
+export interface SpecOAuthBlock {
+  auth_url?: string;
+  token_url?: string;
+  revoke_url?: string;
+  scopes?: string[];
+  extra_auth_params?: Record<string, string>;
+  redirect_port?: number;
+  redirect_host?: '127.0.0.1' | 'localhost' | '::1';
+  // Checked at use (relayRedirectUri): the spec is server data, so it is
+  // typed as what may arrive, not as what is valid.
+  redirect_relay_path?: unknown;
+  token_auth_style?: 'body' | 'basic';
+  supports_refresh?: boolean;
+  supports_revoke?: boolean;
+  refresh_token_optional?: boolean;
+}
+
 export interface SignInMethod {
   id?: string;
   hidden?: boolean;
-  oauth?: Record<string, any>;
+  oauth?: SpecOAuthBlock;
   fields?: Array<{ name?: unknown }>;
 }
 
 export function pickSignInMethod(methods: unknown, wanted?: string): SignInMethod | undefined {
   const signIns = (Array.isArray(methods) ? methods : []).filter(
-    (m: any): m is SignInMethod => Boolean(m) && SIGN_IN_METHOD_IDS.has(m.id),
+    (m: unknown): m is SignInMethod => {
+      const id = (m as { id?: unknown } | null)?.id;
+      return Boolean(m) && typeof id === 'string' && SIGN_IN_METHOD_IDS.has(id);
+    },
   );
   if (wanted) {
     const named = signIns.find((m) => m.id === wanted);

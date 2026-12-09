@@ -170,7 +170,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
       // server answers, and provisioning is owner-only: a reviewer asking for
       // it is refused, which used to read as an error banner with comments
       // switched off — the exact state draft review exists to avoid.
-      let review = null;
+      let review;
       try {
         review = await loadArtifactReview(artifact);
       } catch (reviewError) {
@@ -531,7 +531,7 @@ export function useArtifactWorkspace(artifact, { open, onChange, previewOnly = f
     // repair to release, so a reviewer is never sent into a 403 for resolving.
     if (!commentThreadId || !source) return null;
     const generation = workspaceGeneration.current;
-    let result = null;
+    let result;
     try {
       result = await releaseAgentRepairs(artifact, commentThreadId);
     } catch (releaseError) {

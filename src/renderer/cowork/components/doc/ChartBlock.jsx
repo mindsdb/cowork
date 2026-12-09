@@ -102,7 +102,7 @@ function CartesianChart({ kind, labels, series, width, unit, title, fmt }) {
             const top = i * band;
             const groupH = series.length * bh + 2 * (series.length - 1);
             return (
-              <g key={i} onMouseEnter={(e) => { setHover(i); setPos({ x: plotX + 12, y: top + band }); }}>
+              <g key={i} onMouseEnter={() => { setHover(i); setPos({ x: plotX + 12, y: top + band }); }}>
                 <rect x={0} y={top} width={width} height={band} fill={hover === i ? 'var(--doc-hover)' : 'transparent'} />
                 <text x={labelW} y={top + band / 2 + 4} fontSize="12" textAnchor="end" fill="var(--ink-2)">{clip(label, 24)}</text>
                 {series.map((s, si) => {

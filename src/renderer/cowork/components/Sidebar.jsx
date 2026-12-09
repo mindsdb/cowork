@@ -1,5 +1,5 @@
 import { PLATFORM_UI } from '../../lib/deployment';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Ico from './Icons';
 import { Spinner, Kbd, Badge, Input, Button, Tooltip, Menu, Collapsible } from './ui';
 import { TaskMenu } from './TaskMenu';
@@ -409,7 +409,6 @@ export default function Sidebar({
   // (lib/scheduleRuns).
   schedules = [],
   onOpenSchedule,
-  onToggleServer,
   onShowServerHelp,
   // The single derived update banner (deriveUpdateBanner), or null.
   updateBanner = null,
