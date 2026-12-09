@@ -166,7 +166,8 @@
       "addFunds": "残高を追加",
       "setUpAutoTopUp": "自動チャージを設定",
       "manageAutoTopUp": "自動チャージを管理",
-      "updatePaymentMethod": "支払い方法を更新"
+      "updatePaymentMethod": "支払い方法を更新",
+      "turnOnBalanceUse": "残高の利用をオンにする"
     },
     "free": {
       "title": "無料枠",
@@ -239,6 +240,8 @@
       "windowPaused": "{window, select, 7d {一時停止中 · 週間の上限の回復待ち} other {一時停止中 · セッションの上限の回復待ち}}",
       "windowMeterLabel": "{window, select, 7d {週間の上限の残り} other {セッションの上限の残り}}",
       "afterCap": "上限に達すると、タスクは API 料金で残高から続行するか、さらに利用可能になるまで一時停止します。",
+      "afterCapIfOn": "上限に達すると、タスクはさらに利用可能になるまで一時停止します。請求で残高の利用をオンにしている場合は、API 料金で続行します。",
+      "afterCapBalanceOff": "上限に達すると、タスクはさらに利用可能になるまで一時停止します。API 料金で続けるには、請求で残高の利用をオンにしてください。",
       "refresh": "{windows, select, 5h {セッションの上限は直近5時間の利用分を数えます。決まった曜日にリセットされることはありません。} 7d {週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。} other {セッションの上限は直近5時間、週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。}}",
       "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
       "manage": "管理"

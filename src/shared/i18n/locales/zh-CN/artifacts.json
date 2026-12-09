@@ -654,6 +654,7 @@
     "checking": "正在检查…",
     "checkAgain": "重新检查",
     "addFunds": "充值",
+    "turnOnBalanceUse": "开启余额使用",
     "followUpBoth": "向两个模型追问…",
     "followUpOne": "向 {name} 追问…",
     "bothGet": "两个模型都会收到这条消息。",

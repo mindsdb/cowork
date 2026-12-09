@@ -33,7 +33,7 @@ const tr = (key, vars) => i18n.t(`messages.providerStatus.${key}`, { ns: 'projec
  *   classified and found no MindsHub refusal for. A type with no entry has no
  *   classification: its last result came from a sidecar that predates the
  *   map, or it has no result yet.
- * @typedef {'no_credits' | 'allowance_used' | 'paused' | 'budget_reached' | 'slow_down' | 'billing_unavailable'} ProbeNoticeKind
+ * @typedef {'no_credits' | 'plan_limit' | 'allowance_used' | 'paused' | 'budget_reached' | 'slow_down' | 'billing_unavailable'} ProbeNoticeKind
  * @typedef {{ kind: ProbeNoticeKind, resetAt: string | null }} ProbeNotice
  */
 
@@ -120,9 +120,10 @@ const PROBE_NOTICE_KIND = {
  * @param {{ reason?: ProbeDenialReason | null, detail?: string }} probe
  * @returns {ProbeNotice | null}
  */
-export function mindsProbeNotice({ reason, detail = '' } = {}) {
+export function mindsProbeNotice({ reason, detail = '', balanceOff = false } = {}) {
   if (reason) {
-    const kind = PROBE_NOTICE_KIND[reason.code];
+    // A spent window with balance use off (ENG-4707) is the plan's limit, not an empty wallet.
+    const kind = balanceOff && reason.code === 'window_allowance_exhausted' ? 'plan_limit' : PROBE_NOTICE_KIND[reason.code];
     return kind ? { kind, resetAt: reason.resetAt || null } : null;
   }
   if (reason === null) return null;
@@ -170,10 +171,12 @@ const PROBE_REASON_ROW_COPY = {
    (`ProbeDenialReason`) wins over the detail: every MindsHub billing stop and
    the velocity limit share "HTTP 429" or "HTTP 402", and only the reason says
    which one fired. */
-export function friendlyProviderError(detail, reason = null) {
+export function friendlyProviderError(detail, reason = null, { balanceOff = false, walletEmpty = false } = {}) {
   if (!offersBilling() && ['wallet_empty', 'window_allowance_exhausted', 'included_allowance_exhausted', 'budget_exceeded', 'policy_unavailable'].includes(reason?.code)) {
     return i18n.t('providers.unavailable', { ns: 'settings' });
   }
+  // Balance use off (ENG-4707): the plan's limit, which funds alone don't lift.
+  if (balanceOff && reason?.code === 'window_allowance_exhausted') return tr(walletEmpty ? 'row.planLimitFunds' : 'row.planLimit');
   if (reason && Object.hasOwn(PROBE_REASON_ROW_COPY, reason.code)) return PROBE_REASON_ROW_COPY[reason.code]();
   if (!detail) return '';
   if (detail === 'missing API key') return tr('missingApiKey');

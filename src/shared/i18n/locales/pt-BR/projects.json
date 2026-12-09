@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Configurar recarga automática",
         "manageAutoTopUp": "Gerenciar recarga automática",
         "updatePaymentMethod": "Atualizar forma de pagamento",
-        "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}"
+        "upgrade": "{tier, select, plus {Assinar Plus} pro {Mudar para Pro} other {Fazer upgrade}}",
+        "turnOnBalanceUse": "Ativar uso do saldo"
       },
       "noFreeGrant": "Esta conta não inclui tokens gratuitos. Todos os modelos usam seu saldo.",
       "allowanceStop": {
@@ -66,19 +67,32 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
         "onWallet": "Continuando com seu saldo a preços de API até haver mais disponível.",
+        "onWalletIfOn": "As tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "onWalletWithTime": "Continuando com seu saldo a preços de API até haver mais disponível às {time}.",
+        "onWalletWithTimeIfOn": "As tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível às {time}.",
         "paused": "As tarefas do seu plano estão pausadas até haver mais disponível. Adicione fundos para continuar.",
         "pausedWithTime": "As tarefas do seu plano estão pausadas até {time}. Adicione fundos para continuar.",
         "pausedMobile": "As tarefas do seu plano estão pausadas até haver mais disponível.",
         "pausedWithTimeMobile": "As tarefas do seu plano estão pausadas até {time}.",
+        "pausedBalanceOff": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffFunds": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
+        "pausedBalanceOffFundsWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
         "lowTitle": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
         "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
+        "lowThenWalletIfOn": "Depois disso, as tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível.",
         "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
+        "lowThenWalletWithTimeIfOn": "Depois disso, as tarefas continuam com seu saldo a preços de API se você ativou o uso do saldo em Cobrança, ou pausam até haver mais disponível às {time}.",
         "lowThenPause": "Depois disso, as tarefas ficam pausadas até haver mais disponível.",
         "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}.",
         "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
-      "resetsAt": "Mais disponível às {time}."
+      "resetsAt": "Mais disponível às {time}.",
+      "notInPlan": {
+        "title": "Este modelo não está incluído no seu plano",
+        "balanceOff": "Ative o uso do saldo em Faturamento para usá-lo com tarifas de API.",
+        "balanceOffFunds": "Ative o uso do saldo e adicione fundos em Faturamento para usá-lo com tarifas de API."
+      }
     },
     "scheduleWhen": {
       "timeZone": "horário de {city}",
@@ -126,6 +140,8 @@
         "allowanceExhausted": "Nenhum token gratuito disponível, e o saldo está vazio.",
         "freeAirPaused": "Os modelos gratuitos estão pausados no momento.",
         "budgetExceeded": "Um orçamento acabou.",
+        "planLimit": "Limite do plano atingido. Ative o uso do saldo em Cobrança para continuar.",
+        "planLimitFunds": "Limite do plano atingido e o saldo está vazio. Ative o uso do saldo e adicione fundos em Cobrança para continuar.",
         "walletEmptyMobile": "Nenhum crédito disponível."
       },
       "missingApiKey": "Adicione uma chave de API à direita.",
@@ -224,7 +240,9 @@
         "both": "Os dois modelos ficaram sem créditos antes de terminar, então este turno não pode ser avaliado.",
         "one": "{name} ficou sem créditos antes de terminar, então este turno não pode ser avaliado.",
         "bothBudget": "{scope, select, org {Os dois modelos atingiram o orçamento da sua organização} workspace {Os dois modelos atingiram o orçamento deste espaço de trabalho} api_key {Os dois modelos atingiram o orçamento desta chave de API} team {Os dois modelos atingiram o orçamento da sua equipe} member {Os dois modelos atingiram o seu orçamento} other {Os dois modelos atingiram um orçamento}} antes de terminar, então este turno não pode ser avaliado.",
-        "oneBudget": "{scope, select, org {{name} atingiu o orçamento da sua organização} workspace {{name} atingiu o orçamento deste espaço de trabalho} api_key {{name} atingiu o orçamento desta chave de API} team {{name} atingiu o orçamento da sua equipe} member {{name} atingiu o seu orçamento} other {{name} atingiu um orçamento}} antes de terminar, então este turno não pode ser avaliado."
+        "oneBudget": "{scope, select, org {{name} atingiu o orçamento da sua organização} workspace {{name} atingiu o orçamento deste espaço de trabalho} api_key {{name} atingiu o orçamento desta chave de API} team {{name} atingiu o orçamento da sua equipe} member {{name} atingiu o seu orçamento} other {{name} atingiu um orçamento}} antes de terminar, então este turno não pode ser avaliado.",
+        "bothPlanLimit": "Os dois modelos atingiram o limite do seu plano antes de terminar, então este turno não pode ser avaliado.",
+        "onePlanLimit": "{name} atingiu o limite do seu plano antes de terminar, então este turno não pode ser avaliado."
       },
       "verdict": {
         "tie": "Mais ou menos igual",
@@ -240,7 +258,8 @@
         "rateLimited": "Limite de solicitações",
         "failed": "Falhou",
         "stopped": "Interrompido",
-        "budgetReached": "Orçamento esgotado"
+        "budgetReached": "Orçamento esgotado",
+        "planLimit": "Limite do plano atingido"
       },
       "block": {
         "loadFailed": "Um lado não carregou. Tente de novo acima antes de continuar.",
@@ -250,6 +269,10 @@
         "firstFailed": "A tarefa ainda não chegou a nenhum modelo. Tente enviá-la de novo acima.",
         "outOfCreditsBoth": "Os dois modelos pararam porque o saldo acabou. Adicione fundos para continuar comparando.",
         "outOfCreditsOne": "{name} parou porque o saldo acabou. Adicione fundos para continuar comparando.",
+        "balanceOffBoth": "Os dois modelos pararam no limite do seu plano. Ative o uso do saldo em Cobrança para continuar comparando.",
+        "balanceOffOne": "{name} parou no limite do seu plano. Ative o uso do saldo em Cobrança para continuar comparando.",
+        "balanceOffFundsBoth": "Os dois modelos pararam no limite do seu plano. Ative o uso do saldo e adicione fundos em Cobrança para continuar comparando.",
+        "balanceOffFundsOne": "{name} parou no limite do seu plano. Ative o uso do saldo e adicione fundos em Cobrança para continuar comparando.",
         "bothWorking": "Você pode continuar quando os dois modelos terminarem.",
         "oneWorking": "Você pode continuar quando {name} terminar.",
         "bothContinued": "Os dois lados foram continuados como tarefas, então esta comparação não aceita mais mensagens.",
@@ -506,7 +529,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Requer Plus} pro {Requer Pro} other {Requer upgrade}}",
-        "title": "A cota do seu plano não cobre este modelo. Faça upgrade ou adicione créditos para usá-lo a preços de API."
+        "title": "A cota do seu plano não cobre este modelo. Faça upgrade ou adicione créditos para usá-lo a preços de API.",
+        "titleBalanceOff": "A cota do seu plano não cobre este modelo. Faça upgrade ou ative o uso do saldo em Cobrança para usá-lo a preços de API.",
+        "titleBalanceOffFunds": "A cota do seu plano não cobre este modelo. Faça upgrade, ou ative o uso do saldo e adicione fundos em Cobrança para usá-lo a preços de API."
       }
     },
     "settingsTransform": {

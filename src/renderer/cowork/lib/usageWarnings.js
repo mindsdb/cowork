@@ -10,7 +10,7 @@
 // and the PAID balance. "Out of tokens" on its own is never one of the outputs.
 
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
 import { billingCopyKey, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
@@ -55,6 +55,8 @@ export const USAGE_ACTIONS = Object.freeze({
   setUpAutoTopUp: { key: 'setUpAutoTopUp', get label() { return tr('actions.setUpAutoTopUp'); } },
   manageAutoTopUp: { key: 'manageAutoTopUp', get label() { return tr('actions.manageAutoTopUp'); } },
   updatePaymentMethod: { key: 'updatePaymentMethod', get label() { return tr('actions.updatePaymentMethod'); } },
+  // Billing's "Use my balance beyond my plan" setting (ENG-4707).
+  turnOnBalanceUse: { key: 'turnOnBalanceUse', get label() { return tr('actions.turnOnBalanceUse'); } },
   // A plan upgrade (ENG-4186). Generic: `upgradeAction(tier)` names the tier.
   upgrade: { key: 'upgrade', tier: null, get label() { return tr('actions.upgrade', { tier: 'other' }); } },
 });
@@ -74,6 +76,8 @@ export function upgradeAction(tier) {
  *  be bought (see hooks/useUpgradeOffer). */
 export function usageActionUrl(action, { isBillingOwner = false, organizationId = null, subject = null } = {}) {
   if (action?.key === 'upgrade') return mindsUpgradeUrl(action.tier, { organizationId, subject });
+  // Anyone may be scrolled to the setting; the console decides who can change it.
+  if (action?.key === 'turnOnBalanceUse') return MINDS_BALANCE_USE_URL;
   if (!isBillingOwner) return MINDS_BILLING_URL;
   if (action?.key === 'addFunds') return MINDS_ADD_FUNDS_URL;
   if (action?.key === 'setUpAutoTopUp' || action?.key === 'manageAutoTopUp') return MINDS_AUTO_TOP_UP_URL;
@@ -296,6 +300,12 @@ export function isBalanceUsable(balance) {
   return !!balance && !isBalanceEmpty(balance) && Number(balance.usd) > 0;
 }
 
+/** Whether a reachable usage read says the wallet can't pay (ENG-4707), by the
+ *  `isWalletEmpty` rule; a read that says nothing about the wallet is not empty. */
+export function balanceKnownEmpty(usage) {
+  return !!usage?.reachable && isWalletEmpty(usage);
+}
+
 /** Whether a usage read says the wallet cannot pay. Prefers `walletCanConsume`,
  *  auth's `wallet.can_consume` from `/me`, which a member gets even when the
  *  wallet read itself is refused and the read carries no balance. Without it,
@@ -509,7 +519,18 @@ function usageWarningFor(usage, {
   // is to say about it. A null or Free plan never enters here, so every
   // surface reads exactly as before plans existed.
   if (isPaidPlan(plan) && tierCovers(plan.tier, coveredByTier)) {
-    return planWindowWarning(plan, { balanceUsable, balanceCarries });
+    return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage) });
+  }
+  // A pick a higher tier covers, with balance use off (ENG-4707): the wallet can't pay for it, whatever it holds.
+  if (isPaidPlan(plan) && coveredByTier && plan.useBalanceBeyondPlan === false && offersBilling()) {
+    const walletEmpty = balanceKnownEmpty(usage);
+    return {
+      kind: 'not_in_tier_balance_off',
+      tone: 'danger',
+      title: tr('notInPlan.title'),
+      body: tr(walletEmpty ? 'notInPlan.balanceOffFunds' : 'notInPlan.balanceOff'),
+      actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), upgradeAction(coveredByTier)],
+    };
   }
 
   if (balanceEmptyStopsNextTask) {
@@ -627,8 +648,13 @@ const windowName = (w) => (w === '7d' ? '7d' : '5h');
    share of the window and when it frees up. Inside the mobile app the bar still says
    how full a window is and when it resets, but it names no wallet and offers
    no action (see billingLinks). */
-function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
-  if (balanceCarries) return null;
+function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false }) {
+  // Balance use off (ENG-4707): the wallet never pays past the plan, whatever it holds.
+  const balanceOff = plan.useBalanceBeyondPlan === false;
+  // Known on: the wallet copy states it; unknown: it says it depends on the setting.
+  const walletKey = (key) => (plan.useBalanceBeyondPlan === true ? key : `${key}IfOn`);
+  const balanceUsable = walletUsable && !balanceOff;
+  if (walletCarries && !balanceOff) return null;
   const { exhausted, warning: warm } = windowState(plan);
   const warning = warm && warm.percentUsed >= PLAN_WINDOW_NEARLY_GONE_PERCENT ? warm : null;
   const sells = offersBilling();
@@ -648,9 +674,21 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
         dismissKey: `window_on_wallet:${exhausted.window}`,
         title: tr('window.usedUpTitle', vars),
         body: withRolling(sells
-          ? (time ? tr('window.onWalletWithTime', vars) : tr('window.onWallet', vars))
+          ? (time ? tr(walletKey('window.onWalletWithTime'), vars) : tr(walletKey('window.onWallet'), vars))
           : resets(time), vars),
         actions: offer([USAGE_ACTIONS.viewUsage, ...upgrade]),
+      };
+    }
+    if (balanceOff && sells) {
+      return {
+        kind: 'window_exhausted',
+        tone: 'danger',
+        title: tr('window.usedUpTitle', vars),
+        // An empty wallet needs funds as well as the setting.
+        body: withRolling(time
+          ? tr(walletEmpty ? 'window.pausedBalanceOffFundsWithTime' : 'window.pausedBalanceOffWithTime', vars)
+          : tr(walletEmpty ? 'window.pausedBalanceOffFunds' : 'window.pausedBalanceOff', vars), vars),
+        actions: [USAGE_ACTIONS.turnOnBalanceUse, ...(walletEmpty ? [USAGE_ACTIONS.addFunds] : []), ...upgrade],
       };
     }
     return {
@@ -667,7 +705,7 @@ function planWindowWarning(plan, { balanceUsable, balanceCarries = false }) {
     const vars = { window: windowName(warning.window), percent: `${Math.max(0, 100 - Math.round(warning.percentUsed))}%`, time: time || '' };
     let body;
     if (!balanceUsable) body = time ? tr('window.lowThenPauseWithTime', vars) : tr('window.lowThenPause', vars);
-    else if (sells) body = time ? tr('window.lowThenWalletWithTime', vars) : tr('window.lowThenWallet', vars);
+    else if (sells) body = time ? tr(walletKey('window.lowThenWalletWithTime'), vars) : tr(walletKey('window.lowThenWallet'), vars);
     else body = resets(time);
     return {
       kind: 'window_low',
@@ -759,8 +797,9 @@ export function usageTransitions(prev, next, {
   // would read as a window filling. The plan must cover the task's model, or
   // the task was on the wallet all along. Like the bar, silent while the wallet
   // carries the next task (ENG-4719).
+  const balanceOff = planAfter?.useBalanceBeyondPlan === false;
   if (isPaidPlan(planBefore) && isPaidPlan(planAfter) && tierCovers(planAfter.tier, coveredByTier)
-      && !walletCarriesNextTask(next)) {
+      && (balanceOff || !walletCarriesNextTask(next))) {
     const prior = new Map(planBefore.windows.map((w) => [w.window, w]));
     for (const w of planAfter.windows) {
       const was = prior.get(w.window);
@@ -770,7 +809,9 @@ export function usageTransitions(prev, next, {
           kind: 'window_exhausted',
           window: w.window,
           resetsAt: w.resetsAt,
-          onWallet: isBalanceUsable(next.balance),
+          onWallet: !balanceOff && isBalanceUsable(next.balance),
+          // Unknown setting: the line says the wallet pays only if balance use is on.
+          walletIfOn: planAfter.useBalanceBeyondPlan == null,
         });
       } else if (w.percentUsed < 100 && w.percentUsed >= PLAN_WINDOW_NEARLY_GONE_PERCENT
           && (was.percentUsed < PLAN_WINDOW_NEARLY_GONE_PERCENT || windowWarnStep(w.percentUsed) > windowWarnStep(was.percentUsed))) {

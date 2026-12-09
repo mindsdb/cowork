@@ -654,6 +654,7 @@
     "checking": "確認中…",
     "checkAgain": "再確認",
     "addFunds": "残高を追加",
+    "turnOnBalanceUse": "残高の利用をオンにする",
     "followUpBoth": "両方のモデルにフォローアップの質問をする…",
     "followUpOne": "{name}にフォローアップの質問をする…",
     "bothGet": "このメッセージは両方のモデルに送信されます。",

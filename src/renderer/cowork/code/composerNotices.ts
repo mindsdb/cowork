@@ -3,12 +3,13 @@ import type { RecreationPlan } from './useRecreationPlan';
 import { isActiveStatus } from './presentation';
 import i18n from '../../lib/i18n';
 import { budgetPeriodOf, budgetScopeOf, type BudgetPeriod, type BudgetScope } from '../lib/budgetScope';
+import { formatResetTime } from '../lib/usageWarnings';
 
 
 export interface FailureRecovery {
   // `budgetScope` is only read by budget_exceeded, which names whose budget is spent and who can raise it.
-  title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod) => string;
-  body: (budgetScope: BudgetScope, budgetModelLabel: string | null) => string;
+  title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod, allowanceWindow: string) => string;
+  body: (budgetScope: BudgetScope, budgetModelLabel: string | null, resetTime: string | null, walletEmpty: boolean) => string;
   addCredits?: boolean;
   // A spent budget: credits do not lift it, so the action opens Budgets instead.
   viewBudgets?: boolean;
@@ -20,6 +21,8 @@ export interface FailureRecovery {
   // The billing_opened trigger for "Add credits", in the vocabulary chat mode
   // already reports, so a Code Mode click lands in the same series.
   billingTrigger?: BillingTrigger;
+  // Balance use beyond the plan is off: the action opens that Billing setting.
+  turnOnBalanceUse?: boolean;
 }
 
 export type BillingTrigger =
@@ -28,7 +31,8 @@ export type BillingTrigger =
   | 'included_allowance_exhausted'
   | 'free_serving_paused'
   | 'window_allowance_exhausted'
-  | 'model_not_in_tier';
+  | 'model_not_in_tier'
+  | 'balance_use_off';
 
 export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   insufficient_credits: {
@@ -91,6 +95,27 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
 };
 
 
+// Plan stops made only because balance use beyond the plan is off (ENG-4707).
+export const BALANCE_OFF_RECOVERY: Partial<Record<string, FailureRecovery>> = {
+  window_allowance_exhausted: {
+    title: (_modelName, _scope, _period, allowanceWindow) =>
+      i18n.t('composerNotices.windowBalanceOff.title', { ns: 'code', window: allowanceWindow }),
+    body: (_scope, _model, resetTime, walletEmpty) => (resetTime
+      ? i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyUntilFunds' : 'composerNotices.windowBalanceOff.bodyUntil', { ns: 'code', time: resetTime })
+      : i18n.t(walletEmpty ? 'composerNotices.windowBalanceOff.bodyFunds' : 'composerNotices.windowBalanceOff.body', { ns: 'code' })),
+    turnOnBalanceUse: true,
+    billingTrigger: 'balance_use_off',
+  },
+  model_not_in_tier: {
+    title: (modelName) => i18n.t('composerNotices.notInTierBalanceOff.title', { ns: 'code', model: modelName }),
+    body: (_scope, _model, _reset, walletEmpty) =>
+      i18n.t(walletEmpty ? 'composerNotices.notInTierBalanceOff.bodyFunds' : 'composerNotices.notInTierBalanceOff.body', { ns: 'code' }),
+    turnOnBalanceUse: true,
+    billingTrigger: 'balance_use_off',
+  },
+};
+
+
 const RECOVERABLE_RUNS = ['interrupted', 'failed', 'recovering'];
 const ACTIVE_RUNS = ['queued', 'preparing', 'ready', 'running', 'awaiting_approval'];
 
@@ -121,6 +146,10 @@ export interface TurnFailure {
   budgetPeriod: BudgetPeriod;
   // A per-model budget's alias; null for a budget on every model.
   budgetModel: string | null;
+  // Which plan window a window stop names ('5h', '7d'); null when unsent.
+  allowanceWindow: string | null;
+  // When a spent window frees up, as the gate's ISO string; null when unsent.
+  resetAt: string | null;
 }
 
 
@@ -137,8 +166,12 @@ export function accountFailure(
   if (recovering || session.run_status === 'recovering' || !turnEndedOnFailure(session)) return null;
   const failure = failureEvent(latestSession, latestError);
   const code = failure?.data.code;
-  const recovery = typeof code === 'string' ? FAILURE_RECOVERY[code] : undefined;
-  if (typeof code !== 'string' || !recovery) return null;
+  if (typeof code !== 'string') return null;
+  const balanceOff = failure?.data.balance_use === 'off' ? BALANCE_OFF_RECOVERY[code] : undefined;
+  const recovery = balanceOff || FAILURE_RECOVERY[code];
+  if (!recovery) return null;
+  const window = failure?.data.window;
+  const resetAt = failure?.data.reset_at;
   return {
     code,
     recovery,
@@ -146,6 +179,8 @@ export function accountFailure(
     budgetScope: budgetScopeOf(failure?.data.budget_scope),
     budgetPeriod: budgetPeriodOf(failure?.data.budget_period),
     budgetModel: typeof failure?.data.budget_model === 'string' && failure.data.budget_model ? failure.data.budget_model : null,
+    allowanceWindow: window === '5h' || window === '7d' ? window : null,
+    resetAt: typeof resetAt === 'string' && resetAt ? resetAt : null,
   };
 }
 
@@ -174,6 +209,10 @@ export interface ComposerNotice {
   addCredits?: boolean;
   viewBudgets?: boolean;
   billingTrigger?: BillingTrigger;
+  /** Opens Billing at the "Use my balance beyond my plan" setting. */
+  turnOnBalanceUse?: boolean;
+  /** With turnOnBalanceUse, Add credits is offered too, under this trigger. */
+  fundsTrigger?: BillingTrigger;
   /** The remote run stopped but kept its work; Reopen task restores it. */
   reopen?: boolean;
   reopening?: boolean;
@@ -208,20 +247,28 @@ export function failureNotice(
   modelName: string,
   // Catalog label for a model alias; the alias itself when the catalog has none.
   labelFor: (id: string) => string = (id) => id,
+  // The usage read shows an empty balance, so a balance-off stop needs funds too (ENG-4707).
+  walletEmpty = false,
 ): ComposerNotice | null {
   if (!failure) return null;
   const { recovery } = failure;
+  const fundsToo = !!recovery.turnOnBalanceUse && walletEmpty;
   return {
     key: `failure:${failure.code}`,
     tone: recovery.temporary ? 'warning' : 'danger',
     icon: recovery.temporary ? 'clock' : 'warning',
-    title: sentenceCase(recovery.title(modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod)),
-    body: recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null),
+    title: sentenceCase(recovery.title(
+      modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod, failure.allowanceWindow || 'other',
+    )),
+    body: recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null, formatResetTime(failure.resetAt) || null, fundsToo),
     detail: failure.detail,
     chooseModel: !recovery.hideModelChoice,
-    addCredits: recovery.addCredits,
+    addCredits: recovery.addCredits || fundsToo || undefined,
+    // Add credits beside the setting reports under the stop's own trigger.
+    fundsTrigger: fundsToo ? failure.code as BillingTrigger : undefined,
     viewBudgets: recovery.viewBudgets,
     billingTrigger: recovery.billingTrigger,
+    turnOnBalanceUse: recovery.turnOnBalanceUse,
   };
 }
 
@@ -379,7 +426,8 @@ export function usageNotice(
     title: warning.title,
     body: warning.body || undefined,
     addCredits: keys.has('addFunds') || undefined,
-    billingTrigger: keys.has('addFunds') ? 'usage_notice' : undefined,
+    billingTrigger: keys.has('addFunds') ? 'usage_notice' : keys.has('turnOnBalanceUse') ? 'balance_use_off' : undefined,
+    turnOnBalanceUse: keys.has('turnOnBalanceUse') || undefined,
     upgradeTier: offered ? (offered.tier as 'plus' | 'pro') : undefined,
     viewUsage: keys.has('viewUsage') || undefined,
     dismissible: true,

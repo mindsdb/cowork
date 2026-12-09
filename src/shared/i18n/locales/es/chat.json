@@ -129,6 +129,12 @@
       "windowPaused": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}} y tu saldo está vacío. En pausa hasta que se renueve. Agrega fondos para seguir.",
       "windowPausedUntilMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta las {time}.",
       "windowPausedMobile": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}. En pausa hasta que se renueve.",
+      "windowUsedUpBalanceOffTitle": "Usaste tu cupo {window, select, 7d {semanal} 5h {de 5 horas} other {del plan}}",
+      "windowPausedUntilBalanceOff": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOff": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo en Facturación para pagar a tarifas de API.",
+      "windowPausedUntilBalanceOffFunds": "En pausa hasta las {time}. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "windowPausedBalanceOffFunds": "En pausa hasta que se restablezca. Para seguir ahora, activa el uso del saldo y agrega fondos en Facturación para pagar a tarifas de API.",
+      "turnOnBalanceUse": "Activar uso del saldo",
       "planOffer": "{tier, select, pro {O consigue Pro, que incluye este modelo, para tener un cupo mayor en lugar de pagar por uso.} other {O consigue Plus para tener un cupo mayor en lugar de pagar por uso.}}",
       "planNowActive": "Ya tienes {tier, select, pro {Pro} other {Plus}}. Vuelve a enviar la tarea para continuar."
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "Queda {percent} de tu cupo {window, select, 7d {semanal} other {de 5 horas}} · más disponible a las {time}",
       "windowUsed": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}}",
       "windowUsedUntil": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · en pausa hasta las {time}",
-      "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API"
+      "windowOnWallet": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · ahora se usa tu saldo a tarifas de API",
+      "windowOnWalletIfOn": "{window, select, 7d {Cupo semanal agotado} other {Cupo de 5 horas agotado}} · tu saldo paga a tarifas de API si el uso del saldo está activado en Facturación"
     },
     "reconnect": {
       "couldNotReconnect": "No se pudo reconectar. Prueba cerrar sesión y volver a iniciarla.",
@@ -172,7 +179,9 @@
       "topUpBalance": "Recargar saldo",
       "needsCreditsBodyMobile": "No tienes suficientes créditos para este modelo.",
       "notInTierTitle": "{model} no está en tu plan",
-      "notInTierBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o agrega fondos para usarlo a tarifas de API."
+      "notInTierBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o agrega fondos para usarlo a tarifas de API.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan o activa el uso del saldo en Facturación para usarlo a tarifas de API.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} está incluido en Plus.} pro {{model} está incluido en Pro.} other {Tu plan no incluye {model}.}} Mejora tu plan, o activa el uso del saldo y agrega fondos en Facturación para usarlo a tarifas de API."
     },
     "overloaded": {
       "theModelProvider": "El proveedor del modelo",

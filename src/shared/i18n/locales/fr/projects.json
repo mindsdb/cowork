@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Configurer la recharge auto",
         "manageAutoTopUp": "Gérer la recharge auto",
         "updatePaymentMethod": "Mettre à jour le moyen de paiement",
-        "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}"
+        "upgrade": "{tier, select, plus {Passer à Plus} pro {Passer à Pro} other {Changer de forfait}}",
+        "turnOnBalanceUse": "Activer l’utilisation du solde"
       },
       "noFreeGrant": "Ce compte n’inclut pas de jetons gratuits. Tous les modèles utilisent votre solde.",
       "allowanceStop": {
@@ -66,19 +67,32 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}}",
         "onWallet": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
+        "onWalletIfOn": "Les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible.",
         "onWalletWithTime": "Poursuite sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
+        "onWalletWithTimeIfOn": "Les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible à {time}.",
         "paused": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Ajoutez des fonds pour continuer.",
         "pausedWithTime": "Les tâches de votre forfait sont en pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
         "pausedMobile": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible.",
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
+        "pausedBalanceOff": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFunds": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFundsWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
         "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
+        "lowThenWalletIfOn": "Ensuite, les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible.",
         "lowThenWalletWithTime": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible à {time}.",
+        "lowThenWalletWithTimeIfOn": "Ensuite, les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible à {time}.",
         "lowThenPause": "Ensuite, les tâches sont en pause jusqu'à ce que plus soit disponible.",
         "lowThenPauseWithTime": "Ensuite, les tâches sont en pause jusqu’à {time}.",
         "rolling": "{window, select, 7d {Chaque utilisation cesse de compter 7 jours après, il n'y a donc pas de jour fixe de réinitialisation.} other {Chaque utilisation cesse de compter 5 heures après.}}"
       },
-      "resetsAt": "Plus disponible à {time}."
+      "resetsAt": "Plus disponible à {time}.",
+      "notInPlan": {
+        "title": "Ce modèle n’est pas inclus dans votre forfait",
+        "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",
+        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API."
+      }
     },
     "scheduleWhen": {
       "timeZone": "heure de {city}",
@@ -126,6 +140,8 @@
         "allowanceExhausted": "Aucun jeton gratuit disponible et le solde est épuisé.",
         "freeAirPaused": "Les modèles gratuits sont actuellement suspendus.",
         "budgetExceeded": "Un budget est épuisé.",
+        "planLimit": "Limite du forfait atteinte. Activez l'utilisation du solde dans Facturation pour continuer.",
+        "planLimitFunds": "Limite du forfait atteinte et le solde est épuisé. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer.",
         "walletEmptyMobile": "Aucun crédit disponible."
       },
       "missingApiKey": "Ajoutez une clé API à droite.",
@@ -224,7 +240,9 @@
         "both": "Les deux modèles ont manqué de crédits avant de terminer : ce tour ne peut donc pas être évalué.",
         "one": "{name} a manqué de crédits avant de terminer : ce tour ne peut donc pas être évalué.",
         "bothBudget": "{scope, select, org {Les deux modèles ont atteint le budget de votre organisation} workspace {Les deux modèles ont atteint le budget de cet espace de travail} api_key {Les deux modèles ont atteint le budget de cette clé API} team {Les deux modèles ont atteint le budget de votre équipe} member {Les deux modèles ont atteint votre budget} other {Les deux modèles ont atteint un budget}} avant de terminer : ce tour ne peut donc pas être évalué.",
-        "oneBudget": "{scope, select, org {{name} a atteint le budget de votre organisation} workspace {{name} a atteint le budget de cet espace de travail} api_key {{name} a atteint le budget de cette clé API} team {{name} a atteint le budget de votre équipe} member {{name} a atteint votre budget} other {{name} a atteint un budget}} avant de terminer : ce tour ne peut donc pas être évalué."
+        "oneBudget": "{scope, select, org {{name} a atteint le budget de votre organisation} workspace {{name} a atteint le budget de cet espace de travail} api_key {{name} a atteint le budget de cette clé API} team {{name} a atteint le budget de votre équipe} member {{name} a atteint votre budget} other {{name} a atteint un budget}} avant de terminer : ce tour ne peut donc pas être évalué.",
+        "bothPlanLimit": "Les deux modèles ont atteint la limite de votre forfait avant de terminer, ce tour ne peut donc pas être évalué.",
+        "onePlanLimit": "{name} a atteint la limite de votre forfait avant de terminer, ce tour ne peut donc pas être évalué."
       },
       "verdict": {
         "tie": "À peu près pareil",
@@ -240,7 +258,8 @@
         "rateLimited": "Limite de débit atteinte",
         "failed": "Échec",
         "stopped": "Arrêté",
-        "budgetReached": "Budget atteint"
+        "budgetReached": "Budget atteint",
+        "planLimit": "Limite du forfait atteinte"
       },
       "block": {
         "loadFailed": "Un côté n’a pas pu se charger. Réessayez-le ci-dessus avant de poursuivre.",
@@ -250,6 +269,10 @@
         "firstFailed": "La tâche n’a encore atteint aucun des modèles. Essayez de la renvoyer ci-dessus.",
         "outOfCreditsBoth": "Les deux modèles se sont arrêtés, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
         "outOfCreditsOne": "{name} s’est arrêté, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
+        "balanceOffBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffFundsBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
+        "balanceOffFundsOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
         "bothWorking": "Vous pourrez poursuivre quand les deux modèles auront terminé.",
         "oneWorking": "Vous pourrez poursuivre quand {name} aura terminé.",
         "bothContinued": "Les deux côtés ont été poursuivis en tâches : cette comparaison n’accepte plus de messages.",
@@ -506,7 +529,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Plus requis} pro {Pro requis} other {Forfait supérieur requis}}",
-        "title": "Le quota de votre forfait ne couvre pas ce modèle. Changez de forfait ou ajoutez des crédits pour l’utiliser aux tarifs API."
+        "title": "Le quota de votre forfait ne couvre pas ce modèle. Changez de forfait ou ajoutez des crédits pour l’utiliser aux tarifs API.",
+        "titleBalanceOff": "Le quota de votre forfait ne couvre pas ce modèle. Changez de forfait ou activez l'utilisation du solde dans Facturation pour l'utiliser aux tarifs API.",
+        "titleBalanceOffFunds": "Le quota de votre forfait ne couvre pas ce modèle. Changez de forfait, ou activez l'utilisation du solde et ajoutez des fonds dans Facturation pour l'utiliser aux tarifs API."
       }
     },
     "settingsTransform": {

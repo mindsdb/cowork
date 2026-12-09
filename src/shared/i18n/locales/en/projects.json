@@ -7,7 +7,8 @@
         "setUpAutoTopUp": "Set up auto top up",
         "manageAutoTopUp": "Manage auto top up",
         "updatePaymentMethod": "Update payment method",
-        "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}"
+        "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+        "turnOnBalanceUse": "Turn on balance use"
       },
       "noFreeGrant": "This account does not include free tokens. Every model uses your balance.",
       "allowanceStop": {
@@ -66,19 +67,32 @@
       "window": {
         "usedUpTitle": "{window, select, 7d {Weekly allowance used up} other {5-hour allowance used up}}",
         "onWallet": "Continuing from your wallet at API rates until more is available.",
+        "onWalletIfOn": "Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available.",
         "onWalletWithTime": "Continuing from your wallet at API rates until more is available at {time}.",
+        "onWalletWithTimeIfOn": "Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at {time}.",
         "paused": "Tasks on your plan are paused until more is available. Add funds to keep going.",
         "pausedWithTime": "Tasks on your plan are paused until {time}. Add funds to keep going.",
         "pausedMobile": "Tasks on your plan are paused until more is available.",
         "pausedWithTimeMobile": "Tasks on your plan are paused until {time}.",
+        "pausedBalanceOff": "Tasks on your plan are paused until more is available. Turn on balance use in Billing to keep going at API rates.",
+        "pausedBalanceOffWithTime": "Tasks on your plan are paused until {time}. Turn on balance use in Billing to keep going at API rates.",
+        "pausedBalanceOffFunds": "Tasks on your plan are paused until more is available. Turn on balance use and add funds in Billing to keep going at API rates.",
+        "pausedBalanceOffFundsWithTime": "Tasks on your plan are paused until {time}. Turn on balance use and add funds in Billing to keep going at API rates.",
         "lowTitle": "{percent} of your {window, select, 7d {weekly} other {5-hour}} allowance left",
         "lowThenWallet": "After that, tasks continue from your wallet at API rates until more is available.",
+        "lowThenWalletIfOn": "After that, tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available.",
         "lowThenWalletWithTime": "After that, tasks continue from your wallet at API rates until more is available at {time}.",
+        "lowThenWalletWithTimeIfOn": "After that, tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at {time}.",
         "lowThenPause": "After that, tasks pause until more is available.",
         "lowThenPauseWithTime": "After that, tasks pause until {time}.",
         "rolling": "{window, select, 7d {Each use stops counting 7 days after it happens, so there's no fixed reset day.} other {Each use stops counting 5 hours after it happens.}}"
       },
-      "resetsAt": "More available at {time}."
+      "resetsAt": "More available at {time}.",
+      "notInPlan": {
+        "title": "This model isn't in your plan",
+        "balanceOff": "Turn on balance use in Billing to use it at API rates.",
+        "balanceOffFunds": "Turn on balance use and add funds in Billing to use it at API rates."
+      }
     },
     "scheduleWhen": {
       "timeZone": "{city} time",
@@ -126,6 +140,8 @@
         "allowanceExhausted": "No free tokens available, and the balance is empty.",
         "freeAirPaused": "Free models are paused right now.",
         "budgetExceeded": "A budget is used up.",
+        "planLimit": "Plan limit reached. Turn on balance use in Billing to keep going.",
+        "planLimitFunds": "Plan limit reached, and the balance is empty. Turn on balance use and add funds in Billing to keep going.",
         "walletEmptyMobile": "No credits available."
       },
       "missingApiKey": "Add an API key on the right.",
@@ -224,7 +240,9 @@
         "both": "Both models ran out of credits before finishing, so this turn can't be judged.",
         "one": "{name} ran out of credits before finishing, so this turn can't be judged.",
         "bothBudget": "{scope, select, org {Both models hit your organization's budget} workspace {Both models hit this workspace's budget} api_key {Both models hit this API key's budget} team {Both models hit your team's budget} member {Both models hit your budget} other {Both models hit a budget}} before finishing, so this turn can't be judged.",
-        "oneBudget": "{scope, select, org {{name} hit your organization's budget} workspace {{name} hit this workspace's budget} api_key {{name} hit this API key's budget} team {{name} hit your team's budget} member {{name} hit your budget} other {{name} hit a budget}} before finishing, so this turn can't be judged."
+        "oneBudget": "{scope, select, org {{name} hit your organization's budget} workspace {{name} hit this workspace's budget} api_key {{name} hit this API key's budget} team {{name} hit your team's budget} member {{name} hit your budget} other {{name} hit a budget}} before finishing, so this turn can't be judged.",
+        "bothPlanLimit": "Both models hit your plan's limit before finishing, so this turn can't be judged.",
+        "onePlanLimit": "{name} hit your plan's limit before finishing, so this turn can't be judged."
       },
       "verdict": {
         "tie": "About the same",
@@ -240,7 +258,8 @@
         "rateLimited": "Rate limited",
         "failed": "Failed",
         "stopped": "Stopped",
-        "budgetReached": "Budget reached"
+        "budgetReached": "Budget reached",
+        "planLimit": "Plan limit reached"
       },
       "block": {
         "loadFailed": "A side couldn't load. Retry it above before following up.",
@@ -250,6 +269,10 @@
         "firstFailed": "The task hasn't reached either model yet. Try sending it again above.",
         "outOfCreditsBoth": "Both models stopped because the balance ran out. Add funds to keep comparing.",
         "outOfCreditsOne": "{name} stopped because the balance ran out. Add funds to keep comparing.",
+        "balanceOffBoth": "Both models stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        "balanceOffOne": "{name} stopped at your plan's limit. Turn on balance use in Billing to keep comparing.",
+        "balanceOffFundsBoth": "Both models stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
+        "balanceOffFundsOne": "{name} stopped at your plan's limit. Turn on balance use and add funds in Billing to keep comparing.",
         "bothWorking": "You can follow up when both models finish.",
         "oneWorking": "You can follow up when {name} finishes.",
         "bothContinued": "Both sides were continued as tasks, so this comparison takes no more messages.",
@@ -506,7 +529,9 @@
       },
       "notInTier": {
         "tag": "{tier, select, plus {Needs Plus} pro {Needs Pro} other {Needs upgrade}}",
-        "title": "Your plan's allowance doesn't cover this model. Upgrade, or add credits to use it at API rates."
+        "title": "Your plan's allowance doesn't cover this model. Upgrade, or add credits to use it at API rates.",
+        "titleBalanceOff": "Your plan's allowance doesn't cover this model. Upgrade, or turn on balance use in Billing to use it at API rates.",
+        "titleBalanceOffFunds": "Your plan's allowance doesn't cover this model. Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
       }
     },
     "settingsTransform": {

@@ -166,7 +166,8 @@
       "addFunds": "充值",
       "setUpAutoTopUp": "设置自动充值",
       "manageAutoTopUp": "管理自动充值",
-      "updatePaymentMethod": "更新付款方式"
+      "updatePaymentMethod": "更新付款方式",
+      "turnOnBalanceUse": "开启余额使用"
     },
     "free": {
       "title": "免费额度",
@@ -239,6 +240,8 @@
       "windowPaused": "{window, select, 7d {已暂停 · 等待每周限额恢复} other {已暂停 · 等待短时限额恢复}}",
       "windowMeterLabel": "{window, select, 7d {每周限额剩余} other {短时限额剩余}}",
       "afterCap": "达到限额后，任务将按 API 价格从余额继续，或暂停到有更多可用时。",
+      "afterCapIfOn": "达到限额后，任务将暂停到有更多可用时；如已在账单中开启余额使用，则按 API 价格继续。",
+      "afterCapBalanceOff": "达到限额后，任务将暂停到有更多可用时。在账单中开启余额使用即可按 API 价格继续。",
       "refresh": "{windows, select, 5h {短时限额计算你最近 5 小时的用量，不会在固定日期重置。} 7d {每周限额计算你最近 7 天的用量，不会在固定日期重置。} other {短时限额计算你最近 5 小时的用量，每周限额计算最近 7 天的用量。两者都不会在固定日期重置。}}",
       "upgrade": "{tier, select, plus {开通 Plus} pro {升级到 Pro} other {升级}}",
       "manage": "管理"
