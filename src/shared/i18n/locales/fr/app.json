@@ -70,6 +70,7 @@
     "needFolder": "Choisissez un projet avec un dossier avant de lancer Claude Code.",
     "needModel": "Choisissez un modèle avant de lancer Claude Code.",
     "noKey": "Aucune clé API MindsHub configurée : connectez-vous avec MindsHub ou ajoutez une clé dans les Paramètres avant d’utiliser le mode code.",
+    "noTurnKey": "La clé MindsHub de cette organisation n’est pas encore disponible. Reconnectez-vous et réessayez.",
     "createFailed": "Impossible de créer la tâche Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Supprimer le projet « {name} » ?",
     "messageExternal": "Le projet et ses conversations seront supprimés. Votre dossier {path} reste en place et vos propres fichiers n’y sont pas modifiés, mais les dossiers skills/ et .anton/ de Cowork y resteront. Cette action est irréversible.",
     "message": "Toutes les conversations, sorties du bloc-notes, la mémoire et les artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
+    "messageShared": "Vos conversations, sorties du scratchpad, mémoire et artefacts de ce projet seront supprimés du disque. Cette action est irréversible.",
     "confirm": "Supprimer le projet",
     "failed": "Impossible de supprimer ce projet. Rien n’a été supprimé ; réessayez."
   },
@@ -169,9 +171,11 @@
     "newVersion": "Nouvelle version disponible{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "La dernière tentative de redémarrage a échoué. La mise à jour est toujours téléchargée. Réessayez pour redémarrer.",
     "abortedHintReason": "Échec de la dernière tentative de redémarrage : {reason}. La mise à jour est toujours téléchargée. Réessayez pour redémarrer.",
+    "abortedHintAuthDeclined": "macOS a demandé l’autorisation d’un administrateur pour remplacer l’app, et la demande a été refusée. La mise à jour est toujours téléchargée. Réessayez et approuvez la demande pour redémarrer.",
     "debInstallStep": "exécutez {command} depuis le dossier où vous l’avez téléchargé",
     "otaHint": "Recharge l’application pour terminer la mise à jour{hasVersion, select, yes { vers {version}} other {}}. Elle s’appliquera aussi automatiquement la prochaine fois que vous ouvrirez l’application.",
-    "otaFailed": "Échec de la mise à jour{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Échec de la mise à jour{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Le serveur n’a pas pu démarrer après la mise à jour. Redémarrez l’application pour le récupérer."
   },
   "shellSupport": {
     "tooOld": {
@@ -264,5 +268,20 @@
   "addon": {
     "moveFailed": "Impossible de déplacer ce message dans la file d’attente. Veuillez réessayer.",
     "stayQueued": "{agent} ne peut pas le prendre pour l’instant. Il reste dans la file d’attente."
+  },
+  "voiceCall": {
+    "backToCall": "Revenir au mode vocal",
+    "onCall": "Mode vocal activé",
+    "callBackPending": "{agent} vous rappellera une fois terminé",
+    "call": "Mode vocal",
+    "anotherCall": "Un autre appel est en cours"
+  },
+  "notion": {
+    "connectTitle": "Connecter Notion ?",
+    "connectMessage": "Vous devez connecter votre espace de travail Notion pour ajouter des pages depuis Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Supprimer # tâche ?} other {Supprimer # tâches ?}}",
+    "message": "Leur historique de conversation et les cellules de brouillon de chaque tâche seront supprimés. Cette action est irréversible."
   }
 }

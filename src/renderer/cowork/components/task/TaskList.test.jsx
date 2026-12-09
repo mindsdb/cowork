@@ -3,8 +3,10 @@
 // the row menu actions. Queries go by role, label and visible text, never by
 // class.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+
+import { pickOption, orderOf } from '../../../../../tests/helpers/pickOption';
 
 import { TaskList } from './TaskList';
 
@@ -101,5 +103,82 @@ describe('TaskList — run counts', () => {
   it('counts the schedule’s whole history, not just the runs on this page', () => {
     setup({ schedules: [{ ...SCHEDULES[0], runCount: 42 }] });
     expect(screen.getByText('42 runs')).toBeInTheDocument();
+  });
+});
+
+// ENG-4937: a project's tasks search and sort like the Tasks page, and select
+// several to delete or move at once.
+describe('TaskList — search and sort', () => {
+  const TITLES = ['Alpha report', 'Beta notes', 'Daily digest'];
+
+  it('lists newest first, and sorts by name', async () => {
+    const { user } = setup();
+    expect(orderOf(TITLES)).toEqual(['Daily digest', 'Alpha report', 'Beta notes']);
+    await pickOption(user, /^Sort/, 'Name (A–Z)');
+    expect(orderOf(TITLES)).toEqual(['Alpha report', 'Beta notes', 'Daily digest']);
+  });
+
+  it('offers no project sort: every task here is in this project', async () => {
+    const { user } = setup();
+    await user.click(screen.getByRole('combobox', { name: /^Sort/ }));
+    expect(await screen.findByRole('option', { name: 'Name (A–Z)' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Project' })).not.toBeInTheDocument();
+  });
+
+  it('searches titles, counts the matches, and clears from the no-match state', async () => {
+    const { user } = setup();
+    const search = screen.getByLabelText('Search tasks');
+    await user.type(search, 'beta');
+    expect(orderOf(TITLES)).toEqual(['Beta notes']);
+    expect(screen.getByText('1 of 3 tasks')).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'zzz');
+    await user.click(screen.getByRole('button', { name: /Clear search/ }));
+    expect(orderOf(TITLES)).toHaveLength(3);
+  });
+});
+
+describe('TaskList — select several', () => {
+  it('ticks rows instead of opening them, and deletes the selection at once', async () => {
+    const { user, props } = setup();
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    // The schedule's group row is not selectable.
+    expect(screen.getAllByRole('checkbox', { name: /^Select (?!all$)/ })).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Alpha report' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select Beta notes' }));
+    expect(props.onSelectTask).not.toHaveBeenCalled();
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t1', 't2']);
+  });
+
+  it('moves the selected tasks in one go', async () => {
+    const { user, props } = setup();
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Move to project…' }));
+    expect(props.onMoveTaskToProject).toHaveBeenCalledWith([TASKS[0], TASKS[1]]);
+  });
+
+  it('acts on what the search shows, and Done leaves select mode', async () => {
+    const { user, props } = setup();
+    await user.click(screen.getByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.type(screen.getByLabelText('Search tasks'), 'beta');
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+    expect(props.onDeleteTask).toHaveBeenCalledWith(['t2']);
+
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('toolbar', { name: 'Selection' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+
+  it('offers no Select without a bulk action to take', () => {
+    setup({ onDeleteTask: undefined, onMoveTaskToProject: undefined });
+    expect(screen.queryByRole('button', { name: 'Select' })).not.toBeInTheDocument();
   });
 });

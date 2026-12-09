@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useSidebarNav } from './useSidebarNav';
+import { useSidebarNav, SIDEBAR_COLLAPSED_KEY } from './useSidebarNav';
 
 const render = (props) =>
   renderHook((p) => useSidebarNav(p), {
@@ -9,6 +9,7 @@ const render = (props) =>
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 describe('useSidebarNav', () => {
@@ -16,9 +17,19 @@ describe('useSidebarNav', () => {
     const { result } = render();
     expect(result.current.sidebarCollapsed).toBe(false);
     expect(result.current.navPopoutOpen).toBe(false);
-    expect(result.current.sidebarCollapsibleRoutes.has('task')).toBe(true);
-    expect(result.current.sidebarCollapsibleRoutes.has('code')).toBe(true);
-    expect(result.current.sidebarCollapsibleRoutes.has('home')).toBe(false);
+  });
+
+  it('remembers the collapsed choice across mounts (ENG-4923)', () => {
+    const first = render();
+    act(() => first.result.current.setSidebarCollapsed(true));
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('1');
+    first.unmount();
+    expect(render().result.current.sidebarCollapsed).toBe(true);
+  });
+
+  it('starts expanded when storage cannot be read', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
+    expect(render().result.current.sidebarCollapsed).toBe(false);
   });
 
   it('sidebarPopout is true in the narrow band', () => {

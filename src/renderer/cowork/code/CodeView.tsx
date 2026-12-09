@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { budgetModelName } from '../lib/budgetScope';
 import type { ConnectorConnection } from '../api';
 import Alert from '../components/ui/Alert';
 import Spinner from '../components/ui/Spinner';
@@ -7,6 +8,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { QuestionCard } from './QuestionCard';
 import { PlanDecision } from './PlanDecision';
 import { TaskAttentionBar } from './TaskAttentionBar';
+import { WorkspaceCleanupNotice } from './WorkspaceCleanupNotice';
 import { CodeComposer } from './CodeComposer';
 import { CodeConnectorsView } from './CodeConnectorsView';
 import { CodeProjectsView } from './CodeProjectsView';
@@ -17,7 +19,7 @@ import { EventTimeline } from './EventTimeline';
 import { useDockInset } from '../components/chat/useDockInset';
 import { ComposerLip } from './ComposerLip';
 import { PromptQueue } from './ComposerMenus';
-import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice } from './composerNotices';
+import { accountFailure, failureNotice, messageNotice, queueNotice, recoveryNotice, releaseNotice, usageNotice, writesNotice } from './composerNotices';
 import { ExtensionsModal, type ExtensionTab } from './ExtensionsModal';
 import { FilesPanel } from './FilesPanel';
 import { NewTaskPanel } from './NewTaskPanel';
@@ -44,11 +46,13 @@ import { SkillScopeContext } from './useSkillLibrary';
 import { codeFixtureReviewOpen } from './fixtures';
 import { isActiveStatus, promptHistory } from './presentation';
 import { useComposerNotice } from './useComposerNotice';
+import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
-import { MINDS_BUDGETS_URL, consoleUrlFor } from '../../lib/mindsUrls';
-import { USAGE_ACTIONS, usageActionUrl } from '../lib/usageWarnings';
+import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
+import { USAGE_ACTIONS, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
+import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
 import { useTranslation } from '../../lib/i18n';
 import './code.css';
@@ -60,6 +64,7 @@ export default function CodeView({
   sessions,
   selectedId,
   newTask,
+  modeSwitch = null,
   projectsOpen = false,
   tasksOpen = false,
   tasksProjectId = null,
@@ -68,12 +73,14 @@ export default function CodeView({
   defaultEngineId,
   defaultModel,
   models,
+  modelLabels,
   modelMeta,
   account = null,
   skillScopeKey = 'signed-out',
   connections = [],
   onConnectionsChange = () => {},
   onOpenConnectors = () => {},
+  onOpenUsage,
   onOpenProjects = () => {},
   onOpenTasks = () => {},
   onOpenSkills = () => {},
@@ -88,6 +95,8 @@ export default function CodeView({
   sessions: CodingSession[];
   selectedId: string | null;
   newTask: boolean;
+  /** Handed to the new-task panel (ENG-4923). */
+  modeSwitch?: React.ReactNode;
   projectsOpen?: boolean;
   tasksOpen?: boolean;
   tasksProjectId?: string | null;
@@ -96,6 +105,8 @@ export default function CodeView({
   defaultEngineId: string;
   defaultModel: string;
   models: ModelPickerSource[];
+  /** The catalog's display labels by model id, from settings. */
+  modelLabels?: Record<string, string>;
   modelMeta: ModelPickerMeta;
   /** The signed-in account, used to prefill a Git identity when a commit needs one. */
   account?: { name?: string | null; email?: string | null; orgId?: string | null; sub?: string | null } | null;
@@ -103,6 +114,8 @@ export default function CodeView({
   connections?: ConnectorConnection[];
   onConnectionsChange?: (connections: ConnectorConnection[]) => void;
   onOpenConnectors?: () => void;
+  /** Settings > Usage, for a usage warning's View usage. */
+  onOpenUsage?: () => void;
   onOpenProjects?: () => void;
   onOpenTasks?: (projectId?: string | null) => void;
   onOpenSkills?: () => void;
@@ -116,7 +129,9 @@ export default function CodeView({
   taskActions?: CodeTaskListActions;
 }) {
   const { t } = useTranslation('code');
-  const isBillingOwner = !!useHubUsageContext()?.usage?.isBillingOwner;
+  const hubUsage = useHubUsageContext();
+  const isBillingOwner = !!hubUsage?.usage?.isBillingOwner;
+  const upgrade = useUpgradeOffer();
   const [filesOpen, setFilesOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(codeFixtureReviewOpen);
   const openReview = useCallback(() => {
@@ -153,6 +168,7 @@ export default function CodeView({
   const [recoveryPlan, setRecoveryPlan] = useState<RecoveryPlan | null>(null);
   const [recoveryComputerId, setRecoveryComputerId] = useState('');
   const [recoveryError, setRecoveryError] = useState('');
+  const recoveryRequest = useRef(0);
   const [referenceRequest, setReferenceRequest] = useState<{ id: number; sessionId: string; item: InputReference } | null>(null);
   const catalog = useCodingCatalog();
   const managementOpen = projectsOpen || tasksOpen || connectorsOpen || skillsOpen;
@@ -240,6 +256,7 @@ export default function CodeView({
     setRecoveryComputerId('');
     setRecoveryError('');
     setReferenceRequest(null);
+    return () => { recoveryRequest.current++; };
   }, [newTask, projectsOpen, tasksOpen, connectorsOpen, skillsOpen, selectedId]);
 
   // Keep the editor across explicit Connectors round trips, including a new
@@ -282,55 +299,81 @@ export default function CodeView({
   const latestSessionEvent = detail.latestEvents.session?.latest;
   const latestErrorEvent = detail.latestEvents.error?.latest;
   const taskRecovering = !!session && recoveringTaskId === session.id;
-  // One lip at a time, most blocking first; queued follow-ups come last.
+  const recreationPlan = useRecreationPlan(
+    active && !newTask && !managementOpen && session?.run_id && recoveryDestinations(session) === 'recreate' ? session.id : null,
+  );
+  const turnFailure = session ? failureNotice(
+    accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    models.find((model) => model.id === session.model)?.name || session.model,
+    (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
+  ) : null;
+  // The chat composer's usage rule, for this task's model: said before a turn
+  // stops, and left out once a billing failure already says why it stopped.
+  const usageWarning = session && hubUsage && !turnFailure?.billingTrigger
+    ? deriveComposerWarning(hubUsage.usage, {
+      // Code tasks always run on MindsHub, whatever provider chat uses.
+      providerType: 'minds-cloud',
+      model: session.model,
+      coveredByTier: modelMeta?.modelCoveredByTier?.[session.model] ?? null,
+    })
+    : null;
+  // One lip at a time, most blocking first; queued follow-ups, then the usage warning, come last.
   const lip = useComposerNotice(session ? [
-    failureNotice(
-      accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
-      models.find((model) => model.id === session.model)?.name || session.model,
-    ),
-    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering),
+    turnFailure,
+    recoveryNotice(session, latestSessionEvent, latestErrorEvent, taskRecovering, recreationPlan),
     releaseNotice(session),
     messageNotice('error', conversationError),
     messageNotice('workspace', workspaceWarning === conversationError ? '' : workspaceWarning),
+    writesNotice(session),
     queueNotice(session),
+    // The account's usage warning comes last: it can hold for hours, and must
+    // not hide the task's own short-lived controls (Allow edits, the queue).
+    usageNotice(usageWarning, (tier) => upgrade.canOffer(tier)),
   ] : [], selectedId);
   const approval = session?.pending_approval?.id === resolvingApprovalId
     ? null
     : session?.pending_approval;
   const suggestedUpdate = detail.latestEvents.agent_message?.latestWithText?.text.trim() || '';
   const history = useMemo(() => promptHistory(detail.events), [detail.events]);
-  const performRecovery = async (sessionId: string, option: RecoveryOption) => {
-    setRecoveringTaskId(sessionId);
-    setRecoveryError('');
-    try {
-      await runAction(
-        () => codingApi.recover(sessionId, option.computer.id, option.mode === 'recreate'),
-        true,
-        true,
-      );
-      setRecoveryPlan(null);
-    } catch (reason) {
-      setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
-    } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
-    }
+  const showRecoveryPlan = (plan: RecoveryPlan, preferredId?: string) => {
+    setRecoveryPlan(plan);
+    const selected = plan.options.find(option => option.computer.id === preferredId)
+      ?? plan.options.find(option => option.recommended) ?? plan.options[0];
+    setRecoveryComputerId(selected?.computer.id ?? '');
   };
-  const recoverTask = async (sessionId: string) => {
-    setRecoveringTaskId(sessionId);
+  const recoverTask = async (task: CodingSession, confirmed?: RecoveryOption) => {
+    const request = ++recoveryRequest.current;
+    const stillSelected = () => recoveryRequest.current === request;
+    const destinations = recoveryDestinations(task);
+    const loadPlan = () => readRecoveryPlan(task.id, destinations);
+    setRecoveringTaskId(task.id);
     setRecoveryError('');
     try {
-      const plan = await codingApi.recoveryOptions(sessionId);
-      const recommended = plan.options.find((option) => option.recommended) || plan.options[0];
-      if (plan.options.length === 1 && recommended?.mode === 'restore') {
-        await performRecovery(sessionId, recommended);
-        return;
+      let option = confirmed;
+      if (!option || !permitsRecovery(option, destinations)) {
+        const plan = await loadPlan();
+        if (!stillSelected()) return;
+        const [only] = plan.options;
+        if (confirmed || plan.options.length !== 1 || only.mode !== 'restore') {
+          showRecoveryPlan(plan);
+          return;
+        }
+        option = only;
       }
-      setRecoveryPlan(plan);
-      setRecoveryComputerId(recommended?.computer.id || '');
+      const { computer, mode } = option;
+      try {
+        await runAction(() => codingApi.recover(task.id, computer.id, mode === 'recreate'), true, true);
+        if (stillSelected()) setRecoveryPlan(null);
+      } catch (reason) {
+        if (!stillSelected()) return;
+        setRecoveryError(reason instanceof Error ? reason.message : t('codeView.resumeFailed'));
+        const updated = await loadPlan();
+        if (stillSelected()) showRecoveryPlan(updated, computer.id);
+      }
     } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
+      if (stillSelected()) setActionError(reason instanceof Error ? reason.message : t('codeView.recoveryOptionsFailed'));
     } finally {
-      setRecoveringTaskId((current) => current === sessionId ? null : current);
+      if (stillSelected()) setRecoveringTaskId(null);
     }
   };
   const startProjectAction = async (action: ProjectActionSummary) => {
@@ -350,10 +393,11 @@ export default function CodeView({
   return (
     <SkillScopeContext.Provider value={skillScopeKey}>
       <div className="code-page">
+        <WorkspaceCleanupNotice key={skillScopeKey} active={active} taskCount={sessions.length} />
         <TaskAttentionBar sessions={sessions} selectedId={newTask ? null : selectedId} active={active} scopeKey={skillScopeKey} onSelect={id => onAttentionSelect ? onAttentionSelect(id) : onSelectionChange(id, false)} />
         <DeliveryAutomationMonitor
           sessions={sessions}
-          onSessionsChange={onSessionsChange}
+          loadSessions={taskList.load}
           onError={(sessionId, message) => setAutomationErrors((current) => {
             if ((current[sessionId] || '') === message) return current;
             const next = { ...current };
@@ -369,7 +413,7 @@ export default function CodeView({
           error={recoveryError}
           onSelect={setRecoveryComputerId}
           onClose={() => { if (!recoveringTaskId) setRecoveryPlan(null); }}
-          onConfirm={(option) => { if (selectedId) void performRecovery(selectedId, option); }}
+          onConfirm={(option) => { if (session) void recoverTask(session, option); }}
         />
         {!newTask && !managementOpen && selectedId && taskBarSession && (
           <TaskBar
@@ -478,6 +522,7 @@ export default function CodeView({
           <div className="code-loading"><Spinner className="text-lg" /> {t('codeView.loadingTasks')}</div>
         ) : newTask || !selectedId || draftSuspended ? (
           <NewTaskPanel
+            modeSwitch={modeSwitch}
             suspended={draftSuspended}
             busy={busy}
             error={actionError || taskList.error}
@@ -545,17 +590,26 @@ export default function CodeView({
                       onChooseModel={() => setControlsOpen(true)}
                       onAddCredits={(billingTrigger) => {
                         trackBillingOpened(billingTrigger, 'code');
-                        void openCodeExternalUrl(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
-                      }}
-                      onViewBudgets={() => {
-                        trackBillingOpened('budget_exceeded', 'code');
-                        // The session's organization, so the console opens its Budgets tab.
-                        void openCodeExternalUrl(consoleUrlFor(MINDS_BUDGETS_URL, {
+                        void openCodeExternalUrl(consoleUrlFor(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }), {
                           organizationId: account?.orgId ?? null,
                           subject: account?.sub ?? null,
                         }));
                       }}
-                      onReopen={() => void recoverTask(session.id)}
+                      onViewBudgets={() => {
+                        trackBillingOpened('budget_exceeded', 'code');
+                        // The session's organization, so the console opens its Budgets tab.
+                        void openCodeExternalUrl(consoleUrlFor(MINDS_BUDGETS_DENIAL_URL, {
+                          organizationId: account?.orgId ?? null,
+                          subject: account?.sub ?? null,
+                        }));
+                      }}
+                      onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
+                      onViewUsage={onOpenUsage}
+                      onReopen={() => void recoverTask(session)}
+                      onAllowWrites={() => runAction(
+                        () => codingApi.updateSession(session.id, { writes_allowed: true }),
+                        true,
+                      )}
                       onDismiss={lip.dismiss}
                     />
                   )}
@@ -600,6 +654,7 @@ export default function CodeView({
                     session={session}
                     busy={busy}
                     supportsPlanning={session.computer_is_local !== false && catalog.engines.find(engine => engine.id === session.engine_id)?.features?.planning === 'supported'}
+                    canRecreateWorkspace={typeof recreationPlan === 'string' ? null : !!recreationPlan}
                     planningLoading={session.computer_is_local !== false && catalog.enginesLoading}
                     onModeSend={(prompt, mode, attachments) => runAction(
                       () => codingApi.modeTurn(session.id, prompt, mode, session.event_count, attachments), true, true,

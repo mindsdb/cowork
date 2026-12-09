@@ -60,12 +60,15 @@
         "availableHint": "L’aggiornamento è pronto per il download.",
         "workingHint": "Puoi continuare a lavorare mentre {product} prepara l’aggiornamento.",
         "download": "Scarica aggiornamento",
-        "retry": "Riprova"
+        "retry": "Riprova",
+        "readyHintWith": "Riavvia {product} per completare l’installazione dell’aggiornamento scaricato ({changes}).",
+        "checkFailedPassive": "L’ultima ricerca di aggiornamenti dell’app non è riuscita{hasMessage, select, yes { ({message})} other {}}. Verrà ripetuta automaticamente."
       },
       "newAppVersion": "Nuova versione dell’app: {version}",
       "downloadAgain": "Scarica di nuovo",
       "downloadInstaller": "Scarica programma di installazione",
-      "applyFailed": "Impossibile applicare l’aggiornamento. Riprova."
+      "applyFailed": "Impossibile applicare l’aggiornamento. Riprova.",
+      "applyFailedRetry": "Impossibile applicare l’aggiornamento. Riprova per riavviare."
     }
   },
   "backend": {
@@ -142,6 +145,16 @@
     "cancel": "Annulla",
     "signingOut": "Uscita in corso…",
     "signOut": "Esci",
+    "delete": {
+      "title": "Elimina account",
+      "subtitle": "Richiedi l’eliminazione definitiva del tuo account MindsHub.",
+      "button": "Elimina account",
+      "confirmTitle": "Eliminare il tuo account MindsHub?",
+      "confirmBody": "Il supporto verificherà la richiesta e organizzerà l’eliminazione del tuo account e dei tuoi dati personali entro 30 giorni. Alcuni dati relativi all’account, alla fatturazione e all’assistenza potrebbero essere conservati. Se possiedi un’organizzazione con altri membri, il supporto ti aiuterà prima a trasferirne la proprietà. Gli altri membri manterranno l’organizzazione e i dati condivisi. L’eliminazione è irreversibile.",
+      "sending": "Invio in corso…",
+      "requested": "Richiesta del {requestedOn}. Data di eliminazione prevista: {deleteBy}.",
+      "error": "Non è stato possibile confermare la richiesta. Puoi riprovare senza rischi."
+    },
     "web": {
       "title": "Gestito tramite MindsHub",
       "body": "Nella versione web, l’account si gestisce tramite MindsHub."
@@ -156,17 +169,16 @@
       "updatePaymentMethod": "Aggiorna metodo di pagamento"
     },
     "free": {
-      "title": "Quota gratuita di Air",
-      "badge": "Solo MindsHub Air",
-      "resetsAt": "Si azzera alle {time}",
+      "title": "Quota gratuita",
+      "badge": "Solo modelli gratuiti",
+      "resetsAt": "Altro disponibile alle {time}",
       "unlimited": "Illimitata per questo account.",
-      "used": "Hai usato il {percent} della quota",
-      "left": "{percent} rimanente",
-      "meterLabel": "Quota gratuita di Air usata",
-      "usedUpUntil": "Esaurita. MindsHub Air usa il tuo saldo finché la quota non si ricarica alle {time}.",
-      "usedUp": "Esaurita. MindsHub Air usa il tuo saldo finché la quota non si ricarica.",
-      "afterUntil": "Dopo, MindsHub Air usa il tuo saldo finché la quota non si ricarica alle {time}.",
-      "after": "Dopo, MindsHub Air usa il tuo saldo."
+      "leftOfAllowance": "{percent} della tua quota rimanente",
+      "meterLabel": "Quota gratuita rimanente",
+      "usedUpUntil": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché non ci sarà altro disponibile alle {time}.",
+      "usedUp": "Esaurita. I modelli gratuiti ora usano il tuo saldo finché non ci sarà altro disponibile.",
+      "afterUntil": "Dopo, i modelli gratuiti usano il tuo saldo finché non ci sarà altro disponibile alle {time}.",
+      "after": "Dopo, i modelli gratuiti usano il tuo saldo."
     },
     "autoTopUp": {
       "off": "La ricarica automatica è disattivata. Attivala per far continuare le attività quando il saldo è basso.",
@@ -177,34 +189,59 @@
       "pendingAction": "{rule} In attesa che la banca confermi l’ultimo addebito.",
       "badgeOn": "Ricarica automatica attiva",
       "badgeFailed": "Ricarica automatica non riuscita",
-      "badgePaused": "Ricarica automatica in pausa"
+      "badgePaused": "Ricarica automatica in pausa",
+      "offMobile": "La ricarica automatica è disattivata.",
+      "paymentFailedMobile": "Ricarica automatica non riuscita: non è stato possibile addebitare la carta."
     },
     "low": {
       "off": "Saldo basso. Aggiungi fondi o attiva la ricarica automatica per far continuare le attività.",
       "ok": "Saldo basso. La ricarica automatica lo ripristinerà.",
       "pending": "Saldo basso. La ricarica automatica è in attesa della banca.",
-      "other": "Saldo basso. Aggiungi fondi per far continuare le attività."
+      "other": "Saldo basso. Aggiungi fondi per far continuare le attività.",
+      "offMobile": "Saldo basso.",
+      "otherMobile": "Saldo basso."
     },
     "balance": {
       "title": "Saldo",
       "empty": "Saldo esaurito. I modelli a pagamento non funzioneranno finché non aggiungi fondi.",
-      "usedBy": "Usato dai modelli a pagamento e da MindsHub Air quando i token gratuiti finiscono.",
+      "usedBy": "Usato dai modelli a pagamento e dai modelli gratuiti quando i token gratuiti finiscono.",
       "spentRange": "di credito usato dal {start} al {end}",
       "spentDate": "di credito usato il {date}",
       "spentThisPeriod": "di credito usato in questo periodo",
-      "notOwner": "Solo il responsabile della fatturazione della tua organizzazione può aggiungere fondi o modificare la ricarica automatica."
+      "notOwner": "Solo il responsabile della fatturazione della tua organizzazione può aggiungere fondi o modificare la ricarica automatica.",
+      "emptyMobile": "Il tuo saldo è esaurito. I modelli a pagamento non sono disponibili."
     },
     "signIn": {
       "title": "Accedi per vedere l’utilizzo",
-      "body": "La quota gratuita di Air e il saldo compaiono qui dopo aver effettuato l’accesso a MindsHub.",
+      "body": "La quota gratuita e il saldo compaiono qui dopo aver effettuato l’accesso a MindsHub.",
       "goToAccount": "Vai ad Account"
     },
     "loading": "Caricamento utilizzo…",
     "error": {
       "title": "Impossibile caricare l’utilizzo",
       "body": "MindsHub non ha risposto. Riprova o controlla l’utilizzo nella console.",
-      "tryAgain": "Riprova"
+      "tryAgain": "Riprova",
+      "bodyMobile": "MindsHub non ha risposto."
     },
-    "empty": "Ancora nessun utilizzo da mostrare per questo account."
+    "empty": "Ancora nessun utilizzo da mostrare per questo account.",
+    "plan": {
+      "title": "{tier, select, plus {Piano Plus} pro {Piano Pro} other {Piano}}",
+      "renewsOn": "Si rinnova il {date}",
+      "endsOn": "Termina il {date}",
+      "ending": "In scadenza",
+      "pastDue": "Pagamento non riuscito",
+      "pastDueBody": "Non siamo riusciti a rinnovare il tuo piano. Aggiorna la carta in Gestisci per mantenerlo.",
+      "windowName": "{window, select, 7d {Limite settimanale} other {Limite di sessione}}",
+      "windowLeft": "{percent} rimanente",
+      "windowLeftMore": "{percent} rimanente · Altro disponibile alle {time}",
+      "windowUsedUp": "Esaurito",
+      "windowUsedUpMore": "Esaurito · Altro disponibile alle {time}",
+      "windowPaused": "{window, select, 7d {In pausa · In attesa del limite settimanale} other {In pausa · In attesa del limite di sessione}}",
+      "windowMeterLabel": "{window, select, 7d {Limite settimanale rimanente} other {Limite di sessione rimanente}}",
+      "afterCap": "Quando raggiungi un limite, le attività continuano dal tuo saldo a tariffe API, oppure si mettono in pausa finché non c'è altro disponibile.",
+      "refresh": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
+      "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Cambia piano}}",
+      "manage": "Gestisci"
+    }
   }
 }

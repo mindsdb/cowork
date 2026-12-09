@@ -3,14 +3,16 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CodingSession } from './api';
 
-const { createSession, forkSession, analytics } = vi.hoisted(() => ({
+const { createSession, forkSession, setArchived, listSessions, analytics } = vi.hoisted(() => ({
   createSession: vi.fn(async (): Promise<{ id: string }> => ({ id: 'task-created' })),
   forkSession: vi.fn(async (): Promise<{ id: string }> => ({ id: 'task-forked' })),
+  setArchived: vi.fn(async () => ({})),
+  listSessions: vi.fn(async () => ({ items: [] })),
   analytics: { trackCodeTaskStarted: vi.fn(), trackCodeTaskStartFailed: vi.fn() },
 }));
 
 vi.mock('./api', () => ({
-  codingApi: { create: createSession, forkSession },
+  codingApi: { create: createSession, forkSession, setArchived, sessions: listSessions },
 }));
 vi.mock('../lib/analytics', () => analytics);
 
@@ -129,6 +131,25 @@ describe('useCodeTaskActions', () => {
     });
   });
 
+  it('sends the chosen workspace mode only when the composer offered one', async () => {
+    createSession.mockClear();
+    const { result } = renderActions();
+    const task = {
+      projectId: null, path: '/work/repo', prompt: 'Fix it', engineId: 'codex', model: 'gpt',
+      permissionMode: 'supervised' as const, attachments: [], sourceContexts: [],
+    };
+
+    await act(async () => { await result.current.create({ ...task, workspaceMode: 'in_place' }); });
+    expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({ workspace_mode: 'in_place' }));
+
+    await act(async () => { await result.current.create(task); });
+    expect(createSession).toHaveBeenLastCalledWith(expect.not.objectContaining({ workspace_mode: expect.anything() }));
+
+    // A default lets the server isolate a task whose folder is busy.
+    await act(async () => { await result.current.create({ ...task, workspaceMode: 'in_place', workspaceModeIsDefault: true }); });
+    expect(createSession).toHaveBeenLastCalledWith(expect.objectContaining({ workspace_mode: 'in_place', workspace_mode_is_default: true }));
+  });
+
   it('caches a created task before opening it so the view does not show a restoring state', async () => {
     const existing = { id: 'task-1' } as CodingSession;
     const calls: string[] = [];
@@ -245,5 +266,45 @@ describe('useCodeTaskActions', () => {
     expect(analytics.trackCodeTaskStarted).not.toHaveBeenCalled();
     expect(analytics.trackCodeTaskStartFailed).toHaveBeenCalledWith('fork', null, refusal);
     expect(result.current.error).toBe('Workspace missing');
+  });
+
+  it('archives through the task list loader, then opens the next active task', async () => {
+    setArchived.mockClear();
+    listSessions.mockClear();
+    const task = { id: 'task-1', archived: false } as CodingSession;
+    const next = { id: 'task-2', archived: false } as CodingSession;
+    const loadSessions = vi.fn(async (): Promise<CodingSession[]> => [{ ...task, archived: true }, next]);
+    const onSessionsChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const { result } = renderActions({ session: task, sessions: [task, next], loadSessions, onSessionsChange, onSelectionChange });
+
+    await act(async () => { await result.current.toggleArchive(); });
+
+    expect(setArchived).toHaveBeenCalledWith('task-1', true);
+    /* The loader publishes the list, so a poll that started earlier cannot overwrite it. */
+    expect(loadSessions).toHaveBeenCalledExactlyOnceWith();
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(onSessionsChange).not.toHaveBeenCalled();
+    expect(onSelectionChange).toHaveBeenCalledWith('task-2', false);
+  });
+
+  it('restores through the task list loader, then selects the restored task', async () => {
+    setArchived.mockClear();
+    listSessions.mockClear();
+    const task = { id: 'task-1', archived: true } as CodingSession;
+    const loadSessions = vi.fn(async (): Promise<CodingSession[]> => [{ ...task, archived: false }]);
+    const refresh = vi.fn(async () => {});
+    const onSessionsChange = vi.fn();
+    const onSelectionChange = vi.fn();
+    const { result } = renderActions({ session: task, sessions: [task], loadSessions, refresh, onSessionsChange, onSelectionChange });
+
+    await act(async () => { await result.current.toggleArchive(); });
+
+    expect(setArchived).toHaveBeenCalledWith('task-1', false);
+    expect(loadSessions).toHaveBeenCalledExactlyOnceWith();
+    expect(onSelectionChange).toHaveBeenCalledWith('task-1', false);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(listSessions).not.toHaveBeenCalled();
+    expect(onSessionsChange).not.toHaveBeenCalled();
   });
 });

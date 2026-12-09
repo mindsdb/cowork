@@ -23,9 +23,14 @@ import {
 } from '../api';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { trackArtifactPublished } from '../lib/analytics';
+import {
+  UNKNOWN_SHARE_SNAPSHOT, publishedPageId, reportAccessChangeFailed, reportAccessChanged, reportLinkCopied, shareSnapshot,
+} from '../lib/artifactShareAnalytics';
+import { publishFailureReason } from '../components/artifact/publish/publishErrors';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
 import { canUseSharedResource } from '../lib/sharedResourceAccess';
 import { productName } from '../../lib/deploymentBrand';
+import { isWidgetArtifact } from '../lib/artifactKinds';
 import { STOCK_SHORT_NAME } from '../../../shared/product-name';
 import { useConfirm } from '../components/ConfirmModal';
 import i18n, { useTranslation } from '../../lib/i18n';
@@ -415,6 +420,20 @@ function MemoryView({ data, selected, onSelect, project, projects, setData, setS
                 />
               </div>
             </>
+          ) : totalFiles === 0 ? (
+            /* Nothing remembered yet (ENG-5106): what goes here and how it
+               gets here, in plain words, instead of a prompt to pick nothing. */
+            <div className="h-full flex items-center justify-center">
+              <Alert variant="info" title={t('memory.emptyHelp.title')} className="max-w-[520px]">
+                <p className="m-0">{t('memory.emptyHelp.body', { product: PRODUCT_NAME })}</p>
+                <ul className="my-2 pl-5">
+                  <li>{t('memory.emptyHelp.profile')}</li>
+                  <li>{t('memory.emptyHelp.rules')}</li>
+                  <li>{t('memory.emptyHelp.lessons')}</li>
+                </ul>
+                <p className="m-0">{t('memory.emptyHelp.howTo', { product: PRODUCT_NAME })}</p>
+              </Alert>
+            </div>
           ) : (
             <div className="h-full flex items-center justify-center">
               <EmptyState description={t('memory.selectHint')} />
@@ -660,23 +679,40 @@ function ConnectView({ data, setData, setStatus }) {
 function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
   const { t } = useTranslation('library');
   const publish = async (artifact) => {
+    // This list may not say who a published artifact reaches.
+    const knowsAccess = artifact.accessMode != null || artifact.accessProtected != null;
+    const before = artifact.publishedUrl && !knowsAccess ? UNKNOWN_SHARE_SNAPSHOT : shareSnapshot(artifact);
     try {
       setStatus(t('publish.sharing'));
       const result = await publishArtifact(artifact.path);
       if (result.url) trackArtifactPublished(result.report_id || artifact.id || '', 'public');
+      if (result.url) {
+        reportAccessChanged(artifact, {
+          entry: 'utilities',
+          before,
+          after: shareSnapshot({ ...result, publishedUrl: result.url }),
+          reportId: publishedPageId(result),
+        });
+      }
       setStatus(result.url ? t('publish.sharedUrl', { url: result.url }) : t('publish.shared'));
       const latest = await fetchPublishable();
       setData(latest);
       onRefreshArtifacts?.();
     } catch (err) {
+      reportAccessChangeFailed(artifact, { entry: 'utilities', reason: publishFailureReason(err) });
       setStatus(err.message || t('publish.failed'));
     }
   };
 
-  const copyUrl = async (url) => {
-    const ok = await copyText(url);
+  const copyUrl = async (artifact) => {
+    const ok = await copyText(artifact.publishedUrl);
+    if (ok) reportLinkCopied(artifact, { entry: 'utilities' });
     setStatus(ok ? t('publish.copied') : t('publish.copyFailed'));
   };
+
+  // A widget (ENG-4684) is input collected in the chat, not a deliverable:
+  // nothing offers to share it, whatever list the server sends.
+  const artifacts = (data.artifacts || []).filter((a) => !isWidgetArtifact(a));
 
   return (
     <div className="p-[28px] flex flex-col gap-[10px]">
@@ -685,7 +721,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
           {t('publish.notReady')}
         </Alert>
       )}
-      {(data.artifacts || []).length ? (data.artifacts || []).map((artifact) => (
+      {artifacts.length ? artifacts.map((artifact) => (
         <div key={artifact.path} className="flex items-center gap-3 p-3 border border-solid border-[var(--border-01)] rounded-[9px]">
           <span className="text-[var(--primary-700)] inline-flex">{Ico.upload(14)}</span>
           <div className="flex-1 min-w-0">
@@ -693,7 +729,7 @@ function PublishView({ data, setData, setStatus, onRefreshArtifacts }) {
             <div className="text-[11.5px] text-[var(--frost-600)] whitespace-nowrap overflow-hidden text-ellipsis">{artifact.path}</div>
             {artifact.publishedUrl && <div className="text-[12px] text-[var(--sage-700)] mt-1 select-text">{artifact.publishedUrl}</div>}
           </div>
-          {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact.publishedUrl)}>{t('publish.copyUrl')}</Button>}
+          {artifact.publishedUrl && <Button variant="subtle" onClick={() => copyUrl(artifact)}>{t('publish.copyUrl')}</Button>}
           {artifact.publishedUrl && <Button variant="subtle" onClick={() => host.openExternal(artifact.publishedUrl)}>{t('publish.open')}</Button>}
           <Button variant="subtle" disabled={!data.publishReady} onClick={() => publish(artifact)}>{t('share.share')}</Button>
         </div>

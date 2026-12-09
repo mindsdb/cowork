@@ -48,27 +48,28 @@
   },
   "status": {
     "badge": {
+      "onlyYou": "Só você",
       "public": "Público",
-      "password": "Senha",
-      "restricted": "Restrito"
+      "publicPassword": "Público · senha",
+      "restricted": "Restrito",
+      "website": "Site"
     },
     "hint": {
       "notSharedYet": "Ainda não compartilhado. Abra e escolha Compartilhar para obter um link da web.",
-      "notShareable": "Não compartilhado. Só páginas web e documentos Markdown podem ser compartilhados como link.",
+      "notShareable": "Não compartilhado. Páginas web, documentos, planilhas, apresentações, PDFs, CSV e arquivos de texto podem ser compartilhados como link; este tipo de arquivo não.",
       "orgRestricted": "Restrito. Abra Compartilhar para ver quem pode abrir o link.",
       "ownerOnly": "Compartilhado, mas só você pode abrir o link.",
+      "password": "Qualquer pessoa com o link e a senha pode abrir.",
       "chosenPeople": "Compartilhado. Só as pessoas que você escolheu podem abrir o link.",
-      "unknown": "Compartilhado. Não foi possível confirmar quem pode abrir o link, então ele é tratado como restrito."
+      "unknown": "Compartilhado. Não foi possível confirmar quem pode abrir o link, então ele é tratado como restrito.",
+      "sharedWith": "Compartilhado com {names}",
+      "sharedWithMore": "Compartilhado com {names} e mais {count}"
     },
-    "sharingFailed": "Falha ao compartilhar",
-    "couldNotShare": "Não foi possível compartilhar.",
     "tryAgain": "Tentar novamente",
-    "sharing": "Compartilhando…",
     "updating": "Atualizando…",
     "stoppingSharing": "Parando de compartilhar…",
     "deleting": "Excluindo…",
     "notShared": "Não compartilhado",
-    "draft": "Rascunho",
     "unsharedChanges": "Alterações não compartilhadas"
   },
   "liveAppShare": {
@@ -96,10 +97,9 @@
     "toolbar": {
       "ariaLabel": "Barra de comentários",
       "comment": "Comentar: clique em um elemento (⌥ seleciona o contêiner)",
-      "inbox": "Caixa de comentários",
-      "hideComment": "Ocultar comentários",
-      "showComment": "Mostrar comentários",
-      "close": "Fechar comentários"
+      "navigate": "Navegar",
+      "navigateHint": "Use a página normalmente, com os comentários fixados",
+      "commentLabel": "Comentar"
     },
     "composer": {
       "placeholder": "Adicione um comentário…",
@@ -132,6 +132,8 @@
       "hoursAgo": "{count, plural, one {há # hora} other {há # horas}}",
       "daysAgo": "{count, plural, one {há # dia} other {há # dias}}",
       "replies": "{count, plural, one {# resposta} other {# respostas}}",
+      "replyPlaceholder": "Responder…",
+      "replyAriaLabel": "Responder a este comentário",
       "edited": "(editado)",
       "unattachedTip": "A parte do artefato a que este comentário se referia não está mais disponível.",
       "generalTip": "Comentário geral sobre o artefato inteiro.",
@@ -147,7 +149,12 @@
       "reopen": "Reabrir",
       "markResolved": "Marcar como resolvido",
       "resolve": "Resolver",
-      "more": "Mais"
+      "more": "Mais",
+      "agentQueued": "Na fila",
+      "edit": "Editar",
+      "editAriaLabel": "Editar comentário",
+      "pinned": "fixado",
+      "pinnedTip": "Fixado em uma parte específica do artefato. Clique no comentário para ir até lá."
     },
     "errors": {
       "load": "Falha ao carregar comentários",
@@ -157,6 +164,10 @@
       "edit": "Falha ao editar",
       "delete": "Falha ao excluir",
       "markRead": "Falha ao marcar os comentários como lidos"
+    },
+    "guide": {
+      "title": "Comentários",
+      "body": "Deixe notas em qualquer parte da página; quem receber o compartilhamento também pode comentar. Escolha os comentários que você quer corrigir e peça ao agente para resolvê-los."
     }
   },
   "export": {
@@ -192,7 +203,12 @@
     "option": "Revisão {number} · {summary}{current, select, yes { (atual)} other {}}",
     "discard": "Descartar",
     "saveTooltip": "Salvar revisão (⌘S)",
-    "save": "Salvar"
+    "save": "Salvar",
+    "notPublished": "Não publicado",
+    "publishChanges": "Publicar alterações",
+    "publishing": "Publicando…",
+    "publishChangesLabel": "Publicar {count, plural, one {# alteração} other {# alterações}}",
+    "publishChangesTooltip": "{count, plural, one {# alteração ainda não está} other {# alterações ainda não estão}} na página publicada. Ela ainda mostra a revisão {number}. Publique para atualizá-la no mesmo link."
   },
   "sourceEditor": {
     "source": "Código-fonte do artefato",
@@ -229,16 +245,31 @@
     "close": "Fechar comparação",
     "reject": "Rejeitar e restaurar",
     "accept": "Aceitar e resolver",
-    "restore": "Restaurar como nova revisão"
+    "restore": "Restaurar como nova revisão",
+    "changePosition": "{current} de {count, plural, one {# alteração} other {# alterações}}",
+    "previousChange": "Alteração anterior",
+    "nextChange": "Próxima alteração",
+    "changeNavigation": "Percorrer as alterações",
+    "publishedArtifact": "Artefato publicado",
+    "reviewBeforePublishing": "Revise a alteração antes de publicar",
+    "reviewUnshared": "Alterações ainda não compartilhadas",
+    "keepDraft": "Manter como rascunho",
+    "publishChange": "Publicar esta alteração",
+    "publishChanges": "Publicar alterações",
+    "sharedVersion": "Versão compartilhada",
+    "draftVersion": "Rascunho",
+    "publishing": "Publicando…"
   },
   "htmlEditor": {
     "blockGone": "O bloco de texto selecionado não está mais disponível.",
     "updateFailed": "Não foi possível atualizar este texto.",
-    "advancedMode": "Modo avançado: as alterações continuam sendo salvas como revisão",
+    "advancedMode": "Código-fonte — as alterações ainda são salvas como revisão",
     "selected": "{label} selecionado: digite para alterar",
     "preparing": "Preparando o texto editável…",
     "noEditable": "Nenhum texto diretamente editável foi encontrado",
-    "clickToEdit": "Clique em qualquer texto do artefato para editá-lo",
+    "clickToEdit": "Clique em qualquer texto para editá-lo, inclusive botões e links.",
+    "syncingView": "Abrindo o ponto onde você estava na visualização…",
+    "keepingPlace": "Voltando ao ponto onde você estava…",
     "htmlSource": "Código HTML",
     "editing": "Editando artefato",
     "back": "Voltar ao artefato",
@@ -251,7 +282,16 @@
       "buttonLabel": "Texto do botão",
       "caption": "Legenda",
       "text": "Texto"
-    }
+    },
+    "mode": {
+      "ariaLabel": "Modo da edição ao vivo",
+      "navigate": "Navegar",
+      "edit": "Editar texto",
+      "navigateHint": "Use a página normalmente: passe slides, abas e links",
+      "editHint": "Clique em qualquer texto para alterá-lo",
+      "navigateGuidance": "Navegando. Use a página normalmente e depois mude para Editar texto para alterar algo."
+    },
+    "sourceCode": "Código-fonte"
   },
   "workspace": {
     "noWorkspace": "Este artefato foi criado antes de a edição existir",
@@ -272,6 +312,12 @@
   },
   "publish": {
     "ownedByOther": "Outro dono publicou este artefato.",
+    "datasources": {
+      "notice": "Publicar envia as credenciais destas conexões: {list}",
+      "review": "Este app envia credenciais de conexões que você não aprovou. Revise-as em Compartilhar e publique novamente.",
+      "updateApp": "Atualize o aplicativo para publicar este app com suas conexões. Você também pode pedir ao agente para publicá-lo pelo chat.",
+      "unapproved": "Publicado sem as credenciais de: {list}"
+    },
     "linkLeftLive": {
       "unrecorded": "Este link foi compartilhado antes de o {product} registrar quem compartilha cada página, então o {product} não pode atualizá-lo nem tirá-lo do ar. Atualizar compartilha um novo link, e parar de compartilhar ou excluir o artefato deixa este aberto para quem o tiver. Peça ao seu administrador para removê-lo.",
       "otherArtifact": "Nada foi tirado do ar: o registro deste artefato apontava para a página de outro artefato, {link}.",
@@ -296,9 +342,15 @@
       "restrictedTitle": "Restrito",
       "restrictedDesc": "Ainda não se sabe quem pode abrir o link",
       "specificTitle": "Pessoas específicas",
-      "specificDesc": "Só as pessoas que você listar"
+      "specificDesc": "Só as pessoas que você listar",
+      "orgAlsoHasAccess": "A organização também pode abrir isto.",
+      "orgAlsoHasAccessHint": "Para impedir, escolha Só eu, Protegido por senha ou Público.",
+      "websiteTitle": "Site público",
+      "websiteDesc": "Um endereço próprio na web, aberto a qualquer pessoa na internet"
     },
     "whoCanAccess": "Quem pode acessar seu app",
+    "whoCanAccessDoc": "Quem pode acessar seu documento",
+    "updatesAsYouEdit": "Atualiza conforme você edita",
     "addPassword": "Adicione uma senha",
     "hide": "Ocultar",
     "show": "Mostrar",
@@ -319,7 +371,6 @@
     "makeLive": "Colocar no ar",
     "shared": "Compartilhado",
     "share": "Compartilhar",
-    "shareToWeb": "Compartilhar na web",
     "sharingBusy": "Compartilhando",
     "websiteUrl": "URL do site",
     "change": "Alterar",
@@ -335,7 +386,19 @@
     "load": {
       "sharingSettings": "as configurações de compartilhamento",
       "currentAccess": "o acesso atual"
-    }
+    },
+    "editList": "Editar lista",
+    "sharedWith": {
+      "title": "Compartilhado com",
+      "hint": "Ver com quem isto está compartilhado",
+      "triggerLabel": "Compartilhado: ver com quem isto está compartilhado",
+      "whoCanOpen": "Quem pode abrir",
+      "ownerOnlyTitle": "Somente o proprietário",
+      "ownerOnlyDesc": "Ninguém mais pode abrir o link compartilhado",
+      "listWithheld": "Somente as equipes e pessoas com quem está compartilhado"
+    },
+    "websiteAddress": "Endereço do site",
+    "websiteEmailGateNotice": "Um site público não pede o e-mail dos visitantes. Qualquer pessoa pode abri-lo."
   },
   "previewErrors": {
     "reported": "{count, plural, one {A visualização relatou # erro} other {A visualização relatou # erros}}",
@@ -385,7 +448,9 @@
     "artifactActions": "Ações do artefato",
     "moreActions": "Mais ações",
     "reloadPreview": "Recarregar visualização",
-    "close": "Fechar"
+    "close": "Fechar",
+    "unsharedChangesHint": "O link compartilhado mostra uma versão anterior. Use Atualizar em Compartilhar para publicar as alterações.",
+    "reviewUnsharedHint": "Revise e publique as alterações que o link compartilhado ainda não mostra"
   },
   "body": {
     "previewWatermark": "Visualização",
@@ -424,6 +489,7 @@
     "backendFailed": "O backend não conseguiu iniciar",
     "proxyUnavailable": "O proxy da visualização não está disponível",
     "noMountUrl": "A montagem da visualização não retornou nenhuma URL",
+    "appNotPublishedYet": "Este app aparece aqui quando é publicado, logo depois de ser criado. Tente de novo em instantes.",
     "loadFailed": "Não foi possível carregar o artefato",
     "portNotReady": "A porta do backend ainda não está disponível: a visualização ainda está carregando.",
     "remoteNoUrl": "Este artefato é servido por um servidor remoto e ainda não tem uma URL para abrir.",
@@ -441,6 +507,13 @@
     "openFailed": "Falha ao abrir",
     "conflict": "Este rascunho mudou em outro lugar. Seu texto continua aqui; recarregue a revisão mais recente antes de salvar.",
     "linkExpired": "O link desta visualização expirou, então páginas e arquivos que ela abrir a partir de agora podem não carregar. Recarregue para obter um novo link.",
+    "publishedSessionEnded": "A sessão desta visualização terminou. Recarregue para continuar usando o app.",
+    "publishedNoAccess": "Você não tem acesso à página publicada deste app.",
+    "publishedPassword": "A página publicada deste app é protegida por senha.",
+    "publishedUpdateNeeded": "A visualização deste app precisa de um link publicado mais recente. Ele é criado na próxima vez que o app mudar.",
+    "publishedRetry": "Não foi possível carregar a visualização do app. Tente novamente em instantes.",
+    "publishedUnavailable": "A visualização do app não está disponível aqui.",
+    "openPublishedPage": "Abrir a página publicada",
     "suggestionSuperseded": "Uma sugestão do agente de antes da sua última edição ainda está aberta.",
     "suggestionWaiting": "Uma sugestão do agente aguarda sua decisão.",
     "openSuggestionFailed": "Não foi possível abrir essa sugestão.",
@@ -453,7 +526,13 @@
     "discardFailed": "Não foi possível descartar essa sugestão.",
     "deleteTitle": "Excluir artefato?",
     "deleteMessage": "\"{title}\" será excluído permanentemente. Não é possível desfazer.",
-    "changedElsewhere": "Este artefato mudou. Recarregar"
+    "changedElsewhere": "Este artefato mudou. Recarregar",
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Mostrando a página com os dados com que foi criada. Os dados ao vivo começam quando o app for publicado, em alguns minutos.",
+    "frontendInsteadOfLive": "Esta pré-visualização mostra o app com os dados com que foi criado.",
+    "openLiveApp": "Abrir o app ao vivo",
+    "publishedRevisionNote": "Publicado. A página ao vivo agora mostra a revisão {number}.",
+    "publishedNote": "Publicado. A página ao vivo está atualizada."
   },
   "artifactsView": {
     "sort": {
@@ -463,8 +542,6 @@
       "title": "Título (A–Z)",
       "type": "Tipo"
     },
-    "shareProtected": "Compartilhar com senha",
-    "shareRestricted": "Compartilhar restrito",
     "downloadFailed": "Não foi possível baixar este artefato.",
     "menu": "Menu do artefato",
     "openProject": "Abrir {project}",
@@ -472,9 +549,7 @@
     "openViewer": "Abrir visualizador",
     "showInExplorer": "Mostrar no Explorador",
     "deleteItem": "Excluir artefato",
-    "onlyHtmlMd": "Só artefatos HTML e Markdown podem ser compartilhados.",
-    "sharedToast": "{mode, select, password {Compartilhado (protegido por senha): {url}} restricted {Compartilhado (restrito): {url}} other {Compartilhado: {url}}}",
-    "mindsApiKey": "Defina sua chave de API do Minds em Configurações para compartilhar artefatos.",
+    "onlyHtmlMd": "Só páginas web, documentos, planilhas, apresentações, PDFs, CSV e arquivos de texto podem ser compartilhados.",
     "stoppedOnMindsHub": "Compartilhamento interrompido no MindsHub.",
     "stopped": "Compartilhamento interrompido.",
     "updated": "A versão compartilhada foi atualizada.",
@@ -487,7 +562,29 @@
     "search": "Buscar artefatos",
     "emptyTitle": "Nenhum artefato ainda",
     "emptyBody": "Quando {agent} criar documentos, painéis ou resultados de código, eles aparecerão aqui.",
-    "working": "Processando…"
+    "working": "Processando…",
+    "filter": {
+      "type": "Tipo",
+      "allTypes": "Todos os tipos",
+      "owner": "Proprietário",
+      "allOwners": "Todos os proprietários",
+      "me": "Eu",
+      "unknownOwner": "Proprietário desconhecido",
+      "anotherMember": "Outro membro",
+      "noMatch": "Nenhum artefato corresponde a estes filtros.",
+      "clear": "Limpar filtros",
+      "status": "Status",
+      "allStatuses": "Todos os status",
+      "access": "Acesso",
+      "allAccess": "Todos os níveis de acesso"
+    },
+    "openComments": "{count, plural, one {# comentário aberto} other {# comentários abertos}}",
+    "openCommentsHint": "Abrir a pré-visualização nos comentários",
+    "selectItem": "Selecionar {title}",
+    "bulkDeleteTitle": "{count, plural, one {Excluir # artefato?} other {Excluir # artefatos?}}",
+    "bulkDeleteMessage": "Primeiro os links compartilhados param de funcionar, depois os arquivos são removidos. Isso não pode ser desfeito.",
+    "bulkDeleted": "{count, plural, one {# artefato excluído.} other {# artefatos excluídos.}}",
+    "bulkDeleteFailed": "Não foi possível excluir {failed} de {total}: {message}"
   },
   "compare": {
     "refused": "Este lado ainda estava trabalhando no último turno, então não recebeu sua mensagem. Ela voltou para a caixa abaixo.",
@@ -529,7 +626,7 @@
     "search": "Buscar instruções e modelos",
     "modelFilter": "Modelo",
     "openComparison": "Abrir comparação: {title}",
-    "costTitle": "Estimado pelo preço de tabela, na última leitura",
+    "costTitle": "Estimado pelo preço de tabela, na última leitura. As chamadas que seu plano cobriu não são contadas.",
     "costAria": "Custo estimado {cost}",
     "costUnread": "Custo ainda não lido",
     "noMatch": "Nenhuma comparação corresponde.",
@@ -538,18 +635,9 @@
     "modelSide": "Modelo {side}",
     "chooseModel": "Escolha um modelo",
     "startFailed": "Não foi possível iniciar a comparação.",
-    "vs": "VS",
     "newTitle": "Compare dois modelos",
     "newSubtitle": "Dê a mesma tarefa a dois modelos e compare as respostas e a velocidade lado a lado.",
-    "taskPlaceholder": "O que os dois modelos devem fazer?",
-    "taskAria": "Tarefa para os dois modelos",
-    "addFiles": "Adicionar arquivos",
-    "files": "{count, plural, one {# arquivo} other {# arquivos}}",
-    "noProject": "Sem projeto",
-    "start": "Iniciar comparação",
     "swap": "Trocar lados",
-    "isolationNote": "Cada modelo trabalha na própria cópia dos arquivos. Nada é publicado nem enviado por apps de mensagens até você continuar com um lado.",
-    "examplesLabel": "Comparações de exemplo",
     "loadSideFailed": "Não foi possível carregar este lado.",
     "loadOneFailed": "Não foi possível carregar esta comparação.",
     "attachFailed": "Não foi possível anexar os arquivos.",
@@ -559,7 +647,7 @@
     "actions": "Ações da comparação",
     "deleteComparison": "Excluir comparação",
     "byline": "{a} vs. {b} · Iniciada {started}",
-    "combinedCostTitle": "Os dois lados juntos, estimado pelo preço de tabela. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
+    "combinedCostTitle": "Os dois lados juntos, estimado pelo preço de tabela. As chamadas que seu plano cobriu não são contadas. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
     "firstSendFailed": "A tarefa não foi enviada a nenhum modelo. {error}",
     "diverged": "Os lados divergiram no turno {turn}: a partir daí não receberam o mesmo pedido.",
     "followUp": "Mensagem de acompanhamento",
@@ -589,8 +677,9 @@
     "sendTo": "Enviar para",
     "usageByTurn": "Uso por turno",
     "usageSummary": "{count, plural, one {# turno} other {# turnos}} · {tokens} tokens",
+    "includedInPlan": "Incluído no seu plano",
     "sideUsage": "Uso por turno do lado {side}",
-    "listPriceNote": "Estimado pelo preço de tabela. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
+    "listPriceNote": "Estimado pelo preço de tabela. As chamadas que seu plano cobriu não são contadas. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
     "carryIncomplete": "Alguns arquivos que {name} criou ainda estão nesta comparação e não chegaram à tarefa.",
     "copyRestFailed": "Não foi possível copiar os arquivos restantes.",
     "copyRest": "Copiar os arquivos restantes",
@@ -599,49 +688,7 @@
     "continueBody": "Este lado vira uma tarefa normal no projeto que você escolher, com o histórico e os artefatos. Os arquivos que ele criou ou alterou vão para uma pasta nova lá, com o nome desta comparação e de {name}, para que nada do projeto seja sobrescrito. A comparação mantém o que foi comparado.",
     "projectToContinue": "Projeto onde continuar",
     "openTask": "Abrir a tarefa",
-    "continueFailed": "Não foi possível continuar com este modelo.",
-    "examples": {
-      "website": {
-        "pillLabel": "Criar site",
-        "hint": "Compara bom gosto e acabamento no design",
-        "prompt": "Crie uma landing page para uma assinatura de café fictícia chamada Night Owl Roasters, como um único arquivo HTML: um banner principal com uma chamada para ação clara, três planos com preços, depoimentos de clientes e perguntas frequentes. Faça parecer um produto real lançado este ano."
-      },
-      "games": {
-        "pillLabel": "Criar jogos",
-        "hint": "Compara programação criativa e se o resultado realmente funciona",
-        "prompt": "Faça um pequeno jogo de navegador em um único arquivo HTML: o jogador desvia de obstáculos que caem, a velocidade aumenta com o tempo e há uma pontuação e um botão de reiniciar. Mantenha o código enxuto e garanta que dá para jogar."
-      },
-      "visualization": {
-        "pillLabel": "Visualização",
-        "hint": "Compara a escolha de gráficos e as conclusões tiradas dos dados",
-        "prompt": "Invente um ano realista de dados de vendas mensais de uma loja on-line em três regiões e quatro linhas de produto e depois crie um painel de uma página com os gráficos que melhor contam essa história. Termine com as três conclusões mais importantes."
-      },
-      "spreadsheet": {
-        "pillLabel": "Planilha",
-        "hint": "Compara a exatidão numérica",
-        "prompt": "Crie uma planilha que projete três anos de receita de um produto SaaS que começa com 200 clientes a $49 por mês, com crescimento, cancelamentos e um aumento de preço no segundo ano como premissas explícitas. Adicione uma aba que confira se os totais batem."
-      },
-      "research": {
-        "pillLabel": "Pesquisa ampla",
-        "hint": "Compara precisão e fontes",
-        "prompt": "Pesquise em que ponto estão hoje as baterias de estado sólido para carros elétricos: quem está mais perto da produção em massa, o que ainda falta resolver e prazos realistas. Cite suas fontes e diga claramente o que é incerto."
-      },
-      "slides": {
-        "pillLabel": "Criar slides",
-        "hint": "Compara estrutura e narrativa",
-        "prompt": "Crie uma apresentação de seis slides para investidores de um app fictício que ajuda restaurantes pequenos a reduzir o desperdício de comida: o problema, a solução, como funciona, o mercado, o modelo de negócio e o pedido."
-      },
-      "reasoning": {
-        "pillLabel": "Raciocínio",
-        "hint": "Compara como pensa um problema a fundo",
-        "prompt": "Cinco pessoas precisam dar uma palestra de 30 minutos cada entre 9:00 e 12:00 em duas salas. Ana e Ben não podem coincidir, Carla precisa falar antes de Ben, Dev só depois das 10:30 e Eli precisa da mesma sala que Ana. Encontre uma programação, explique o raciocínio e confira com cada regra."
-      },
-      "writing": {
-        "pillLabel": "Escrita",
-        "hint": "Compara o tom e o cumprimento de instruções",
-        "prompt": "Escreva um anúncio de lançamento de um novo modo escuro em um app de anotações em três versões: um tuíte com menos de 280 caracteres, um e-mail simpático com menos de 120 palavras e uma entrada no changelog com menos de 50 palavras. Cada uma deve soar adequada ao seu canal."
-      }
-    }
+    "continueFailed": "Não foi possível continuar com este modelo."
   },
   "quickEdit": {
     "ariaLabel": "Edição rápida",
@@ -650,14 +697,16 @@
     "send": "Enviar",
     "route": {
       "edit": "Editando diretamente…",
-      "agent": "Passando para o agente…"
+      "agent": "Passando para o agente…",
+      "reply": "Respondendo…"
     },
     "stage": {
       "routing": "Decidindo como fazer isso…",
       "reading": "Lendo o artefato…",
       "writing": "Escrevendo a alteração…",
       "checking": "Verificando a prévia…",
-      "fixing": "Corrigindo o que a verificação encontrou…"
+      "fixing": "Corrigindo o que a verificação encontrou…",
+      "publishing": "Publicando a alteração…"
     },
     "handingOff": "Enviando para o chat…",
     "applied": "Pronto.",
@@ -685,37 +734,50 @@
     "workingInChat": "Trabalhando no chat…",
     "sentToChat": "Enviado para o chat.",
     "chatStopped": "O turno do chat parou antes de responder.",
+    "resolveThread": {
+      "question": "Marcar o comentário como resolvido?",
+      "resolve": "Resolver",
+      "notNow": "Agora não",
+      "resolved": "Comentário resolvido.",
+      "failed": "Não foi possível resolver o comentário. Tente novamente."
+    },
     "unsavedConfirm": {
       "title": "Você tem alterações não salvas. Salvá-las antes de enviar?",
       "save": "Salvar e enviar",
       "discard": "Descartar e enviar",
       "cancel": "Cancelar",
       "saveFailed": "Não foi possível salvar suas alterações, então nada foi enviado."
+    },
+    "queued": "Na fila",
+    "queueLabel": "Aguardando a vez",
+    "removeQueued": "Remover da fila",
+    "hide": "Ocultar mensagens",
+    "comment": {
+      "onArtifact": "Resolva este comentário sobre o artefato:",
+      "onText": "Resolva este comentário sobre o texto “{quote}”:",
+      "onElement": "Resolva este comentário sobre o elemento `{selector}`:"
     }
   },
   "stats": {
-    "toggle": {
-      "show": "Estatísticas",
-      "hide": "Ocultar estatísticas"
-    },
     "title": "Estatísticas",
     "close": "Fechar o painel de estatísticas",
     "loading": "Carregando estatísticas",
     "retry": "Tentar novamente",
-    "trackViews": "Contar visualizações",
-    "trackingOff": "O rastreamento está desativado. Ative-o para começar a contar visualizações.",
     "metrics": {
-      "viewsInPeriod": "Visualizações (30 dias)",
-      "uniqueViewers": "Visitantes únicos (30 dias)",
-      "totalViews": "Total de visualizações",
-      "lastViewed": "Última visualização"
+      "views": "Visualizações",
+      "viewers": "Visitantes únicos",
+      "avgTime": "Tempo médio",
+      "completion": "Conclusão",
+      "lastViewedHint": "Última visualização {time}"
     },
     "daysInUtc": "Dias em UTC",
     "chartLabel": "Visualizações por dia",
     "viewers": {
       "email": "E-mail",
       "lastSeen": "Última visita",
-      "restrictedOnly": "Os nomes de quem visualiza só são registrados quando o compartilhamento é restrito."
+      "restrictedOnly": "Os nomes de quem visualiza só são registrados quando o compartilhamento é restrito.",
+      "anonymous": "Visitante anônimo",
+      "none": "Nenhum visitante registrado ainda."
     },
     "noViews": "Ainda sem visualizações",
     "errors": {
@@ -724,7 +786,66 @@
       "reconnect": "Reconecte o MindsHub para ver as estatísticas.",
       "temporarilyUnavailable": "As estatísticas estão temporariamente indisponíveis.",
       "loadFailed": "Não foi possível carregar as estatísticas."
-    }
+    },
+    "chartTitle": "Visualizações, últimos 30 dias",
+    "noViewsHint": "As visualizações aparecem aqui quando alguém abre o link.",
+    "off": {
+      "title": "A análise de visitantes está desativada",
+      "body": "Ative para ver quem abre esta página, quanto tempo fica e quais partes lê.",
+      "turnOn": "Ativar"
+    },
+    "pages": {
+      "title": "Tempo por página",
+      "audienceChart": "Tempo médio por página, todos os visitantes",
+      "position": "Página {number} / {total}",
+      "untitled": "Página {number}",
+      "timeSpent": "Tempo gasto",
+      "avgTime": "Tempo médio",
+      "reached": "Alcançada",
+      "barSpent": "Página {number} de {total}, {name}: {time}",
+      "barAvg": "Página {number} de {total}, {name}: {time} em média",
+      "barAvgReach": "Página {number} de {total}, {name}: {time} em média, alcançada por {reach} das visitas"
+    },
+    "activity": {
+      "title": "Todas as visitas",
+      "viewerCount": "{count, plural, one {# visitante} other {# visitantes}}",
+      "summary": "{count, plural, one {# visita} other {# visitas}} · {lastSeen}",
+      "totalTime": "Tempo total {time}",
+      "viewed": "Visto: {percent}",
+      "whereabouts": "Dispositivo, SO e local",
+      "loading": "Carregando visitas",
+      "noVisits": "Nenhuma visita registrada.",
+      "visit": "Visita",
+      "allVisits": "{count, plural, one {# visita} other {Todas as # visitas}} · {time}",
+      "visitOption": "{date} · {time} · {device}",
+      "viewerChart": "Tempo por página, {name}",
+      "visitChart": "Tempo por página, {name}, visita de {date}"
+    },
+    "devices": {
+      "desktop": "Computador",
+      "mobile": "Celular",
+      "tablet": "Tablet",
+      "unknown": "Dispositivo desconhecido"
+    },
+    "delete": {
+      "action": "Excluir análise",
+      "title": "Excluir a análise de visitantes?",
+      "message": "Todas as visualizações, visitas e visitantes registrados para esta página serão removidos. Não é possível desfazer.",
+      "confirm": "Excluir",
+      "hint": "Remove todas as visualizações e visitas registradas para este artefato. Não é possível desfazer."
+    },
+    "duration": {
+      "seconds": "{s}s",
+      "minutes": "{m}min",
+      "minutesSeconds": "{m}min {s}s",
+      "hours": "{h}h",
+      "hoursMinutes": "{h}h {m}min"
+    },
+    "guide": {
+      "title": "Estatísticas",
+      "body": "Quantas vezes seu link compartilhado foi aberto a cada dia, nos últimos 30 dias. Suas próprias visitas não são contadas."
+    },
+    "advanced": "Avançado"
   },
   "refPill": {
     "open": "Abrir {title}"
@@ -737,18 +858,71 @@
     "showFewer": "Mostrar menos"
   },
   "layers": {
-    "ariaLabel": "Camadas do visualizador",
     "source": "Edição ao vivo",
     "comments": "Comentários",
     "sourceOffPrompt": {
       "title": "Desativar Edição ao vivo?",
       "message": "Suas alterações não salvas em Edição ao vivo serão descartadas.",
       "confirmLabel": "Descartar alterações"
-    }
+    },
+    "stats": "Estatísticas"
   },
   "address": {
     "draft": "Rascunho",
     "copy": "Copiar endereço",
     "copied": "Copiado"
+  },
+  "layout": {
+    "maximize": "Tela cheia",
+    "restore": "Sair da tela cheia"
+  },
+  "imageAttachments": {
+    "onlyImages": "Só é possível anexar imagens PNG, JPEG, GIF e WebP.",
+    "tooLarge": "{name} tem mais de 5 MB.",
+    "tooMany": "Até {count} imagens por mensagem.",
+    "drop": "Solte imagens para anexar",
+    "uploadFailed": "Não foi possível enviar a imagem. Tente novamente.",
+    "unavailable": "Imagem indisponível",
+    "enlarge": "Ampliar imagem",
+    "shrink": "Reduzir imagem",
+    "image": "Imagem"
+  },
+  "analytics": {
+    "title": "Análise de visitantes",
+    "collect": "Coletar análise de visitantes",
+    "collectHint": "Veja quem abre esta página, quanto tempo fica e quais partes lê.",
+    "loading": "Carregando as configurações de análise",
+    "loadFailed": "Não foi possível carregar as configurações de análise.",
+    "addCredits": "Adicionar créditos",
+    "errors": {
+      "creditsRequired": "Adicione créditos para coletar a análise de visitantes.",
+      "trackingOff": "Ative a análise de visitantes primeiro.",
+      "saveFailed": "Não foi possível salvar a configuração."
+    }
+  },
+  "rail": {
+    "ariaLabel": "Painéis do visualizador",
+    "sourceHint": "Altere o texto e o layout da página",
+    "commentsHint": "Deixe e revise feedback",
+    "statsHint": "Quem viu e por quanto tempo",
+    "commentsOpen": "Comentários, {count} abertos",
+    "openChat": "Abrir chat",
+    "openChatHint": "Feche a pré-visualização e vá para o chat em que isto foi criado",
+    "openChatUnavailable": {
+      "noOrigin": "Não foi criado em um chat, ou foi criado antes de os chats serem registrados",
+      "deleted": "O chat em que isto foi criado foi excluído",
+      "colleague": "Criado no chat de um colega, que só essa pessoa pode abrir",
+      "unreachable": "Não é possível acessar agora o chat em que isto foi criado"
+    }
+  },
+  "liveEditPanel": {
+    "close": "Fechar o painel de edição ao vivo",
+    "changes": {
+      "title": "Alterações não salvas",
+      "undo": "Desfazer esta alteração",
+      "undoNamed": "Desfazer a alteração em {label}: {text}",
+      "was": "Antes: {text}",
+      "emptyText": "(vazio)"
+    }
   }
 }

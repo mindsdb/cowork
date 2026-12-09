@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { START_SURFACE_PATTERN, UPGRADE_PLACEMENTS, coworkStartSurface } from '../../lib/startSurface';
 
 // analytics.js reads import.meta.env (POSTHOG_KEY), the __APP_VERSION__ global
 // (APP_VERSION) and host.isElectron (SURFACE) into module-level constants at
@@ -20,7 +21,7 @@ const { getAccessToken, checkInstall, getVersionInfo, drainUpdateJournal, ackUpd
   drainUpdateJournal: vi.fn(async () => []),
   ackUpdateJournal: vi.fn(async () => {}),
   fetchHealth: vi.fn(async () => null),
-  hostState: { isElectron: true },
+  hostState: { isElectron: true, credentialListeners: [] },
 }));
 vi.mock('../../platform/host', () => ({
   host: {
@@ -32,6 +33,11 @@ vi.mock('../../platform/host', () => ({
     getVersionInfo,
     drainUpdateJournal,
     ackUpdateJournal,
+    getApiOrigin: () => 'http://127.0.0.1:26866',
+  },
+  onMindsHubCredentialChanged: (cb) => {
+    hostState.credentialListeners.push(cb);
+    return () => {};
   },
   get isElectron() {
     return hostState.isElectron;
@@ -62,10 +68,10 @@ function mockFetch() {
 const sentEvent = async (fetchMock, name) => {
   await vi.waitFor(() =>
     expect(
-      fetchMock.mock.calls.map((c) => JSON.parse(c[1].body)).some((b) => b.event === name)
+      fetchMock.mock.calls.filter((c) => c[1]?.body).map((c) => JSON.parse(c[1].body)).some((b) => b.event === name)
     ).toBe(true)
   );
-  return fetchMock.mock.calls.map((c) => JSON.parse(c[1].body)).find((b) => b.event === name);
+  return fetchMock.mock.calls.filter((c) => c[1]?.body).map((c) => JSON.parse(c[1].body)).find((b) => b.event === name);
 };
 
 // Minimal unsigned JWT — decodeJwtPayload only base64url-decodes the middle
@@ -142,6 +148,213 @@ describe('app_version on captured events', () => {
       .find((b) => b.event === 'app_installed');
     expect(event.distinct_id).toBe('user-123');
     expect(event.properties.$set.last_seen_app_version).toBe('9.9.9-test');
+  });
+});
+
+describe('which PostHog project a desktop build reports to', () => {
+  const NON_PROD_KEY = 'phc_zBzpZzh8kCPVpKeVyRRLNSfyTisRfLCq8SPhtiTHZway';
+  const bodies = (fetchMock) => fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+
+  it.each(['stable', 'preview', 'dev'])('sends a %s build to the non-production project, labelled', async (kind) => {
+    getVersionInfo.mockResolvedValue({ app: '2.26.11.9.1-819-gcdb170c9', ui: null, source: 'bundled', buildKind: kind });
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+
+    const [body] = bodies(fetchMock);
+    expect(body.api_key).toBe(NON_PROD_KEY);
+    expect(body.properties.build_kind).toBe(kind);
+  });
+
+  it('keeps a prod build on the baked production token, labelled', async () => {
+    getVersionInfo.mockResolvedValue({ app: '2.26.11.9.1', ui: null, source: 'bundled', buildKind: 'prod' });
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+
+    const [body] = bodies(fetchMock);
+    expect(body.api_key).toBe('phc_test');
+    expect(body.properties.build_kind).toBe('prod');
+  });
+
+  it('keeps the production token and omits the label when the shell reports no kind', async () => {
+    const fetchMock = mockFetch(); // beforeEach: buildKind null, a shell older than the field
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+
+    const [body] = bodies(fetchMock);
+    expect(body.api_key).toBe('phc_test');
+    expect(body.properties).not.toHaveProperty('build_kind');
+  });
+
+  it('leaves web on the baked token without asking the shell', async () => {
+    hostState.isElectron = false;
+    const fetchMock = mockFetch();
+    const { trackDataSourceConnected } = await importAnalytics();
+
+    trackDataSourceConnected('postgres');
+    const body = await sentEvent(fetchMock, 'data_source_connected');
+
+    expect(body.api_key).toBe('phc_test');
+    expect(body.properties).not.toHaveProperty('build_kind');
+    expect(getVersionInfo).not.toHaveBeenCalled();
+  });
+
+  it('holds an event through a failed read and sends it where the shell then says', async () => {
+    getVersionInfo
+      .mockRejectedValueOnce(new Error('bridge not ready'))
+      .mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+
+    const sent = bodies(fetchMock);
+    expect(sent.map((b) => b.event)).toEqual(['app_installed']);
+    expect(sent[0].api_key).toBe(NON_PROD_KEY);
+  });
+
+  it('merges in the non-production project when the first read fails', async () => {
+    getVersionInfo
+      .mockRejectedValueOnce(new Error('bridge not ready'))
+      .mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+    getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+    await sentEvent(fetchMock, '$identify');
+
+    const merges = bodies(fetchMock).filter((b) => b.event === '$identify');
+    expect(merges.map((b) => b.api_key)).toEqual([NON_PROD_KEY]);
+  });
+
+  it('merges once when two events resolve the account at the same time', async () => {
+    getVersionInfo.mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+    getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+    // Sends stay pending, so neither merge has written its marker yet.
+    const pending = [];
+    const fetchMock = mockFetch();
+    fetchMock.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    const { trackDataSourceConnected, trackArtifactBuilt } = await importAnalytics();
+
+    trackDataSourceConnected('postgres');
+    trackArtifactBuilt('report', 'a1');
+    await sentEvent(fetchMock, 'artifact_built');
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(bodies(fetchMock).filter((b) => b.event === '$identify')).toHaveLength(1);
+    pending.forEach((resolve) => resolve({ ok: true, status: 200 }));
+  });
+
+  describe('when the shell never answers', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] }));
+    afterEach(() => vi.useRealTimers());
+
+    const settle = async (promise) => {
+      await vi.advanceTimersByTimeAsync(10_000);
+      return promise;
+    };
+
+    it('still delivers the event, to production, so a production install loses nothing', async () => {
+      getVersionInfo.mockRejectedValue(new Error('bridge gone'));
+      const fetchMock = mockFetch();
+      const { trackAppInstalled } = await importAnalytics();
+
+      await settle(trackAppInstalled());
+
+      const [body] = bodies(fetchMock);
+      expect(body.event).toBe('app_installed');
+      expect(body.api_key).toBe('phc_test');
+      expect(body.properties).not.toHaveProperty('build_kind');
+    });
+
+    it('merges again in the non-production project once the shell answers stable', async () => {
+      getVersionInfo
+        .mockRejectedValueOnce(new Error('bridge gone'))
+        .mockRejectedValueOnce(new Error('bridge gone'))
+        .mockRejectedValueOnce(new Error('bridge gone'))
+        .mockRejectedValueOnce(new Error('bridge gone'))
+        .mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+      getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+      const fetchMock = mockFetch();
+      const { trackAppInstalled, trackFirstQuery } = await importAnalytics();
+
+      await settle(trackAppInstalled());
+      // Identity is cached for five minutes; the merge runs again when it
+      // re-resolves, and by then the shell answers.
+      await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+      await settle(trackFirstQuery());
+      await vi.advanceTimersByTimeAsync(0);
+
+      const merges = bodies(fetchMock).filter((b) => b.event === '$identify');
+      expect(merges.map((b) => b.api_key)).toEqual(['phc_test', NON_PROD_KEY]);
+    });
+  });
+
+  it('merges a staging install into the account in the non-production project', async () => {
+    getVersionInfo.mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+    getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+    const merge = await sentEvent(fetchMock, '$identify');
+
+    expect(merge.api_key).toBe(NON_PROD_KEY);
+  });
+
+  it('merges once in the non-production project even after merging in production', async () => {
+    window.localStorage.setItem('cowork_identity_merged_sub', 'user-123'); // merged before the routing
+    getVersionInfo.mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'stable' });
+    getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+    const merge = await sentEvent(fetchMock, '$identify');
+
+    expect(merge.api_key).toBe(NON_PROD_KEY);
+    expect(window.localStorage.getItem('cowork_identity_merged_sub')).toBe('user-123');
+  });
+
+  it('does not merge a production install again', async () => {
+    window.localStorage.setItem('cowork_identity_merged_sub', 'user-123');
+    getVersionInfo.mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'prod' });
+    getAccessToken.mockResolvedValue(fakeJwt({ sub: 'user-123', email: 'a@example.com' }));
+    const fetchMock = mockFetch();
+    const { trackAppInstalled } = await importAnalytics();
+
+    await trackAppInstalled();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(bodies(fetchMock).map((b) => b.event)).not.toContain('$identify');
+  });
+
+  it('asks a shell that reports no kind only once', async () => {
+    const fetchMock = mockFetch(); // beforeEach: buildKind null
+    const { trackDataSourceConnected, trackArtifactBuilt } = await importAnalytics();
+
+    trackDataSourceConnected('postgres');
+    await sentEvent(fetchMock, 'data_source_connected');
+    trackArtifactBuilt('report', 'a1');
+    await sentEvent(fetchMock, 'artifact_built');
+
+    expect(getVersionInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the build kind an update outcome journaled over the running one', async () => {
+    getVersionInfo.mockResolvedValue({ app: '', ui: null, source: 'bundled', buildKind: 'prod' });
+    const fetchMock = mockFetch();
+    const { trackUpdatePhase } = await importAnalytics();
+
+    await trackUpdatePhase({ id: 'j1', channel: 'server', phase: 'applied', buildKind: 'stable' });
+
+    const [body] = bodies(fetchMock);
+    expect(body.properties.build_kind).toBe('stable');
   });
 });
 
@@ -991,6 +1204,20 @@ describe('billing + provisioning events (ENG-1533)', () => {
     expect(event.properties.outcome).toBe('unknown');
   });
 
+  it('organization_changed carries both kinds and the cause', async () => {
+    const fetchMock = mockFetch();
+    const { trackOrganizationChanged } = await importAnalytics();
+
+    trackOrganizationChanged({ fromKind: 'company', toKind: 'personal', cause: 'outside_app' });
+
+    const event = await sentEvent(fetchMock, 'organization_changed');
+    expect(event.properties).toMatchObject({
+      from_kind: 'company',
+      to_kind: 'personal',
+      cause: 'outside_app',
+    });
+  });
+
   it('token_cap_hit carries the reason so the three credit blocks are distinguishable', async () => {
     const fetchMock = mockFetch();
     const { trackTokenCapHit } = await importAnalytics();
@@ -1019,6 +1246,104 @@ describe('billing + provisioning events (ENG-1533)', () => {
 
     const event = await sentEvent(fetchMock, 'token_cap_hit');
     expect(event.properties.reason).toBe('token_limit');
+  });
+});
+
+describe('upgrade_clicked', () => {
+  /* capture() stamps `surface` with the client type after the caller's
+     properties, so a card sent as `surface` never reached PostHog. These run
+     the real capture() and read the body it posts. */
+  it('names the placement and its start surface, and keeps surface for the desktop client', async () => {
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked('allowance_card', 'plus', 'free');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('allowance_card');
+    expect(properties.start_surface).toBe('cowork_allowance_card');
+    expect(properties.surface).toBe('desktop');
+    expect(properties.tier).toBe('plus');
+    expect(properties.from_tier).toBe('free');
+  });
+
+  it('keeps the placement on the web client, whose surface is web', async () => {
+    hostState.isElectron = false;
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked('allowance_card', 'plus', 'free');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('allowance_card');
+    expect(properties.start_surface).toBe('cowork_allowance_card');
+    expect(properties.surface).toBe('web');
+  });
+
+  it('records a click with no placement as unknown and names no start surface', async () => {
+    const fetchMock = mockFetch();
+    const { trackUpgradeClicked } = await importAnalytics();
+
+    trackUpgradeClicked(undefined, 'pro', 'plus');
+
+    const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+    expect(properties.placement).toBe('unknown');
+    expect(properties).not.toHaveProperty('start_surface');
+    expect(properties.surface).toBe('desktop');
+  });
+
+  it('keeps a placement outside UPGRADE_PLACEMENTS but names no start surface for it', async () => {
+    // 'plan-banner' fails START_SURFACE_PATTERN; 'plan_banner' matches it but is not listed.
+    for (const placement of ['plan-banner', 'plan_banner']) {
+      const fetchMock = mockFetch();
+      const { trackUpgradeClicked } = await importAnalytics();
+
+      trackUpgradeClicked(placement, 'pro', 'plus');
+
+      const { properties } = await sentEvent(fetchMock, 'upgrade_clicked');
+      expect(properties.placement).toBe(placement);
+      expect(properties).not.toHaveProperty('start_surface');
+      expect(properties.tier).toBe('pro');
+    }
+  });
+
+  it('gives each of UPGRADE_PLACEMENTS a cowork_ start surface the subscription service keeps', () => {
+    expect(Object.isFrozen(UPGRADE_PLACEMENTS)).toBe(true);
+    for (const placement of UPGRADE_PLACEMENTS) {
+      expect(coworkStartSurface(placement)).toBe(`cowork_${placement}`);
+      expect(coworkStartSurface(placement)).toMatch(START_SURFACE_PATTERN);
+    }
+  });
+
+  it('every placement a call site sends is in UPGRADE_PLACEMENTS, which the EVENTS vocabulary lists beside unknown', () => {
+    /* The comment on EVENTS.UPGRADE_CLICKED is the list a conversion query
+       is written from, so it names every one of UPGRADE_PLACEMENTS and the
+       'unknown' a click with no placement sends. A call site whose placement
+       is outside UPGRADE_PLACEMENTS ships a link with no start surface, so the
+       click never joins its subscription. Reads the source, because the call
+       sites pass string literals: `upgrade.open(tier, '<placement>')` or
+       `openUpgrade(action, '<placement>')`. */
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const rendererRoot = path.resolve(here, '../..');
+    const vocabularyLine = fs.readFileSync(path.join(here, 'analytics.js'), 'utf8')
+      .split('\n')
+      .find((line) => line.includes('UPGRADE_CLICKED:'));
+    const placementList = vocabularyLine.match(/placement: ((?:'[a-z_]+'\|?)+)/)[1];
+    const vocabulary = new Set([...placementList.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]));
+    expect([...vocabulary].sort()).toEqual([...UPGRADE_PLACEMENTS, 'unknown'].sort());
+
+    const sent = new Set();
+    for (const rel of fs.readdirSync(rendererRoot, { recursive: true })) {
+      if (!/\.(jsx?|tsx?)$/.test(rel) || /\.test\./.test(rel)) continue;
+      const src = fs.readFileSync(path.join(rendererRoot, rel), 'utf8');
+      for (const call of src.matchAll(/(?:\bupgrade\.open|\bopenUpgrade)\([^,()]*,\s*['"]([^'"\n]+)['"]/g)) sent.add(call[1]);
+      for (const call of src.matchAll(/\btrackUpgradeClicked\(\s*['"]([^'"\n]+)['"]/g)) sent.add(call[1]);
+    }
+
+    // Guards the sweep itself: a path or regex that matched nothing would pass.
+    expect(sent.has('allowance_card')).toBe(true);
+    expect(sent.has('usage_bar')).toBe(true);
+    for (const placement of sent) expect(UPGRADE_PLACEMENTS).toContain(placement);
   });
 });
 
@@ -1099,11 +1424,9 @@ describe('chat_turn_failed', () => {
 
 // ─── aid: the join key between anton's cost events and an identified user ────
 //
-// The defect is structural: `turn_completed` carries `aid` on 100% of events
-// and an identified person on 0%; these events are the mirror image. These pin
-// that the key lands, that it is a PROPERTY and never an identity (ENG-713 was
-// an over-merge incident, and `aid` is machine-grain so aliasing on it would be
-// unrecoverable), and that web never carries it.
+// Desktop events carry the installation ID as a property, so a query can
+// associate agent events with a signed-in account. Multiple accounts can share
+// an installation. The ID must never become a person alias or appear on web.
 describe('anton install id (aid) stamping', () => {
   beforeEach(() => {
     hostState.isElectron = true;
@@ -1184,9 +1507,8 @@ describe('anton install id (aid) stamping', () => {
   });
 
   it('stamps it on an IDENTIFIED event — the whole point of the join', async () => {
-    // The key is worthless unless it lands on an event that also knows who the
-    // person is. That pairing is what makes anton's anonymous cost rows
-    // attributable, so it is asserted directly rather than inferred.
+    // The account ID and installation ID on one desktop event let queries
+    // associate Anton's installation-keyed cost rows with the account.
     const event = await captureWith('a1b2c3d4e5f60718', { identified: true });
     expect(event).toBeDefined();
     expect(event.properties.aid).toBe('a1b2c3d4e5f60718');
@@ -1272,6 +1594,48 @@ describe('the bound subject on the event, not only the person (ENG-2206)', () =>
 
     const event = await sentEvent(fetchMock, 'token_cap_hit');
     expect(event.properties.sso_plan_tier).toBe('free');
+  });
+
+  it('stamps the plan the usage read names over the realm roles', async () => {
+    // Realm roles know no Plus, and a legacy `pro-hub` role outlives the
+    // subscription it came with, so the usage read's plan is the tier.
+    getAccessToken.mockResolvedValue(
+      fakeJwt({
+        sub: 'user-plan',
+        email: 'a@example.com',
+        activate_organization: { id: 'org-abc', name: 'Acme' },
+        realm_access: { roles: ['free', 'pro-hub'] },
+      })
+    );
+    const fetchMock = mockFetch();
+    const { trackTokenCapHit } = await importAnalytics();
+    const { setUsagePlanTier } = await import('./usagePlanTier');
+
+    setUsagePlanTier('plus');
+    await trackTokenCapHit('window_allowance_exhausted');
+    const event = await sentEvent(fetchMock, 'token_cap_hit');
+    expect(event.properties.sso_plan_tier).toBe('plus');
+    expect(event.properties.$set.plan_tier).toBe('plus');
+    expect(event.properties.$set.is_free_tier).toBe(false);
+
+    // No plan on the read (gate off, older server): the roles decide, as before.
+    setUsagePlanTier(null);
+    fetchMock.mockClear();
+    await trackTokenCapHit('token_limit');
+    expect((await sentEvent(fetchMock, 'token_cap_hit')).properties.sso_plan_tier).toBe('pro');
+  });
+
+  it('keeps staff and team over the usage read\'s plan', async () => {
+    getAccessToken.mockResolvedValue(
+      fakeJwt({ sub: 'user-staff', email: 'a@example.com', realm_access: { roles: ['staff'] } })
+    );
+    const fetchMock = mockFetch();
+    const { trackTokenCapHit } = await importAnalytics();
+    const { setUsagePlanTier } = await import('./usagePlanTier');
+
+    setUsagePlanTier('free');
+    await trackTokenCapHit('token_limit');
+    expect((await sentEvent(fetchMock, 'token_cap_hit')).properties.sso_plan_tier).toBe('staff');
   });
 
   it('does not widen the session segments onto unrelated events', async () => {
@@ -1495,6 +1859,7 @@ describe('Code Mode events', () => {
       permission_mode: 'workspace_write',
       task_mode: 'plan',
       workspace_kind: 'git_worktree',
+      workspace_mode: 'worktree',
       in_project: true,
       computer_is_local: true,
       attachment_count: 2,
@@ -1514,6 +1879,16 @@ describe('Code Mode events', () => {
     const { properties } = await sentEvent(fetchMock, 'code_task_started');
     expect(properties).toMatchObject({ origin: 'fork', in_project: false, task_mode: 'build', workspace_kind: 'direct_folder' });
     expect(properties).not.toHaveProperty('attachment_count');
+  });
+
+  it('code_task_started records a task working in the original folder', async () => {
+    const fetchMock = mockFetch();
+    const { trackCodeTaskStarted } = await importAnalytics();
+
+    trackCodeTaskStarted({ ...created, project_id: null, workspace_kind: 'direct_folder', workspace_mode: 'in_place' });
+
+    const { properties } = await sentEvent(fetchMock, 'code_task_started');
+    expect(properties).toMatchObject({ workspace_kind: 'direct_folder', workspace_mode: 'in_place' });
   });
 
   it('code_task_started sends nothing for a session without an id', async () => {
@@ -1596,13 +1971,17 @@ describe('console handoff attribution', () => {
     trackComposerReady('console', 'classic-snake-game', true);
     const body = await sentEvent(fetchMock, 'composer_ready');
 
-    expect(body.properties).toMatchObject({ entry_source: 'console', example_id: 'classic-snake-game', prefilled: true });
+    expect(body.properties).toMatchObject({
+      entry_source: 'console', example_id: 'classic-snake-game', prefilled: true, composer_blocked: false,
+    });
     expect(body.properties).not.toHaveProperty('entry_placement');
     // No prompt text rides on the event under any key.
     expect(JSON.stringify(body)).not.toMatch(/koi|snake moves/i);
   });
 
   it('credits a Gallery handoff to the Gallery on every event the handoff leads to', async () => {
+    // A console handoff only ever arrives on the web build.
+    hostState.isElectron = false;
     const fetchMock = mockFetch();
     const {
       setEntryAttribution, trackComposerReady, trackNewTaskMessageSent, trackAgentSessionStarted,
@@ -1614,7 +1993,11 @@ describe('console handoff attribution', () => {
     trackAgentSessionStarted();
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
 
-    const [ready, sent, session] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    const bodies = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body));
+    const byEvent = (name) => bodies.find((b) => b.event === name);
+    const [ready, sent, session] = [
+      byEvent('composer_ready'), byEvent('new_task_message_sent'), byEvent('agent_session_started'),
+    ];
     expect(ready.properties.entry_placement).toBe('gallery');
     expect(sent.event).toBe('new_task_message_sent');
     expect(sent.properties).toMatchObject({ via: 'console_link', entry_placement: 'gallery' });
@@ -1662,6 +2045,216 @@ describe('artifact_stats_opened', () => {
     const event = await sentEvent(fetchMock, 'artifact_stats_opened');
     expect(event.properties.access_mode).toBeNull();
     expect(event.properties.has_views).toBe(false);
+  });
+});
+
+describe('artifact sharing events', () => {
+  const signedIn = () => getAccessToken.mockResolvedValue(fakeJwt({
+    sub: 'user-share',
+    email: 'owner@example.com',
+    activate_organization: { id: 'org-share', name: 'Acme' },
+  }));
+
+  it('artifact_built names the artifact, and builds without an id still send', async () => {
+    const fetchMock = mockFetch();
+    const { trackArtifactBuilt } = await importAnalytics();
+
+    trackArtifactBuilt('html', 'a1b2');
+    const event = await sentEvent(fetchMock, 'artifact_built');
+    expect(event.properties).toMatchObject({ artifact_type: 'html', artifact_id: 'a1b2' });
+  });
+
+  it('artifact_access_changed carries the before and after as categories and counts, and the session org', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const { trackArtifactAccessChanged } = await importAnalytics();
+
+    trackArtifactAccessChanged({
+      artifactId: 'a1', artifactType: 'html', entry: 'viewer', reportId: 'r1',
+      before: { shared: false, audience: 'only_me' },
+      after: { shared: true, audience: 'specific', orgWide: false, teamCount: 1, peopleCount: 2 },
+      notified: true,
+    });
+
+    const event = await sentEvent(fetchMock, 'artifact_access_changed');
+    expect(event.properties).toMatchObject({
+      artifact_id: 'a1',
+      artifact_type: 'html',
+      entry: 'viewer',
+      report_id: 'r1',
+      was_shared: false,
+      is_shared: true,
+      was_audience: 'only_me',
+      audience: 'specific',
+      org_wide: false,
+      team_count: 1,
+      people_count: 2,
+      notified: true,
+      sso_organization_id: 'org-share',
+    });
+  });
+
+  it('sends null, not false, when the audience before the save was unknown', async () => {
+    const fetchMock = mockFetch();
+    const { trackArtifactAccessChanged } = await importAnalytics();
+
+    trackArtifactAccessChanged({
+      artifactId: 'a1', entry: 'viewer',
+      before: { shared: null, audience: 'unknown' },
+      after: { shared: false, audience: 'only_me', orgWide: false, teamCount: 0, peopleCount: 0 },
+    });
+
+    const event = await sentEvent(fetchMock, 'artifact_access_changed');
+    expect(event.properties.was_shared).toBeNull();
+    expect(event.properties.is_shared).toBe(false);
+  });
+
+  it('the other sharing events carry the artifact, where it happened and the session org', async () => {
+    signedIn();
+    const fetchMock = mockFetch();
+    const {
+      trackArtifactShareOpened, trackArtifactAccessChangeFailed, trackArtifactLinkCopied, trackArtifactDownloaded,
+    } = await importAnalytics();
+    const ref = { artifactId: 'a1', artifactType: 'html', entry: 'list', reportId: 'rep-9' };
+
+    trackArtifactShareOpened({ ...ref, isShared: null });
+    trackArtifactAccessChangeFailed({ ...ref, reason: 'share_org_not_allowed' });
+    trackArtifactLinkCopied(ref);
+    trackArtifactDownloaded({ ...ref, kind: 'export', format: 'pdf' });
+
+    const common = { artifact_id: 'a1', artifact_type: 'html', entry: 'list', report_id: 'rep-9', sso_organization_id: 'org-share' };
+    expect((await sentEvent(fetchMock, 'artifact_share_opened')).properties).toMatchObject({ ...common, is_shared: null });
+    expect((await sentEvent(fetchMock, 'artifact_access_change_failed')).properties)
+      .toMatchObject({ ...common, reason: 'share_org_not_allowed' });
+    expect((await sentEvent(fetchMock, 'artifact_link_copied')).properties).toMatchObject(common);
+    expect((await sentEvent(fetchMock, 'artifact_downloaded')).properties)
+      .toMatchObject({ ...common, kind: 'export', format: 'pdf' });
+  });
+
+  describe('the organization the action ran under', () => {
+    const ORG_PATH = '/api/v1/runtime-credential/minds/organization';
+    // PostHog's POST answers ok; the sidecar's organization read answers `org`.
+    function mockFetchWithSidecar(answer) {
+      const fn = vi.fn(async (url) => {
+        if (String(url).endsWith(ORG_PATH)) return answer();
+        return { ok: true, status: 200 };
+      });
+      globalThis.fetch = fn;
+      return fn;
+    }
+    const orgAnswer = (organizationId) => ({ ok: true, status: 200, json: async () => ({ organizationId }) });
+    const askedSidecar = (fetchMock) => fetchMock.mock.calls.filter((c) => String(c[0]).endsWith(ORG_PATH)).length;
+
+    afterEach(() => { hostState.isElectron = true; hostState.credentialListeners = []; });
+
+    it('on Desktop is the held key\'s organization, not the signed-in one', async () => {
+      signedIn();
+      const fetchMock = mockFetchWithSidecar(() => orgAnswer('org-of-the-key'));
+      const { trackArtifactLinkCopied } = await importAnalytics();
+
+      trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+
+      const event = await sentEvent(fetchMock, 'artifact_link_copied');
+      expect(event.properties.acting_organization_id).toBe('org-of-the-key');
+      expect(event.properties.sso_organization_id).toBe('org-share');
+    });
+
+    it('on Desktop is left out when the sidecar cannot say, and the session org still rides', async () => {
+      signedIn();
+      for (const answer of [() => ({ ok: false, status: 404 }), () => orgAnswer(null), () => { throw new Error('down'); }]) {
+        const fetchMock = mockFetchWithSidecar(answer);
+        const { trackArtifactDownloaded } = await importAnalytics();
+
+        trackArtifactDownloaded({ artifactId: 'a1', entry: 'viewer', kind: 'file' });
+
+        const event = await sentEvent(fetchMock, 'artifact_downloaded');
+        expect(event.properties).not.toHaveProperty('acting_organization_id');
+        expect(event.properties.sso_organization_id).toBe('org-share');
+      }
+    });
+
+    it('on Web is the session\'s organization, and the sidecar is not asked', async () => {
+      hostState.isElectron = false;
+      signedIn();
+      const fetchMock = mockFetchWithSidecar(() => orgAnswer('never'));
+      const { trackArtifactShareOpened } = await importAnalytics();
+
+      trackArtifactShareOpened({ artifactId: 'a1', entry: 'viewer', isShared: false });
+
+      const event = await sentEvent(fetchMock, 'artifact_share_opened');
+      expect(event.properties.acting_organization_id).toBe('org-share');
+      expect(askedSidecar(fetchMock)).toBe(0);
+    });
+
+    it('asks again after the credential changes, and not before', async () => {
+      signedIn();
+      let org = 'org-A';
+      const fetchMock = mockFetchWithSidecar(() => orgAnswer(org));
+      const { trackArtifactLinkCopied } = await importAnalytics();
+      const acting = () => fetchMock.mock.calls
+        .filter((c) => c[1]?.body)
+        .map((c) => JSON.parse(c[1].body))
+        .filter((b) => b.event === 'artifact_link_copied')
+        .map((b) => b.properties.acting_organization_id);
+
+      trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+      await vi.waitFor(() => expect(acting()).toEqual(['org-A']));
+      org = 'org-B';
+      trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+      await vi.waitFor(() => expect(acting()).toHaveLength(2));
+      expect(acting()).toEqual(['org-A', 'org-A']);
+      expect(askedSidecar(fetchMock)).toBe(1);
+
+      for (const listener of hostState.credentialListeners) listener();
+      trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+      await vi.waitFor(() => expect(acting()).toHaveLength(3));
+      expect(acting()).toEqual(['org-A', 'org-A', 'org-B']);
+    });
+
+    it('is not asked for an event that does not carry it', async () => {
+      signedIn();
+      const fetchMock = mockFetchWithSidecar(() => orgAnswer('org-of-the-key'));
+      const { trackArtifactBuilt } = await importAnalytics();
+
+      trackArtifactBuilt('html', 'a1');
+
+      expect((await sentEvent(fetchMock, 'artifact_built')).properties).not.toHaveProperty('acting_organization_id');
+      expect(askedSidecar(fetchMock)).toBe(0);
+    });
+  });
+
+  it('names the organization switched to in place, not the cached one', async () => {
+    const tokenFor = (id) => fakeJwt({ sub: 'user-share', email: 'owner@example.com', activate_organization: { id, name: id } });
+    getAccessToken.mockResolvedValue(tokenFor('org-A'));
+    const fetchMock = mockFetch();
+    const { trackArtifactLinkCopied } = await importAnalytics();
+    const { notifyOrganizationChanged } = await import('./organizationChanges');
+    const copiedOrgs = () => fetchMock.mock.calls
+      .filter((c) => c[1]?.body)
+      .map((c) => JSON.parse(c[1].body))
+      .filter((b) => b.event === 'artifact_link_copied')
+      .map((b) => b.properties.sso_organization_id);
+
+    trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+    await vi.waitFor(() => expect(copiedOrgs()).toEqual(['org-A']));
+
+    getAccessToken.mockResolvedValue(tokenFor('org-B'));
+    notifyOrganizationChanged('user-share');
+    trackArtifactLinkCopied({ artifactId: 'a1', entry: 'viewer' });
+
+    await vi.waitFor(() => expect(copiedOrgs()).toHaveLength(2));
+    expect(copiedOrgs()).toEqual(['org-A', 'org-B']);
+  });
+
+  it('a file download sends no format', async () => {
+    const fetchMock = mockFetch();
+    const { trackArtifactDownloaded } = await importAnalytics();
+
+    trackArtifactDownloaded({ artifactId: 'a1', entry: 'list', kind: 'file', format: 'pdf' });
+
+    const event = await sentEvent(fetchMock, 'artifact_downloaded');
+    expect(event.properties.kind).toBe('file');
+    expect(event.properties).not.toHaveProperty('format');
   });
 });
 
@@ -1768,6 +2361,24 @@ describe('onboarding and start events', () => {
     expect(links).toEqual([true, false, false]);
   });
 
+  it('says which task mode the message went under and what became of its instruction', async () => {
+    const fetchMock = mockFetch();
+    const { trackNewTaskMessageSent } = await importAnalytics();
+
+    trackNewTaskMessageSent({
+      text: 'plan a birthday party',
+      start: { start_kind: 'free_text' },
+      taskMode: { task_mode: 'visualization', mode_line: 'replaced_example', example_placed: true },
+    });
+    trackNewTaskMessageSent({ text: 'next task', start: { start_kind: 'free_text' } });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    const [first, second] = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).properties);
+    expect(first).toMatchObject({ task_mode: 'visualization', mode_line: 'replaced_example', example_placed: true });
+    expect(second).not.toHaveProperty('task_mode');
+    expect(second).not.toHaveProperty('mode_line');
+  });
+
   it('labels a send that goes out, and says so for one the app starts itself', async () => {
     const fetchMock = mockFetch();
     const { sendWithStartVia, trackNewTaskMessageSent } = await importAnalytics();
@@ -1792,6 +2403,36 @@ describe('onboarding and start events', () => {
 
     const vias = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).properties.via);
     expect(vias).toEqual(['composer', 'composer']);
+  });
+
+  it('credits a console handoff\'s session to the example id its send carries', async () => {
+    const fetchMock = mockFetch();
+    const { setEntryAttribution, trackAgentSessionStarted } = await importAnalytics();
+
+    setEntryAttribution('console', null, null);
+    trackAgentSessionStarted({ exampleId: 'own-work' });
+    setEntryAttribution('console', null, null);
+    trackAgentSessionStarted();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    const props = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).properties);
+    expect(props[0]).toMatchObject({ entry_source: 'console', example_id: 'own-work' });
+    expect(props[1]).toMatchObject({ entry_source: 'console', example_id: null });
+  });
+
+  it('keeps a start label that rides with the send, even after a refused second send cleared the pending one', async () => {
+    const fetchMock = mockFetch();
+    const { sendWithStartVia, setStartVia, trackNewTaskMessageSent } = await importAnalytics();
+
+    // A second Enter mid-send is refused, which clears the pending label.
+    await sendWithStartVia('checklist', async () => false);
+    trackNewTaskMessageSent({ text: 'own work', start: { start_kind: 'own_work' }, startVia: 'checklist' });
+    setStartVia('app');
+    trackNewTaskMessageSent({ text: 'from the row', start: undefined, startVia: 'checklist' });
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    const vias = fetchMock.mock.calls.map((c) => JSON.parse(c[1].body).properties.via);
+    expect(vias).toEqual(['checklist', 'checklist']);
   });
 
   it('uses a checklist start once, so the next message is from the composer', async () => {
@@ -1827,11 +2468,11 @@ describe('Compare Models events', () => {
     const { trackComparisonStarted } = await importAnalytics();
     trackComparisonStarted(
       { id: 'cmp-1', title: 'A secret prompt', sourceProjectId: 'p-1', sides: [{ model: 'kimi', reasoningEffort: null }, { model: 'qwen', reasoningEffort: 'xhigh' }] },
-      { fileCount: 2, exampleId: 'website' },
+      { fileCount: 2 },
     );
     const { properties } = await sentEvent(fetchMock, 'comparison_started');
     expect(properties).toMatchObject({
-      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2, example_id: 'website',
+      comparison_id: 'cmp-1', model_a: 'kimi', model_b: 'qwen', effort_b: 'xhigh', from_project: true, file_count: 2,
     });
     expect(properties.effort_a).toBeUndefined();
     expect(JSON.stringify(properties)).not.toContain('secret');
@@ -1899,5 +2540,218 @@ describe('mid-task message events (ENG-4194)', () => {
     fetchMock.mockClear();
     trackAddonOverridden('to_task', 'free text', 'robot');
     expect((await sentEvent(fetchMock, 'addon_overridden')).properties).toMatchObject({ outcome: 'unknown', decided_by: 'jev' });
+  });
+});
+
+describe('user menu developer links (ENG-4288)', () => {
+  it.each([
+    ['trackMenuApiKeysClicked', 'menu_api_keys_clicked'],
+    ['trackMenuApiDocsClicked', 'menu_api_docs_clicked'],
+  ])('%s sends %s on every click', async (fn, eventName) => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    const sent = () => fetchMock.mock.calls
+      .map((c) => JSON.parse(c[1].body).event)
+      .filter((event) => event === eventName).length;
+
+    analytics[fn]();
+    const event = await sentEvent(fetchMock, eventName);
+    expect(event.properties.surface).toBe('desktop');
+    analytics[fn]();
+    await vi.waitFor(() => expect(sent()).toBe(2));
+  });
+});
+
+describe('signup_landed (ENG-4288)', () => {
+  it.each([
+    ['desktop', 'desktop'],
+    ['web', 'web'],
+    // Anything unexpected reads as the web, never as free text.
+    ['someone@example.com', 'web'],
+  ])('sends from=%s as %s and nothing else about the person', async (from, expected) => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+
+    analytics.trackSignupLanded(from);
+    const event = await sentEvent(fetchMock, 'signup_landed');
+    expect(event.properties.from).toBe(expected);
+    expect(JSON.stringify(event.properties)).not.toContain('example.com');
+  });
+});
+
+// The console's sign-in landing is graded from Cowork's arrival, so
+// the arrival has to say which organization it was in, whether the account has
+// been here before, and whether it found a composer at all.
+describe('the console arrival and the sign-up landing carry what grading needs', () => {
+  const ORG = { id: 'org-landing', name: 'Landing Co' };
+  const signedInWeb = (sub = 'user-landing') => {
+    hostState.isElectron = false;
+    getAccessToken.mockResolvedValue(fakeJwt({ sub, email: 'p@example.com', activate_organization: ORG }));
+  };
+  // A first visit is kept in the tab (sessionStorage) for a reload; each case is a new tab.
+  beforeEach(() => { window.sessionStorage.clear(); });
+  afterEach(() => { hostState.isElectron = true; });
+
+  it('composer_ready carries the session organization as both the SSO and the acting organization', async () => {
+    signedInWeb();
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+
+    trackComposerReady('console', null, false, 'sign-in');
+    const event = await sentEvent(fetchMock, 'composer_ready');
+    expect(event.properties).toMatchObject({
+      entry_placement: 'sign-in',
+      sso_organization_id: 'org-landing',
+      acting_organization_id: 'org-landing',
+    });
+  });
+
+  it('composer_ready says when the provider panel stood in for the composer', async () => {
+    signedInWeb();
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+
+    trackComposerReady('console', null, false, 'sign-in', { blocked: true });
+    const event = await sentEvent(fetchMock, 'composer_ready');
+    expect(event.properties.composer_blocked).toBe(true);
+  });
+
+  it.each([
+    ['nothing of the account is in the browser', () => {}, true],
+    ['the account used Cowork web here before', () => {
+      window.localStorage.setItem('anton.settingsCache:subject:user-landing:organization:org-landing', '{}');
+    }, false],
+  ])('composer_ready says first_visit when %s', async (_label, arrange, expected) => {
+    signedInWeb();
+    arrange();
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+    const { noteAccountVisit } = await import('./accountVisit');
+    noteAccountVisit(fakeJwt({ sub: 'user-landing', activate_organization: ORG }));
+
+    trackComposerReady('console', null, false, 'sign-in');
+    const event = await sentEvent(fetchMock, 'composer_ready');
+    expect(event.properties.first_visit).toBe(expected);
+  });
+
+  it('composer_ready says first_visit once: a later arrival in the same tab is not a first again', async () => {
+    signedInWeb();
+    let fetchMock = mockFetch();
+    let analytics = await importAnalytics();
+    let visit = await import('./accountVisit');
+    visit.noteAccountVisit(fakeJwt({ sub: 'user-landing', activate_organization: ORG }));
+    analytics.trackComposerReady('console', null, false, 'sign-in');
+    expect((await sentEvent(fetchMock, 'composer_ready')).properties.first_visit).toBe(true);
+
+    // The next console link opens a new page in the same tab.
+    fetchMock = mockFetch();
+    analytics = await importAnalytics();
+    visit = await import('./accountVisit');
+    visit.noteAccountVisit(fakeJwt({ sub: 'user-landing', activate_organization: ORG }));
+    analytics.trackComposerReady('console', 'celestial-merge-2048', true, 'gallery');
+    expect((await sentEvent(fetchMock, 'composer_ready')).properties.first_visit).toBe(false);
+  });
+
+  it('composer_ready leaves first_visit off when it was never decided for the account', async () => {
+    signedInWeb();
+    const fetchMock = mockFetch();
+    const { trackComposerReady } = await importAnalytics();
+    const { noteAccountVisit } = await import('./accountVisit');
+    noteAccountVisit(fakeJwt({ sub: 'someone-else', activate_organization: ORG }));
+
+    trackComposerReady('console', null, false, 'sign-in');
+    const event = await sentEvent(fetchMock, 'composer_ready');
+    expect(event.properties).not.toHaveProperty('first_visit');
+  });
+
+  it('signup_landed carries the organization and no first_visit', async () => {
+    signedInWeb();
+    const fetchMock = mockFetch();
+    const { trackSignupLanded } = await importAnalytics();
+    const { noteAccountVisit } = await import('./accountVisit');
+    noteAccountVisit(fakeJwt({ sub: 'user-landing', activate_organization: ORG }));
+
+    trackSignupLanded('web');
+    const event = await sentEvent(fetchMock, 'signup_landed');
+    expect(event.properties).toMatchObject({
+      from: 'web', sso_organization_id: 'org-landing', acting_organization_id: 'org-landing',
+    });
+    expect(event.properties).not.toHaveProperty('first_visit');
+  });
+});
+
+describe('next steps under an answer', () => {
+  const count = (fetchMock, eventName) => fetchMock.mock.calls
+    .filter((c) => c[1]?.body)
+    .map((c) => JSON.parse(c[1].body).event)
+    .filter((event) => event === eventName).length;
+
+  it('next_steps_shown names the result kind and the steps, once per answer', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackNextStepsShown('t1:m:a1', { resultKind: 'research', steps: ['make_page', 'schedule'] });
+    const event = await sentEvent(fetchMock, 'next_steps_shown');
+    expect(event.properties).toMatchObject({ result_kind: 'research', steps: ['make_page', 'schedule'] });
+
+    analytics.trackNextStepsShown('t1:m:a1', { resultKind: 'research', steps: ['make_page', 'schedule'] });
+    analytics.trackNextStepsShown('t1:m:a2', { resultKind: 'file', steps: ['another_file'] });
+    await vi.waitFor(() => expect(count(fetchMock, 'next_steps_shown')).toBe(2));
+  });
+
+  it('sends nothing for an answer with no steps', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackNextStepsShown('t1:m:empty', { resultKind: 'other', steps: [] });
+    analytics.trackNextStepClicked({ step: 'make_page', resultKind: 'table', position: 0 });
+    await sentEvent(fetchMock, 'next_step_clicked');
+    expect(count(fetchMock, 'next_steps_shown')).toBe(0);
+  });
+
+  it('next_step_clicked carries the step, the result kind and its place in the row', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackNextStepClicked({ step: 'schedule', resultKind: 'research', position: 1 });
+    const event = await sentEvent(fetchMock, 'next_step_clicked');
+    expect(event.properties).toMatchObject({ step: 'schedule', result_kind: 'research', position: 1 });
+  });
+});
+
+describe('finished tasks on Home', () => {
+  it('names its task on every event, so a turn sent after a click joins it', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueShown('conv-9', { state: 'answer', ageDays: 1 });
+    analytics.trackContinueClicked('conv-9', { action: 'open', state: 'answer' });
+    expect((await sentEvent(fetchMock, 'home_continue_shown')).properties).toMatchObject({ conversation_id: 'conv-9', state: 'answer', age_days: 1 });
+    expect((await sentEvent(fetchMock, 'home_continue_clicked')).properties).toMatchObject({ conversation_id: 'conv-9', action: 'open', state: 'answer' });
+  });
+
+  it('leaves out a client placeholder id, which matches nothing on the server', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackContinueClicked('tmp-123', { state: 'answer' });
+    const event = await sentEvent(fetchMock, 'home_continue_clicked');
+    expect(event.properties.conversation_id).toBeUndefined();
+  });
+});
+
+describe('offers of the desktop app on the web', () => {
+  it('desktop_offer_shown names the feature, the entry and what the main button does', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackDesktopOfferShown({ feature: 'local_folder', entry: 'chat_context' });
+    const event = await sentEvent(fetchMock, 'desktop_offer_shown');
+    expect(event.properties).toMatchObject({ feature: 'local_folder', entry: 'chat_context', offer: 'download' });
+    expect(event.properties).not.toHaveProperty('connector_id');
+  });
+
+  it('desktop_offer_download_clicked carries the connector and the download link tag', async () => {
+    const fetchMock = mockFetch();
+    const analytics = await importAnalytics();
+    analytics.trackDesktopOfferDownloadClicked({ feature: 'connector', entry: 'connector_directory', connectorId: 'jira' });
+    const event = await sentEvent(fetchMock, 'desktop_offer_download_clicked');
+    expect(event.properties).toMatchObject({
+      feature: 'connector', entry: 'connector_directory', connector_id: 'jira', from: 'cowork-web-connector',
+    });
   });
 });

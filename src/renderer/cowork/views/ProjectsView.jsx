@@ -7,7 +7,7 @@
 // See components/project/ProjectCard.jsx.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { projectLabel, projectMatches } from '../lib/projectLabel';
+import { projectEditableName, projectLabel, projectMatches } from '../lib/projectLabel';
 import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import { WorkingFolderBox, ContextBox, ScheduledBox } from '../components/rail';
@@ -37,11 +37,21 @@ import { Crumb, CrumbSep, CrumbCurrent } from '../components/ui/Crumb';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { host } from '../../platform/host';
 import SharedResourceAttribution from '../components/SharedResourceAttribution';
+import { SharingSectionTitle } from '../components/SharingSectionTitle';
+import { useAccountUser } from '../hooks/useAccountUser';
 import {
   canUseSharedResource,
-  isReservedProjectName,
+  isReservedProject,
+  ownerDisplayName,
 } from '../lib/sharedResourceAccess';
 import { useTranslation } from '../../lib/i18n';
+import { useKnownPeople, useMindsHubTeams, useSharingCapabilities, useSharingOrgName } from '../hooks/useOrgSharing';
+import {
+  groupProjectsBySection, isProjectSharingOn, projectSection, readProjectAccess,
+} from '../lib/orgSharing';
+import { ProjectNotShareable, ProjectShareMenu, ProjectSharedWithMenu } from '../components/project/ProjectShareMenu';
+import { ProjectAccessTag, ProjectSharedTags } from '../components/project/ProjectAccessTag';
+import { ProjectSharedNotice } from '../components/project/ProjectSharedNotice';
 
 // ─── Pin persistence (localStorage) ──────────────────────────────────────
 //
@@ -261,13 +271,23 @@ function ProjectDetail({
   connectors = [],
   onAttachFiles,
   onAddGoogleDriveFiles,
+  onAddNotionPages,
   onAddGoogleDriveProjectFiles,
   onAddSharePointFiles,
   onFetchGoogleDriveProjectFiles,
   onRemoveGoogleDriveProjectFile,
+  onAddNotionProjectPages,
+  onFetchNotionProjectPages,
+  onRemoveNotionProjectPage,
   onRemoveAttachment,
   disabledConnections = [],
   onUpdateConnectorMute,
+  onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
+  dictationAvailable = false,
+  // The browser and call icons, in the header beside New project.
+  topShortcuts = null,
   browserSwitch = null,
   onNavigateToConnectors,
   // Header kebab + inline rename — lets users rename / reveal / delete
@@ -291,7 +311,14 @@ function ProjectDetail({
   codingModelDefault,
   harnessClaudeCodeEnabled,
   showMobileContext = false,
+  // MindsHub mode's project sharing (ENG-4943): `{ capabilities, orgName }`
+  // when it shows, else null; `onSharingChanged` gets the save's answer.
+  sharing = null,
+  onSharingChanged,
 }) {
+  // The signed-in person, so the attribution beside the project name reads
+  // "Created by you" for their own project. Read only when there is one.
+  const accountUser = useAccountUser(false, { active: !!project?.attribution });
   const { t } = useTranslation('projects');
   const projectTasks = (tasks || [])
     .filter((t) => t.projectName === project.name || t.projectPath === project.path)
@@ -300,11 +327,15 @@ function ProjectDetail({
     .filter((s) => (s.project || s.projectName) === project.name);
 
   const [railOpen, setRailOpen] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
+  // The Share panel belongs to the project it was opened on.
+  useEffect(() => { setShareOpen(false); }, [project.id]);
+  const access = sharing ? readProjectAccess(project) : null;
   const [menuRect, setMenuRect] = useState(null);
   const [actionFocused, setActionFocused] = useState(false);
   const kebabRef = useRef(null);
   const renameInputRef = useRef(null);
-  const isReserved = isReservedProjectName(project.name);
+  const isReserved = isReservedProject(project);
   const { revealed, hoverProps } = useRevealOnHover(!!menuRect);
   /* Reveal state only, never the reserved check. A reserved project's kebab is
      withheld by not rendering it at all, so no stylesheet can hand a coarse
@@ -324,39 +355,34 @@ function ProjectDetail({
   }, [editing]);
 
   const submitRename = () => {
-    const next = renameInputRef.current?.value ?? projectLabel(project);
+    const next = renameInputRef.current?.value ?? projectEditableName(project);
     onRenameSubmit?.(next);
   };
+
+  // Share / Shared (ENG-4943): the owner's dropdown, the read-only "Shared
+  // with" for anyone it's shared with, or, on the caller's own General, why
+  // it can't be shared. Always just left of the side panel's toggle.
+  const shareControl = access && !editing ? (
+    project.is_default ? <ProjectNotShareable /> : access.isOwner ? (
+      <ProjectShareMenu
+        project={project}
+        capabilities={sharing.capabilities}
+        orgName={sharing.orgName}
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        onSaved={onSharingChanged}
+      />
+    ) : <ProjectSharedWithMenu project={project} orgName={sharing.orgName} />
+  ) : null;
 
   return (
     <div className={`project-detail-root flex-1 min-h-0 grid grid-rows-[1fr] bg-transparent font-body text-ink-2 relative overflow-hidden [transition:grid-template-columns_var(--dur-layout)_var(--ease-out)] ${railOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}>
       <div className="relative overflow-hidden grid grid-rows-[auto_1fr] min-w-0 min-h-0">
-        {/* Floating expand-rail button (mirrors ChatView). */}
-        {!showMobileContext && (
-          <Tooltip content={t('projectsView.expandPanel')}>
-            <button
-              type="button"
-              onClick={() => setRailOpen(true)}
-              aria-label={t('projectsView.expandPanel')}
-              style={{
-                // Dynamic: the resting/hover-mirroring transition delay differs
-                // by railOpen (none vs three/two stagger steps) — not a clean binary class swap.
-                transition:
-                  `opacity var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(3 * var(--dur-stagger))'}, ` +
-                  `transform var(--dur-layout) var(--ease-out) ${railOpen ? '0ms' : 'calc(2 * var(--dur-stagger))'}`,
-              }}
-              className={`project-detail-rail-toggle absolute top-3.5 right-3.5 z-10 w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag] ${railOpen ? 'opacity-0 translate-x-2 pointer-events-none' : 'opacity-100 translate-x-0 pointer-events-auto'}`}
-            >
-              {Ico.panelExpandLeft(16)}
-            </button>
-          </Tooltip>
-        )}
-
         {/* Header — Projects › [project] crumb. Top padding honours the
             shell's --titlebar-safe-top so the crumb drops below the traffic
             lights when the sidebar isn't docked (0 → normal 14px), staying
             left-aligned with the detail below. */}
-        <div className="flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] pr-7 pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden">
+        <div className={`flex items-center justify-between pt-[max(14px,var(--titlebar-safe-top,0px))] pb-[14px] ${!showMobileContext && !railOpen ? 'pr-3.5' : 'pr-7'} pl-7 border-b border-t-0 border-x-0 border-solid border-line bg-transparent shrink-0 min-w-0 overflow-hidden`}>
           <div className="flex items-center gap-2 min-w-0 flex-[1_1_0] overflow-hidden">
             <Crumb label={t('projectsView.title')} onClick={onShowAll} title={t('projectsView.allProjects')} />
             <CrumbSep />
@@ -368,7 +394,7 @@ function ProjectDetail({
                 <input
                   ref={renameInputRef}
                   type="text"
-                  defaultValue={projectLabel(project)}
+                  defaultValue={projectEditableName(project)}
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
@@ -420,6 +446,28 @@ function ProjectDetail({
               )}
             </div>
           </div>
+          {/* The row's end: Share, then, with the side panel closed, the
+              browser and call icons and the Expand button. With the panel open
+              they sit in its top row instead, so Share is always just left of
+              the panel's toggle. */}
+          {(showMobileContext || !railOpen) && (
+            <div className="flex items-center gap-2 shrink-0 ml-3 [-webkit-app-region:no-drag]">
+              {shareControl}
+              {!showMobileContext && topShortcuts}
+              {!showMobileContext && (
+                <Tooltip content={t('projectsView.expandPanel')}>
+                  <button
+                    type="button"
+                    onClick={() => setRailOpen(true)}
+                    aria-label={t('projectsView.expandPanel')}
+                    className="project-detail-rail-toggle w-7 h-7 rounded-md inline-grid place-items-center cursor-pointer bg-transparent hover:bg-surface-2 border-0 text-ink-3 hover:text-ink [-webkit-app-region:no-drag]"
+                  >
+                    {Ico.panelExpandLeft(16)}
+                  </button>
+                </Tooltip>
+              )}
+            </div>
+          )}
         </div>
 
         <ProjectMenu
@@ -427,7 +475,7 @@ function ProjectDetail({
           anchorRect={menuRect}
           project={project}
           isReserved={isReserved}
-          undeletable={project.name === 'general'}
+          undeletable={isReserved}
           hideOpen
           hidePin
           onClose={() => setMenuRect(null)}
@@ -440,8 +488,15 @@ function ProjectDetail({
           {/* Composer caps itself at --composer-max-width (640px by default);
               widen it to match the task list below. */}
           <div className="max-w-[720px] mx-auto flex flex-col gap-7 [--composer-max-width:720px]">
+            {access && (
+              <ProjectSharedNotice
+                project={project}
+                orgName={sharing.orgName}
+                onChange={() => setShareOpen(true)}
+                onKept={() => onSharingChanged?.({ access: { ...project.access, shared_notice: false } })}
+              />
+            )}
             <div className="flex flex-col gap-2">
-              <SharedResourceAttribution resource={project} />
               <Composer
                 onSend={onSend}
                 project={project}
@@ -458,10 +513,14 @@ function ProjectDetail({
                 onNavigateToConnectors={onNavigateToConnectors}
                 onAttachFiles={onAttachFiles}
                 onAddGoogleDriveFiles={onAddGoogleDriveFiles}
+                onAddNotionPages={onAddNotionPages}
                 onAddSharePointFiles={onAddSharePointFiles}
                 onRemoveAttachment={onRemoveAttachment}
                 disabledConnections={disabledConnections}
                 onUpdateConnectorMute={onUpdateConnectorMute}
+                onStartVoiceCall={onStartVoiceCall}
+                voiceCall={composerVoiceCall}
+                dictationAvailable={dictationAvailable}
                 browserSwitch={browserSwitch}
                 metaReadOnly
                 modelReadOnly={false}
@@ -471,6 +530,15 @@ function ProjectDetail({
                 harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
                 sendsMeta
                 placeholder={t('projectsView.composerPlaceholder', { project: projectLabel(project) })}
+                // Who made the project, beside its name under the composer.
+                metaTrailing={(
+                  <SharedResourceAttribution
+                    resource={project}
+                    viewerEmail={accountUser?.email}
+                    leadingSeparator
+                    className="items-center"
+                  />
+                )}
                 // Keyed on the id, not the name: renaming a project must not
                 // orphan the draft the user is in the middle of typing.
                 draftKey={`project:${project.id || project.name}`}
@@ -485,6 +553,9 @@ function ProjectDetail({
                   onAddSharePointFiles={onAddSharePointFiles}
                   onFetchGoogleDriveFiles={onFetchGoogleDriveProjectFiles}
                   onRemoveGoogleDriveFile={onRemoveGoogleDriveProjectFile}
+                  onAddNotionPages={onAddNotionProjectPages}
+                  onFetchNotionPages={onFetchNotionProjectPages}
+                  onRemoveNotionPage={onRemoveNotionProjectPage}
                 />
               </div>
             )}
@@ -503,7 +574,11 @@ function ProjectDetail({
 
       {!showMobileContext && (
         <aside className={`project-detail-rail bg-transparent pt-[14px] px-[14px] pb-[22px] flex flex-col gap-[10px] overflow-x-hidden overflow-y-auto min-w-0 [-webkit-app-region:no-drag] [transition:opacity_var(--dur-layout)_ease] ${railOpen ? 'visible opacity-100' : 'invisible opacity-0'}`}>
-          <div className="project-detail-rail-toggle-row flex items-center justify-end shrink-0">
+          <div className="project-detail-rail-toggle-row flex items-center justify-end gap-2 shrink-0">
+            {/* Here only while the panel shows: closed, it stays mounted but
+                hidden, and Share moves to the header's end. */}
+            {railOpen && shareControl}
+            {topShortcuts}
             <Tooltip content={t('projectsView.collapsePanel')}>
               <button
                 type="button"
@@ -523,6 +598,9 @@ function ProjectDetail({
             onAddSharePointFiles={onAddSharePointFiles}
             onFetchGoogleDriveFiles={onFetchGoogleDriveProjectFiles}
             onRemoveGoogleDriveFile={onRemoveGoogleDriveProjectFile}
+            onAddNotionPages={onAddNotionProjectPages}
+            onFetchNotionPages={onFetchNotionProjectPages}
+            onRemoveNotionPage={onRemoveNotionProjectPage}
           />
           <ScheduledBox items={projectSchedules} onSelect={onOpenSchedule} />
         </aside>
@@ -537,10 +615,9 @@ export default function ProjectsView({
   projects = [],
   selectedProject,
   tasks = [],
+  // Forwarded to TaskList so the project's task list collapses a
+  // schedule's runs the same way TasksView does.
   scheduled = [],
-  // Flat sessionId → scheduleId map. Forwarded to TaskList so the
-  // project view's task list collapses scheduled runs the same way
-  // TasksView does.
   models = [],
   modelMeta,
   model,
@@ -564,13 +641,22 @@ export default function ProjectsView({
   connectors = [],
   onAttachFiles,
   onAddGoogleDriveFiles,
+  onAddNotionPages,
   onAddGoogleDriveProjectFiles,
   onAddSharePointFiles,
   onFetchGoogleDriveProjectFiles,
   onRemoveGoogleDriveProjectFile,
+  onAddNotionProjectPages,
+  onFetchNotionProjectPages,
+  onRemoveNotionProjectPage,
   onRemoveAttachment,
   disabledConnections = [],
   onUpdateConnectorMute,
+  onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
+  dictationAvailable = false,
+  topShortcuts = null,
   browserSwitch = null,
   onNavigateToConnectors,
   // Forwarded to ProjectDetail's rail Scheduled Tasks card —
@@ -593,6 +679,29 @@ export default function ProjectsView({
   // we own the "which card" state.
   const [editingProjectName, setEditingProjectName] = useState(null);
   const searchRef = useRef(null);
+
+  // Project sharing in MindsHub mode (ENG-4943): sections, access tags and
+  // the Share button, only when the server says who can see each project.
+  const sharingState = useSharingCapabilities();
+  const sharingOn = isProjectSharingOn(sharingState.capabilities, projects);
+  const orgName = useSharingOrgName(sharingOn);
+  const teams = useMindsHubTeams(sharingOn).teams;
+  const ownerIds = useMemo(() => (sharingOn ? [...new Set(projects
+    .filter((project) => projectSection(project) === 'shared_with_me')
+    .map((project) => readProjectAccess(project)?.ownerUserId)
+    .filter(Boolean))] : []), [sharingOn, projects]);
+  const { people: owners } = useKnownPeople(ownerIds);
+  const ownerNameOf = (project) => {
+    const id = readProjectAccess(project)?.ownerUserId;
+    return id ? ownerDisplayName(owners.find((person) => person.id === id)) : null;
+  };
+  const projectSharing = sharingOn ? { capabilities: sharingState.capabilities, orgName } : null;
+  const handleSharingChanged = (answer) => {
+    if (answer?.access) {
+      setDetailProject((current) => (current ? { ...current, access: { ...current.access, ...answer.access } } : current));
+    }
+    window.dispatchEvent(new CustomEvent('anton:projects-changed'));
+  };
 
   // Detail-mode state — when a project is "open" the page swaps from
   // the grid/list to the per-project workspace. Seeded from the
@@ -621,11 +730,16 @@ export default function ProjectsView({
       if (
         sameServerField(current.capabilities, fresh.capabilities)
         && sameServerField(current.attribution, fresh.attribution)
+        && sameServerField(current.access, fresh.access)
+        && sameServerField(current.display_label, fresh.display_label)
       ) return current;
       return {
         ...current,
         capabilities: fresh.capabilities,
         attribution: fresh.attribution,
+        // Who can see it, and its `org-<name>` label (ENG-4943).
+        access: fresh.access,
+        display_label: fresh.display_label,
       };
     });
   }, [projects]);
@@ -693,7 +807,7 @@ export default function ProjectsView({
       return;
     }
     const next = (rawNext || '').trim();
-    if (!next || next === oldName) return;
+    if (!next || next === oldName || next === projectEditableName(sourceProject)) return;
     try {
       const result = await renameProject(sourceProject, next);
       const finalName = result?.name || next;
@@ -754,8 +868,12 @@ export default function ProjectsView({
     return [...pinnedList, ...unpinnedList];
   }, [projects, tasks, search, sort, pinned]);
 
+  // The signed-in person, so their own projects read "Created by you". Read
+  // only when a project carries who made it.
+  const listViewer = useAccountUser(false, { active: (projects || []).some((p) => p?.attribution) });
   // What the card and the row share; the card adds selection.
   const itemProps = (p) => ({
+    viewerEmail: listViewer?.email ?? null,
     project: p,
     tasks,
     scheduled,
@@ -767,7 +885,26 @@ export default function ProjectsView({
     onMenuOpen: (proj, rect) => setMenuFor({ project: proj, rect }),
     onRenameSubmit: (next) => handleRenameSubmit(p.name, next),
     onRenameCancel: handleRenameCancel,
+    sharingTag: !sharingOn ? null
+      : projectSection(p) === 'mine'
+        ? <ProjectAccessTag project={p} orgName={orgName} teams={teams} />
+        : <ProjectSharedTags project={p} ownerName={ownerNameOf(p)} orgName={orgName} teams={teams} />,
   });
+  const sections = sharingOn ? groupProjectsBySection(visibleProjects) : null;
+  const renderGrid = (list, className) => (
+    <CardGrid className={className}>
+      {list.map((p) => (
+        <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
+      ))}
+    </CardGrid>
+  );
+  const renderList = (list, className, groupProps = {}) => (
+    <ListGroup className={className} {...groupProps}>
+      {list.map((p) => (
+        <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
+      ))}
+    </ListGroup>
+  );
 
   if (detailProject?.shared) {
     return <SharedProjectFiles key={detailProject.id} project={detailProject} onShowAll={() => setDetailProject(null)} />;
@@ -796,18 +933,28 @@ export default function ProjectsView({
         onNavigateToConnectors={onNavigateToConnectors}
         onAttachFiles={onAttachFiles}
         onAddGoogleDriveFiles={onAddGoogleDriveFiles}
+        onAddNotionPages={onAddNotionPages}
         onAddSharePointFiles={onAddSharePointFiles}
         onAddGoogleDriveProjectFiles={onAddGoogleDriveProjectFiles}
         onFetchGoogleDriveProjectFiles={onFetchGoogleDriveProjectFiles}
         onRemoveGoogleDriveProjectFile={onRemoveGoogleDriveProjectFile}
+        onAddNotionProjectPages={onAddNotionProjectPages}
+        onFetchNotionProjectPages={onFetchNotionProjectPages}
+        onRemoveNotionProjectPage={onRemoveNotionProjectPage}
         onRemoveAttachment={onRemoveAttachment}
         disabledConnections={disabledConnections}
         onUpdateConnectorMute={onUpdateConnectorMute}
+        onStartVoiceCall={onStartVoiceCall}
+        composerVoiceCall={composerVoiceCall}
+        dictationAvailable={dictationAvailable}
+        topShortcuts={topShortcuts}
         browserSwitch={browserSwitch}
         onOpenSettings={onOpenSettings}
         codingModelDefault={codingModelDefault}
         harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
         showMobileContext={isMobile}
+        sharing={projectSharing}
+        onSharingChanged={handleSharingChanged}
         onShowAll={() => setDetailProject(null)}
         editing={editingProjectName === detailProject.name}
         deleting={isDeleting(detailProject)}
@@ -831,6 +978,8 @@ export default function ProjectsView({
       <PageHeader
         title={t('projectsView.title')}
         subtitle={t('projectsView.subtitle', { agent: agentLabel ?? t('projectsView.theAgent') })}
+        // No browser shortcut on the list (ENG-5106): nothing here runs in it;
+        // a project's own page and its tasks keep it.
         actions={<NewProjectButton onClick={handleNewProject} />}
         // Bake the breathing room into the header itself rather than a
         // sibling spacer. The previous 18px spacer div collapsed in
@@ -882,19 +1031,34 @@ export default function ProjectsView({
           className: 'mx-8 mb-8',
         }}
       >
-        {effectiveView === 'grid' ? (
-          <CardGrid className={GRID_CLASS}>
-            {visibleProjects.map((p) => (
-              <ProjectCard key={p.id || p.name || p.path} {...itemProps(p)} isSelected={selectedProject?.id === p.id} />
-            ))}
-          </CardGrid>
-        ) : (
-          <ListGroup className={LIST_CLASS}>
-            {visibleProjects.map((p) => (
-              <ProjectRow key={p.id || p.name || p.path} {...itemProps(p)} />
-            ))}
-          </ListGroup>
-        )}
+        {sections ? (
+          // "Yours" and "Shared by others", as the Artifacts page (ENG-4943).
+          effectiveView === 'grid' ? (
+            <div className={`${GRID_CLASS} flex flex-col gap-6`}>
+              {sections.map((section) => (
+                <section key={section.id} aria-label={section.title} className="flex flex-col gap-3">
+                  <div className="flex items-center gap-2 font-body text-[13px] font-semibold text-ink">
+                    <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />
+                    <span className="font-normal text-ink-4" data-testid="section-count">{section.projects.length}</span>
+                  </div>
+                  {renderGrid(section.projects, '')}
+                </section>
+              ))}
+            </div>
+          ) : (
+            <div className={`${LIST_CLASS} flex flex-col gap-6`}>
+              {sections.map((section) => (
+                <div key={section.id}>
+                  {renderList(section.projects, '', {
+                    'aria-label': section.title,
+                    title: <SharingSectionTitle section={section} className="m-0 text-[13px] font-semibold" />,
+                    description: <span data-testid="section-count">{section.projects.length}</span>,
+                  })}
+                </div>
+              ))}
+            </div>
+          )
+        ) : effectiveView === 'grid' ? renderGrid(visibleProjects, GRID_CLASS) : renderList(visibleProjects, LIST_CLASS)}
       </CollectionState>
 
       <ProjectMenu
@@ -902,7 +1066,7 @@ export default function ProjectsView({
         anchorRect={menuFor?.rect}
         project={menuFor?.project}
         pinned={menuFor ? pinned.has(menuFor.project.shared ? menuFor.project.id : menuFor.project.name) : false}
-        isReserved={isReservedProjectName(menuFor?.project?.name)}
+        isReserved={isReservedProject(menuFor?.project)}
         onClose={() => setMenuFor(null)}
         onOpen={handleOpen}
         onRename={handleRenameStart}

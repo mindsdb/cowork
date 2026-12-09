@@ -7,6 +7,7 @@ import Button from '../components/ui/Button';
 import Select from '../components/ui/Select';
 import Spinner from '../components/ui/Spinner';
 import { Textarea } from '../components/ui/Input';
+import { useFitTextarea } from '../components/chat/useFitTextarea';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { useTranslation } from '../../lib/i18n';
 import type { CodeProject, CreateCodeTaskInput, SkillLibraryItem, TaskMode } from './api';
@@ -16,6 +17,8 @@ import { CodeCommandPalette, useCodePaletteItems, type CodePaletteItem } from '.
 import { CodeProjectPicker } from './CodeProjectPicker';
 import { ExecutionTargetSelect } from './ExecutionTargetSelect';
 import { PermissionSelect } from './PermissionSelect';
+import { WorkspaceModeSelect } from './WorkspaceModeSelect';
+import { worktreeUnavailableText } from './workspaceMode';
 import { PromptReferenceChips } from './PromptReferences';
 import { SkillDetailModal } from './SkillDetailModal';
 import { TaskSourceLinks } from './TaskSourceLinks';
@@ -54,7 +57,10 @@ export function NewTaskPanel({
   onCreate,
   onConnectMindsHub,
   catalog,
+  modeSwitch = null,
 }: {
+  /** The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923). */
+  modeSwitch?: React.ReactNode;
   suspended?: boolean;
   busy: boolean;
   error: string;
@@ -83,7 +89,7 @@ export function NewTaskPanel({
   const draft = useNewTaskDraft({
     busy: busy || sourceLoading, defaultEngineId, defaultModel, models, modelMeta,
     projects, selectedProjectId, onProjectChange, onOpenProjectSettings,
-    onCreate: input => onCreate({ ...input, ...(taskMode === 'plan' ? { taskMode } : {}) }), catalog,
+    onCreate: input => onCreate({ ...input, ...(taskMode === 'plan' ? { taskMode } : {}) }), startKey: taskMode, catalog,
   });
   const {
     prompt, setPrompt, catalogError,
@@ -96,6 +102,8 @@ export function NewTaskPanel({
     projectResources, resourceIds, setResourceIds, resourceStates,
     computers, allComputers, computerId, setComputerId, executionLoading, refreshComputers,
   } = draft;
+  useFitTextarea(promptRef, prompt);
+  const worktreeUnavailable = worktreeUnavailableText(draft.workspaceModeOptions);
   const localTarget = !computerId || allComputers.find(computer => computer.id === computerId)?.is_local === true;
   const canPlan = localTarget && draft.supportsPlanning;
   const planUnavailable = taskMode === 'plan' && !canPlan;
@@ -216,11 +224,22 @@ export function NewTaskPanel({
                   setup={draft.repositorySetup}
                   local={localTarget}
                   disabled={busy || executionLoading}
+                  onRefresh={draft.recheckProjectFolders}
                   onApply={(ids, setup) => {
                     setResourceIds(ids);
                     draft.setRepositorySetup(setup);
                   }}
                 />
+                {draft.workspaceModeChoice && draft.workspaceMode && (
+                  <WorkspaceModeSelect
+                    value={draft.workspaceMode}
+                    onValueChange={draft.setWorkspaceMode}
+                    disabled={busy || executionLoading || draft.workspaceModesLoading}
+                  />
+                )}
+                {!draft.workspaceModesLoading && !draft.workspaceModeChoice && draft.workspaceMode === 'in_place' && (
+                  <span className="meta-pill" title={t('workspaceMode.local.title')}>{t('taskBar.localFolder', { count: selectedProject ? resourceIds.length : 1 })}</span>
+                )}
                 <ExecutionTargetSelect
                   computers={allComputers}
                   computerId={computerId}
@@ -234,6 +253,16 @@ export function NewTaskPanel({
             )}
             {!selectedProject && (
               <div className="code-task-execution-controls">
+                {draft.workspaceModeChoice && draft.workspaceMode && (
+                  <WorkspaceModeSelect
+                    value={draft.workspaceMode}
+                    onValueChange={draft.setWorkspaceMode}
+                    disabled={busy}
+                  />
+                )}
+                {!draft.workspaceModesLoading && !draft.workspaceModeChoice && draft.workspaceMode === 'in_place' && (
+                  <span className="meta-pill" title={t('workspaceMode.local.title')}>{t('taskBar.localFolder', { count: selectedProject ? resourceIds.length : 1 })}</span>
+                )}
                 <ExecutionTargetSelect
                   computers={allComputers}
                   computerId={computerId}
@@ -246,6 +275,17 @@ export function NewTaskPanel({
               </div>
             )}
           </div>
+          {worktreeUnavailable && !draft.workspaceModesLoading && (
+            <div className="flex flex-wrap items-center gap-x-2 px-2 py-2 text-xs text-ink-2">
+              <span>{worktreeUnavailable}</span>
+              {!draft.initializeOnStart && draft.workspaceModeOptions.can_initialize_git && (
+                <Button size="sm" variant="subtle" disabled={busy || draft.initializingGit} onClick={() => void draft.initializeGit()}>
+                  {t('workspaceMode.initializeGit')}
+                </Button>
+              )}
+            </div>
+          )}
+          {draft.initializeGitError && <Alert variant="danger">{draft.initializeGitError}</Alert>}
           {commandQuery != null && (
             <CodeCommandPalette
               items={paletteItems}
@@ -394,10 +434,11 @@ export function NewTaskPanel({
               aria-describedby={readinessText ? 'code-start-readiness' : undefined}
             >
               {busy ? <Spinner className="text-sm" /> : Ico.send(14)}
-              {busy ? t('newTask.starting') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
+              {busy ? t('newTask.starting') : draft.initializeOnStart ? t('workspaceMode.initializeAndStart') : taskMode === 'plan' ? t('newTask.startPlanning') : t('newTask.startTask')}
             </Button>
           </div>
         </section>
+        {modeSwitch && <div className="code-start-mode-row">{modeSwitch}</div>}
         {selectedProject && draft.repositorySetup && (
           <div className="code-repository-summary">
             <span>{Ico.code(12)}</span>

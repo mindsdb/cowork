@@ -102,15 +102,19 @@ describe('ThinkingStep duration alignment (ENG-4196)', () => {
     expect(lastMeta().isLast).toBe(true);
   });
 
-  it('removes the error dot from the layout once its fade ends', () => {
+  it('keeps the error dot after its animation ends, so a failed step still reads as failed', () => {
     render(
       <ThinkingStep step={{ id: 's1', label: 'Run', status: 'completed', cellStatus: 'error', startedAt: 1000, completedAt: 4000 }} />,
     );
-    const dot = screen.getByTestId('step-error-dot');
+    fireEvent.animationEnd(screen.getByTestId('step-error-dot'));
+    expect(screen.getByTestId('step-error-dot')).toBeInTheDocument();
     expect(lastMeta().isLast).toBe(true);
-    fireEvent.animationEnd(dot);
-    expect(screen.queryByTestId('step-error-dot')).not.toBeInTheDocument();
     expect(screen.getByTestId('step-duration')).toHaveTextContent('3s');
+  });
+
+  it('shows no error dot on a step that ran cleanly', () => {
+    render(<ThinkingStep step={{ id: 's1', label: 'Run', status: 'completed', cellStatus: 'ok' }} />);
+    expect(screen.queryByTestId('step-error-dot')).not.toBeInTheDocument();
   });
 
   it('keeps an empty duration slot when there is no duration, so badges line up', () => {

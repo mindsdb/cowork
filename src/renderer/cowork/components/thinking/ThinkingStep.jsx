@@ -12,6 +12,9 @@ import { useTypedText } from './FirstTake';
 import { stepDisplayLabel } from '../../lib/responseStreamAdapter';
 import i18n, { useTranslation } from '../../../lib/i18n';
 import { MarkdownContent } from '../markdown/MarkdownContent';
+import { BROWSER_APPROVAL_BADGE } from '../../lib/browserStepPrompt';
+import { BROWSER_HANDOVER_BADGE } from '../../lib/browserHandOverPrompt';
+import BrowserStepPills from '../BrowserStepPills';
 
 const DOT_FRAMES = ['.', '..', '...', '..', '.'];
 function TextDots() {
@@ -93,7 +96,6 @@ export function ThinkingStep({
   const isInProgress = step.status === 'in_progress';
   const isNote = step.badge === 'Note';
   const duration = formatStepDuration(step.startedAt, step.completedAt);
-  const [errorDotFaded, setErrorDotFaded] = useState(false);
 
   return (
     <div
@@ -142,6 +144,18 @@ export function ThinkingStep({
             </span>
           )}
           {isInProgress && <TextDots />}
+          {/* A held browser step the person answered: its site and action. */}
+          {step.badge === BROWSER_APPROVAL_BADGE && step.data?.pills ? (
+            <BrowserStepPills pills={step.data.pills} size="xs" className="shrink" />
+          ) : null}
+          {/* A browser hand-over that ended: its site and reason. */}
+          {step.badge === BROWSER_HANDOVER_BADGE && step.data?.reason ? (
+            <BrowserStepPills
+              pills={{ url: step.data.site || '', site: step.data.site || '', action: step.data.reason }}
+              size="xs"
+              className="shrink"
+            />
+          ) : null}
         </div>
         <div className="ml-2 flex flex-none items-center gap-2 pr-1">
           {step.cellStatus === 'timeout' && (
@@ -152,14 +166,14 @@ export function ThinkingStep({
               {t('thinking.cellTimedOut')}
             </span>
           )}
-          {/* Gone from the layout once it has faded, so nothing is left
-              holding the space next to the duration (ENG-4196). */}
-          {step.cellStatus === 'error' && !errorDotFaded && (
+          {/* Errors are routine while the agent recovers, so the dot dims
+              rather than alarms, but it stays: a failed step must not read
+              as a clean one once the turn moves on. */}
+          {step.cellStatus === 'error' && (
             <span
               data-testid="step-error-dot"
               className="h-1.5 w-1.5 flex-none rounded-full bg-yellow-400"
-              style={{ animation: 'step-error-dot-fade 4s ease-out forwards' }}
-              onAnimationEnd={() => setErrorDotFaded(true)}
+              style={{ animation: 'step-error-dot-settle 4s ease-out forwards' }}
               title={t('thinking.cellErrorTitle')}
             />
           )}

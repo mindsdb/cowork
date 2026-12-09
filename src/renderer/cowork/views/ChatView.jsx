@@ -11,6 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
@@ -18,13 +19,15 @@ import { CircleAlert } from 'lucide-react';
 import { Icon } from '../components/ui/Icon';
 import ArtifactRepairCard from '../components/ArtifactRepairCard';
 import { parseArtifactRepairPrompt } from '../lib/artifactRepairPrompt';
-import { parseQuickEditPrompt } from '../lib/quickEditPrompt';
+import { inlineSubmitChatPrompt, parseQuickEditPrompt } from '../lib/quickEditPrompt';
+import { MESSAGE_CARD_SLOT, cardRevisionId, inlineArtifactKey, isSupersededInline, latestInlineArtifactByKey } from '../lib/inlineArtifactCards';
+import { artifactShareState } from '../lib/orgSharing';
 import { planQuickEditCards } from '../lib/quickEditGroup';
 import { QuickEditGroupCard } from '../components/chat/QuickEditGroupCard';
 import { ArtifactRefPill } from '../components/artifacts/ArtifactRefPill';
 import Composer from '../components/Composer';
 import CodingTerminal from '../components/CodingTerminal';
-import { ActionBar, Alert, Badge, Card, Tooltip } from '../components/ui';
+import { ActionBar, Alert, Badge, Card, Collapsible, Tooltip } from '../components/ui';
 import { Modal, ModalBody } from '../components/ui/Modal';
 import { MarkdownContent } from '../components/markdown/MarkdownContent';
 import { ThinkingBlock } from '../components/thinking/ThinkingBlock';
@@ -32,29 +35,53 @@ import { WorkingIndicator } from '../components/thinking/WorkingIndicator';
 import { FirstTake } from '../components/thinking/FirstTake';
 import { stepDisplayLabel } from '../lib/responseStreamAdapter';
 import { OrbitProvider } from '../lib/orbitRegistry';
-import { ChatTranscriptContext } from '../lib/chatTranscriptContext';
+import { ChatTranscriptContext, useTaskTranscript } from '../lib/chatTranscriptContext';
 import CopyDiagnosticsButton from '../components/CopyDiagnosticsButton';
 import { TaskMenu } from '../components/TaskMenu';
 import { ScratchpadModal } from '../components/thinking/ScratchpadModal';
 import ContextFileModal from '../components/project/ContextFileModal';
 import { ProgressBox, WorkingFolderBox, ContextBox } from '../components/rail';
 import { ArtifactViewer } from '../components/artifact';
+import { ArtifactInlinePreview } from '../components/artifact/ArtifactInlinePreview';
+import DocCard from '../components/doc/DocCard';
+import DocColumn from '../components/doc/DocColumn';
+import { isDocArtifact } from '../components/doc/docArtifact';
+import { docGridColumns } from '../components/doc/docLayout';
+import { useDocBesideChat } from '../components/doc/useDocBesideChat';
 import SkillCard from '../components/SkillCard';
+import ConnectorDraftCard from '../components/ConnectorDraftCard';
 import AskUserCard from '../components/AskUserCard';
+import HandOverCard from '../components/HandOverCard';
 import ChatCardShell, { cardActions } from '../components/ChatCardShell';
 import { DataVaultFormPanel } from '../components/datavault/DataVaultFormPanel';
 import { getForm as getDataVaultForm, setForm as setDataVaultForm, subscribe as subscribeDataVaultForm, clearForm as clearDataVaultForm } from '../components/datavault/formStore';
 import { FormErrorBoundary } from '../components/datavault/FormErrorBoundary';
-import { revealArtifact, attachmentRawUrl, artifactServeUrl, fetchHealth, provisionBrowser } from '../api';
+import { revealArtifact, attachmentRawUrl, artifactServeUrl, fetchHealth, provisionBrowser, openBrowserAt } from '../api';
 import { AttachmentThumbnail, useBlobImageSrc } from '../components/AttachmentThumbnail';
+import { GeneratedImageCard } from '../components/GeneratedImageCard';
 import { normalizeArtifactRecord } from '../lib/artifactPaths';
-import { canDownloadArtifact, canDownloadOrgDraft, canPreviewLocally, canPreviewOrgDraft, isImageArtifact } from '../lib/artifactKinds';
+import { BACKEND_ARTIFACT_TYPES, canDownloadArtifact, canDownloadOrgDraft, canPreviewLocally, canPreviewOrgDraft, isBackendArtifact, isHtmlArtifact, isImageArtifact, isInlineArtifact, isPublishableArtifact, isWidgetArtifact } from '../lib/artifactKinds';
+import { useLiveApps } from '../../lib/liveApps';
 import { canPreviewDocument } from '../preview/kinds';
 import { downloadArtifactFile } from '../lib/artifactDownload';
 import { openAuthenticatedResource } from '../lib/authenticatedResource';
 import { latestSkillCardIndexByKey } from '../lib/skillCards';
-import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser } from '../lib/browserSession';
+import { BROWSER_BADGE, browserSessionIdIn, conversationUsedBrowser, desktopTaskSession, latestBrowserSessionIdIn } from '../lib/browserSession';
 import { BrowserPanel } from '../components/browser/BrowserPanel';
+import BlankBrowserPanel from '../components/browser/BlankBrowserPanel';
+import ProjectBrowsers from '../components/browser/ProjectBrowsers';
+import { browserInsteadRequest } from '../lib/connectorWebsites';
+import TopShortcuts from '../components/TopShortcuts';
+import VoiceOrb from '../components/VoiceOrb';
+import { isPersonsBrowserTurn, isPositionClickCard } from '../lib/browserApproval';
+import { BROWSER_ACTION_BADGE, groupBrowserSteps } from '../lib/browserSteps';
+import { BROWSER_APPROVAL_BADGE, answeredBrowserStep } from '../lib/browserStepPrompt';
+import { BROWSER_HANDOVER_BADGE, finishedHandOverStep, isHandOverCard } from '../lib/browserHandOverPrompt';
+import { openNeeds } from '../lib/voice/callNeeds';
+import { BrowserHandOverContext } from '../lib/browserHandOverContext';
+import { dropHandBack } from '../lib/browserHandBack';
+import { useBrowserPrefs } from '../lib/browserPrefs';
+import Button from '../components/ui/Button';
 import { createBrowserWarmUp } from '../lib/browserWarmUp';
 import { useNativeOverlay } from '../lib/nativeOverlay';
 import { nextScrollAnchor } from '../lib/scrollAnchor';
@@ -62,29 +89,38 @@ import { host, isWeb } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { Crumb as CrumbButton, CrumbSep } from '../components/ui/Crumb';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { useIntersection } from '../hooks/useIntersection';
 import { useRevealOnHover } from '../hooks/useRevealOnHover';
 import { harnessLabel } from '../lib/agentLabel';
 import { artifactOpenTarget, noPreviewDownloadedNote } from '../lib/artifactActions';
-import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactLiveness } from '../lib/artifactsStore';
+import { revalidate as revalidateArtifacts, setArtifactsScope, useArtifactCardBySlug, useArtifactLiveness } from '../lib/artifactsStore';
 import { useOrgMode } from '../../lib/orgMode';
 import { displayModelLabel } from '../lib/settingsTransform';
 import { providerOverloadedButtons } from '../lib/turnErrorActions';
 import { isSkippedFailedAssistant, isOrphanUser as isOrphanUserPure, lastVisibleTurnIdx } from '../lib/turnVisibility';
 import { isThinkingActive } from '../lib/thinkingActive';
 import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
-import { addonRowLabel, queuedReasonKey } from '../lib/addons';
+import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
+import { billingActions, billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
+import { useConsoleLink } from '../hooks/useConsoleLink';
+import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
+import { cleanRequiredTier, freePlanOfferTier, tierCovers } from '../lib/subscriptionPlan';
 import { trackBillingOpened, trackKeyProvisioningRefused } from '../lib/analytics';
 import { useHubUsageContext } from '../lib/hubUsageContext';
-import { USAGE_ACTIONS, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, isBalanceEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
+import { budgetPeriodOf, budgetScopeOf, budgetModelName } from '../lib/budgetScope';
+import { USAGE_ACTIONS, upgradeAction, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, airRoom, isBalanceEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
 import { MINDSHUB_AIR_MODEL_ID } from '../lib/modelCatalog';
 import { usageNoticeBuckets } from '../lib/usageNoticePlacement';
 import { ChatScroller } from '../components/chat/ChatScroller';
 import { useStickToBottom } from '../components/chat/useStickToBottom';
 import { useDockInset } from '../components/chat/useDockInset';
+import { ReportContentButton } from '../components/chat/ReportContentButton';
 import { TurnActions } from '../components/chat/TurnActions';
+import { NextSteps } from '../components/chat/NextSteps';
+import { nextStepsFor, offersNextSteps, scheduledPromptFor } from '../lib/nextSteps';
 import { UserTurn } from '../components/chat/UserTurn';
 import i18n, { currentLocale, useTranslation } from '../../lib/i18n';
 import { productName } from '../../lib/deploymentBrand';
@@ -369,6 +405,15 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       <ArtifactRefPill slug={aboutArtifact.slug} onOpen={onOpenArtifact} />
     </div>
   ) : null;
+  // An inline artifact's Submit (ENG-4684) also carries the page's state as
+  // JSON for the agent: folded under the pill, not shown as a wall of it.
+  const submittedState = aboutArtifact?.json != null ? (
+    <div className="user-turn-artifact-state" data-testid="user-turn-artifact-state">
+      <Collapsible variant="compact" title={t('chatView.turn.submittedData')}>
+        <pre className="m-0 max-h-60 overflow-auto rounded-md bg-surface-2 p-2 font-mono text-xs text-ink-2">{aboutArtifact.json}</pre>
+      </Collapsible>
+    </div>
+  ) : null;
   const actions = deleting ? (
     <span
       // Primary ink, not the usual meta grey: the turn around it is at
@@ -395,7 +440,7 @@ function CoworkUserTurn({ content: rawContent, attachments, onDelete, onEdit, is
       turnId={turnId}
       deleting={deleting}
       attachments={attachmentRows}
-      footer={artifactPill}
+      footer={submittedState ? <>{artifactPill}{submittedState}</> : artifactPill}
       actions={shownActions}
     >
       {repair ? <ArtifactRepairCard repair={repair} projectId={projectId} streaming={streaming} /> : null}
@@ -410,7 +455,8 @@ const CHAT_ORB_SIZE = 22;
 // reading column of at least 640px, its 40px gutters, and the 320px rail.
 const RAIL_DOCK_MIN_PX = 640 + 40 * 2 + 320;
 
-// Why an answer stopped early, keyed by response.completed's incomplete_details.reason.
+// Why an answer stopped early, keyed by response.completed's incomplete_details.reason,
+// or user_stopped when the turn ended on response.cancelled (someone pressed Stop).
 // Values are chat-namespace keys, translated at render.
 const INCOMPLETE_REASON_KEYS = {
   spend_ceiling: 'chatView.incomplete.spendCeiling',
@@ -421,13 +467,14 @@ const INCOMPLETE_REASON_KEYS = {
   retry_exhausted: 'chatView.incomplete.retryExhausted',
   question_unanswered: 'chatView.incomplete.questionUnanswered',
   content_filter: 'chatView.incomplete.contentFilter',
+  user_stopped: 'chatView.incomplete.userStopped',
 };
 
 // ─── Anton answer turn — content stack ────────────────────────────────────
 // No eyebrow header: while in flight the ThinkingBlock / WorkingIndicator
 // is the single indicator; once done, a hover-only footer (bottom-right)
 // names the agent that answered and when.
-function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, deleting = false }) {
+function AnswerTurn({ state = 'done', time, children, showActions = true, copyText, onDelete, agentLabel, isLast, conversationId, messageId, deleting = false }) {
   const { t } = useTranslation('chat');
   return (
     <div
@@ -440,7 +487,9 @@ function AnswerTurn({ state = 'done', time, children, showActions = true, copyTe
       {state !== 'thinking' && (
         <div className="flex items-center gap-2">
           {showActions && !deleting && (
-            <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast} />
+            <TurnActions text={copyText || ''} copyLabel={t('chatView.turn.copyResponse')} onDelete={onDelete} isLast={isLast}>
+              <ReportContentButton conversationId={conversationId} messageId={messageId} />
+            </TurnActions>
           )}
           {/* Agent always named; the timestamp joins it when the caller
               resolved one. No message row carries `createdAt` — the server
@@ -618,21 +667,48 @@ export function artifactStepToCard(step, projectPath) {
 // down to the card because an artifact the agent created THIS turn cannot be in
 // an artifacts index that was loaded before it existed, and judging it against
 // one would mark a brand-new artifact "Deleted".
-function StepArtifacts({ steps, onOpen, projectPath, live = false }) {
+//
+// `latestInline` and `messageIndex` fold an inline card a later one shows
+// again (latestInlineArtifactByKey): one live frame per artifact.
+function StepArtifacts({ steps, onOpen, onShare, projectPath, live = false, activeDocId = null, latestInline = null, messageIndex = null, onInlineSubmit = null }) {
   const artifacts = steps?.filter((s) => s.badge === 'Artifact') || [];
   if (artifacts.length === 0) return null;
   return (
     <div className="flex flex-col gap-3 mt-1">
-      {artifacts.map((s) => (
-        <ArtifactCard
-          key={s.id}
-          artifact={artifactStepToCard(s, projectPath)}
-          onOpen={onOpen}
-          live={live}
-        />
-      ))}
+      {artifacts.map((s) => {
+        const card = artifactStepToCard(s, projectPath);
+        // A doc opens beside the chat in the doc editor, not in the file viewer.
+        if (isDocArtifact(card)) {
+          return <DocCard key={s.id} artifact={card} onOpen={onOpen} live={live} active={!!activeDocId && card.id === activeDocId} />;
+        }
+        return (
+          <ArtifactCard
+            key={s.id}
+            artifact={card}
+            onOpen={onOpen}
+            onShare={onShare}
+            live={live}
+            inlineSuperseded={isSupersededInline(latestInline, s.data, messageIndex, s.id)}
+            onInlineSubmit={onInlineSubmit}
+          />
+        );
+      })}
     </div>
   );
+}
+
+// An inline artifact a later card shows again (ENG-4684) renders as the plain
+// artifact card: "This was updated. See the latest version below." scrolls to
+// the live copy (the card marked with the same `data-inline-artifact` key),
+// and "Preview this version" opens the page as this card made it.
+export function scrollToLiveInlineArtifact(key) {
+  if (!key || typeof document === 'undefined') return false;
+  const live = [...document.querySelectorAll('[data-inline-artifact]')]
+    .filter((el) => el.getAttribute('data-inline-artifact') === key);
+  const target = live[live.length - 1];
+  if (!target) return false;
+  target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  return true;
 }
 
 // One turn's steps and ask_user cards, rendered in event order: work done
@@ -649,7 +725,34 @@ const prefixId = (msgKey, stepId) => `${msgKey}::${stepId}`;
 
 // A tool's message to the user, rendered like an agent message. Memoised: the
 // live turn re-renders on every progress line, the message never changes.
-const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId }) {
+// The page builder's plan (generate_artifact's brief): a card open while the
+// turn works, folded once its answer is done. A person's own open or close
+// wins from then on.
+const PLAN_TOOL = 'generate_artifact';
+function PlanCard({ markdown, id, conversationId, finished }) {
+  const { t } = useTranslation('chat');
+  const [chosen, setChosen] = useState(null);
+  const open = chosen ?? !finished;
+  return (
+    <div className="rounded-lg border border-[var(--line)] px-3 py-1" data-testid="plan-card">
+      <Collapsible open={open} onOpenChange={setChosen} title={t('chatView.turn.plan')}>
+        <MarkdownContent
+          text={markdown}
+          id={id}
+          complete
+          conversationId={conversationId}
+          isAssistant
+          enableForms={false}
+        />
+      </Collapsible>
+    </div>
+  );
+}
+
+const ToolMessage = memo(function ToolMessage({ markdown, id, conversationId, toolName = '', finished = false }) {
+  if (toolName === PLAN_TOOL) {
+    return <PlanCard markdown={markdown} id={id} conversationId={conversationId} finished={finished} />;
+  }
   return (
     <MarkdownContent
       text={markdown}
@@ -669,10 +772,17 @@ function justFinished(message) {
   return typeof message?._justFinishedAt === 'number' && Date.now() - message._justFinishedAt < JUST_FINISHED_MS;
 }
 
-function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null }) {
+/* With Only show the browser when I'm needed, an answered approval and a
+   hand-over handed back or stopped follow the turn's Browser row. */
+const followsBrowserRow = (step) => answeredBrowserStep(step) || finishedHandOverStep(step);
+
+function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conversationLive, reopenable = false, reply = null, onAnswered, onAnswerAsMessage, onActivateStep, live = null, idPrefix = '', collapseOnMount = false, agentLabel = null, onMoveAddonToQueue = null, imageSource = null }) {
+  // Only show the browser when I'm needed (Settings): a turn's browser steps
+  // are one row, labelled by the latest (lib/browserSteps.js).
+  const { onlyWhenNeeded } = useBrowserPrefs();
   const segments = useMemo(
-    () => splitTurnSegments(steps, { startedAt, endedAt, conversationLive, reopenable, reply }),
-    [steps, startedAt, endedAt, conversationLive, reopenable, reply],
+    () => splitTurnSegments(onlyWhenNeeded ? groupBrowserSteps(steps, { follows: followsBrowserRow }) : steps, { startedAt, endedAt, conversationLive, reopenable, reply }),
+    [steps, startedAt, endedAt, conversationLive, reopenable, reply, onlyWhenNeeded],
   );
   const liveIdx = live ? liveSegmentIndex(segments) : -1;
   // The live segment sits right before a pending question, if there is one.
@@ -686,6 +796,22 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
   const out = [];
   let prevWasCard = false;
   segments.forEach((seg, idx) => {
+    if (seg.kind === 'image') {
+      out.push(
+        // A picture generate_image wrote, where it was made (ENG-4024). Same
+        // spacing as a tool's message: it is not part of a block.
+        <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+          <GeneratedImageCard
+            image={seg.step.data || {}}
+            projectName={imageSource?.projectName ?? null}
+            projectPath={imageSource?.projectPath || ''}
+            onOpen={imageSource?.onOpen ?? null}
+          />
+        </div>,
+      );
+      prevWasCard = true;
+      return;
+    }
     if (seg.kind === 'message') {
       out.push(
         // Same spacing as a question card: the message is not part of a block.
@@ -694,6 +820,8 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             markdown={seg.step.data?.markdown || ''}
             id={prefixId(idPrefix, seg.step.id)}
             conversationId={conversationId}
+            toolName={seg.step.data?.toolName || ''}
+            finished={!live}
           />
         </div>,
       );
@@ -713,6 +841,14 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
       out.push(
         // Spacing: 4px under a block, 12px between consecutive cards.
         <div key={seg.key} style={{ marginTop: prevWasCard ? 12 : 4 }}>
+          {isHandOverCard(seg.step.data) ? (
+            <HandOverCard
+              step={seg.step}
+              conversationId={conversationId}
+              onAnswered={onAnswered}
+              ended={Boolean(seg.step.data?.answer) || seg.expired}
+            />
+          ) : (
           <AskUserCard
             step={seg.step}
             conversationId={conversationId}
@@ -722,6 +858,7 @@ function TurnSegments({ steps, startedAt, endedAt = null, conversationId, conver
             onAnswered={onAnswered}
             onAnswerAsMessage={onAnswerAsMessage}
           />
+          )}
         </div>,
       );
       prevWasCard = true;
@@ -801,17 +938,36 @@ function StepSkills({ steps, latestByKey, messageIndex, projectName }) {
   );
 }
 
-export function ArtifactCard({ artifact, onOpen, live = false }) {
+// Renders any badge='Connector' steps as inline connector template cards: a
+// template a cloud turn built, which the member saves from the card.
+function StepConnectorDrafts({ steps, onConnect }) {
+  const drafts = steps?.filter((s) => s.badge === 'Connector') || [];
+  if (drafts.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-3 mt-1">
+      {drafts.map((s) => (
+        <ConnectorDraftCard key={s.id} connector={s.data || {}} onConnect={onConnect} />
+      ))}
+    </div>
+  );
+}
+
+export function ArtifactCard({ artifact, onOpen, onShare = null, live = false, inlineSuperseded = false, onInlineSubmit = null }) {
   // This card is an artifact surface like the panel's rows, so it answers to the
   // same deployment gate. Without it the chat offered a local preview, Export
   // and Show in Finder for content an org deployment does not serve, while the
   // panel had already stopped offering them for the very same artifact.
   const { t } = useTranslation('chat');
   const orgMode = useOrgMode();
+  const liveApps = useLiveApps();
   // Same question the artifacts panel answers by simply not listing the row:
   // is this artifact still there? The card outlives the artifact because it is
   // rendered from the turn's persisted stream events, which no delete rewrites.
   const deleted = useArtifactLiveness(artifact, { live });
+  // A chat card carries no capabilities (only the artifacts list adds them),
+  // so the listed card for the same artifact says whether the person may edit it.
+  const listedCard = useArtifactCardBySlug(artifact.capabilities ? '' : artifact.slug);
+  const capabilities = artifact.capabilities || listedCard?.capabilities || null;
   const [status, setStatus] = useState(null);
   const statusTimerRef = useRef(null);
   useLayoutEffect(() => () => {
@@ -858,7 +1014,10 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
   // an image, or before the artifact card carries a serveUrl (org mode, or the
   // live-turn card streamed in ahead of ChatView.jsx's serveUrl passthrough).
   const { src: thumbSrc } = useBlobImageSrc({ url: isImage ? (artifactServeUrl(artifact) || null) : null });
-  const published = !!artifact.publishedUrl;
+  // A widget (ENG-4684) collects input in the chat and is not a deliverable:
+  // no Share, and no shared page to open (a stray published URL included).
+  const widget = isWidgetArtifact(artifact);
+  const published = !!artifact.publishedUrl && !widget;
   const hasBridge = host.isElectron || !host.isWeb;
   const canDownload = canDownloadArtifact(artifact);
   const openTarget = artifactOpenTarget({
@@ -866,6 +1025,8 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
     published,
     canPreviewInline,
     canPreviewDraft,
+    // A full-stack app: the viewer frames it at its published address.
+    canPreviewPublished: BACKEND_ARTIFACT_TYPES.has(artifact.type),
     hasBridge,
     hasDraft: canDownloadOrgDraft(artifact),
     canDownload,
@@ -926,7 +1087,11 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
        * The viewer reads the draft URL in org mode and the local bytes on
        * desktop, so it opens on either without a canonical path of its own.
        */
-      onOpen(artifact);
+      // A live inline page hands over where the user is in it (its tab or
+      // slide, scroll, hash), for the viewer to open on the same place.
+      const view = liveInline ? liveInlineViewRef.current : null;
+      if (view) onOpen(artifact, { view });
+      else onOpen(artifact);
       return;
     }
     if (openTarget === 'published') {
@@ -959,7 +1124,6 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
       showStatus('ok', t('chatView.artifactCard.opened'));
     }
     catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_open_failed", '[artifact-open] failed', e);
       showStatus('error', e?.message || t('chatView.artifactCard.couldNotOpen'));
       revalidateAfterFailure();
@@ -986,7 +1150,6 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
       await revealArtifact(path);
       showStatus('ok', platform === 'darwin' ? t('chatView.artifactCard.shownInFinder') : t('chatView.artifactCard.shownInFolder'));
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.views.ChatView", "ERROR", "artifact_reveal_failed", '[artifact-reveal] failed', e || bridgeError);
       showStatus('error', e?.message || bridgeError?.message || bridgeError || t('chatView.artifactCard.couldNotShow'));
       revalidateAfterFailure();
@@ -1003,7 +1166,7 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
       showStatus('error', t('chatView.artifactCard.deletedStatus'));
       return;
     }
-    if (!(await downloadArtifactFile(artifact, { actionPath: path }))) {
+    if (!(await downloadArtifactFile(artifact, { actionPath: path, entry: 'chat' }))) {
       showStatus('error', downloadUnavailableMessage(t('chatView.artifactCard.noDownloadableFile')));
       return;
     }
@@ -1055,8 +1218,14 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
    * A document preview keeps the file one click away beside it: Download on
    * web, and on desktop Open, which hands the file to the default app.
    */
+  // "Shared link" only once the link reaches someone besides the owner
+  // (artifactShareState, the Share button's own rule); before that it is
+  // just the artifact's link.
+  const linkShared = artifactShareState(artifact).shared === true;
   const sharedLinkAction = !deleted && showSharedLink
-    ? { label: t('chatView.artifactCard.sharedLink'), onClick: handleOpenPublished, tooltip: t('chatView.artifactCard.sharedLinkTooltip') }
+    ? linkShared
+      ? { label: t('chatView.artifactCard.sharedLink'), onClick: handleOpenPublished, tooltip: t('chatView.artifactCard.sharedLinkTooltip') }
+      : { label: t('chatView.artifactCard.openLink'), onClick: handleOpenPublished, tooltip: t('chatView.artifactCard.openLinkTooltip') }
     : null;
   const downloadAction = !deleted && openTarget !== 'download'
     && (orgMode ? canDownloadOrgDraft(artifact) : (!hasBridge && canPreviewDoc && canDownload))
@@ -1066,8 +1235,67 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
     ? { label: t('chatView.artifactCard.open'), onClick: openInDefaultApp, tooltip: t('chatView.artifactCard.openInDefaultApp') }
     : null;
   const secondaryAction = sharedLinkAction || downloadAction || openInAppAction;
+  /*
+   * Share offers the viewer's own Share panel, so it follows the viewer's rule
+   * for showing it: a page or document the person may edit, and not a full-stack
+   * live app without a page (those share through "Share with…"). Where nothing
+   * says whether they may edit it yet (an artifact the list hasn't loaded), the
+   * card offers Share and the viewer decides: it opens without the panel for
+   * someone who can't manage it. On Desktop the panel needs the local file,
+   * which the viewer would show disabled without.
+   */
+  const shareAction = onShare && !deleted
+    && !widget
+    && isPublishableArtifact(artifact)
+    && !(liveApps && BACKEND_ARTIFACT_TYPES.has(artifact.type) && !published)
+    && capabilities?.canEdit !== false
+    && (orgMode || canAct)
+    ? { label: t('chatView.artifactCard.share'), onClick: () => onShare(artifact), tooltip: t('chatView.artifactCard.shareTooltip') }
+    : null;
+  /*
+   * An artifact the agent marked to show inline (ENG-4684) shows its live page
+   * in the card body, under the same head and actions: Preview still opens it
+   * full size in the viewer. Only where this card would preview that page
+   * anyway: an HTML page, not a fullstack app (it needs the viewer's proxy),
+   * that this deployment can render and that is still there.
+   */
+  const showInline = isInlineArtifact(artifact)
+    && isHtmlArtifact(artifact)
+    && !isBackendArtifact(artifact)
+    && !canPreviewDoc
+    && openTarget === 'preview'
+    && canActivate;
+  /*
+   * A later card shows this artifact live (latestInlineArtifactByKey), so
+   * this one is the plain card: no frame until "Preview this version" opens
+   * the page as this card made it (its `revisionId`, the revision its turn
+   * captured). A card with no revision (one stored before cards carried it,
+   * or a turn whose capture failed) offers no "Preview this version": the
+   * page as it is now is the live copy below, and showing it here under that
+   * label would claim it is this reply's version. It keeps the ordinary
+   * Preview, which opens the viewer and its history.
+   */
+  const superseded = showInline && inlineSuperseded;
+  const liveInline = showInline && !superseded;
+  const versionRevisionId = superseded ? cardRevisionId(artifact) : '';
+  const [versionOpen, setVersionOpen] = useState(false);
+  const framed = liveInline || (!!versionRevisionId && versionOpen);
+  // The live frame's latest view report (usePreviewView), read by handleOpen.
+  const liveInlineViewRef = useRef(null);
   const primaryDisabled = needsLocalPath && !canAct;
   const primaryReason = primaryDisabled ? (disabledReason || t('chatView.artifactCard.noFilePath')) : '';
+  // A live inline card is already the page: no Preview button (the title
+  // still opens it full size); Share stays.
+  const openAction = liveInline
+    ? null
+    : versionRevisionId
+    ? {
+      label: versionOpen ? t('chatView.artifactCard.hideVersionPreview') : t('chatView.artifactCard.previewThisVersion'),
+      onClick: () => setVersionOpen((v) => !v),
+    }
+    : !deleted && primaryAction
+      ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
+      : null;
   const previewText = artifact.preview?.[0]?.heading || artifact.preview?.[0]?.text || displayPath;
   /*
    * Whole-card click → preview. The inner buttons (the primary action,
@@ -1084,16 +1312,25 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
           It mounts empty because `status` starts null, which is what lets
           aria-live see a content CHANGE when an action fills it. */}
       <div className="sr-only" role="status" aria-live="polite">{status?.text ?? ''}</div>
+    {/* Inline, the card is a group, not a button: a live page cannot sit
+        inside a role="button" (its content would leave the accessibility
+        tree), and its clicks belong to the page. The title and Preview still
+        open the viewer. */}
     <Card
       as="div"
-      interactive={canActivate}
+      interactive={canActivate && !framed}
       flat
       padding="none"
-      onActivate={canActivate ? handleOpen : undefined}
+      onActivate={canActivate && !framed ? handleOpen : undefined}
+      role={framed ? 'group' : undefined}
       aria-label={deleted
         ? t('chatView.artifactCard.deletedAriaLabel', { title: artifact.title })
-        : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
-      className="railed chat-artifact-card"
+        : framed
+          ? artifact.title
+          : (canActivate ? t('chatView.artifactCard.actionTarget', { action: activateLabel, target: artifact.title }) : noDestinationReason)}
+      className={cn('railed chat-artifact-card', framed && 'is-inline')}
+      data-inline-artifact={liveInline ? inlineArtifactKey(artifact) || undefined : undefined}
+      data-testid={superseded ? 'artifact-inline-superseded' : undefined}
     >
       <div
         className={cn(
@@ -1119,7 +1356,16 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
           className="m-0 block min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-base font-semibold text-ink underline-offset-[3px] enabled:hover:underline disabled:cursor-not-allowed disabled:opacity-70"
         >{artifact.title}</button>
         <span className="flex min-w-0 items-center gap-1.5 font-body text-xs text-ink-3">
-          <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+          {superseded ? (
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); scrollToLiveInlineArtifact(inlineArtifactKey(artifact)); }}
+              title={t('chatView.artifactCard.goToLatestTooltip')}
+              className="m-0 min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-body text-xs text-ink-3 underline-offset-[3px] hover:underline"
+            >{t('chatView.artifactCard.updatedSeeBelow')}</button>
+          ) : (
+            <span className="shrink-0">{artifact.kind && artifact.kind !== 'live artifact' ? artifact.kind : t('chatView.artifactCard.liveArtifact')}</span>
+          )}
           {deleted && <Badge variant="muted" size="xs">{t('chatView.artifactCard.deletedBadge')}</Badge>}
         </span>
         {/* A disabled button takes no hover, so its reason is said here, in
@@ -1139,15 +1385,37 @@ export function ArtifactCard({ artifact, onOpen, live = false }) {
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
       >
-        <ActionBar
-          size="sm"
-          align="start"
-          className="flex-wrap"
-          primary={!deleted && primaryAction
-            ? { ...primaryAction, disabled: primaryDisabled, tooltip: primaryDisabled ? undefined : primaryAction.tooltip }
-            : null}
-        />
+        {shareAction ? (
+          /* Preview stays the filled action, with Share a full outlined
+             button after it: ActionBar would put its secondary before the
+             primary, in the quiet style. */
+          <div className="flex min-w-0 flex-wrap items-center justify-start gap-1.5">
+            {openAction && (
+              <Tooltip content={openAction.tooltip} side="top">
+                <Button size="sm" variant="primary" disabled={openAction.disabled} onClick={openAction.onClick}>
+                  {openAction.label}
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip content={shareAction.tooltip} side="top">
+              <Button size="sm" variant="default" onClick={shareAction.onClick}>{shareAction.label}</Button>
+            </Tooltip>
+          </div>
+        ) : (
+          <ActionBar size="sm" align="start" className="flex-wrap" primary={openAction} />
+        )}
       </div>
+      {framed && (
+        <div className="chat-artifact-card__frame">
+          <ArtifactInlinePreview
+            artifact={artifact}
+            title={artifact.title || ''}
+            revisionId={versionRevisionId || undefined}
+            onSubmit={onInlineSubmit ? (submission) => onInlineSubmit(artifact, submission) : null}
+            onView={liveInline ? (view) => { liveInlineViewRef.current = view; } : null}
+          />
+        </div>
+      )}
       {/* The footer is the artifact's location bar: the path at rest, and the
           result of an action for the moment it is on screen. One or the
           other, so a long message never crushes the path beside it. */}
@@ -1227,6 +1495,41 @@ async function waitForServerReady(timeoutMs = 8000) {
 // behind "…").
 // buttons: [{ label, onClick, primary, disabled, busy }]. An empty list hides
 // the row (e.g. reconnect's "done" state).
+// Beside a lost connection's error while the app tries to reach the turn
+// again; the error goes away once it does.
+/** Whole seconds until `at` (ms since the epoch), never below 0. */
+export function secondsUntil(at, now) {
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/* A dropped connection's error: the countdown to the next try to reach the
+   turn (App's recoverDroppedTurn), with Try now, or "Trying to reconnect"
+   while a try is under way. */
+function Reconnecting({ at = null }) {
+  const { t } = useTranslation('chat');
+  // Keyed on `at` by its callers, so each try's countdown starts fresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [at]);
+  const seconds = at ? secondsUntil(at, now) : 0;
+  if (seconds > 0) {
+    return (
+      <span className="chat-reconnecting is-countdown" role="status">
+        {t('chatView.reconnectIn', { seconds })}
+        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+      </span>
+    );
+  }
+  return (
+    <span className="chat-reconnecting" role="status">
+      {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
+    </span>
+  );
+}
+
 function ActionCard({ time, agentLabel, kind, title, body, buttons = [], deleting = false }) {
   return (
     <AnswerTurn state="done" time={time} showActions={false} agentLabel={agentLabel} deleting={deleting}>
@@ -1262,7 +1565,7 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 //
 // One branch names no refill at all: an org with no free grant (the hub usage
 // read's limit is 0, from auth's `free_grant_eligible: false`) has nothing to
-// wait for, so the card says so in the console's words and asks for funds.
+// wait for, so the card says so and asks for funds.
 // `allowanceStopCopy` in lib/usageWarnings writes both branches, shared with
 // the Settings probe notice.
 //
@@ -1271,10 +1574,20 @@ function ProviderLimitCard({ time, agentLabel, deleting }) {
 // users.
 
 export function AllowanceExhaustedCard({
-  time, agentLabel, resetAt, usage, isBillingOwner, deleting = false,
+  time, agentLabel, resetAt, usage, isBillingOwner, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
+  /* ENG-4186: on a Free plan the highest-intent moment offers Plus first.
+     No plan (gate off, older server) or no right to buy: no button, and the
+     card reads exactly as before. */
+  const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
+  const getPlus = upgrade.plan?.tier === 'free' && upgrade.canOffer('plus');
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && offersBilling()) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   /* A desktop or hosted turn carries the gate's reset_at. A hosted turn from a
      cowork-server that predates it arrives with none, and the hub usage read
      carries the same allowance's refill, so the free way forward still has a
@@ -1286,10 +1599,15 @@ export function AllowanceExhaustedCard({
       agentLabel={agentLabel}
       // The gate only issues this code when the org has no
       // balance to fall onto, so the turn ended.
-      kind={t('chatView.kinds.billing')}
+      kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
       title={t('chatView.cards.taskStopped')}
       body={allowanceStopCopy({ resetAt, usage })}
-      buttons={[
+      buttons={billingActions([
+        ...(getPlus ? [{
+          label: upgradeAction('plus').label,
+          onClick: () => upgrade.open('plus', 'allowance_card'),
+          primary: true,
+        }] : []),
         {
           label: t('chatView.cards.addFunds'),
           // The click, not an impression — same rule as
@@ -1299,19 +1617,88 @@ export function AllowanceExhaustedCard({
           // once and this one is not the exception.
           onClick: () => {
             trackBillingOpened('included_allowance_exhausted');
-            host.openExternal(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
+            host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
-          primary: true,
+          primary: !getPlus,
         },
         // Only offer auto top up when it isn't already on.
         ...(usage?.autoTopUp?.enabled ? [] : [{
           label: USAGE_ACTIONS.setUpAutoTopUp.label,
           onClick: () => {
             trackBillingOpened('included_allowance_exhausted');
-            host.openExternal(usageActionUrl(USAGE_ACTIONS.setUpAutoTopUp, { isBillingOwner }));
+            host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.setUpAutoTopUp, { isBillingOwner })));
           },
         }]),
-      ]}
+      ])}
+    />
+  );
+}
+
+/*
+ * A stop the person bought a plan from while it was on screen:
+ * the plan now covers what stopped, so the card says so and offers to send
+ * the task again, in place of the ways to pay it no longer needs.
+ */
+function PlanBoughtCard({ time, agentLabel, tier, onTryAgain, deleting }) {
+  const { t } = useTranslation('chat');
+  return (
+    <ActionCard
+      deleting={deleting}
+      time={time}
+      agentLabel={agentLabel}
+      kind={t('chatView.kinds.billing')}
+      title={t('chatView.cards.taskStopped')}
+      body={t('chatView.cards.planNowActive', { tier })}
+      buttons={onTryAgain ? [{ label: t('chatView.cards.tryAgain'), onClick: onTryAgain, primary: true }] : []}
+    />
+  );
+}
+
+/*
+ * A Plus or Pro window is used up (`window_allowance_exhausted`, ENG-4186):
+ * the model is one the plan covers, one of its two rolling windows (5 hours
+ * or 7 days) is spent, and the wallet cannot carry the task past it. The gate
+ * sends when that window frees up (`resetAt`) and which window it was. The
+ * card says the task is paused until then, and offers the two ways to keep
+ * going now: funds, and on Plus, Pro. Never a dollar or token figure.
+ */
+export function WindowAllowanceExhaustedCard({
+  time, agentLabel, resetAt, allowanceWindow, isBillingOwner, deleting = false,
+}) {
+  const { t } = useTranslation('chat');
+  const upgrade = useUpgradeOffer();
+  const consoleLink = useConsoleLink();
+  if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  const until = formatResetTime(resetAt);
+  const windowKey = allowanceWindow === '7d' || allowanceWindow === '5h' ? allowanceWindow : 'other';
+  // The mobile copy names the window and when it frees up, and nothing about the balance.
+  const body = until
+    ? t(billingCopyKey('chatView.cards.windowPausedUntil'), { window: windowKey, time: until })
+    : t(billingCopyKey('chatView.cards.windowPaused'), { window: windowKey });
+  const offerPro = upgrade.plan?.tier === 'plus' && upgrade.canOffer('pro');
+  return (
+    <ActionCard
+      deleting={deleting}
+      time={time}
+      agentLabel={agentLabel}
+      kind={t(offersBilling() ? 'chatView.kinds.billing' : 'chatView.kinds.usage')}
+      title={t('chatView.cards.windowUsedUpTitle')}
+      body={body}
+      buttons={billingActions([
+        {
+          label: t('chatView.cards.addFunds'),
+          // The click only; token_cap_hit counted the impression on receipt.
+          onClick: () => {
+            trackBillingOpened('window_allowance_exhausted');
+            host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+          },
+          primary: true,
+        },
+        ...(offerPro ? [{
+          label: upgradeAction('pro').label,
+          onClick: () => upgrade.open('pro', 'window_card'),
+        }] : []),
+      ])}
     />
   );
 }
@@ -1334,27 +1721,50 @@ function switchToAirButtons(onSwitchToAir) {
  * `isBalanceEmpty` does not flag), as after a top up, today's allowance says
  * nothing about why this task stopped, so neither branch below speaks from it.
  * A read with no balance says nothing about the wallet either way:
- * cowork-server's `HubUsageView` leaves it null when the wallet read fails or
- * the caller may not see the wallet, as in a starter-tier org. The stop stands
- * then, and both branches stay open.
+ * cowork-server's `MindsHubUsageView` (`cowork/schemas/mindshub_usage.py`)
+ * leaves it null when the wallet read fails or the caller may not see the
+ * wallet, as in a starter-tier org. The stop stands then, and both branches
+ * stay open.
  *
- * - The free allowance has room. auth's `access.py` always lets a free-bucket
- *   model run while its allowance lasts, whatever the wallet holds, so the stop
- *   was a priced model. Offer the switch, when the caller has one.
+ * - Air has room (`airRoom`). Without a paid plan that is the free allowance:
+ *   auth's `access.py` always lets a free-bucket model run while its allowance
+ *   lasts, whatever the wallet holds, so the stop was a priced model. On Plus
+ *   or Pro, Air runs on the plan's windows, so it has room while none is used
+ *   up, and the sentence names the plan's allowance instead. Offer the switch,
+ *   when the caller has one.
  * - The free allowance is spent and its refill time is usable. Name both
  *   resources and the free way forward, in `allowanceStopCopy`'s words, which
  *   the spent-allowance card uses for the same state.
  * - Anything else (usage dark, no grant, uncapped, no usable time, no switch
- *   to offer, a wallet that can pay now): the fixed copy, exactly as before.
+ *   to offer, a wallet that can pay now, a Plus or Pro plan with a window used
+ *   up): the fixed copy, exactly as before. On Plus or Pro, `freeAllowanceState`
+ *   gives no figure, because the read's allowance figure is the plan's windows
+ *   there, not a free allowance, so the spent branch never speaks there.
  *
  * `usage` is the `/hub/usage/` view (null outside the provider).
  */
 export function BalanceEmptyCard({
-  time, agentLabel, usage, isBillingOwner, onSwitchToAir, deleting = false,
+  time, agentLabel, usage, isBillingOwner, onSwitchToAir, coveredByTier = null, onTryAgain, latest = true, deleting = false,
 }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
+  const upgrade = useUpgradeOffer();
+  const subscribed = usePaidPlanSinceMount(upgrade.plan);
+  /* `token_limit` also carries an own-key provider's out-of-quota refusal,
+     which no MindsHub plan lifts: only a MindsHub turn is offered one. */
+  const onMindsHub = (useHubUsageContext()?.providerType ?? 'minds-cloud') === 'minds-cloud';
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
+  if (latest && subscribed && onMindsHub && offersBilling() && tierCovers(upgrade.plan.tier, coveredByTier)) {
+    return <PlanBoughtCard time={time} agentLabel={agentLabel} tier={upgrade.plan.tier} onTryAgain={onTryAgain} deleting={deleting} />;
+  }
   const free = freeAllowanceState(usage);
+  const room = airRoom(usage);
+  if (!offersBilling()) {
+    return <ActionCard time={time} agentLabel={agentLabel} deleting={deleting}
+      kind={t('chatView.kinds.usage')} title={t('chatView.cards.taskStopped')}
+      body={free.status === 'spent' ? allowanceStopCopy({ usage }) : t('chatView.cards.providerLimitBody')}
+      buttons={room ? switchToAirButtons(onSwitchToAir) : []} />;
+  }
   const walletPaysNow = !!usage?.balance && !isBalanceEmpty(usage.balance);
   const refill = formatResetTime(free.resetsAt);
   const addFunds = {
@@ -1365,20 +1775,33 @@ export function BalanceEmptyCard({
     // every paint.
     onClick: () => {
       trackBillingOpened('token_limit');
-      host.openExternal(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
+      host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
     },
     primary: true,
   };
+  /* A Free organization is offered the plan that covers the model, whether
+     or not a card is saved. A saved card is what turns the spent allowance
+     into this 402 instead of the spent-allowance card, so without this a
+     person who once saved a card never saw a plan again. Not once the wallet
+     can pay: the stop no longer applies then. */
+  const offerTier = walletPaysNow || !onMindsHub ? null : freePlanOfferTier(upgrade.plan?.tier, coveredByTier);
+  const plan = offerTier && upgrade.canOffer(offerTier) ? {
+    label: upgradeAction(offerTier).label,
+    onClick: () => upgrade.open(offerTier, 'balance_card'),
+    primary: true,
+  } : null;
+  const ways = plan ? [plan, { ...addFunds, primary: false }] : [addFunds];
   // Fixed copy, not the server string: the
   // gateway's wording predates pay as you go.
-  let body = t('chatView.cards.balanceRanOut');
-  let buttons = [addFunds];
-  if (!walletPaysNow && free.status === 'has_room' && onSwitchToAir) {
-    body = t('chatView.cards.balanceEmptyAirLeft');
-    buttons = [addFunds, ...switchToAirButtons(onSwitchToAir)];
+  let body = t(billingCopyKey('chatView.cards.balanceRanOut'));
+  let buttons = billingActions(ways);
+  if (!walletPaysNow && room && onSwitchToAir) {
+    body = t(room === 'plan' ? 'chatView.cards.balanceEmptyAirOnPlan' : 'chatView.cards.balanceEmptyAirLeft');
+    buttons = [...billingActions(ways), ...switchToAirButtons(onSwitchToAir)];
   } else if (!walletPaysNow && free.status === 'spent' && refill) {
     body = allowanceStopCopy({ usage });
   }
+  if (plan) body = `${body} ${t('chatView.cards.planOffer', { tier: offerTier })}`;
   return (
     <ActionCard
       deleting={deleting}
@@ -1395,8 +1818,8 @@ export function BalanceEmptyCard({
 }
 
 /*
- * Free MindsHub Air paused for everyone (`free_serving_paused`): auth's daily
- * free-Air spend fuse tripped (`free_air_daily_spend_fuse_exceeded`, issued by
+ * Free serving paused for everyone (`free_serving_paused`): auth's daily
+ * free spend fuse tripped (`free_air_daily_spend_fuse_exceeded`, issued by
  * auth's `entitlements/views/inference_authorize.py`). It stops only orgs whose
  * wallet cannot pay, it is not this user's allowance, and it lifts at the next
  * UTC midnight, which the gate sends as reset_at on a desktop or a hosted turn.
@@ -1409,6 +1832,7 @@ export function FreeServingPausedCard({
   time, agentLabel, resetAt, isBillingOwner, deleting = false,
 }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
   if (!PLATFORM_UI) {
     return (
       <ActionCard
@@ -1431,34 +1855,43 @@ export function FreeServingPausedCard({
       kind={t('chatView.kinds.usage')}
       title={t('chatView.cards.freeAirPausedTitle')}
       body={freeServingPausedCopy(resetAt)}
-      buttons={[
+      buttons={billingActions([
         {
           label: t('chatView.cards.addFunds'),
           /* The click only, like the other stopped-task cards. Its own
              trigger: a fleet-wide pause is not this user running out. */
           onClick: () => {
             trackBillingOpened('free_serving_paused');
-            host.openExternal(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }));
+            host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
           },
           primary: true,
         },
-      ]}
+      ])}
     />
   );
 }
 
 /*
- * The org's spending budget is used up (`budget_exceeded`): the gateway's 402
+ * A spending budget is used up (`budget_exceeded`): the gateway's 402
  * on a hard-capped budget, with no reset time. Credits do not lift it, so the
- * card never asks for funds; it links to Budgets, where an owner or admin
- * raises it. Air may still run on its free allowance, so the switch is offered
- * while the hub read shows room, as on the balance card.
+ * card never asks for funds; it links to Budgets, where an administrator
+ * raises it. Air may still run on the free allowance, or on Plus or Pro on the
+ * plan's windows, so the switch is offered while the hub read shows room
+ * (`airRoom`), as on the balance card, and `budgetExceededCopy` names the
+ * allowance Air runs on.
  */
 export function BudgetExceededCard({
-  time, agentLabel, usage, onSwitchToAir, deleting = false,
+  time, agentLabel, usage, onSwitchToAir, budgetScope = null, budgetPeriod = null, budgetModelLabel = null,
+  deleting = false,
 }) {
   const { t } = useTranslation('chat');
-  const budgetsUrl = useBudgetsUrl();
+  const budgetsUrl = useBudgetsUrl({ fromDenial: true });
+  if (!offersBilling()) {
+    return <ActionCard time={time} agentLabel={agentLabel} deleting={deleting}
+      kind={t('chatView.kinds.usage')} title={t('chatView.cards.taskStopped')}
+      body={t('chatView.cards.providerLimitBody')}
+      buttons={airRoom(usage) ? switchToAirButtons(onSwitchToAir) : []} />;
+  }
   if (!PLATFORM_UI) {
     return (
       <ActionCard
@@ -1471,17 +1904,17 @@ export function BudgetExceededCard({
       />
     );
   }
-  const airHasRoom = freeAllowanceState(usage).status === 'has_room';
+  const airHasRoom = !!airRoom(usage);
   return (
     <ActionCard
       deleting={deleting}
       time={time}
       agentLabel={agentLabel}
       kind={t('chatView.kinds.billing')}
-      title={t('chatView.cards.budgetUsedUpTitle')}
-      body={budgetExceededCopy({ usage })}
+      title={t('chatView.cards.budgetUsedUpTitle', { scope: budgetScopeOf(budgetScope), period: budgetPeriodOf(budgetPeriod) })}
+      body={budgetExceededCopy({ usage, budgetScope, budgetModelLabel })}
       buttons={[
-        {
+        ...billingActions([{
           label: t('chatView.cards.viewBudgets'),
           // The click only, like the other stopped-task cards.
           onClick: () => {
@@ -1489,7 +1922,7 @@ export function BudgetExceededCard({
             host.openExternal(budgetsUrl);
           },
           primary: true,
-        },
+        }]),
         ...(airHasRoom ? switchToAirButtons(onSwitchToAir) : []),
       ]}
     />
@@ -1500,6 +1933,7 @@ export function BudgetExceededCard({
    on the home screen and its first sentence must read the same. */
 export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
   return (
     <ActionCard
       deleting={deleting}
@@ -1507,20 +1941,20 @@ export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) 
       kind={t('chatView.kinds.connection')}
       title={PLATFORM_UI ? t('chatView.cards.connectProviderTitle') : t('chatView.cards.providerSetupRequiredTitle')}
       body={PLATFORM_UI
-        ? t('chatView.cards.connectProviderBody')
+        ? t(billingCopyKey('chatView.cards.connectProviderBody'))
         : t('chatView.cards.providerSetupRequiredBody')}
       buttons={PLATFORM_UI ? [
-        {
+        ...billingActions([{
           label: t('chatView.cards.startForFree'),
           // The click only. Whether this card deserves an
           // impression event of its own is an open
           // question, and is not settled here.
           onClick: () => {
             trackBillingOpened('connect_provider');
-            host.openExternal(MINDS_BILLING_URL);
+            host.openExternal(consoleLink(MINDS_BILLING_URL));
           },
           primary: true,
-        },
+        }]),
         { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: false },
       ] : []}
     />
@@ -1533,12 +1967,20 @@ export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) 
 // allowance changed, and still reads true after the bar moves on or is closed.
 // It keeps its own link: most people who reach billing from a chat notice never
 // click the bar.
-function UsageAlertCard({ time, agentLabel, kind, resetsAt, fractionLeft, isBillingOwner }) {
+function UsageAlertCard({
+  time, agentLabel, kind, resetsAt, fractionLeft, isBillingOwner,
+  allowanceWindow = null, percentUsed = null, onWallet = false,
+}) {
   const { t } = useTranslation('chat');
-  if (!PLATFORM_UI) return null;
+  const consoleLink = useConsoleLink();
+  // Inside the mobile app only the lines that name no wallet show: the free
+  // allowance or a plan window running low, and a plan window used up that
+  // paused the task. A window that put the task on the wallet stays hidden.
+  const namesNoWallet = kind === 'free_low' || kind === 'window_low' || (kind === 'window_exhausted' && !onWallet);
+  if (!PLATFORM_UI || (!offersBilling() && !namesNoWallet)) return null;
   const open = (action) => () => {
     trackBillingOpened('usage_alert', undefined, kind);
-    host.openExternal(usageActionUrl(action, { isBillingOwner }));
+    host.openExternal(consoleLink(usageActionUrl(action, { isBillingOwner })));
   };
   if (kind === 'auto_top_up_failed') {
     // The one notice that asks for something, so it stays a card.
@@ -1548,36 +1990,51 @@ function UsageAlertCard({ time, agentLabel, kind, resetsAt, fractionLeft, isBill
         agentLabel={agentLabel}
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.autoTopUpFailedTitle')}
-        body={t('chatView.cards.autoTopUpFailedBody')}
-        buttons={[
+        body={t(billingCopyKey('chatView.cards.autoTopUpFailedBody'))}
+        buttons={billingActions([
           { label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true },
           { label: USAGE_ACTIONS.updatePaymentMethod.label, onClick: open(USAGE_ACTIONS.updatePaymentMethod) },
-        ]}
+        ])}
       />
     );
   }
   // One quiet line, not a card: the composer bar says the same a few pixels
   // below. Running low says what is true of the allowance, not of this turn:
   // the router resolves per turn and can land on a paid model.
-  // No usable refill time drops the clause rather than leaving "refills".
+  // No usable reset time drops the clause rather than leaving a bare "resets at".
   const refillsAt = formatResetTime(resetsAt);
-  const text = kind === 'free_low'
-    ? (refillsAt
+  // A Plus or Pro window: its share left, or that it filled up, and when more
+  // is available. Never a dollar or token figure.
+  const windowVars = { window: allowanceWindow === '7d' ? '7d' : '5h', time: refillsAt || '', percent: `${Math.max(0, 100 - Math.round(Number(percentUsed) || 0))}%` };
+  let text;
+  if (kind === 'window_low') {
+    text = refillsAt ? t('chatView.usageAlert.windowLowResets', windowVars) : t('chatView.usageAlert.windowLow', windowVars);
+  } else if (kind === 'window_exhausted') {
+    if (onWallet) text = t('chatView.usageAlert.windowOnWallet', windowVars);
+    else text = refillsAt ? t('chatView.usageAlert.windowUsedUntil', windowVars) : t('chatView.usageAlert.windowUsed', windowVars);
+  } else if (kind === 'free_low') {
+    text = refillsAt
       ? t('chatView.usageAlert.freeLowRefills', { percent: formatPercentShort(fractionLeft), time: refillsAt })
-      : t('chatView.usageAlert.freeLow', { percent: formatPercentShort(fractionLeft) }))
-    : (refillsAt
+      : t('chatView.usageAlert.freeLow', { percent: formatPercentShort(fractionLeft) });
+  } else {
+    text = refillsAt
       ? t('chatView.usageAlert.freeUsedUntil', { time: refillsAt })
-      : t('chatView.usageAlert.freeUsed'));
+      : t('chatView.usageAlert.freeUsed');
+  }
   return (
     <div className="my-3 flex flex-wrap items-center gap-x-1.5 font-body text-xs text-ink-3">
       <Icon of={CircleAlert} size={14} />
       <span>{text}</span>
-      <span aria-hidden="true">·</span>
-      <button
-        type="button"
-        onClick={open(USAGE_ACTIONS.viewUsage)}
-        className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
-      >{USAGE_ACTIONS.viewUsage.label}</button>
+      {offersBilling() && (
+        <>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={open(USAGE_ACTIONS.viewUsage)}
+            className="border-0 bg-transparent p-0 m-0 font-body text-xs underline underline-offset-2 text-[color:inherit] cursor-pointer hover:text-ink-2"
+          >{USAGE_ACTIONS.viewUsage.label}</button>
+        </>
+      )}
     </div>
   );
 }
@@ -1679,6 +2136,7 @@ function RateLimitedCard({
 // Settings too.
 function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, providerLabel, deleting = false }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [err, setErr] = useState(null);
@@ -1698,7 +2156,7 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
         // this handler did about it, and joins the paywall funnel.
         trackKeyProvisioningRefused('billing_opened');
         trackBillingOpened('key_provisioning_refused');
-        host.openExternal(MINDS_BILLING_URL);
+        host.openExternal(consoleLink(MINDS_BILLING_URL));
         return;
       }
       if (!res?.ok) {
@@ -1798,9 +2256,11 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
  */
 export function ModelUnavailableCard({
   time, agentLabel, onOpenSettings, code, failedModel, onSwitchToAir, modelLabels,
-  isBillingOwner = false, deleting = false,
+  isBillingOwner = false, requiredTier = null, deleting = false,
 }) {
   const { t } = useTranslation('chat');
+  const consoleLink = useConsoleLink();
+  const upgrade = useUpgradeOffer();
   // Same naming rule as the picker (ENG-1638): MindsHub's catalog label when we
   // hold one, else the id-derived form. This card used to call the bare
   // prettifier, so the row the user had just picked as "MindsHub Air" came back
@@ -1829,6 +2289,50 @@ export function ModelUnavailableCard({
       />
     );
   }
+  /* A model outside the plan (`model_not_in_tier`, ENG-4186): the plan's
+     allowance does not cover it and the wallet cannot pay for it. Both ways
+     out work: a plan that covers it (the tier the gate named), or funds, which
+     pay for any model at API rates on any plan. */
+  if (code === 'model_not_in_tier') {
+    const tier = cleanRequiredTier(requiredTier);
+    const offerTier = tier || upgrade.tier;
+    const canUpgrade = !!offerTier && upgrade.canOffer(offerTier);
+    // Inside the mobile app it reads like the credit denial below: the model
+    // is unavailable, with no plan to buy and no word about the balance.
+    const billing = offersBilling();
+    return (
+      <ActionCard
+        deleting={deleting}
+        time={time}
+        agentLabel={agentLabel}
+        kind={t('chatView.kinds.model')}
+        title={billing
+          ? t('chatView.model.notInTierTitle', { model: label })
+          : t('chatView.model.unavailableTitle', { model: label })}
+        body={billing
+          ? t('chatView.model.notInTierBody', { model: label, tier: tier || 'other' })
+          : t('chatView.model.askOperatorBody')}
+        buttons={[
+          ...billingActions([
+            ...(canUpgrade ? [{
+              label: upgradeAction(offerTier).label,
+              onClick: () => upgrade.open(offerTier, 'model_card'),
+              primary: true,
+            }] : []),
+            {
+              label: t('chatView.cards.addFunds'),
+              onClick: () => {
+                trackBillingOpened('model_not_in_tier');
+                host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+              },
+              primary: !canUpgrade,
+            },
+          ]),
+          ...switchToAirButtons(onSwitchToAir),
+        ]}
+      />
+    );
+  }
   const denied = code === 'model_access_denied';
   // One handler for both button rows, so the recorded trigger always matches the
   // card that was actually rendered (ENG-1533). Both rows offer Top up balance,
@@ -1840,9 +2344,9 @@ export function ModelUnavailableCard({
     trackBillingOpened(denied ? 'model_access_denied' : 'model_disabled');
     // Only a credit denial opens the add-credits dialog: credits cannot turn a
     // disabled model back on, so that row keeps the plain billing page.
-    host.openExternal(denied ? usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }) : MINDS_BILLING_URL);
+    host.openExternal(consoleLink(denied ? usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner }) : MINDS_BILLING_URL));
   };
-  const title = denied
+  const title = denied && offersBilling()
     ? t('chatView.model.needsCreditsTitle', { model: label })
     : t('chatView.model.unavailableTitle', { model: label });
 
@@ -1857,11 +2361,11 @@ export function ModelUnavailableCard({
       kind={t('chatView.kinds.model')}
       title={title}
       body={denied
-        ? t('chatView.model.needsCreditsBody')
+        ? t(offersBilling() ? 'chatView.model.needsCreditsBody' : 'chatView.model.askOperatorBody')
         : t('chatView.model.disabledBody')}
       buttons={denied
         ? [
-            { label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true },
+            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling, primary: true }]),
             // Only while Air can still run (free allowance or a payable
             // wallet) — a switch offer into another locked model is the same
             // dead end this card exists to close.
@@ -1869,7 +2373,7 @@ export function ModelUnavailableCard({
           ]
         : [
             { label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent'), primary: true },
-            { label: t('chatView.model.topUpBalance'), onClick: openBilling },
+            ...billingActions([{ label: t('chatView.model.topUpBalance'), onClick: openBilling }]),
           ]}
     />
   );
@@ -1922,11 +2426,26 @@ function ProviderOverloadedCard({
    own list, [] when it had none: a resend passes it to onSend so the files and
    Drive references go with the question again, and an empty list keeps the
    composer's staged files out of the resend. */
+/* Whether the stop at `i` is still the task's open one: nothing was sent after
+   it. A plan bought mid-chat turns only that card into "send it again", so an
+   older stop never offers to resend a message the person has moved on from. */
+function isLatestStop(visibleMessages, i) {
+  return !visibleMessages.slice(i + 1).some((m) => m?.role === 'user');
+}
+
 function lastUserMessageBefore(visibleMessages, i) {
   for (let j = i - 1; j >= 0; j--) {
     const m = visibleMessages[j];
     if (m?.role === 'user' && typeof m.content === 'string' && m.content) {
-      return { text: m.content, attachments: Array.isArray(m.attachments) ? m.attachments : [] };
+      // The doc it was sent beside, when this app sent it: a resend goes with
+      // that one, never with whatever doc is open now. Asked for as a doc, it
+      // is asked for as one again.
+      return {
+        text: m.content,
+        attachments: Array.isArray(m.attachments) ? m.attachments : [],
+        docContext: m.docContext || null,
+        output: m.output || null,
+      };
     }
   }
   return null;
@@ -1951,9 +2470,12 @@ export function redirectForTask(redirects, taskId) {
 }
 
 // Module-level so the per-task debounce survives switching tasks (ENG-3188).
-const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
+export const warmBrowser = createBrowserWarmUp(() => provisionBrowser());
 
 // ─── Main view ───────────────────────────────────────────────────────────
+/** Sent for the person when they click Done after the turn that handed them the browser ended. */
+export const BROWSER_DONE_MESSAGE = 'Done: I handed the browser back to you. Carry on from where you stopped.';
+
 export default function ChatView({
   task,
   // The last /health snapshot, for the diagnostics a user copies off a failed
@@ -1984,12 +2506,33 @@ export default function ChatView({
   connectors,
   onAttachFiles,
   onAddGoogleDriveFiles,
+  onAddNotionPages,
   onAddGoogleDriveProjectFiles,
   onAddSharePointFiles,
   onFetchGoogleDriveProjectFiles,
   onRemoveGoogleDriveProjectFile,
+  onAddNotionProjectPages,
+  onFetchNotionProjectPages,
+  onRemoveNotionProjectPage,
   disabledConnections,
   onUpdateConnectorMute,
+  onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
+  dictationAvailable = false,
+  // A voice call asked to show this task's browser: {taskId, sessionId, at}.
+  browserRequest = null,
+  // The project's tasks ({id, title}), for the browser pane's list of the
+  // project's browsers, and how to go to another task's browser.
+  projectTasks = null,
+  onOpenTaskBrowser = null,
+  // On a phone: the voice call's card, shown at the top of the chat.
+  phoneCallCard = null,
+  // On a phone: the voice call itself (useVoiceCall's), for the speaking orb
+  // shown in place of the card while the browser is expanded.
+  phoneCall = null,
+  // Bumped by the phone top bar's browser icon: open this task's browser.
+  openBrowserSignal = 0,
   browserSwitch = null,
   onRemoveAttachment,
   onPinTask,
@@ -2009,6 +2552,8 @@ export default function ChatView({
   deletingTurnMessageId = null,
   onSubmitDataVaultForm,
   onNavigateToConnectors,
+  // Opens a saved custom connector's connect form from its draft card.
+  onConnectCustomConnector,
   onDismissConnectForm,
   onCancelModify,
   onDisconnectModify,
@@ -2036,6 +2581,9 @@ export default function ChatView({
   onAddQueuedToTask,
   onMoveAddonToQueue,
   onResendQueued,
+  // A doc to open beside this chat as it shows, then `onDocDocked`.
+  dockDoc = null,
+  onDocDocked,
   agentLabel,
   // Conversation ids the server currently has an active producer for
   // (App.jsx's cross-client sync feed). Used to decide whether an
@@ -2043,6 +2591,10 @@ export default function ChatView({
   // resurrects unanswered questions from persisted history, and a
   // click on one with no live run behind it would 404.
   inFlightSet,
+  // ({ prompt, projectId, answerKey }) — opens the new-schedule form filled
+  // in with the message a finished answer replied to; a save marks that
+  // answer scheduled (lib/scheduledAnswers). Without it, no schedule step.
+  onScheduleFromChat = null,
   // Pending composer redirects from App.jsx, keyed by conversation id:
   // {[taskId]: {text, attachments, bump}}. A question appeared while messages
   // were queued for that task, so their text and files are handed back to its
@@ -2064,7 +2616,7 @@ export default function ChatView({
 }) {
   const { t } = useTranslation('chat');
   const scrollRef = useRef(null);
-  const { isNarrow, paneFloats } = useBreakpoint();
+  const { isNarrow, paneFloats, isMobile } = useBreakpoint();
   // Wide: inline grid column. Narrow: fixed overlay from the right.
   const [railOpen, setRailOpen] = useState(true);
   const [railNarrowOpen, setRailNarrowOpen] = useState(false);
@@ -2112,7 +2664,9 @@ export default function ChatView({
   const effectiveRailOpen = !pane && !railFloats && railOpen;
   // A comparison pane never resends on its own: it would give one side a
   // turn the other never got, and the two would stop being comparable.
-  const sendAgain = pane ? undefined : (text, attachments) => onSend?.(text, attachments);
+  const sendAgain = pane ? undefined : (text, attachments, docContext = null, output = null) => (
+    onSend?.(text, attachments, { docContext, ...(output ? { output } : {}) })
+  );
   const railOverlayOpen = !pane && railFloats && railNarrowOpen;
   /* The floating rail drawer counts as an overlay, so the desktop browser
      pane's native view steps aside rather than draw over it. */
@@ -2122,15 +2676,53 @@ export default function ChatView({
   /* The figure source (a LinkedFigureSource) whose file is open in the
      figure viewer. null = closed. */
   const [figureFileSource, setFigureFileSource] = useState(null);
+  /* The project-relative path of a generated image open in the file viewer
+     (ENG-4024). null = closed. */
+  const [openImagePath, setOpenImagePath] = useState(null);
   // Inline ArtifactCard → viewer. HTML artifacts open in the sandboxed
   // iframe modal; text artifacts (.md/.txt/.csv) open the same viewer
   // but render via the inline text path (no iframe, no OS handoff).
   // Anything else still routes through the Electron OS handler via
   // openPath inside the card.
   const [previewArt, setPreviewArt] = useState(null);
-  const handleArtifactOpen = (artifact) => {
+  const isStreaming = task.messages.some((m) => m.role === '_streaming');
+  // The doc open beside the chat. A doc the agent creates in this
+  // conversation opens here the moment it exists. A comparison pane has no
+  // right-hand column, so no doc opens there.
+  const docSide = useDocBesideChat({
+    taskId: task?.id, projectId: project?.id, streaming: isStreaming, onSend, enabled: !pane,
+  });
+  // A doc the app brought this chat up for ("Edit with agent" on a doc from
+  // the library) opens beside it, once.
+  useEffect(() => {
+    if (!dockDoc) return;
+    docSide.open(dockDoc);
+    onDocDocked?.();
+  }, [dockDoc, docSide.open, onDocDocked]);
+  // A new object per Share click, so the viewer opens its panel once per click.
+  const [previewShare, setPreviewShare] = useState(null);
+  // Where a live inline page was when its Preview was clicked (a new object
+  // per click), for the viewer to open on the same place.
+  const [previewViewRequest, setPreviewViewRequest] = useState(null);
+  const handleArtifactOpen = (artifact, { view = null } = {}) => {
+    if (isDocArtifact(artifact)) {
+      docSide.open(artifact);
+      return;
+    }
     // The card already filters: it only calls onOpen for previewable
     // types (HTML / md / txt / csv). Dispatch straight to the viewer.
+    setPreviewShare(null);
+    setPreviewViewRequest(view ? { view } : null);
+    setPreviewArt(artifact);
+  };
+  const handleArtifactShare = (artifact) => {
+    // A doc shares from its own pane, which knows the page follows its edits.
+    if (isDocArtifact(artifact)) {
+      docSide.open(artifact);
+      return;
+    }
+    setPreviewShare({});
+    setPreviewViewRequest(null);
     setPreviewArt(artifact);
   };
   // Task settings menu (kebab in header).
@@ -2182,7 +2774,6 @@ export default function ChatView({
   };
   const cancelTitleRename = () => setTitleEditing(false);
 
-  const isStreaming = task.messages.some((m) => m.role === '_streaming');
   // A mid-task send holds its queue slot while the server decides (ENG-4194);
   // the running turn already shows it as "Sending…", so the chip appears only
   // if that turn ends first.
@@ -2200,12 +2791,15 @@ export default function ChatView({
   const usageBuckets = usageNoticeBuckets(visibleMessages, task.usageNotices);
   const usageCard = (n) => (
     <UsageAlertCard
-      key={`usage-${n.createdAt}-${n.kind}-${n.fractionLeft ?? ''}`}
+      key={`usage-${n.createdAt}-${n.kind}-${n.fractionLeft ?? ''}-${n.window ?? ''}`}
       time={formatMetaTime(n.createdAt)}
       agentLabel={agentLabel}
       kind={n.kind}
       resetsAt={n.resetsAt}
       fractionLeft={n.fractionLeft}
+      allowanceWindow={n.window ?? null}
+      percentUsed={n.percentUsed ?? null}
+      onWallet={!!n.onWallet}
       isBillingOwner={isBillingOwner}
     />
   );
@@ -2220,6 +2814,16 @@ export default function ChatView({
   const dialogMessageCount = visibleMessages.filter((m) => ['user', 'assistant', 'error', 'provider_required'].includes(m.role)).length;
   const streamingMsg = task.messages.find((m) => m.role === '_streaming');
   const artifactProjectPath = task.projectPath || project?.path || '';
+  // Where an inline generated image (ENG-4024) is read from: the project the
+  // chat runs in, whose folder is Anton's workspace. The project's slug
+  // addresses its files route and is never shown. Memoised so the turn
+  // segments it rides into don't re-render on its account.
+  const projectSlug = project?.name ?? null;
+  const generatedImageSource = useMemo(() => ({
+    projectName: projectSlug,
+    projectPath: artifactProjectPath,
+    onOpen: setOpenImagePath,
+  }), [projectSlug, artifactProjectPath]);
   // Which project's artifacts the liveness store should describe. An effect, not
   // a render-time call: the store emits. Both deps are primitives, so an equal
   // scope cannot re-trigger it.
@@ -2238,19 +2842,383 @@ export default function ChatView({
      the next message, so the live turn's own session stays viewable, and its
      Browser step stays clickable, until that turn ends. */
   const [shownBrowserId, setShownBrowserId] = useState(null);
+  const shownBrowserRef = useRef(null);
+  shownBrowserRef.current = shownBrowserId;
+  /* Bumped when a hand-back asks the pane to show its browser, so a pane
+     that already gave up on its viewer asks again (BrowserPanel's
+     `retrySignal`). */
+  const [browserRetry, setBrowserRetry] = useState(0);
+  // Bumped by closing the pane and by a task change, so a browser still
+  // opening doesn't show after it, or in another task.
+  const openSeqRef = useRef(0);
   useEffect(() => {
+    openSeqRef.current += 1;
     setShownBrowserId(null);
+    /* A task change takes the pane off this browser, so a hand-back still
+       waiting for its viewer ends, whoever asked for it (the hand-over card,
+       or a voice call's browser_done), and a later hand-over never gets it
+       (lib/browserHandBack.js). Null at first mount, so StrictMode's extra
+       cleanup ends nothing. */
+    return () => dropHandBack(shownBrowserRef.current);
   }, [task.id]);
   const liveBrowserId = browserSessionIdIn(streamingMsg?.steps);
+  /* With Only show the browser when I'm needed on (Settings, the default),
+     the pane doesn't open while the agent browses: only when it's the
+     person's turn, a card the browser asks them (a held step to approve, a
+     sign-in, a CAPTCHA or another hand-over), keyed by that card so each
+     new one opens it again. The browser button opens it at any time. */
+  const { onlyWhenNeeded } = useBrowserPrefs();
+  const personsTurnId = (streamingMsg?.steps || []).find(isPersonsBrowserTurn)?.data?.question_id || null;
+  const personsTurnBrowserId = personsTurnId
+    ? (liveBrowserId || latestBrowserSessionIdIn(visibleMessages, streamingMsg))
+    : null;
   useEffect(() => {
-    if (browserOn && liveBrowserId) setShownBrowserId(liveBrowserId);
-  }, [browserOn, liveBrowserId, task.id]);
+    if (browserOn && liveBrowserId && !onlyWhenNeeded) setShownBrowserId(liveBrowserId);
+  }, [browserOn, liveBrowserId, task.id, onlyWhenNeeded]);
+  useEffect(() => {
+    if (!browserOn || !onlyWhenNeeded || !personsTurnBrowserId) return;
+    // A phone push notification is the natural follow-up here once the iPhone app lands.
+    setShownBrowserId(personsTurnBrowserId);
+    setBrowserMinimized(false);
+  }, [browserOn, onlyWhenNeeded, personsTurnId, personsTurnBrowserId, task.id]);
   const viewable = (sessionId) => !!sessionId && (browserOn || sessionId === liveBrowserId);
-  const browserOpen = !pane && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
+  // A request (a voice call's show_browser or browser_done) applies once:
+  // coming back to the task later doesn't open the pane again. Like the
+  // hand-over card's, it asks a pane that gave up on its viewer to try again.
+  const appliedBrowserRequestRef = useRef(null);
+  useEffect(() => {
+    if (browserRequest?.taskId !== task.id || !browserRequest.sessionId) return;
+    if (appliedBrowserRequestRef.current === browserRequest.at) return;
+    appliedBrowserRequestRef.current = browserRequest.at;
+    setShownBrowserId(browserRequest.sessionId);
+    setBrowserRetry((n) => n + 1);
+  }, [browserRequest, task.id]);
+  /* Show browser on the web shows the pane at once: the start page while the
+     task's browser opens (`openingBrowser`), then that browser, on the blank
+     tab it opened (`blankOpenedId`). */
+  const [openingBrowser, setOpeningBrowser] = useState(false);
+  const [blankOpenedId, setBlankOpenedId] = useState(null);
+  useEffect(() => { setOpeningBrowser(false); setBlankOpenedId(null); }, [task.id]);
+  // A doc open beside the chat holds the right-hand column; the browser pane,
+  // in any of its states, comes back when the doc closes.
+  const docHoldsColumn = Boolean(docSide.doc);
+  const browserOpen = !pane && !docHoldsColumn && (host.isWeb || host.supportsInAppBrowser) && viewable(shownBrowserId);
+  const openingBrowserOpen = !pane && !docHoldsColumn && openingBrowser && !browserOpen && host.isWeb;
+  /* The top-right Show browser icon, in a task whose browser is off or could
+     not open: a blank page that asks where to go. The real pane takes its
+     place as soon as the turn's Browser step arrives. */
+  const [blankBrowser, setBlankBrowser] = useState(false);
+  useEffect(() => { setBlankBrowser(false); }, [task.id]);
+  useEffect(() => { if (browserOpen) setBlankBrowser(false); }, [browserOpen]);
+  const blankBrowserOpen = !pane && !docHoldsColumn && blankBrowser && !browserOpen && (host.isWeb || host.supportsInAppBrowser);
+  const browserPaneOpen = browserOpen || blankBrowserOpen || openingBrowserOpen;
+  /* On a phone the pane docks at the top of the chat (no taller than half
+     the screen) and minimizes to its header instead of closing. It expands
+     when Anton starts using the browser, and minimizes when the turn ends so
+     the answer shows. */
+  const [browserMinimized, setBrowserMinimized] = useState(false);
+  useEffect(() => { setBrowserMinimized(false); }, [task.id]);
+  useEffect(() => { if (liveBrowserId && !onlyWhenNeeded) setBrowserMinimized(false); }, [liveBrowserId, onlyWhenNeeded]);
+  const wasStreamingRef = useRef(false);
+  useEffect(() => {
+    if (wasStreamingRef.current && !isStreaming && isMobile && browserOpen) setBrowserMinimized(true);
+    wasStreamingRef.current = isStreaming;
+  }, [isStreaming, isMobile, browserOpen]);
+  const browserDock = isMobile && !pane
+    ? { collapsed: browserMinimized, onToggle: () => setBrowserMinimized((m) => !m) }
+    : null;
+  // Anton handed the browser to the person (the viewer says so): it opens,
+  // and the strip under it says what to do.
+  const [browserHandoff, setBrowserHandoff] = useState(null);
+  // It comes back by itself once the person did what it waits for (the viewer says so).
+  const [handoffWatching, setHandoffWatching] = useState(false);
+  /* Whether a turn ran while the person held the browser: a turn that ended
+     waiting for them can't see Done, so Done carries it on (`onBrowserControl`).
+     A turn still running sees Done itself, and one the person stopped stays
+     stopped: from the composer (`stopTurn`) or the hand-over card's Stop
+     (`stopTask` in the card's context). The card's Stop ends the turn only
+     once anton reads it, so until that turn ends it no longer counts as held
+     (`stoppedFromCardRef`). */
+  const heldThroughTurnRef = useRef(false);
+  const stoppedFromCardRef = useRef(false);
+  const streamingRef = useRef(isStreaming);
+  streamingRef.current = isStreaming;
+  if (browserHandoff && isStreaming && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+  useEffect(() => { if (!isStreaming) stoppedFromCardRef.current = false; }, [isStreaming]);
+  useEffect(() => {
+    setBrowserHandoff(null);
+    heldThroughTurnRef.current = false;
+    stoppedFromCardRef.current = false;
+  }, [task.id, shownBrowserId]);
+  const onBrowserControl = (holder, reason, watching = false) => {
+    setHandoffWatching(holder === 'human' && watching);
+    if (holder === 'human') {
+      setBrowserHandoff(reason || tc('browser.handOverFallback', { agent: harnessLabel(task?.harness) || 'Anton' }));
+      setBrowserMinimized(false);
+      if (streamingRef.current && !stoppedFromCardRef.current) heldThroughTurnRef.current = true;
+      return;
+    }
+    setBrowserHandoff(null);
+    const waiting = heldThroughTurnRef.current && !streamingRef.current;
+    heldThroughTurnRef.current = false;
+    if (waiting && onSend) onSend(BROWSER_DONE_MESSAGE);
+  };
+  // Stop: the turn didn't end waiting on the person, so Done carries nothing on.
+  const stopTurn = onStop ? (...args) => {
+    heldThroughTurnRef.current = false;
+    return onStop(...args);
+  } : onStop;
+  const askingUser = (streamingMsg?.steps || []).some(
+    (s) => s.badge === 'AskUser' && !s.data?.answer && !isPositionClickCard(s.data),
+  );
+  /* Overlay mode only: below 640 the pane docks and carries the phone's own
+     strip; from 1160 up the pane sits beside the chat, already visible. */
+  const browserPaneOverlay = paneFloats && !isMobile;
+  /* What the overlay strip says is waiting, read from the card itself (not
+     `browserHandoff`/`handoffWatching` below, which come from the viewer and
+     can lag the card: a hand-over card can open before the viewer reports who
+     holds the browser). `openNeed` already excludes answered and
+     auto-approved cards and tells a hand-over from a plain question by the
+     card's own prompt; this is deliberately narrower than `askingUser` above,
+     which lets an auto-approved card through. */
+  const browserWaitNeed = browserPaneOverlay ? openNeeds(streamingMsg?.steps)[0] || null : null;
+  /* Whether the step is the person's turn in the browser, by its id prefix
+     (isPersonsBrowserTurn's own test), not by whether `openNeed` managed to
+     parse its prompt into a hand-over: both the message and the button must
+     agree on this even when the prompt doesn't match the shape anton writes
+     (changed wording, a multi-line reason), where `openNeed` falls back to
+     `kind: 'question'`. Disagreeing would tell the person to go to a chat
+     that has nothing for them (the question wording, no button) or hand them
+     a button that takes the page away mid hand-over. */
+  const browserWaitIsHandOver = Boolean(browserWaitNeed) && /^browser:(?!approve:)/.test(browserWaitNeed.questionId);
+  const browserWaitMessage = !browserWaitNeed ? ''
+    : browserWaitIsHandOver
+    // The page's own host leads the reason, so a lookalike page can't pass
+    // its words off as the app's (LocalBrowserStage's own hint, the same way).
+    // `site`/`watching` are unset when the prompt didn't parse; `text` is
+    // still the card's own text either way (its full prompt, in that case).
+    ? (browserWaitNeed.watching
+      ? tc('browser.overlayHandOverWatching', { site: browserWaitNeed.site || tc('browser.aNewTab'), reason: browserWaitNeed.text, agent: harnessLabel(task?.harness) || 'Anton' })
+      : tc('browser.overlayHandOver', { site: browserWaitNeed.site || tc('browser.aNewTab'), reason: browserWaitNeed.text }))
+    : tc('browser.overlayQuestion', { agent: harnessLabel(task?.harness) || 'Anton' });
+  /* The live region announces content CHANGES, so its text is held in state
+     and written from an effect rather than rendered straight from
+     `browserWaitMessage`: a region whose first commit already has the text
+     is silent (AskUserCard.jsx's own announcement does the same). Gated on
+     the panel actually being mounted: the card and the panel's own open
+     often land in the same commit (the default "only when needed" path),
+     and filling the announcement in that same commit would mean the
+     region's first commit, once the footer mounts, already has the text. */
+  const [browserWaitAnnouncement, setBrowserWaitAnnouncement] = useState('');
+  useEffect(() => {
+    setBrowserWaitAnnouncement(browserPaneOpen ? browserWaitMessage : '');
+  }, [browserWaitMessage, browserPaneOpen]);
+  const phoneBrowserExpanded = Boolean(browserDock) && browserPaneOpen && !browserMinimized;
+  // While it is expanded the page under it stays put: no scroll, so typing in
+  // the address row can't move the screen.
+  useEffect(() => {
+    if (!phoneBrowserExpanded) return undefined;
+    const root = document.documentElement;
+    root.classList.add('phone-browser-open');
+    // No zoom while it is open: a tap in the browser's own address field
+    // happens inside its frame, where the app's focus-based zoom lock
+    // (useViewportZoomLock) never hears it.
+    const meta = document.querySelector('meta[name="viewport"]');
+    const viewportBefore = meta?.getAttribute('content') || null;
+    meta?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
+    // The phone's keyboard, while the composer under the browser has focus:
+    // the composer rides above it (--phone-keyboard, globals.css).
+    const keepTop = () => {
+      window.setTimeout(() => window.scrollTo(0, 0), 0);
+      const vv = window.visualViewport;
+      const keyboard = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+      root.style.setProperty('--phone-keyboard', `${keyboard}px`);
+    };
+    window.addEventListener('focusin', keepTop);
+    window.visualViewport?.addEventListener('resize', keepTop);
+    return () => {
+      root.classList.remove('phone-browser-open');
+      root.style.removeProperty('--phone-keyboard');
+      if (meta && viewportBefore !== null) meta.setAttribute('content', viewportBefore);
+      window.removeEventListener('focusin', keepTop);
+      window.visualViewport?.removeEventListener('resize', keepTop);
+    };
+  }, [phoneBrowserExpanded]);
   /* The inline pane holds the right-hand column, where a docked rail would
      go, so the rail and its Expand button step aside. A rail that floats
      opens over the pane instead. */
-  const railHidden = browserOpen && !paneFloats && !railFloats;
+  const railHidden = browserPaneOpen && !paneFloats && !railFloats;
+  const latestBrowserId = latestBrowserSessionIdIn(visibleMessages, streamingMsg);
+  // Always there where a browser can show: the browser Anton last used here,
+  // or the blank page.
+  // Only while the shared browser is on for this task (Settings, beta, and the task's own switch).
+  const showBrowserShortcut = !browserPaneOpen && Boolean(browserOn) && (host.isWeb || host.supportsInAppBrowser);
+  // An address typed in the blank page opens in the task's own browser, with
+  // no agent: through the server on the web, the app's own browser on the
+  // desktop. The real pane then shows it.
+  /** `url` null opens the task's browser on a blank tab, where the real pane shows the start page. */
+  const openUrlInTask = async (url) => {
+    const seq = openSeqRef.current;
+    let sessionId;
+    if (host.isWeb) {
+      sessionId = (await openBrowserAt(task.id, url))?.session_id;
+    } else {
+      sessionId = await desktopTaskSession(task.id);
+      await host.inAppBrowser.open(sessionId, url);
+    }
+    if (seq !== openSeqRef.current) return sessionId;
+    if (sessionId) {
+      if (url === null) setBlankOpenedId(sessionId);
+      setShownBrowserId(sessionId);
+    }
+    setOpeningBrowser(false);
+    return sessionId;
+  };
+  useEffect(() => {
+    if (openBrowserSignal) openBrowserFromShortcut();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openBrowserSignal]);
+  // On the web, the project's browsers beside the pane's X.
+  const projectBrowsers = host.isWeb && browserOn && projectTasks ? (
+    <ProjectBrowsers
+      taskId={task.id}
+      tasks={projectTasks}
+      onReopen={(url) => { void openUrlInTask(url).catch(() => {}); }}
+      onOpenTaskBrowser={onOpenTaskBrowser}
+    />
+  ) : null;
+  const openBrowserFromShortcut = () => {
+    setBrowserMinimized(false);
+    if (viewable(latestBrowserId)) {
+      setShownBrowserId(latestBrowserId);
+      return;
+    }
+    /* No browser here yet: open the task's real browser on a blank tab, so
+       the pane is the same one the agent uses, with the start page over the
+       blank tab. The standalone start page stays for a browser that is off or
+       that could not open. */
+    if (!browserOn) {
+      setBlankBrowser(true);
+      return;
+    }
+    if (host.isWeb) setOpeningBrowser(true);
+    const seq = openSeqRef.current;
+    const fallBack = () => {
+      if (seq !== openSeqRef.current) return;
+      setOpeningBrowser(false);
+      setBlankBrowser(true);
+    };
+    openUrlInTask(null).then((id) => { if (!id) fallBack(); }, fallBack);
+  };
+  const closeBrowserPanel = () => {
+    // A closed pane shows this browser no more: a hand-back waiting for its viewer ends.
+    dropHandBack(shownBrowserId);
+    openSeqRef.current += 1;
+    setOpeningBrowser(false);
+    setShownBrowserId(null);
+  };
+  const closeBlankBrowser = () => { openSeqRef.current += 1; setBlankBrowser(false); };
+  /* The pane's footer, overlay mode only: a live region, mounted whether or
+     not anything is waiting (so its first text change is heard, not its
+     first mount), plus the visible strip while something is. A hand-over
+     gets the message and no button: its whole instruction is to work in the
+     page, so a button whose only effect takes the page away is the wrong
+     offer; a plain question's button closes the pane it sits on (each panel
+     closes itself differently) and returns to the card. */
+  const browserWaitFooter = (closePane) => (browserPaneOverlay ? (
+    <>
+      <div className="sr-only" role="status" aria-live="polite">{browserWaitAnnouncement}</div>
+      {browserWaitMessage && (
+        <div className="browser-panel__wait-strip">
+          <p>{browserWaitMessage}</p>
+          {!browserWaitIsHandOver && (
+            <Button size="sm" onClick={() => { closePane(); scrollToBottom(); }}>
+              {tc('browser.overlayGoToQuestion')}
+            </Button>
+          )}
+        </div>
+      )}
+    </>
+  ) : null);
+  const browserNode = (
+    <>
+      {(browserOpen || openingBrowserOpen) && (
+        <BrowserPanel
+          sessionId={browserOpen ? shownBrowserId : null}
+          startBlank={openingBrowserOpen || (browserOpen && shownBrowserId === blankOpenedId)}
+          agentLabel={harnessLabel(task?.harness) || 'Anton'}
+          onClose={closeBrowserPanel}
+          extraActions={projectBrowsers}
+          dock={browserDock}
+          onControl={onBrowserControl}
+          retrySignal={browserRetry}
+          taskKey={task.id}
+          onSend={onSend ? (text) => onSend(text) : undefined}
+          onDraft={(text) => setComposerPrefill((prev) => ({ text, bump: (prev?.bump || 0) + 1, append: true }))}
+          onOpenUrl={openUrlInTask}
+          footer={browserWaitFooter(closeBrowserPanel)}
+        />
+      )}
+      {blankBrowserOpen && (
+        <BlankBrowserPanel
+          taskKey={task.id}
+          agentLabel={harnessLabel(task?.harness) || 'Anton'}
+          browserOn={!!browserOn}
+          onSend={onSend ? (text) => onSend(text) : undefined}
+          onOpenUrl={openUrlInTask}
+          onClose={closeBlankBrowser}
+          dock={browserDock}
+          footer={browserWaitFooter(closeBlankBrowser)}
+        />
+      )}
+    </>
+  );
+  // A phone's task: the call's card, then the browser, then the chat. With
+  // the browser expanded over the top 80%, the card gives way to a small orb
+  // at its bottom edge, and the strip under it speaks only when Anton needs
+  // the person.
+  const needsUser = browserHandoff && handoffWatching
+    ? tc('browser.phoneYourTurnWatching', { reason: browserHandoff, agent: harnessLabel(task?.harness) || 'Anton' })
+    : browserHandoff
+    ? tc('browser.phoneYourTurn', { reason: browserHandoff })
+    : askingUser ? tc('browser.phoneQuestion', { agent: harnessLabel(task?.harness) || 'Anton' }) : '';
+  // Otherwise the strip says what Anton is doing right now: the live step.
+  const liveSteps = (streamingMsg?.steps || []).filter((s) => s.badge !== 'AskUser' && s.label);
+  const nowDoing = isStreaming
+    ? (liveSteps[liveSteps.length - 1]?.label || tc('browser.phoneWorking'))
+    : tc('browser.phoneDone');
+  const callLive = Boolean(phoneCall && phoneCall.phase !== 'idle' && phoneCall.phase !== 'ended');
+  const phoneDock = browserDock && (phoneCallCard || browserPaneOpen) ? (
+    <div className="chat-phone-dock">
+      {!phoneBrowserExpanded && phoneCallCard}
+      {browserNode}
+      {/* Under the expanded browser: the call's orb (or a button to start
+          one) beside what Anton needs from the person or else what he's
+          doing, and the composer under them (globals.css). */}
+      {phoneBrowserExpanded && (
+        <div className={`phone-browser-strip${needsUser ? ' is-asking' : ''}`}>
+          {callLive ? (
+            <VoiceOrb call={phoneCall} onClick={() => setBrowserMinimized(true)} />
+          ) : onStartVoiceCall ? (
+            <button
+              type="button"
+              className="phone-browser-strip__talk"
+              aria-label={tc('browser.talkTo', { agent: harnessLabel(task?.harness) || 'Anton' })}
+              onClick={() => onStartVoiceCall()}
+            >
+              {Ico.mic(16)}
+            </button>
+          ) : null}
+          <div className="phone-browser-strip__text" role="status" aria-live="polite">
+            <p>{needsUser || nowDoing}</p>
+            {needsUser && <Button size="sm" onClick={() => setBrowserMinimized(true)}>{tc('browser.phoneMinimize')}</Button>}
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null;
+  // The floating Expand button's spot, when it shows; the icons sit beside it.
+  const expandShown = !pane && !railHidden && !(effectiveRailOpen || railOverlayOpen);
   /* The web browser takes a while to wake, so a task that used it starts it
      when it opens and when the person types. The desktop has nothing to
      start. */
@@ -2266,8 +3234,14 @@ export default function ChatView({
      Browser step shows its session in the pane; any other step opens its
      cells in the scratchpad viewer, under its message's key `prefix`. */
   const activateStep = (prefix) => (step) => {
-    if (step?.badge === BROWSER_BADGE) {
-      if (viewable(step.data?.sessionId)) setShownBrowserId(step.data.sessionId);
+    // A Browser step, a browser call, a turn's browser row or a browser step
+    // the person answered shows its browser.
+    if (step?.badge === BROWSER_BADGE || step?.badge === BROWSER_ACTION_BADGE || step?.badge === BROWSER_APPROVAL_BADGE || step?.badge === BROWSER_HANDOVER_BADGE) {
+      const sessionId = step.data?.sessionId || latestBrowserId;
+      if (viewable(sessionId)) {
+        setShownBrowserId(sessionId);
+        setBrowserMinimized(false);
+      }
       return;
     }
     if (prefix) setOpenScratchpadStepId(prefixId(prefix, step.id));
@@ -2348,6 +3322,18 @@ export default function ChatView({
     () => latestSkillCardIndexByKey(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
     [visibleMessages, streamingMsg],
   );
+  // One live frame per inline artifact (ENG-4684): the latest card showing it
+  // inline keeps the frame, earlier ones fold to a chip. Same order as skills.
+  const latestInlineArtifact = useMemo(
+    () => latestInlineArtifactByKey(streamingMsg ? [...visibleMessages, streamingMsg] : visibleMessages),
+    [visibleMessages, streamingMsg],
+  );
+  // An inline page's Submit is a chat turn, sent the way a question card's
+  // typed answer is: the quick-edit bar's prompt about the artifact, plus the
+  // page's state. [] so it does not take the composer's staged files.
+  const handleInlineSubmit = onSend
+    ? (artifact, { state, message }) => onSend(inlineSubmitChatPrompt(artifact, message, state), [])
+    : null;
 
   const stick = useStickToBottom(scrollRef);
   const { scrollToBottom, follow: followEnd, anchorLastTurn } = stick;
@@ -2405,21 +3391,14 @@ export default function ChatView({
   // load. Re-running once a load settles re-checks a reader who is still
   // parked at the top and needs the page after this one.
   const loadEarlierSentinelRef = useRef(null);
-  useEffect(() => {
-    if (!task.hasMoreMessages || !onLoadEarlierMessages) return undefined;
-    if (typeof IntersectionObserver === 'undefined') return undefined;
-    const root = scrollRef.current;
-    const sentinel = loadEarlierSentinelRef.current;
-    if (!root || !sentinel) return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => { if (entries.some((e) => e.isIntersecting)) onLoadEarlierMessages({ auto: true }); },
-      // Start the fetch slightly before the top is actually reached, so the
-      // page is usually already there by the time the reader gets there.
-      { root, rootMargin: '200px 0px 0px 0px' },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [task.hasMoreMessages, task.id, onLoadEarlierMessages, loadingEarlierMessages]);
+  useIntersection(
+    loadEarlierSentinelRef,
+    (intersecting) => { if (intersecting) onLoadEarlierMessages({ auto: true }); },
+    // Start the fetch slightly before the top is actually reached, so the
+    // page is usually already there by the time the reader gets there.
+    { rootRef: scrollRef, rootMargin: '200px 0px 0px 0px', enabled: !!(task.hasMoreMessages && onLoadEarlierMessages) },
+    [task.id, onLoadEarlierMessages, loadingEarlierMessages],
+  );
 
   // Outer ref + conv-column ref. The orb canvas binds to the conv
   // column so the floating orb is naturally clipped to that area
@@ -2454,17 +3433,70 @@ export default function ChatView({
   }, [streamingMsg]);
 
   const deleteInFlight = deletingTurnMessageId != null;
+  /* The hand-over card's browser, pane and carry-on (components/HandOverCard).
+     A turn that ended while the person held the browser carries on from the
+     card's Done, continue as from the browser's Done (onBrowserControl), and
+     only once: the flag that would send it again is cleared first. */
+  const handOverBrowserId = liveBrowserId || latestBrowserId;
+  /* A Done that waits for the pane's viewer is for the hand-over open when
+     it was asked for, and a voice call's browser_done has no card to end its
+     wait. So the wait ends when that hand-over is answered mid-turn (the
+     browser came back another way: nothing is left to hand back), and when
+     the task starts a new turn (whatever waits is for an earlier turn's
+     hand-over). A viewer that comes later then never runs an old Done for
+     the next hand-over. A turn that ends with its hand-over still open
+     leaves the wait alone: that Done still carries the task on
+     (onBrowserControl). */
+  const openHandOverId = (streamingMsg?.steps || [])
+    .find((s) => s.badge === 'AskUser' && !s.data?.answer && isHandOverCard(s.data))?.data?.question_id || null;
+  useEffect(() => {
+    if (!openHandOverId) return undefined;
+    const browser = handOverBrowserId;
+    return () => { if (streamingRef.current) dropHandBack(browser); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openHandOverId]);
+  const turnSeenRef = useRef({ taskId: null, streaming: false });
+  useEffect(() => {
+    const before = turnSeenRef.current;
+    turnSeenRef.current = { taskId: task.id, streaming: isStreaming };
+    if (before.taskId === task.id && !before.streaming && isStreaming) dropHandBack(handOverBrowserId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task.id, isStreaming]);
+  const handOverValue = useMemo(() => ({
+    sessionId: handOverBrowserId,
+    paneShown: browserOpen && !browserMinimized,
+    openBrowser: () => {
+      setBrowserMinimized(false);
+      if (viewable(handOverBrowserId)) {
+        setShownBrowserId(handOverBrowserId);
+        // A pane that already gave up on its viewer asks again, so the hand-back gets one or ends.
+        setBrowserRetry((n) => n + 1);
+      } else {
+        // No pane shows this browser here: a hand-back waiting for its viewer ends.
+        dropHandBack(handOverBrowserId);
+      }
+    },
+    continueTask: onSend ? () => {
+      heldThroughTurnRef.current = false;
+      onSend(BROWSER_DONE_MESSAGE);
+    } : null,
+    stopTask: () => {
+      heldThroughTurnRef.current = false;
+      if (streamingRef.current) stoppedFromCardRef.current = true;
+    },
+    agentLabel: harnessLabel(task?.harness) || 'Anton',
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [handOverBrowserId, browserOpen, browserMinimized, onSend, task?.harness, browserOn, liveBrowserId]);
+
   // The artifact viewer's chat bar (ENG-4227) mirrors the agent's reply to a
   // message it sent into this chat, from these same messages.
   // Quick edits from the artifact viewer, adjacent ones merged into one card.
   const quickEditPlan = planQuickEditCards(visibleMessages);
-  const chatTranscript = useMemo(
-    () => ({ conversationId: task?.id || null, messages: task?.messages || [] }),
-    [task?.id, task?.messages],
-  );
+  const chatTranscript = useTaskTranscript(task);
 
   return (
     <ChatTranscriptContext.Provider value={chatTranscript}>
+    <BrowserHandOverContext.Provider value={handOverValue}>
     <div
       ref={chatRef}
       // minmax(0, 1fr) is critical — bare `1fr` lets the grid track EXPAND
@@ -2479,7 +3511,9 @@ export default function ChatView({
       // row past the container — the scroll bar never appears. 1fr forces
       // the row to fill the container height so the inner overflowY can
       // create a real scroll context.
-      className={`flex-1 min-h-0 grid grid-rows-[1fr] transition-[grid-template-columns] duration-layout ease-out bg-transparent font-body text-ink-2 relative overflow-hidden ${browserOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      className={`flex-1 min-h-0 grid grid-rows-[1fr] ${docSide.resizing ? '' : 'transition-[grid-template-columns] duration-layout ease-out'} bg-transparent font-body text-ink-2 relative overflow-hidden ${browserPaneOpen && !paneFloats ? 'grid-cols-[minmax(0,1fr)_minmax(440px,50%)]' : effectiveRailOpen ? 'grid-cols-[minmax(0,1fr)_320px]' : 'grid-cols-[minmax(0,1fr)_0px]'}`}
+      // A doc open beside the chat takes the right column (the rail steps aside).
+      style={docSide.doc && !isNarrow ? { gridTemplateColumns: docGridColumns(docSide.share, docSide.expanded) } : undefined}
     >
       <OrbitProvider
         canvasRef={convRef}
@@ -2495,7 +3529,7 @@ export default function ChatView({
         // for the "header + scrollable body" layout — the 1fr row pins
         // the scroll area to the column's available height, so the inner
         // overflowY can actually scroll.
-        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
+        className={`relative overflow-hidden grid ${pane ? 'grid-rows-[1fr]' : phoneDock ? 'grid-rows-[auto_auto_1fr]' : 'grid-rows-[auto_1fr]'} min-w-0 min-h-0`}
       >
         {/* Floating expand-rail button — appears on the right edge of
             the conv column when the rail is collapsed. Mirror of the
@@ -2523,6 +3557,16 @@ export default function ChatView({
             {Ico.panelExpandLeft(16)}
           </button>
         </Tooltip>)}
+
+        {/* Beside it: the browser icon. With the rail open it sits beside
+            its Collapse button instead. */}
+        {!pane && !(effectiveRailOpen || railOverlayOpen) && (
+          <TopShortcuts
+            className="chat-top-shortcuts absolute top-3.5 z-10"
+            style={{ right: expandShown ? 44 : 14 }}
+            onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
+          />
+        )}
 
         {/* Header — reserve the shell-owned titlebar-safe inset on top so the
             breadcrumbs drop below the macOS traffic lights (and the floating
@@ -2716,6 +3760,8 @@ export default function ChatView({
           }}
         />
 
+        {phoneDock}
+
         {isClaudeCodeTask ? (
           <CodingTerminal
             taskId={task.id}
@@ -2889,25 +3935,30 @@ export default function ChatView({
                   const balanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <BalanceEmptyCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       usage={hubUsage?.usage}
                       isBillingOwner={isBillingOwner}
+                      coveredByTier={modelMeta?.modelCoveredByTier?.[taskModelId] ?? null}
+                      onTryAgain={balanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(balanceResend.text, balanceResend.attachments, balanceResend.docContext, balanceResend.output)
+                        : undefined}
                       /* The switch resends the failed message on Air, so it
                          needs one to resend, and a task already on Air has
                          nothing to switch to. */
                       onSwitchToAir={
                         onSwitchToAirAndResend && balanceResend && taskModelId !== MINDSHUB_AIR_MODEL_ID
-                          ? () => onSwitchToAirAndResend(balanceResend.text, balanceResend.attachments)
+                          ? () => onSwitchToAirAndResend(balanceResend.text, balanceResend.attachments, balanceResend.docContext)
                           : undefined
                       }
                     />
                   );
                 }
-                /* Free MindsHub Air paused fleet-wide by auth's daily spend
-                   fuse: not this user's allowance, and funds get them going. */
+                /* Free serving paused fleet-wide by auth's daily spend fuse:
+                   not this user's allowance, and funds get them going. */
                 if (m.code === 'free_serving_paused') {
                   return (
                     <FreeServingPausedCard
@@ -2920,7 +3971,7 @@ export default function ChatView({
                     />
                   );
                 }
-                /* The org's spending budget is used up: Budgets, not funds,
+                /* A spending budget is used up: Budgets, not funds,
                    and Air while its free allowance has room. */
                 if (m.code === 'budget_exceeded') {
                   const budgetResend = lastUserMessageBefore(visibleMessages, i);
@@ -2931,6 +3982,9 @@ export default function ChatView({
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       usage={hubUsage?.usage}
+                      budgetScope={m.budgetScope}
+                      budgetPeriod={m.budgetPeriod}
+                      budgetModelLabel={m.budgetModel ? budgetModelName(m.budgetModel, modelLabels) : null}
                       onSwitchToAir={
                         onSwitchToAirAndResend && budgetResend && taskModelId !== MINDSHUB_AIR_MODEL_ID
                           ? () => onSwitchToAirAndResend(budgetResend.text, budgetResend.attachments)
@@ -2962,7 +4016,8 @@ export default function ChatView({
                  *
                  * `model_restricted` shares the card: an org admin's model
                  * rule, which the card answers with Open Settings only. */
-                if (m.code === 'model_access_denied' || m.code === 'model_disabled' || m.code === 'model_restricted') {
+                if (m.code === 'model_access_denied' || m.code === 'model_disabled' || m.code === 'model_restricted'
+                  || m.code === 'model_not_in_tier') {
                   const deniedResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <ModelUnavailableCard
@@ -2975,6 +4030,7 @@ export default function ChatView({
                       failedModel={m.failedModel}
                       modelLabels={modelLabels}
                       isBillingOwner={isBillingOwner}
+                      requiredTier={m.requiredTier ?? null}
                       onSwitchToAir={
                         onSwitchToAirAndResend && deniedResend
                           ? () => onSwitchToAirAndResend(deniedResend.text, deniedResend.attachments)
@@ -2995,7 +4051,7 @@ export default function ChatView({
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       onOpenSettings={onOpenSettings}
-                      onRetry={resend && sendAgain ? () => sendAgain(resend.text, resend.attachments) : undefined}
+                      onRetry={resend && sendAgain ? () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output) : undefined}
                       reconnectable={m.reconnectable}
                       providerLabel={m.providerLabel}
                       errorText={m.content}
@@ -3086,7 +4142,7 @@ export default function ChatView({
                       title={t('chatView.errors.contentRecoveryTitle')}
                       body={t('chatView.errors.contentRecoveryBody')}
                       buttons={resend && sendAgain
-                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                         : []}
                     />
                   );
@@ -3137,7 +4193,7 @@ export default function ChatView({
                         ? t('chatView.errors.billingUnavailableBody')
                         : t('chatView.errors.providerUnauthorizedBody')}
                       buttons={resend && sendAgain
-                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                         : []}
                     />
                   );
@@ -3162,7 +4218,7 @@ export default function ChatView({
                       title={t('chatView.errors.workerUnresponsiveTitle')}
                       body={t('chatView.errors.workerUnresponsiveBody')}
                       buttons={resend && sendAgain
-                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                         : []}
                     />
                   );
@@ -3186,7 +4242,7 @@ export default function ChatView({
                         : t('chatView.errors.modelTimeoutOperatorBody')}
                       buttons={[
                         ...(resend && sendAgain
-                          ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                          ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                           : []),
                         ...(PLATFORM_UI ? [{ label: t('chatView.cards.openSettings'), onClick: () => onOpenSettings?.('agent') }] : []),
                       ]}
@@ -3210,7 +4266,7 @@ export default function ChatView({
                       title={t('chatView.errors.turnLostTitle')}
                       body={t('chatView.errors.turnLostBody')}
                       buttons={resend && sendAgain
-                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                         : []}
                     />
                   );
@@ -3233,9 +4289,12 @@ export default function ChatView({
                       agentLabel={agentLabel}
                       kind={t('chatView.kinds.agent')}
                       title={t('chatView.errors.stalledTitle')}
-                      body={t('chatView.errors.stalledBody', { product: productName('Cowork') })}
+                      body={<>
+                        {t('chatView.errors.stalledBody', { product: productName('Cowork') })}
+                        {m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}
+                      </>}
                       buttons={resend && !turnMayBeRunning && sendAgain
-                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments), primary: true }]
+                        ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
                         : []}
                     />
                   );
@@ -3245,14 +4304,35 @@ export default function ChatView({
                 // names the refill time as a free alternative and says what
                 // credits actually unlock (ENG-1537).
                 if (m.code === 'included_allowance_exhausted') {
+                  const allowanceResend = lastUserMessageBefore(visibleMessages, i);
                   return (
                     <AllowanceExhaustedCard
+                      latest={isLatestStop(visibleMessages, i)}
                       key={messageKey(m, i)}
                       deleting={deletingThisTurn}
                       time={formatMetaTime(m.createdAt)}
                       agentLabel={agentLabel}
                       resetAt={m.resetAt}
                       usage={hubUsage?.usage}
+                      isBillingOwner={isBillingOwner}
+                      onTryAgain={allowanceResend && sendAgain && !(isStreaming || inFlightSet?.has(task.id))
+                        ? () => sendAgain(allowanceResend.text, allowanceResend.attachments, allowanceResend.docContext, allowanceResend.output)
+                        : undefined}
+                    />
+                  );
+                }
+                // A Plus or Pro window used up with an empty wallet (gateway
+                // 429 `window_allowance_exhausted`, ENG-4186): paused until
+                // the window frees up, with funds and Pro as ways on.
+                if (m.code === 'window_allowance_exhausted') {
+                  return (
+                    <WindowAllowanceExhaustedCard
+                      key={messageKey(m, i)}
+                      deleting={deletingThisTurn}
+                      time={formatMetaTime(m.createdAt)}
+                      agentLabel={agentLabel}
+                      resetAt={m.resetAt}
+                      allowanceWindow={m.allowanceWindow ?? null}
                       isBillingOwner={isBillingOwner}
                     />
                   );
@@ -3270,7 +4350,7 @@ export default function ChatView({
                       agentLabel={agentLabel}
                       body={m.content}
                       retryAt={m.retryAt}
-                      onRetry={rlResend && sendAgain ? () => sendAgain(rlResend.text, rlResend.attachments) : undefined}
+                      onRetry={rlResend && sendAgain ? () => sendAgain(rlResend.text, rlResend.attachments, rlResend.docContext, rlResend.output) : undefined}
                     />
                   );
                 }
@@ -3291,7 +4371,7 @@ export default function ChatView({
                       title={t('chatView.errors.serverBusyTitle')}
                       body={m.content}
                       retryAt={m.retryAt}
-                      onRetry={busyResend && sendAgain ? () => sendAgain(busyResend.text, busyResend.attachments) : undefined}
+                      onRetry={busyResend && sendAgain ? () => sendAgain(busyResend.text, busyResend.attachments, busyResend.docContext, busyResend.output) : undefined}
                     />
                   );
                 }
@@ -3313,7 +4393,7 @@ export default function ChatView({
                       body={m.content}
                       retryAt={m.retryAt}
                       onRetry={unavailableResend && sendAgain
-                        ? () => sendAgain(unavailableResend.text, unavailableResend.attachments)
+                        ? () => sendAgain(unavailableResend.text, unavailableResend.attachments, unavailableResend.docContext, unavailableResend.output)
                         : undefined}
                     />
                   );
@@ -3338,7 +4418,7 @@ export default function ChatView({
                 return (
                   <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
                     <Alert variant="danger">
-                      <div>{m.content}</div>
+                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"
@@ -3374,7 +4454,11 @@ export default function ChatView({
               if (quickEditGroup) {
                 return (
                   <div key={messageKey(m, i)} className={deletingThisTurn ? 'opacity-60' : undefined}>
-                    <QuickEditGroupCard group={quickEditGroup} onOpenArtifact={handleArtifactOpen} />
+                    <QuickEditGroupCard
+                      group={quickEditGroup}
+                      onOpenArtifact={handleArtifactOpen}
+                      conversationId={deletingThisTurn ? undefined : task.id}
+                    />
                   </div>
                 );
               }
@@ -3393,6 +4477,8 @@ export default function ChatView({
                   // no startedAt either, so that turn shows no time.
                   time={formatMetaTime(m.createdAt || m.startedAt)}
                   copyText={m.content}
+                  conversationId={task.id}
+                  messageId={m.id}
                   // Anchored on this assistant message's own id; hidden, not
                   // disabled, without one. A partial kept after a transport
                   // failure whose recovery also failed has none until reload.
@@ -3433,6 +4519,7 @@ export default function ChatView({
                     // Only right after it finished live: reopening the task
                     // later shows the steps already folded.
                     collapseOnMount={justFinished(m)}
+                    imageSource={generatedImageSource}
                   />
                   <TextBlock
                     text={m.content}
@@ -3451,13 +4538,59 @@ export default function ChatView({
                     <ArtifactCard
                       artifact={normalizeArtifactRecord(m.artifact, artifactProjectPath)}
                       onOpen={handleArtifactOpen}
+                      onShare={handleArtifactShare}
+                      inlineSuperseded={isSupersededInline(latestInlineArtifact, m.artifact, i, MESSAGE_CARD_SLOT)}
+                      onInlineSubmit={handleInlineSubmit}
                     />
                   )}
-                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} projectPath={artifactProjectPath} />
+                  <StepArtifacts steps={m.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} latestInline={latestInlineArtifact} messageIndex={i} onInlineSubmit={handleInlineSubmit} />
                   <StepSkills steps={m.steps} latestByKey={latestSkillCardByKey} messageIndex={i} projectName={project?.name} />
+                  <StepConnectorDrafts steps={m.steps} onConnect={onConnectCustomConnector} />
+                  {(() => {
+                    if (!onSend || !offersNextSteps({
+                      isLatest: i === lastTurnIdx,
+                      inFlight: isStreaming || !!inFlightSet?.has(task.id),
+                      answer: m,
+                      followedByFailure: visibleMessages.slice(i + 1)
+                        .some((row) => row.role === 'error' || row.role === 'provider_required'),
+                    })) return null;
+                    let u = i - 1;
+                    while (u >= 0 && visibleMessages[u].role !== 'user') u -= 1;
+                    const userMessage = u >= 0 ? visibleMessages[u] : null;
+                    const firstUserIdx = visibleMessages.findIndex((row) => row.role === 'user');
+                    const { resultKind, steps } = nextStepsFor({
+                      firstUserText: firstUserIdx >= 0 ? visibleMessages[firstUserIdx].content : '',
+                      userMessage,
+                      // Only when the history is loaded from its start can
+                      // the first loaded message be the conversation's first.
+                      isFirstTurn: !task.hasMoreMessages && u >= 0 && u === firstUserIdx,
+                      answer: m,
+                    }, { canSchedule: !!onScheduleFromChat && !!scheduledPromptFor(userMessage) });
+                    const answerKey = `${task.id}:${messageKey(m, i)}`;
+                    return (
+                      <NextSteps
+                        answerKey={answerKey}
+                        resultKind={resultKind}
+                        steps={steps}
+                        onSend={onSend}
+                        onSchedule={() => onScheduleFromChat?.({
+                          prompt: scheduledPromptFor(userMessage),
+                          projectId: task.projectId ?? null,
+                          answerKey,
+                        })}
+                      />
+                    );
+                  })()}
                   {m.incompleteReason && (
                     // role="note": a saved answer's notice must not be announced again on every reload.
-                    <Alert variant="warning" role="note" icon={Ico.warning(16)} className="mt-2" data-testid="incomplete-reason">
+                    // A Stop is the person's own choice, so it reads as a plain note, not a warning.
+                    <Alert
+                      variant={m.incompleteReason === 'user_stopped' ? 'info' : 'warning'}
+                      role="note"
+                      icon={m.incompleteReason === 'user_stopped' ? undefined : Ico.warning(16)}
+                      className="mt-2"
+                      data-testid="incomplete-reason"
+                    >
                       {t(INCOMPLETE_REASON_KEYS[m.incompleteReason] || 'chatView.incomplete.fallback')}
                     </Alert>
                   )}
@@ -3505,6 +4638,7 @@ export default function ChatView({
                   idPrefix={streamingKey}
                   agentLabel={agentLabel}
                   onMoveAddonToQueue={onMoveAddonToQueue}
+                  imageSource={generatedImageSource}
                   live={{
                     isActive: isThinkingActive(streamingMsg.streamStatus),
                     currentThought: streamingMsg.currentThought,
@@ -3519,8 +4653,9 @@ export default function ChatView({
                     <StreamCursor />
                   </div>
                 )}
-                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} projectPath={artifactProjectPath} live />
+                <StepArtifacts steps={streamingMsg.steps} onOpen={handleArtifactOpen} onShare={handleArtifactShare} projectPath={artifactProjectPath} activeDocId={docSide.doc?.artifactId} live latestInline={latestInlineArtifact} messageIndex={visibleMessages.length} onInlineSubmit={handleInlineSubmit} />
                 <StepSkills steps={streamingMsg.steps} latestByKey={latestSkillCardByKey} messageIndex={visibleMessages.length} projectName={project?.name} />
+                <StepConnectorDrafts steps={streamingMsg.steps} onConnect={onConnectCustomConnector} />
               </AnswerTurn>
             ) : isStreaming && (
               <AnswerTurn state="thinking" showActions={false}>
@@ -3607,7 +4742,7 @@ export default function ChatView({
                     ) : null}
                     {q.addonPending ? (
                       <span role="status" className="text-ink-3 text-[12px] px-1" aria-label={t('chatView.addon.addingToTask')}>…</span>
-                    ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && (
+                    ) : (onAddQueuedToTask && isStreaming && !q.paused && !String(task?.id ?? '').startsWith('tmp-') && !(q.attachments || []).length && !needsOwnTurn(q) && (
                       <Tooltip content={t('chatView.addon.addToTask')}>
                         <button
                           type="button"
@@ -3646,10 +4781,14 @@ export default function ChatView({
             onNavigateToConnectors={onNavigateToConnectors}
             onAttachFiles={onAttachFiles}
             onAddGoogleDriveFiles={onAddGoogleDriveFiles}
+            onAddNotionPages={onAddNotionPages}
             onAddSharePointFiles={onAddSharePointFiles}
             conversationId={task.id}
             disabledConnections={disabledConnections ?? task.disabledConnections ?? []}
             onUpdateConnectorMute={onUpdateConnectorMute}
+            onStartVoiceCall={onStartVoiceCall}
+            voiceCall={composerVoiceCall}
+            dictationAvailable={dictationAvailable}
             browserSwitch={browserSwitch}
             onRemoveAttachment={onRemoveAttachment}
             placeholder={t('chatView.composer.replyPlaceholder')}
@@ -3657,7 +4796,7 @@ export default function ChatView({
             modelReadOnly={false}
             hideMeta
             streaming={isStreaming}
-            onStop={onStop}
+            onStop={stopTurn}
             prefill={composerPrefill}
             onOpenSettings={onOpenSettings}
             codingModelDefault={codingModelDefault}
@@ -3670,14 +4809,9 @@ export default function ChatView({
       </div>
 
       {!pane && (<>
-      {/* ─── Shared browser ─── takes the right-hand column while open. */}
-      {browserOpen && (
-        <BrowserPanel
-          sessionId={shownBrowserId}
-          agentLabel={harnessLabel(task?.harness) || 'Anton'}
-          onClose={() => setShownBrowserId(null)}
-        />
-      )}
+      {/* ─── Shared browser ─── takes the right-hand column while open (on
+          a phone it docks at the top of the chat instead: phoneDock). */}
+      {!browserDock && browserNode}
 
       {/* ─── Right rail ─── */}
       {/* On narrow screens: translucent backdrop behind the overlay rail */}
@@ -3690,6 +4824,9 @@ export default function ChatView({
             pointerEvents: railOverlayOpen ? 'auto' : 'none',
           }}
         />
+      )}
+      {docSide.doc && (
+        <DocColumn side={docSide} narrow={isNarrow} areaRef={chatRef} />
       )}
       <aside
         /* Narrow: fixed overlay that slides in from the right.
@@ -3707,6 +4844,8 @@ export default function ChatView({
         } : {
           visibility: effectiveRailOpen ? 'visible' : 'hidden',
           opacity: effectiveRailOpen ? 1 : 0,
+          // The doc open beside the chat holds this column.
+          ...(docSide.doc ? { display: 'none' } : null),
         }}
       >
         {/* Rail header bar — collapse button. Stays visible on mobile
@@ -3715,6 +4854,11 @@ export default function ChatView({
             FLOATING expand button outside is the one hidden via
             .chat-rail-toggle in globals.css. */}
         <div className="chat-rail-close-row flex items-center justify-end flex-shrink-0">
+          {!pane && (
+            <TopShortcuts
+              onShowBrowser={showBrowserShortcut ? openBrowserFromShortcut : null}
+            />
+          )}
           <Tooltip content={t('chatView.header.collapsePanel')}>
             <button
               type="button"
@@ -3749,6 +4893,7 @@ export default function ChatView({
           isStreaming={isStreaming}
           conversationId={task?.id || null}
           onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
+          onOpenDoc={docSide.open}
         />
         <ContextBox
           projects={projects}
@@ -3759,6 +4904,9 @@ export default function ChatView({
           onAddSharePointFiles={onAddSharePointFiles}
           onFetchGoogleDriveFiles={onFetchGoogleDriveProjectFiles}
           onRemoveGoogleDriveFile={onRemoveGoogleDriveProjectFile}
+          onAddNotionPages={onAddNotionProjectPages}
+          onFetchNotionPages={onFetchNotionProjectPages}
+          onRemoveNotionPage={onRemoveNotionProjectPage}
         />
       </aside>
       </>)}
@@ -3792,13 +4940,32 @@ export default function ChatView({
         onClose={() => setFigureFileSource(null)}
       />
 
+      {/* A generated image opened from its inline card (ENG-4024). Read only:
+          the picture is the agent's output, and edits belong in a new turn.
+          The agent named the path, so, as in the figure viewer, no Open (it
+          hands the file to the OS default app). */}
+      <ContextFileModal
+        open={openImagePath != null}
+        projectName={project?.name}
+        projectPath={artifactProjectPath}
+        filePath={openImagePath || ''}
+        showOpenAction={false}
+        showEditAction={false}
+        remover={null}
+        onClose={() => setOpenImagePath(null)}
+      />
+
       {/* Inline ArtifactCard viewer — same modal the Live artifacts
           page and the Working folder card use. The card only routes
           HTML here; non-HTML opens straight in the OS via openPath. */}
       <ArtifactViewer
         open={!!previewArt}
         artifact={previewArt}
-        onClose={() => setPreviewArt(null)}
+        shareRequest={previewShare}
+        shareEntry={previewShare ? 'chat_card' : 'viewer'}
+        viewRequest={previewViewRequest}
+        onInlineSubmit={handleInlineSubmit}
+        onClose={() => { setPreviewArt(null); setPreviewShare(null); setPreviewViewRequest(null); }}
         onChange={(updated) => setPreviewArt(updated)}
         conversationId={task?.id || null}
         onAddressWithAgent={({ prompt }) => onSend?.(prompt)}
@@ -3825,11 +4992,22 @@ export default function ChatView({
                 onSubmit={onSubmitDataVaultForm}
                 onNavigateToConnectors={onNavigateToConnectors}
                 onClose={onDismissConnectForm}
+                /* Only in a conversation the agent can carry on in the
+                   browser: not a connect form opened from the picker. */
+                onUseBrowser={onSend && browserOn && (host.isWeb || host.supportsInAppBrowser)
+                  && task?.id && !String(task.id).startsWith('tmp-connect-')
+                  ? ({ name, url }) => {
+                    if (onDismissConnectForm) onDismissConnectForm(task.id);
+                    else clearDataVaultForm(task.id);
+                    onSend(browserInsteadRequest(name, url));
+                  }
+                  : undefined}
               />
             </FormErrorBoundary>
         </ModalBody>
       </Modal>
     </div>
+    </BrowserHandOverContext.Provider>
     </ChatTranscriptContext.Provider>
   );
 }

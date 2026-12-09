@@ -43,7 +43,14 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('../api', async (importOriginal) => ({ ...(await importOriginal()), ...api }));
 
-import CompareView from './CompareView';
+import CompareView, { startComparison, useNewComparison } from './CompareView';
+
+// New task's two pickers, as New task in Compare shows them (ENG-5106).
+function Pickers({ onSides }) {
+  const start = useNewComparison(true, { models, modelMeta });
+  onSides(start.sides);
+  return start.pickers;
+}
 
 const models = [{ id: 'kimi', name: 'Kimi' }, { id: 'qwen', name: 'Qwen' }];
 // Both models advertise efforts, so only the web rule keeps them off.
@@ -71,18 +78,18 @@ beforeEach(() => {
 
 describe('Compare Models on the web build', () => {
   it('offers no reasoning effort and sends none', async () => {
-    render(<CompareView models={models} modelMeta={modelMeta} projects={[]} />);
-    fireEvent.click((await screen.findAllByText('New comparison'))[0]);
-    fireEvent.change(screen.getByLabelText('Task for both models'), { target: { value: 'go' } });
+    let sides = null;
+    render(<Pickers onSides={(next) => { sides = next; }} />);
     const [modelA, modelB] = screen.getAllByLabelText('model');
     fireEvent.change(modelA, { target: { value: 'kimi' } });
     fireEvent.change(modelB, { target: { value: 'qwen' } });
     expect(screen.queryAllByLabelText('effort')).toHaveLength(0);
 
-    fireEvent.click(screen.getByText('Start comparison'));
+    const open = await startComparison({ text: 'go', sides });
+    render(<CompareView models={models} modelMeta={modelMeta} projects={[]} open={open} />);
     await waitFor(() => expect(api.streamMessage).toHaveBeenCalledTimes(2));
-    const { sides } = api.createComparison.mock.calls[0][0];
-    expect(sides.map((s) => s.reasoningEffort ?? null)).toEqual([null, null]);
+    const created = api.createComparison.mock.calls[0][0];
+    expect(created.sides.map((s) => s.reasoningEffort ?? null)).toEqual([null, null]);
     for (const [, , opts] of api.streamMessage.mock.calls) expect(opts.reasoningEffort).toBeUndefined();
   });
 });

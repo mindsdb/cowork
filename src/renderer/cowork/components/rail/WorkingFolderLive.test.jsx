@@ -48,14 +48,44 @@ vi.mock('../../../platform/host', () => ({
     openPath: (...a) => openPath(...a),
   },
 }));
+// What the viewer reports back after a save in it, set per test.
+const viewerReport = vi.hoisted(() => ({ next: null }));
 vi.mock('../artifact', () => ({
-  ArtifactViewer: ({ open, artifact }) => (open
-    ? <div data-testid="artifact-viewer">{artifact.title}</div>
+  ArtifactViewer: ({ open, artifact, onChange }) => (open
+    ? (
+      <div data-testid="artifact-viewer">
+        {artifact.title}
+        <button type="button" onClick={() => onChange?.({ ...artifact, ...viewerReport.next })}>Viewer saves</button>
+      </div>
+    )
     : null),
 }));
-vi.mock('../../lib/artifactsStore', () => ({ deleteArtifactAndSync: vi.fn() }));
+vi.mock('../../lib/artifactsStore', async (importOriginal) => ({
+  ...(await importOriginal()),
+  deleteArtifactAndSync: vi.fn(),
+}));
+// The doc editor is tested on its own; here it only has to be what opens.
+// It draws the real rail's actions (Open chat).
+vi.mock('../doc/DocPane', async () => {
+  const { ViewerModeRail } = await import('../artifact/ViewerModeRail');
+  return {
+    default: ({ title, railActions = [] }) => (
+      <div role="region" aria-label={`Doc editor: ${title}`}>
+        <ViewerModeRail label="Viewer panels" tabs={[]} actions={railActions} />
+      </div>
+    ),
+  };
+});
 vi.mock('../../lib/artifactDownload', () => ({
   downloadArtifactFile: (...a) => downloadArtifactFile(...a),
+}));
+// The sharing analytics run for real down to the sink.
+const trackArtifactAccessChanged = vi.hoisted(() => vi.fn());
+const trackArtifactAccessChangeFailed = vi.hoisted(() => vi.fn());
+vi.mock('../../lib/analytics', async (importOriginal) => ({
+  ...(await importOriginal()),
+  trackArtifactAccessChanged,
+  trackArtifactAccessChangeFailed,
 }));
 // The shared document gate, stubbed per test.
 const canPreviewDocument = vi.fn(() => false);
@@ -64,10 +94,11 @@ vi.mock('../../preview/kinds', () => ({
 }));
 
 import { WorkingFolderLive } from './WorkingFolderLive';
-import { fetchArtifacts } from '../../api';
+import { fetchArtifacts, unpublishArtifact } from '../../api';
 import { setOrgMode } from '../../../lib/orgMode';
+import { OriginChatContext } from '../../lib/originChat';
 import { NO_PREVIEW_DOWNLOADED_NOTE } from '../../lib/artifactActions';
-import { deleteArtifactAndSync } from '../../lib/artifactsStore';
+import { deleteArtifactAndSync, noteArtifactRenamed } from '../../lib/artifactsStore';
 
 const PROJECT = { id: 'proj-1', name: 'general', path: '/proj' };
 const SHARED_URL = 'https://view.mindshub.ai/r/abc';
@@ -96,7 +127,7 @@ const draft = (overrides = {}) => ({
 const renderRail = async (artifact) => {
   fetchArtifacts.mockResolvedValue([artifact]);
   render(<WorkingFolderLive project={PROJECT} isStreaming={false} />);
-  return screen.findByText(/Weekly Report|Ops Console/);
+  return screen.findByText(/Weekly Report|Ops Console|Q4 Hiring Plan/);
 };
 
 beforeEach(() => {
@@ -112,6 +143,18 @@ afterEach(() => setOrgMode(false));
 
 describe('artifacts rail click in org mode', () => {
   beforeEach(() => setOrgMode(true));
+
+  it("keeps what the viewer reported, so the rail's Download names the page", async () => {
+    const row = await renderRail(draft());
+    fireEvent.click(row);
+    viewerReport.next = { publishedUrl: SHARED_URL, accessMode: 'public', reportId: 'rep-9' };
+    fireEvent.click(await screen.findByText('Viewer saves'));
+
+    fireEvent.click(within(await openKebab()).getByText('Download'));
+    await vi.waitFor(() => expect(downloadArtifactFile).toHaveBeenCalledWith(
+      expect.objectContaining({ reportId: 'rep-9', publishedUrl: SHARED_URL }), { entry: 'rail' },
+    ));
+  });
 
   it('previews the authenticated draft instead of opening a tab', async () => {
     const row = await renderRail(draft());
@@ -137,6 +180,21 @@ describe('artifacts rail click in org mode', () => {
 
   it('falls back to the shared page for a draft it cannot render', async () => {
     const row = await renderRail(draft({
+      title: 'Weekly Report',
+      type: 'file',
+      path: '/proj/.anton/artifacts/bundle/data.zip',
+      ext: '.zip',
+      publishedUrl: SHARED_URL,
+    }));
+
+    fireEvent.click(row);
+
+    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
+    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+  });
+
+  it('previews a published full-stack app, which the viewer frames at its address (ENG-4687)', async () => {
+    const row = await renderRail(draft({
       title: 'Ops Console',
       type: 'fullstack-stateless-app',
       path: '/proj/.anton/artifacts/ops/static/index.html',
@@ -146,8 +204,8 @@ describe('artifacts rail click in org mode', () => {
 
     fireEvent.click(row);
 
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(openExternal).toHaveBeenCalledWith(SHARED_URL);
+    expect(screen.getByTestId('artifact-viewer')).toBeInTheDocument();
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it('does not fall back to window.open when the bridge rejects', async () => {
@@ -160,10 +218,10 @@ describe('artifacts rail click in org mode', () => {
     const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
     try {
       const row = await renderRail(draft({
-        title: 'Ops Console',
-        type: 'fullstack-stateless-app',
-        path: '/proj/.anton/artifacts/ops/static/index.html',
-        ext: '.html',
+        title: 'Weekly Report',
+        type: 'file',
+        path: '/proj/.anton/artifacts/bundle/data.zip',
+        ext: '.zip',
         publishedUrl: SHARED_URL,
       }));
 
@@ -923,5 +981,172 @@ describe('artifacts rail on desktop', () => {
     expect(screen.getByText('Open in OS')).toBeInTheDocument();
     expect(screen.queryByText('Open in new tab')).toBeNull();
     expect(screen.queryByText('Download')).toBeNull();
+  });
+});
+
+describe('deleting from the rail on Desktop', () => {
+  beforeEach(() => {
+    hostState.isWeb = false; hostState.isElectron = true; hostState.localApi = true;
+    trackArtifactAccessChanged.mockClear();
+    trackArtifactAccessChangeFailed.mockClear();
+    unpublishArtifact.mockReset().mockResolvedValue({});
+    deleteArtifactAndSync.mockReset().mockResolvedValue(undefined);
+  });
+
+  async function deleteFromRail(artifact) {
+    await renderRail(artifact);
+    fireEvent.click(within(await openKebab()).getByText('Delete'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(deleteArtifactAndSync).toHaveBeenCalledTimes(1));
+  }
+
+  it('records taking a publicly shared artifact down as one pull-back', async () => {
+    await deleteFromRail(draft({ publishedUrl: SHARED_URL, accessMode: 'public' }));
+
+    expect(unpublishArtifact).toHaveBeenCalledTimes(1);
+    expect(trackArtifactAccessChanged).toHaveBeenCalledTimes(1);
+    expect(trackArtifactAccessChanged).toHaveBeenCalledWith(expect.objectContaining({
+      artifactId: '11111111111111111111111111111111',
+      entry: 'rail_delete',
+      before: expect.objectContaining({ shared: true, audience: 'public' }),
+      after: expect.objectContaining({ shared: false, audience: 'unpublished' }),
+    }));
+  });
+
+  it('records a page the server could not take down as a failed attempt, not a pull-back', async () => {
+    unpublishArtifact.mockResolvedValue({ status: 'ok', takenDown: false, liveLink: 'https://view.example/r/a', reason: 'no_owner_record' });
+    await deleteFromRail(draft({ publishedUrl: SHARED_URL, accessMode: 'public' }));
+
+    expect(trackArtifactAccessChanged).not.toHaveBeenCalled();
+    expect(trackArtifactAccessChangeFailed).toHaveBeenCalledWith(expect.objectContaining({
+      entry: 'rail_delete', reason: 'left_live',
+    }));
+  });
+
+  it("keeps what the viewer reported, so the rail's Delete names the page and its access", async () => {
+    const row = await renderRail(draft({ ext: '.html', path: '/proj/.anton/artifacts/weekly/index.html' }));
+    fireEvent.click(row);
+    // The viewer published it behind a password.
+    viewerReport.next = {
+      publishedUrl: SHARED_URL, accessMode: 'password', accessProtected: true, reportId: 'rep-9',
+    };
+    fireEvent.click(await screen.findByText('Viewer saves'));
+
+    fireEvent.click(within(await openKebab()).getByText('Delete'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(trackArtifactAccessChanged).toHaveBeenCalledTimes(1));
+    expect(trackArtifactAccessChanged).toHaveBeenCalledWith(expect.objectContaining({
+      entry: 'rail_delete',
+      reportId: 'rep-9',
+      before: expect.objectContaining({ audience: 'password' }),
+    }));
+  });
+
+  it('records nothing for an artifact that was never shared', async () => {
+    await deleteFromRail(draft());
+
+    expect(unpublishArtifact).not.toHaveBeenCalled();
+    expect(trackArtifactAccessChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleting from the rail on Web', () => {
+  beforeEach(() => {
+    setOrgMode(true);
+    hostState.isWeb = true; hostState.isElectron = false; hostState.localApi = false;
+    trackArtifactAccessChanged.mockClear();
+    unpublishArtifact.mockReset().mockResolvedValue({});
+    deleteArtifactAndSync.mockReset().mockResolvedValue(undefined);
+  });
+
+  async function deleteFromRail(artifact) {
+    await renderRail(artifact);
+    fireEvent.click(within(await openKebab()).getByText('Delete'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
+    await vi.waitFor(() => expect(deleteArtifactAndSync).toHaveBeenCalledTimes(1));
+  }
+
+  it('records deleting a shared artifact as one pull-back, since the server took the page down', async () => {
+    await deleteFromRail(draft({ publishedUrl: SHARED_URL, accessMode: 'public' }));
+
+    expect(unpublishArtifact).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(trackArtifactAccessChanged).toHaveBeenCalledTimes(1));
+    expect(trackArtifactAccessChanged).toHaveBeenCalledWith(expect.objectContaining({
+      entry: 'rail_delete',
+      before: expect.objectContaining({ shared: true, audience: 'public' }),
+      after: expect.objectContaining({ shared: false }),
+    }));
+  });
+
+  it('records nothing when the delete failed', async () => {
+    deleteArtifactAndSync.mockRejectedValue(new Error('publisher unavailable'));
+    await deleteFromRail(draft({ publishedUrl: SHARED_URL, accessMode: 'public' }));
+
+    expect(await screen.findByText(/publisher unavailable/)).toBeInTheDocument();
+    expect(trackArtifactAccessChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe('a doc in the artifacts rail (desktop)', () => {
+  const doc = (overrides = {}) => draft({
+    title: 'Q4 Hiring Plan', format: 'doc', ext: '.json', primary: 'doc.cdoc.json',
+    path: '/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.cdoc.json',
+    htmlPath: '/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.html',
+    ...overrides,
+  });
+  beforeEach(() => { hostState.isWeb = false; hostState.isElectron = true; hostState.localApi = true; });
+
+  it('opens in the doc editor, not as its JSON in another app', async () => {
+    // Found on the packaged app: the click handed doc.cdoc.json to the OS,
+    // which opened Xcode (the Mac's .json app), and Xcode crashed.
+    const row = await renderRail(doc());
+    fireEvent.click(row);
+    expect(await screen.findByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeInTheDocument();
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  it('retitles its row when the doc is renamed in its editor, wherever that was opened', async () => {
+    await renderRail(doc());
+    act(() => noteArtifactRenamed(doc().id, 'Hiring plan 2027'));
+    expect(await screen.findByText('Hiring plan 2027')).toBeInTheDocument();
+    expect(screen.queryByText('Q4 Hiring Plan')).toBeNull();
+  });
+
+  it('opens beside the chat when the rail is in one, as from its card', async () => {
+    // Found in review: inside a chat the rail opened a doc as a modal, without
+    // "Edit with agent" or the doc riding on the chat's messages.
+    const onOpenDoc = vi.fn();
+    fetchArtifacts.mockResolvedValue([doc()]);
+    render(<WorkingFolderLive project={PROJECT} isStreaming={false} conversationId="conv-a" onOpenDoc={onOpenDoc} />);
+    fireEvent.click(await screen.findByText('Q4 Hiring Plan'));
+    expect(onOpenDoc).toHaveBeenCalledWith(expect.objectContaining({ title: 'Q4 Hiring Plan', format: 'doc' }));
+    expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
+    expect(openPath).not.toHaveBeenCalled();
+  });
+
+  it('closes the doc and opens the chat it was made in from Open chat', async () => {
+    const chats = { open: vi.fn(), check: vi.fn().mockResolvedValue('ok') };
+    fetchArtifacts.mockResolvedValue([doc({ originConversationId: 'conv-origin' })]);
+    render(
+      <OriginChatContext.Provider value={chats}>
+        <WorkingFolderLive project={PROJECT} isStreaming={false} />
+      </OriginChatContext.Provider>,
+    );
+    fireEvent.click(await screen.findByText('Q4 Hiring Plan'));
+    const editor = await screen.findByRole('region', { name: 'Doc editor: Q4 Hiring Plan' });
+    const button = within(editor).getByRole('button', { name: 'Open chat' });
+    await vi.waitFor(() => expect(button).not.toHaveAttribute('aria-disabled'));
+
+    fireEvent.click(button);
+
+    expect(chats.open).toHaveBeenCalledWith('conv-origin');
+    expect(screen.queryByRole('region', { name: 'Doc editor: Q4 Hiring Plan' })).toBeNull();
+  });
+
+  it('opens outside the app as its rendered page', async () => {
+    await renderRail(doc());
+    const menu = await openKebab();
+    await act(async () => { fireEvent.click(within(menu).getByRole('menuitem', { name: 'Open in OS' })); });
+    expect(openPath).toHaveBeenCalledWith('/proj/.anton/artifacts/q4-hiring-plan-36623b3b/doc.html');
   });
 });
