@@ -6,10 +6,52 @@ import { brandLogoUrl, productName } from '../../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { ConfirmModal } from './ConfirmModal';
 import { useLogout, LOGOUT_CONFIRM_COPY } from '../hooks/useLogout';
-import { useTranslation } from '../../lib/i18n';
 import DesktopOfferModal from './DesktopOfferModal';
 import { desktopOfferAvailable } from '../lib/desktopOffer';
 import { UsageGaugeBar } from './usage/UsageGauge';
+import { sharedTranslator, useTranslation } from '../../lib/i18n';
+import { organizationLabel } from '../../../shared/minds-orgs';
+import { useMindsOrgs } from '../hooks/useMindsOrgs';
+import { rememberLastOrg } from '../lib/orgLanding';
+
+function MobileOrganizationPicker({ user }) {
+  const { t } = useTranslation('shell');
+  const { orgs, activeOrg, switching, switchOrg } = useMindsOrgs(user);
+  const [error, setError] = useState('');
+  if (orgs.length < 2) return null;
+
+  async function selectOrganization(event) {
+    const id = event.target.value;
+    setError('');
+    const result = await switchOrg(id);
+    if (result?.ok || result?.reloadRequired) {
+      rememberLastOrg(user.sub, id);
+    } else {
+      setError(result?.error || t('userMenu.switchOrgFailed'));
+    }
+  }
+
+  return (
+    <div className="px-4 py-2">
+      <label className="flex flex-col gap-1">
+        <span className="section-label">{t('userMenu.organization')}</span>
+        <select
+          className="w-full min-h-11 rounded-lg border border-line bg-surface px-2 text-ink"
+          value={activeOrg?.id ?? ''}
+          onChange={selectOrganization}
+          disabled={switching}
+        >
+          {!activeOrg && <option value="" disabled>{t('userMenu.organization')}</option>}
+          {orgs.map((org) => (
+            <option key={org.id} value={org.id}>{organizationLabel(org, sharedTranslator('app'))}</option>
+          ))}
+        </select>
+      </label>
+      {switching && <span role="status">{t('userMenu.changingOrg')}</span>}
+      {error && <span role="alert">{error}</span>}
+    </div>
+  );
+}
 
 // Mobile chrome for the cowork SPA. Active at viewport widths < 640px
 // (see useBreakpoint.isMobile). Replaces the desktop sidebar + main
@@ -590,6 +632,7 @@ export default function MobileShell({
               <span className="mshell-accordion__chev">{Ico.chevronRight(16)}</span>
             </button>
           </div>
+          {accountUser && <MobileOrganizationPicker key={accountUser.sub} user={accountUser} />}
         </nav>
 
         {accountUser && <UsageGaugeBar onManage={() => handleNavigate('settings:usage')} />}
