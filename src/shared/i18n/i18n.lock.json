@@ -4827,6 +4827,40 @@
       "text": "ae8deb831040"
     }
   },
+  "app:serverStatus.crashLog": {
+    "de": {
+      "from": "97cac653fc7b",
+      "text": "521fe5da864f"
+    },
+    "es": {
+      "from": "97cac653fc7b",
+      "text": "9047b20770e7"
+    },
+    "fr": {
+      "from": "97cac653fc7b",
+      "text": "29e0dba82610"
+    },
+    "it": {
+      "from": "97cac653fc7b",
+      "text": "0e6ebeba9e74"
+    },
+    "ja": {
+      "from": "97cac653fc7b",
+      "text": "b80d8bf95316"
+    },
+    "ko": {
+      "from": "97cac653fc7b",
+      "text": "52770f6421c3"
+    },
+    "pt-BR": {
+      "from": "97cac653fc7b",
+      "text": "00bacd5fbe3c"
+    },
+    "zh-CN": {
+      "from": "97cac653fc7b",
+      "text": "77a912a86877"
+    }
+  },
   "app:serverStatus.credentialClear.filesHeld": {
     "de": {
       "from": "921e7ab1efc1",
@@ -61095,6 +61129,40 @@
     "zh-CN": {
       "from": "e336259d62a0",
       "text": "6dd863e10c70"
+    }
+  },
+  "code:api.serviceStopped": {
+    "de": {
+      "from": "a7937fcd1748",
+      "text": "29b296422c0c"
+    },
+    "es": {
+      "from": "a7937fcd1748",
+      "text": "6afa1ecaf915"
+    },
+    "fr": {
+      "from": "a7937fcd1748",
+      "text": "1bab19d5f2d4"
+    },
+    "it": {
+      "from": "a7937fcd1748",
+      "text": "ba006d3715b2"
+    },
+    "ja": {
+      "from": "a7937fcd1748",
+      "text": "42f2fab82042"
+    },
+    "ko": {
+      "from": "a7937fcd1748",
+      "text": "fda01bc96a79"
+    },
+    "pt-BR": {
+      "from": "a7937fcd1748",
+      "text": "746a618cec30"
+    },
+    "zh-CN": {
+      "from": "a7937fcd1748",
+      "text": "574534c3fa6e"
     }
   },
   "code:approval.allowOnce": {

@@ -1363,6 +1363,7 @@
   },
   "api": {
     "serviceStartFailed": "Der lokale Code-Dienst konnte nicht gestartet werden.",
+    "serviceStopped": "Sie haben das lokale Backend beendet. Klicken Sie unter Einstellungen › Backend auf „Backend starten“, um es wieder hochzufahren.",
     "requestFailed": "Code-Anfrage fehlgeschlagen ({status})",
     "outdatedBackend": "Dieser Desktop-Build ist mit einem älteren Backend verbunden, das den Code-Modus nicht unterstützt. Starten Sie die App mit dem passenden cowork-server-Build neu."
   },

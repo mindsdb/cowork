@@ -501,6 +501,8 @@ Desktop main makes three values fresh for every launch of the sidecar, each 32 r
 
 The listener and `authHeader()` get the bearer token and the window proof only once the sidecar has proved over `/health` that it holds the app secret, and lose both when it stops or exits on its own. While a start is pending, the listener holds every renderer request to `127.0.0.1:<port>` and lets it go when the start publishes both values, or ends without them (`untilServerStartSettles` in `src/main/server-process.ts`). So no renderer request reaches whatever holds the port during a start, and one the sidecar would refuse for want of a token waits for the token instead. Desktop main's own requests are not held.
 
+When a sidecar that was healthy exits unasked, whatever its exit code, desktop main starts it again. It waits 1, 2, 4, 8, 16, and 30 seconds before restarts 1 to 6. Each restart is a new launch with three new values, and it runs the port-holder checks, the secret proof, and the listener check above. On macOS and Linux the first restart after a crash ends the dead sidecar's process group first. On Windows it can't end the dead launcher's python, which holds the port until it reads its closed stdin, so it waits up to 5 seconds for the port to free. The count runs from the last stop, or from the last time a sidecar stayed up for 2 minutes, and a restart that comes up keeps it. So after six restarts in that span, whether they failed or came up and died again, main starts nothing more until a person starts or restarts the sidecar from Settings > Backend or the offline help. Every stop cancels a pending restart and resets the count. A person's Stop from Settings > Backend or the sidebar also holds the sidecar down against a window's own start, such as the Code view's before its requests, until a person starts it or another start brings it up. The Code view then says that the person stopped the backend. A quit, the quit before an update installs, and the end of the OS session (a shutdown, a restart or a sign-out) end the restarts. A later start that comes up arms them again, for a quit that did not follow, such as a cancelled logout or an update that failed to install. A server update and a MindsHub sign-out count a sidecar waiting for its restart as running: each stops it, which cancels the restart, and starts the sidecar itself. A child that dies during its own start arms no restart, because that start reports its own failure. A restart's started hook registers the hosted agents' tokens again and restores the stopped agents, so Factory agents come back with the sidecar (`scheduleServerRestart` in `src/main/server-process.ts`). Settings > Backend and the offline help show a crashed sidecar's output under its own time while the current log is empty, until a person's next Start.
+
 cowork-server reads its settings from its environment first and from `.env` files second, and the agent's code can write those files. So desktop main and `scripts/start-server.mjs` set four settings in the sidecar's launch environment, after every inherited variable: `COWORK_REQUIRE_AUTH=true`, `COWORK_TENANCY_MODE=local`, `COWORK_TRUST_IDENTITY_HEADERS=false`, and `COWORK_ALLOWED_ORIGINS` as localhost and `127.0.0.1` on the sidecar's port and on the renderer port. `serverSecuritySwitches` in `src/shared/server-launch.ts` builds them, and the script keeps a copy that a test holds equal. A line in `.env` can't change them for a sidecar the app starts. A server started any other way reads them as before, from its environment and then `.env`.
 
 The Claude Code terminal runs with this app's environment minus `COWORK_*` and `MINDSHUB_*`. It also drops what a parent Claude Code session sets on the processes it starts, so a dev who runs this app from inside one doesn't make the terminal a child session: `CLAUDECODE`, `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_CODE_SESSION_ATTENDED`, `CLAUDE_PID`, `CLAUDE_EFFORT`, `AI_AGENT` and `TRACEPARENT`, which it sets on its tools and hooks, and `CLAUDE_CODE_CHROME_MCP_ORG_DENIED`, which it sets on its MCP servers. It drops `CLAUDE_CODE_ENTRYPOINT`, which an IDE extension, the desktop app or the Agent SDK sets on the `claude` it starts, and `CLAUDE_CODE_SSE_PORT`, which an IDE's terminal sets. It drops every `*_FILE_DESCRIPTOR` name, such as `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, since the relaunched `claude` inherits no such descriptor. It drops `CLAUDE_CODE_SANDBOXED`, `CLAUDE_CODE_SESSION_KIND` and `CLAUDE_BG_WORKSPACE_TRUSTED`, which skip the trust prompt. Every other `CLAUDE_CODE_*` name is the user's own setting and reaches the terminal, such as `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` or `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. A user's own `CLAUDE_CODE_SKIP_PROMPT_HISTORY` reaches it too, so transcript saving stays off for that user, and each relaunch then starts a new conversation. The git calls in a task's repository run with this app's environment minus `COWORK_*` and `MINDSHUB_*` only. Desktop main sets no `OPENAI_*` or `ANTHROPIC_*` variable, so the user's own values, such as a provider key or a gateway URL, reach both. On Windows, where variable names ignore case, these names match in any case (`src/main/agent-env.ts`).
@@ -520,7 +522,7 @@ New tasks can't pick Claude Code. A task saved with the `claude-code` harness op
 
 ## IPC Reference
 
-All channels defined in `src/shared/ipc-channels.ts`:
+The main channels, most of them defined in `src/shared/ipc-channels.ts`:
 
 | Channel                                             | Direction | Purpose                                   |
 | --------------------------------------------------- | --------- | ----------------------------------------- |
@@ -536,6 +538,10 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `ui:update-apply`                                   | invoke    | Download and apply a pending UI update    |
 | `ui:update-status`                                  | send      | Update status events (available/reloading)|
 | `server:restart`                                    | invoke    | Restart the FastAPI sidecar               |
+| `server:get-info`                                   | invoke    | The sidecar's state (`running`, `starting`, `restarting`, `stopping`), port, and origin |
+| `server:start`                                      | invoke    | Start the sidecar (`startServerForWindow` in `src/main/server-process.ts`). A person's Start passes `{ byPerson: true }`, which resets the restart count and ends the person's Stop. Without it, as from the Code view, main starts nothing while a person's Stop holds the sidecar down and answers `stoppedByPerson: true`, waits for a pending restart, and starts nothing once the restarts gave up or a stop ended the restart it waited for |
+| `server:stop`                                       | invoke    | A person's Stop (`stopServerForPerson`): stops the sidecar and holds it down against a window's own start until a person starts it, or another start brings it up |
+| `server:state`                                      | send      | The same four state fields, sent to every window on each change, a crash and a restart included |
 | `server:update-status`                              | send      | Server OTA update progress (PyPI check)   |
 | `auth:get-access-token`                             | invoke    | Retrieve current access token             |
 | `auth:logout`                                       | invoke    | Clear auth session                        |
@@ -634,15 +640,23 @@ Four consequences worth knowing:
   `config_ready: false` until main pushes again. The renderer paints that answer
   as "Connect a provider to start chatting", so a signed-in user reads a wiring
   gap as a billing prompt. The sidecar goes down far more often than a launch: an
-  over-the-air update and its rollback, the sidebar's stop/start, and the
-  installer's first start on a fresh machine. Wiring the push into each of those
-  is how one gets missed, so it hangs off the single function they all call.
-  `src/main/app.ts` registers `handOffMindsCredentialToStartedSidecar` with
-  `setServerStartedHook`, and `startServer` awaits it after every successful
-  start (`src/main/server-process.ts`). That hook also releases the wake barrier
-  below, because a sidecar restarting mid-hand-over is exactly when a turn is
-  parked waiting for one. It is awaited rather than fired off,
-  because callers read `/health` as soon as `startServer` resolves. Sign-in and
+  over-the-air update and its rollback, the sidebar's stop/start, the automatic
+  restart after it exits unasked, and the installer's first start on a fresh
+  machine. Wiring the push into each of those is how one gets missed, so it
+  hangs off the single function they all call. `src/main/app.ts` registers
+  `handOffMindsCredentialToStartedSidecar` with `setServerStartedHook`, and
+  `startServer` awaits it after every successful start
+  (`src/main/server-process.ts`). An automatic restart is an ordinary start, so
+  it runs the hook too, which also hands over the in-app browser's key, the MCP
+  connections, and the Factory tokens. It also resumes the refresh loops of the
+  OAuth connections on the store the sidecar serves, once per sidecar run
+  (`src/main/oauth-refresh-resume.ts`). Each loop hands its tokens only to the
+  store it started on, and stops once the sidecar serves another store, since
+  that store may hold another account's connection under the same name. The renderer reads the sidecar as
+  running only once the hook has run, and shows a start until then. That hook
+  also releases the wake barrier below, because a sidecar restarting
+  mid-hand-over is exactly when a turn is parked waiting for one. It is awaited
+  rather than fired off, because callers read `/health` as soon as `startServer` resolves. Sign-in and
   the token-refresh tick push on top of that, since both produce a new credential
   without restarting anything.
 - **A wake can hold your next message for up to 12 seconds.** Sleeping past the
