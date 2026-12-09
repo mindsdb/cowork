@@ -4,13 +4,16 @@
  *
  * PDF posts `print` to the preview frame. PowerPoint and Google Slides send
  * a prompt to the deck's chat in the background, as a comment repair does,
- * and follow that chat: the copy is being made while its turn runs, and when
- * the turn ends the chat says how it went (deckCopyOutcome). The file lands
- * in the chat and Live Artifacts whether or not the viewer is still open.
+ * and follow that chat by its id, whatever chat the viewer shows meanwhile
+ * (closed, another deck, a busy chat that queues the prompt): the copy is
+ * being made until its own turn has ended, and that turn says how it went
+ * (deckCopyOutcome). The file lands in the chat and Live Artifacts whether or
+ * not the viewer is still open.
  * Both the copy and the message belong to one deck: another deck in the same
  * viewer shows neither.
  */
 import { useEffect, useState } from 'react';
+import { useConversationTranscript } from '../../../lib/chatTranscriptContext';
 import i18n from '../../../../lib/i18n';
 import { fetchDatasources } from '../../../api';
 import { host } from '../../../../platform/host';
@@ -31,7 +34,7 @@ const NOTICE_MS = 6_000;
 const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
- * @typedef {{ deckId: string, format: string, prompt: string, before: number, sawLive: boolean, ended?: boolean }} DeckCopy
+ * @typedef {{ deckId: string, format: string, prompt: string, before: number, since: number, chatId?: string, sawTurn?: boolean }} DeckCopy
  * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, slidesUrl?: string, retry?: string, connectDrive?: boolean }} DeckNotice
  */
 
@@ -42,13 +45,14 @@ const UNSEEN_COPY_MS = 10 * 60_000;
  *   iframeRef: { current: HTMLIFrameElement | null },
  *   chatLive: boolean,
  *   chatMessages: object[] | null,
+ *   chatConversationId: string | null,
  *   canStartCopy: boolean,
- *   startCopy: (prompt: string, extra: { recount: (count: number) => void }) => Promise<boolean>,
+ *   startCopy: (prompt: string, extra: { recount: (count: number) => void, onTarget: (chatId: string) => void }) => Promise<boolean>,
  *   countInChat: (prompt: string) => number,
  * }} opts
  */
 export function useDeckExport({
-  artifact, workspace, iframeRef, chatLive, chatMessages, canStartCopy, startCopy, countInChat,
+  artifact, workspace, iframeRef, chatLive, chatMessages, chatConversationId, canStartCopy, startCopy, countInChat,
 }) {
   const deckId = String(artifact?.id || '');
   // A viewer with no agent to ask (a shared artifact's preview) can only print.
@@ -56,8 +60,12 @@ export function useDeckExport({
     .filter((format) => canStartCopy || !isAgentDeckExport(format));
   const [copyState, setCopy] = useState(/** @type {DeckCopy | null} */ (null));
   const [noticeState, setNotice] = useState(/** @type {DeckNotice | null} */ (null));
-  const [lastLive, setLastLive] = useState(chatLive);
   const copy = copyState?.deckId === deckId ? copyState : null;
+  // The copy's own chat, from the app's task state when the viewer follows
+  // another one or none; the viewer's transcript when that is the same chat.
+  const copyTranscript = useConversationTranscript(copyState?.chatId || null);
+  const copyMessages = copyTranscript?.messages
+    ?? (!copyState?.chatId || String(chatConversationId || '') === copyState.chatId ? chatMessages : null);
   const notice = noticeState?.deckId === deckId ? noticeState : null;
 
   const exportAs = async (format) => {
@@ -90,14 +98,14 @@ export function useDeckExport({
       }
     }
     const prompt = deckCopyPrompt(artifact, format);
-    setCopy({ deckId, format, prompt, before: countInChat(prompt), sawLive: false });
+    setCopy({ deckId, format, prompt, before: countInChat(prompt), since: Date.now() });
+    const update = (change) => setCopy((current) => (current?.prompt === prompt ? { ...current, ...change } : current));
     let started;
     try {
       started = await startCopy(prompt, {
         // The chat it goes to may hold earlier copies the count above did not see.
-        recount: (count) => setCopy((current) => (current?.prompt === prompt
-          ? { ...current, before: Number(count) || 0 }
-          : current)),
+        recount: (count) => update({ before: Number(count) || 0 }),
+        onTarget: (chatId) => update({ chatId: String(chatId) }),
       });
     } catch {
       started = false;
@@ -111,9 +119,8 @@ export function useDeckExport({
     setNotice({ deckId, tone: 'info', text: tr('started') });
   };
 
-  /** The message a finished copy leaves, from the chat's turn, as data. */
-  const finished = (done) => {
-    const outcome = deckCopyOutcome(chatMessages, done.prompt, done.before);
+  /** The message a finished copy leaves, from its turn, as data; null while it runs. */
+  const finished = (done, outcome) => {
     if (outcome.status === 'pending') return null;
     if (done.format === 'google-slides' && outcome.slidesUrl) {
       return {
@@ -172,19 +179,16 @@ export function useDeckExport({
     return actions;
   };
 
-  // The chat's turn starting and ending, read as it renders: a copy runs
-  // from the turn it started until that turn is over.
-  // The turn's last messages can reach the chat a render after it stops, so
-  // an ended copy is read again until they are there.
-  if (chatLive !== lastLive) {
-    setLastLive(chatLive);
-    if (copyState && chatLive) setCopy({ ...copyState, sawLive: true });
-    if (copyState?.sawLive && !chatLive) setCopy({ ...copyState, ended: true });
-  } else if (copyState?.ended) {
-    const next = finished(copyState);
-    if (next) {
+  // Read as it renders: the copy ends when its own turn has. A turn that
+  // ended without a new .pptx counts only once this copy's turn was seen
+  // running, so an earlier copy's turn with the same prompt can't end it.
+  if (copyState) {
+    const outcome = deckCopyOutcome(copyMessages, copyState.prompt, copyState.before, copyState.since);
+    if (outcome.running && !copyState.sawTurn) {
+      setCopy({ ...copyState, sawTurn: true });
+    } else if (outcome.status === 'ready' || (outcome.status !== 'pending' && copyState.sawTurn)) {
       setCopy(null);
-      setNotice(next);
+      setNotice(finished(copyState, outcome));
     }
   }
 

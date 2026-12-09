@@ -24,6 +24,7 @@ vi.mock('../../../lib/artifactDownload', () => ({ saveArtifactFile: mocks.saveAr
 import { DeckExportMenu } from './DeckExportMenu';
 import { useDeckExport } from './useDeckExport';
 import { deckCopyPrompt } from '../../../lib/deckExport';
+import { ConversationTranscriptsContext } from '../../../lib/chatTranscriptContext';
 
 const DECK = { id: 'a'.repeat(32), slug: 'retro-aaaaaaaa', title: 'Retro' };
 const ALL = ['pdf', 'pptx', 'google-slides'];
@@ -216,6 +217,72 @@ describe('DeckExportMenu', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Google Slides couldn't be made/));
     expect(screen.queryByRole('button', { name: 'Open in Google Slides' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+  });
+
+  describe('following the copy\'s own chat', () => {
+    // The Live Artifacts page: the viewer follows no chat once it is closed
+    // or shows another deck, so the copy's chat comes from the app's tasks.
+    function Page({ chat, startCopy, viewerMessages = null }) {
+      const lookup = (id) => (id === 'chat-1' ? { conversationId: 'chat-1', messages: chat } : null);
+      return (
+        <ConversationTranscriptsContext.Provider value={lookup}>
+          <Harness chatMessages={viewerMessages} startCopy={startCopy} frameWindow={{ postMessage: vi.fn() }} />
+        </ConversationTranscriptsContext.Provider>
+      );
+    }
+    const sendTo = (count = 0) => vi.fn(async (_prompt, { recount, onTarget }) => {
+      recount(count);
+      onTarget('chat-1');
+      return true;
+    });
+    const prompt = deckCopyPrompt(DECK, 'pptx');
+    const pptx = (slug, at) => ({ role: 'assistant', content: 'ok', steps: [{ badge: 'Artifact', completedAt: at, data: { ext: 'pptx', slug } }] });
+
+    it('ends on its own turn though the viewer follows no chat', async () => {
+      const startCopy = sendTo();
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await pick('PowerPoint');
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      rerender(<Page chat={[{ role: 'user', content: prompt }, pptx('new', Date.now())]} startCopy={startCopy} />);
+
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(mocks.saveArtifactFile).toHaveBeenCalledWith({ ext: 'pptx', slug: 'new' });
+    });
+
+    it('waits behind a busy chat until its queued prompt has run', async () => {
+      const startCopy = sendTo();
+      const other = { role: 'user', content: 'something else' };
+      const { rerender } = render(<Page chat={[other, { role: '_streaming' }]} startCopy={startCopy} />);
+      await pick('PowerPoint');
+      rerender(<Page chat={[other, { role: 'assistant', content: 'done with that' }]} startCopy={startCopy} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.getByRole('status').textContent).not.toMatch(/See this deck's chat/);
+
+      rerender(<Page chat={[other, { role: 'assistant', content: 'done with that' }, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+      rerender(<Page chat={[other, { role: 'assistant', content: 'done with that' }, { role: 'user', content: prompt }, pptx('new', Date.now())]} startCopy={startCopy} />);
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+    });
+
+    it('never offers an earlier copy\'s file or ending', async () => {
+      const startCopy = sendTo(0);
+      const yesterday = Date.now() - 86_400_000;
+      const old = [{ role: 'user', content: prompt }, pptx('OLD-yesterday', yesterday)];
+      const failedOld = [{ role: 'user', content: prompt }, { role: 'error', content: 'boom' }];
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await pick('PowerPoint');
+      rerender(<Page chat={[...failedOld, ...old]} startCopy={startCopy} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      rerender(<Page chat={[...old]} startCopy={startCopy} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+
+      rerender(<Page chat={[...old, { role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+      rerender(<Page chat={[...old, { role: 'user', content: prompt }, pptx('new', Date.now())]} startCopy={startCopy} />);
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(mocks.saveArtifactFile).toHaveBeenCalledWith({ ext: 'pptx', slug: 'new' });
+    });
   });
 });
 

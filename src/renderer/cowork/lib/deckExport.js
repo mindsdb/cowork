@@ -57,22 +57,32 @@ export function deckCopyPrompt(artifact, format) {
 
 const SLIDES_LINK = /https:\/\/docs\.google\.com\/presentation\/d\/([A-Za-z0-9_-]{20,})/;
 
+/** Server and client clocks differ: a file made this long before the click still counts. */
+const CLOCK_SLACK_MS = 2 * 60_000;
+
 /**
- * How a copy the viewer asked for ended, read from the chat once its turn is
- * over: the messages after the prompt's newest copy (`before` copies of it
- * were already in the chat). `ready` carries the new PowerPoint's card, the
- * last .pptx the turn produced; `failed` is a turn that ended on an error;
- * `done` is a turn that ended with no .pptx to offer (an answer instead of a
- * file). `slidesUrl` is the Google Slides file the turn's replies link to,
- * rebuilt from its id, so only a docs.google.com presentation is ever
- * offered. `pending` means the prompt isn't in the chat yet.
+ * How a copy the viewer asked for is going, read from its own chat: the turn
+ * after the prompt's newest copy (`before` copies of it were already in the
+ * chat). The copy is `pending` until its prompt is in the chat (a busy chat
+ * queues it) and that turn has replied and stopped. Then `ready` carries the
+ * last .pptx the turn produced, `failed` is a turn that ended on an error, and
+ * `done` a turn that ended with no .pptx (an answer instead of a file).
+ * `slidesUrl` is the Google Slides file the turn's replies link to, rebuilt
+ * from its id, so only a docs.google.com presentation is ever offered.
+ * `running` marks a pending copy whose prompt is in the chat and whose turn
+ * hasn't ended.
  *
- * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, data?: { ext?: string } }> }> | null | undefined} messages
+ * A .pptx the turn shows from before `since` (ms, the click) belongs to an
+ * earlier copy with the same prompt, read when the chat wasn't loaded yet, so
+ * that turn is not this copy's and the copy stays pending.
+ *
+ * @param {Array<{ role?: string, content?: unknown, steps?: Array<{ badge?: string, completedAt?: number, data?: { ext?: string } }> }> | null | undefined} messages
  * @param {string} prompt
  * @param {number} before
- * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', card?: object, slidesUrl?: string }}
+ * @param {number} [since]
+ * @returns {{ status: 'pending' | 'ready' | 'failed' | 'done', running?: boolean, card?: object, slidesUrl?: string }}
  */
-export function deckCopyOutcome(messages, prompt, before) {
+export function deckCopyOutcome(messages, prompt, before, since = 0) {
   const list = Array.isArray(messages) ? messages : [];
   let seen = 0;
   let start = -1;
@@ -84,20 +94,29 @@ export function deckCopyOutcome(messages, prompt, before) {
   });
   if (start < 0) return { status: 'pending' };
   let card = null;
+  let older = false;
   let failed = false;
+  let replied = false;
   let slidesUrl = '';
   for (const message of list.slice(start + 1)) {
     if (message?.role === 'user') break;
+    if (message?.role === '_streaming') return { status: 'pending', running: true };
     if (message?.role === 'error') failed = true;
     if (message?.role === 'assistant') {
+      replied = true;
       const id = SLIDES_LINK.exec(textOf(message))?.[1];
       if (id) slidesUrl = `https://docs.google.com/presentation/d/${id}/edit`;
     }
     for (const step of message?.steps || []) {
       const ext = String(step?.data?.ext || '').replace(/^\./, '').toLowerCase();
-      if (step?.badge === 'Artifact' && ext === 'pptx') card = step.data;
+      if (step?.badge !== 'Artifact' || ext !== 'pptx') continue;
+      const made = Number(step?.completedAt);
+      if (since && Number.isFinite(made) && made < since - CLOCK_SLACK_MS) older = true;
+      else card = step.data;
     }
   }
+  if (!replied && !failed) return { status: 'pending', running: true };
+  if (older && !card) return { status: 'pending' };
   const link = slidesUrl ? { slidesUrl } : {};
   if (card) return { status: 'ready', card, ...link };
   return { status: failed ? 'failed' : 'done', ...link };
