@@ -6,6 +6,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+// Each test renders the whole App, which takes 3 to 5 s on a CI runner, so the
+// default 5 s budget leaves too little room on a busy one.
+vi.setConfig({ testTimeout: 15_000 });
+
 const spies = vi.hoisted(() => ({
   fetchSessions: vi.fn(),
   fetchSession: vi.fn(),

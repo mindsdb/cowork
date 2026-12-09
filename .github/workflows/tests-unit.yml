@@ -239,8 +239,10 @@ jobs:
           key: vitest-results-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: vitest-results-${{ matrix.shard }}-
       - name: Unit + component tests, shard ${{ matrix.shard }} of 5
+        # Vitest's default of one worker fewer than the cores: a worker on every core
+        # slowed each test by about 30% and pushed whole-App tests past their budgets.
         run: >-
-          npm run test:shard -- --shard=${{ matrix.shard }}/5 --maxWorkers="$(nproc)"
+          npm run test:shard -- --shard=${{ matrix.shard }}/5
           --reporter=default --reporter=github-actions
           --reporter=blob --outputFile.blob=unit-shard/blob/blob-${{ matrix.shard }}.json
           --reporter=junit --outputFile.junit=unit-shard/junit/vitest-results-${{ matrix.shard }}.xml
