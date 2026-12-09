@@ -277,12 +277,12 @@ export function RecipientField({
   // The directory answered but offers nobody: say so under its title rather
   // than drop the group, which reads as "people aren't supported here".
   const peopleEmpty = !emailsOnly && !query && directoryReady && peopleOptions.length === 0;
-  // Nobody else in the org at all. Once someone is added the note would only
-  // cover them, so it goes, and with nothing else to show the menu stays shut.
-  const nobodyElseHidden = peopleEmpty && directoryPeople.length === 0
-    && (teamIds.length > 0 || userIds.length > 0 || emails.length > 0);
-  const menuIdle = nobodyElseHidden && options.length === 0 && !teamsLoading && !teamsUnreachable
-    && directory.status !== LOAD_STATUS.ERROR && !directory.truncated;
+  const anyAdded = teamIds.length > 0 || userIds.length > 0 || emails.length > 0;
+  // Nobody else in the org at all: once someone is added the note only covers them.
+  const nobodyElseHidden = peopleEmpty && directoryPeople.length === 0 && anyAdded;
+  // Nothing left to suggest after an add: the menu stays shut rather than
+  // cover the people just added with a note. Typing opens it again.
+  const menuIdle = peopleEmpty && anyAdded && options.length === 0 && !teamsLoading && !teamsUnreachable;
   const menuOpen = open && !emailsOnly ? !menuIdle : open && options.length > 0;
   // A typed email nobody in the org has, where only the org may be named.
   const showOrgOnlyHint = !emailsOnly && !allowExternal && typedIsEmail && emailAnswered && !matchedPerson && !typedIsOwn;

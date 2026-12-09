@@ -152,6 +152,34 @@ describe('<RecipientField>', () => {
     await waitFor(() => expect(screen.getByRole('listbox')).toHaveTextContent('Everyone in Acme is already added.'));
   });
 
+  it('stays shut once every person and team is added, rather than cover them with a note', async () => {
+    const user = userEvent.setup();
+    render(<Harness allowExternal initial={{ userIds: DIRECTORY.map((p) => p.id), teamIds: TEAMS.teams.map((t) => t.id) }} />);
+    await user.click(input());
+    await waitFor(() => expect(api.directory).toHaveBeenCalled());
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(screen.queryByTestId('recipient-menu')).toBeNull();
+    await user.type(input(), 'zed@partner.io');
+    expect(await screen.findByRole('option', { name: /^zed@partner.io, / })).toBeInTheDocument();
+  });
+
+  it('still lists the teams left after an add in an org with nobody else, without the note', async () => {
+    api.directory.mockImplementation(async () => directoryAnswer({ people: [] }));
+    const user = userEvent.setup();
+    render(<Harness allowExternal initial={{ emails: ['zed@partner.io'] }} />);
+    await user.click(input());
+    await waitFor(() => expect(options()).toEqual(['PlatformTeam', 'Andes OpsTeam', 'FinanceTeam']));
+    expect(screen.queryByText(/No one else is in Acme/)).toBeNull();
+  });
+
+  it('still says why teams could not be read after an add in an org with nobody else', async () => {
+    api.directory.mockImplementation(async () => directoryAnswer({ people: [] }));
+    const user = userEvent.setup();
+    render(<Harness allowExternal initial={{ emails: ['zed@partner.io'] }} teamsState={{ status: 'ready', reachable: false, failure: 'mindshub_unreachable', teams: [] }} />);
+    await user.click(input());
+    expect(await screen.findByText("Couldn't load your teams. Try again later.")).toBeInTheDocument();
+  });
+
   it('floats the dropdown over the page, under the input, rather than inside the field', async () => {
     const user = userEvent.setup();
     const { container } = render(<Harness allowExternal />);
