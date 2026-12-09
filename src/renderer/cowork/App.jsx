@@ -15,9 +15,9 @@ import { resolveConversationLoadState } from './lib/conversationLoadingGate';
 import { mergeMessagePage, reconcilePaginationState, knownRowIds } from './lib/mergeMessagePage';
 import {
   isDroppedStream, withoutDroppedRows, droppedError, stopReconnecting, historyEndsTurn,
-  waitOrOnline, RECONNECT_DELAYS_MS,
+  waitToRetry, reconnectDelayMs, retryAt,
 } from './lib/droppedTurn';
-import { stampUserMessageId } from './lib/stampUserMessageId';
+import { stampUserMessageId, withTurnQuestion } from './lib/stampUserMessageId';
 import { displayToggleMode, nextToggledSkin, styleToggleLabel } from './lib/displayToggle';
 // OnboardingShell removed — the desktop shell's renderer handles terms/install/
 // provider setup. The cowork app is mounted by CoworkApp.tsx only after
@@ -26,13 +26,22 @@ import Sidebar from './components/Sidebar';
 import ThemeModal from './components/ThemeModal';
 import AppShell from './components/AppShell';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ProjectDeleteImpactNote, OTHERS_WORK, useProjectDeleteImpact } from './components/project/ProjectDeleteImpactNote';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from './components/ui/Modal';
 import { Button, EmptyState, Tooltip } from './components/ui';
 import { ToastProvider, useToastManager } from './components/ui/Toast';
 import HomeView from './views/HomeView';
 import GalleryColumn from './components/gallery/GalleryColumn';
 import { composerPrefillHandler } from './lib/composerPrefill';
+import { FINISHED_MAX, FINISHED_SEEN_KEY, finishedSummary, forgetContinueCard, pickFinishedTasks } from './lib/finishedTasks';
+import { changedSinceSeen, useSeenMarks } from './hooks/useSeenMarks';
 import { useHomeGallery } from './components/gallery/useHomeGallery';
+import GalleryStarters from './components/gallery/GalleryStarters';
+import WorkspaceModeSwitch from './components/WorkspaceModeSwitch';
+import DesktopOfferModal from './components/DesktopOfferModal';
+import { desktopOfferAvailable } from './lib/desktopOffer';
+import { galleryOffered, releasesUseCase } from './components/gallery/galleryRules';
+import { ALL_CATEGORIES } from './components/gallery/galleryFilter';
 import ChatView, { warmBrowser } from './views/ChatView';
 import ProjectsView from './views/ProjectsView';
 import ScheduledView from './views/ScheduledView';
@@ -48,10 +57,11 @@ import { LanguageHeaderSelect } from './views/settings/LanguageSection';
 import i18n, { useTranslation } from '../lib/i18n';
 import UtilitiesView from './views/UtilitiesView';
 import SkillsView from './views/SkillsView';
-import CompareView from './views/CompareView';
+import CompareView, { startComparison } from './views/CompareView';
 import CodeView from './code/CodeView';
 import { useCodeModeAccess } from './code/codeModeAccess';
 import { DEFAULT_CODING_AGENT_ENGINE, DEFAULT_CODING_AGENT_MODEL } from './code/defaults';
+import { isActiveStatus } from './code/presentation';
 import { useCodeWorkspace } from './code/useCodeWorkspace';
 import { useCodeModeLifecycle } from './code/useCodeModeLifecycle';
 import SearchModal from './components/SearchModal';
@@ -67,13 +77,13 @@ import { applyConnectorTestEvent } from './components/datavault/connectorTestSto
 import { handleArtifactCheckEvent } from './lib/artifactCheck';
 import { ModelPickerContext } from './lib/modelPickerContext';
 import { onConversationRefresh } from './lib/conversationRefresh';
-import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm, subscribe as subscribeDataVaultForm } from './components/datavault/formStore';
+import { setForm as setDataVaultForm, getForm as getDataVaultForm, clearForm as clearDataVaultForm, patchForm as patchDataVaultForm, getFormState as getDataVaultFormState, moveForm as moveDataVaultForm } from './components/datavault/formStore';
 import { extractFormSpec } from './components/datavault/parseFormSpec';
 import { host } from '../platform/host';
 import { applyFavicon, applyNavTitleColor, applyOrgFavicon } from '../lib/navBranding';
 import { getAgentLabel } from './lib/agentLabel';
 import { resolveTaskProject } from './lib/resolveTaskProject';
-import { canRunProject, canUseSharedResource } from './lib/sharedResourceAccess';
+import { canRunProject, canUseSharedResource, findDefaultProject } from './lib/sharedResourceAccess';
 import {
   selectNextQueuedTask, mergeQueuesForAdoptedId, reservationReleaseDecision, finishedCids,
   runsAwaitingTheirStart, runStartProbeOutcome, RUN_START_PROBE_DELAYS_MS,
@@ -81,9 +91,11 @@ import {
 import { loadCachedSettings } from './lib/settingsCache';
 import { useOrgMode } from '../lib/orgMode';
 import { getDocsEnabled } from '../lib/docsEnabled';
-import { clearDraft, moveDraft } from './lib/draftStore';
+import { clearDraft, getDraft, moveDraft, setDraft } from './lib/draftStore';
+import { carryToCode, codeDraftText } from './lib/modeSwitchDraft';
 import { takeDocContext } from './lib/docViewContext';
 import { clearDraftAttachments, getDraftAttachments, reloadDraftAttachmentsAfterPurge, setDraftAttachments } from './lib/draftAttachments';
+import { useReturnToConnectors } from './hooks/useReturnToConnectors';
 import { useDraftAttachments } from './hooks/useDraftAttachments';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useBrowseAvailable } from './hooks/useBrowseAvailable';
@@ -102,26 +114,30 @@ import { useServerControl } from './hooks/useServerControl';
 import { useSidebarNav } from './hooks/useSidebarNav';
 import { useSso } from './hooks/useSso';
 import { useHubUsage } from './hooks/useHubUsage';
+import { useOnAnyFinished } from './hooks/useOnAnyFinished';
 import { useModelAvailabilityTriggers } from './hooks/useModelAvailabilityTriggers';
+import { mindsHubConfigured, useModelListRetry } from './hooks/useModelListRetry';
 import { HubUsageContext } from './lib/hubUsageContext';
-import { usageTransitions } from './lib/usageWarnings';
+import { gaugeModelId } from './lib/usageGauge';
+import { usageTransitions, walletCanPay } from './lib/usageWarnings';
 import { createAvailabilityRefresher, mergeChangesNothing, REFRESH_SCOPE, serverHonorsRefreshScope } from './lib/modelRefresh';
 import { currentTurnAnchorId, dropNoticesFromTurn, withUsageNotices } from './lib/usageNoticePlacement';
 import { useThemeSkin } from './hooks/useThemeSkin';
 import { useOrgBranding } from './hooks/useOrgBranding';
+import { OrgBrandingNameContext } from './hooks/useOrgBrandingName';
 import { windowTitleFor, withBrandingDraft } from '../lib/orgBranding';
 import { productName } from '../lib/deploymentBrand';
 import { STOCK_PRODUCT_NAME, STOCK_WORDMARK } from '../../shared/product-name';
 import { takeSettingsDeepLink } from './lib/settingsDeepLink';
 import { useAppUpdates } from './hooks/useAppUpdates';
-import { deriveUpdateBanner, restartUnderway } from '../../shared/update-banner';
+import { restartUnderway } from '../../shared/update-banner';
 import { useSchedules } from './hooks/useSchedules';
 import { stopScheduleRun } from './lib/stopScheduleRun';
 import { useAutoPauseNotifications } from './hooks/useAutoPauseNotifications';
 import { useScheduleRunNotifications } from './hooks/useScheduleRunNotifications';
 import { useNotices } from './hooks/useNotices';
 import { shouldKeepAwake } from './lib/scheduleKeepAwake';
-import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
+import { EAGER as WARMED_CONVERSATIONS, fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatus, fetchOlderMessages, fetchConversationList, fetchProjects, fetchArtifactsStrict, fetchSettings, fetchHealth,
          createProject, updateSettings, streamNewSession, streamMessage,
          streamDataVaultSubmission,
          allocateConversationId, uploadAttachments, openBrowserAt,
@@ -132,7 +148,7 @@ import { fetchSessions, fetchSession, fetchSessionResult, fetchConversationStatu
          deleteProject, cancelScratchpad, cancelResponse, fetchConnector,
          fetchSavedConnection, deleteDatasource, deletePickedFile,
          fetchInFlightStatus, tailInFlight, fetchInFlightList, submitAnswer,
-         fetchRecommendedModels, createConversation, revealSettingKey,
+         fetchRecommendedModels, createConversation, revealInferenceKey,
          SHORT_REQUEST_TIMEOUT_MS, listDatasourceConnections, listCustomConnections, fetchVoiceStatus, readBrowserApproveSteps} from './api';
 import { describeNotionReferencePages, loadNotionPageTexts } from './lib/notionReferencePages';
 import { answerBody, initialStreamState, liveTurnEndedAt, reduceStream, roundText, settleRound, settleStreamingRow, visibleFirstTake } from './lib/responseStreamAdapter';
@@ -187,7 +203,6 @@ import { rememberTaskBrowser } from './lib/taskBrowser';
 import { newTaskBrowserOff, showsBrowserSwitch, taskBrowserOn } from './lib/browserSwitch';
 import { useNativeOverlay } from './lib/nativeOverlay';
 import VoiceCallWindow from './components/VoiceCallWindow';
-import VoiceLauncher from './components/VoiceLauncher';
 import TopShortcuts from './components/TopShortcuts';
 import BlankBrowserPanel from './components/browser/BlankBrowserPanel';
 import { BrowserPanel } from './components/browser/BrowserPanel';
@@ -784,6 +799,9 @@ function AppCore() {
   // on Retry, manual server start, and run-schedule-now. Each repeat is 50
   // requests whose results the `local.length > 0` guard then discards.
   const warmedRef = useRef(false);
+  // The conversations that warm-up reads, so Home's finished tasks don't read
+  // one of them a second time.
+  const warmingIdsRef = useRef(new Set());
   useEffect(() => { tasksRef.current = tasks; }, [tasks]);
   // The voice call with Anton (ENG-4138): GPT-Live through MindsHub
   // Inference. Its requests go to Anton in the task callTaskIdRef names, and
@@ -946,7 +964,9 @@ function AppCore() {
   const deletedTaskIdsRef = useRef(new Set());
   const [projects, setProjects] = useState([]);
   const runnableProjects = useMemo(() => projects.filter(canRunProject), [projects]);
-  const [moveModalTask, setMoveModalTask] = useState(null);  // task pending a move-to-project
+  // Tasks pending a move-to-project: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no dialog.
+  const [moveModalTasks, setMoveModalTasks] = useState([]);
   const [artifacts, setArtifacts] = useState([]);
   // False until the first artifacts fetch settles, so Live Artifacts shows
   // skeletons instead of a premature "No artifacts yet".
@@ -1066,9 +1086,14 @@ function AppCore() {
   const [pendingDisconnect, setPendingDisconnect] = useState(null);
   const [disconnectBusy, setDisconnectBusy] = useState(false);
   const [disconnectError, setDisconnectError] = useState('');
-  const [pendingDeleteTaskId, setPendingDeleteTaskId] = useState(null);
+  // Ids awaiting the delete confirm: one from a row's menu, several from a
+  // list's selection (ENG-4937). Empty = no modal.
+  const [pendingDeleteTaskIds, setPendingDeleteTaskIds] = useState([]);
   // Pending project delete — same pattern but for entire projects.
   const [pendingDeleteProject, setPendingDeleteProject] = useState(null);
+  // What deleting it does with other people's work in it (ENG-4943).
+  const [deleteOthersWork, setDeleteOthersWork] = useState(OTHERS_WORK.RETURN);
+  const deleteImpactMembers = useProjectDeleteImpact(pendingDeleteProject);
   /* Keys (id, else name) of the projects whose DELETE is on the wire. The
      server cascades every conversation in the project, so the round trip runs
      long enough that a card left untouched reads as "nothing happened" and
@@ -2110,6 +2135,10 @@ function AppCore() {
           id,
           role: 'assistant',
           streamStatus: 'error',
+          // History may still contain only the question. The failure frame
+          // already tells us when the server stopped the partial answer.
+          ...(event?.type === 'response.failed' && Number.isFinite(event.at_ms)
+            ? { endedAt: event.at_ms } : {}),
           ...(dropped && !id ? { _dropped: true, _userMessageId: event?.user_message_id ?? null } : {}),
         }];
       })));
@@ -2187,9 +2216,6 @@ function AppCore() {
     () => compareAvailable({ platformUi: PLATFORM_UI, pickerMode, models, modelEnabled: settings.modelEnabled }),
     [pickerMode, models, settings.modelEnabled],
   );
-  // Picker metadata for the composer's model menu, passed as one bag so the
-  // components in between don't grow a prop each. The composer groups rather than
-  // App because ChatView builds its own single-item list, which stays ungrouped.
   // One throttled re-check for every picker outside Settings ('all') and the availability
   // triggers ('minds'). A deferred call is queued, not dropped; stale responses are dropped.
   const availability = useRef(null);
@@ -2205,32 +2231,7 @@ function AppCore() {
   }
   useEffect(() => () => availability.current?.cancel(), []);
   const refreshModelAvailability = useCallback(() => availability.current.refresh(REFRESH_SCOPE.all), []);
-  const refreshCreditLocks = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
-
-  const modelMeta = useMemo(() => ({
-    modelProviders: settings.modelProviders,
-    modelFamilies: settings.modelFamilies,
-    modelEnabled: settings.modelEnabled,
-    // Why a row above is unavailable, so an admin-restricted model reads
-    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
-    // in step with modelEnabled).
-    modelDisabledReasons: settings.modelDisabledReasons,
-    // Which plan covers each model (ENG-4186), for the picker's tier tags.
-    modelCoveredByTier: settings.modelCoveredByTier,
-    // Which models advertise reasoning-effort levels (ENG-1940) — same
-    // settings key SettingsView's per-role effort picker reads, so
-    // Composer's EffortSelect stays in lockstep with it.
-    modelEfforts: settings.modelEfforts,
-    // The effort saved beside the planning model in Settings. A turn with no
-    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
-    // the server falls back to this one (providers.build_llm_client), so the
-    // composer's effort pill reads it to show the level that will run.
-    planningReasoningEffort: settings.planningReasoningEffort,
-    onRefresh: refreshModelAvailability,
-  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability]);
-  // The composer's catalog and picker metadata for the artifact viewer's chat
-  // bar (ENG-4227), the same ones the composer gets.
-  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  const refreshMindsModels = useCallback(() => availability.current.refresh(REFRESH_SCOPE.minds), []);
   const { isMobile, isNarrow } = useBreakpoint();
 
   // iOS/Android auto-zoom workaround: toggle the viewport meta tag around
@@ -2249,7 +2250,6 @@ function AppCore() {
   const {
     sidebarCollapsed, setSidebarCollapsed,
     navPopoutOpen, setNavPopoutOpen,
-    sidebarCollapsibleRoutes,
     sidebarPopout,
   } = useSidebarNav({ isNarrow });
   const orgMode = useOrgMode();
@@ -2317,17 +2317,22 @@ function AppCore() {
       .then((rows) => setCustomConnectors(toCustomConnectionRows(rows)))
       .catch(() => setCustomConnectors([]));
   }, [orgMode]);
+  const refreshConnectors = useCallback(() => fetchDatasources()
+    .then((data) => setConnectors(Array.isArray(data?.connections) ? data.connections : []))
+    .catch(() => {}), []);
   // Connecting or removing a database happens in two other places — the
   // connect form's panel and the connections page — and both already announce
   // it with this event, which is also what the project Context card listens
   // to. Without this the composer's toggles would keep the boot-time list for
   // the rest of the session: a connection made now would never appear, and a
-  // removed one would never leave.
+  // removed one would never leave. A custom MCP server that a sign-in saved
+  // after its form stopped waiting is announced the same way, and lives in
+  // the connections list.
   useEffect(() => {
-    const onChanged = () => { refreshDatasourceConnectors(); refreshCustomConnectors(); };
+    const onChanged = () => { refreshConnectors(); refreshDatasourceConnectors(); refreshCustomConnectors(); };
     window.addEventListener('anton:connections-changed', onChanged);
     return () => window.removeEventListener('anton:connections-changed', onChanged);
-  }, [refreshDatasourceConnectors, refreshCustomConnectors]);
+  }, [refreshConnectors, refreshDatasourceConnectors, refreshCustomConnectors]);
   // That one refresh lands while a fresh connection can still be pending, and
   // the composer offers verified connections only, so without this a database
   // that passes its check a moment later stays absent until a reload.
@@ -2349,9 +2354,7 @@ function AppCore() {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       if (key === 'b') {
-        // Cowork mirrors Main's task-only affordance; Code treats the whole
-        // workspace as one collapsible navigation scope.
-        if (!sidebarCollapsibleRoutes.has(routeRef.current)) return;
+        // The sidebar collapses to its icon rail on every route (ENG-4923).
         e.preventDefault();
         setSidebarCollapsed((c) => !c);
       } else if (key === 'k') {
@@ -2368,7 +2371,7 @@ function AppCore() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sidebarCollapsibleRoutes]);
+  }, []);
 
   // After a *mouse* click on a button, drop its keyboard focus so a later
   // stray Space/Enter doesn't re-trigger that button (e.g. clicking
@@ -2452,8 +2455,15 @@ function AppCore() {
     if (next === 'code' && !codeModeEnabled) return;
     if (sidebarPopout) setNavPopoutOpen(false);
     if (next === 'code') setCodeWorkspaceMounted(true);
+    // The words typed so far cross the switch (lib/modeSwitchDraft): into
+    // Code's box, or back into New task's when it holds none of its own.
+    if (next === 'code' && workspaceMode !== 'code') carryToCode(getDraft('new'));
+    if (next === 'cowork' && workspaceMode === 'code') {
+      const carried = codeDraftText();
+      if (carried.trim() && !getDraft('new').trim()) setDraft('new', carried);
+    }
     setWorkspaceMode(next);
-  }, [codeModeEnabled, sidebarPopout]);
+  }, [codeModeEnabled, sidebarPopout, workspaceMode]);
   const openCode = useCallback(() => changeWorkspace('code'), [changeWorkspace]);
   // Code owns a separate task history, but its route-specific navigation is
   // rendered by the canonical Cowork sidebar instead of a second nested rail.
@@ -2534,7 +2544,23 @@ function AppCore() {
   // once on mount) can read it without a re-bind on every nav.
   routeRef.current = effectiveWorkspaceMode === 'code' ? 'code' : route;
   // The Use Case Gallery column beside Home.
-  const gallery = useHomeGallery({ onHome: route === 'home' && effectiveWorkspaceMode === 'cowork', tasks, tasksStatus });
+  // The mode switch's own state (ENG-4923): Compare reached from it is New
+  // task with two models (ENG-5106); Code chosen from it on the web offers
+  // the desktop app.
+  const [homeCompare, setHomeCompare] = useState(false);
+  // A comparison New task just started, for the Compare page to open (and
+  // send its first message) once; it says when it took it.
+  const [compareOpen, setCompareOpen] = useState(null);
+  const [codeOfferOpen, setCodeOfferOpen] = useState(false);
+  const gallery = useHomeGallery({
+    onHome: route === 'home' && effectiveWorkspaceMode === 'cowork',
+    wanted: route === 'artifacts',
+    // Not at phone width, in the browser as in the mobile app (ENG-4923):
+    // the gallery is a desktop-sized way in, and a phone's Home has no room.
+    offered: galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isMobileShell: host.isMobileShell || isMobile }),
+    tasks,
+    tasksStatus,
+  });
   // Route-aware gravity-field intensity: dense work surfaces quiet the
   // light-mode field (gf-quiet + gravity-field.css) so it never competes
   // with content; the home stage keeps the full ambient motion.
@@ -2548,12 +2574,9 @@ function AppCore() {
     window.gravityField?.setFrameRate?.(denseWorkspace ? 1 : 4);
     return () => document.body.classList.remove('gf-quiet');
   }, [effectiveWorkspaceMode, route]);
-  // Cowork preserves Main's focused task-only collapse behavior. Code's
-  // project, connector, skill, new-task, and task surfaces all share one
-  // stable desktop navigation pane, so collapse is available throughout the
-  // workspace. Narrow/tablet layouts continue to use the overlay drawer.
-  const activeSidebarRoute = effectiveWorkspaceMode === 'code' ? 'code' : route;
-  const sidebarCanCollapse = !sidebarPopout && sidebarCollapsibleRoutes.has(activeSidebarRoute);
+  // The docked sidebar collapses to its icon rail on every route, in Cowork
+  // and Code alike (ENG-4923). Narrow/tablet layouts keep the overlay drawer.
+  const sidebarCanCollapse = !sidebarPopout;
   const sidebarCollapsedEffective = sidebarCanCollapse && sidebarCollapsed;
   const [activeTaskId, setActiveTaskId] = useState(initialNav.activeTaskId);
   // Long-running destructive requests must reconcile against wherever the
@@ -2624,52 +2647,44 @@ function AppCore() {
 
   const toastManager = useToastManager();
   useEffect(() => { toastManagerRef.current = toastManager; }, [toastManager]);
-  // OTA UI update + shell (desktop binary) update lifecycle — status, the
-  // apply/download/dismiss handlers, and the host subscriptions that feed
-  // them — all live in useAppUpdates.
   const {
-    updateStatus,
-    shellUpdate,
-    shellAutoUpdate,
-    shellUpdateDismissed,
-    handleApplyUpdate,
-    handleDownloadShellUpdate,
-    handleShellAutoUpdateDownload,
-    handleShellAutoUpdateInstall,
-    handleShellAutoUpdateRetry,
-    handleShellAutoUpdateAction,
+    updateState,
+    updateBanner,
+    handleUpdateAction,
     dismissShellUpdate,
   } = useAppUpdates();
   /* The OTA update curtain covers the window while an update downloads and
      the UI reloads. It counts as an overlay, so the desktop browser pane's
      native view steps aside rather than draw over it. */
-  const updateCurtainUp = updateStatus?.phase === 'downloading' || updateStatus?.phase === 'reloading';
+  const updateCurtainUp = updateState?.applying === 'downloading' || updateState?.applying === 'reloading';
   useNativeOverlay(updateCurtainUp);
 
-  // Collapse the three update mechanisms into one shell-first banner (or null).
-  // The manual notice is dismissal-filtered here before it can win the slot.
-  const updateBanner = deriveUpdateBanner({
-    ota: updateStatus,
-    shellAuto: shellAutoUpdate,
-    // Linux ships a .deb, which is installed rather than launched, so the
-    // notice names the install command instead of saying to open it.
-    shellManual: shellUpdate && shellUpdate.version !== shellUpdateDismissed
-      ? { version: shellUpdate.version, debInstaller: host.getPlatform() === 'linux' }
-      : null,
-  }, tApp);
   // Close Settings once a restart is underway. Its "Restart now" buttons wait
   // on requests that resolve only as the window reloads or the app quits, so
   // without this the modal stays up over the update overlay.
-  const restartInProgress = restartUnderway({ ota: updateStatus, shellAuto: shellAutoUpdate });
+  const restartInProgress = restartUnderway(updateState);
   useEffect(() => {
     if (restartInProgress) setSettingsOpen(false);
   }, [restartInProgress]);
-  const handleUpdateAction = useCallback((action) => {
-    if (action === 'apply-ota') return handleApplyUpdate();
-    if (action === 'shell-auto') return handleShellAutoUpdateAction();
-    if (action === 'download-installer') return handleDownloadShellUpdate();
-    return undefined;
-  }, [handleApplyUpdate, handleShellAutoUpdateAction, handleDownloadShellUpdate]);
+
+  // Merges a warmed transcript in without disturbing a live conversation:
+  // anything mid-stream, or already filled, keeps what it has.
+  // Shared by the startup warm-up and Home's finished tasks (ENG-5106).
+  const warmTranscript = useCallback((id, msgs, page) => setTasks((prev) => prev.map((t) => {
+    if (t.id !== id) return t;
+    const local = Array.isArray(t.messages) ? t.messages : [];
+    if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
+    // The warm-up fetches a page, not the whole history, so the boundary has
+    // to come from what it actually loaded. Hardcoding "nothing more to
+    // load" here is what hid "load earlier" on every recently-opened task.
+    return {
+      ...t,
+      messages: msgs,
+      messagesStatus: 'loaded',
+      hasMoreMessages: page?.hasMoreMessages ?? false,
+      messagesCursor: page?.messagesCursor ?? null,
+    };
+  })), []);
 
   // Load data from server on mount
   const refreshData = useCallback(() => {
@@ -2680,23 +2695,6 @@ function AppCore() {
     // A retry after a failure must look like it did something; without this
     // the error copy sits there until the request resolves.
     setTasksStatus((prev) => (prev === 'failed' ? 'loading' : prev));
-    // Merges a warmed transcript in without disturbing a live conversation:
-    // anything mid-stream, or already filled, keeps what it has.
-    const warmTranscript = (id, msgs, page) => setTasks((prev) => prev.map((t) => {
-      if (t.id !== id) return t;
-      const local = Array.isArray(t.messages) ? t.messages : [];
-      if (local.length > 0) return t;   // covers _streaming too: the placeholder is an element
-      // The warm-up fetches a page, not the whole history, so the boundary has
-      // to come from what it actually loaded. Hardcoding "nothing more to
-      // load" here is what hid "load earlier" on every recently-opened task.
-      return {
-        ...t,
-        messages: msgs,
-        messagesStatus: 'loaded',
-        hasMoreMessages: page?.hasMoreMessages ?? false,
-        messagesCursor: page?.messagesCursor ?? null,
-      };
-    }));
     // Claimed synchronously, not on resolve: refreshData re-enters on the
     // serverOnline false->true flip that its own fetchHealth above causes, and
     // /health beats a 200-conversation list every time — so latching in the
@@ -2730,6 +2728,7 @@ function AppCore() {
         onboardingFreshnessResolvedRef.current = true;
         if (data.length > 0) dismissIfUntouched();
       }
+      if (warming) warmingIdsRef.current = new Set(data.slice(0, WARMED_CONVERSATIONS).map((t) => t.id));
       setTasks((prev) => mergeTasksFromServer(data, prev).filter((t) => !deletedTaskIdsRef.current.has(t.id)));
     });
     fetchProjects().then((data) => { if (Array.isArray(data)) setProjects(data); }).finally(() => setProjectsLoaded(true));
@@ -2748,7 +2747,7 @@ function AppCore() {
       }
     });
     readVoiceStatus();
-  }, [refreshSchedules, reloadArtifacts, readVoiceStatus]);
+  }, [refreshSchedules, reloadArtifacts, readVoiceStatus, warmTranscript]);
 
   useEffect(() => {
     refreshData();
@@ -2938,6 +2937,24 @@ function AppCore() {
     }
   }, [route]);
 
+  // A run opened before it saved its prompt, such as one just started with
+  // Run now, loads with no question; the stream names it but doesn't carry it.
+  const loadTurnQuestion = useCallback(async (taskId, userMessageId) => {
+    const task = tasksRef.current.find((t) => t.id === taskId);
+    if (task?.messages?.some((m) => m?.id === userMessageId)) return true;
+    const fresh = await fetchSession(taskId).catch(() => null);
+    if (unmountedRef.current || !Array.isArray(fresh?.messages)) return false;
+    const question = applySessionMessages(taskId, fresh.messages)
+      .find((m) => m.role === 'user' && m.id === userMessageId);
+    if (!question) return false;
+    setTasks((prev) => prev.map((t) => {
+      if (t.id !== taskId) return t;
+      const messages = withTurnQuestion(t.messages, question);
+      return messages === t.messages ? t : { ...t, messages };
+    }));
+    return true;
+  }, []);
+
   // Phase 2 reconnect — when the user opens a conversation whose
   // turn is still running server-side (closed-tab-and-came-back, or
   // opened from another window), re-attach to the producer's buffer
@@ -2975,6 +2992,7 @@ function AppCore() {
     markInFlight(taskId);
 
     let streamState = initialStreamState();
+    let questionLoad;
 
     const flushStreaming = () => {
       if (!isCurrentStream(taskId, ctrl)) return;
@@ -3010,6 +3028,9 @@ function AppCore() {
         handleArtifactCheckEvent(ev);
         streamState = reduceStream(streamState, ev);
         stampUserMessageIdOnTasks([taskId], streamState.userMessageId);
+        if (streamState.userMessageId && !questionLoad) {
+          questionLoad = loadTurnQuestion(taskId, streamState.userMessageId);
+        }
         updateLiveStepsAndDrainQueue([taskId], streamState.steps);
         const open = streamState.steps.find((s) => s.status === 'in_progress' && s._isScratchpad);
         if (open?._scratchpadTabId) {
@@ -3022,6 +3043,12 @@ function AppCore() {
         const superseded = !isCurrentStream(taskId, ctrl);
         releaseStream(taskId, ctrl);
         if (superseded) return;
+        // The first read can still be pending when a short run finishes.
+        // Retry once if it missed the prompt, without delaying the answer.
+        const questionId = streamState.userMessageId;
+        questionLoad?.then((loaded) => {
+          if (!loaded && !unmountedRef.current) return loadTurnQuestion(taskId, questionId);
+        });
         if (activeStreamCtrlRef.current === ctrl) activeStreamCtrlRef.current = null;
         releaseSlotClaim(taskId);
         markInFlightDone(taskId);
@@ -3055,11 +3082,12 @@ function AppCore() {
           const leavingTake = t.messages.find((m) => m.role === '_streaming')?.firstTake?.text || '';
           const msgs = markActivityDone(removeThinkingPlaceholder(stripStreaming(t.messages)));
           if (configErrorInBody) {
-            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required' }] };
+            return { ...t, status: 'idle', messages: [...msgs, { role: 'provider_required', _replyToUserId: questionId }] };
           }
           return finalContent || (finalIncompleteReason === 'user_stopped' && finalSteps.length > 0)
             ? { ...t, status: 'idle', messages: [...msgs, {
                 role: 'assistant',
+                _replyToUserId: questionId,
                 content: finalContent,
                 // Client-only: lets its steps fold shut instead of vanishing
                 // when the live turn is swapped for this message (ENG-3554).
@@ -3114,15 +3142,18 @@ function AppCore() {
     activeStreamCtrlRef.current = ctrl;
     registerStream(taskId, ctrl);
     return true;
-  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere]);
+  }, [markInFlight, markInFlightDone, handleStreamError, registerStream, releaseStream, setStreamPad, releaseSlotClaim, settingUpHere, loadTurnQuestion]);
 
   /*
    * A dropped connection, not a failed turn: keep trying to reach the turn
    * until it is back, then take the error away. A turn still running is
    * reattached (its stream replays from the start); one that finished
    * meanwhile has its answer, or its saved failure, loaded in place of the
-   * error. The error stays, without "Trying to reconnect", once the tries run
-   * out, the turn is gone without an ending, or another turn takes over.
+   * error: what opening the app again would show. It keeps trying while the
+   * error is on screen, a few seconds apart and then every half minute, with
+   * the error counting down to the next try, and tries at once when the app
+   * comes back (a phone unlocked). The error stays, without the countdown,
+   * once the turn is gone without an ending or another turn takes over.
    */
   const recoverDroppedTurn = useCallback(async (cid) => {
     if (!cid || droppedRecoveryRef.current.has(cid)) return;
@@ -3133,9 +3164,12 @@ function AppCore() {
       t.id === cid && droppedError(t) ? update(t) : t
     )));
     try {
-      for (const delay of RECONNECT_DELAYS_MS) {
-        await waitOrOnline(delay);
+      for (let attempt = 0; ; attempt += 1) {
+        const delay = reconnectDelayMs(attempt);
+        settle((t) => ({ ...t, messages: retryAt(t.messages, Date.now() + delay) }));
+        await waitToRetry(delay);
         if (!droppedError(current()) || hasLiveTurnHere(cid)) return;
+        settle((t) => ({ ...t, messages: retryAt(t.messages, null) }));
         let status;
         try {
           status = await fetchInFlightStatus(cid, { strict: true, timeoutMs: SHORT_REQUEST_TIMEOUT_MS });
@@ -3355,8 +3389,9 @@ function AppCore() {
     // The prefill starts Home's draft over.
     clearDraftAttachments('new');
     setComposerPrefill({ text, bump: Date.now() });
-    const targetName = projectName || 'general';
-    const proj = projects.find((p) => p.name === targetName);
+    const proj = projectName && projectName !== 'general'
+      ? projects.find((p) => p.name === projectName)
+      : findDefaultProject(projects);
     if (proj) setSelectedProject(proj);
     setRoute('home');
   };
@@ -3369,9 +3404,18 @@ function AppCore() {
   // to a renderer-side DataVaultForm (no chat round-trip) is the
   // next step — for this round we keep the agent path so we can
   // validate the picker UX without rewriting the form flow.
-  const handleStartConnectChat = () => {
+  const handleStartConnectChat = ({ known = null } = {}) => {
+    connectKnownRef.current = known;
     setConnectorPickerOpen(true);
   };
+  // Connections the Connectors page had when its Connect opened the picker,
+  // so the one made stands out on the way back (ENG-5106).
+  const connectKnownRef = useRef(null);
+  // Back on Connectors from a connect: which card glows ({ known } or { name }).
+  const [connectorsHighlight, setConnectorsHighlight] = useState(null);
+  const clearConnectorsHighlight = useCallback(() => setConnectorsHighlight(null), []);
+  // Leaving Connectors ends it, so it never replays on the next visit.
+  if (connectorsHighlight && route !== 'customize') setConnectorsHighlight(null);
   // Modify-existing-connection flow: same chat-task + form shape as
   // handleConnectorPicked, but skips the picker (engine is known)
   // and pre-fills every field the renderer is allowed to see —
@@ -3388,12 +3432,10 @@ function AppCore() {
     // us the values to pre-fill.
     const [full, savedRaw] = await Promise.all([
       fetchConnector(connection.engine).catch((e) => {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_for_modify", '[connectors] failed to load full spec for modify', e);
         return null;
       }),
       fetchSavedConnection(connection.engine, connection.name).catch((e) => {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_saved_connection_for_modify", '[connectors] failed to load saved connection for modify', e);
         return null;
       }),
@@ -3618,7 +3660,6 @@ function AppCore() {
       if (isCustomMcp(engine)) await disconnectCustomMcp(name, () => deleteDatasource(engine, name));
       else await deleteDatasource(engine, name);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_disconnect_failed", '[connectors] disconnect failed', e);
       // Answered in the dialog, which stays open: the connection is still
       // there and the next thing the person does is try again or give up.
@@ -3683,6 +3724,16 @@ function AppCore() {
     }
   };
 
+  // A connect started on Connectors goes back there once it succeeds.
+  useReturnToConnectors({
+    route,
+    taskId: activeTaskId,
+    onReturn: (target) => {
+      setConnectorsHighlight(target);
+      setRoute('customize');
+    },
+  });
+
   const handleConnectorPicked = async (connector, { existingName, editingConnection = null } = {}) => {
     setConnectorPickerOpen(false);
     if (!connector?.id) return;
@@ -3706,7 +3757,6 @@ function AppCore() {
     try {
       full = await fetchConnector(connector.id);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "connectors_failed_to_load_full_spec_falling_back_to_chat", '[connectors] failed to load full spec, falling back to chat', e);
     }
 
@@ -3796,7 +3846,18 @@ function AppCore() {
         logo: full.form.logo || full.logo,
         logo_color: full.form.logo_color || full.logo_color,
       };
-      const connectSpec = connectSpecFor({ full, baseSpec, label, orgMode, editingConnection });
+      const connectSpec = {
+        ...connectSpecFor({ full, baseSpec, label, orgMode, editingConnection }),
+        // Connected from Connect Apps and Data (ENG-5106): once it succeeds,
+        // back there, where the one made glows, rather than staying in the
+        // connect task (useReturnToConnectors).
+        ...(originRoute === 'customize' ? {
+          _return_to_connectors: existingName || editingConnection
+            ? { name: existingName || editingConnection.name, engine: connector.id }
+            : { known: connectKnownRef.current },
+        } : {}),
+      };
+      connectKnownRef.current = null;
       setDataVaultForm(tempId, connectSpec);
       // Remember where to return if the user closes the connect modal
       // before actually connecting — the connect task above is throwaway
@@ -3969,24 +4030,153 @@ function AppCore() {
   // finishes too, so a task that just spent the last free tokens flips the
   // notice without waiting for the next tick.
   const { usage: hubUsage, refresh: refreshHubUsage } = useHubUsage(codeAccountUser);
+  // Home's finished tasks (lib/finishedTasks, ENG-5106): tasks that finished
+  // since the person last had them open, listed with the running ones. The
+  // task on screen is marked seen up to its last change (hooks/useSeenMarks), so a
+  // task opened from anywhere leaves the list.
+  // On screen, not just selected: the selection survives going to Settings
+  // or Projects, and a task that finishes there hasn't been seen.
+  const taskOnScreen = route === 'task' && effectiveWorkspaceMode === 'cowork' ? activeTaskId : null;
+  const onScreenUpdatedAt = tasks.find((t) => t.id === taskOnScreen)?.updatedAt ?? null;
+  const { state: homeSeen, markSeen: markHomeSeen } = useSeenMarks(FINISHED_SEEN_KEY, taskOnScreen, onScreenUpdatedAt);
+  // Every finished task the person hasn't seen; Home lists the newest few,
+  // and Clear marks them all, so clearing never pulls older ones in.
+  const unseenFinished = useMemo(
+    () => pickFinishedTasks(tasks, {
+      inFlight: inFlightSet,
+      isUnseen: (t) => t.id !== taskOnScreen && changedSinceSeen(homeSeen, t.id, t.updatedAt),
+      max: Infinity,
+    }),
+    [tasks, inFlightSet, homeSeen, taskOnScreen],
+  );
+  const finishedTasks = useMemo(() => unseenFinished.slice(0, FINISHED_MAX), [unseenFinished]);
+  // The startup warm-up reads only the newest conversations, and scheduled
+  // runs count among them, so a listed task can sit past it and never load.
+  // Read those transcripts here, once each, merged as the warm-up merges
+  // them, so each row can say how its task ended.
+  const finishedFetchedRef = useRef(new Set());
+  const unloadedFinishedIds = finishedTasks
+    .filter((t) => t.messagesStatus !== 'loaded')
+    .map((t) => String(t.id))
+    .join(',');
+  useEffect(() => {
+    if (!unloadedFinishedIds) return;
+    for (const id of unloadedFinishedIds.split(',')) {
+      if (finishedFetchedRef.current.has(id) || warmingIdsRef.current.has(id)) continue;
+      finishedFetchedRef.current.add(id);
+      fetchSession(id).then((fresh) => {
+        if (fresh && Array.isArray(fresh.messages)) warmTranscript(id, fresh.messages, fresh);
+      }).catch(() => {});
+    }
+  }, [unloadedFinishedIds, warmTranscript]);
+  useEffect(() => { forgetContinueCard(); }, []);
+  const homeFinished = useMemo(
+    () => finishedTasks.map((task) => ({ task, summary: finishedSummary(task) })),
+    [finishedTasks],
+  );
+  // Clear empties Home's list: running tasks stop showing as running, and the
+  // finished ones are marked seen.
+  const clearHomeTasks = () => {
+    clearActive();
+    markHomeSeen(unseenFinished.map((t) => [String(t.id), t.updatedAt]));
+  };
   useModelAvailabilityTriggers({
-    refresh: refreshCreditLocks,
+    refresh: refreshMindsModels,
     modelEnabled: settings.modelEnabled,
     modelDisabledReasons: settings.modelDisabledReasons,
     mindsIds: settings.recommendedModels?.['minds-cloud'],
     usage: hubUsage,
     canNarrowRefresh: () => serverHonorsRefreshScope(REFRESH_SCOPE.minds),
   });
+  /* The settings load fills the MindsHub list once. When the server's MindsHub
+     listing was slow or failed, the list comes back empty, or holds the ids
+     the server stored at its last good listing (`mindsCatalog` 'stored'),
+     with no labels, effort levels or grouping. Where MindsHub runs this
+     person's planning and is configured for them (mindsHubConfigured), App
+     re-fetches the list through the availability refresher until a live one
+     arrives. A stored list shows the picker meanwhile. An empty one makes the
+     composer's model pill read as loading instead of sending the person to
+     Settings, and as unavailable once the backoff's last retry has fired
+     (MODEL_LIST_SETTLE_AFTER_MS into a visible wait). A desktop with nobody signed in and no
+     provider never polls. */
+  const mindsHubPlanning = llmViaMindsHub(settings)
+    && mindsHubConfigured({ platformUi: PLATFORM_UI, hostedMindsHub, health });
+  const mindsModelsLoading = mindsHubPlanning && mindsModels.length === 0;
+  const { unavailable: mindsModelsUnavailable } = useModelListRetry({
+    waiting: settingsLoaded && mindsHubPlanning && (mindsModels.length === 0 || settings.mindsCatalog === 'stored'),
+    refresh: refreshMindsModels,
+  });
+
+  // Picker metadata for the composer's model menu, passed as one bag so the
+  // components in between don't grow a prop each. The composer groups rather than
+  // App because ChatView builds its own single-item list, which stays ungrouped.
+  const modelMeta = useMemo(() => ({
+    modelProviders: settings.modelProviders,
+    modelFamilies: settings.modelFamilies,
+    modelEnabled: settings.modelEnabled,
+    // Why a row above is unavailable, so an admin-restricted model reads
+    // "Restricted" instead of "Needs credits" (mergeRecommendedModels keeps it
+    // in step with modelEnabled).
+    modelDisabledReasons: settings.modelDisabledReasons,
+    // Which plan covers each model (ENG-4186), for the picker's tier tags.
+    modelCoveredByTier: settings.modelCoveredByTier,
+    // Which models advertise reasoning-effort levels (ENG-1940) — same
+    // settings key SettingsView's per-role effort picker reads, so
+    // Composer's EffortSelect stays in lockstep with it.
+    modelEfforts: settings.modelEfforts,
+    // The effort saved beside the planning model in Settings. A turn with no
+    // per-task pick sends no effort (see taskEffort in handleSendInTask) and
+    // the server falls back to this one (providers.build_llm_client), so the
+    // composer's effort pill reads it to show the level that will run.
+    planningReasoningEffort: settings.planningReasoningEffort,
+    onRefresh: refreshModelAvailability,
+    /* While the MindsHub list is empty and App retries it (above), the
+       composer's empty-catalog pill reads as loading, then as unavailable
+       once the retries have run out. A click on it retries only the MindsHub
+       listing, so it never forces a custom endpoint's listing as well. */
+    modelsLoading: mindsModelsLoading && !mindsModelsUnavailable,
+    modelsUnavailable: mindsModelsLoading && mindsModelsUnavailable,
+    onRetryModels: refreshMindsModels,
+  }), [settings.modelProviders, settings.modelFamilies, settings.modelEnabled, settings.modelDisabledReasons, settings.modelCoveredByTier, settings.modelEfforts, settings.planningReasoningEffort, refreshModelAvailability, mindsModelsLoading, mindsModelsUnavailable, refreshMindsModels]);
+  // The composer's catalog and picker metadata for the artifact viewer's chat
+  // bar (ENG-4227), the same ones the composer gets.
+  const modelPickerCtx = useMemo(() => ({ models, modelMeta }), [models, modelMeta]);
+  // `model` and `coveredByTier` are the pick the current view sends with, so
+  // the rail's usage gauge can say when the balance, not the allowance, pays.
+  // In Code that is the open Code task's model, or the default on the new-task
+  // and management screens, which keep the last task selected (as the
+  // sidebar's highlight accounts for). In chat it is the open task's model on
+  // a task, and the composer's own pick everywhere else (Home, Projects).
+  const gaugeCodeTaskOnScreen = effectiveWorkspaceMode === 'code' && !!activeCodingSessionId && !codeNewTask && !codeManagementRoute;
+  const gaugeModel = gaugeModelId({
+    code: effectiveWorkspaceMode === 'code',
+    codeTaskOnScreen: gaugeCodeTaskOnScreen,
+    codeTaskModel: gaugeCodeTaskOnScreen ? codingSessions.find((s) => s.id === activeCodingSessionId)?.model : null,
+    codeDefaultModel: settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL,
+    route,
+    taskModel: currentTaskModel,
+    composerModel: selectedModel,
+  });
+  const gaugeCoveredByTier = gaugeModel ? settings.modelCoveredByTier?.[gaugeModel] ?? null : null;
   const hubUsageCtx = useMemo(() => ({
     usage: hubUsage,
     providerType: providerValueToType(settings.planningProvider) || 'minds-cloud',
     refresh: refreshHubUsage,
-  }), [hubUsage, settings.planningProvider, refreshHubUsage]);
-  const prevInFlightSize = useRef(inFlightSet.size);
-  useEffect(() => {
-    if (inFlightSet.size < prevInFlightSize.current) refreshHubUsage();
-    prevInFlightSize.current = inFlightSet.size;
-  }, [inFlightSet.size, refreshHubUsage]);
+    model: gaugeModel,
+    coveredByTier: gaugeCoveredByTier,
+    // Code tasks always run on MindsHub (Codex needs a MindsHub connection),
+    // whatever provider chat uses, so in Code the gauge reads MindsHub usage.
+    gaugeProviderType: effectiveWorkspaceMode === 'code' ? 'minds-cloud' : null,
+    // Known before any usage read answers (the poll waits for this account), so
+    // per-organization dismissals never fall back to the shared key on mount.
+    organizationId: codeAccountUser?.orgId ?? null,
+  }), [hubUsage, settings.planningProvider, refreshHubUsage, gaugeModel, gaugeCoveredByTier, effectiveWorkspaceMode, codeAccountUser?.orgId]);
+  // A finished turn spent allowance the cached usage predates, so it reads
+  // past the sidecar's cache. A Code turn spends the same allowance and balance.
+  const refreshUsageAfterTurn = useCallback(() => refreshHubUsage({ fresh: true }), [refreshHubUsage]);
+  useOnAnyFinished(inFlightSet, refreshUsageAfterTurn);
+  const runningCodingIds = codingSessions.filter((s) => isActiveStatus(s.status)).map((s) => s.id);
+  useOnAnyFinished(runningCodingIds, refreshUsageAfterTurn);
   // A usage change DURING a task lands in that task's timeline: free tokens
   // ran out (the task went on, now on the balance) or an auto top up failed.
   // Kept on the task as `usageNotices`, not in `messages`: they are not turns,
@@ -4230,7 +4420,7 @@ function AppCore() {
   // errors here surface through the composer's existing inline error UI
   // (same as any other send failure) — no separate toast plumbing needed.
   const launchCodingModeTask = async (text, meta) => {
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const effectiveProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null) || generalProject;
     if (!canRunProject(effectiveProject)) throw new Error(tApp('tasks.ownerOnly'));
     if (!effectiveProject?.path) {
@@ -4239,7 +4429,14 @@ function AppCore() {
     if (!meta.model || meta.model === MODEL_ROUTER_ID) {
       throw new Error(tApp('codeMode.needModel'));
     }
-    const authToken = await revealSettingKey('minds');
+    let authToken;
+    try {
+      authToken = await revealInferenceKey();
+    } catch (err) {
+      // Signed in, but the organization's turn key isn't minted yet.
+      if (err?.code === 'turn_key_unavailable') throw new Error(tApp('codeMode.noTurnKey'), { cause: err });
+      throw err;
+    }
     if (!authToken) {
       throw new Error(tApp('codeMode.noKey'));
     }
@@ -4281,7 +4478,7 @@ function AppCore() {
   // place. Returns null rather than throwing so a caller can surface an
   // actionable error instead of sending against a project that isn't there.
   const ensureGeneralProject = async () => {
-    const existing = runnableProjects.find((p) => p.name === 'general');
+    const existing = findDefaultProject(runnableProjects);
     if (existing) return existing;
     try {
       await createProject('general');
@@ -4289,9 +4486,8 @@ function AppCore() {
       if (Array.isArray(fresh)) setProjects(fresh);
       // createProject resolved, so `general` exists even if this refetch came
       // back stale — fall back to a name-only record so the caller adopts it.
-      return (fresh || []).find((p) => canRunProject(p) && p.name === 'general') || { name: 'general' };
+      return findDefaultProject((fresh || []).filter(canRunProject)) || { name: 'general' };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "WARNING", "ensuregeneralproject_could_not_bootstrap_general_project", '[ensureGeneralProject] could not bootstrap general project', e);
       return null;
     }
@@ -4351,9 +4547,9 @@ function AppCore() {
       // A caller that keeps something beside this chat (a doc) names the
       // placeholder's id ahead, so it finds the chat this makes.
       const taskId = meta?.placeholderId || `tmp-${Date.now()}`;
-      const generalFallback = runnableProjects.find((p) => p.name === 'general');
+      const generalFallback = findDefaultProject(runnableProjects);
       const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
-      const effectiveProjectName = requestedProject?.name || 'general';
+      const effectiveProjectName = requestedProject?.name || generalFallback?.name || 'general';
       const effectiveProjectId = (requestedProject ? requestedProject.id : generalFallback?.id) || null;
       const effectiveProjectPath = requestedProject?.path
         || generalFallback?.path
@@ -4387,12 +4583,12 @@ function AppCore() {
     // task into "general" (server provisions it on startup). If for
     // any reason it isn't in the projects list yet (e.g. an upgrade
     // from a build that didn't auto-create it), bootstrap it now.
-    let generalProject = runnableProjects.find((p) => p.name === 'general');
+    let generalProject = findDefaultProject(runnableProjects);
     const requestedProject = meta?.project || (canRunProject(selectedProject) ? selectedProject : null);
     if (!requestedProject && !generalProject) {
       generalProject = await ensureGeneralProject();
     }
-    const effectiveProjectName = requestedProject?.name || 'general';
+    const effectiveProjectName = requestedProject?.name || generalProject?.name || 'general';
     const effectiveProjectId = (requestedProject ? requestedProject.id : generalProject?.id) || null;
     const effectiveProjectPath = requestedProject?.path || generalProject?.path || null;
 
@@ -5644,12 +5840,26 @@ function AppCore() {
   // The Use Case Gallery column: docked beside Home while the browser pane is
   // not, a sheet over Home on a phone. The wrapper is the same element open or
   // shut, so Home, and what is typed in it, is not remounted when it opens.
+  // Counts the times the gallery's use case chip was cleared, so Home drops
+  // the use case from its box too (HomeView's useCaseClearRequest).
+  const [useCaseClearRequest, setUseCaseClearRequest] = useState(0);
+  // Counts the times the person closed the gallery while it showed a use
+  // case, so Home drops an untouched use case (HomeView's useCaseLeaveRequest).
+  const [useCaseLeaveRequest, setUseCaseLeaveRequest] = useState(0);
   const galleryColumn = gallery.open && route === 'home' && (
     <GalleryColumn
       manifest={gallery.manifest}
       failure={gallery.failure}
       onRetry={gallery.retry}
-      onHide={gallery.hide}
+      onHide={(how) => {
+        // Closed by the person on a use case: Home gives the use case back
+        // to its buttons if nothing was written for it yet (HomeView's
+        // useCaseLeaveRequest), and the gallery forgets it with Home, so it
+        // opens next on every use case. A start closes it too, and keeps the
+        // use case.
+        const untouched = releasesUseCase({ draft: getDraft('new'), attachmentCount: composerAttachments.length });
+        if (gallery.close(how, { untouched })) setUseCaseLeaveRequest((n) => n + 1);
+      }}
       onStart={gallery.start}
       filesAttached={composerAttachments.length > 0}
       setupNeeded={(health.config_ready ?? settings.configReady) !== true}
@@ -5661,7 +5871,7 @@ function AppCore() {
       focusSearch={gallery.focusSearch}
       place={gallery.place}
       onPlaceChange={gallery.setPlace}
-      welcome={gallery.welcome}
+      onClearMode={() => setUseCaseClearRequest((n) => n + 1)}
       variant={isMobile ? 'sheet' : 'panel'}
       reserveCorner={!isMobile}
     />
@@ -5704,8 +5914,9 @@ function AppCore() {
       void voiceCall.start({ voice: getVoicePrefs().voice });
     }
     : null;
-  // The voice call's round button (VoiceLauncher): a click starts a voice
-  // call; while one runs it shows that, and the call's card ends it.
+  // The voice call's button: a click starts a voice call; while one runs it
+  // shows that, and the call's card ends it. On a desktop it takes Send's
+  // place in an empty composer (ENG-5106); on a phone it sits in the top bar.
   let voiceCallShortcut = null;
   if (!voiceOffered && voiceCall.phase === 'idle') {
     voiceCallShortcut = null;
@@ -5726,6 +5937,7 @@ function AppCore() {
     };
   }
   // Where live voice isn't served (or not yet known), no call button shows.
+  const composerVoiceCall = isMobile ? null : voiceCallShortcut;
   const offTaskShortcuts = (
     // The browser's button only while the shared browser is on (Settings, beta) and offered.
     <TopShortcuts onShowBrowser={browserSwitchShown ? () => setOffTaskBrowserOpen(true) : null} />
@@ -5733,6 +5945,9 @@ function AppCore() {
   // Where the call's card goes: in the sidebar above its footer while the
   // sidebar is docked open, floating in that corner otherwise.
   const dockVoiceCall = !isMobile && !sidebarPopout && !sidebarCollapsedEffective;
+  // Folded to its icon rail, the sidebar holds the call's button above the
+  // account avatar (ENG-4923), and the card floats just past the rail.
+  const railVoiceCall = !isMobile && !sidebarPopout && sidebarCollapsedEffective;
   // On a phone, in a task, the card sits at the top of the chat, above the
   // browser (ChatView's phone dock).
   const callInTaskOnPhone = isMobile && route === 'task' && Boolean(currentTask) && !showConversationError && !showConversationLoading;
@@ -6303,14 +6518,16 @@ function AppCore() {
   // Two-step delete: open the confirm modal, run the actual delete
   // when the user confirms. Replaces the native window.confirm so the
   // dialog matches the rest of the UX.
-  const handleDeleteTask = (taskId) => {
-    // eslint-disable-next-line no-console
-    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', taskId);
-    setPendingDeleteTaskId(taskId);
+  // Takes one id or a list of them (a list's selection); either way the
+  // person confirms once.
+  const handleDeleteTask = (taskIdOrIds) => {
+    const ids = (Array.isArray(taskIdOrIds) ? taskIdOrIds : [taskIdOrIds]).filter((id) => id != null);
+    if (!ids.length) return;
+    diagnostic("renderer.cowork.App", "INFO", "handledeletetask_open_confirm_for", '[handleDeleteTask] open confirm for', ids.join(','));
+    setPendingDeleteTaskIds(ids);
   };
   const performDeleteTask = async (taskId) => {
     if (!taskId) return;
-    // eslint-disable-next-line no-console
     diagnostic("renderer.cowork.App", "INFO", "performdeletetask_confirmed", '[performDeleteTask] confirmed', taskId);
     const task = tasks.find((t) => t.id === taskId);
     // Fire-and-forget: stop the PTY (if still running) and remove its git
@@ -6339,14 +6556,12 @@ function AppCore() {
     // Skip the server call for tasks that never got persisted (still
     // wearing a tmp- id from before the first stream chunk arrived).
     if (typeof taskId === 'string' && taskId.startsWith('tmp-')) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_tempid_local_only_delete", '[performDeleteTask] tempId — local-only delete');
       addons.forgetConversation(taskId);
       return;
     }
     try {
       await deleteConversation(taskId);
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "INFO", "performdeletetask_server_delete_ok", '[performDeleteTask] server delete ok');
       // No message it was sent mid-task can come back now (ENG-4208). Only once
       // the delete has happened: a refused one puts the chat back as it was.
@@ -6356,7 +6571,6 @@ function AppCore() {
       // restored row came back silently unpinned across reloads.
       await unpinTask(taskId).catch(() => {}); // unpin is a no-op if not pinned
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeletetask_server_delete_failed", '[performDeleteTask] server delete failed', e);
       /*
         The chat is still on the server, so put the row back rather than leave
@@ -6448,7 +6662,6 @@ function AppCore() {
       // into `messages: []`, blanking the transcript and reading as a re-sync.
       const res = await fetchSessionResult(taskId);
       if (res?.status !== 'ok' || !Array.isArray(res.task?.messages)) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_no_transcript_returned", '[resyncConversationAfterDelete] no transcript returned', res?.status);
         return null;
       }
@@ -6473,7 +6686,6 @@ function AppCore() {
       }));
       return { committed, pageIds: fresh.messages.map((m) => m?.id).filter(Boolean) };
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "resyncconversationafterdelete_refetch_failed", '[resyncConversationAfterDelete] refetch failed', e);
       return null;
     }
@@ -6772,7 +6984,6 @@ function AppCore() {
             serverAnchorId = resolveTurnAnchor(res.task.messages, messageId);
           }
         } catch (e) {
-          // eslint-disable-next-line no-console -- the delete goes ahead with the local anchor
           diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_anchor_re_read_failed", '[performDeleteTurn] anchor re-read failed', e);
         }
       }
@@ -6781,7 +6992,6 @@ function AppCore() {
       try {
         result = await deleteConversationTurn(taskId, serverAnchorId);
       } catch (e) {
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.App", "ERROR", "performdeleteturn_server_delete_failed", '[performDeleteTurn] server delete failed', e);
         failure = e;
       }
@@ -6860,28 +7070,28 @@ function AppCore() {
     // Re-confirming a delete that is already on the wire would fire a duplicate
     // DELETE; the project shows its waiting state until the server answers.
     if (deletingProjectKeys.includes(project.id || project.name)) return;
+    setDeleteOthersWork(OTHERS_WORK.RETURN);
     setPendingDeleteProject(project);
   };
-  const performDeleteProject = async (project) => {
+  const performDeleteProject = async (project, options = {}) => {
     if (!project?.name) return;
     const deletingKey = project.id || project.name;
     setDeletingProjectKeys((prev) => (
       prev.includes(deletingKey) ? prev : [...prev, deletingKey]
     ));
     try {
-      await runDeleteProject(project);
+      await runDeleteProject(project, options);
     } finally {
       setDeletingProjectKeys((prev) => prev.filter((key) => key !== deletingKey));
     }
   };
-  const runDeleteProject = async (project) => {
+  const runDeleteProject = async (project, options = {}) => {
     // Authorization is server-owned. Do not remove the project, its tasks, or
     // their drafts until DELETE succeeds: a member's 403 must leave the UI in
     // the exact pre-confirmation state instead of briefly looking successful.
     try {
-      await deleteProject(project);
+      await deleteProject(project, options);
     } catch (e) {
-      // eslint-disable-next-line no-console
       diagnostic("renderer.cowork.App", "ERROR", "performdeleteproject_failed", '[performDeleteProject] failed', e);
       toastManager.add({
         type: 'danger',
@@ -6944,26 +7154,40 @@ function AppCore() {
 
   // Opening the picker just stashes the task; the modal collects the
   // destination + "move everything" choice and calls handleConfirmMove.
-  const handleOpenMoveModal = (task) => {
-    if (task?.id) setMoveModalTask(task);
+  // Takes one task or a list of them (a list's selection).
+  const handleOpenMoveModal = (taskOrTasks) => {
+    const list = (Array.isArray(taskOrTasks) ? taskOrTasks : [taskOrTasks]).filter((task) => task?.id);
+    if (list.length) setMoveModalTasks(list);
   };
 
   const handleConfirmMove = async (destName, options = {}) => {
-    const task = moveModalTask;
     try {
-      await moveTask(task, destName, options);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      await moveTasks(moveModalTasks, destName, options);
     } finally {
-      setMoveModalTask(null);
+      setMoveModalTasks([]);
     }
     await refreshAfterMove();
   };
 
-  // Throws when the move fails; the caller refreshes either way.
+  // A new project is created once, by the first move; the rest move into it.
+  // One task failing doesn't stop the others.
+  const moveTasks = async (list, destName, { isNew = false, moveEverything = true } = {}) => {
+    let target = destName;
+    let create = isNew;
+    for (const task of list) {
+      try {
+        target = (await moveTask(task, target, { isNew: create, moveEverything })) || target;
+        create = false;
+      } catch (e) {
+        diagnostic("renderer.cowork.App", "ERROR", "move_task_failed", '[move task] failed', e);
+      }
+    }
+  };
+
+  // Throws when the move fails; the caller refreshes either way. Resolves the
+  // project it moved into, which a new project may have renamed.
   const moveTask = async (task, destName, { isNew = false, moveEverything = true } = {}) => {
-    if (!task || !destName) return;
+    if (!task || !destName) return null;
     let targetName = destName;
     let targetPath = task.projectPath;
     if (isNew) {
@@ -6982,6 +7206,7 @@ function AppCore() {
         : t
     ));
     await moveTaskToProject(task.id, targetName, moveEverything);
+    return targetName;
   };
 
   // Server is canonical — refresh tasks + projects after a move.
@@ -7245,14 +7470,16 @@ function AppCore() {
   // One shell-owned top inset the content header uses to clear the macOS
   // traffic lights and the floating open-sidebar button when neither is
   // covered by a docked sidebar: the tablet band (640–900, sidebar is an
-  // off-canvas popout) and a collapsed sidebar on the chat route. Reserving
+  // off-canvas popout). Reserving
   // the space on TOP (not the left) keeps every header's title/crumb aligned
   // with the body beneath it and uses the full width, instead of shoving the
   // header right into a lopsided gutter. Both the lights and the hamburger
   // sit within the top ~44px, so 52 clears them on either platform (web has
   // no lights but still floats the hamburger). Exposed as `--titlebar-safe-top`
   // on <main> and consumed by PageHeader / view headers.
-  const contentChromeExposed = sidebarPopout || sidebarCollapsedEffective;
+  // A collapsed sidebar is a rail that still covers the traffic lights and
+  // holds the expand control (ENG-4923), so it exposes neither.
+  const contentChromeExposed = sidebarPopout;
   const titlebarSafeTop = contentChromeExposed ? 52 : 0;
 
   // Model Router isn't a real catalog model — Composer.jsx injects its own
@@ -7326,12 +7553,63 @@ function AppCore() {
     },
     // On a phone the voice button sits in the top bar, beside the browser's.
     callShortcut: voiceCallShortcut,
+    callPays: walletCanPay(hubUsage),
     accountUser: codeAccountUser,
     onShowBrowser: browserSwitchShown ? () => {
       if (route === 'task') setTaskBrowserSignal((n) => n + 1);
       else setOffTaskBrowserOpen(true);
     } : null,
   };
+
+  // The Cowork | Compare | Code switch (ENG-4923), drawn by each new-task
+  // screen under its box, opposite its project picker. Shown with the sidebar
+  // open too (ENG-5106): Compare Models lives here, not in the sidebar's
+  // Agent Context group. On the web, Code only offers the desktop app.
+  const codeSwitchable = !host.isWeb && codeModeEnabled;
+  const codeOffered = !codeSwitchable && desktopOfferAvailable();
+  const switchToMode = (next) => {
+    if (next === 'code') {
+      if (codeOffered) { setCodeOfferOpen(true); return; }
+      changeWorkspace('code');
+      openNewCodingTask();
+      return;
+    }
+    changeWorkspace('cowork');
+    // Compare is New task with two models, not a page of its own: the words
+    // in the box stay, and only the model pickers change.
+    setHomeCompare(next === 'compare');
+    navigate('home');
+  };
+  // New task in Compare starts a comparison and opens it, its local files
+  // going to both sides (Drive and Notion picks stay with New task).
+  const startComparisonFromHome = async ({ text, sides }) => {
+    try {
+      const files = composerAttachments.filter((a) => a.pendingFile).map((a) => a.pendingFile);
+      const opened = await startComparison({
+        text, files, sides,
+        projectId: canRunProject(selectedProject) ? selectedProject?.id ?? null : null,
+      });
+      // The files went to both sides; Drive and Notion picks stay for New task.
+      setComposerAttachments((prev) => prev.filter((a) => !a.pendingFile));
+      // The next New task is a plain one again.
+      setHomeCompare(false);
+      setCompareOpen(opened);
+      navigate('compare');
+      return true;
+    } catch (err) {
+      toastManagerRef.current?.add({ type: 'danger', title: err?.message || tApp('compare.startFailed', { ns: 'artifacts' }) });
+      return false;
+    }
+  };
+  const modeSwitch = !isMobile && (codeSwitchable || codeOffered || showCompare) ? (
+    <WorkspaceModeSwitch
+      iconOnly
+      withCompare={showCompare}
+      codeOffersDesktop={codeOffered}
+      value={effectiveWorkspaceMode === 'code' ? 'code' : route === 'compare' || (route === 'home' && homeCompare) ? 'compare' : 'cowork'}
+      onChange={switchToMode}
+    />
+  ) : null;
 
   // Desktop corner button. Each Appearance switch gates only its own control
   // (ENG-3201): both on opens Display settings, one on flips just that one.
@@ -7366,7 +7644,7 @@ function AppCore() {
   // `route`-keyed view switch plus the router's <Outlet/>; handed to the router
   // via context.
   const shell = (
-    <div style={{
+    <div data-sidebar-rail={railVoiceCall ? (!host.isWeb && host.isMac() ? 'lights' : '') : undefined} style={{
       ...appStyle, ...accentCss,
       display: 'flex', gap: 9, padding: 9,
       position: 'relative',
@@ -7485,6 +7763,7 @@ function AppCore() {
           onOpenCodingConnectors={openCodingConnectors}
           onOpenCodingSkills={openCodingSkills}
           onOpenSearch={() => setSearchOpen(true)}
+          onOpenDisplaySettings={() => setThemeModalOpen(true)}
           collapsed={sidebarCollapsedEffective}
           onToggleCollapsed={sidebarPopout
             ? () => setNavPopoutOpen(false)
@@ -7506,17 +7785,13 @@ function AppCore() {
           showCounters={appearanceSettings.showCounters === true}
           navTitle={look.navTitle}
           navLogo={look.logo}
+          navRailIcon={look.railIcon}
           navLogoWide={look.logoSource === 'org'}
           navTitleHidden={look.navTitleHidden}
           updateBanner={updateBanner}
           onUpdateAction={handleUpdateAction}
           onDismissUpdate={dismissShellUpdate}
-          callCard={dockVoiceCall ? (
-            <>
-              <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} />
-              <VoiceLauncher docked call={voiceCallShortcut} />
-            </>
-          ) : null}
+          callCard={dockVoiceCall ? <VoiceCallWindow docked call={voiceCall} agentLabel={agentLabel} /> : null}
           onStartChat={(text) => {
             // Popout sidebar (narrow desktop, or Coding Mode) is an overlay
             // drawer. Close it like navigate/onOpenSchedule do, so the new
@@ -7581,8 +7856,8 @@ function AppCore() {
         isMobile={isMobile}
         mainBg={mainBg}
         titlebarSafeTop={titlebarSafeTop}
-        showFloatingHamburger={sidebarPopout ? !navPopoutOpen : sidebarCollapsedEffective}
-        onOpenSidebar={sidebarPopout ? () => setNavPopoutOpen(true) : () => setSidebarCollapsed(false)}
+        showFloatingHamburger={sidebarPopout && !navPopoutOpen}
+        onOpenSidebar={() => setNavPopoutOpen(true)}
         mobileShellProps={mobileShellProps}
       >
         {/* Sync the active Cowork route to the address bar even while its
@@ -7600,12 +7875,14 @@ function AppCore() {
         )}
         {route === 'home' && besideOffTask(besideGallery(
           <HomeView
+            modeSwitch={modeSwitch}
             onComposeTask={offerMobileTaskNotifications}
             greeting={look.greeting}
             showDots={showDots}
             activeTasks={activeTasks}
+            finishedTasks={homeFinished}
             onSelectTask={selectTask}
-            onClearActive={clearActive}
+            onClearActive={clearHomeTasks}
             onSend={sendFromHomeComposer}
             project={canRunProject(selectedProject) ? selectedProject : null}
             onProjectChange={setSelectedProject}
@@ -7627,6 +7904,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -7653,6 +7931,11 @@ function AppCore() {
             onGalleryPickHeld={gallery.holdPick}
             active={effectiveWorkspaceMode === 'cowork'}
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
+            onShowUseCase={gallery.available ? gallery.showFor : null}
+            onUseCaseCleared={gallery.clearMode}
+            compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
+            useCaseClearRequest={useCaseClearRequest}
+            useCaseLeaveRequest={useCaseLeaveRequest}
             codingModeEnabled={false}
           />
         ))}
@@ -7721,6 +8004,7 @@ function AppCore() {
             onRemoveAttachment={handleRemoveAttachment}
             onUpdateConnectorMute={(connector, useInChat) => handleTaskConnectorMute(currentTask?.id, connector, useInChat)}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             browserRequest={browserRequest}
             projectTasks={projectTasksForBrowsers}
@@ -7857,6 +8141,7 @@ function AppCore() {
             disabledConnections={composerDisabledConnections}
             onUpdateConnectorMute={handleComposerConnectorMute}
             onStartVoiceCall={startVoiceCall}
+            composerVoiceCall={composerVoiceCall}
             dictationAvailable={dictationAvailable}
             topShortcuts={offTaskShortcuts}
             browserSwitch={composerBrowserSwitch}
@@ -7950,6 +8235,23 @@ function AppCore() {
           <ConversationTranscriptsContext.Provider value={artifactTranscripts}>
           <RoutedArtifactsView
             artifacts={artifacts}
+            // No artifacts yet: the gallery's examples under the empty card,
+            // each opening on Home in the gallery (ENG-4923).
+            starters={gallery.available ? (
+              <GalleryStarters
+                manifest={gallery.manifest}
+                onOpen={(entry) => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: entry.id });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+                onOpenAll={() => {
+                  gallery.setPlace({ query: '', category: ALL_CATEGORIES, openId: null });
+                  navigate('home');
+                  gallery.show('artifacts_empty');
+                }}
+              />
+            ) : null}
             onArtifactChanged={handleArtifactChanged}
             onRefreshArtifacts={reloadArtifacts}
             loading={!artifactsLoaded}
@@ -7999,7 +8301,9 @@ function AppCore() {
               setConnectors(Array.isArray(next) ? next : [])}
             onOpenSettings={openSettings}
             onConnectNew={handleStartConnectChat}
-            onReconnect={(spec, opts) => handleConnectorPicked(spec, opts)}
+            onReconnect={(spec, opts) => { connectKnownRef.current = null; handleConnectorPicked(spec, opts); }}
+            highlight={connectorsHighlight}
+            onHighlightDone={clearConnectorsHighlight}
             agentLabel={agentLabel}
           />
         )}
@@ -8025,6 +8329,9 @@ function AppCore() {
             agentLabel={agentLabel}
             onOpenTask={(id) => { if (id) selectTask(id); }}
             onOpenSettings={openSettings}
+            open={compareOpen}
+            onOpenTaken={() => setCompareOpen(null)}
+            onNewComparison={() => switchToMode('compare')}
           />
         )}
         {['memory', 'publish'].includes(route) && (
@@ -8050,6 +8357,7 @@ function AppCore() {
               sessions={codingSessions}
               selectedId={activeCodingSessionId}
               newTask={codeNewTask}
+              modeSwitch={modeSwitch}
               projectsOpen={codeProjectsOpen}
               tasksOpen={codeTasksOpen}
               tasksProjectId={codeTasksProjectId}
@@ -8057,6 +8365,7 @@ function AppCore() {
               skillsOpen={codeSkillsOpen}
               defaultEngineId={settings.codingAgentEngine || DEFAULT_CODING_AGENT_ENGINE}
               defaultModel={settings.codingAgentModel || DEFAULT_CODING_AGENT_MODEL}
+              onOpenUsage={() => openSettings('usage')}
               models={mindsModels}
               modelLabels={settings.modelLabels}
               modelMeta={modelMeta}
@@ -8117,12 +8426,8 @@ function AppCore() {
               isSsoConnected={ssoConnected}
               ssoError={ssoError}
               onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-              shellUpdate={shellUpdate}
-              onDownloadShellUpdate={handleDownloadShellUpdate}
-              shellAutoUpdate={shellAutoUpdate}
-              onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-              onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-              onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+              updateState={updateState}
+              onUpdateAction={handleUpdateAction}
             />
           </Modal>
         ) : (
@@ -8183,12 +8488,8 @@ function AppCore() {
                 isSsoConnected={ssoConnected}
                 ssoError={ssoError}
                 onSsoSignIn={!ssoConnected && host.isElectron ? async () => { setSettingsOpen(false); await handleSsoSignIn(); } : undefined}
-                shellUpdate={shellUpdate}
-                onDownloadShellUpdate={handleDownloadShellUpdate}
-                shellAutoUpdate={shellAutoUpdate}
-                onDownloadShellAutoUpdate={handleShellAutoUpdateDownload}
-                onInstallShellAutoUpdate={handleShellAutoUpdateInstall}
-                onRetryShellAutoUpdate={handleShellAutoUpdateRetry}
+                updateState={updateState}
+                onUpdateAction={handleUpdateAction}
               />
             </ModalBody>
           </Modal>
@@ -8232,7 +8533,7 @@ function AppCore() {
 
       <ConnectorPicker
         open={connectorPickerOpen}
-        onClose={() => setConnectorPickerOpen(false)}
+        onClose={() => { connectKnownRef.current = null; setConnectorPickerOpen(false); }}
         onPick={handleConnectorPicked}
         // Cloud: the directory also lists connectors only the desktop app can
         // run. Picking one closes the directory and offers the download rather
@@ -8256,6 +8557,13 @@ function AppCore() {
           setConnectorPickerOpen(false);
           sendFromApp(buildCustomConnectorRequest(query));
         }}
+      />
+
+      {/* Code from the mode switch on the web: Code runs in the desktop app. */}
+      <DesktopOfferModal
+        feature={codeOfferOpen ? 'code_mode' : null}
+        entry="mode_switch"
+        onClose={() => setCodeOfferOpen(false)}
       />
 
       <ThemeModal
@@ -8289,8 +8597,6 @@ function AppCore() {
       )}
 
       {!dockVoiceCall && !callInTaskOnPhone && <VoiceCallWindow call={voiceCall} agentLabel={agentLabel} />}
-      {/* The call starts from a round button where its card shows (on a phone, the top bar's). */}
-      {!dockVoiceCall && !isMobile && <VoiceLauncher call={voiceCallShortcut} />}
       {/* Narrow, or off Home and Projects: the browser floats over the page. */}
       {offTaskPane && !dockOffTask && offTaskPane}
 
@@ -8310,17 +8616,19 @@ function AppCore() {
       />
 
       <ConfirmModal
-        open={pendingDeleteTaskId != null}
-        title={tApp('deleteTask.title')}
-        message={tApp('deleteTask.message')}
+        open={pendingDeleteTaskIds.length > 0}
+        title={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.title', { count: pendingDeleteTaskIds.length }) : tApp('deleteTask.title')}
+        message={pendingDeleteTaskIds.length > 1 ? tApp('deleteTasks.message') : tApp('deleteTask.message')}
         confirmLabel={tApp('common.delete')}
         cancelLabel={tApp('common.keep')}
         destructive
-        onClose={() => setPendingDeleteTaskId(null)}
+        onClose={() => setPendingDeleteTaskIds([])}
         onConfirm={async () => {
-          const id = pendingDeleteTaskId;
-          setPendingDeleteTaskId(null);
-          await performDeleteTask(id);
+          const ids = pendingDeleteTaskIds;
+          setPendingDeleteTaskIds([]);
+          // Each delete keeps its own recovery: a refused one puts its row
+          // back and says so, without holding up the others.
+          await Promise.allSettled(ids.map((id) => performDeleteTask(id)));
         }}
       />
 
@@ -8346,8 +8654,19 @@ function AppCore() {
         message={
           pendingDeleteProject?.capabilities?.directoryIsExternal
             ? tApp('deleteProject.messageExternal', { path: pendingDeleteProject?.path || '' })
-            : tApp('deleteProject.message')
+            : deleteImpactMembers.length > 0
+              ? tApp('deleteProject.messageShared')
+              : tApp('deleteProject.message')
         }
+        // Other members' work in it is given back to them unless the owner
+        // chooses to delete it too (ENG-4943).
+        note={pendingDeleteProject ? (
+          <ProjectDeleteImpactNote
+            members={deleteImpactMembers}
+            choice={deleteOthersWork}
+            onChoiceChange={setDeleteOthersWork}
+          />
+        ) : null}
         confirmLabel={tApp('deleteProject.confirm')}
         cancelLabel={tApp('common.keep')}
         destructive
@@ -8355,15 +8674,15 @@ function AppCore() {
         onConfirm={async () => {
           const p = pendingDeleteProject;
           setPendingDeleteProject(null);
-          await performDeleteProject(p);
+          await performDeleteProject(p, { othersWork: deleteOthersWork });
         }}
       />
 
       <MoveToProjectModal
-        open={!!moveModalTask}
-        task={moveModalTask}
+        open={moveModalTasks.length > 0}
+        tasks={moveModalTasks}
         projects={runnableProjects}
-        onClose={() => setMoveModalTask(null)}
+        onClose={() => setMoveModalTasks([])}
         onConfirm={handleConfirmMove}
       />
 
@@ -8460,9 +8779,9 @@ function AppCore() {
             color: 'var(--text-strong, #e0e0e0)',
             fontFamily: 'var(--font-sans)',
           }}>
-            {updateStatus.phase === 'downloading'
-              ? (updateStatus.version
-                  ? tApp('update.updatingTo', { version: updateStatus.version })
+            {updateState.applying === 'downloading'
+              ? (updateState.version
+                  ? tApp('update.updatingTo', { version: updateState.version })
                   : tApp('update.updating'))
               : tApp('update.almostThere')}
           </div>
@@ -8494,9 +8813,11 @@ function AppCore() {
       <ModelPickerContext.Provider value={modelPickerCtx}>
         <LiveAppAvailabilityWatcher accountScope={codeSkillScopeKey} />
         <OriginChatContext.Provider value={originChat}>
-          <CoworkProvider value={coworkValue}>
-            <CoworkRouterProvider router={routerRef.current} />
-          </CoworkProvider>
+          <OrgBrandingNameContext.Provider value={savedOrgBranding?.orgName ?? null}>
+            <CoworkProvider value={coworkValue}>
+              <CoworkRouterProvider router={routerRef.current} />
+            </CoworkProvider>
+          </OrgBrandingNameContext.Provider>
         </OriginChatContext.Provider>
       </ModelPickerContext.Provider>
     </HubUsageContext.Provider>

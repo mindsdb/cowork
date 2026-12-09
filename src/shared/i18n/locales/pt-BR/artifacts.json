@@ -203,7 +203,12 @@
     "option": "Revisão {number} · {summary}{current, select, yes { (atual)} other {}}",
     "discard": "Descartar",
     "saveTooltip": "Salvar revisão (⌘S)",
-    "save": "Salvar"
+    "save": "Salvar",
+    "notPublished": "Não publicado",
+    "publishChanges": "Publicar alterações",
+    "publishing": "Publicando…",
+    "publishChangesLabel": "Publicar {count, plural, one {# alteração} other {# alterações}}",
+    "publishChangesTooltip": "{count, plural, one {# alteração ainda não está} other {# alterações ainda não estão}} na página publicada. Ela ainda mostra a revisão {number}. Publique para atualizá-la no mesmo link."
   },
   "sourceEditor": {
     "source": "Código-fonte do artefato",
@@ -338,6 +343,8 @@
       "restrictedDesc": "Ainda não se sabe quem pode abrir o link",
       "specificTitle": "Pessoas específicas",
       "specificDesc": "Só as pessoas que você listar",
+      "orgAlsoHasAccess": "A organização também pode abrir isto.",
+      "orgAlsoHasAccessHint": "Para impedir, escolha Só eu, Protegido por senha ou Público.",
       "websiteTitle": "Site público",
       "websiteDesc": "Um endereço próprio na web, aberto a qualquer pessoa na internet"
     },
@@ -500,6 +507,13 @@
     "openFailed": "Falha ao abrir",
     "conflict": "Este rascunho mudou em outro lugar. Seu texto continua aqui; recarregue a revisão mais recente antes de salvar.",
     "linkExpired": "O link desta visualização expirou, então páginas e arquivos que ela abrir a partir de agora podem não carregar. Recarregue para obter um novo link.",
+    "publishedSessionEnded": "A sessão desta visualização terminou. Recarregue para continuar usando o app.",
+    "publishedNoAccess": "Você não tem acesso à página publicada deste app.",
+    "publishedPassword": "A página publicada deste app é protegida por senha.",
+    "publishedUpdateNeeded": "A visualização deste app precisa de um link publicado mais recente. Ele é criado na próxima vez que o app mudar.",
+    "publishedRetry": "Não foi possível carregar a visualização do app. Tente novamente em instantes.",
+    "publishedUnavailable": "A visualização do app não está disponível aqui.",
+    "openPublishedPage": "Abrir a página publicada",
     "suggestionSuperseded": "Uma sugestão do agente de antes da sua última edição ainda está aberta.",
     "suggestionWaiting": "Uma sugestão do agente aguarda sua decisão.",
     "openSuggestionFailed": "Não foi possível abrir essa sugestão.",
@@ -513,7 +527,12 @@
     "deleteTitle": "Excluir artefato?",
     "deleteMessage": "\"{title}\" será excluído permanentemente. Não é possível desfazer.",
     "changedElsewhere": "Este artefato mudou. Recarregar",
-    "changePublished": "Publicado"
+    "changePublished": "Publicado",
+    "frontendBeforePublish": "Mostrando a página com os dados com que foi criada. Os dados ao vivo começam quando o app for publicado, em alguns minutos.",
+    "frontendInsteadOfLive": "Esta pré-visualização mostra o app com os dados com que foi criado.",
+    "openLiveApp": "Abrir o app ao vivo",
+    "publishedRevisionNote": "Publicado. A página ao vivo agora mostra a revisão {number}.",
+    "publishedNote": "Publicado. A página ao vivo está atualizada."
   },
   "artifactsView": {
     "sort": {
@@ -560,7 +579,12 @@
       "allAccess": "Todos os níveis de acesso"
     },
     "openComments": "{count, plural, one {# comentário aberto} other {# comentários abertos}}",
-    "openCommentsHint": "Abrir a pré-visualização nos comentários"
+    "openCommentsHint": "Abrir a pré-visualização nos comentários",
+    "selectItem": "Selecionar {title}",
+    "bulkDeleteTitle": "{count, plural, one {Excluir # artefato?} other {Excluir # artefatos?}}",
+    "bulkDeleteMessage": "Primeiro os links compartilhados param de funcionar, depois os arquivos são removidos. Isso não pode ser desfeito.",
+    "bulkDeleted": "{count, plural, one {# artefato excluído.} other {# artefatos excluídos.}}",
+    "bulkDeleteFailed": "Não foi possível excluir {failed} de {total}: {message}"
   },
   "compare": {
     "refused": "Este lado ainda estava trabalhando no último turno, então não recebeu sua mensagem. Ela voltou para a caixa abaixo.",
@@ -602,7 +626,7 @@
     "search": "Buscar instruções e modelos",
     "modelFilter": "Modelo",
     "openComparison": "Abrir comparação: {title}",
-    "costTitle": "Estimado pelo preço de tabela, na última leitura",
+    "costTitle": "Estimado pelo preço de tabela, na última leitura. As chamadas que seu plano cobriu não são contadas.",
     "costAria": "Custo estimado {cost}",
     "costUnread": "Custo ainda não lido",
     "noMatch": "Nenhuma comparação corresponde.",
@@ -611,18 +635,9 @@
     "modelSide": "Modelo {side}",
     "chooseModel": "Escolha um modelo",
     "startFailed": "Não foi possível iniciar a comparação.",
-    "vs": "VS",
     "newTitle": "Compare dois modelos",
     "newSubtitle": "Dê a mesma tarefa a dois modelos e compare as respostas e a velocidade lado a lado.",
-    "taskPlaceholder": "O que os dois modelos devem fazer?",
-    "taskAria": "Tarefa para os dois modelos",
-    "addFiles": "Adicionar arquivos",
-    "files": "{count, plural, one {# arquivo} other {# arquivos}}",
-    "noProject": "Sem projeto",
-    "start": "Iniciar comparação",
     "swap": "Trocar lados",
-    "isolationNote": "Cada modelo trabalha na própria cópia dos arquivos. Nada é publicado nem enviado por apps de mensagens até você continuar com um lado.",
-    "examplesLabel": "Comparações de exemplo",
     "loadSideFailed": "Não foi possível carregar este lado.",
     "loadOneFailed": "Não foi possível carregar esta comparação.",
     "attachFailed": "Não foi possível anexar os arquivos.",
@@ -632,13 +647,14 @@
     "actions": "Ações da comparação",
     "deleteComparison": "Excluir comparação",
     "byline": "{a} vs. {b} · Iniciada {started}",
-    "combinedCostTitle": "Os dois lados juntos, estimado pelo preço de tabela. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
+    "combinedCostTitle": "Os dois lados juntos, estimado pelo preço de tabela. As chamadas que seu plano cobriu não são contadas. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
     "firstSendFailed": "A tarefa não foi enviada a nenhum modelo. {error}",
     "diverged": "Os lados divergiram no turno {turn}: a partir daí não receberam o mesmo pedido.",
     "followUp": "Mensagem de acompanhamento",
     "checking": "Verificando…",
     "checkAgain": "Verificar novamente",
     "addFunds": "Adicionar fundos",
+    "turnOnBalanceUse": "Ativar uso do saldo",
     "followUpBoth": "Faça uma pergunta de acompanhamento aos dois modelos…",
     "followUpOne": "Faça uma pergunta de acompanhamento a {name}…",
     "bothGet": "Os dois modelos recebem esta mensagem.",
@@ -662,8 +678,9 @@
     "sendTo": "Enviar para",
     "usageByTurn": "Uso por turno",
     "usageSummary": "{count, plural, one {# turno} other {# turnos}} · {tokens} tokens",
+    "includedInPlan": "Incluído no seu plano",
     "sideUsage": "Uso por turno do lado {side}",
-    "listPriceNote": "Estimado pelo preço de tabela. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
+    "listPriceNote": "Estimado pelo preço de tabela. As chamadas que seu plano cobriu não são contadas. Inclui as chamadas que o agente faz por conta própria, como conferir a resposta.",
     "carryIncomplete": "Alguns arquivos que {name} criou ainda estão nesta comparação e não chegaram à tarefa.",
     "copyRestFailed": "Não foi possível copiar os arquivos restantes.",
     "copyRest": "Copiar os arquivos restantes",
@@ -672,49 +689,7 @@
     "continueBody": "Este lado vira uma tarefa normal no projeto que você escolher, com o histórico e os artefatos. Os arquivos que ele criou ou alterou vão para uma pasta nova lá, com o nome desta comparação e de {name}, para que nada do projeto seja sobrescrito. A comparação mantém o que foi comparado.",
     "projectToContinue": "Projeto onde continuar",
     "openTask": "Abrir a tarefa",
-    "continueFailed": "Não foi possível continuar com este modelo.",
-    "examples": {
-      "website": {
-        "pillLabel": "Criar site",
-        "hint": "Compara bom gosto e acabamento no design",
-        "prompt": "Crie uma landing page para uma assinatura de café fictícia chamada Night Owl Roasters, como um único arquivo HTML: um banner principal com uma chamada para ação clara, três planos com preços, depoimentos de clientes e perguntas frequentes. Faça parecer um produto real lançado este ano."
-      },
-      "games": {
-        "pillLabel": "Criar jogos",
-        "hint": "Compara programação criativa e se o resultado realmente funciona",
-        "prompt": "Faça um pequeno jogo de navegador em um único arquivo HTML: o jogador desvia de obstáculos que caem, a velocidade aumenta com o tempo e há uma pontuação e um botão de reiniciar. Mantenha o código enxuto e garanta que dá para jogar."
-      },
-      "visualization": {
-        "pillLabel": "Visualização",
-        "hint": "Compara a escolha de gráficos e as conclusões tiradas dos dados",
-        "prompt": "Invente um ano realista de dados de vendas mensais de uma loja on-line em três regiões e quatro linhas de produto e depois crie um painel de uma página com os gráficos que melhor contam essa história. Termine com as três conclusões mais importantes."
-      },
-      "spreadsheet": {
-        "pillLabel": "Planilha",
-        "hint": "Compara a exatidão numérica",
-        "prompt": "Crie uma planilha que projete três anos de receita de um produto SaaS que começa com 200 clientes a $49 por mês, com crescimento, cancelamentos e um aumento de preço no segundo ano como premissas explícitas. Adicione uma aba que confira se os totais batem."
-      },
-      "research": {
-        "pillLabel": "Pesquisa ampla",
-        "hint": "Compara precisão e fontes",
-        "prompt": "Pesquise em que ponto estão hoje as baterias de estado sólido para carros elétricos: quem está mais perto da produção em massa, o que ainda falta resolver e prazos realistas. Cite suas fontes e diga claramente o que é incerto."
-      },
-      "slides": {
-        "pillLabel": "Criar slides",
-        "hint": "Compara estrutura e narrativa",
-        "prompt": "Crie uma apresentação de seis slides para investidores de um app fictício que ajuda restaurantes pequenos a reduzir o desperdício de comida: o problema, a solução, como funciona, o mercado, o modelo de negócio e o pedido."
-      },
-      "reasoning": {
-        "pillLabel": "Raciocínio",
-        "hint": "Compara como pensa um problema a fundo",
-        "prompt": "Cinco pessoas precisam dar uma palestra de 30 minutos cada entre 9:00 e 12:00 em duas salas. Ana e Ben não podem coincidir, Carla precisa falar antes de Ben, Dev só depois das 10:30 e Eli precisa da mesma sala que Ana. Encontre uma programação, explique o raciocínio e confira com cada regra."
-      },
-      "writing": {
-        "pillLabel": "Escrita",
-        "hint": "Compara o tom e o cumprimento de instruções",
-        "prompt": "Escreva um anúncio de lançamento de um novo modo escuro em um app de anotações em três versões: um tuíte com menos de 280 caracteres, um e-mail simpático com menos de 120 palavras e uma entrada no changelog com menos de 50 palavras. Cada uma deve soar adequada ao seu canal."
-      }
-    }
+    "continueFailed": "Não foi possível continuar com este modelo."
   },
   "quickEdit": {
     "ariaLabel": "Edição rápida",
@@ -731,7 +706,8 @@
       "reading": "Lendo o artefato…",
       "writing": "Escrevendo a alteração…",
       "checking": "Verificando a prévia…",
-      "fixing": "Corrigindo o que a verificação encontrou…"
+      "fixing": "Corrigindo o que a verificação encontrou…",
+      "publishing": "Publicando a alteração…"
     },
     "handingOff": "Enviando para o chat…",
     "applied": "Pronto.",

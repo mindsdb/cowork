@@ -39,7 +39,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { startVoiceSession } from '../../api';
 import i18n from '../../../lib/i18n';
 import { isGoodbye } from './goodbye';
+import { offersBilling } from '../billingLinks';
 import { forTheAvatar, withoutPhoneNumbers } from './forTheAvatar';
+import { host } from '../../../platform/host';
 
 const CHANNEL = 'oai-events';
 const CAPTION_CHARS = 180;
@@ -143,7 +145,19 @@ export const voiceCallRunning = (phase) => phase !== 'idle' && phase !== 'ended'
 
 const tr = (key, vars) => i18n.t(`voiceCall.${key}`, { ns: 'chat', ...vars });
 
+// MindsHub refused the session for want of credits (its 402, kept by the
+// server): the person can fix it by adding some (ENG-4923).
+// The phases in which the screen stays on (ENG-5274): a phone that locks
+// suspends the page and the microphone with it, ending the call mid-sentence.
+const AWAKE_PHASES = new Set(['starting', 'live', 'ending']);
+export const keepsScreenOn = (phase) => AWAKE_PHASES.has(phase);
+
+export const needsCreditsFailure = (err) => err?.status === 402;
+
 export function voiceStartFailure(err) {
+  // Our sentence, not inference's ("Your wallet has no balance to cover the
+  // model 'gpt-live-1'"), which names an internal model and no way out.
+  if (needsCreditsFailure(err)) return tr(offersBilling() ? 'needsCredits' : 'needsCreditsMobile');
   if (err?.name === 'NotAllowedError') return tr('allowMicrophone');
   if (err?.name === 'NotFoundError') return tr('noMicrophone');
   return err?.message || tr('couldNotStart');
@@ -160,6 +174,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   // idle | starting | live | ending | ended
   const [phase, setPhase] = useState('idle');
   const [notice, setNotice] = useState('');
+  // The last start was refused for want of credits: the card offers to add some.
+  const [needsCredits, setNeedsCredits] = useState(false);
   const [captions, setCaptions] = useState({ user: '', agent: '', last: null });
   const [agentSpeaking, setAgentSpeaking] = useState(false);
   const [working, setWorking] = useState(false);
@@ -431,6 +447,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     agentLine.current = '';
     setPhase('starting');
     setNotice('');
+    setNeedsCredits(false);
     setClosing(false);
     setVoice(asked);
     setPreviewing(kind === 'preview');
@@ -521,6 +538,7 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
       }
       cleanup();
       setNotice(voiceStartFailure(err));
+      setNeedsCredits(needsCreditsFailure(err));
       setPhase('ended');
     }
   }, [cleanup, onEvent]);
@@ -693,6 +711,9 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
     setMicOn(on);
   }, []);
 
+  const awake = keepsScreenOn(phase);
+  useEffect(() => (awake ? host.keepScreenAwake() : undefined), [awake]);
+
   // Leaving the app hangs up.
   useEffect(() => {
     const leave = () => { send({ type: 'session.close' }); cleanup(); };
@@ -701,8 +722,8 @@ export function useVoiceCall({ onAsk, context, busy, onAway }) {
   }, [cleanup, send]);
 
   return {
-    phase, notice, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
+    phase, notice, needsCredits, captions, agentSpeaking, working, micOn, meters, closing, voice, previewing,
     lingering, analyzing, start, end, hangUp, hangUpAfterAnswer, toggleMic, announce, switchVoice, preview, signOff, callBack, isOn, armAway, resume,
-    dismiss: () => { setPhase('idle'); setNotice(''); },
+    dismiss: () => { setPhase('idle'); setNotice(''); setNeedsCredits(false); },
   };
 }

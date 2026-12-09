@@ -46,7 +46,7 @@ describe('ChatView usage notices', () => {
 
   it('marks the allowance running low with one quiet line after the reply, not a card', () => {
     render(<ChatView task={task([{ kind: 'free_low', fractionLeft: 0.124, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:00:00Z' }])} />);
-    const line = screen.getByText(/^Free allowance 12% left · resets at Sep 1[12], 12:00 PM$/);
+    const line = screen.getByText(/^Free allowance 12% left · more available at Sep 1[12], 12:00 PM$/);
     const reply = screen.getByText('Done. Here is the digest.');
     expect(reply.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('Free allowance running low')).toBeNull();
@@ -104,6 +104,15 @@ describe('ChatView usage notices', () => {
     }
   });
 
+  it('says the wallet pays only if balance use is on when the setting is unknown (ENG-4707)', () => {
+    render(<ChatView task={task([
+      { kind: 'window_exhausted', window: '7d', onWallet: true, walletIfOn: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
+      { kind: 'window_exhausted', window: '5h', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
+    ])} />);
+    expect(screen.getByText('Weekly allowance used up · your wallet pays at API rates if balance use is on in Billing')).toBeInTheDocument();
+    expect(screen.getByText('5-hour allowance used up · now using your wallet at API rates')).toBeInTheDocument();
+  });
+
   it('inside the mobile app, shows a plan window running low or pausing the task, but not one that put the task on the wallet', () => {
     hostMock.host.isMobileShell = true;
     try {
@@ -112,7 +121,7 @@ describe('ChatView usage notices', () => {
         { kind: 'window_exhausted', window: '7d', onWallet: true, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:01:00Z' },
         { kind: 'window_exhausted', window: '5h', onWallet: false, resetsAt: '2099-09-11T12:00:00Z', createdAt: '2099-08-28T10:02:00Z' },
       ])} />);
-      expect(screen.getByText(/^82% of your 5-hour allowance used · resets at /)).toBeInTheDocument();
+      expect(screen.getByText(/^18% of your 5-hour allowance left · more available at /)).toBeInTheDocument();
       expect(screen.getByText(/^5-hour allowance used up · paused until Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
       expect(screen.queryByText(/Weekly allowance used up/)).toBeNull();
       expect(screen.queryByText(/wallet|balance/i)).toBeNull();

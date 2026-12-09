@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(opcional)"
+    },
+    "selection": {
+      "toolbar": "Seleção",
+      "select": "Selecionar",
+      "done": "Concluir",
+      "clear": "Limpar",
+      "selectAll": "Selecionar tudo",
+      "clearAll": "Limpar seleção",
+      "count": "{count, plural, one {# selecionado} other {# selecionados}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Espaço de trabalho: {name}"
   },
   "workspaceMode": {
-    "code": "Código"
+    "code": "Código",
+    "coworkHint": "Modo Cowork: atribua tarefas",
+    "codeHint": "Modo Code: programe com IA",
+    "compareHint": "Modo Comparar: compare o desempenho dos modelos em uma tarefa"
   },
   "search": {
     "label": "Pesquisar no {product}",
@@ -279,14 +291,7 @@
     "toClose": "para fechar"
   },
   "recents": {
-    "untitled": "Sem título",
-    "deleteTask": "Excluir esta tarefa",
-    "searchPlaceholder": "Pesquisar tarefas recentes…",
-    "searchAriaLabel": "Pesquisar tarefas recentes",
-    "count": "{shown} de {total}",
-    "noMatch": "Nenhuma tarefa corresponde.",
-    "empty": "Ainda não há tarefas recentes.",
-    "noProject": "(sem projeto)"
+    "untitled": "Sem título"
   },
   "serverHelp": {
     "online": {
@@ -337,7 +342,9 @@
     "help": "Ajuda e feedback",
     "manageOrg": "Gerenciar organização",
     "logout": "Sair",
-    "signingOut": "Saindo…"
+    "signingOut": "Saindo…",
+    "appearance": "Aparência",
+    "installApp": "Baixar o app para desktop"
   },
   "sidebar": {
     "soon": "Em breve",
@@ -349,6 +356,7 @@
     "scheduledTask": "Tarefa agendada",
     "expand": "Expandir barra lateral",
     "collapse": "Recolher barra lateral",
+    "rail": "Navegação",
     "newTask": "Nova tarefa",
     "newCodeTask": "Nova tarefa de código",
     "nav": {
@@ -361,17 +369,14 @@
       "connectors": "Conectores",
       "skills": "Habilidades",
       "memories": "Memórias",
-      "skillsLibrary": "Biblioteca de habilidades",
       "compare": "Comparar modelos"
     },
-    "agent": "Agente",
+    "agent": "Memória e habilidades",
     "pinned": "Fixadas",
-    "viewAllTasks": "Ver todas as tarefas",
-    "viewAll": "Ver tudo →",
+    "viewAllTasks": "Ver todas as tarefas e conversas",
     "loadingTasks": "Carregando tarefas",
     "loadFailed": "Não foi possível carregar suas tarefas.",
     "noTasks": "Ainda não há tarefas",
-    "showMore": "Mostrar mais",
     "update": {
       "manualTooltip": "Uma nova versão do {product} está disponível — baixe o instalador, feche o app e {step}",
       "manualTooltipVersion": "Uma nova versão do {product} está disponível ({version}) — baixe o instalador, feche o app e {step}",
@@ -386,7 +391,9 @@
       "offline": "offline"
     },
     "settings": "Configurações",
-    "openSettings": "Abrir configurações"
+    "openSettings": "Abrir configurações",
+    "more": "Mais",
+    "viewAll": "Ver tudo →"
   },
   "mobile": {
     "tasks": "Tarefas",
@@ -404,8 +411,8 @@
     "newProject": "Novo projeto",
     "closeCreateMenu": "Fechar menu de criação",
     "createNew": "Criar novo",
-    "chat": "Chat",
-    "chatSubtitle": "Inicie ou continue uma conversa",
+    "chat": "Novo chat",
+    "chatSubtitle": "Comece uma nova conversa",
     "noProjects": "Ainda não há projetos.",
     "tapToStart": "Toque para começar a conversar",
     "taskCount": "{count, plural, one {# tarefa} other {# tarefas}}",
@@ -449,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Vamos riscar algo da sua lista",
-    "active": "Ativas",
-    "clearActive": "Limpar ativas",
+    "active": "Suas tarefas",
+    "clearActive": "Limpar",
     "connectProvider": {
       "title": "Conecte um provedor para começar a conversar",
       "operatorTitle": "É preciso configurar um provedor",
@@ -465,7 +472,15 @@
       "dismiss": "Dispensar"
     },
     "ownWorkHeading": "No que o {product} deve trabalhar?",
-    "galleryHint": "Do exemplo {title}. Altere o que quiser e clique em Enviar."
+    "galleryHint": "Baseado em “{title}”. Mude o que quiser e pressione Enviar.",
+    "finished": {
+      "done": "Concluída",
+      "made": "Concluída · criou {title}",
+      "waiting": "Aguardando sua resposta",
+      "stopped": "Você interrompeu esta tarefa antes de terminar.",
+      "failed": "Esta tarefa não terminou."
+    },
+    "compareHelp": "Comparar entrega sua tarefa a dois modelos ao mesmo tempo. Cada um trabalha na própria cópia dos arquivos, lado a lado, para você ver qual se sai melhor. Escolha os dois modelos e envie."
   },
   "logout": {
     "title": "Sair do {product}?",
@@ -493,8 +508,6 @@
   "gallery": {
     "open": "Galeria de casos de uso",
     "title": "Galeria de casos de uso",
-    "welcomeTitle": "Boas-vindas ao {product}",
-    "welcomeIntro": "Não sabe por onde começar? Veja coisas que o {product} fez a partir de uma única mensagem. Abra uma para ver o resultado e comece a partir dela.",
     "intro": "Sem ideias? Veja coisas que o {product} fez a partir de uma única mensagem. Abra uma para ver o resultado e comece a partir dela.",
     "hide": "Ocultar a galeria",
     "searchLabel": "Buscar exemplos",
@@ -525,6 +538,63 @@
     "tryIt": "Testar este exemplo",
     "startNote": "Coloca a mensagem na caixa. Nada é executado até você clicar em Enviar.",
     "tryItNote": "Executa agora com dados de exemplo, como uma nova tarefa.",
-    "ownFile": "Usar meu próprio arquivo"
+    "ownFile": "Usar meu próprio arquivo",
+    "makeSomethingNew": "Crie algo novo",
+    "showingMode": "Caso de uso: {mode}",
+    "clearMode": "Mostrar todos os casos de uso, não só {mode}",
+    "modeIntro": "Ideias para você começar com {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite da sessão",
+      "7d": "Limite semanal",
+      "allowance": "Cota gratuita"
+    },
+    "left": "Resta {percent}",
+    "usedUp": "Esgotado",
+    "limitPaused": "Pausado",
+    "waitingOn": "{window, select, 7d {Aguardando o limite semanal} other {Aguardando o limite da sessão}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Mais disponível às {time}",
+    "limitsExplained": "{windows, select, 5h {O limite da sessão conta o que você usou nas últimas 5 horas. Ele não zera em um dia fixo.} 7d {O limite semanal conta o que você usou nos últimos 7 dias. Ele não zera em um dia fixo.} other {O limite da sessão conta o que você usou nas últimas 5 horas, e o semanal, nos últimos 7 dias. Nenhum dos dois zera em um dia fixo.}}",
+    "payingFromBalance": "Pagando com seu saldo · restam {usd}",
+    "payingFromBalanceNoAmount": "Pagando com seu saldo",
+    "payingFromOrgBalance": "Pagando com o saldo da sua organização",
+    "payingFromOrgBalanceAmount": "Pagando com o saldo da sua organização · restam {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · pagando",
+    "balanceEmpty": "Saldo vazio",
+    "balanceUseOff": "O uso do saldo está desativado",
+    "useBalance": "Usar saldo",
+    "noLimits": "Sem limites de uso",
+    "loading": "Carregando o uso",
+    "ariaLabel": "Uso: {summary}",
+    "reason": {
+      "noAllowance": "Esta conta não tem cota gratuita",
+      "outsidePlan": "Este modelo não está no seu plano",
+      "outsideFree": "Este modelo não está na cota gratuita",
+      "limitSpent": "Sua cota está esgotada por enquanto",
+      "limitSpentAt": "Sua cota: mais disponível às {time}"
+    },
+    "pausedUntil": "As tarefas ficam pausadas até às {time}.",
+    "paused": "As tarefas estão pausadas por enquanto.",
+    "source": {
+      "label": "Fonte de uso",
+      "plan": "{tier, select, plus {Seu plano Plus} pro {Seu plano Pro} other {Seu plano}}",
+      "free": "Sua cota gratuita",
+      "balance": "Seu saldo",
+      "orgBalance": "O saldo da sua organização"
+    },
+    "balance": "Saldo",
+    "askOwner": "Peça a um proprietário da sua organização para adicionar fundos.",
+    "askOwnerBalanceUse": "Peça a um proprietário da sua organização para ativar o uso do saldo.",
+    "askOwnerBalanceUseFunds": "Peça a um proprietário da sua organização para ativar o uso do saldo e adicionar fundos.",
+    "manage": "Gerenciar",
+    "upgrade": "{tier, select, plus {Assinar o Plus} other {Fazer upgrade}}",
+    "error": {
+      "title": "Não foi possível carregar o uso",
+      "body": "O uso volta a aparecer quando puder ser lido.",
+      "tryAgain": "Tentar novamente"
+    }
   }
 }

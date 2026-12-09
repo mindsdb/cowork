@@ -70,6 +70,7 @@
     "needFolder": "Claude Codeを起動する前に、フォルダのあるプロジェクトを選択してください。",
     "needModel": "Claude Codeを起動する前に、モデルを選択してください。",
     "noKey": "MindsHubのAPIキーが設定されていません。コーディングモードを使用する前に、MindsHubでサインインするか、設定でキーを追加してください。",
+    "noTurnKey": "この組織のMindsHubキーはまだ利用できません。再接続してからもう一度お試しください。",
     "createFailed": "Claude Codeのタスクを作成できませんでした。"
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "プロジェクト「{name}」を削除しますか？",
     "messageExternal": "プロジェクトとその会話が削除されます。フォルダ{path}はそのまま残り、中にあるあなたのファイルも変更されませんが、Coworkのskills/フォルダと.anton/フォルダはフォルダ内に残ります。この操作は元に戻せません。",
     "message": "このプロジェクトのすべての会話、スクラッチパッドの出力、メモリ、アーティファクトがディスクから削除されます。この操作は元に戻せません。",
+    "messageShared": "このプロジェクト内のあなたの会話、スクラッチパッドの出力、メモリ、アーティファクトはディスクから削除されます。この操作は元に戻せません。",
     "confirm": "プロジェクトを削除",
     "failed": "このプロジェクトを削除できませんでした。何も削除されていません。もう一度お試しください。"
   },
@@ -169,9 +171,11 @@
     "newVersion": "新しいバージョンがあります{hasVersion, select, yes {（{version}）} other {}}",
     "abortedHint": "前回の再起動に失敗しました。アップデートはダウンロード済みです。もう一度再起動してください。",
     "abortedHintReason": "前回の再起動に失敗しました：{reason}。アップデートはダウンロード済みです。もう一度再起動してください。",
+    "abortedHintAuthDeclined": "アプリを置き換えるために macOS が管理者の承認を求めましたが、拒否されました。アップデートはダウンロード済みです。もう一度試し、承認して再起動してください。",
     "debInstallStep": "ダウンロード先のディレクトリで{command}を実行",
     "otaHint": "アプリを再読み込みして{hasVersion, select, yes {{version}への} other {}}アップデートを完了します。次回アプリを開いたときにも自動的に適用されます。",
-    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}"
+    "otaFailed": "アップデートに失敗しました{hasVersion, select, yes {（{version}）} other {}}",
+    "serverRecoveryFailed": "アップデート後にサーバーを起動できませんでした。復旧するにはアプリを再起動してください。"
   },
   "shellSupport": {
     "tooOld": {
@@ -275,5 +279,9 @@
   "notion": {
     "connectTitle": "Notionを接続しますか？",
     "connectMessage": "Notionからページを追加するには、Notionワークスペースを接続する必要があります。"
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {#件のタスクを削除しますか？}}",
+    "message": "会話履歴と各タスクのスクラッチパッドのセルが削除されます。元に戻すことはできません。"
   }
 }

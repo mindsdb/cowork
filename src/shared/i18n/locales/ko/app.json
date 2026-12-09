@@ -70,6 +70,7 @@
     "needFolder": "Claude Code를 실행하기 전에 폴더가 있는 프로젝트를 선택하세요.",
     "needModel": "Claude Code를 실행하기 전에 모델을 선택하세요.",
     "noKey": "MindsHub API 키가 구성되지 않았습니다. 코드 모드를 사용하려면 먼저 MindsHub로 로그인하거나 설정에서 키를 추가하세요.",
+    "noTurnKey": "이 조직의 MindsHub 키를 아직 사용할 수 없습니다. 다시 연결한 후 다시 시도하세요.",
     "createFailed": "Claude Code 작업을 만들지 못했습니다."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "‘{name}’ 프로젝트를 삭제하시겠습니까?",
     "messageExternal": "프로젝트와 대화가 제거됩니다. {path} 폴더는 그대로 유지되며 그 안의 사용자 파일도 변경되지 않지만, Cowork의 skills/ 및 .anton/ 폴더는 그 안에 남습니다. 이 작업은 되돌릴 수 없습니다.",
     "message": "이 프로젝트의 모든 대화, 스크래치패드 출력, 메모리, 아티팩트가 디스크에서 제거됩니다. 이 작업은 되돌릴 수 없습니다.",
+    "messageShared": "이 프로젝트에 있는 내 대화, 스크래치패드 출력, 메모리, 아티팩트가 디스크에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.",
     "confirm": "프로젝트 삭제",
     "failed": "이 프로젝트를 삭제하지 못했습니다. 아무것도 제거되지 않았으니 다시 시도하세요."
   },
@@ -169,9 +171,11 @@
     "newVersion": "새 버전 사용 가능{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "마지막 다시 시작 시도에 실패했습니다. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
     "abortedHintReason": "마지막 다시 시작 시도에 실패했습니다: {reason}. 업데이트는 다운로드된 상태입니다. 다시 시도하여 다시 시작하세요.",
+    "abortedHintAuthDeclined": "앱을 교체하려고 macOS가 관리자 승인을 요청했지만 거부되었습니다. 업데이트는 다운로드된 상태입니다. 다시 시도한 뒤 요청을 승인하여 다시 시작하세요.",
     "debInstallStep": "다운로드한 디렉터리에서 {command} 명령을 실행",
     "otaHint": "앱을 다시 불러와{hasVersion, select, yes { {version}(으)로} other {}} 업데이트를 완료합니다. 다음에 앱을 열 때도 자동으로 적용됩니다.",
-    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "업데이트 실패{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "업데이트 후 서버를 시작하지 못했습니다. 복구하려면 앱을 다시 시작하세요."
   },
   "shellSupport": {
     "tooOld": {
@@ -275,5 +279,9 @@
   "notion": {
     "connectTitle": "Notion을 연결할까요?",
     "connectMessage": "Notion에서 페이지를 추가하려면 Notion 워크스페이스를 연결해야 합니다."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, other {작업 #개를 삭제할까요?}}",
+    "message": "대화 기록과 작업별 스크래치패드 셀이 삭제됩니다. 되돌릴 수 없습니다."
   }
 }

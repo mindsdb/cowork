@@ -33,6 +33,15 @@
     },
     "field": {
       "optional": "(optional)"
+    },
+    "selection": {
+      "toolbar": "Auswahl",
+      "select": "Auswählen",
+      "done": "Fertig",
+      "clear": "Aufheben",
+      "selectAll": "Alle auswählen",
+      "clearAll": "Auswahl aufheben",
+      "count": "{count, plural, one {# ausgewählt} other {# ausgewählt}}"
     }
   },
   "rail": {
@@ -256,7 +265,10 @@
     "triggerAriaLabel": "Arbeitsbereich: {name}"
   },
   "workspaceMode": {
-    "code": "Code"
+    "code": "Code",
+    "coworkHint": "Cowork-Modus: Aufgaben zuweisen",
+    "codeHint": "Code-Modus: Mit KI programmieren",
+    "compareHint": "Vergleichsmodus: Vergleichen, wie Modelle eine Aufgabe lösen"
   },
   "search": {
     "label": "{product} durchsuchen",
@@ -279,14 +291,7 @@
     "toClose": "zum Schließen"
   },
   "recents": {
-    "untitled": "Unbenannt",
-    "deleteTask": "Diese Aufgabe löschen",
-    "searchPlaceholder": "Letzte Aufgaben durchsuchen…",
-    "searchAriaLabel": "Letzte Aufgaben durchsuchen",
-    "count": "{shown} von {total}",
-    "noMatch": "Keine passenden Aufgaben.",
-    "empty": "Noch keine letzten Aufgaben.",
-    "noProject": "(kein Projekt)"
+    "untitled": "Unbenannt"
   },
   "serverHelp": {
     "online": {
@@ -337,7 +342,9 @@
     "help": "Hilfe und Feedback",
     "manageOrg": "Organisation verwalten",
     "logout": "Abmelden",
-    "signingOut": "Abmeldung läuft…"
+    "signingOut": "Abmeldung läuft…",
+    "appearance": "Darstellung",
+    "installApp": "Desktop-App holen"
   },
   "sidebar": {
     "soon": "Bald",
@@ -349,6 +356,7 @@
     "scheduledTask": "Geplante Aufgabe",
     "expand": "Seitenleiste ausklappen",
     "collapse": "Seitenleiste einklappen",
+    "rail": "Navigation",
     "newTask": "Neue Aufgabe",
     "newCodeTask": "Neue Code-Aufgabe",
     "nav": {
@@ -361,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Erinnerungen",
-      "skillsLibrary": "Skill-Bibliothek",
       "compare": "Modelle vergleichen"
     },
-    "agent": "Agent",
+    "agent": "Gedächtnis & Skills",
     "pinned": "Angeheftet",
-    "viewAllTasks": "Alle Aufgaben anzeigen",
-    "viewAll": "Alle anzeigen →",
+    "viewAllTasks": "Alle Aufgaben und Unterhaltungen anzeigen",
     "loadingTasks": "Aufgaben werden geladen",
     "loadFailed": "Ihre Aufgaben konnten nicht geladen werden.",
     "noTasks": "Noch keine Aufgaben",
-    "showMore": "Mehr anzeigen",
     "update": {
       "manualTooltip": "Eine neue Version von {product} ist verfügbar. Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
       "manualTooltipVersion": "Eine neue Version von {product} ist verfügbar ({version}). Laden Sie das Installationsprogramm herunter, beenden Sie die App und {step}",
@@ -386,7 +391,9 @@
       "offline": "offline"
     },
     "settings": "Einstellungen",
-    "openSettings": "Einstellungen öffnen"
+    "openSettings": "Einstellungen öffnen",
+    "more": "Mehr",
+    "viewAll": "Alle anzeigen →"
   },
   "mobile": {
     "tasks": "Aufgaben",
@@ -404,8 +411,8 @@
     "newProject": "Neues Projekt",
     "closeCreateMenu": "Erstellen-Menü schließen",
     "createNew": "Neu erstellen",
-    "chat": "Chat",
-    "chatSubtitle": "Unterhaltung beginnen oder fortsetzen",
+    "chat": "Neuer Chat",
+    "chatSubtitle": "Eine neue Unterhaltung beginnen",
     "noProjects": "Noch keine Projekte.",
     "tapToStart": "Tippen, um einen Chat zu beginnen",
     "taskCount": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
@@ -449,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Was erledigen wir als Nächstes?",
-    "active": "Aktiv",
-    "clearActive": "Liste leeren",
+    "active": "Deine Aufgaben",
+    "clearActive": "Leeren",
     "connectProvider": {
       "title": "Verbinden Sie einen Anbieter, um zu chatten",
       "operatorTitle": "Anbieter muss eingerichtet werden",
@@ -465,7 +472,15 @@
       "dismiss": "Schließen"
     },
     "ownWorkHeading": "Woran soll {product} arbeiten?",
-    "galleryHint": "Aus dem Beispiel {title}. Ändere, was du willst, und drücke dann Senden."
+    "galleryHint": "Ausgehend von „{title}“. Ändere, was du möchtest, und drücke dann Senden.",
+    "finished": {
+      "done": "Erledigt",
+      "made": "Erledigt · {title} erstellt",
+      "waiting": "Wartet auf Ihre Antwort",
+      "stopped": "Sie haben diese Aufgabe gestoppt, bevor sie fertig war.",
+      "failed": "Diese Aufgabe wurde nicht abgeschlossen."
+    },
+    "compareHelp": "Vergleichen gibt deine Aufgabe zwei Modellen gleichzeitig. Jedes arbeitet an seiner eigenen Kopie der Dateien, Seite an Seite, damit du siehst, welches es besser macht. Wähle die beiden Modelle und sende dann."
   },
   "logout": {
     "title": "Von {product} abmelden?",
@@ -493,8 +508,6 @@
   "gallery": {
     "open": "Anwendungsgalerie",
     "title": "Anwendungsgalerie",
-    "welcomeTitle": "Willkommen bei {product}",
-    "welcomeIntro": "Du weißt nicht, wo du anfangen sollst? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "intro": "Dir gehen die Ideen aus? Das hat {product} aus einer einzigen Nachricht gemacht. Öffne ein Beispiel, sieh dir das Ergebnis an und starte davon aus.",
     "hide": "Galerie ausblenden",
     "searchLabel": "Beispiele suchen",
@@ -525,6 +538,63 @@
     "tryIt": "Dieses Beispiel ausprobieren",
     "startNote": "Setzt die Nachricht ins Feld. Nichts läuft, bis du auf Senden drückst.",
     "tryItNote": "Führt es jetzt mit Beispieldaten als neue Aufgabe aus.",
-    "ownFile": "Eigene Datei verwenden"
+    "ownFile": "Eigene Datei verwenden",
+    "makeSomethingNew": "Etwas Neues erstellen",
+    "showingMode": "Anwendungsfall: {mode}",
+    "clearMode": "Alle Anwendungsfälle zeigen, nicht nur {mode}",
+    "modeIntro": "Ideen für den Einstieg mit {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Sitzungslimit",
+      "7d": "Wochenlimit",
+      "allowance": "Gratiskontingent"
+    },
+    "left": "{percent} übrig",
+    "usedUp": "Aufgebraucht",
+    "limitPaused": "Pausiert",
+    "waitingOn": "{window, select, 7d {Wartet auf das Wochenlimit} other {Wartet auf das Sitzungslimit}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Mehr verfügbar um {time}",
+    "limitsExplained": "{windows, select, 5h {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden. Es wird nicht an einem festen Tag zurückgesetzt.} 7d {Das Wochenlimit zählt Ihre Nutzung der letzten 7 Tage. Es wird nicht an einem festen Tag zurückgesetzt.} other {Das Sitzungslimit zählt Ihre Nutzung der letzten 5 Stunden, das Wochenlimit die der letzten 7 Tage. Keines wird an einem festen Tag zurückgesetzt.}}",
+    "payingFromBalance": "Zahlung aus Ihrem Guthaben · {usd} übrig",
+    "payingFromBalanceNoAmount": "Zahlung aus Ihrem Guthaben",
+    "payingFromOrgBalance": "Zahlung aus dem Guthaben Ihrer Organisation",
+    "payingFromOrgBalanceAmount": "Zahlung aus dem Guthaben Ihrer Organisation · {usd} übrig",
+    "balanceShort": "Guthaben · {usd}",
+    "balanceShortPaying": "Guthaben · zahlt",
+    "balanceEmpty": "Guthaben leer",
+    "balanceUseOff": "Guthabennutzung ist deaktiviert",
+    "useBalance": "Guthaben nutzen",
+    "noLimits": "Keine Nutzungslimits",
+    "loading": "Nutzung wird geladen",
+    "ariaLabel": "Nutzung: {summary}",
+    "reason": {
+      "noAllowance": "Dieses Konto hat kein Gratiskontingent",
+      "outsidePlan": "Dieses Modell ist nicht in Ihrem Plan enthalten",
+      "outsideFree": "Dieses Modell ist nicht im Gratiskontingent enthalten",
+      "limitSpent": "Ihr Kontingent ist vorerst aufgebraucht",
+      "limitSpentAt": "Ihr Kontingent: mehr verfügbar um {time}"
+    },
+    "pausedUntil": "Aufgaben pausieren bis {time}.",
+    "paused": "Aufgaben sind vorerst pausiert.",
+    "source": {
+      "label": "Nutzungsquelle",
+      "plan": "{tier, select, plus {Ihr Plus-Plan} pro {Ihr Pro-Plan} other {Ihr Plan}}",
+      "free": "Ihr Gratiskontingent",
+      "balance": "Ihr Guthaben",
+      "orgBalance": "Das Guthaben Ihrer Organisation"
+    },
+    "balance": "Guthaben",
+    "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
+    "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
+    "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
+    "manage": "Verwalten",
+    "upgrade": "{tier, select, plus {Plus holen} other {Upgraden}}",
+    "error": {
+      "title": "Nutzung konnte nicht geladen werden",
+      "body": "Die Nutzung wird wieder angezeigt, sobald sie gelesen werden kann.",
+      "tryAgain": "Erneut versuchen"
+    }
   }
 }

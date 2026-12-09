@@ -60,12 +60,15 @@
         "availableHint": "La actualización está lista para descargarse.",
         "workingHint": "Puedes seguir trabajando mientras {product} prepara la actualización.",
         "download": "Descargar actualización",
-        "retry": "Reintentar"
+        "retry": "Reintentar",
+        "readyHintWith": "Reinicia {product} para terminar de instalar la actualización descargada ({changes}).",
+        "checkFailedPassive": "Falló la última búsqueda de actualizaciones de la app{hasMessage, select, yes { ({message})} other {}}. Lo volverá a intentar por su cuenta."
       },
       "newAppVersion": "Nueva versión de la app {version}",
       "downloadAgain": "Descargar de nuevo",
       "downloadInstaller": "Descargar instalador",
-      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo."
+      "applyFailed": "No se pudo aplicar la actualización. Inténtalo de nuevo.",
+      "applyFailedRetry": "No se pudo aplicar la actualización. Inténtalo de nuevo para reiniciar."
     }
   },
   "backend": {
@@ -163,19 +166,19 @@
       "addFunds": "Agregar fondos",
       "setUpAutoTopUp": "Configurar recarga automática",
       "manageAutoTopUp": "Gestionar recarga automática",
-      "updatePaymentMethod": "Actualizar método de pago"
+      "updatePaymentMethod": "Actualizar método de pago",
+      "turnOnBalanceUse": "Activar uso del saldo"
     },
     "free": {
       "title": "Cupo gratuito",
       "badge": "Solo modelos gratuitos",
-      "resetsAt": "Se renueva a las {time}",
+      "resetsAt": "Más disponible a las {time}",
       "unlimited": "Ilimitado en esta cuenta.",
-      "used": "{percent} de tu cupo usado",
-      "left": "Queda {percent}",
-      "meterLabel": "Cupo gratuito usado",
-      "usedUpUntil": "Agotado. Los modelos gratuitos ahora usan tu saldo hasta que se renueve a las {time}.",
-      "usedUp": "Agotado. Los modelos gratuitos ahora usan tu saldo hasta que se renueve.",
-      "afterUntil": "Después, los modelos gratuitos usan tu saldo hasta que se renueve a las {time}.",
+      "leftOfAllowance": "Queda {percent} de tu cupo",
+      "meterLabel": "Cupo gratuito restante",
+      "usedUpUntil": "Agotado. Los modelos gratuitos usan ahora tu saldo hasta que haya más disponible a las {time}.",
+      "usedUp": "Agotado. Los modelos gratuitos usan ahora tu saldo hasta que haya más disponible.",
+      "afterUntil": "Después, los modelos gratuitos usan tu saldo hasta que haya más disponible a las {time}.",
       "after": "Después, los modelos gratuitos usan tu saldo."
     },
     "autoTopUp": {
@@ -229,11 +232,17 @@
       "ending": "Por terminar",
       "pastDue": "Pago fallido",
       "pastDueBody": "No pudimos renovar tu plan. Actualiza tu tarjeta en Administrar para conservarlo.",
-      "windowName": "{window, select, 7d {Cupo semanal} other {Cupo de 5 horas}}",
-      "windowUsed": "{percent} usado",
-      "windowUsedResets": "{percent} usado · se renueva a las {time}",
-      "windowMeterLabel": "{window, select, 7d {Cupo semanal usado} other {Cupo de 5 horas usado}}",
-      "afterCap": "Al agotar cualquiera de los cupos, las tareas usan tu saldo a tarifas de API o se pausan hasta que se renueve.",
+      "windowName": "{window, select, 7d {Límite semanal} other {Límite de sesión}}",
+      "windowLeft": "Queda {percent}",
+      "windowLeftMore": "Queda {percent} · Más disponible a las {time}",
+      "windowUsedUp": "Agotado",
+      "windowUsedUpMore": "Agotado · Más disponible a las {time}",
+      "windowPaused": "{window, select, 7d {En pausa · A la espera del límite semanal} other {En pausa · A la espera del límite de sesión}}",
+      "windowMeterLabel": "{window, select, 7d {Límite semanal restante} other {Límite de sesión restante}}",
+      "afterCap": "Al llegar a un límite, las tareas continúan con tu saldo a tarifas de API, o se pausan hasta que haya más disponible.",
+      "afterCapIfOn": "Al llegar a un límite, las tareas se pausan hasta que haya más disponible, salvo que hayas activado el uso del saldo en Facturación, que las mantiene a tarifas de API.",
+      "afterCapBalanceOff": "Al llegar a un límite, las tareas se pausan hasta que haya más disponible. Activa el uso del saldo en Facturación para mantenerlas a tarifas de API.",
+      "refresh": "{windows, select, 5h {El límite de sesión cuenta lo que usaste en las últimas 5 horas. No se reinicia en un día fijo.} 7d {El límite semanal cuenta lo que usaste en los últimos 7 días. No se reinicia en un día fijo.} other {El límite de sesión cuenta lo que usaste en las últimas 5 horas, y el semanal, en los últimos 7 días. Ninguno se reinicia en un día fijo.}}",
       "upgrade": "{tier, select, plus {Obtener Plus} pro {Mejorar a Pro} other {Mejorar plan}}",
       "manage": "Administrar"
     }

@@ -70,6 +70,7 @@
     "needFolder": "Scegli un progetto con una cartella prima di avviare Claude Code.",
     "needModel": "Scegli un modello prima di avviare Claude Code.",
     "noKey": "Nessuna chiave API MindsHub configurata: accedi con MindsHub o aggiungi una chiave in Impostazioni prima di usare la modalità codice.",
+    "noTurnKey": "La chiave MindsHub per questa organizzazione non è ancora disponibile. Riconnettiti e riprova.",
     "createFailed": "Impossibile creare l’attività di Claude Code."
   },
   "deleteTask": {
@@ -93,6 +94,7 @@
     "title": "Eliminare il progetto «{name}»?",
     "messageExternal": "Il progetto e le sue conversazioni verranno rimossi. La cartella {path} resta dov’è e i tuoi file al suo interno non vengono toccati, ma le cartelle skills/ e .anton/ di Cowork rimangono al suo interno. L’operazione non può essere annullata.",
     "message": "Tutte le conversazioni, l’output del blocco appunti, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. L’operazione non può essere annullata.",
+    "messageShared": "Le tue conversazioni, gli output dello scratchpad, la memoria e gli artefatti di questo progetto verranno rimossi dal disco. Questa azione non può essere annullata.",
     "confirm": "Elimina progetto",
     "failed": "Impossibile eliminare questo progetto. Non è stato rimosso nulla; riprova."
   },
@@ -169,9 +171,11 @@
     "newVersion": "Nuova versione disponibile{hasVersion, select, yes { ({version})} other {}}",
     "abortedHint": "L’ultimo tentativo di riavvio non è riuscito. L’aggiornamento è ancora scaricato. Riprova a riavviare.",
     "abortedHintReason": "L’ultimo tentativo di riavvio non è riuscito: {reason}. L’aggiornamento è ancora scaricato. Riprova a riavviare.",
+    "abortedHintAuthDeclined": "macOS ha chiesto l’autorizzazione di un amministratore per sostituire l’app e la richiesta è stata rifiutata. L’aggiornamento è ancora scaricato. Riprova e approva la richiesta per riavviare.",
     "debInstallStep": "esegui {command} dalla cartella in cui l’hai scaricato",
     "otaHint": "Ricarica l’app per completare l’aggiornamento{hasVersion, select, yes { alla versione {version}} other {}}. Viene applicato anche automaticamente la prossima volta che apri l’app.",
-    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}"
+    "otaFailed": "Aggiornamento non riuscito{hasVersion, select, yes { ({version})} other {}}",
+    "serverRecoveryFailed": "Il server non è riuscito ad avviarsi dopo l’aggiornamento. Riavvia l’app per ripristinarlo."
   },
   "shellSupport": {
     "tooOld": {
@@ -275,5 +279,9 @@
   "notion": {
     "connectTitle": "Collegare Notion?",
     "connectMessage": "Devi collegare il tuo workspace Notion per aggiungere pagine da Notion."
+  },
+  "deleteTasks": {
+    "title": "{count, plural, one {Eliminare # attività?} other {Eliminare # attività?}}",
+    "message": "La cronologia delle conversazioni e le celle di appunti di ogni attività verranno rimosse. L'operazione non può essere annullata."
   }
 }

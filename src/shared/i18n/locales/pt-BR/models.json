@@ -6,9 +6,15 @@
     "unavailable": "Indisponível",
     "addCredits": "Adicionar créditos",
     "addCreditsTooltip": "Adicione créditos para usar este modelo",
+    "useBalance": "Usar saldo",
+    "useBalanceTooltip": "Ative o uso do saldo em Cobrança para usar este modelo a preços de API",
+    "useBalanceFundsTooltip": "Ative o uso do saldo e adicione fundos em Cobrança para usar este modelo a preços de API",
+    "pausedUntil": "Pausado até {time}",
+    "planLimit": "Limite do plano atingido",
     "upgrade": "Upgrade",
     "upgradeTooltip": "{tier, select, plus {Assine o Plus para incluir este modelo} pro {Mude para o Pro para incluir este modelo} other {Faça upgrade para incluir este modelo}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plano}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plano}}",
+    "includedIn": "{tier, select, plus {Incluído no Plus} pro {Incluído no Pro} other {Incluído em um plano}}"
   },
   "groups": {
     "openWeight": "Pesos abertos",

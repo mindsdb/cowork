@@ -2,6 +2,7 @@ import { useState, useCallback } from 'react';
 import { fetchDatasources, fetchSavedConnection, deletePickedFile } from '../api';
 import { host } from '../../platform/host';
 import { connectViaWebRedirect } from '../lib/connectViaWebRedirect';
+import { trackDataSourceConnected } from '../lib/analytics';
 
 // All Google Drive picker/connect orchestration used by the composer's "+"
 // menu and the Project files (Context card) "+" menu. Owns the two modal
@@ -227,6 +228,9 @@ export function useGoogleDrivePicker({
     if (!result?.ok) {
       throw new Error(result?.reason || 'Could not connect Google Drive.');
     }
+    // The connect form isn't involved, so record the connection here (the web
+    // branch's helper records its own).
+    trackDataSourceConnected('google_drive');
     await onConnected();
   }, []);
 

@@ -6,9 +6,15 @@
     "unavailable": "Unavailable",
     "addCredits": "Add credits",
     "addCreditsTooltip": "Add credits to use this model",
+    "useBalance": "Use balance",
+    "useBalanceTooltip": "Turn on balance use in Billing to use this model at API rates",
+    "useBalanceFundsTooltip": "Turn on balance use and add funds in Billing to use this model at API rates",
+    "pausedUntil": "Paused until {time}",
+    "planLimit": "Plan limit reached",
     "upgrade": "Upgrade",
     "upgradeTooltip": "{tier, select, plus {Get Plus to include this model} pro {Upgrade to Pro to include this model} other {Upgrade to include this model}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Plan}}",
+    "includedIn": "{tier, select, plus {Included in Plus} pro {Included in Pro} other {Included in a plan}}"
   },
   "groups": {
     "openWeight": "Open Weight",

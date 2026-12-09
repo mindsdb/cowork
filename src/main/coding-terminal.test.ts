@@ -3,11 +3,11 @@ import { EventEmitter } from 'events';
 
 const detectClaudeCodeMock = vi.hoisted(() => vi.fn());
 const revealMindsApiKeyMock = vi.hoisted(() => vi.fn());
-const revealMindsBaseUrlMock = vi.hoisted(() => vi.fn());
+const launchHost = vi.hoisted(() => ({ origin: 'https://api.staging.mindshub.ai' }));
+vi.mock('./minds-urls', () => ({ get MINDS_API_HOST() { return launchHost.origin; } }));
 vi.mock('./coding-mode', () => ({
   detectClaudeCode: detectClaudeCodeMock,
   revealMindsApiKey: revealMindsApiKeyMock,
-  revealMindsBaseUrl: revealMindsBaseUrlMock,
 }));
 
 vi.mock('./uv-paths', () => ({
@@ -67,11 +67,10 @@ describe('coding-terminal', () => {
     forkMock.mockReset();
     detectClaudeCodeMock.mockReset();
     revealMindsApiKeyMock.mockReset();
-    revealMindsBaseUrlMock.mockReset();
+    launchHost.origin = 'https://api.staging.mindshub.ai';
     fsStore.clear();
     detectClaudeCodeMock.mockResolvedValue({ installed: true, path: '/usr/local/bin/claude' });
-    revealMindsApiKeyMock.mockResolvedValue('mdb_test_token');
-    revealMindsBaseUrlMock.mockResolvedValue('https://api.staging.mindshub.ai');
+    revealMindsApiKeyMock.mockResolvedValue({ key: 'mdb_test_token', reason: null });
     ensureTaskWorktreeMock.mockReset();
     removeTaskWorktreeMock.mockReset();
     ensureTaskWorktreeMock.mockImplementation(async (repoPath: string, taskId: string) => ({
@@ -236,6 +235,7 @@ describe('coding-terminal', () => {
 
   it('reconnecting to a task whose worktree already exists uses --continue and skips retyping the message', async () => {
     ensureTaskWorktreeMock.mockResolvedValue({ path: '/proj/.claude-mindshub/tasks/task-old', isNew: false });
+    revealMindsApiKeyMock.mockResolvedValue({ key: 'mdb_turn', reason: null });
     const { startCodingTerminal } = await import('./coding-terminal');
     const child = new FakeUtilityProcess();
     forkMock.mockReturnValue(child);
@@ -249,6 +249,8 @@ describe('coding-terminal', () => {
       cwd: '/proj/.claude-mindshub/tasks/task-old',
       args: ['--model', 'kimi', '--continue'],
       initialInput: undefined,
+      // A reopened conversation bills the pinned turn key, like a new one.
+      env: expect.objectContaining({ ANTHROPIC_AUTH_TOKEN: 'mdb_turn' }),
     }));
   });
 
@@ -304,7 +306,7 @@ describe('coding-terminal', () => {
   });
 
   it('fails when no MindsHub API key is configured', async () => {
-    revealMindsApiKeyMock.mockResolvedValue(null);
+    revealMindsApiKeyMock.mockResolvedValue({ key: null, reason: null });
     const { startCodingTerminal } = await import('./coding-terminal');
     const sender = fakeSender();
 
@@ -314,22 +316,35 @@ describe('coding-terminal', () => {
     expect(forkMock).not.toHaveBeenCalled();
   });
 
-  // null: minds_url unavailable, so the prod fallback applies.
-  it.each([[null], ['https://api.mindshub.ai/v1']])('resolves ANTHROPIC_BASE_URL to the bare prod root for minds_url %s', async (stored) => {
-    revealMindsBaseUrlMock.mockResolvedValue(stored);
+  it('shows the server reason when signed in with no turn key yet', async () => {
+    const reason = 'The MindsHub credential for this organization is not available. Reconnect and try again.';
+    revealMindsApiKeyMock.mockResolvedValue({ key: null, reason });
     const { startCodingTerminal } = await import('./coding-terminal');
-    const child = new FakeUtilityProcess();
-    forkMock.mockReturnValue(child);
 
-    const resultPromise = startCodingTerminal(`task-base-url-${stored}`, { projectPath: '/proj', message: '', model: 'kimi' }, 80, 24, fakeSender());
-    await waitForStartPosted(child);
-    child.emit('message', { type: 'started' });
-    await resultPromise;
+    const result = await startCodingTerminal('task-4', { projectPath: '/proj', message: '', model: 'kimi' }, 80, 24, fakeSender());
 
-    expect(child.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      env: expect.objectContaining({ ANTHROPIC_BASE_URL: 'https://api.mindshub.ai' }),
-    }));
+    expect(result).toEqual({ ok: false, reason });
+    expect(forkMock).not.toHaveBeenCalled();
   });
+
+  it.each(['https://api.mindshub.ai', 'https://api-pr-42.dev.mindshub.ai', 'http://gateway.example.test:8800'])(
+    'gives Claude Code the API origin selected at launch: %s',
+    async (origin) => {
+      launchHost.origin = origin;
+      const { startCodingTerminal } = await import('./coding-terminal');
+      const child = new FakeUtilityProcess();
+      forkMock.mockReturnValue(child);
+
+      const resultPromise = startCodingTerminal('task-base-url', { projectPath: '/proj', message: '', model: 'kimi' }, 80, 24, fakeSender());
+      await waitForStartPosted(child);
+      child.emit('message', { type: 'started' });
+      await resultPromise;
+
+      expect(child.postMessage).toHaveBeenCalledWith(expect.objectContaining({
+        env: expect.objectContaining({ ANTHROPIC_BASE_URL: origin }),
+      }));
+    },
+  );
 
   it('sends the opening message as initialInput on the start payload', async () => {
     const { startCodingTerminal } = await import('./coding-terminal');

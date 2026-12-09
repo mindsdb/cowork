@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { useState } from 'react';
+import { render, screen, within, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import GalleryColumn from './GalleryColumn';
+import { changeLocale } from '../../../lib/i18n';
 import { readGalleryManifest } from './galleryManifest';
+import { ALL_CATEGORIES } from './galleryFilter';
 
 const { trackGalleryExampleOpened, trackGallerySearched } = vi.hoisted(() => ({
   trackGalleryExampleOpened: vi.fn(),
@@ -96,12 +99,7 @@ describe('GalleryColumn list', () => {
     vi.useRealTimers();
   });
 
-  it('greets the person on the first run, and offers ideas when reopened', () => {
-    const { unmount } = render(<GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} welcome />);
-    expect(screen.getByRole('heading', { name: 'Welcome to Cowork' })).toBeInTheDocument();
-    expect(screen.getByText(/^Not sure where to start\?/)).toBeInTheDocument();
-    unmount();
-
+  it('titles the list and offers ideas', () => {
     render(<GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Use Case Gallery' })).toBeInTheDocument();
     expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
@@ -134,6 +132,43 @@ describe('GalleryColumn list', () => {
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(onRetry).toHaveBeenCalled();
   });
+
+  it('does not pull focus back when the list arrives after the person moved on', async () => {
+    const user = userEvent.setup();
+    const props = { onHide: vi.fn(), onStart: vi.fn(), onRetry: vi.fn() };
+    const { rerender } = render(<><input aria-label="Composer" /><GalleryColumn manifest={null} failure="network" {...props} /></>);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn manifest={null} failure="network" {...props} /></>);
+    await user.click(screen.getByRole('textbox', { name: 'Composer' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn manifest={manifest} failure={null} {...props} /></>);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Composer' }));
+  });
+
+  it('keeps focus in the column while Try again loads the list, then puts it in the search box', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { onHide, onStart: vi.fn(), onRetry: vi.fn() };
+    const { rerender } = render(<GalleryColumn manifest={null} failure="network" {...props} />);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    rerender(<GalleryColumn manifest={null} failure={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} failure={null} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('opened before the list has loaded, keeps focus in the column, then puts it in the search box', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { onHide, onStart: vi.fn(), onRetry: vi.fn(), focusSearch: true };
+    const { rerender } = render(<GalleryColumn manifest={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
 });
 
 describe('GalleryColumn example', () => {
@@ -165,6 +200,45 @@ describe('GalleryColumn example', () => {
     expect(screen.getByRole('heading', { name: 'Turn a bank statement into a spreadsheet' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('reopened where the person left an example, puts focus on it so Escape folds the column', async () => {
+    const { user, onHide } = setup({
+      focusSearch: true,
+      place: { query: '', category: ALL_CATEGORIES, openId: 'research-a-prospect-and-draft-outreach' },
+      onPlaceChange: vi.fn(),
+    });
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('reopened on an example before the list has loaded, puts focus on the example once it arrives', () => {
+    const props = {
+      onHide: vi.fn(), onStart: vi.fn(), focusSearch: true, onPlaceChange: vi.fn(),
+      place: { query: '', category: ALL_CATEGORIES, openId: 'research-a-prospect-and-draft-outreach' },
+    };
+    const { rerender } = render(<GalleryColumn manifest={null} {...props} />);
+    expect(screen.getByRole('complementary')).toContainElement(document.activeElement);
+    rerender(<GalleryColumn manifest={manifest} {...props} />);
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
+  });
+
+  it('asked for again while open, moves focus back into the column', async () => {
+    const user = userEvent.setup();
+    const onHide = vi.fn();
+    const props = { manifest, onHide, onStart: vi.fn() };
+    const { rerender } = render(<><input aria-label="Composer" /><GalleryColumn {...props} focusSearch={1} /></>);
+    await user.click(screen.getByRole('textbox', { name: 'Composer' }));
+    rerender(<><input aria-label="Composer" /><GalleryColumn {...props} focusSearch={2} /></>);
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('opened on the list, puts focus in the search box', () => {
+    setup({ focusSearch: true });
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
   });
 
   it('shows a written result with what Cowork made and starts from it', async () => {
@@ -259,11 +333,178 @@ describe('GalleryColumn example', () => {
     expect(within(screen.getByRole('list')).getByText('Decide by Friday.')).toBeInTheDocument();
   });
 
+  it('going back puts focus on the example the person left, so Escape still folds the column', async () => {
+    const { user, onHide } = setup();
+    await user.type(screen.getByRole('searchbox'), 'a');
+    await user.click(rows()[1]);
+    await user.click(screen.getByRole('button', { name: /Results for “a”/ }));
+    expect(document.activeElement).toBe(rows()[1]);
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+
+    await user.click(rows()[0]);
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    await user.click(within(crumbs).getByRole('button', { name: 'Use Case Gallery' }));
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('stepping onto the first or last example keeps focus in the column', async () => {
+    const { user, onHide } = setup();
+    await user.click(rows()[2]);
+    await user.click(screen.getByRole('button', { name: 'Next example' }));
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    expect(screen.getByRole('button', { name: 'Previous example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' }));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+  });
+
+  it('stepping to the last example with the arrow key from the Next button keeps focus in the column', async () => {
+    const { user } = setup();
+    await user.click(rows()[2]);
+    screen.getByRole('button', { name: 'Next example' }).focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+  });
+
+  it('an arrow step onto an end leaves focus on the other step button, which stays enabled', async () => {
+    const { user, onHide } = setup();
+    await user.click(rows()[2]);
+    const previous = screen.getByRole('button', { name: 'Previous example' });
+    previous.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('heading', { name: 'Plan a project rollout timeline' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Previous example' }));
+    await user.keyboard('{Escape}');
+    expect(onHide).toHaveBeenLastCalledWith('escape');
+
+    await user.click(screen.getByRole('button', { name: 'Previous example' }));
+    screen.getByRole('button', { name: 'Next example' }).focus();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next example' }));
+    await user.keyboard('{ArrowLeft}');
+    expect(screen.getByRole('heading', { name: 'Research a prospect and draft outreach' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous example' })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Next example' }));
+  });
+
+  it('stepping onto the last example when the click did not focus the button (Safari) puts focus on the example', async () => {
+    const { user } = setup();
+    await user.click(rows()[2]);
+    document.activeElement.blur();
+    fireEvent.click(screen.getByRole('button', { name: 'Next example' }));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Plan a project rollout timeline' }));
+  });
+
+  it('going back from a Start here example returns to that row, not the same example further down', async () => {
+    const { user } = setup();
+    const startHere = rows()[0];
+    expect(startHere).toHaveTextContent('Plan a project rollout timeline');
+    await user.click(startHere);
+    await user.click(screen.getByRole('button', { name: 'All examples' }));
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it('going back from a Start here example after a fold still returns to that row', async () => {
+    const user = userEvent.setup();
+    function Folding() {
+      const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, openId: null });
+      const [shown, setShown] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setShown((v) => !v)}>Fold</button>
+          {shown && <GalleryColumn manifest={manifest} onHide={vi.fn()} onStart={vi.fn()} place={place} onPlaceChange={setPlace} />}
+        </>
+      );
+    }
+    render(<Folding />);
+    await user.click(rows()[0]);
+    await user.click(screen.getByRole('button', { name: 'Fold' }));
+    await user.click(screen.getByRole('button', { name: 'Fold' }));
+    await user.click(screen.getByRole('button', { name: 'All examples' }));
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0]).toHaveTextContent('Plan a project rollout timeline');
+  });
+
   it('jumps to a category from the breadcrumb', async () => {
     const { user } = setup();
     await user.click(rows()[2]);
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumb' });
     await user.click(within(crumbs).getByRole('button', { name: 'Your documents' }));
     expect(screen.getByRole('tab', { name: 'Your documents 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(rows()[0]).toHaveTextContent('Turn a bank statement into a spreadsheet');
   });
 });
+
+/* ENG-5106: picking a use case under Home's box opens the column on it, with
+   its sample prompts as cards beside its finished examples. */
+describe('GalleryColumn on a use case', () => {
+  function OnUseCase(props) {
+    const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: 'spreadsheet', openId: null, openedFrom: null });
+    return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} {...props} />;
+  }
+
+  it('says which use case it shows, and lists its example then its samples', () => {
+    render(<OnUseCase onStart={vi.fn()} />);
+    expect(screen.getByTestId('gallery-mode-filter')).toHaveTextContent('Use case: Spreadsheet');
+    // A short line about the use case, not the gallery's general intro.
+    expect(screen.getByText('Ideas to get you started with Spreadsheet.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Running out of ideas\?/)).toBeNull();
+    // The list is already the use case: no category tabs.
+    expect(screen.queryByRole('tab')).toBeNull();
+    // Every card has a picture: a sample's is its use case's icon tile.
+    const sample = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
+    expect(sample.querySelector('svg')).not.toBeNull();
+    const listed = Array.from(document.querySelectorAll('[data-entry-id]')).map((el) => el.dataset.entryId);
+    expect(listed[0]).toBe('turn-a-bank-statement-into-a-spreadsheet');
+    expect(listed.slice(1).every((id) => id.startsWith('sample:spreadsheet:'))).toBe(true);
+    expect(listed).not.toContain('research-a-prospect-and-draft-outreach');
+  });
+
+  it('fills the box from a sample card, with no example to open', async () => {
+    const onStart = vi.fn();
+    render(<OnUseCase onStart={onStart} />);
+    const card = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
+    await userEvent.setup().click(card);
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ isSample: true }), false);
+    expect(screen.queryByRole('button', { name: /Back to/ })).toBeNull();
+  });
+
+  it('shows every use case again once the filter is cleared, and tells Home', async () => {
+    const onClearMode = vi.fn();
+    render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Spreadsheet' }));
+    expect(onClearMode).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(screen.getAllByRole('tab').length).toBeGreaterThan(0);
+    expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
+    expect(document.querySelector('[data-entry-id^="sample:"]')).toBeNull();
+    expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).not.toBeNull();
+  });
+});
+
+/* The use cases translate: Cowork's own words for a sample card, and in
+   another language an example reads by the prompt it starts from, since the
+   console publishes its titles in English only. */
+describe('GalleryColumn in another language', () => {
+  afterEach(async () => { await act(async () => { await changeLocale('en'); }); });
+
+  it('shows the cards in the reader\'s language', async () => {
+    await act(async () => { await changeLocale('es'); });
+    function OnUseCase() {
+      const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: 'spreadsheet', openId: null, openedFrom: null });
+      return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} onStart={vi.fn()} />;
+    }
+    render(<OnUseCase />);
+    const titles = Array.from(document.querySelectorAll('[data-entry-id] .font-semibold')).map((el) => el.textContent);
+    expect(titles).not.toContain('Turn a bank statement into a spreadsheet');
+    expect(titles).not.toContain('Clean up my spreadsheet and chart it');
+    expect(screen.getByTestId('gallery-mode-filter')).not.toHaveTextContent('Spreadsheet');
+  });
+});
+

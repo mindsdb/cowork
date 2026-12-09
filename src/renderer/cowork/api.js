@@ -241,6 +241,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  *   server_busy, or api.js's own stalled, interrupted, stream_error or
  *   reconnect_error.
  * @property {string} [type] `response.failed` when the server ended the turn.
+ * @property {number} [at_ms] Server timestamp on a failed turn frame.
  * @property {string} [user_message_id] The question's id, from this stream's
  *   response.created.
  * @property {number} [http_status] The status of a question refused before
@@ -249,6 +250,7 @@ function dedupe(key, factory, { forceFresh = false } = {}) {
  * @property {string|null} [retry_at] When that wait ends, as an offset-bearing
  *   ISO 8601 instant.
  * @property {string} [reset_at] When a spent allowance refills.
+ * @property {string} [balance_use] 'off' on a plan stop whose subscriber has not turned on balance use.
  * @property {string} [budget_scope] Whose budget a budget_exceeded stop spent.
  * @property {string} [budget_period] That budget's period: day, month or year.
  * @property {string} [budget_model] The model a per-model budget caps (its alias).
@@ -392,7 +394,7 @@ function _hydrateAssistantEvents(messages) {
       out.push(group);
       continue;
     }
-    const state = reduceServerEvents(m.events, null);
+    const state = reduceServerEvents(m.events, null, m.created_at);
     const { events: _drop, ...rest } = m;
     // The turn's response id, so an add-on saved against it can find it.
     if (state.responseId) rest._responseId = state.responseId;
@@ -430,6 +432,10 @@ function _hydrateAssistantEvents(messages) {
           providerLabel: failed?.providerLabel ?? null,
           retryAfter: failed?.retryAfter ?? null,
           resetAt: failed?.resetAt ?? null,
+          // Plan stop fields, so a reloaded stop renders the live card.
+          allowanceWindow: failed?.allowanceWindow ?? null,
+          requiredTier: failed?.requiredTier ?? null,
+          balanceUse: failed?.balanceUse ?? null,
           budgetScope: failed?.budgetScope ?? null,
           budgetPeriod: failed?.budgetPeriod ?? null,
           budgetModel: failed?.budgetModel ?? null,
@@ -540,7 +546,7 @@ export async function createConversation({ project, projectId, topic, harness, m
 /** How many recent conversations get their transcript warmed in the
  * background. Unchanged from the original eager fan-out — see ENG-2246's
  * "deliberately not in scope" for why the depth is left alone. */
-const EAGER = 50;
+export const EAGER = 50;
 
 /** How many of those warm-up reads run at once. Every page load warms, so
  * firing all 50 together turned each reload into a 50-request burst; one
@@ -656,7 +662,6 @@ export async function fetchSessions({ onItems } = {}) {
       } catch (err) {
         // Dropping it beats stranding the whole list, but a conversation that
         // silently vanishes from the sidebar is un-diagnosable without this.
-        // eslint-disable-next-line no-console
         diagnostic("renderer.cowork.api", "WARNING", "fetchsessions_skipped_a_malformed_conversation_row", '[fetchSessions] skipped a malformed conversation row', c?.id, err);
         return null;
       }
@@ -1487,7 +1492,10 @@ export async function deleteArtifact(artifact) {
 }
 
 // Delete a project by object (with id) or name string.
-export async function deleteProject(projectOrName) {
+// `othersWork` (ENG-4943): what happens to other people's work in the
+// project. 'return' (the server's default) gives it back to them; 'delete'
+// deletes it with the project.
+export async function deleteProject(projectOrName, { othersWork } = {}) {
   let id = projectOrName?.id;
   const name = typeof projectOrName === 'string' ? projectOrName : projectOrName?.name;
   if (!id) {
@@ -1497,7 +1505,8 @@ export async function deleteProject(projectOrName) {
     id = match.id;
   }
   // Idempotent: 404 = "already gone" = success.
-  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}`, {
+  const query = othersWork === 'delete' ? '?others_work=delete' : '';
+  const res = await authFetch(BASE + `/projects/${encodeURIComponent(id)}${query}`, {
     method: 'DELETE',
     headers: { 'Content-Type': 'application/json' },
   });
@@ -1505,6 +1514,51 @@ export async function deleteProject(projectOrName) {
   if (res.status === 204) return { status: 'deleted', name };
   if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
   return res.json();
+}
+
+// ── Project sharing (ENG-4943) ───────────────────────────────────
+// In MindsHub mode a project is private to its owner until shared. The
+// bodies are built in lib/sharingContract (projectAccessRequest).
+
+/** `GET /projects/{id}/sharing` → `{ access, capabilities: { canShare } }`. */
+export function fetchProjectSharing(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, { cache: 'no-store' });
+}
+
+/** `PUT /projects/{id}/sharing`, owner only; answers as the GET does. */
+export function setProjectSharing(projectId, body) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
+}
+
+/** Keeps the sharing a migration chose and clears its one-time notice. */
+export function dismissProjectSharingNotice(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/sharing/notice/dismiss`, { method: 'POST' });
+}
+
+/**
+ * Removes someone else's artifact from the caller's project: `delete` it, or
+ * `return` it to its creator's own `personal-<project>`.
+ * Answers `{ action, moved_to_project_id? }`.
+ */
+export function removeProjectArtifact(projectId, artifactRef, action) {
+  return req(
+    `/projects/${encodeURIComponent(projectId)}/artifacts/${encodeURIComponent(artifactRef)}/remove`,
+    { method: 'POST', body: JSON.stringify({ action }) },
+  );
+}
+
+/**
+ * What deleting a project gives back to other members instead of deleting:
+ * `{ returned: [{ user_id, conversations, artifacts }] }`.
+ */
+export function fetchProjectDeleteImpact(projectId) {
+  return req(`/projects/${encodeURIComponent(projectId)}/delete-impact`, {
+    cache: 'no-store',
+    timeoutMs: SHORT_REQUEST_TIMEOUT_MS,
+  });
 }
 
 // ── Project files ────────────────────────────────────────────────
@@ -1936,10 +1990,13 @@ export async function setActiveHubWorkspace(workspaceId) {
  * and an old sidecar with no such route all answer the same dark shape, and
  * the composer notice and Settings tab render nothing for it.
  */
-export async function fetchHubUsage() {
+export async function fetchHubUsage({ refresh = false } = {}) {
   if (!PLATFORM_UI) return { reachable: false };
   try {
-    const data = await req('/hub/usage/', { headers: await hubHeaders() });
+    // `refresh` skips the sidecar's 30s cache; a sidecar without it ignores
+    // the parameter and answers from its cache.
+    const path = refresh === true ? '/hub/usage/?refresh=true' : '/hub/usage/';
+    const data = await req(path, { headers: await hubHeaders() });
     if (data && typeof data === 'object') return data;
   } catch { /* an old sidecar has no such route: stay dark */ }
   return { reachable: false };
@@ -2241,6 +2298,21 @@ export async function revealSettingKey(name) {
     const res = await req(`/settings/reveal-key/${encodeURIComponent(name)}`);
     return res?.value || '';
   } catch {
+    return '';
+  }
+}
+
+// The key Code mode's Claude Code terminal bills with: the turn key pinned to the
+// mounted organization, never the login token. Throws a `turn_key_unavailable` refusal
+// when signed in with no key yet; only an older server without the route (404) reads reveal-key.
+export async function revealInferenceKey() {
+  if (host.isWeb) return '';
+  try {
+    const res = await req('/runtime-credential/minds/inference-key');
+    return res?.value || '';
+  } catch (err) {
+    if (err?.status === 404) return revealSettingKey('minds');
+    if (err?.status === 409) throw err;
     return '';
   }
 }
@@ -2955,9 +3027,12 @@ export async function validateAndSaveConnector(connectorId, payload) {
 // so it drives the server-side redirect flow instead:
 //   1. startConnectorOAuth → server mints PKCE + state, returns authUrl.
 //   2. open authUrl (new tab); the user consents; the provider redirects
-//      to the server callback, which exchanges the code + saves the vault
-//      record itself.
-//   3. pollConnectorOAuth(state) until status is 'success' | 'error'.
+//      to the server callback, which holds the code and sends the pop-up to
+//      /oauth/finish with a one-time completion id.
+//   3. the finish page posts finishConnectorOAuth in the member's own
+//      session; the server exchanges the code + saves the vault record only
+//      for the member who started the sign-in.
+//   4. pollConnectorOAuth(state) until status is 'success' | 'error'.
 // The SPA never handles the code or tokens directly.
 
 export async function startConnectorOAuth(connectorId, { method, name, clientId, clientSecret, extraFields } = {}) {
@@ -2971,6 +3046,11 @@ export async function startConnectorOAuth(connectorId, { method, name, clientId,
       extra_fields: extraFields || {},
     }),
   });
+}
+
+/** Rejects with err.code `login_not_yours`, `wrong_organization`, `expired` or `failed`. */
+export async function finishConnectorOAuth(completion) {
+  return req('/connectors/oauth/finish', { method: 'POST', body: JSON.stringify({ completion }) });
 }
 
 export async function pollConnectorOAuth(state) {
@@ -4215,6 +4295,7 @@ export const MOCK_DATA = {
     episodicMemory: true,
     proactiveDashboards: false,
     actFirst: true,
+    inlineVisuals: true,
     anthropicApiKey: '',
     openaiApiKey: '',
     providers: [],

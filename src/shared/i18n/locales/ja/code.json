@@ -1420,7 +1420,10 @@
     "moreOptions": "その他のオプション",
     "dismiss": "閉じる",
     "viewBudgets": "予算を表示",
-    "allowWrites": "編集を許可"
+    "allowWrites": "編集を許可",
+    "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
+    "viewUsage": "使用量を表示",
+    "turnOnBalanceUse": "残高の利用をオンにする"
   },
   "composerNotices": {
     "thisModel": "このモデル",
@@ -1443,6 +1446,18 @@
     "allowanceExhausted": {
       "title": "プランに含まれる無料枠を使い切りました",
       "body": "今すぐ続けるにはクレジットを追加してください。または無料枠がリセットされるのを待ってから、このタスクを続けてください。"
+    },
+    "windowBalanceOff": {
+      "title": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました",
+      "body": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "bodyUntil": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "bodyFunds": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "bodyUntilFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。"
+    },
+    "notInTierBalanceOff": {
+      "title": "{model}はプランに含まれていません",
+      "body": "アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
+      "bodyFunds": "アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。"
     },
     "freeAirPaused": {
       "title": "無料モデルは一時停止中です",
@@ -1633,6 +1648,7 @@
       "label": "デフォルト",
       "title": "タスクごとのフォルダとコンピュータに応じて{product}が選択します。"
     },
+    "initializeAndStart": "Git を初期化してタスクを開始",
     "initializeGit": "Git を初期化",
     "initializeFailed": "Git を初期化できませんでした。もう一度お試しください。",
     "unavailable": "このフォルダーで利用できるワークスペースモードはありません。",

@@ -259,7 +259,10 @@
     "addFunds": "Agregar fondos →",
     "slowDown": "{sentence} No es un problema de créditos.",
     "budgetReached": "Se agotó un presupuesto. {detail}",
-    "viewBudgetsArrow": "Ver presupuestos →"
+    "viewBudgetsArrow": "Ver presupuestos →",
+    "planLimit": "Límite del plan alcanzado.",
+    "planLimitFunds": "Límite del plan alcanzado y tu saldo está vacío.",
+    "turnOnBalanceUse": "Activar uso del saldo →"
   },
   "providers": {
     "title": "Proveedores de LLM",
@@ -335,6 +338,14 @@
     "modelNeedsCredits": "{model} necesita créditos. {link} para usarlo.",
     "modelNeedsCreditsNoLink": "{model} necesita créditos.",
     "topUpBalance": "Recarga tu saldo",
+    "modelPausedBalanceOff": "{model} está en pausa hasta las {time}. {link} para seguir usándolo.",
+    "modelPausedBalanceOffNoTime": "{model} está en pausa hasta que se renueve la asignación de tu plan. {link} para seguir usándolo.",
+    "modelNotInPlanBalanceOff": "{model} no está incluido en tu plan. {link} para usarlo con tu saldo.",
+    "modelPausedBalanceOffFunds": "{model} está en pausa hasta las {time} y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} está en pausa hasta que se renueve la asignación de tu plan y tu saldo está vacío. {link} y {funds} para seguir usándolo.",
+    "modelNotInPlanBalanceOffFunds": "{model} no está incluido en tu plan y tu saldo está vacío. {link} y {funds} para usarlo con tu saldo.",
+    "turnOnBalanceUse": "Activar uso del saldo",
+    "addFundsInline": "agrega fondos",
     "modelBudgetReached": "{model} no puede ejecutarse porque se agotó un presupuesto que lo cubre.",
     "viewBudgets": "Ver presupuestos",
     "imageModelNeedsMindsHub": "La generación de imágenes funciona con MindsHub. Añádelo en Proveedores de LLM para elegir un modelo de imagen.",
@@ -364,6 +375,10 @@
     "actFirst": {
       "title": "Actuar primero, preguntar después",
       "subtitle": "Actúa con valores razonables y explica sus suposiciones sobre la marcha, en lugar de detenerse a preguntar."
+    },
+    "inlineVisuals": {
+      "title": "Gráficos y widgets en las respuestas",
+      "subtitle": "Dibuja gráficos, diagramas y pequeñas páginas interactivas dentro de las respuestas. Desactívalo para que las respuestas tengan solo texto, tablas y artefactos completos."
     }
   },
   "advanced": {

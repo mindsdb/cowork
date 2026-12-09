@@ -1420,7 +1420,10 @@
     "moreOptions": "Weitere Optionen",
     "dismiss": "Ausblenden",
     "viewBudgets": "Budgets anzeigen",
-    "allowWrites": "Bearbeitungen erlauben"
+    "allowWrites": "Bearbeitungen erlauben",
+    "upgrade": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
+    "viewUsage": "Nutzung anzeigen",
+    "turnOnBalanceUse": "Guthabennutzung aktivieren"
   },
   "composerNotices": {
     "thisModel": "Dieses Modell",
@@ -1443,6 +1446,18 @@
     "allowanceExhausted": {
       "title": "Ihr enthaltenes Kontingent ist aufgebraucht",
       "body": "Laden Sie Guthaben auf, um sofort weiterzumachen, oder warten Sie, bis das Kontingent zurückgesetzt wird, und fahren Sie dann in dieser Aufgabe fort."
+    },
+    "windowBalanceOff": {
+      "title": "Ihr {window, select, 7d {Wochenkontingent} 5h {5-Stunden-Kontingent} other {Plan-Kontingent}} ist aufgebraucht",
+      "body": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyUntil": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen zu zahlen.",
+      "bodyFunds": "Pausiert, bis es zurückgesetzt wird. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen.",
+      "bodyUntilFunds": "Pausiert bis {time}. Um jetzt weiterzumachen, aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen zu zahlen."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} ist nicht in Ihrem Plan enthalten",
+      "body": "Upgraden Sie oder aktivieren Sie die Guthabennutzung unter Abrechnung, um es zu API-Preisen zu nutzen.",
+      "bodyFunds": "Upgraden Sie, oder aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um es zu API-Preisen zu nutzen."
     },
     "freeAirPaused": {
       "title": "Kostenlose Modelle sind pausiert",
@@ -1633,6 +1648,7 @@
       "label": "Standard",
       "title": "{product} entscheidet anhand des Ordners und Computers jeder Aufgabe."
     },
+    "initializeAndStart": "Git initialisieren und Aufgabe starten",
     "initializeGit": "Git initialisieren",
     "initializeFailed": "Git konnte nicht initialisiert werden. Versuche es erneut.",
     "unavailable": "Für diesen Ordner ist kein Arbeitsbereichsmodus verfügbar.",

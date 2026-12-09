@@ -203,7 +203,12 @@
     "option": "Revision {number} · {summary}{current, select, yes { (current)} other {}}",
     "discard": "Discard",
     "saveTooltip": "Save revision (⌘S)",
-    "save": "Save"
+    "save": "Save",
+    "notPublished": "Not published",
+    "publishChanges": "Publish changes",
+    "publishing": "Publishing…",
+    "publishChangesLabel": "Publish {count, plural, one {# change} other {# changes}}",
+    "publishChangesTooltip": "{count, plural, one {# change isn't} other {# changes aren't}} on the published page yet. It still shows revision {number}. Publish to update it at the same link."
   },
   "sourceEditor": {
     "source": "Artifact source",
@@ -338,6 +343,8 @@
       "restrictedDesc": "Who can open the link isn't known yet",
       "specificTitle": "Specific people",
       "specificDesc": "Only the people you list",
+      "orgAlsoHasAccess": "The organization can also open this.",
+      "orgAlsoHasAccessHint": "To stop that, choose Only me, Password protected or Public.",
       "websiteTitle": "Public website",
       "websiteDesc": "Its own web address, open to anyone on the internet"
     },
@@ -500,6 +507,13 @@
     "openFailed": "Open failed",
     "conflict": "This draft changed elsewhere. Your text is still here; reload the latest revision before saving.",
     "linkExpired": "This preview's link has expired, so pages and files it opens from now on may not load. Reload to get a new link.",
+    "publishedSessionEnded": "This preview's session has ended. Reload to keep using the app.",
+    "publishedNoAccess": "You don't have access to this app's published page.",
+    "publishedPassword": "This app's published page is password-protected.",
+    "publishedUpdateNeeded": "This app's preview needs a newer published link. It is created the next time the app changes.",
+    "publishedRetry": "The app's preview couldn't load. Try again in a moment.",
+    "publishedUnavailable": "The app's preview isn't available here.",
+    "openPublishedPage": "Open the published page",
     "suggestionSuperseded": "An agent suggestion from before your last edit is still open.",
     "suggestionWaiting": "An agent suggestion is waiting on your decision.",
     "openSuggestionFailed": "Could not open that suggestion.",
@@ -513,7 +527,12 @@
     "deleteTitle": "Delete artifact?",
     "deleteMessage": "\"{title}\" will be permanently deleted. This cannot be undone.",
     "changedElsewhere": "This artifact changed. Reload",
-    "changePublished": "Published"
+    "changePublished": "Published",
+    "frontendBeforePublish": "Showing the page with the data it was built with. Live data starts once the app is published, in a few minutes.",
+    "frontendInsteadOfLive": "This preview shows the app with the data it was built with.",
+    "openLiveApp": "Open the live app",
+    "publishedRevisionNote": "Published. The live page now shows revision {number}.",
+    "publishedNote": "Published. The live page is up to date."
   },
   "artifactsView": {
     "sort": {
@@ -560,7 +579,12 @@
       "allAccess": "All access levels"
     },
     "openComments": "{count, plural, one {# open comment} other {# open comments}}",
-    "openCommentsHint": "Open the preview on its comments"
+    "openCommentsHint": "Open the preview on its comments",
+    "selectItem": "Select {title}",
+    "bulkDeleteTitle": "{count, plural, one {Delete # artifact?} other {Delete # artifacts?}}",
+    "bulkDeleteMessage": "Shared links stop working first, then the files are removed. This can't be undone.",
+    "bulkDeleted": "{count, plural, one {Deleted # artifact.} other {Deleted # artifacts.}}",
+    "bulkDeleteFailed": "Couldn't delete {failed} of {total}: {message}"
   },
   "compare": {
     "refused": "This side was still working on its last turn, so it didn't get your message. It's back in the box below.",
@@ -602,7 +626,7 @@
     "search": "Search prompts and models",
     "modelFilter": "Model",
     "openComparison": "Open comparison: {title}",
-    "costTitle": "Estimated at list price, as last read",
+    "costTitle": "Estimated at list price, as last read. Calls your plan covered aren't counted.",
     "costAria": "Estimated cost {cost}",
     "costUnread": "Cost not read yet",
     "noMatch": "No comparisons match.",
@@ -611,18 +635,9 @@
     "modelSide": "Model {side}",
     "chooseModel": "Choose a model",
     "startFailed": "Could not start the comparison.",
-    "vs": "VS",
     "newTitle": "Compare two models",
     "newSubtitle": "Give the same task to two models and compare their answers and speed side by side.",
-    "taskPlaceholder": "What should both models do?",
-    "taskAria": "Task for both models",
-    "addFiles": "Add files",
-    "files": "{count, plural, one {# file} other {# files}}",
-    "noProject": "No project",
-    "start": "Start comparison",
     "swap": "Swap sides",
-    "isolationNote": "Each model works on its own copy of the files. Nothing is published or sent through messaging apps until you continue with one side.",
-    "examplesLabel": "Example comparisons",
     "loadSideFailed": "Couldn't load this side.",
     "loadOneFailed": "Could not load this comparison.",
     "attachFailed": "Could not attach the files.",
@@ -632,13 +647,14 @@
     "actions": "Comparison actions",
     "deleteComparison": "Delete comparison",
     "byline": "{a} vs {b} · Started {started}",
-    "combinedCostTitle": "Both sides together, estimated at list price. Includes the calls the agent makes on its own, such as checking its answer.",
+    "combinedCostTitle": "Both sides together, estimated at list price. Calls your plan covered aren't counted. Includes the calls the agent makes on its own, such as checking its answer.",
     "firstSendFailed": "The task wasn't sent to either model. {error}",
     "diverged": "The sides diverged at turn {turn}: from there on they were not asked the same thing.",
     "followUp": "Follow-up message",
     "checking": "Checking…",
     "checkAgain": "Check again",
     "addFunds": "Add funds",
+    "turnOnBalanceUse": "Turn on balance use",
     "followUpBoth": "Ask a follow-up question to both models…",
     "followUpOne": "Ask {name} a follow-up…",
     "bothGet": "Both models get this message.",
@@ -662,8 +678,9 @@
     "sendTo": "Send to",
     "usageByTurn": "Usage by turn",
     "usageSummary": "{count, plural, one {# turn} other {# turns}} · {tokens} tokens",
+    "includedInPlan": "Included in your plan",
     "sideUsage": "Side {side} usage by turn",
-    "listPriceNote": "Estimated at list price. Includes the calls the agent makes on its own, such as checking its answer.",
+    "listPriceNote": "Estimated at list price. Calls your plan covered aren't counted. Includes the calls the agent makes on its own, such as checking its answer.",
     "carryIncomplete": "Some of the files {name} made are still in this comparison and did not reach the task.",
     "copyRestFailed": "Could not copy the remaining files.",
     "copyRest": "Copy the remaining files",
@@ -672,49 +689,7 @@
     "continueBody": "This side becomes an ordinary task in the project you pick, with its history and artifacts. Files it made or changed go in a new folder there, named for this comparison and {name}, so nothing already in the project is overwritten. The comparison keeps what was compared.",
     "projectToContinue": "Project to continue in",
     "openTask": "Open the task",
-    "continueFailed": "Could not continue with this model.",
-    "examples": {
-      "website": {
-        "pillLabel": "Build website",
-        "hint": "Compares design taste and polish",
-        "prompt": "Build a landing page for a made-up coffee subscription called Night Owl Roasters, as a single HTML file: a hero with a clear call to action, three plans with prices, customer quotes, and an FAQ. Make it look like a real product launched this year."
-      },
-      "games": {
-        "pillLabel": "Create games",
-        "hint": "Compares creative coding, and whether it actually runs",
-        "prompt": "Make a small browser game in a single HTML file: the player dodges falling obstacles, the speed rises over time, and there is a score and a restart button. Keep the code focused and make sure it plays."
-      },
-      "visualization": {
-        "pillLabel": "Visualization",
-        "hint": "Compares chart choices and the insight drawn from data",
-        "prompt": "Invent a realistic year of monthly sales data for an online store across three regions and four product lines, then build a one-page dashboard with the charts that best tell its story. Finish with the three most important insights."
-      },
-      "spreadsheet": {
-        "pillLabel": "Spreadsheet",
-        "hint": "Compares numerical correctness",
-        "prompt": "Build a spreadsheet forecasting three years of revenue for a SaaS product starting at 200 customers at $49 a month, with growth, churn and a price rise in year two as explicit assumptions. Add a sheet that checks the totals add up."
-      },
-      "research": {
-        "pillLabel": "Wide Research",
-        "hint": "Compares accuracy and sourcing",
-        "prompt": "Research where solid-state batteries for electric cars stand today: who is closest to mass production, what is still unsolved, and realistic timelines. Cite your sources and say clearly what is uncertain."
-      },
-      "slides": {
-        "pillLabel": "Create slides",
-        "hint": "Compares structure and storytelling",
-        "prompt": "Create a six-slide pitch deck for a fictional app that helps small restaurants cut food waste: the problem, the solution, how it works, the market, the business model, and the ask."
-      },
-      "reasoning": {
-        "pillLabel": "Reasoning",
-        "hint": "Compares thinking a problem through",
-        "prompt": "Five people must each give one 30-minute talk between 9:00 and 12:00 in two rooms. Ana and Ben cannot overlap, Carla must talk before Ben, Dev only after 10:30, and Eli needs the same room as Ana. Find a schedule, explain the reasoning, and check it against every rule."
-      },
-      "writing": {
-        "pillLabel": "Writing",
-        "hint": "Compares tone and following instructions",
-        "prompt": "Write a launch announcement for a new dark mode in a note-taking app in three versions: a tweet under 280 characters, a friendly email under 120 words, and a changelog entry under 50 words. Each should sound right for its channel."
-      }
-    }
+    "continueFailed": "Could not continue with this model."
   },
   "quickEdit": {
     "ariaLabel": "Quick edit",
@@ -731,7 +706,8 @@
       "reading": "Reading the artifact…",
       "writing": "Writing the change…",
       "checking": "Checking the preview…",
-      "fixing": "Fixing what the check found…"
+      "fixing": "Fixing what the check found…",
+      "publishing": "Publishing the change…"
     },
     "handingOff": "Sending to the chat…",
     "applied": "Done.",

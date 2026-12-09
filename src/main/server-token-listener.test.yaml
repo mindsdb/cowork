@@ -18,6 +18,8 @@
 #                  forged window proof. Left out, it carries none.
 #   viteDevPort    Vite's port when the renderer is served from Vite. Left out,
 #                  the renderer is not served from Vite.
+#   viteProxyPort  the port Vite's /api proxy forwards to. Left out, the
+#                  server's port when viteDevPort is given.
 #   serverToken    false when no server was launched, so there is no token and
 #                  no proof. Left out, a server was launched.
 #   authorized     whether the request goes out with the token.
@@ -51,6 +53,13 @@ requests:
     viteDevPort: "5173"
     authorized: true
     proved: true
+  - name: a main-window /api/ fetch through Vite while Vite forwards to another port than the server's
+    url: http://localhost:5173/api/v1/conversations
+    frame: main
+    viteDevPort: "5173"
+    viteProxyPort: 26999
+    authorized: false
+    proved: false
   - name: a preview-frame /api/ call through Vite
     url: http://localhost:5173/api/v1/conversations
     frame: preview

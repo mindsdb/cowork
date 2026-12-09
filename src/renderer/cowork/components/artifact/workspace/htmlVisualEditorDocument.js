@@ -16,15 +16,34 @@ const PRIMARY_TEXT_TAGS = new Set([
   'summary', 'td', 'th',
 ]);
 
+// Section-level tags count too: a slide's text often sits right inside a
+// <header>, <footer> or <article> card (ENG-5281). They are only editable when
+// they hold text and nothing but inline content, like a <div>. Not <nav> or
+// <main>: page chrome, whose links stay editable one by one.
 const FALLBACK_TEXT_TAGS = new Set([
-  'a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'div', 'em', 'i', 'kbd',
-  'mark', 'q', 's', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u',
+  'a', 'abbr', 'article', 'aside', 'b', 'bdi', 'bdo', 'cite', 'code', 'div',
+  'em', 'figure', 'footer', 'header', 'hgroup', 'i', 'kbd', 'mark', 'q', 's',
+  'section', 'small', 'span', 'strong', 'sub', 'sup', 'time', 'u',
 ]);
 
 const INLINE_TAGS = new Set([
   'a', 'abbr', 'b', 'bdi', 'bdo', 'br', 'cite', 'code', 'em', 'i', 'kbd',
   'mark', 'q', 'rp', 'rt', 'ruby', 's', 'small', 'span', 'strong', 'sub',
   'sup', 'time', 'u', 'wbr',
+]);
+
+// An icon or a picture beside the text (a slide bullet's check mark, a logo in
+// a footer): kept whole, never edited as text, and not counted as text, so an
+// element that is only an icon stays out of the editor (ENG-5281).
+const ATOM_TAGS = new Set(['img', 'svg']);
+
+// What an icon's <svg> may keep through an edit: drawing only. Anything else
+// inside it (<script>, <foreignObject>, <animate>, <set>, <style>) is dropped
+// with its content. parse5 gives SVG tag names their camel case.
+const SVG_TAGS = new Set([
+  'svg', 'g', 'path', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'rect',
+  'text', 'tspan', 'title', 'desc', 'defs', 'use', 'symbol', 'clipPath', 'mask',
+  'linearGradient', 'radialGradient', 'stop',
 ]);
 
 const DROP_FRAGMENT_TAGS = new Set(['base', 'embed', 'iframe', 'object', 'script', 'style']);
@@ -71,12 +90,14 @@ function getAttribute(node, name) {
 
 function meaningfulText(node) {
   if (node.nodeName === '#text') return node.value || '';
+  if (ATOM_TAGS.has(node.tagName)) return '';
   return (node.childNodes || []).map(meaningfulText).join('');
 }
 
 function hasOnlyInlineContent(node) {
   return (node.childNodes || []).every((child) => {
     if (!isElement(child)) return child.nodeName !== '#documentType';
+    if (ATOM_TAGS.has(child.tagName)) return true;
     return INLINE_TAGS.has(child.tagName) && hasOnlyInlineContent(child);
   });
 }
@@ -278,6 +299,17 @@ function sanitizeAttributes(node) {
   });
 }
 
+// Keeps an icon's drawing and drops everything else inside it, content and all.
+function sanitizeSvg(node) {
+  sanitizeAttributes(node);
+  node.childNodes = (node.childNodes || []).filter((child) => {
+    if (!isElement(child)) return child.nodeName === '#text';
+    if (!SVG_TAGS.has(child.tagName)) return false;
+    sanitizeSvg(child);
+    return true;
+  });
+}
+
 function sanitizeChildren(parent) {
   const nextChildren = [];
   for (const child of parent.childNodes || []) {
@@ -286,6 +318,17 @@ function sanitizeChildren(parent) {
       continue;
     }
     if (DROP_FRAGMENT_TAGS.has(child.tagName)) continue;
+    if (child.tagName === 'img') {
+      sanitizeAttributes(child);
+      child.childNodes = [];
+      nextChildren.push(child);
+      continue;
+    }
+    if (child.tagName === 'svg') {
+      sanitizeSvg(child);
+      nextChildren.push(child);
+      continue;
+    }
     sanitizeChildren(child);
     if (INLINE_TAGS.has(child.tagName)) {
       sanitizeAttributes(child);

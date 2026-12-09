@@ -259,7 +259,10 @@
     "addFunds": "Adicionar fundos →",
     "slowDown": "{sentence} Não é um problema de créditos.",
     "budgetReached": "Um orçamento acabou. {detail}",
-    "viewBudgetsArrow": "Ver orçamentos →"
+    "viewBudgetsArrow": "Ver orçamentos →",
+    "planLimit": "Limite do plano atingido.",
+    "planLimitFunds": "Limite do plano atingido e seu saldo está vazio.",
+    "turnOnBalanceUse": "Ativar uso do saldo →"
   },
   "providers": {
     "title": "Provedores de LLM",
@@ -335,6 +338,14 @@
     "modelNeedsCredits": "{model} precisa de créditos. {link} para usá-lo.",
     "modelNeedsCreditsNoLink": "{model} precisa de créditos.",
     "topUpBalance": "Recarregue seu saldo",
+    "modelPausedBalanceOff": "{model} está pausado até {time}. {link} para continuar usando.",
+    "modelPausedBalanceOffNoTime": "{model} está pausado até a cota do seu plano ser renovada. {link} para continuar usando.",
+    "modelNotInPlanBalanceOff": "{model} não está incluído no seu plano. {link} para usá-lo com seu saldo.",
+    "modelPausedBalanceOffFunds": "{model} está pausado até {time} e seu saldo está vazio. {link} e {funds} para continuar usando.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} está pausado até a cota do seu plano ser renovada e seu saldo está vazio. {link} e {funds} para continuar usando.",
+    "modelNotInPlanBalanceOffFunds": "{model} não está incluído no seu plano e seu saldo está vazio. {link} e {funds} para usá-lo com seu saldo.",
+    "turnOnBalanceUse": "Ativar uso do saldo",
+    "addFundsInline": "adicione fundos",
     "modelBudgetReached": "{model} não pode ser executado porque um orçamento que o cobre acabou.",
     "viewBudgets": "Ver orçamentos",
     "imageModelNeedsMindsHub": "A geração de imagens funciona com o MindsHub. Adicione-o em Provedores de LLM para escolher um modelo de imagem.",
@@ -364,6 +375,10 @@
     "actFirst": {
       "title": "Agir primeiro, perguntar depois",
       "subtitle": "Age com padrões razoáveis e explica as suposições no caminho, em vez de parar para perguntar."
+    },
+    "inlineVisuals": {
+      "title": "Gráficos e widgets nas respostas",
+      "subtitle": "Desenha gráficos, diagramas e pequenas páginas interativas dentro das respostas. Desative para manter as respostas em texto, tabelas e artefatos completos."
     }
   },
   "advanced": {

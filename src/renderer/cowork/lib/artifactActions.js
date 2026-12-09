@@ -16,7 +16,7 @@ const tr = (key, vars) => i18n.t(`messages.artifactActions.${key}`, { ns: 'proje
  * disabled — there is nothing the user could do to enable it from the card.
  */
 
-const ORG_MODE_ALWAYS = new Set(['preview', 'delete']);
+const ORG_MODE_ALWAYS = new Set(['preview', 'delete', 'remove-from-project']);
 const ORG_MODE_NEEDS_URL = new Set(['open', 'copy-url']);
 const ORG_MODE_NEEDS_DRAFT = new Set(['download']);
 // Reveal reaches the local filesystem through the Electron bridge.

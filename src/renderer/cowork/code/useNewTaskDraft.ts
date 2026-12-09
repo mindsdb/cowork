@@ -1,4 +1,5 @@
 import { offersBilling } from '../lib/billingLinks';
+import { noteCodeDraft, takeCarriedToCode } from '../lib/modeSwitchDraft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
@@ -129,6 +130,7 @@ export function useNewTaskDraft({
 }: NewTaskDraftOptions) {
   const localCatalog = useCodingCatalog(catalog === undefined);
   const codingCatalog = catalog || localCatalog;
+  // Opens with what was typed in New task before switching to Code (ENG-5106).
   const [prompt, setPromptState] = useState('');
   const [catalogError, setCatalogError] = useState('');
   const [engineId, setEngineId] = useState(defaultEngineId);
@@ -197,18 +199,22 @@ export function useNewTaskDraft({
     })();
     return () => { current = false; };
   }, [selectedProjectKey, workspaceModeComputer, workspaceModeFolder, workspaceModeKey]);
+  const initializingKey = useRef<string | null>(null);
   const initializeGit = async () => {
-    if (!workspaceModeFolder || selectedProject || initializingGit) return;
+    if ((!workspaceModeFolder && !selectedProjectKey) || initializingKey.current === workspaceModeKey) return;
+    initializingKey.current = workspaceModeKey;
     setGitInitialization({ key: workspaceModeKey, busy: true, error: '' });
     try {
-      const options = await codingApi.initializeGit(workspaceModeFolder);
+      const options = await codingApi.initializeGit(workspaceModeFolder, selectedProjectKey ?? undefined);
       if (activeModeKey.current !== workspaceModeKey) return;
       setModeResponse({ key: workspaceModeKey, options, known: true });
+      return options;
     } catch (reason) {
       if (activeModeKey.current === workspaceModeKey) {
         setGitInitialization({ key: workspaceModeKey, busy: false, error: reason instanceof Error ? reason.message : i18n.t('workspaceMode.initializeFailed', { ns: 'code' }) });
       }
     } finally {
+      if (initializingKey.current === workspaceModeKey) initializingKey.current = null;
       setGitInitialization(current => current?.key === workspaceModeKey ? { ...current, busy: false } : current);
     }
   };
@@ -251,6 +257,11 @@ export function useNewTaskDraft({
   const engineLoading = codingCatalog.enginesLoading;
   const engineModelIds = codingCatalog.modelIds(engineId);
   const modelsLoading = codingCatalog.modelsLoading(engineId);
+
+  // Leaving Code carries these words back to New task (lib/modeSwitchDraft).
+  useEffect(() => { noteCodeDraft(prompt); }, [prompt]);
+  // Words typed in New task before switching to Code land here (ENG-5106).
+  useEffect(() => takeCarriedToCode((words) => setPromptState(words)), []);
 
   const setPrompt = useCallback((value: string) => {
     const matchesGeneratedPrompt = value === generatedSourcePrompt.current;
@@ -467,7 +478,9 @@ export function useNewTaskDraft({
     || (!!repositorySetup && !workspaceModeOptions.supported.includes('worktree')))
     ? worktreeUnavailableText(workspaceModeOptions) || inPlaceUnavailableText(workspaceModeOptions) || i18n.t('workspaceMode.unavailable', { ns: 'code' })
     : '';
-  const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || modeIssue;
+  const initializeOnStart = !!selectedProject && workspaceModeOptions.supported.length === 0
+    && workspaceModeOptions.can_initialize_git === true;
+  const workspaceIssue = (selectedProject ? folderIssue : standaloneFolderIssue) || (initializeOnStart ? '' : modeIssue);
   const workspaceSelected = !!selectedProject || !!standaloneFolderPath;
   const loading = engineLoading || modelsLoading || workspaceLoading || executionLoading || workspaceModesLoading || initializingGit;
   const noProjectResources = !!selectedProject && projectResources.length === 0;
@@ -485,7 +498,7 @@ export function useNewTaskDraft({
      settings, so that one does. */
   const startUnavailable = busy
     || loading
-    || !!modeIssue
+    || (!!modeIssue && !initializeOnStart)
     || !prompt.trim()
     || (!!selectedProject && (!!workspaceIssue || !computerId || !!executionIssue))
     || !selectedEngineAvailable
@@ -543,6 +556,15 @@ export function useNewTaskDraft({
     startKey,
   ]);
 
+  // A Git setup changes the available mode itself. Only resume the submitted
+  // draft if its user-selected inputs stayed the same across that change.
+  const [gitStartRevision, setGitStartRevision] = useState<number | null>(null);
+  const gitDraftRevision = useRef(0);
+  useEffect(() => () => {
+    gitDraftRevision.current += 1;
+  }, [workspaceModeKey, prompt, engineId, model, explicitEffort, permissionMode, attachments,
+    sourceContexts, resourceScopeKey, repositoryKey, repositorySetup, explicitWorkspaceMode, startKey]);
+
   const handleStart = async () => {
     if (!prompt.trim()) {
       promptRef.current?.focus();
@@ -557,6 +579,14 @@ export function useNewTaskDraft({
       return;
     }
     if (!taskReady) return;
+    if (initializeOnStart) {
+      const revision = gitDraftRevision.current;
+      const options = await initializeGit();
+      if (revision === gitDraftRevision.current && options?.supported.includes('worktree')) {
+        setGitStartRevision(revision);
+      }
+      return;
+    }
     if (selectedProject) {
       /* The last look at the folders may be minutes old. A task started on a
          folder that has since gone is accepted and then fails, leaving a dead
@@ -602,7 +632,11 @@ export function useNewTaskDraft({
   /* Finish the Start that asked for a folder once that folder is checked. If
      anything still blocks it, the readiness message says what. */
   useEffect(() => {
-    if (!startAfterFolder || loading) return;
+    if ((!startAfterFolder && gitStartRevision === null) || loading) return;
+    if (gitStartRevision !== null) {
+      setGitStartRevision(null);
+      if (gitStartRevision !== gitDraftRevision.current) return;
+    }
     setStartAfterFolder(false);
     if (taskReady) void handleStart();
   });
@@ -627,6 +661,7 @@ export function useNewTaskDraft({
     workspaceModeOptions,
     workspaceModesLoading,
     initializeGit,
+    initializeOnStart,
     initializingGit,
     initializeGitError,
     reasoningEffort,

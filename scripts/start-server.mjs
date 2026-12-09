@@ -18,21 +18,22 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { EXPECTED_API_ORIGIN } from './channel-origins.mjs';
 
 const DEFAULT_PORT = 26866; // ANTON on T9 keypad
 const SERVER_HOST = '127.0.0.1';
 
 let serverProcess = null;
 let serverStarted = false;
-/** The running server's hand-off (newLaunchHandoff), or null before a start. */
+/** The running server's Vite configuration, or null before a start. */
 let launch = null;
 /** The callback onUnexpectedExit registered for the running server, or null. */
 let unexpectedExitCallback = null;
 
 /* The launch contract, as src/shared/server-launch.ts holds it for desktop
    main: the stdin flag, the protocol, and the hand-off line with its keys
-   app_secret, auth_token and window_proof (launchStdinLine below). This
-   script cannot import TypeScript, so it keeps a copy, and
+   app_secret, auth_token, window_proof, minds_api_origin and stdin_held_open.
+   This script cannot import TypeScript, so it keeps a copy, and
    src/shared/server-launch.test.ts pins the two equal. cowork-server's
    cowork/app_secret.py mirrors the same values. */
 export const STDIN_FLAG = 'COWORK_APP_SECRET_STDIN';
@@ -46,17 +47,56 @@ export const APP_CHALLENGE_HEADER = 'X-Cowork-App-Challenge';
  *  the bearer token and the window proof, each 32 random bytes in hex. */
 export function newLaunchHandoff() {
   const hex = () => randomBytes(32).toString('hex');
-  return { appSecret: hex(), authToken: hex(), windowProof: hex() };
+  const apiUrl = process.env.MINDS_API_HOST?.trim() || process.env.VITE_MINDS_API_URL?.trim() || EXPECTED_API_ORIGIN.dev;
+  const mindsApiOrigin = new URL(apiUrl).origin;
+  return { appSecret: hex(), authToken: hex(), windowProof: hex(), mindsApiOrigin };
 }
 
-/** The one stdin line the server reads at startup: a JSON object with exactly
- *  the keys app_secret, auth_token and window_proof. */
+/** The one protocol-2 stdin line cowork-server reads at startup. */
 export function launchStdinLine(handoff) {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    minds_api_origin: handoff.mindsApiOrigin,
+    stdin_held_open: true,
   })}\n`;
+}
+
+/* The security settings desktop main sets in every launch environment, as
+   serverSecuritySwitches in src/shared/server-launch.ts builds them, copied
+   for the same reason as the contract above. src/shared/server-launch.test.ts
+   pins the two equal. Set after the inherited variables, they outrank any
+   .env line, which code the agent runs can write. */
+const DEFAULT_RENDERER_PORT = 5173;
+
+/** The renderer port from `env`, under the names cowork-server reads, in its
+ *  order: COWORK_RENDERER_PORT, then VITE_RENDERER_PORT, then
+ *  DEFAULT_RENDERER_PORT. */
+function rendererPort(env) {
+  return env.COWORK_RENDERER_PORT ?? env.VITE_RENDERER_PORT ?? String(DEFAULT_RENDERER_PORT);
+}
+
+/** localhost and 127.0.0.1 on the server's port, then on the renderer's port,
+ *  in the order cowork-server's own default builds them. */
+function serverAllowedOrigins(serverPort, renderer) {
+  return [
+    `http://localhost:${serverPort}`,
+    `http://127.0.0.1:${serverPort}`,
+    `http://localhost:${renderer}`,
+    `http://127.0.0.1:${renderer}`,
+  ];
+}
+
+/** COWORK_REQUIRE_AUTH, COWORK_TENANCY_MODE, COWORK_TRUST_IDENTITY_HEADERS and
+ *  COWORK_ALLOWED_ORIGINS for a server on `serverPort` that inherits `env`. */
+export function serverSecuritySwitches({ serverPort, env }) {
+  return {
+    COWORK_REQUIRE_AUTH: 'true',
+    COWORK_TENANCY_MODE: 'local',
+    COWORK_TRUST_IDENTITY_HEADERS: 'false',
+    COWORK_ALLOWED_ORIGINS: JSON.stringify(serverAllowedOrigins(serverPort, rendererPort(env))),
+  };
 }
 
 // The non-production PostHog project (NON_PROD_POSTHOG_KEY in
@@ -221,10 +261,10 @@ function startFailure(state, { serverDir, readyTimeoutMs, exit }) {
 
 export const SERVER_PORT = DEFAULT_PORT;
 
-/** Starts the server and resolves with its port and the bearer token and
- *  window proof it was handed, which dev-web.mjs passes to Vite's /api proxy. */
+/** Starts the server and returns the renderer's MindsHub origin and the
+ *  credentials that dev-web.mjs supplies to Vite's /api proxy. */
 export async function start({ readyTimeoutMs = 15000 } = {}) {
-  if (serverStarted) return { port: DEFAULT_PORT, authToken: launch.authToken, windowProof: launch.windowProof };
+  if (serverStarted) return { ...launch };
 
   const serverDir = getServerDir();
   if (!fs.existsSync(path.join(serverDir, 'pyproject.toml'))) {
@@ -254,6 +294,9 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     COWORK_SERVER_HOST: SERVER_HOST,
     // The hand-off itself goes over stdin below; only the flag goes here.
     [STDIN_FLAG]: String(HANDOFF_PROTOCOL),
+    // After the inherited variables, so no .env line decides them. The inherited
+    // environment is trusted here, as it already is for PYTHONPATH.
+    ...serverSecuritySwitches({ serverPort: DEFAULT_PORT, env: inheritedEnv }),
   };
   const handoff = newLaunchHandoff();
 
@@ -272,11 +315,13 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
   const exited = new Promise((resolve) => {
     child.on('exit', (code, signal) => { exit = { code, signal }; resolve(); });
   });
-  // One line, then EOF, so processes the server starts inherit a closed stdin.
+  /* One line, and the pipe stays open while this script runs: the server
+     moves it off its stdin before it starts any process, and exits when it
+     closes, so a dev server doesn't outlive the script that started it. */
   child.stdin.on('error', (err) => {
     console.error(`[cowork-server] could not write the launch hand-off: ${err.message}`);
   });
-  child.stdin.end(launchStdinLine(handoff));
+  child.stdin.write(launchStdinLine(handoff));
 
   child.stdout.on('data', (d) => {
     process.stdout.write(`[cowork-server] ${d.toString()}`);
@@ -305,9 +350,14 @@ export async function start({ readyTimeoutMs = 15000 } = {}) {
     stop();
     throw new Error(startFailure(health, { serverDir, readyTimeoutMs, exit }));
   }
-  launch = handoff;
+  launch = {
+    port: DEFAULT_PORT,
+    authToken: handoff.authToken,
+    windowProof: handoff.windowProof,
+    mindsApiOrigin: handoff.mindsApiOrigin,
+  };
   serverStarted = true;
-  return { port: DEFAULT_PORT, authToken: handoff.authToken, windowProof: handoff.windowProof };
+  return { ...launch };
 }
 
 export function stop() {
@@ -315,9 +365,9 @@ export function stop() {
     // Kill the entire process group (detached child + grandchildren)
     // so the Python server doesn't survive as an orphan holding the port.
     if (serverProcess.pid) {
-      try { process.kill(-serverProcess.pid, 'SIGTERM'); } catch {}
+      try { process.kill(-serverProcess.pid, 'SIGTERM'); } catch { /* The process group may have exited. */ }
     }
-    try { serverProcess.kill('SIGTERM'); } catch {}
+    try { serverProcess.kill('SIGTERM'); } catch { /* The child may have exited with its group. */ }
     serverProcess = null;
     serverStarted = false;
     launch = null;

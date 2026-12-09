@@ -6,9 +6,15 @@
     "unavailable": "Indisponible",
     "addCredits": "Ajouter des crédits",
     "addCreditsTooltip": "Ajoutez des crédits pour utiliser ce modèle",
+    "useBalance": "Utiliser le solde",
+    "useBalanceTooltip": "Activez l'utilisation du solde dans Facturation pour utiliser ce modèle aux tarifs API",
+    "useBalanceFundsTooltip": "Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour utiliser ce modèle aux tarifs API",
+    "pausedUntil": "En pause jusqu’à {time}",
+    "planLimit": "Limite du forfait atteinte",
     "upgrade": "Changer",
     "upgradeTooltip": "{tier, select, plus {Passez à Plus pour inclure ce modèle} pro {Passez à Pro pour inclure ce modèle} other {Changez de forfait pour inclure ce modèle}}",
-    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Forfait}}"
+    "tierTag": "{tier, select, plus {Plus} pro {Pro} other {Forfait}}",
+    "includedIn": "{tier, select, plus {Inclus dans Plus} pro {Inclus dans Pro} other {Inclus dans un forfait}}"
   },
   "groups": {
     "openWeight": "Poids ouverts",

@@ -259,7 +259,10 @@
     "addFunds": "Ajouter des fonds →",
     "slowDown": "{sentence} Ce n’est pas un problème de crédits.",
     "budgetReached": "Un budget est épuisé. {detail}",
-    "viewBudgetsArrow": "Voir les budgets →"
+    "viewBudgetsArrow": "Voir les budgets →",
+    "planLimit": "Limite du forfait atteinte.",
+    "planLimitFunds": "Limite du forfait atteinte et votre solde est épuisé.",
+    "turnOnBalanceUse": "Activer l’utilisation du solde →"
   },
   "providers": {
     "title": "Fournisseurs de LLM",
@@ -335,6 +338,14 @@
     "modelNeedsCredits": "{model} nécessite des crédits. {link} pour l’utiliser.",
     "modelNeedsCreditsNoLink": "{model} nécessite des crédits.",
     "topUpBalance": "Rechargez votre solde",
+    "modelPausedBalanceOff": "{model} est en pause jusqu’à {time}. {link} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffNoTime": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait. {link} pour continuer à l’utiliser.",
+    "modelNotInPlanBalanceOff": "{model} n’est pas inclus dans votre forfait. {link} pour l’utiliser avec votre solde.",
+    "modelPausedBalanceOffFunds": "{model} est en pause jusqu’à {time} et votre solde est vide. {link} et {funds} pour continuer à l’utiliser.",
+    "modelPausedBalanceOffNoTimeFunds": "{model} est en pause jusqu’au renouvellement de l’allocation de votre forfait et votre solde est vide. {link} et {funds} pour continuer à l’utiliser.",
+    "modelNotInPlanBalanceOffFunds": "{model} n’est pas inclus dans votre forfait et votre solde est vide. {link} et {funds} pour l’utiliser avec votre solde.",
+    "turnOnBalanceUse": "Activer l’utilisation du solde",
+    "addFundsInline": "ajoutez des fonds",
     "modelBudgetReached": "{model} ne peut pas s’exécuter, car un budget qui le couvre est épuisé.",
     "viewBudgets": "Voir les budgets",
     "imageModelNeedsMindsHub": "La génération d'images passe par MindsHub. Ajoutez-le dans Fournisseurs de LLM pour choisir un modèle d'image.",
@@ -364,6 +375,10 @@
     "actFirst": {
       "title": "Agir d’abord, demander ensuite",
       "subtitle": "Agir selon des choix par défaut raisonnables et indiquer les hypothèses au fil du texte, plutôt que de s’arrêter pour demander."
+    },
+    "inlineVisuals": {
+      "title": "Graphiques et widgets dans les réponses",
+      "subtitle": "Dessiner des graphiques, des diagrammes et de petites pages interactives dans les réponses. Désactivez pour limiter les réponses au texte, aux tableaux et aux artefacts complets."
     }
   },
   "advanced": {

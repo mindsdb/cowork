@@ -8,7 +8,7 @@
 // App.askUser.send.test.jsx, because performDeleteTask is an inner closure and
 // not an exported helper. Third copy of the block; a shared fixture is worth
 // doing on the next one.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -21,6 +21,8 @@ const spies = vi.hoisted(() => {
     sessions,
     deleteConversation: vi.fn(),
     fetchSessions: vi.fn(),
+    createProject: vi.fn(),
+    moveTaskToProject: vi.fn(),
   };
 });
 
@@ -45,6 +47,8 @@ vi.mock('./api', async (importOriginal) => ({
   recordTaskVisit: vi.fn(async () => ({})),
   unpinTask: vi.fn(async () => ({})),
   deleteConversation: (...args) => spies.deleteConversation(...args),
+  createProject: (...args) => spies.createProject(...args),
+  moveTaskToProject: (...args) => spies.moveTaskToProject(...args),
 }));
 
 // Spread the real host and override only what a mount needs. isElectron stays
@@ -191,6 +195,48 @@ describe('deleting a chat from the sidebar', () => {
       expect(screen.getByRole('button', { name: 'Daily report run' })).toBeTruthy();
     });
     expect(screen.getByRole('button', { name: 'Unrelated chat' })).toBeTruthy();
+  });
+});
+
+describe('deleting several tasks from the Tasks page (ENG-4937)', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('asks once, then deletes each selected task', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    window.history.replaceState(null, '', '/tasks');
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Delete' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Delete 2 tasks?')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => expect(spies.deleteConversation).toHaveBeenCalledTimes(2));
+    expect(spies.deleteConversation.mock.calls.map(([id]) => id).sort()).toEqual(['conv-a', 'conv-b']);
+    expect(screen.queryByText(/Couldn't delete this chat/)).toBeNull();
+  });
+
+  it('moves every selected task into a new project, creating it once', async () => {
+    spies.createProject.mockReset().mockResolvedValue({ name: 'q4-review', path: '/tmp/q4-review' });
+    spies.moveTaskToProject.mockReset().mockResolvedValue({});
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    window.history.replaceState(null, '', '/tasks');
+    render(<App />);
+    await user.click(await screen.findByRole('button', { name: 'Select' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select all' }));
+    await user.click(within(screen.getByRole('toolbar', { name: 'Selection' })).getByRole('button', { name: 'Move to project…' }));
+
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByPlaceholderText(/Search projects/), 'Q4 review');
+    await user.click(within(dialog).getByRole('button', { name: 'Move to Q4 review' }));
+
+    await waitFor(() => expect(spies.moveTaskToProject).toHaveBeenCalledTimes(2));
+    expect(spies.createProject).toHaveBeenCalledTimes(1);
+    expect(spies.moveTaskToProject.mock.calls.map(([id, name]) => [id, name]).sort()).toEqual([
+      ['conv-a', 'q4-review'], ['conv-b', 'q4-review'],
+    ]);
   });
 });
 

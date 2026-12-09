@@ -145,7 +145,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
       usage={hubUsage({ limit: 100, used: 100, remaining: 0, resetsAt: refill })}
     />);
 
-    const copy = `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait for it to reset at ${formatResetTime(refill)}.`;
+    const copy = `Your free allowance is used up and your balance is empty. Add funds to keep working, or wait until more is available at ${formatResetTime(refill)}.`;
     await waitFor(() => expect(screen.getAllByText(copy).length).toBeGreaterThan(0));
 
     await user.click(screen.getAllByRole('button', { name: /Add funds/ })[0]);
@@ -163,7 +163,7 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     />);
 
     await waitFor(() => expect(screen.getAllByText(`${NO_FREE_GRANT_SENTENCE} Your balance is empty, so add funds to continue.`).length).toBeGreaterThan(0));
-    expect(screen.queryByText(/reset/i)).toBeNull();
+    expect(screen.queryByText(/reset|available at/i)).toBeNull();
   });
 
   it('a spent budget links to Budgets, never asks for funds, and names Air while it has room', async () => {
@@ -293,6 +293,21 @@ describe('SettingsView: probe notice follows the sidecar reason', () => {
     await waitFor(() => expect(spies.testProviders).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByRole('button', { name: /Saved/ })).toBeInTheDocument());
     expect(screen.queryByRole('button', { name: 'Save settings' })).toBeNull();
+  });
+});
+
+describe('the plan-limit notice with balance use off (ENG-4707)', () => {
+  it('offers the setting, and funds too when the balance is empty', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 12 } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add funds →' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Turn on balance use →' }));
+    expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('highlight')).toBe('balance-use');
+    unmount();
+    render(<MindsProbeNotice notice={{ kind: 'plan_limit' }} usage={{ reachable: true, balance: { usd: 0, alert: 'depleted' } }} isBillingOwner />);
+    expect(screen.getByText('Plan limit reached, and your balance is empty.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add funds →' })).toBeInTheDocument();
   });
 });
 

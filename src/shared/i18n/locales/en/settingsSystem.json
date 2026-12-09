@@ -60,12 +60,15 @@
         "availableHint": "The update is ready to download.",
         "workingHint": "You can continue working while {product} prepares the update.",
         "download": "Download update",
-        "retry": "Retry"
+        "retry": "Retry",
+        "readyHintWith": "Restart {product} to finish installing the downloaded update ({changes}).",
+        "checkFailedPassive": "The last app update check failed{hasMessage, select, yes { ({message})} other {}}. It will try again on its own."
       },
       "newAppVersion": "New app version {version}",
       "downloadAgain": "Download again",
       "downloadInstaller": "Download installer",
-      "applyFailed": "Couldn't apply the update. Please try again."
+      "applyFailed": "Couldn't apply the update. Please try again.",
+      "applyFailedRetry": "Couldn't apply the update. Try again to restart."
     }
   },
   "backend": {
@@ -163,19 +166,19 @@
       "addFunds": "Add funds",
       "setUpAutoTopUp": "Set up auto top up",
       "manageAutoTopUp": "Manage auto top up",
-      "updatePaymentMethod": "Update payment method"
+      "updatePaymentMethod": "Update payment method",
+      "turnOnBalanceUse": "Turn on balance use"
     },
     "free": {
       "title": "Free allowance",
       "badge": "Free models only",
-      "resetsAt": "Resets at {time}",
+      "resetsAt": "More available at {time}",
       "unlimited": "Unlimited on this account.",
-      "used": "{percent} of your allowance used",
-      "left": "{percent} left",
-      "meterLabel": "Free allowance used",
-      "usedUpUntil": "Used up. Free models now use your balance until it resets at {time}.",
-      "usedUp": "Used up. Free models now use your balance until it resets.",
-      "afterUntil": "After that, free models use your balance until it resets at {time}.",
+      "leftOfAllowance": "{percent} of your allowance left",
+      "meterLabel": "Free allowance left",
+      "usedUpUntil": "Used up. Free models now use your balance until more is available at {time}.",
+      "usedUp": "Used up. Free models now use your balance until more is available.",
+      "afterUntil": "After that, free models use your balance until more is available at {time}.",
       "after": "After that, free models use your balance."
     },
     "autoTopUp": {
@@ -229,11 +232,17 @@
       "ending": "Ending",
       "pastDue": "Payment failed",
       "pastDueBody": "We couldn't renew your plan. Update your card under Manage to keep it.",
-      "windowName": "{window, select, 7d {Weekly allowance} other {5-hour allowance}}",
-      "windowUsed": "{percent} used",
-      "windowUsedResets": "{percent} used · resets at {time}",
-      "windowMeterLabel": "{window, select, 7d {Weekly allowance used} other {5-hour allowance used}}",
-      "afterCap": "Past either allowance, tasks continue from your wallet at API rates, or pause until it resets.",
+      "windowName": "{window, select, 7d {Weekly limit} other {Session limit}}",
+      "windowLeft": "{percent} left",
+      "windowLeftMore": "{percent} left · More available at {time}",
+      "windowUsedUp": "Used up",
+      "windowUsedUpMore": "Used up · More available at {time}",
+      "windowPaused": "{window, select, 7d {Paused · Waiting on the weekly limit} other {Paused · Waiting on the session limit}}",
+      "windowMeterLabel": "{window, select, 7d {Weekly limit left} other {Session limit left}}",
+      "afterCap": "When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.",
+      "afterCapIfOn": "When you reach a limit, tasks pause until more is available, unless you've turned on balance use in Billing, which keeps them going at API rates.",
+      "afterCapBalanceOff": "When you reach a limit, tasks pause until more is available. Turn on balance use in Billing to keep them going at API rates.",
+      "refresh": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",
       "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
       "manage": "Manage"
     }

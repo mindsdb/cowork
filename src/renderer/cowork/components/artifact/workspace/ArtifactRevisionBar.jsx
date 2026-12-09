@@ -18,6 +18,11 @@ export function ArtifactRevisionBar({
   // Live edit carries its own Save and Discard (its side panel).
   saveInEditor = false,
   onCompare,
+  // Saved revisions the published page doesn't show yet:
+  // { count, liveNumber } (unpublishedChanges), or null.
+  unpublished = null,
+  onPublishChanges,
+  publishing = false,
 }) {
   const { t } = useTranslation('artifacts');
   const statusCopy = status === 'saving'
@@ -28,7 +33,10 @@ export function ArtifactRevisionBar({
         ? t('revisionBar.unsaved')
         : status === 'saved'
           ? t('revisionBar.saved')
-          : t('revisionBar.upToDate');
+          // "Up to date" would say the published page is current too.
+          : unpublished
+            ? t('revisionBar.notPublished')
+            : t('revisionBar.upToDate');
   const visibleStatus = canEdit ? statusCopy : t('revisionBar.viewOnly');
 
   return (
@@ -63,6 +71,21 @@ export function ArtifactRevisionBar({
               ))}
             </select>
           </label>
+        )}
+        {unpublished && onPublishChanges && (
+          <Tooltip content={t('revisionBar.publishChangesTooltip', { count: unpublished.count, number: unpublished.liveNumber ?? 0 })}>
+            <button
+              type="button"
+              className="artifact-publish-changes"
+              onClick={onPublishChanges}
+              disabled={publishing}
+              aria-label={t('revisionBar.publishChangesLabel', { count: unpublished.count })}
+            >
+              <span className="artifact-publish-changes-dot" aria-hidden="true" />
+              {publishing ? t('revisionBar.publishing') : t('revisionBar.publishChanges')}
+              {!publishing && <span className="artifact-publish-changes-count" aria-hidden="true">{unpublished.count}</span>}
+            </button>
+          </Tooltip>
         )}
       </div>
       {canEdit && dirty && !saveInEditor && (

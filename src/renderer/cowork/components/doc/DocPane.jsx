@@ -22,18 +22,19 @@ import { Button, Menu, Spinner, Tooltip } from '../ui';
 import DocAskBar from './DocAskBar';
 import DocCommentModeSwitch from './DocCommentModeSwitch';
 import DocCanvas from './DocCanvas';
+import { elementOf } from './crossEdit';
 import DocHeaderTitle from './DocHeaderTitle';
 import { ShowTabsButton, TabRail, TabStrip, tabElementId, useTabsHidden } from './DocTabs';
 import { docPageTarget } from './docArtifact';
 import { useDoc } from './useDoc';
 import { noteArtifactRenamed } from '../../lib/artifactsStore';
 import { PendingEdits, useSaveIndicator } from './useSaveIndicator';
-import { downloadDocExport, fetchDoc, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
+import { downloadDocExport, fetchDoc, fetchDocClipboard, fetchDocMarkdown, followDoc, postDocOps, uploadDocImage } from './docApi';
 import { DocImageLoader } from './blocks';
 import { blockPlainText, isTextBlock } from './docModel';
 import { placeCaret } from './caret';
 import { useDraftImageLoader } from '../artifact/draftImages';
-import { copyText } from '../../lib/clipboard';
+import { copyRich, copyText } from '../../lib/clipboard';
 import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVersions';
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
@@ -403,17 +404,27 @@ export default function DocPane({
       setExporting(false);
     }
   };
-  const copyMarkdown = async () => {
+  // `write` fetches and copies through the shared helpers, not navigator.clipboard
+  // alone: the app refuses the clipboard permission, and the fetch spends the
+  // click's activation. `write` gives null when there was nothing to copy.
+  const copyWith = async (write, failKey) => {
     try {
-      const md = await fetchDocMarkdown(projectRef, artifactId);
-      // The shared helper, not navigator.clipboard alone: the app refuses the
-      // clipboard permission, and the click's activation is spent by the fetch.
-      if (!await copyText(md)) throw new Error(t('export.copyDocFailed'));
-      setNotice({ tone: 'info', text: t('export.copied') });
+      const wrote = await write();
+      if (wrote !== null) setNotice(wrote ? { tone: 'info', text: t('export.copied') } : { tone: 'warn', text: t(failKey) });
     } catch (e) {
       setNotice({ tone: 'warn', text: e.message || t('export.copyFailed') });
     }
   };
+  const copyMarkdown = () => copyWith(
+    async () => copyText(await fetchDocMarkdown(projectRef, artifactId)), 'export.copyDocFailed');
+  /**
+   * "Copy as Markdown" on blocks of tab `tabId`: the server writes them, Markdown
+   * and HTML both, a chart's data from the version shown.
+   */
+  const copyBlocks = (tabId, blocks) => copyWith(async () => {
+    const { markdown, html } = await fetchDocClipboard(projectRef, artifactId, { tab: tabId, blocks, rev: version?.entry.rev });
+    return markdown ? copyRich({ text: markdown, html }) : null;
+  }, 'export.copyFailed');
   useEffect(() => {
     if (!notice) return undefined;
     const t = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2600);
@@ -435,7 +446,10 @@ export default function DocPane({
     // The block the caret is in (or the input names), and the one before it:
     // an undo that takes the block away, a split put back, leaves the caret
     // where its text went.
-    const at = (inPane ? active : from)?.closest?.('[data-block-id]');
+    // In the canvas the editable root holds the focus; the caret says which block.
+    const at = inPane
+      ? active.closest('[data-block-id]') ?? elementOf(window.getSelection()?.anchorNode)?.closest('[data-block-id]')
+      : from?.closest?.('[data-block-id]');
     const blocks = at ? [...root.querySelectorAll('[data-block-id]')] : [];
     const near = [at, blocks[blocks.indexOf(at) - 1]].map((b) => b?.dataset.blockId).filter(Boolean);
     if (inPane) active.blur();
@@ -618,22 +632,23 @@ export default function DocPane({
           {!offline && <button type="button" className="doc-addbtn" onClick={clearWriteError}>{t('pane.dismiss')}</button>}
         </div>
       )}
-      {notice && (
-        <div className={`doc-banner ${notice.tone === 'info' ? 'doc-banner--info' : ''}`} role="status">
-          {notice.text}
-          {notice.undo && (
-            <>
-              <span className="doc-banner__spacer" />
-              <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
-            </>
-          )}
-        </div>
-      )}
 
       {/* The page and, as a preview, the comments panel and the panel rail beside it. */}
       <div className="artifact-viewer-workarea">
         <div className="artifact-viewer-body">
           <div className="doc-workarea__main">
+            {/* Over the top of the page, so the page does not jump while it shows. */}
+            {notice && (
+              <div className={`doc-banner doc-banner--float ${notice.tone === 'info' ? 'doc-banner--info' : ''}`} role="status">
+                {notice.text}
+                {notice.undo && (
+                  <>
+                    <span className="doc-banner__spacer" />
+                    <button type="button" className="doc-addbtn" onClick={() => { setNotice(null); stepBack('undo'); }}>{t('pane.undo')}</button>
+                  </>
+                )}
+              </div>
+            )}
             {status === 'loading' && !doc && (
               <div className="doc-scroll"><div className="doc-skeleton" aria-label={t('pane.loading')}><div /><div /><div style={{ width: '82%' }} /><div style={{ width: '64%' }} /></div></div>
             )}
@@ -676,6 +691,7 @@ export default function DocPane({
                         commented={commented}
                         highlighted={highlighted}
                         commenting={commenting}
+                        onCopyBlocks={copyBlocks}
                       />
                       </DocImageLoader.Provider>
                     </PendingEdits.Provider>

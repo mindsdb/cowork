@@ -1420,7 +1420,10 @@
     "moreOptions": "More options",
     "dismiss": "Dismiss",
     "viewBudgets": "View budgets",
-    "allowWrites": "Allow edits"
+    "allowWrites": "Allow edits",
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "viewUsage": "View usage",
+    "turnOnBalanceUse": "Turn on balance use"
   },
   "composerNotices": {
     "thisModel": "This model",
@@ -1443,6 +1446,18 @@
     "allowanceExhausted": {
       "title": "Your included allowance is used up",
       "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task."
+    },
+    "windowBalanceOff": {
+      "title": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
+      "body": "Paused until it resets. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyUntil": "Paused until {time}. To keep going now, turn on balance use in Billing to pay at API rates.",
+      "bodyFunds": "Paused until it resets. To keep going now, turn on balance use and add funds in Billing to pay at API rates.",
+      "bodyUntilFunds": "Paused until {time}. To keep going now, turn on balance use and add funds in Billing to pay at API rates."
+    },
+    "notInTierBalanceOff": {
+      "title": "{model} isn't in your plan",
+      "body": "Upgrade, or turn on balance use in Billing to use it at API rates.",
+      "bodyFunds": "Upgrade, or turn on balance use and add funds in Billing to use it at API rates."
     },
     "freeAirPaused": {
       "title": "Free models are paused",
@@ -1633,6 +1648,7 @@
       "label": "Default",
       "title": "Let {product} choose for each task’s folder and computer."
     },
+    "initializeAndStart": "Initialize Git and start task",
     "initializeGit": "Initialize Git",
     "initializeFailed": "Could not initialize Git. Try again.",
     "unavailable": "No workspace mode is available for this folder.",
