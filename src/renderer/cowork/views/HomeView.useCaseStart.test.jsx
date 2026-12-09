@@ -848,7 +848,7 @@ describe('Home and the gallery with starts', () => {
       expect(screen.getByPlaceholderText(MAKE)).toHaveFocus();
       expect(screen.queryByText(LINE)).toBeNull();
       expect(trackUseCaseStartPicked).toHaveBeenCalledTimes(1);
-      expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'make', { fromLink: false });
+      expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'make', { fromLink: false, where: 'gallery' });
       expect(props.onSend).not.toHaveBeenCalled();
     });
 

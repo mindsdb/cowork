@@ -114,6 +114,12 @@ describe('Home on a phone, arriving with a start', () => {
     expect(trackUseCaseStartPicked).toHaveBeenCalledWith('slides', 'improve', { fromLink: true, where: 'home' });
   });
 
+  it('offers only the phone\'s way out on Improve my deck, not the desktop line', () => {
+    render(<PhoneHome props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    expect(screen.getByRole('button', { name: FALLBACK })).toBeInTheDocument();
+    expect(screen.queryByText(/No deck to hand\?/)).toBeNull();
+  });
+
   it('"Describe it instead" switches to Make a new deck with the box focused', async () => {
     const props = baseProps();
     render(<PhoneHome props={props} arrival={IMPROVE_ARRIVAL} />);
