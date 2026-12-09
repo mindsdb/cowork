@@ -1183,13 +1183,6 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // both dev (raw node_modules/electron) and packaged builds (the
       // shipped product binary), with no app.isPackaged branching needed.
       ANTON_HTML_LINT_BROWSER: process.execPath,
-      // The agent's code runs under macOS Seatbelt or a Windows AppContainer,
-      // kept from Cowork's data, the OS credential store and the server's
-      // environment. Non-prod builds first; launching the app with
-      // COWORK_DESKTOP_SANDBOX=off is the support switch.
-      ...((process.platform === 'darwin' || process.platform === 'win32') && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
-        ? { COWORK_DESKTOP_SANDBOX: 'on' }
-        : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
       // Last, so an account's own root wins over the build-kind home. Empty for
       // the account that owns the default root, which is what leaves prod's

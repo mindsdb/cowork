@@ -1918,12 +1918,12 @@ describe('the desktop sandbox switch', () => {
     return (vi.mocked(cp.spawn).mock.calls.at(-1)?.[2] as { env: Record<string, string> }).env;
   }
 
-  it.each(['stable', 'preview', 'dev'])('is on for a %s build on macOS', async (kind) => {
-    expect((await spawnedEnvFor(kind, 'darwin')).COWORK_DESKTOP_SANDBOX).toBe('on');
+  it.each(['stable', 'preview', 'dev'])('is left unset for a %s build on macOS', async (kind) => {
+    expect(await spawnedEnvFor(kind, 'darwin')).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
   });
 
-  it.each(['stable', 'preview', 'dev'])('is on for a %s build on Windows', async (kind) => {
-    expect((await spawnedEnvFor(kind, 'win32')).COWORK_DESKTOP_SANDBOX).toBe('on');
+  it.each(['stable', 'preview', 'dev'])('is left unset for a %s build on Windows', async (kind) => {
+    expect(await spawnedEnvFor(kind, 'win32')).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
   });
 
   it('is left unset for a prod build on Windows', async () => {
@@ -1936,6 +1936,11 @@ describe('the desktop sandbox switch', () => {
 
   it.each(['linux'])('is left unset on %s', async (platform) => {
     expect(await spawnedEnvFor('stable', platform)).not.toHaveProperty('COWORK_DESKTOP_SANDBOX');
+  });
+
+  it.each(['darwin', 'win32'])('forwards an explicit opt-in on %s', async (platform) => {
+    process.env.COWORK_DESKTOP_SANDBOX = 'on';
+    expect((await spawnedEnvFor('preview', platform)).COWORK_DESKTOP_SANDBOX).toBe('on');
   });
 
   it('stays off when the app is launched with COWORK_DESKTOP_SANDBOX=off', async () => {
