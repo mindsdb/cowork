@@ -265,6 +265,28 @@ describe('DeckExportMenu', () => {
       await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
     });
 
+    it('takes its own file whatever the clocks say', async () => {
+      // A browser clock minutes fast: the server stamps the new file before the click.
+      const startCopy = sendTo();
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await pick('PowerPoint');
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: '_streaming' }]} startCopy={startCopy} />);
+      rerender(<Page chat={[{ role: 'user', content: prompt }, pptx('new', Date.now() - 5 * 60_000)]} startCopy={startCopy} />);
+
+      await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/PowerPoint ready/));
+      await userEvent.click(screen.getByRole('button', { name: 'Download' }));
+      expect(mocks.saveArtifactFile).toHaveBeenCalledWith({ ext: 'pptx', slug: 'new' });
+    });
+
+    it('is not ended by an earlier copy that failed, loaded after the click', async () => {
+      const startCopy = sendTo(0);
+      const { rerender } = render(<Page chat={[]} startCopy={startCopy} />);
+      await pick('PowerPoint');
+      rerender(<Page chat={[{ role: 'user', content: prompt }, { role: 'error', content: 'boom' }]} startCopy={startCopy} />);
+      expect(screen.getByRole('button', { name: /Making PowerPoint/ })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
     it('never offers an earlier copy\'s file or ending', async () => {
       const startCopy = sendTo(0);
       const yesterday = Date.now() - 86_400_000;

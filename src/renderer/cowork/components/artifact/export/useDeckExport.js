@@ -34,7 +34,7 @@ const NOTICE_MS = 6_000;
 const UNSEEN_COPY_MS = 10 * 60_000;
 
 /**
- * @typedef {{ deckId: string, format: string, prompt: string, before: number, since: number, chatId?: string, sawTurn?: boolean }} DeckCopy
+ * @typedef {{ deckId: string, format: string, prompt: string, before: number, chatId?: string, sawTurn?: boolean }} DeckCopy
  * @typedef {{ deckId: string, tone: 'info' | 'error', text: string, download?: object, slidesUrl?: string, retry?: string, connectDrive?: boolean }} DeckNotice
  */
 
@@ -98,7 +98,7 @@ export function useDeckExport({
       }
     }
     const prompt = deckCopyPrompt(artifact, format);
-    setCopy({ deckId, format, prompt, before: countInChat(prompt), since: Date.now() });
+    setCopy({ deckId, format, prompt, before: countInChat(prompt) });
     const update = (change) => setCopy((current) => (current?.prompt === prompt ? { ...current, ...change } : current));
     let started;
     try {
@@ -179,14 +179,14 @@ export function useDeckExport({
     return actions;
   };
 
-  // Read as it renders: the copy ends when its own turn has. A turn that
-  // ended without a new .pptx counts only once this copy's turn was seen
-  // running, so an earlier copy's turn with the same prompt can't end it.
+  // Read as it renders: the copy ends when its own turn has. An ending counts
+  // only once this copy's turn was seen running, so an earlier copy's finished
+  // turn with the same prompt (read before the chat had loaded) can't end it.
   if (copyState) {
-    const outcome = deckCopyOutcome(copyMessages, copyState.prompt, copyState.before, copyState.since);
+    const outcome = deckCopyOutcome(copyMessages, copyState.prompt, copyState.before);
     if (outcome.running && !copyState.sawTurn) {
       setCopy({ ...copyState, sawTurn: true });
-    } else if (outcome.status === 'ready' || (outcome.status !== 'pending' && copyState.sawTurn)) {
+    } else if (outcome.status !== 'pending' && copyState.sawTurn) {
       setCopy(null);
       setNotice(finished(copyState, outcome));
     }
