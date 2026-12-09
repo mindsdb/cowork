@@ -129,7 +129,8 @@ export function useHomeGallery({
     show('mode');
   }, [show]);
 
-  // The use case was taken out of Home's box: the column shows every one again.
+  // The column's own use case chip was cleared: it shows every use case
+  // again, keeping the search the person is looking at.
   const clearMode = useCallback(() => {
     setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
     setPickedStart(null);
@@ -143,10 +144,11 @@ export function useHomeGallery({
     setPickedStart(null);
   }, [place.mode]);
 
-  // The box was left with no use case by a send or by leaving Home: the
-  // column starts over on its first view, the list of use cases, with no
-  // example, tab or search left over that would cover it. A plain close and
-  // the use case chip keep where the person was.
+  // The box was left with no use case (a send, its X, Your work, leaving
+  // Home, the column closed before typing): the column starts over on its
+  // first view, the list of use cases, with no example, tab or search left
+  // over that would cover it. Its own use case chip (clearMode) and a close
+  // after typing keep where the person was.
   const resetPlace = useCallback(() => {
     setPlace(START_PLACE);
     setPickedStart(null);
@@ -168,9 +170,9 @@ export function useHomeGallery({
   const close = useCallback((how, { untouched = false } = {}) => {
     const onUseCase = Boolean(place.mode) && (how === 'button' || how === 'escape');
     hide(how);
-    if (onUseCase && untouched) clearMode();
+    if (onUseCase && untouched) resetPlace();
     return onUseCase;
-  }, [place.mode, hide, clearMode]);
+  }, [place.mode, hide, resetPlace]);
 
   // A start the column was opened with came from a link; one picked in the
   // column is recorded as it is clicked. Each is recorded once.

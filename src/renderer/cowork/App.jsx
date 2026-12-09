@@ -8009,8 +8009,7 @@ function AppCore() {
             onOpenGallery={gallery.available && !galleryShown ? () => gallery.show('button') : null}
             onShowUseCase={gallery.available ? gallery.showFor : null}
             galleryOffered={gallery.offered}
-            onUseCaseCleared={gallery.clearMode}
-            onGalleryReset={gallery.resetPlace}
+            onUseCaseCleared={gallery.resetPlace}
             onUseCaseSelected={gallery.available ? gallery.followMode : null}
             compare={homeCompare && showCompare ? { onStart: startComparisonFromHome } : null}
             useCaseClearRequest={useCaseClearRequest}

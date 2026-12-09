@@ -387,17 +387,15 @@ export default function HomeView({
   // Whether the gallery exists here at all (not on a phone, the mobile app or
   // a self-hosted web build), apart from whether its list has loaded yet.
   galleryOffered = false,
-  // The box's use case and the gallery's stay one: taking it out of the box
-  // clears the gallery's (onUseCaseCleared), and clearing the gallery's
-  // (useCaseClearRequest, a count that changes) takes it out of the box.
+  // The box's use case and the gallery's stay one. Taking it out of the box,
+  // or a send, starts the gallery over on its list of use cases
+  // (onUseCaseCleared); clearing the gallery's (useCaseClearRequest, a count
+  // that changes) takes it out of the box.
   onUseCaseCleared = null,
   // The box took a use case without the gallery opening on it (a console
   // link's example, an example started from the gallery's list): the gallery
   // moves to it too, without opening, so its button opens on it.
   onUseCaseSelected = null,
-  // A send left the box with no use case: the gallery starts over on its
-  // list of use cases.
-  onGalleryReset = null,
   // Compare (ENG-5106): New task with two models instead of one. `onStart`
   // ({ text, sides }) starts the comparison and answers whether it did; null
   // outside Compare.
@@ -675,7 +673,7 @@ export default function HomeView({
     }
     // The box is left with no use case after a send, so the gallery has none
     // either: opened next, it shows the list of use cases.
-    onGalleryReset?.();
+    onUseCaseCleared?.();
     setTaskMode(null);
     setPickedSample(null);
     return result;

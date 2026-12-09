@@ -238,8 +238,7 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOn
           onGalleryPickConsumed={gallery.clearPick}
           onGalleryPickHeld={gallery.holdPick}
           onShowUseCase={gallery.available ? gallery.showFor : null}
-          onUseCaseCleared={gallery.clearMode}
-          onGalleryReset={gallery.resetPlace}
+          onUseCaseCleared={gallery.resetPlace}
           onUseCaseSelected={gallery.available ? gallery.followMode : null}
           ownWorkRequest={ownWork}
           onOwnWorkRequestConsumed={() => setOwnWork(0)}
@@ -649,6 +648,100 @@ describe('Home and the gallery with starts', () => {
 
       act(() => handle.gallery.show('button'));
       await expectTheList();
+    });
+
+    describe('every other way the box loses the use case also starts the gallery over', () => {
+      const startExampleInSlides = async (user, getHandle) => {
+        await user.click(await openExampleFromList(user, getHandle));
+        expect(await screen.findByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+        expect(getHandle().gallery.place.openId).toBe('turn-a-report-into-a-presentation');
+      };
+      const reopenOnTheList = async (handle) => {
+        await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull());
+        if (handle.gallery.open) act(() => handle.gallery.hide('test'));
+        act(() => handle.gallery.show('button'));
+        await expectTheList();
+      };
+
+      it('the box\'s X', async () => {
+        let handle;
+        render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+        const user = userEvent.setup();
+        await startExampleInSlides(user, () => handle);
+        await user.click(screen.getByRole('button', { name: 'Remove Slides mode' }));
+        await reopenOnTheList(handle);
+      });
+
+      it('closing the gallery on Slides, with an example open, before typing', async () => {
+        let handle;
+        render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+        const user = userEvent.setup();
+        await openExampleFromList(user, () => handle);
+        expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+        await user.click(screen.getAllByRole('button', { name: 'Hide the gallery' })[0]);
+        await reopenOnTheList(handle);
+      });
+
+      it('Your work from the checklist', async () => {
+        let handle;
+        render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+        const user = userEvent.setup();
+        await startExampleInSlides(user, () => handle);
+        act(() => handle.askOwnWork());
+        await reopenOnTheList(handle);
+      });
+
+      it('Your work from a console link, taken once setup stops blocking Home', async () => {
+        captureConsoleHandoff({ search: '?from=console&start=own-work', pathname: '/', hash: '' });
+        const props = { ...baseProps(), configReady: false };
+        let handle;
+        const onHandle = (h) => { handle = h; };
+        const view = render(<HomeWithGallery props={props} onHandle={onHandle} />);
+        const user = userEvent.setup();
+        await openExampleFromList(user, () => handle);
+        expect(handle.gallery.place).toMatchObject({ mode: 'slides', openId: 'turn-a-report-into-a-presentation' });
+        view.rerender(<HomeWithGallery props={{ ...props, configReady: true }} onHandle={onHandle} />);
+        expect(await screen.findByText('What should Cowork work on?')).toBeInTheDocument();
+        await reopenOnTheList(handle);
+      });
+
+      it('the featured examples and Coding Mode', async () => {
+        for (const next of [{ examplesRequest: 1 }, { codingModeEnabled: true }]) {
+          const props = baseProps();
+          let handle;
+          const onHandle = (h) => { handle = h; };
+          const view = render(<HomeWithGallery props={props} onHandle={onHandle} />);
+          const user = userEvent.setup();
+          await startExampleInSlides(user, () => handle);
+          view.rerender(<HomeWithGallery props={{ ...props, ...next }} onHandle={onHandle} />);
+          await reopenOnTheList(handle);
+          view.unmount();
+        }
+      });
+
+      it('an example with no use case started over Slides', async () => {
+        let handle;
+        render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+        const user = userEvent.setup();
+        await startExampleInSlides(user, () => handle);
+        const [entry] = handle.gallery.manifest.entries;
+        act(() => handle.gallery.start({ ...entry, id: 'no-use-case', mode: null }, false));
+        await reopenOnTheList(handle);
+      });
+    });
+
+    it('the gallery\'s own use case chip keeps the search the person is looking at', async () => {
+      let handle;
+      render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
+      const user = userEvent.setup();
+      await waitFor(() => expect(handle?.gallery.available).toBe(true));
+      act(() => handle.gallery.show('button'));
+      await user.click(within(await screen.findByRole('region', { name: 'Use cases' })).getByRole('button', { name: /^Slides/ }));
+      await user.type(screen.getByRole('searchbox', { name: 'Search examples' }), 'report');
+      await user.click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+      expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
+      expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveValue('report');
+      expect(handle.gallery.place).toMatchObject({ mode: null, query: 'report' });
     });
 
     it('a plain close with the example open still reopens on that example', async () => {
