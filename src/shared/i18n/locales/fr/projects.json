@@ -16,21 +16,30 @@
         "withTime": "Votre quota gratuit est épuisé et votre solde est vide. Ajoutez des fonds pour continuer, ou attendez que plus soit disponible à {time}.",
         "noTime": "Votre quota gratuit est épuisé, tout comme votre solde. Ajoutez des fonds pour continuer.",
         "noTimeMobile": "Votre quota gratuit est épuisé, tout comme votre solde.",
+        "noTimeMember": "Votre quota gratuit est épuisé, tout comme votre solde. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "noGrantMobile": "{noGrant} Votre solde est épuisé.",
-        "withTimeMobile": "Votre quota gratuit est épuisé et votre solde est vide. Plus disponible à {time}."
+        "noGrantMember": "{noGrant} Votre solde est épuisé. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+        "withTimeMobile": "Votre quota gratuit est épuisé et votre solde est vide. Plus disponible à {time}.",
+        "withTimeMember": "Votre quota gratuit est épuisé et votre solde est vide. Plus disponible à {time}. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "freeServingPaused": {
         "until": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à {until}. Votre quota n’est pas consommé. Ajoutez des fonds pour continuer dès maintenant.",
         "dailyReset": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à la réinitialisation du budget quotidien. Votre quota n’est pas consommé. Ajoutez des fonds pour continuer dès maintenant.",
         "untilMobile": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à {until}. Votre quota n’est pas consommé.",
-        "dailyResetMobile": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à la réinitialisation du budget quotidien. Votre quota n’est pas consommé."
+        "untilMember": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à {until}. Votre quota n’est pas consommé. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+        "dailyResetMobile": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à la réinitialisation du budget quotidien. Votre quota n’est pas consommé.",
+        "dailyResetMember": "Les modèles gratuits sont suspendus pour tout le monde jusqu’à la réinitialisation du budget quotidien. Votre quota n’est pas consommé. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "balanceEmptySentence": "Votre solde est épuisé.",
+      "balanceEmptySentenceMember": "Votre solde est épuisé. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+      "autoTopUpYouCan": "Vous pouvez aussi configurer la recharge automatique.",
       "percentLeft": "{percent} de votre quota gratuit restant",
       "autoTopUpFailed": {
         "title": "Échec de la recharge auto",
         "body": "Nous n’avons pas pu débiter votre carte. Ajoutez des fonds ou mettez à jour votre moyen de paiement.",
-        "bodyMobile": "Nous n’avons pas pu débiter votre carte."
+        "bodyFundsOnly": "Nous n’avons pas pu débiter votre carte. Ajoutez des fonds pour continuer.",
+        "bodyMobile": "Nous n’avons pas pu débiter votre carte.",
+        "bodyMember": "Nous n’avons pas pu débiter votre carte. Demandez à un administrateur de votre organisation d'ajouter des fonds ou de mettre à jour le moyen de paiement."
       },
       "balanceEmpty": {
         "title": "Solde épuisé",
@@ -38,16 +47,22 @@
         "freeUsedToo": "Votre quota gratuit est épuisé aussi. Ajoutez des fonds, ou attendez que plus soit disponible.",
         "freeUsedTooWithTime": "Votre quota gratuit est épuisé aussi. Ajoutez des fonds, ou attendez que plus soit disponible à {time}.",
         "freeUsedTooMobile": "Votre quota gratuit est également épuisé.",
+        "freeUsedTooMember": "Votre quota gratuit est également épuisé. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "freeUsedTooWithTimeMobile": "Votre quota gratuit est épuisé aussi. Plus disponible à {time}.",
-        "bodyMobile": "Votre solde est vide. Les modèles payants sont indisponibles."
+        "freeUsedTooWithTimeMember": "Votre quota gratuit est épuisé aussi. Plus disponible à {time}. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+        "bodyMobile": "Votre solde est vide. Les modèles payants sont indisponibles.",
+        "bodyMember": "Votre solde est vide. Les modèles payants sont indisponibles. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "balanceLow": {
         "title": "Solde bientôt épuisé",
         "autoPending": "Il reste {usd}. La recharge auto attend la réponse de votre banque.",
         "autoCapReached": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel. Ajoutez des fonds pour continuer.",
         "body": "Il reste {usd}. Ajoutez des fonds ou activez la recharge auto.",
+        "bodyFundsOnly": "Il reste {usd}. Ajoutez des fonds pour continuer.",
         "bodyMobile": "Il reste {usd}.",
-        "autoCapReachedMobile": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel."
+        "bodyMember": "Il reste {usd}. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+        "autoCapReachedMobile": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel.",
+        "autoCapReachedMember": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "freeUsed": {
         "title": "Quota gratuit épuisé",
@@ -57,7 +72,8 @@
       "freeLow": {
         "body": "Ensuite, les modèles gratuits utilisent votre solde jusqu'à ce que plus soit disponible.",
         "bodyWithTime": "Ensuite, les modèles gratuits utilisent votre solde jusqu'à ce que plus soit disponible à {time}.",
-        "balanceLowToo": "Votre solde est également bas ({usd})."
+        "balanceLowToo": "Votre solde est également bas ({usd}).",
+        "balanceLowTooMember": "Votre solde est également bas ({usd}). Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} est bloqué jusqu’à ce qu’un propriétaire ou un administrateur augmente le budget dans « Budgets ». Les autres modèles fonctionnent toujours.} other {{model} est bloqué jusqu’à ce qu’un administrateur augmente le budget dans « Budgets ». Les autres modèles fonctionnent toujours.}}} other {{scope, select, org {Les modèles payants sont bloqués jusqu’à ce qu’un propriétaire ou un administrateur augmente le budget dans « Budgets ». MindsHub Air reste disponible tant que le quota de votre forfait n’est pas épuisé.} other {Les modèles payants sont bloqués jusqu’à ce qu’un administrateur augmente le budget dans « Budgets ». MindsHub Air reste disponible tant que le quota de votre forfait n’est pas épuisé.}}}}",
@@ -73,11 +89,17 @@
         "paused": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Ajoutez des fonds pour continuer.",
         "pausedWithTime": "Les tâches de votre forfait sont en pause jusqu’à {time}. Ajoutez des fonds pour continuer.",
         "pausedMobile": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible.",
+        "pausedMember": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "pausedWithTimeMobile": "Les tâches de votre forfait sont en pause jusqu’à {time}.",
+        "pausedWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "pausedBalanceOff": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffMember": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "pausedBalanceOffWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "pausedBalanceOffFunds": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFundsMember": "Les tâches de votre forfait sont en pause jusqu'à ce que plus soit disponible. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "pausedBalanceOffFundsWithTime": "Les tâches de votre forfait sont en pause jusqu'à {time}. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer au tarif API.",
+        "pausedBalanceOffFundsWithTimeMember": "Les tâches de votre forfait sont en pause jusqu’à {time}. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "lowTitle": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant",
         "lowThenWallet": "Ensuite, les tâches continuent sur votre solde au tarif API jusqu'à ce que plus soit disponible.",
         "lowThenWalletIfOn": "Ensuite, les tâches continuent sur votre solde au tarif API si vous avez activé l'utilisation du solde dans Facturation, ou se mettent en pause jusqu'à ce que plus soit disponible.",
@@ -91,7 +113,9 @@
       "notInPlan": {
         "title": "Ce modèle n’est pas inclus dans votre forfait",
         "balanceOff": "Activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs de l’API.",
-        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API."
+        "balanceOffMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
+        "balanceOffFunds": "Activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs de l’API.",
+        "balanceOffFundsMember": "Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds."
       }
     },
     "scheduleWhen": {
@@ -141,8 +165,11 @@
         "freeAirPaused": "Les modèles gratuits sont actuellement suspendus.",
         "budgetExceeded": "Un budget est épuisé.",
         "planLimit": "Limite du forfait atteinte. Activez l'utilisation du solde dans Facturation pour continuer.",
+        "planLimitMember": "Limite du forfait atteinte. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "planLimitFunds": "Limite du forfait atteinte et le solde est épuisé. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer.",
-        "walletEmptyMobile": "Aucun crédit disponible."
+        "planLimitFundsMember": "Limite du forfait atteinte et le solde est épuisé. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
+        "walletEmptyMobile": "Aucun crédit disponible.",
+        "walletEmptyMember": "Aucun crédit disponible. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "missingApiKey": "Ajoutez une clé API à droite.",
       "missingBaseUrl": "Ajoutez une URL de base à droite.",
@@ -270,16 +297,22 @@
         "outOfCreditsBoth": "Les deux modèles se sont arrêtés, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
         "outOfCreditsOne": "{name} s’est arrêté, faute de solde. Ajoutez des fonds pour continuer la comparaison.",
         "balanceOffBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffBothMember": "Les deux modèles se sont arrêtés à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "balanceOffOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde dans Facturation pour continuer à comparer.",
+        "balanceOffOneMember": "{name} s'est arrêté à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde.",
         "balanceOffFundsBoth": "Les deux modèles se sont arrêtés à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
+        "balanceOffFundsBothMember": "Les deux modèles se sont arrêtés à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "balanceOffFundsOne": "{name} s'est arrêté à la limite de votre forfait. Activez l'utilisation du solde et ajoutez des fonds dans Facturation pour continuer à comparer.",
+        "balanceOffFundsOneMember": "{name} s'est arrêté à la limite de votre forfait. Demandez à un propriétaire de votre organisation d’activer l’utilisation du solde et d’ajouter des fonds.",
         "bothWorking": "Vous pourrez poursuivre quand les deux modèles auront terminé.",
         "oneWorking": "Vous pourrez poursuivre quand {name} aura terminé.",
         "bothContinued": "Les deux côtés ont été poursuivis en tâches : cette comparaison n’accepte plus de messages.",
         "sideContinued": "{name} a été poursuivi en tâche. Envoyez uniquement à {other}.",
         "sideWorking": "{name} est encore en cours. Envoyez uniquement à {other}, ou patientez.",
         "outOfCreditsBothMobile": "Les deux modèles se sont arrêtés, faute de solde.",
-        "outOfCreditsOneMobile": "{name} s’est arrêté, faute de solde."
+        "outOfCreditsBothMember": "Les deux modèles se sont arrêtés, faute de solde. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
+        "outOfCreditsOneMobile": "{name} s’est arrêté, faute de solde.",
+        "outOfCreditsOneMember": "{name} s’est arrêté, faute de solde. Demandez à un administrateur de votre organisation d'ajouter des fonds."
       },
       "twiceTheCredits": "Une comparaison exécute deux modèles : elle consomme donc environ deux fois plus de crédits qu’une tâche.",
       "turnsTitle": "{nameA} : {countA, plural, one {# tour} other {# tours}} · {nameB} : {countB, plural, one {# tour} other {# tours}}",
@@ -515,7 +548,8 @@
     "modelCatalog": {
       "modelRouter": {
         "label": "Model Router",
-        "desc": "Redirige automatiquement vers le modèle configuré pour ce compte"
+        "desc": "Redirige automatiquement vers le modèle configuré pour ce compte",
+        "fallback": "{running} · {model} {reason, select, restricted {est restreint} budget {a dépassé le budget} unavailable {est indisponible} other {nécessite des crédits}}"
       },
       "operatorDefault": "Valeur par défaut de l’opérateur",
       "restricted": {

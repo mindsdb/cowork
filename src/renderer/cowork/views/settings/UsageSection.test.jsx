@@ -183,6 +183,64 @@ describe('UsageSection', () => {
 });
 
 
+describe('a member who cannot add funds', () => {
+  it.each([
+    ['an empty balance', { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' }, 'Your balance is empty. Paid models are unavailable.'],
+    ['a low balance', { usd: 3, canConsume: true, hasToppedUp: true, alert: 'low' }, 'Running low.'],
+  ])('with %s is asked to get an admin to add funds, with no funding buttons', (_label, balance, line) => {
+    renderWith(usage({ isBillingOwner: false, walletCanConsume: balance.canConsume, balance }));
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByText(/Only your organization's billing owner/)).toBeNull();
+    expect(screen.queryByText(/Turn it on/)).toBeNull();
+    for (const name of [/Add funds/, /auto top up/i, /Update payment method/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('tells a role that may only top up about Add funds alone, never auto top up or the card', () => {
+    const access = { topUp: true, managePaymentMethods: false, manageAutoTopUp: false };
+    const { unmount } = renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, billingAccess: access,
+      balance: { usd: 3, canConsume: true, hasToppedUp: true, alert: 'low' },
+    }));
+    expect(screen.getByText('Running low. Add funds to keep tasks running.')).toBeInTheDocument();
+    expect(screen.getByText('Auto top up is off.')).toBeInTheDocument();
+    expect(screen.queryByText(/Turn it on/)).toBeNull();
+    unmount();
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, billingAccess: access,
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' },
+    }));
+    expect(screen.getByText("Auto top up failed: we couldn't charge your card.")).toBeInTheDocument();
+    expect(screen.queryByText(/Update your payment method/)).toBeNull();
+  });
+
+  it('keeps Add funds for a role that may only top up, with no auto top up or card controls', () => {
+    renderWith(usage({
+      isBillingOwner: false,
+      walletCanConsume: true,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false },
+    }));
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /auto top up/i })).toBeNull();
+    expect(screen.queryByText(/Only your organization's billing owner/)).toBeNull();
+    expect(screen.queryByText('Ask an admin of your organization to add funds.')).toBeNull();
+  });
+
+  it('is told a failed auto top up charge failed, not asked to update the payment method', () => {
+    renderWith(usage({
+      isBillingOwner: false,
+      walletCanConsume: true,
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' },
+    }));
+    expect(screen.getByText("Auto top up failed: we couldn't charge your card.")).toBeInTheDocument();
+    expect(screen.queryByText(/Update your payment method/)).toBeNull();
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+  });
+});
+
+
 describe('mobile usage details', () => {
   it.each([
     ['auto top up off', {}],
@@ -243,6 +301,33 @@ describe('UsageSection plan card', () => {
     personal();
     renderWith(usage({ plan: { ...plan('plus'), useBalanceBeyondPlan: on } }));
     expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('asks someone who cannot change the plan to get an owner to turn on balance use, with no button', () => {
+    renderWith(usage({ isBillingOwner: false, walletCanConsume: true, plan: { ...plan('plus'), useBalanceBeyondPlan: false } }));
+    expect(screen.getByText('When you reach a limit, tasks pause until more is available. Ask an owner of your organization to turn on balance use.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Turn on balance use/ })).toBeNull();
+  });
+
+  it('tells someone who may set up auto top up but not add funds that they can, beside its button', () => {
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true,
+      billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true },
+    }));
+    expect(screen.getByText('Ask an admin of your organization to add funds. You can also set up auto top up.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Set up auto top up/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['already on', { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' }],
+    ['failed', { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' }],
+  ])('says nothing about setting up auto top up when it is %s', (_state, autoTopUp) => {
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, autoTopUp,
+      billingAccess: { topUp: false, managePaymentMethods: false, manageAutoTopUp: true },
+    }));
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByText(/You can also set up auto top up/)).toBeNull();
   });
 
   it('offers Turn on balance use only while the setting is off (ENG-4707)', async () => {
