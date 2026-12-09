@@ -127,6 +127,15 @@ describe('Home on a phone, arriving with a start', () => {
     expect(props.onSend).not.toHaveBeenCalled();
   });
 
+  it('names the arrival\'s start in Home\'s heading, above the starts, and follows a switch', async () => {
+    render(<PhoneHome props={baseProps()} arrival={IMPROVE_ARRIVAL} />);
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent("Let's improve your deck");
+    expect(Boolean(heading.compareDocumentPosition(startsGroup()) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    await userEvent.setup().click(within(startsGroup()).getByRole('radio', { name: /Make a new deck/ }));
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Let's make your presentation");
+  });
+
   it('switches start when another is picked', async () => {
     render(<PhoneHome props={baseProps()} arrival={MAKE_ARRIVAL} />);
     expect(screen.queryByRole('button', { name: FALLBACK })).toBeNull();
