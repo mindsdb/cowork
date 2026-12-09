@@ -401,6 +401,7 @@ export default function HomeView({
   // a self-hosted web build), apart from whether its list has loaded yet.
   galleryOffered = false,
   // The gallery's list failed to load, so the gallery can't hand anything over.
+  // It counts only where the gallery is offered: a phone doesn't wait on it.
   galleryFailed = false,
   // The box's use case and the gallery's stay one. Taking it out of the box,
   // or a send, starts the gallery over on its list of use cases
@@ -715,7 +716,7 @@ export default function HomeView({
   // that start; see where the arrival is applied for when it stops. Setup
   // blocking Home doesn't stop it: the link is taken once setup is done.
   const [arrivalHeading, setArrivalHeading] = useState(() => {
-    if (codingModeEnabled || ownWorkRequest || galleryFailed || !(galleryOffered || isMobile)) return null;
+    if (codingModeEnabled || ownWorkRequest || (galleryFailed && galleryOffered) || !(galleryOffered || isMobile)) return null;
     const handoff = peekConsoleHandoff();
     if (handoff?.entrySource !== SITE_ENTRY_SOURCE || !handoff.mode) return null;
     const text = findStart(handoff.mode.id, handoff.start)?.heading;
@@ -911,7 +912,7 @@ export default function HomeView({
     const notComing = siteArrival
       ? taskMode?.id !== siteArrival.modeId || !siteArrival.start || (siteArrival.opens === SITE_OPENS_HOME && !isMobile)
       : Boolean(taskMode) && taskMode.id !== arrivalHeading.modeId;
-    if (boxStart || galleryFailed || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
+    if (boxStart || (galleryFailed && galleryOffered) || codingModeEnabled || ownWorkRequest || notComing) setArrivalHeading(null);
   }
   useEffect(() => {
     if (!siteArrival || siteArrival.opens !== SITE_OPENS_GALLERY || siteGalleryDoneRef.current) return;

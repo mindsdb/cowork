@@ -11,6 +11,7 @@ import GalleryColumn from '../components/gallery/GalleryColumn';
 import { useHomeGallery } from '../components/gallery/useHomeGallery';
 import { homeGalleryInputs, homeGalleryProps } from '../components/gallery/homeGalleryWiring';
 import { releasesUseCase } from '../components/gallery/galleryRules';
+import { GALLERY_MANIFEST_TIMEOUT_MS } from '../components/gallery/galleryManifest';
 import { __resetDraftsForTests, getDraft } from '../lib/draftStore';
 import { TASK_MODES } from '../components/taskmodes/taskModes';
 import { captureConsoleHandoff, sampleId } from '../lib/consoleHandoff';
@@ -282,6 +283,7 @@ function HomeWithGallery({ props, linkStart = null, onHandle = null, sendStaysOn
           prefill={prefill}
           onPrefill={(text, select) => setPrefill({ text, bump: Date.now(), select })}
           onPrefillConsumed={() => setPrefill(null)}
+          onHoldUseCaseStart={gallery.showFor}
           galleryPick={gallery.pick}
           onGalleryPickConsumed={gallery.clearPick}
           onGalleryPickHeld={gallery.holdPick}
@@ -993,6 +995,55 @@ describe('Home and the gallery with starts', () => {
       await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING));
       expect(screen.queryByRole('radiogroup')).toBeNull();
     });
+
+    it('gives way to the greeting when the gallery\'s list never answers, once the read is given up', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        vi.stubGlobal('fetch', vi.fn((url, { signal }) => new Promise((resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        })));
+        arriveFromSite();
+        render(<HomeWithGallery props={{ ...baseProps(), galleryOffered: true }} />);
+        await screen.findByRole('button', { name: 'Remove Slides mode' });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { await vi.advanceTimersByTimeAsync(GALLERY_MANIFEST_TIMEOUT_MS - 1000); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(MAKE_HEADING);
+        await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+        expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(GREETING);
+        expect(screen.queryByRole('radiogroup')).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('a list that failed on a wide window doesn\'t stop a phone from typing the start\'s heading', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+      const props = { ...baseProps(), galleryOffered: true, skipIntro: false };
+      arriveFromSite();
+      let handle;
+      const view = render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
+      await waitFor(() => expect(handle?.gallery.failure).toBe('network'));
+      const wide = window.innerWidth;
+      let shown;
+      try {
+        shown = await headingsDuring(async () => {
+          act(() => {
+            window.innerWidth = 390;
+            window.dispatchEvent(new Event('resize'));
+            handle.setMobile(true);
+            view.rerender(<HomeWithGallery props={{ ...props, galleryOffered: false }} onHandle={(h) => { handle = h; }} />);
+          });
+          await screen.findByRole('radiogroup', { name: 'How do you want to start?' }, { timeout: 8000 });
+          expect(screen.getByPlaceholderText(MAKE)).toBeInTheDocument();
+        });
+      } finally {
+        act(() => {
+          window.innerWidth = wide;
+          window.dispatchEvent(new Event('resize'));
+        });
+      }
+      neverGreets(shown);
+    }, 15000);
 
     it('keeps the start\'s heading while the gallery\'s list is slow, and the start lands when it loads', async () => {
       let loaded;
