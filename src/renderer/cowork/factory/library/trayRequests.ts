@@ -21,6 +21,7 @@ import {
   type TrayNoteList,
   type TrayReturned,
   type TraySendRow,
+  type TraySendRowNote,
   type TrayWriter,
 } from '../../../../shared/factory-contract';
 import { factoryRouteUrl } from '../factoryRead';
@@ -88,9 +89,21 @@ function noteOf(value: unknown): TrayNote {
   };
 }
 
+/* One note of a queued send, which the sidecar lists only while the send is
+   `queued`. */
+function sendNoteOf(value: unknown): TraySendRowNote {
+  const row = record(value);
+  return {
+    note_id: text(row.note_id),
+    anchor: anchorOf(row.anchor),
+    note: nullOr(anyText, row.note),
+    line: count(row.line),
+  };
+}
+
 function sendOf(value: unknown): TraySendRow {
   const row = record(value);
-  if (typeof row.closed !== 'boolean') throw new MalformedBody();
+  if (typeof row.closed !== 'boolean' || !Array.isArray(row.notes)) throw new MalformedBody();
   return {
     send_id: text(row.send_id),
     page_id: text(row.page_id),
@@ -108,6 +121,7 @@ function sendOf(value: unknown): TraySendRow {
     reply: nullOr(anyText, row.reply),
     answered_version: nullOr(count, row.answered_version),
     closed: row.closed,
+    notes: row.notes.map(sendNoteOf),
   };
 }
 

@@ -7,6 +7,7 @@ import type { FactoryHealthBridge } from '../../shared/factory-cli';
 import type { FactoryLaunchBridge } from '../../shared/factory-launch';
 import type { FactoryRecordsBridge } from '../../shared/factory-records';
 import type { FactoryStartBridge } from '../../shared/factory-start';
+import type { FactorySendQueueBridge } from '../../shared/factory-send-queue';
 import type { FactoryTrayBridge } from '../../shared/factory-tray';
 import { IPC } from '../../shared/ipc-channels';
 import type { UserTerminalBridge } from '../../shared/user-terminal';
@@ -99,6 +100,20 @@ describe('the factory start bridge in the preload', () => {
     expect(bridge).toMatchObject({ send: expect.any(Function) });
     await bridge?.send(request);
     expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_TRAY_SEND, request);
+  });
+
+  it('exposes factorySendQueue, wired to its IPC channels', async () => {
+    await import('../preload');
+    const bridge = exposed.current?.factorySendQueue as FactorySendQueueBridge | undefined;
+    const request = { sessionId: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', box: 'dock' as const, text: 'Check the export.' };
+
+    expect(bridge).toMatchObject({
+      type: expect.any(Function), act: expect.any(Function), snapshot: expect.any(Function), onChanged: expect.any(Function),
+    });
+    await bridge?.type(request);
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_SEND_TYPE, request);
+    await bridge?.snapshot();
+    expect(ipcRenderer.invoke).toHaveBeenCalledWith(IPC.FACTORY_SEND_QUEUE_SNAPSHOT);
   });
 
   it('exposes userTerminal, wired to its IPC channels', async () => {

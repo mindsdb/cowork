@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest';
+import { SEND_RECORD_TEXT_MAX_CHARS, TRAY_NOTE_MAX_CHARS, TRAY_SEND_MAX_NOTES } from './factory-contract';
+import { readSendQueueAction, readSendTypeRequest } from './factory-send-queue';
+
+const SESSION = '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23';
+const RECORD = `rec_${'0123456789abcdef'.repeat(2)}`;
+/* An emoji is two UTF-16 code units and one code point. */
+const EMOJI = '\u{1F600}';
+const LONE_HIGH = '\uD83D';
+const LONE_LOW = '\uDE00';
+
+describe('readSendTypeRequest', () => {
+  it('reads a text send and drops fields the window has no business sending', () => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'dock', text: 'Check the export.', id: RECORD, sendNow: true }))
+      .toEqual({ sessionId: SESSION, box: 'dock', text: 'Check the export.' });
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'chat_view', text: `ok ${EMOJI}` }))
+      .toEqual({ sessionId: SESSION, box: 'chat_view', text: `ok ${EMOJI}` });
+  });
+
+  /* Desktop main answers each of these with its own refusal, so the reader
+     lets them through. */
+  it.each([
+    ['empty text', ''],
+    ['a slash command', '/compact'],
+    ['a shell command', '!ls'],
+    ['text over the bound', 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1)],
+  ])('reads %s, which desktop main refuses itself', (_name, text) => {
+    expect(readSendTypeRequest({ sessionId: SESSION, box: 'dock', text })).toEqual({ sessionId: SESSION, box: 'dock', text });
+  });
+
+  it.each<[string, unknown]>([
+    ['no body', undefined],
+    ['null', null],
+    ['an array', [SESSION, 'dock', 'hi']],
+    ['a string', 'hi'],
+    ['no session', { box: 'dock', text: 'hi' }],
+    ['an empty session', { sessionId: '', box: 'dock', text: 'hi' }],
+    ['a session that is not a UUID4', { sessionId: 'build-1', box: 'dock', text: 'hi' }],
+    ['an uppercase session', { sessionId: SESSION.toUpperCase(), box: 'dock', text: 'hi' }],
+    ['an unknown box', { sessionId: SESSION, box: 'terminal', text: 'hi' }],
+    ['no box', { sessionId: SESSION, text: 'hi' }],
+    ['no text', { sessionId: SESSION, box: 'dock' }],
+    ['null text', { sessionId: SESSION, box: 'dock', text: null }],
+    ['text that is not a string', { sessionId: SESSION, box: 'dock', text: 42 }],
+    ['a lone high surrogate', { sessionId: SESSION, box: 'dock', text: `cut ${LONE_HIGH}` }],
+    ['a lone low surrogate', { sessionId: SESSION, box: 'dock', text: `${LONE_LOW} cut` }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendTypeRequest(value)).toBeNull();
+  });
+});
+
+describe('readSendQueueAction', () => {
+  it.each(['send_now', 'send_anyway', 'remove'] as const)('reads %s on a tray send or a text send, and drops other fields', (action) => {
+    expect(readSendQueueAction({ action, id: 'ts_1', text: 'ignored' })).toEqual({ action, id: 'ts_1' });
+    expect(readSendQueueAction({ action, id: RECORD })).toEqual({ action, id: RECORD });
+  });
+
+  it.each(['send_now', 'send_anyway', 'remove'] as const)('refuses %s with no id, an empty id or an id that is not a string', (action) => {
+    expect(readSendQueueAction({ action })).toBeNull();
+    expect(readSendQueueAction({ action, id: '' })).toBeNull();
+    expect(readSendQueueAction({ action, id: 7 })).toBeNull();
+  });
+
+  it('reads take_returned only for a send record id', () => {
+    expect(readSendQueueAction({ action: 'take_returned', id: RECORD, box: 'dock' })).toEqual({ action: 'take_returned', id: RECORD });
+    expect(readSendQueueAction({ action: 'take_returned', id: 'ts_1' })).toBeNull();
+  });
+
+  it.each([
+    ['a tray send id', 'ts_1'],
+    ['uppercase hex', `rec_${'0123456789ABCDEF'.repeat(2)}`],
+    ['31 hex digits', `rec_${'0123456789abcdef'.repeat(2).slice(1)}`],
+    ['33 hex digits', `${RECORD}0`],
+    ['another prefix', `req_${'0123456789abcdef'.repeat(2)}`],
+    ['a trailing newline', `${RECORD}\n`],
+  ])('refuses edit_text and take_returned on %s', (_name, id) => {
+    expect(readSendQueueAction({ action: 'edit_text', id, text: 'new words' })).toBeNull();
+    expect(readSendQueueAction({ action: 'take_returned', id })).toBeNull();
+  });
+
+  it('reads edit_text with any well-formed text, so desktop main answers an empty or overlong one itself', () => {
+    expect(readSendQueueAction({ action: 'edit_text', id: RECORD, text: 'new words', notes: [] }))
+      .toEqual({ action: 'edit_text', id: RECORD, text: 'new words' });
+    expect(readSendQueueAction({ action: 'edit_text', id: RECORD, text: '' })).toEqual({ action: 'edit_text', id: RECORD, text: '' });
+    const long = 'x'.repeat(SEND_RECORD_TEXT_MAX_CHARS + 1);
+    expect(readSendQueueAction({ action: 'edit_text', id: RECORD, text: long })).toEqual({ action: 'edit_text', id: RECORD, text: long });
+  });
+
+  it.each<[string, unknown]>([
+    ['no text', undefined],
+    ['null text', null],
+    ['text that is not a string', ['new words']],
+    ['a lone surrogate', `new ${LONE_HIGH}`],
+  ])('refuses edit_text with %s', (_name, text) => {
+    expect(readSendQueueAction({ action: 'edit_text', id: RECORD, text })).toBeNull();
+  });
+
+  it("reads edit_notes with each note's new words or null for a highlight, and drops other fields", () => {
+    expect(readSendQueueAction({
+      action: 'edit_notes', id: 'ts_1', text: 'ignored',
+      notes: [{ noteId: 'tn_1', note: 'Is this cached?', quote: 'ignored' }, { noteId: 'tn_2', note: null }],
+    })).toEqual({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: 'Is this cached?' }, { noteId: 'tn_2', note: null }] });
+  });
+
+  /* TRAY_NOTE_MAX_CHARS counts code points, as the sidecar's model does, so
+     a note of emoji at the bound reads although it holds twice as many
+     UTF-16 code units. */
+  it('bounds each note by code points', () => {
+    const atBound = EMOJI.repeat(TRAY_NOTE_MAX_CHARS);
+    expect(readSendQueueAction({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: atBound }] }))
+      .toEqual({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: atBound }] });
+    expect(readSendQueueAction({ action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: `${atBound}x` }] })).toBeNull();
+  });
+
+  it('reads as many notes as a send carries, and no more', () => {
+    const notes = (count: number) => Array.from({ length: count }, (_, index) => ({ noteId: `tn_${index}`, note: null }));
+    expect(readSendQueueAction({ action: 'edit_notes', id: 'ts_1', notes: notes(TRAY_SEND_MAX_NOTES) }))
+      .toEqual({ action: 'edit_notes', id: 'ts_1', notes: notes(TRAY_SEND_MAX_NOTES) });
+    expect(readSendQueueAction({ action: 'edit_notes', id: 'ts_1', notes: notes(TRAY_SEND_MAX_NOTES + 1) })).toBeNull();
+  });
+
+  it.each<[string, unknown]>([
+    ['no id', { action: 'edit_notes', notes: [{ noteId: 'tn_1', note: 'hi' }] }],
+    ['an empty id', { action: 'edit_notes', id: '', notes: [{ noteId: 'tn_1', note: 'hi' }] }],
+    ['no notes', { action: 'edit_notes', id: 'ts_1' }],
+    ['notes that are not a list', { action: 'edit_notes', id: 'ts_1', notes: { tn_1: 'hi' } }],
+    ['an empty list', { action: 'edit_notes', id: 'ts_1', notes: [] }],
+    ['a note that is not an object', { action: 'edit_notes', id: 'ts_1', notes: ['hi'] }],
+    ['a note with no id', { action: 'edit_notes', id: 'ts_1', notes: [{ note: 'hi' }] }],
+    ['a note with an empty id', { action: 'edit_notes', id: 'ts_1', notes: [{ noteId: '', note: 'hi' }] }],
+    ['a note with no words field', { action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1' }] }],
+    ['words that are not a string', { action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: 3 }] }],
+    ['words with a lone surrogate', { action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: `a${LONE_LOW}` }] }],
+    ['one bad note among good ones', { action: 'edit_notes', id: 'ts_1', notes: [{ noteId: 'tn_1', note: 'hi' }, { noteId: 'tn_2' }] }],
+  ])('refuses edit_notes with %s', (_name, value) => {
+    expect(readSendQueueAction(value)).toBeNull();
+  });
+
+  it.each<[string, unknown]>([
+    ['no body', undefined],
+    ['null', null],
+    ['an array', ['remove', RECORD]],
+    ['no action', { id: RECORD }],
+    ['an unknown action', { action: 'resolve', id: RECORD }],
+    ['an action that is not a string', { action: 1, id: RECORD }],
+  ])('refuses %s', (_name, value) => {
+    expect(readSendQueueAction(value)).toBeNull();
+  });
+});

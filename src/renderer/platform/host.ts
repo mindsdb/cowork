@@ -56,6 +56,7 @@ import type { LegacyStateVerdict } from '../cowork/lib/accountLocalState';
 import { isMobileShell, mobileShell } from '../lib/mobileShell';
 import { factoryLaunchHost } from './factory-launch';
 import { factoryTrayHost } from './factory-tray';
+import { factorySendQueueHost } from './factory-send-queue';
 import { factoryStartHost } from './factory-start';
 import { keepScreenAwake } from '../lib/screenWakeLock';
 import { CUSTOM_MCP_REDIRECT_URI } from '../../shared/custom-mcp';
@@ -855,6 +856,7 @@ export async function restartServer(): Promise<void> {
 export const factoryStart = factoryStartHost(isElectron ? bridge.factoryStart : undefined);
 export const factoryLaunch = factoryLaunchHost(isElectron ? bridge.factoryLaunch : undefined);
 export const factoryTray = factoryTrayHost(isElectron ? bridge.factoryTray : undefined);
+export const factorySendQueue = factorySendQueueHost(isElectron ? bridge.factorySendQueue : undefined);
 
 /* Desktop layout storage and native tab-close events, when supported by the shell. */
 export const factoryWorkspace: FactoryWorkspaceBridge | null = (isElectron ? bridge.factoryWorkspace : undefined) ?? null;
@@ -2751,6 +2753,7 @@ export const host = {
   factoryWorkspace,
   factoryLaunch,
   factoryTray,
+  factorySendQueue,
   userTerminal,
   checkInstall,
   checkConfigured,

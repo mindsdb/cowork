@@ -624,7 +624,9 @@ export function useLibraryTray({ pageId, connected, changed, pageWriter, snapsho
     const shown = stillShown(forPage);
     /* The tray opens on every outcome, so a Cmd+Enter from the reader shows
        where its notes went, as the tab it opens on says. */
-    if (outcome.kind === 'typed') {
+    /* A queued send holds its notes as a typed one does, so they leave the
+       tray and the Sent tab lists the send. */
+    if (outcome.kind === 'typed' || outcome.kind === 'queued') {
       changeNotes(forPage, rows => rows.filter(row => !noteIds.has(row.note_id)));
       update(forPage, { tab: 'sent' });
       if (shown) setOpen(true);

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { IpcRendererEvent } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
-import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factoryStartBridge } from './preload-bridge';
+import { factoryHealthBridge, factoryLaunchBridge, factoryRecordsBridge, factorySendQueueBridge, factoryStartBridge } from './preload-bridge';
 
 type Listener = (event: IpcRendererEvent, ...args: unknown[]) => void;
 
@@ -222,5 +222,41 @@ describe('factoryLaunchBridge', () => {
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_QUIT_ASK_CLOSED)?.size).toBe(0);
     expect(ipc.listeners.get(IPC.FACTORY_AGENT_RELAUNCHED)?.size).toBe(0);
+  });
+});
+
+describe('factorySendQueueBridge', () => {
+  it('invokes one channel per call, with its argument', async () => {
+    const ipc = fakeIpc();
+    const bridge = factorySendQueueBridge(ipc as never);
+    const request = { sessionId: '9e4a6b1c-2d3e-4f50-8a61-7b8c9d0e1f23', box: 'dock' as const, text: 'Check the export.' };
+    const action = { action: 'remove' as const, id: 'ts_1' };
+
+    await expect(bridge.type(request)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_TYPE}`);
+    await expect(bridge.act(action)).resolves.toBe(`answer from ${IPC.FACTORY_SEND_QUEUE_ACT}`);
+    await expect(bridge.snapshot()).resolves.toBe(`answer from ${IPC.FACTORY_SEND_QUEUE_SNAPSHOT}`);
+
+    expect(ipc.invoke.mock.calls).toEqual([
+      [IPC.FACTORY_SEND_TYPE, request],
+      [IPC.FACTORY_SEND_QUEUE_ACT, action],
+      [IPC.FACTORY_SEND_QUEUE_SNAPSHOT],
+    ]);
+  });
+
+  it('hands each pushed snapshot to the listener until it unsubscribes', () => {
+    const ipc = fakeIpc();
+    const listener = vi.fn();
+    const unsubscribe = factorySendQueueBridge(ipc as never).onChanged(listener);
+    const push = (snapshot: unknown) => {
+      for (const each of ipc.listeners.get(IPC.FACTORY_SEND_QUEUE_CHANGED) ?? []) each({} as IpcRendererEvent, snapshot);
+    };
+    const first = { queues: [], returned: [] };
+
+    push(first);
+    unsubscribe();
+    push({ queues: [], returned: [] });
+
+    expect(listener.mock.calls).toEqual([[first]]);
+    expect(ipc.listeners.get(IPC.FACTORY_SEND_QUEUE_CHANGED)?.size).toBe(0);
   });
 });

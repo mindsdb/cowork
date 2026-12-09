@@ -8,6 +8,7 @@
  */
 
 import type { TrayReason, TraySendNote } from './factory-contract';
+import type { SendHoldReason } from './factory-send-queue';
 
 /* What desktop main's screen check (src/main/factory/claude-screen.ts) saw
    in the writer's tab when it held a send, for the window's words:
@@ -77,6 +78,20 @@ export type TraySendOutcome =
     readonly sendId: string;
     readonly agentName: string;
     readonly state: 'typed' | 'next_step';
+  }
+  /* The sidecar or desktop main held the send before Cowork typed any of it,
+     and desktop main keeps it in the writer's send queue
+     (src/shared/factory-send-queue.ts) until the writer can take it, the
+     user acts on it, or the queue drains. `detail` `screen` says desktop
+     main's screen check held it, with `screen` naming what blocked the
+     typing, as for `returned`. */
+  | {
+    readonly kind: 'queued';
+    readonly sendId: string;
+    readonly agentName: string;
+    readonly reason: SendHoldReason;
+    readonly detail?: 'screen';
+    readonly screen?: ScreenBlocker;
   }
   /* Nothing was submitted, and the notes are in the tray again. `sendId` is
      null when the sidecar refused the send before it made one: `stale_passage`

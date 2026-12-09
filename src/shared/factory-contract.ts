@@ -759,7 +759,11 @@ export function isLibraryCreatePath(path: string): boolean {
  * The Library tray. The window adds, lists and removes a page's notes, and
  * resolves a send or takes it back to the tray (Back to tray). Desktop main alone posts a send and its delivery, with the
  * window's proof and the launch's app secret, and types the send's parts into
- * the writer's terminal. The paths and limits are mirrored under the same
+ * the writer's terminal. A send that desktop main or the sidecar held before
+ * any typing waits in desktop main's send queue
+ * (src/shared/factory-send-queue.ts), and desktop main posts its release
+ * checks and the user's edits of its notes. The
+ * paths and limits are mirrored under the same
  * names in cowork-server's cowork/factory/contract.py, and the literals and
  * bodies in cowork/factory/tray_contracts.py; factory-contract.test.ts pins
  * both against the paired sidecar.
@@ -776,6 +780,18 @@ export const FACTORY_TRAY_RESOLVE_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/r
    `typed`, `next_step`, `read` and `answered`; the sidecar refuses it while
    the send is `sending`. */
 export const FACTORY_TRAY_TAKE_BACK_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/take_back';
+/* A queued send's release check. Desktop main posts a TrayRelease before it
+   types a `queued` send, and the sidecar answers a TraySendAnswer from a
+   fresh read of the send's own session: `to_type` with the stored parts,
+   which moves the send to `sending`; `queued` with a new reason; or `held`
+   when its terminal is gone. The sidecar refuses a send that is not queued
+   with `send_not_queued`. */
+export const FACTORY_TRAY_RELEASE_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/release';
+/* The user's Edit of a queued send's notes. Desktop main posts a
+   TrayNotesEdit, and the sidecar writes each note's new words to its tray
+   note, rebuilds the send's message from its stored lines, and answers the
+   TraySendRow. Only on a `queued` send (`send_not_queued`). */
+export const FACTORY_TRAY_SEND_NOTES_PATH = FACTORY_TRAY_SENDS_PATH + '/{send_id}/notes';
 
 /* A tray route with its `{note_id}` or `{send_id}` filled, encoded as one path segment. */
 export function trayNotePath(noteId: string): string {
@@ -789,6 +805,12 @@ export function trayResolvePath(sendId: string): string {
 }
 export function trayTakeBackPath(sendId: string): string {
   return FACTORY_TRAY_TAKE_BACK_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
+export function trayReleasePath(sendId: string): string {
+  return FACTORY_TRAY_RELEASE_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
+}
+export function traySendNotesPath(sendId: string): string {
+  return FACTORY_TRAY_SEND_NOTES_PATH.replace('{send_id}', () => encodeURIComponent(sendId));
 }
 
 /* The longest message desktop main types into a Claude Code tab; a longer set
@@ -836,11 +858,17 @@ export const TRAY_SENDING_TIMEOUT_SECONDS = 120;
    (`taken_back`), as TRAY_REASONS says. A returned
    send whose whole message a later prompt holds, as when the user submits
    what a stopped send left in the input, is read after all, and its notes
-   leave the tray. */
-export const TRAY_SEND_STATES = ['sending', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const;
+   leave the tray.
+
+   `queued` is a send held before Cowork typed any of it: the sidecar keeps
+   its message parts and its hold reason (TRAY_HOLD_REASONS), and desktop
+   main keeps it in the writer's send queue. A release check that finds the
+   writer can take text moves it to `sending`. Desktop main's `removed` or
+   `tab_gone` report returns it and closes it for good. */
+export const TRAY_SEND_STATES = ['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const;
 export type TraySendState = (typeof TRAY_SEND_STATES)[number];
 /* The states the Sent tab lists and counts as open. */
-export const TRAY_OPEN_STATES = ['sending', 'typed', 'next_step', 'read', 'answered'] as const satisfies readonly TraySendState[];
+export const TRAY_OPEN_STATES = ['sending', 'queued', 'typed', 'next_step', 'read', 'answered'] as const satisfies readonly TraySendState[];
 
 /* Why a send typed nothing. `stale_passage`, `no_writer` and
    `harness_not_supported` are the send's 422 refusals; the others return the
@@ -881,11 +909,18 @@ export const TRAY_OPEN_STATES = ['sending', 'typed', 'next_step', 'read', 'answe
    holds a send that would take the writer's tab to more open sends, the ones
    the Sent tab lists with Resolve and Back to tray, than desktop main
    watches for one tab (tray-send.ts's OPEN_SENDS_MAX); Resolve or Back to
-   tray on one of them frees one. */
+   tray on one of them frees one.
+
+   `removed_by_user`, `restarted` and `switched_accounts`
+   (TRAY_REMOVED_REASONS) return a queued send that desktop main took out of
+   its send queue unsent: the user's Remove, a quit or restart of Cowork, or
+   a sign-out or account switch while the send was queued. Each closes the
+   send for good. */
 export const TRAY_REASONS = [
   'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'tab_gone',
   'stale_passage', 'no_writer', 'harness_not_supported', 'input_not_clear', 'not_delivered', 'taken_back',
   'writer_paused', 'taken_back_by_user', 'stopped_by_hook', 'open_sends_limit',
+  'removed_by_user', 'restarted', 'switched_accounts',
 ] as const;
 export type TrayReason = (typeof TRAY_REASONS)[number];
 /* The reasons desktop main reports with a `queued` delivery. `needs_you`
@@ -899,11 +934,26 @@ export type TrayReason = (typeof TRAY_REASONS)[number];
    `input_not_clear` instead. `open_sends_limit`: the tab already has as
    many sends in TRAY_OPEN_STATES as desktop main watches for one tab. A
    returned send a resubmit may still read never counts: at most
-   TRAY_REOPENABLE_KEPT of them stay open per writer. */
+   TRAY_REOPENABLE_KEPT of them stay open per writer. A report whose reason
+   is also in TRAY_HOLD_REASONS queues the send, and one of `not_delivered`
+   or `open_sends_limit` returns it. */
 export const TRAY_QUEUED_REASONS = [
   'unsent_text', 'input_not_clear', 'not_delivered', 'needs_you', 'no_input_state', 'writer_paused',
   'open_sends_limit',
 ] as const satisfies readonly TrayReason[];
+/* The reasons a `queued` send carries, which its line in the send queue
+   names: the writer waits on the user (`needs_you`), takes no text yet
+   (`no_input_state`), stopped and waits for Resume (`stopped`), may hold the
+   user's unsent text (`unsent_text`), holds a menu, a command or a paste in
+   its input (`input_not_clear`), or Factory paused it (`writer_paused`). */
+export const TRAY_HOLD_REASONS = [
+  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
+] as const satisfies readonly TrayReason[];
+export type TrayHoldReason = (typeof TRAY_HOLD_REASONS)[number];
+/* Why desktop main took a queued send out of its queue unsent, which its
+   `removed` delivery carries. */
+export const TRAY_REMOVED_REASONS = ['removed_by_user', 'restarted', 'switched_accounts'] as const satisfies readonly TrayReason[];
+export type TrayRemovedReason = (typeof TRAY_REMOVED_REASONS)[number];
 /* The returned sends a resubmit of Cowork's message may still read
    (TraySendRow.closed is false for them while the writer's launch that
    returned them runs): the user's key or a restore put the message back in
@@ -950,10 +1000,13 @@ export type TrayScreenTurn = (typeof TRAY_SCREEN_TURNS)[number];
 export const TRAY_TAKE_BACK_EVIDENCE = ['queued', 'fresh', 'restored', 'stopped'] as const;
 export type TrayTakeBackEvidence = (typeof TRAY_TAKE_BACK_EVIDENCE)[number];
 /* The `detail` codes of the tray routes' 404, 409 and 422 refusals, beside
-   the 422 reasons above. */
+   the 422 reasons above. `send_queued` (409) refuses Resolve and Back to tray
+   on a `queued` send, so the sidecar never closes a send desktop main may be
+   typing. `send_not_queued` (409) refuses a release or a notes edit on a send
+   that is not `queued`. */
 export const TRAY_REFUSALS = [
   'not_found', 'request_conflict', 'note_not_in_tray', 'delivery_conflict', 'send_not_open',
-  'delivery_pending', 'page_check_failed', 'invalid_argument',
+  'delivery_pending', 'page_check_failed', 'invalid_argument', 'send_queued', 'send_not_queued',
 ] as const;
 export type TrayRefusal = (typeof TRAY_REFUSALS)[number];
 /* The harnesses a page's writer can run, as its launch names them. */
@@ -968,10 +1021,22 @@ export type TrayWriterHarness = (typeof TRAY_WRITER_HARNESSES)[number];
    resolves it (restore-watch.ts). Claude Code 2.1.337 folds a queued
    message into the running turn only after its UserPromptSubmit hooks end,
    so the sidecar folds no prompt that holds the send while the row shows.
-   Neither changes the send. */
-export const TRAY_DELIVERY_RESULTS = ['written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done'] as const;
+   Neither changes the send.
+
+   On a `queued` send: `queued` with a reason in TRAY_HOLD_REASONS changes
+   its reason, `written` follows a release that moved it to `sending`,
+   `tab_gone` returns it, and `removed` returns it with a
+   TRAY_REMOVED_REASONS reason. The last two close it for good. The sidecar
+   refuses `removed` on a send in any other state with `delivery_conflict`. */
+export const TRAY_DELIVERY_RESULTS = [
+  'written', 'queued', 'tab_gone', 'taken_back', 'hooks_running', 'hooks_done', 'removed',
+] as const;
 export type TrayDeliveryResult = (typeof TRAY_DELIVERY_RESULTS)[number];
-export const TRAY_DELIVERED = ['to_type', 'held'] as const;
+/* How a send's answer reached desktop main. `to_type` names the tab and the
+   parts to type. `queued`: the sidecar holds the send, with its parts, and
+   desktop main keeps it in its send queue. `held`: the sidecar returned the
+   notes with the answer's reason, which happens only for `tab_gone`. */
+export const TRAY_DELIVERED = ['to_type', 'queued', 'held'] as const;
 export type TrayDelivered = (typeof TRAY_DELIVERED)[number];
 /* A typed part is the user's words, typed as keys; a pasted part is a fenced
    passage of the page's text, typed as one bracketed paste. */
@@ -1101,15 +1166,19 @@ export interface TraySendAnswer {
   readonly agent_name: string;
   readonly harness: 'claude_code' | 'codex_tab';
   readonly delivered: TrayDelivered;
+  /* Set with `queued`, from TRAY_HOLD_REASONS, and with `held`. */
   readonly reason: TrayReason | null;
+  /* Set with `to_type` only. */
   readonly writer_state: 'idle' | 'working' | null;
+  /* The message, with `to_type` and with `queued`; empty with `held`. */
   readonly parts: readonly TrayPart[];
   readonly inline: boolean;
   /* The writer answered an ask in its tab since its latest prompt, so a lone
-     digit in its input may be that dialog's answer, not a draft. */
+     digit in its input may be that dialog's answer, not a draft. Set with
+     `to_type` only. */
   readonly asked_since_prompt: boolean;
   /* The writer's latest prompts, newest first, at most TRAY_RECENT_PROMPTS.
-     Empty when the answer holds the send. */
+     Empty unless the answer is `to_type`. */
   readonly recent_prompts: readonly TrayPrompt[];
 }
 
@@ -1118,7 +1187,9 @@ export interface TrayStaleNotes {
   readonly notes: readonly string[];
 }
 
-/* Mirrored as TrayDelivery. `reason` is required with `queued`. `at` is the
+/* Mirrored as TrayDelivery. `reason` is required with `queued`, from
+   TRAY_QUEUED_REASONS, and with `removed`, from TRAY_REMOVED_REASONS, and
+   refused with any other result. `at` is the
    aware time of the user's take-back key, required with `taken_back` and
    refused with any other result. `entered_at` is the aware time just before
    desktop main wrote Cowork's Enter, required with `written` and refused
@@ -1138,8 +1209,8 @@ export interface TrayStaleNotes {
    never reads the send that key returned. */
 export interface TrayDelivery {
   readonly result: TrayDeliveryResult;
-  /* Required when `result` is `queued`. */
-  readonly reason: TrayQueuedReason | null;
+  /* Required when `result` is `queued` or `removed`. */
+  readonly reason: TrayQueuedReason | TrayRemovedReason | null;
   /* When the user's take-back key reached desktop main, or with `restored`
      or `stopped` evidence when its mirror first drew the restore or the
      stop row; for `hooks_running` and `hooks_done`, when its mirror first
@@ -1154,6 +1225,21 @@ export interface TrayDelivery {
      that holds its message when the evidence says Claude Code runs nothing
      of it. */
   readonly evidence: TrayTakeBackEvidence | null;
+  /* The user's Send now typed the queued send, which counts one `redirect`
+     intervention. Allowed with `written` only. Absent reads as false, the
+     sidecar's default, so a delivery that isn't a Send now's `written`
+     leaves it out. */
+  readonly send_now?: boolean;
+}
+
+/* Mirrored as TraySendRowNote: one note of a queued send, for Edit and Copy
+   as Markdown. `note` is the user's words, null for a highlight, and `line`
+   is the source line the send names for the note's passage. */
+export interface TraySendRowNote {
+  readonly note_id: string;
+  readonly anchor: TrayAnchor;
+  readonly note: string | null;
+  readonly line: number;
 }
 
 /* Mirrored as TraySendRow and TraySendList. */
@@ -1184,9 +1270,34 @@ export interface TraySendRow {
      true, and keeps reporting its prompt for the turns alone until that
      prompt has left the box and the queue (TrayDelivery.evidence). */
   readonly closed: boolean;
+  /* The send's notes in its note order, only while it is `queued`; empty in
+     every other state. */
+  readonly notes: readonly TraySendRowNote[];
 }
 export interface TraySendList {
   readonly sends: readonly TraySendRow[];
+}
+
+/* Mirrored as TrayRelease: desktop main's body for a queued send's release
+   check. `screen` is the writer's screen read, as TraySendRequest.screen
+   carries it, or null when the screen can't tell. `send_now` is the user's
+   Send now: the sidecar answers `to_type` whatever the writer's state, except
+   while the writer waits on the user (`needs_you`) or its terminal is gone. */
+export interface TrayRelease {
+  readonly screen: TrayScreenRead | null;
+  readonly send_now: boolean;
+}
+
+/* Mirrored as TrayNoteEdit and TrayNotesEdit: the user's Edit of a queued
+   send's notes. Each `note_id` names one of the send's notes, and `note` is
+   its new words, at most TRAY_NOTE_MAX_CHARS code points, or null for a
+   highlight. The quotes stay as the send holds them. */
+export interface TrayNoteEdit {
+  readonly note_id: string;
+  readonly note: string | null;
+}
+export interface TrayNotesEdit {
+  readonly notes: readonly TrayNoteEdit[];
 }
 
 /* Mirrored as TraySendChangedData in cowork-server's cowork/factory/events.py:
@@ -1198,6 +1309,141 @@ export interface TraySendChangedData {
   readonly state: TraySendState;
   readonly reason: TrayReason | null;
   readonly note_count: number;
+}
+
+/*
+ * Send records. A text send is the user's text that desktop main types into
+ * a hosted tab from Chat or the coordinator's panel. Desktop main makes each
+ * record's id and writes the record, with the window's proof, as the text
+ * waits in its send queue, types, or leaves the queue; the sidecar keeps the
+ * text only while the record is `queued`. The literals and bodies are
+ * mirrored under the same names in cowork-server's
+ * cowork/factory/send_record_contracts.py, and the paths under the same
+ * names in its cowork/factory package; factory-contract.test.ts pins both
+ * against the paired sidecar.
+ */
+export const FACTORY_SEND_RECORDS_PATH = '/api/v1/factory/send-records';
+/* The one route that writes a record: a PUT of a SendRecordWrite, answered
+   with a SendRecordAnswer. Without the window's proof it answers 403 and
+   records nothing. */
+export const FACTORY_SEND_RECORD_PATH = FACTORY_SEND_RECORDS_PATH + '/{record_id}';
+/* The start read: the owner's `queued` tray sends, with their notes, and
+   `queued` send records, with their text (QueuedSends). Desktop main reads
+   it at the first sidecar ready of an app run, and never after a
+   sidecar-only restart. */
+export const FACTORY_QUEUED_SENDS_PATH = '/api/v1/factory/queued-sends';
+
+/* The send record route with its `{record_id}` filled, encoded as one path segment. */
+export function sendRecordPath(recordId: string): string {
+  return FACTORY_SEND_RECORD_PATH.replace('{record_id}', () => encodeURIComponent(recordId));
+}
+
+/* A send record's id, which desktop main makes: `rec_` and 32 lowercase hex
+   digits. */
+export const SEND_RECORD_ID_PATTERN = /^rec_[0-9a-f]{32}$/;
+/* The most characters a text send carries, counted in code points as the
+   sidecar's model counts them: TRAY_TYPED_MAX_CHARS, the longest message
+   desktop main types. */
+export const SEND_RECORD_TEXT_MAX_CHARS = TRAY_TYPED_MAX_CHARS;
+
+/* The box a text send came from: Chat's own box (`chat_view`) or the
+   coordinator's panel (`dock`). Its words go back there when the send
+   leaves the queue unsent. */
+export const SEND_BOXES = ['chat_view', 'dock'] as const;
+export type SendBox = (typeof SEND_BOXES)[number];
+/* Where a send record stands. `queued` waits in desktop main's send queue
+   and keeps its text. `written` is typed, and keeps only its text's SHA-256
+   and length, which mark the turn whose prompt holds it as the user's typed
+   words. `tab_gone` and `removed` left the queue unsent and dropped the
+   text. */
+export const SEND_RECORD_STATES = ['queued', 'written', 'tab_gone', 'removed'] as const;
+export type SendRecordState = (typeof SEND_RECORD_STATES)[number];
+/* A record's reason: why a `queued` record waits, the same hold reasons as
+   TRAY_HOLD_REASONS, or why a `removed` record left the queue, the same as
+   TRAY_REMOVED_REASONS. */
+export const SEND_RECORD_REASONS = [
+  'needs_you', 'no_input_state', 'stopped', 'unsent_text', 'input_not_clear', 'writer_paused',
+  'removed_by_user', 'restarted', 'switched_accounts',
+] as const satisfies readonly (TrayHoldReason | TrayRemovedReason)[];
+export type SendRecordReason = (typeof SEND_RECORD_REASONS)[number];
+/* The `detail` codes of the send record routes' refusals, which the sidecar
+   also puts in ERROR_CODE_HEADER: `not_found` (404) for an unknown session
+   or one the owner doesn't hold, `send_record_closed` (409) for a write on a
+   record no longer `queued` that doesn't repeat its final state,
+   `invalid_argument` (422) for a body that breaks SendRecordWrite's rules,
+   and `harness_not_supported` (422) for a session that runs neither
+   `claude_code` nor `codex_tab`. */
+export const SEND_RECORD_REFUSALS = ['not_found', 'send_record_closed', 'invalid_argument', 'harness_not_supported'] as const;
+export type SendRecordRefusal = (typeof SEND_RECORD_REFUSALS)[number];
+
+/* Mirrored as SendRecordWrite: desktop main's body for a record write. The
+   first write sets the record's session and box, and every later write must
+   repeat them. A `queued` write creates the record or updates a queued one
+   (the first write, a release check, or an Edit with new text) and answers
+   the writer's fresh state for the session. `written` drops the text, and
+   `tab_gone` and `removed` close the record and drop it. A write on a record
+   that is no longer `queued` answers the record as it stands when it repeats
+   the record's final state. */
+export interface SendRecordWrite {
+  readonly state: SendRecordState;
+  /* The hosted tab's Cowork session id. */
+  readonly session_id: string;
+  readonly box: SendBox;
+  /* 1 to SEND_RECORD_TEXT_MAX_CHARS code points; required with `queued`,
+     refused otherwise. */
+  readonly text: string | null;
+  /* Only with `removed`, and then required, from TRAY_REMOVED_REASONS. */
+  readonly reason: SendRecordReason | null;
+  /* The writer's screen read, as TrayRelease.screen; only with `queued`. */
+  readonly screen: TrayScreenRead | null;
+  /* With `queued`, the user's Send now asks for a `to_type` answer as
+     TrayRelease.send_now does. With `written`, it counts one `redirect`
+     intervention, on the record's first move to `written` only. */
+  readonly send_now: boolean;
+  /* When desktop main pressed Cowork's Enter, an aware time; required with
+     `written`, refused otherwise. */
+  readonly entered_at: string | null;
+}
+
+/* Mirrored as SendRecordRow and SendRecordList: one text send as the
+   sidecar keeps it. */
+export interface SendRecordRow {
+  readonly record_id: string;
+  readonly session_id: string;
+  readonly agent_name: string;
+  readonly box: SendBox;
+  readonly state: SendRecordState;
+  readonly reason: SendRecordReason | null;
+  /* The text, only while the record is `queued`. */
+  readonly text: string | null;
+  readonly created_at: string;
+  readonly updated_at: string;
+  readonly written_at: string | null;
+}
+export interface SendRecordList {
+  readonly records: readonly SendRecordRow[];
+}
+
+/* Mirrored as SendRecordAnswer: the record write's answer. `delivered` is
+   set for a `queued` write that leaves the record queued (`queued`, with
+   the record's new reason) or ready to type (`to_type`), and null for every
+   other write, a `queued` write whose writer's terminal is gone included,
+   which moves the record to `tab_gone`. `writer_state`, `asked_since_prompt`
+   and `recent_prompts` carry what TraySendAnswer carries with `to_type`. */
+export interface SendRecordAnswer {
+  readonly record: SendRecordRow;
+  readonly delivered: 'to_type' | 'queued' | null;
+  readonly harness: 'claude_code' | 'codex_tab';
+  readonly writer_state: 'idle' | 'working' | null;
+  readonly asked_since_prompt: boolean;
+  /* The writer's latest prompts, newest first, at most TRAY_RECENT_PROMPTS. */
+  readonly recent_prompts: readonly TrayPrompt[];
+}
+
+/* Mirrored as QueuedSends: the start read's answer. */
+export interface QueuedSends {
+  readonly tray: readonly TraySendRow[];
+  readonly records: readonly SendRecordRow[];
 }
 
 /* Desktop main and cowork/factory/contract.py share the stop command routes.

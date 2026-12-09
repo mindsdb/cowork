@@ -125,7 +125,7 @@ function answer(overrides: Partial<TraySendAnswer> = {}): TraySendAnswer {
 const UNAVAILABLE: TraySendOutcome = { kind: 'failed', failure: 'unavailable' };
 const DELIVERY_PATH = /^\/api\/v1\/factory\/library\/tray\/sends\/([^/]+)\/delivery$/;
 
-function returned(reason: TrayReason, sendId = 'ts_1'): TraySendOutcome {
+function returned(reason: TrayReason, sendId = 'ts_1'): Extract<TraySendOutcome, { kind: 'returned' }> {
   return { kind: 'returned', sendId, agentName: 'start-work-12', reason, staleNoteIds: [] };
 }
 
