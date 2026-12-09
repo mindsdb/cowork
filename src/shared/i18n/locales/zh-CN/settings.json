@@ -336,6 +336,7 @@
     "notConfigured": "{provider} 尚未配置。请在上方“LLM 服务商”中添加其凭据，或选择其他服务商。",
     "unknownNotConfigured": "此服务商尚未配置。请在上方“LLM 服务商”中添加。",
     "failed": "{provider} 上次测试失败。请在上方“LLM 服务商”中检查，或选择其他服务商。",
+    "failedHosted": "{provider} 上次测试失败。请稍后再试。",
     "modelUnavailable": "{model} 不可用。请选择其他模型，或联系你的管理员。",
     "modelRestricted": "{model} 已被你所在组织的管理员限制使用。请选择其他模型。",
     "modelNeedsCredits": "{model} 需要积分。{link}后即可使用。",

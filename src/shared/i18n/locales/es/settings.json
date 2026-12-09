@@ -336,6 +336,7 @@
     "notConfigured": "{provider} no está configurado: agrega sus credenciales en Proveedores de LLM, arriba, o elige otro proveedor.",
     "unknownNotConfigured": "Este proveedor no está configurado. Agrégalo en Proveedores de LLM, arriba.",
     "failed": "{provider} falló en su última prueba: revísalo en Proveedores de LLM, arriba, o elige otro proveedor.",
+    "failedHosted": "{provider} falló en su última prueba. Vuelve a intentarlo en un momento.",
     "modelUnavailable": "{model} no está disponible. Elige otro modelo o contacta a tu administrador.",
     "modelRestricted": "Un administrador de tu organización restringió {model}. Elige otro modelo.",
     "modelNeedsCredits": "{model} necesita créditos. {link} para usarlo.",
