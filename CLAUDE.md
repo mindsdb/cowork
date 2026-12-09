@@ -19,7 +19,7 @@ PATH="/opt/homebrew/opt/node@20/bin:$PATH" npm run pack
 - Output: `release/mac-arm64/MindsHub Cowork.app`
 - Confirm with: `stat -f "%Sm" -t "%H:%M:%S" "release/mac-arm64/MindsHub Cowork.app"`
 - Code-sign warnings ("0 valid identities found") are expected in dev — ignore.
-- Build is the only way to verify Python server changes; the renderer is bundled into the same artifact.
+- The pack bundles the renderer but not cowork-server, which the app installs separately with `uv tool install`; test server changes in the cowork-server repo.
 
 > **iCloud builds** — If the repo lives under `~/Documents` (iCloud Drive), codesign will fail with
 > `resource fork, Finder information, or similar detritus not allowed` on the GPU Helper binary.
@@ -138,9 +138,9 @@ The embedded Claude Code terminal runs with this app's environment minus `COWORK
 
 Where cowork-server **and** its `anton-agent` dependency are installed from is centralized in [src/main/server-source.ts](src/main/server-source.ts) — shared by the installer and the auto-updater so they can't disagree (a PyPI updater must never clobber a git install, and vice-versa).
 
-Default: **git, branch `main`** for both — except **prod-kind builds, which default to `pypi`** (code fallback in `getChannel()`, plus `prod-build-installer.yml` bakes `server_channel: pypi` explicitly): they install the published wheel floored at the latest release version resolved at build time, never invoke git, and therefore skip the Xcode CLT step on macOS. The auto-updater still moves pypi installs to newer releases as they publish (the floor pins the install, not the ceiling). Note: local `npm run pack` builds are prod-kind (`build-config.json`), so they also default to pypi — export `COWORK_SERVER_CHANNEL=git` to exercise the git-channel installer from a local pack.
+Default: **git, branch `main`** for both — except **prod-kind builds, which default to `pypi`** (code fallback in `getChannel()`; `prod-build-deploy.yml` passes `build_kind: prod` to `build-installers.yml`): they install the published wheel floored at the latest release version resolved at build time, never invoke git, and therefore skip the Xcode CLT step on macOS. The auto-updater still moves pypi installs to newer releases as they publish (the floor pins the install, not the ceiling). Note: local `npm run pack` builds are prod-kind (`build-config.json`), so they also default to pypi — export `COWORK_SERVER_CHANNEL=git` to exercise the git-channel installer from a local pack.
 
-**Stable (staging-ring) builds also use pypi**, following the **rc pre-release stream**: cowork-server's `publish-staging.yml` publishes a PEP 440 pre-release (`0.YY.M.DD.SEQrcN`) on every staging push, pinning `anton-agent==<latest anton staging rc>` into the wheel for exact pairing, and `staging-build-installer.yml` passes `server_channel: pypi`. Installer and updater both resolve an exact target version (stream-aware: prod = latest stable via `info.version`, staging = latest incl. rc) and install `cowork-server==<target>`, restating the wheel's anton pin as a direct `--with anton-agent==<rc>` requirement — uv honors pre-release markers only in DIRECT requirements, so a transitive rc pin alone cannot resolve. No resolution-wide prerelease flag is ever set, so transitive deps can never drift onto alphas/betas. PyPI's `info.version` excludes pre-releases and prod never names an rc in a specifier, so **prod builds can never be offered an rc**; the updater scans pre-releases only for preview/stable build kinds. That is a guarantee about *offers*, not about what a machine can *hold*: a prod install can still carry an rc (e.g. a uv tool dir once shared with a staging build), and since an rc sorts above the stable it precedes, the plain newer-version check would report it up to date forever. The updater treats prod-holding-a-pre-release as off-stream and repairs it at boot — reinstall the latest stable, health-check, roll back to the rc if it cannot boot (say, against a database the rc migrated ahead), retry next launch (`decideStreamRepair` in `update-logic.ts`). Dev/preview builds stay on the git channel. Override via env (the parent `minds` repo sets these while developing):
+**Stable (staging-ring) builds also use pypi**, following the **rc pre-release stream**: cowork-server's `publish-staging.yml` publishes a PEP 440 pre-release (`0.YY.M.DD.SEQrcN`) on every staging push, pinning `anton-agent==<latest anton staging rc>` into the wheel for exact pairing, and `staging-build-deploy.yml` passes `server_channel: pypi`. Installer and updater both resolve an exact target version (stream-aware: prod = latest stable via `info.version`, staging = latest incl. rc) and install `cowork-server==<target>`, restating the wheel's anton pin as a direct `--with anton-agent==<rc>` requirement — uv honors pre-release markers only in DIRECT requirements, so a transitive rc pin alone cannot resolve. No resolution-wide prerelease flag is ever set, so transitive deps can never drift onto alphas/betas. PyPI's `info.version` excludes pre-releases and prod never names an rc in a specifier, so **prod builds can never be offered an rc**; the updater scans pre-releases only for preview/stable build kinds. That is a guarantee about *offers*, not about what a machine can *hold*: a prod install can still carry an rc (e.g. a uv tool dir once shared with a staging build), and since an rc sorts above the stable it precedes, the plain newer-version check would report it up to date forever. The updater treats prod-holding-a-pre-release as off-stream and repairs it at boot — reinstall the latest stable, health-check, roll back to the rc if it cannot boot (say, against a database the rc migrated ahead), retry next launch (`decideStreamRepair` in `update-logic.ts`). Dev/preview builds stay on the git channel. Override via env (the parent `minds` repo sets these while developing):
 
 | Env var | Default | Effect |
 |---|---|---|
@@ -159,12 +159,6 @@ export COWORK_SERVER_CHANNEL=pypi
 ```
 
 `anton` itself is also a uv git source inside cowork-server's `pyproject.toml` (`[tool.uv.sources] anton-agent = { git = …, branch = "main" }`), which governs `uv sync` / `make dev`. The `ANTON_REF` env override only affects the `uv tool install` (desktop) path.
-
-Sanity-check Python syntax before building (pack bundles files as-is without parsing):
-
-```sh
-python3 -c "import ast; ast.parse(open('server/anton_api/<file>.py').read())"
-```
 
 ## Architecture
 
@@ -257,4 +251,4 @@ Dark/light via `body[data-theme="dark"]` selector. Colors defined as CSS variabl
   it, set `COWORK_HUB_WORKSPACES_FORCE_ON=true` on the sidecar (ON only; it cannot switch the
   surface off), and use an org with two workspaces. Details in the README under "The MindsHub
   workspace selector".
-- Coding Mode is parked behind `CODING_MODE_OPTIONS_ENABLED=true` while unfinished — unset or anything else defaults to off, hiding its Settings section, the toggle, the floating corner button, and the harness picker entirely (`main/preload.ts` reads it once into `codingModeOptionsEnabled` on the bridge; `platform/host.ts` mirrors it, defaulting false on web too). Set it in the shell before `npm run dev`/`make dev` to develop against it.
+- Code mode is on unless `COWORK_CODE_MODE_AVAILABLE=false` (`main/preload.ts` reads it into `codeModeAvailable` on the bridge; `platform/host.ts` mirrors it and is false on web).
