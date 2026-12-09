@@ -677,8 +677,8 @@
       "stoppedNoItem": "L’agent qui a écrit cette page · arrêté : vos notes restent dans le panier",
       "no_input_state": "L’agent de {item} qui a écrit cette page · ne peut pas recevoir de saisie pour l’instant : vos notes restent dans le panier",
       "no_input_stateNoItem": "L’agent qui a écrit cette page · ne peut pas recevoir de saisie pour l’instant : vos notes restent dans le panier",
-      "tab_gone": "L’agent de {item} qui a écrit cette page · son terminal s’est fermé : vos notes restent dans le panier",
-      "tab_goneNoItem": "L’agent qui a écrit cette page · son terminal s’est fermé : vos notes restent dans le panier",
+      "tab_gone": "L’agent de {item} qui a écrit cette page · son terminal n’existe plus : vos notes restent dans le panier",
+      "tab_goneNoItem": "L’agent qui a écrit cette page · son terminal n’existe plus : vos notes restent dans le panier",
       "paused": "L’agent de {item} qui a écrit cette page · en pause sans le dossier de sa branche : vos notes restent dans le panier",
       "pausedNoItem": "L’agent qui a écrit cette page · en pause sans le dossier de sa branche : vos notes restent dans le panier",
       "restarted": "L’agent de {item} qui a écrit cette page · Cowork a redémarré pendant qu’il tournait : vos notes n’y entrent que si son onglet le montre inactif, sinon elles restent dans le panier",
@@ -696,7 +696,7 @@
       "input_not_clear": "Non envoyé : dans {agent}, fermez menus et dialogues, videz la saisie avec Ctrl+U, au moins une fois, faites un Retour arrière et envoyez un message. Dans vim, tout en mode insertion après G et A. Puis renvoyez vos notes.",
       "stopped": "Non envoyé : {agent} est arrêté",
       "no_input_state": "Non envoyé : {agent} ne peut pas recevoir de saisie pour l’instant. Il démarre peut-être, s’arrête, est occupé ou a atteint une limite d’usage. Renvoyez vos notes quand il sera inactif.",
-      "tab_gone": "Non envoyé : le terminal de {agent} s’est fermé",
+      "tab_gone": "Non envoyé : le terminal de {agent} n’existe plus",
       "not_delivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Voyez d’abord son onglet, s’il est ouvert, et ne renvoyez vos notes que si le message n’y est pas.",
       "taken_back": "{agent} n’a peut-être pas lu le message de Cowork : il est revenu dans la saisie, ou le tour s’est arrêté avant que {agent} n’agisse. Vos notes sont de retour dans le panier.",
       "stale_passage": "Non envoyé : la page a changé depuis que vous avez noté certains passages. Vérifiez les notes signalées, puis renvoyez.",
@@ -707,7 +707,10 @@
       "writer_paused": "Non envoyé : {agent} ne reçoit rien tant que Cowork ne confirme pas qu’il détient le dossier de sa branche. Dans son onglet, cliquez sur « Reprendre l’agent » s’il s’affiche ou attendez la reconnexion, puis renvoyez vos notes.",
       "taken_back_by_user": "Vous avez repris ces notes à {agent}. Si {agent} a déjà lu le message de Cowork, il risque de les recevoir deux fois.",
       "stopped_by_hook": "Un de vos hooks a arrêté {agent} avant sa réponse. Il a toujours le message de Cowork et peut agir sur ces notes, revenues dans le panier. Si vous les renvoyez, il risque de les recevoir deux fois.",
-      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Dans l’onglet Envoyés des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes."
+      "open_sends_limit": "Non envoyé : {agent} a trop d’envois ouverts. Dans l’onglet Envoyés des pages d’où vous les avez envoyés, cliquez sur Résoudre ou Retour au panier pour quelques-uns, puis renvoyez vos notes.",
+      "removed_by_user": "Retiré de la file. Vos notes sont de retour dans le panier.",
+      "restarted": "Cowork a redémarré avant l’envoi.",
+      "switched_accounts": "Cowork a changé de compte avant l’envoi."
     },
     "screen": {
       "menuOrDialog": "Non envoyé : Cowork a vu un menu ou un dialogue dans {agent}. Fermez-le, appuyez sur Ctrl+U jusqu’à vider la saisie, puis renvoyez vos notes. S’il n’y en a aucun, Cowork ne sait pas encore lire cet onglet.",
@@ -750,7 +753,8 @@
         "read": "{agent} travaille sur vos notes",
         "working": "{agent} travaille sur vos notes · {time}",
         "answered": "Répondu",
-        "resolved": "Résolu"
+        "resolved": "Résolu",
+        "queued": "En file"
       },
       "notDelivered": "{agent} n’a peut-être pas lu le message de Cowork : sa session a pris fin ou redémarré, ou Cowork a perdu la trace de l’envoi. Vos notes sont de retour dans le panier.",
       "resolve": "Résoudre",
@@ -770,6 +774,51 @@
       "note": "Note"
     }
   },
+  "sendQueue": {
+    "heading": "En file pour {agent} :",
+    "reasons": {
+      "needs_you": "Attend votre réponse dans {agent}.",
+      "no_input_state": "Attend que {agent} puisse recevoir du texte.",
+      "stopped": "Attend la reprise de {agent}.",
+      "writer_paused": "Attend tant que Factory met {agent} en pause.",
+      "unsent_text": "{agent} contient peut-être du texte non envoyé ou un menu ouvert : Envoyer quand même, ou Copier en Markdown.",
+      "input_not_clear": "La saisie de {agent} contient un menu, une commande ou un collage. Ceci sera saisi dès qu’elle sera libre, ou Copier en Markdown."
+    },
+    "sendNowOff": "Envoyer maintenant reste désactivé tant qu’une boîte de dialogue d’autorisation ou de confiance est ouverte.",
+    "actions": {
+      "sendNow": "Envoyer maintenant",
+      "sendAnyway": "Envoyer quand même",
+      "copyMarkdown": "Copier en Markdown",
+      "edit": "Modifier",
+      "remove": "Retirer",
+      "save": "Enregistrer",
+      "cancel": "Annuler"
+    },
+    "returned": {
+      "removed_by_user": "Retiré de la file. Votre texte est de retour dans la zone de saisie.",
+      "restarted": "Cowork a redémarré avant l’envoi.",
+      "switched_accounts": "Cowork a changé de compte avant l’envoi.",
+      "agent_ended": "{agent} s’est arrêté avant l’envoi."
+    },
+    "refusals": {
+      "command": "Cowork ne saisit pas de commande. Saisissez-la dans le Terminal de {agent}.",
+      "empty": "Il n’y a rien à envoyer.",
+      "too_long": "C’est trop long pour que Cowork le saisisse dans {agent}. Raccourcissez-le, puis renvoyez-le.",
+      "no_agent": "{agent} ne tourne dans aucun onglet Cowork, donc Cowork ne peut pas y saisir de texte.",
+      "not_queued": "Ceci a déjà quitté la file."
+    },
+    "failures": {
+      "not_main_frame": "Cowork n’accepte ceci que depuis sa propre fenêtre.",
+      "unavailable": "Cowork n’a pas pu joindre la file de {agent}. Réessayez dans un instant."
+    },
+    "copied": "Copié en Markdown.",
+    "copyFailed": "Impossible de copier. Réessayez.",
+    "notesUnread": "Impossible de lire ces notes. Réessayez dans un instant.",
+    "lineLink": "Ligne {line}",
+    "textLabel": "Texte en file pour {agent}",
+    "noteLabel": "Texte de la note {number}",
+    "itemNotes": "{count, plural, one {# note} other {# notes}}"
+  },
   "coordinator": {
     "openSession": "Ouvrir sa session",
     "close": "Fermer le panneau",
@@ -786,7 +835,6 @@
     "startFailed": "Impossible de démarrer le coordinateur. Réessayez.",
     "checkRepositories": "Vérifiez les paramètres des dépôts du projet, puis réessayez.",
     "placeholder": "Demandez au coordinateur",
-    "sendOff": "L’envoi est désactivé dans cette version. Pour parler au coordinateur, utilisez Ouvrir sa session.",
     "noMessages": "Aucun message pour l’instant.",
     "started": "{agent} démarré sur {title}, après votre accord",
     "messages": "Messages",

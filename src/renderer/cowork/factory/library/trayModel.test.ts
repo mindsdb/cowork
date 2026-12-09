@@ -38,10 +38,17 @@ describe('the tray count', () => {
     expect(trayCount(notes, open)).toEqual(count);
   });
 
-  it('counts a send as open from Sending to Answered, and never Returned or Resolved', () => {
-    const open = (['sending', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
+  it('counts a send as open from Sending to Answered, Queued included, and never Returned or Resolved', () => {
+    const open = (['sending', 'queued', 'typed', 'next_step', 'read', 'answered', 'returned', 'resolved'] as const)
       .filter(state => isOpenSend({ state }));
-    expect(open).toEqual(['sending', 'typed', 'next_step', 'read', 'answered']);
+    expect(open).toEqual(['sending', 'queued', 'typed', 'next_step', 'read', 'answered']);
+  });
+
+  /* A queued send holds its notes out of the tray until it types or comes
+     back, so the Tray button counts it as sent, as the boards' Sent count
+     does. */
+  it('reads a page whose only send waits in the queue as one sent', () => {
+    expect(trayCount(0, [{ state: 'queued' as const }].filter(isOpenSend).length)).toEqual({ kind: 'sent', count: 1 });
   });
 });
 

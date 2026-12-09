@@ -1,0 +1,49 @@
+/* A hosted tab's queue, under its Agents row and at the foot of its
+   Terminal: the boards' dashed bar, with "Queued for {agent}:" before the
+   items. One item reads on one line with its buttons at the end, as the
+   boards show it; more items stack beside the heading, oldest first. The
+   rows keep the code composer's PromptQueue layout (code.css) at the
+   boards' 12.5px. */
+.factory-send-queue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 10px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.factory-send-queue__heading { margin: 0; font: inherit; color: inherit; white-space: nowrap; }
+.factory-send-queue__items { flex: 1 1 240px; min-width: 0; display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.factory-send-queue .code-prompt-queue__item { min-height: 28px; padding: 0; gap: 10px; flex-wrap: wrap; }
+.factory-send-queue .code-prompt-queue__item p { flex: 1 1 160px; color: var(--ink-2); font-size: 12.5px; }
+.factory-send-queue .code-prompt-queue__item small { color: var(--ink-3); font-size: 11.5px; }
+.factory-send-queue .code-prompt-queue__actions { margin-left: auto; gap: 6px; flex-wrap: wrap; }
+.factory-send-queue q, .factory-send-queue__quote { quotes: '“' '”'; color: var(--ink); }
+
+/* The line an item's hold reason shows, and the line its latest action left. */
+.factory-send-queue__line { margin: 0; color: var(--ink-2); font-size: 12px; overflow-wrap: anywhere; }
+.factory-send-queue__notice { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.factory-send-queue__notice:empty { display: none; }
+
+/* Edit's boxes, in the tray note box's style. */
+.factory-send-queue__editor { display: grid; gap: 6px; }
+.factory-send-queue__editor textarea {
+  min-height: 64px;
+  resize: vertical;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12.5px;
+}
+.factory-send-queue__notes { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.factory-send-queue__notes li { display: grid; gap: 4px; }
+.factory-send-queue__quote { font-size: 12px; overflow-wrap: anywhere; }
+.factory-send-queue__editor-actions { display: flex; gap: 6px; }

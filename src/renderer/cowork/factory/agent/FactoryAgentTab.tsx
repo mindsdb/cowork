@@ -18,6 +18,7 @@ import { isPageQuestion } from '../asks/types';
 import { flowFor } from '../flow';
 import type { FactoryInbox } from '../inbox/useFactoryInbox';
 import type { OpenLibraryTab } from '../library/LibraryPage';
+import { SendQueueList } from '../queue/SendQueueList';
 import { useLaunchOutcome } from '../start/HostedStartComposer';
 import type { StartCatalog } from '../start/StartPicks';
 import { HostedAgentTerminal } from './HostedAgentTerminal';
@@ -300,6 +301,8 @@ function AgentVisit({ sessionId, section = 'chat', navigation, receipt, inbox, a
         {!hosted && registry === 'loaded' && <p role="status">{t('agent.terminalUnavailable')}</p>}
         {registry === 'failed' && <Alert role="alert" variant="danger"
           actions={<Button size="sm" onClick={retry}>{t('launch.retry')}</Button>}>{t('load.error', { ns: 'factoryAgents' })}</Alert>}
+        {/* What waits to be typed into the agent's tab, at the Terminal's foot. */}
+        <SendQueueList sessionId={sessionId} className="mx-[22px] mb-2 mt-2 shrink-0" />
       </TabPanel>}
       <TabPanel value="messages"><p className="factory-agent-tab__empty">{t('workspace.rowNotOnBuild', { label: t('agent.messages') })}</p></TabPanel>
     </Tabs>

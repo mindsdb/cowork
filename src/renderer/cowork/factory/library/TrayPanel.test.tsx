@@ -12,6 +12,7 @@ import {
   type TraySendState,
   type TrayWriter,
 } from '../../../../shared/factory-contract';
+import type { FactorySendQueueBridge, SendQueueSnapshot } from '../../../../shared/factory-send-queue';
 import type { ScreenBlocker, TraySendIpcRequest, TraySendOutcome } from '../../../../shared/factory-tray';
 import { WORKTREE_UNREACHABLE, type WorktreeAuthority, type WorktreeCall } from '../../../../shared/factory-worktree';
 import { SUPPORTED_LOCALES, type SupportedLocale } from '../../../../shared/i18n/locales';
@@ -38,6 +39,7 @@ import { changeLocale } from '../../../lib/i18n';
 import type { WatchLevel } from '../health/snapshot';
 import { WATCH_CAUSES, type AgentGroup, type InboxSnapshot, type WatchCause } from '../inbox/inboxModel';
 import { InboxSnapshotProvider } from '../inbox/inboxSnapshot';
+import { createSendQueueStore, SendQueueStoreProvider, type SendQueueStore } from '../queue/sendQueueStore';
 import { LibraryPage } from './LibraryPage';
 import type { PageDetail, PageSummary } from './pages';
 import { offsetsToRange } from './traySelection';
@@ -108,8 +110,8 @@ const NEEDS_YOU = 'Not sent: Start work needs you. Answer its ask, then send you
    or desktop main held the send. */
 const PAUSED = 'Not sent: Start work takes no input until Cowork confirms it holds its branch’s folder. In its tab, press '
   + 'Resume agent if it shows, or wait while it reconnects. Then send your notes again.';
-/* The tab_gone reason, for a writer whose terminal ended. */
-const TAB_GONE = 'Not sent: Start work’s terminal ended';
+/* The tab_gone reason, for a writer whose terminal is gone. */
+const TAB_GONE = 'Not sent: Start work’s terminal is gone';
 /* The open_sends_limit reason, from desktop main. */
 const OPEN_SENDS_LIMIT = 'Not sent: Start work has too many open sends. In the Sent tab of the pages you sent them from, press '
   + 'Resolve or Back to tray on some, then send your notes again.';
@@ -319,24 +321,45 @@ function snapshot(state: string | null, watch: WatchLevel = 'full', harness = 'c
   return { epoch: 1, as_of_seq: 1, open_asks: openAsks, sessions, work_items: [] } as unknown as InboxSnapshot;
 }
 
+/* Desktop main's send queue, as a test drives it: `act` answers each
+   action, and `push` hands the window a new snapshot. */
+function queueBridge(initial: SendQueueSnapshot = { queues: [], returned: [] }) {
+  let listener: ((snapshot: SendQueueSnapshot) => void) | null = null;
+  const bridge = {
+    type: vi.fn<FactorySendQueueBridge['type']>(async () => ({ kind: 'failed', failure: 'unavailable' })),
+    act: vi.fn<FactorySendQueueBridge['act']>(async () => ({ kind: 'failed', failure: 'unavailable' })),
+    snapshot: vi.fn(async () => initial),
+    onChanged: (next: (snapshot: SendQueueSnapshot) => void) => {
+      listener = next;
+      return () => { listener = null; };
+    },
+  };
+  return { bridge, push: (snapshot: SendQueueSnapshot) => act(() => listener?.(snapshot)) };
+}
+
 interface ShowOptions {
   summary?: PageSummary;
   connected?: boolean;
   changed?: number;
   inbox?: InboxSnapshot | null;
+  /* The window's send queue store, a quiet one of the test's own by default. */
+  queue?: SendQueueStore;
 }
 
-function page({ summary = SUMMARY, connected = true, changed = 0, inbox = snapshot('idle') }: ShowOptions = {}) {
-  return <InboxSnapshotProvider value={inbox}>
-    <LibraryPage summary={summary} listed connected={connected} opened={detail(summary)} trayChanged={changed}
-      onList={noop} onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
-  </InboxSnapshotProvider>;
+function page({ summary = SUMMARY, connected = true, changed = 0, inbox = snapshot('idle'), queue }: ShowOptions = {}) {
+  return <SendQueueStoreProvider value={queue ?? null}>
+    <InboxSnapshotProvider value={inbox}>
+      <LibraryPage summary={summary} listed connected={connected} opened={detail(summary)} trayChanged={changed}
+        onList={noop} onLinkedPage={noop} onDisplayed={noop} onMarkUnread={noop} markDisabled={false} markError={null} />
+    </InboxSnapshotProvider>
+  </SendQueueStoreProvider>;
 }
 
 async function show(options: ShowOptions = {}) {
-  const view = render(page(options));
+  const shown = { queue: createSendQueueStore(queueBridge().bridge), ...options };
+  const view = render(page(shown));
   await settle();
-  return { ...view, again: (next: ShowOptions) => view.rerender(page({ ...options, ...next })) };
+  return { ...view, again: (next: ShowOptions) => view.rerender(page({ ...shown, ...next })) };
 }
 
 const trayButton = () => screen.getByRole('button', { name: /^Tray/ });
@@ -988,7 +1011,7 @@ describe('the Send menu', () => {
     ['waiting_outside', 'full', `${WHO} · can’t take input right now: your notes stay in the tray`],
     ['limit_reached', 'full', `${WHO} · can’t take input right now: your notes stay in the tray`],
     ['stopping', 'full', `${WHO} · can’t take input right now: your notes stay in the tray`],
-    ['done', 'full', `${WHO} · its terminal ended: your notes stay in the tray`],
+    ['done', 'full', `${WHO} · its terminal is gone: your notes stay in the tray`],
     ['idle', 'agent_list', `${WHO} · can’t take input right now: your notes stay in the tray`],
     ['working', 'none', `${WHO} · can’t take input right now: your notes stay in the tray`],
   ];
@@ -1022,7 +1045,7 @@ describe('the Send menu', () => {
     ['a failed writer below full watch', snapshot('failed', 'none', 'claude_code', 'trust_declined'),
       `${WHO} · stopped: your notes stay in the tray`],
     ['an ended writer below full watch', snapshot('done', 'agent_list', 'claude_code', 'sidecar_restarted'),
-      `${WHO} · its terminal ended: your notes stay in the tray`],
+      `${WHO} · its terminal is gone: your notes stay in the tray`],
   ] as const)('reads %s below full watch as the case the window can see', async (_, inbox, line) => {
     const { option } = await menuLine(inbox);
     expect(option).toHaveTextContent(line);
@@ -1071,9 +1094,9 @@ describe('the Send menu', () => {
   it.each([
     ['a writer that writes no code', snapshot('idle', 'full', 'claude_code', null, 'plan'), IDLE_LINE],
     ['a stopped writer', snapshot('stopped'), `${WHO} · stopped: your notes stay in the tray`],
-    ['a writer whose terminal ended', snapshot('done'), `${WHO} · its terminal ended: your notes stay in the tray`],
+    ['a writer whose terminal ended', snapshot('done'), `${WHO} · its terminal is gone: your notes stay in the tray`],
     ['a writer that ended below full watch', snapshot('done', 'agent_list', 'claude_code', 'sidecar_restarted'),
-      `${WHO} · its terminal ended: your notes stay in the tray`],
+      `${WHO} · its terminal is gone: your notes stay in the tray`],
     ['a writer that failed below full watch', snapshot('failed', 'agent_list', 'claude_code', 'trust_declined'),
       `${WHO} · stopped: your notes stay in the tray`],
     ['a writer interrupted below full watch', snapshot('interrupted', 'none'), `${WHO} · stopped: your notes stay in the tray`],
@@ -2167,7 +2190,7 @@ interface ReasonPhrases {
   /* needs_you's menu line, in the words the ask card's "{agent} needs you"
      (asks.needsYou) uses for the state. */
   needsYouLine: string;
-  /* tab_gone: the writer's terminal ended. */
+  /* tab_gone: the writer's terminal is gone. */
   tabGone: string;
   /* taken_back_by_user: the user took the notes back, and the writer may
      get them twice if it already read the message. */
@@ -2228,7 +2251,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['takes no input until Cowork confirms it holds its branch’s folder', 'In its tab', 'wait while it reconnects',
       'send your notes again'],
-    needsYouLine: 'needs you', tabGone: '{agent}’s terminal ended',
+    needsYouLine: 'needs you', tabGone: '{agent}’s terminal is gone',
     tookBack: ['You took these notes back from {agent}', 'If {agent} already read Cowork’s message', 'it may get them twice'],
     stoppedByHook: ['A hook of yours stopped {agent} before it answered', 'It still has Cowork’s message', 'may act on these notes',
       'now back in the tray', 'it may get them twice'],
@@ -2285,7 +2308,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['nimmt keine Eingaben an, bis Cowork bestätigt', 'Ordner seines Branches', 'in seinem Tab',
       'warten Sie auf die Verbindung', 'Senden Sie dann neu'],
-    needsYouLine: 'braucht Sie', tabGone: 'Das Terminal von {agent} wurde beendet',
+    needsYouLine: 'braucht Sie', tabGone: 'Das Terminal von {agent} ist nicht mehr da',
     tookBack: ['Sie haben diese Notizen von {agent} zurückgeholt', 'Falls {agent} Coworks Nachricht schon gelesen hat',
       'vielleicht doppelt'],
     stoppedByHook: ['Ein Hook von Ihnen hat {agent} vor der Antwort gestoppt', 'Er hat Coworks Nachricht noch',
@@ -2341,7 +2364,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['no recibe entradas hasta que Cowork confirme', 'la carpeta de su rama', 'En su pestaña', 'espera a que se reconecte',
       'reenvía tus notas'],
-    needsYouLine: 'te necesita', tabGone: 'el terminal de {agent} se cerró',
+    needsYouLine: 'te necesita', tabGone: 'el terminal de {agent} ya no está',
     tookBack: ['Recuperaste estas notas de {agent}', 'Si {agent} ya leyó el mensaje de Cowork', 'recibirlas dos veces'],
     stoppedByHook: ['Un hook tuyo detuvo a {agent} antes de que respondiera', 'Aún tiene el mensaje de Cowork',
       'puede actuar sobre estas notas', 'volvieron a la bandeja', 'puede recibirlas dos veces'],
@@ -2396,7 +2419,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['ne reçoit rien tant que Cowork ne confirme pas', 'le dossier de sa branche', 'Dans son onglet',
       'attendez la reconnexion', 'renvoyez vos notes'],
-    needsYouLine: 'a besoin de vous', tabGone: 'le terminal de {agent} s’est fermé',
+    needsYouLine: 'a besoin de vous', tabGone: 'le terminal de {agent} n’existe plus',
     tookBack: ['Vous avez repris ces notes à {agent}', 'Si {agent} a déjà lu le message de Cowork', 'de les recevoir deux fois'],
     stoppedByHook: ['Un de vos hooks a arrêté {agent} avant sa réponse', 'Il a toujours le message de Cowork', 'peut agir sur ces notes',
       'revenues dans le panier', 'les recevoir deux fois'],
@@ -2450,7 +2473,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['non riceve input finché Cowork non conferma', 'la cartella del suo branch', 'Nella sua scheda',
       'attendi la riconnessione', 'reinvia le note'],
-    needsYouLine: 'ha bisogno di te', tabGone: 'il terminale di {agent} si è chiuso',
+    needsYouLine: 'ha bisogno di te', tabGone: 'il terminale di {agent} non c’è più',
     tookBack: ['Hai ripreso queste note da {agent}', 'Se {agent} ha già letto il messaggio di Cowork', 'riceverle due volte'],
     stoppedByHook: ['Un tuo hook ha fermato {agent} prima che rispondesse', 'Ha ancora il messaggio di Cowork', 'potrebbe agire su queste note',
       'tornate nel vassoio', 'riceverle due volte'],
@@ -2501,7 +2524,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
         'メモを送り直してください。'],
     },
     writerPaused: ['Cowork が確認するまで', 'ブランチのフォルダー', '入力を受け付けません', '再接続中なら待って', 'メモを送り直してください。'],
-    needsYouLine: '応答待ち', tabGone: '{agent} のターミナルは終了しました',
+    needsYouLine: '応答待ち', tabGone: '{agent} のターミナルはもうありません',
     tookBack: ['これらのメモを {agent} から取り戻しました', '{agent} がすでに Cowork のメッセージを読んでいた場合', '二重に受け取る'],
     stoppedByHook: ['あなたのフックが応答前に {agent} を止めました', 'Cowork のメッセージを持ったままで', 'メモに対応するかもしれません',
       'メモはトレイに戻りました', '二重に届く可能性があります'],
@@ -2552,7 +2575,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
         '메모를 다시 보내세요.'],
     },
     writerPaused: ['Cowork가 확인할 때까지', '브랜치 폴더', '입력을 받지 않습니다', '다시 연결 중이면 기다린 뒤', '메모를 다시 보내세요.'],
-    needsYouLine: '응답 대기 중', tabGone: '{agent}의 터미널이 종료되었습니다',
+    needsYouLine: '응답 대기 중', tabGone: '{agent}의 터미널이 사라졌습니다',
     tookBack: ['{agent}에서 이 메모를 되가져왔습니다', '{agent}이(가) 이미 Cowork의 메시지를 읽었다면', '두 번 받을 수 있습니다'],
     stoppedByHook: ['설정한 훅 중 하나가 응답 전에 {agent}을(를) 멈췄습니다', 'Cowork의 메시지를 아직 갖고 있어', '이 메모대로 작업할 수 있습니다',
       '메모는 트레이로 돌아왔지만', '두 번 받을 수 있습니다'],
@@ -2607,7 +2630,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
     },
     writerPaused: ['não recebe entradas até o Cowork confirmar', 'a pasta da sua branch', 'Na aba dele', 'aguarde a reconexão',
       'reenvie as notas'],
-    needsYouLine: 'precisa de você', tabGone: 'o terminal de {agent} foi encerrado',
+    needsYouLine: 'precisa de você', tabGone: 'o terminal de {agent} não existe mais',
     tookBack: ['Você pegou estas notas de volta de {agent}', 'Se {agent} já leu a mensagem do Cowork', 'recebê-las duas vezes'],
     stoppedByHook: ['Um hook seu parou {agent} antes da resposta', 'Ele ainda tem a mensagem do Cowork', 'pode agir com base nestas notas',
       'voltaram para a bandeja', 'recebê-las duas vezes'],
@@ -2654,7 +2677,7 @@ const PHRASES: Record<SupportedLocale, ReasonPhrases> = {
       hooks: ['Cowork 无法判断 {agent} 何时能接收输入', '{cause}', '解决后请重启 {agent}', '重新发送你的笔记'],
     },
     writerPaused: ['在 Cowork 确认', '分支的文件夹', '不接收输入', '如果正在重新连接，请等待', '重新发送你的笔记'],
-    needsYouLine: '正在等你回应', tabGone: '{agent} 的终端已结束',
+    needsYouLine: '正在等你回应', tabGone: '{agent} 的终端已不存在',
     tookBack: ['你已从 {agent} 取回这些笔记', '如果 {agent} 已经读过 Cowork 的消息', '可能会收到两次'],
     stoppedByHook: ['你的某个钩子在 {agent} 回答前让它停了下来', '仍持有 Cowork 的消息', '可能会按这些笔记行事', '笔记已回到托盘', '收到两次'],
     openSendsLimit: ['的未结发送过多', '请在发出它们的页面的“已发送”标签中', '重新发送你的笔记'],
@@ -2884,7 +2907,7 @@ describe('the tray’s newer reasons', () => {
     for (const key of ['needs_you', 'needs_youNoItem']) expect(catalog.tray.writer[key]).toContain(`· ${phrases.needsYouLine}`);
   });
 
-  it.each(SUPPORTED_LOCALES)('says in %s that the writer’s terminal ended for tab_gone', async locale => {
+  it.each(SUPPORTED_LOCALES)('says in %s that the writer’s terminal is gone for tab_gone', async locale => {
     const catalog = await factoryCatalog(locale);
     const phrases = PHRASES[locale];
     expect(catalog.tray.reasons.tab_gone.startsWith(phrases.notSent)).toBe(true);
@@ -3972,5 +3995,184 @@ describe('a tray on its page', () => {
     await show();
     await waitFor(() => expect(trayButton()).toHaveAccessibleName('Tray, 1 note'));
     expect(document.querySelectorAll('[data-reader-tray]')).toHaveLength(1);
+  });
+});
+
+describe('a queued send in the Sent tab', () => {
+  const QUEUED_AT = '2026-12-09T10:00:00Z';
+  /* s1 waits in desktop main's queue with RUNS and PART, as the sends list
+     holds a queued send's notes. */
+  const NOTES = [
+    { note_id: 'n1', anchor: RUNS.anchor, note: RUNS.note, line: 3 },
+    { note_id: 'n2', anchor: PART.anchor, note: null, line: 5 },
+  ];
+  const queued = (reason: TrayReason) => sendRow('s1', 'queued', 1, { reason, notes: NOTES });
+  function queueOf(reason: TrayReason, screen?: ScreenBlocker): SendQueueSnapshot {
+    return {
+      queues: [{
+        sessionId: 'build-1', agentName: 'Start work', items: [{
+          kind: 'tray', id: 's1', sessionId: 'build-1', agentName: 'Start work', pageId: 'pg', noteCount: 2,
+          summary: 'runs passed', reason: reason as never, queuedAt: QUEUED_AT, ...(screen ? { screen } : {}),
+        }],
+      }],
+      returned: [],
+    };
+  }
+  async function sentWith(reason: TrayReason, seed: Partial<Sidecar> = {}, screen?: ScreenBlocker) {
+    const state = sidecar({ sends: [queued(reason)], carried: { s1: [RUNS, PART] }, ...seed });
+    const queue = queueBridge(queueOf(reason, screen));
+    await show({ queue: createSendQueueStore(queue.bridge) });
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    await settle();
+    const row = () => panel.getAllByRole('listitem').find(item => item.dataset.sendId === 's1') as HTMLElement;
+    return { state, queue, panel, row };
+  }
+  const buttons = (row: HTMLElement) => within(row).getAllByRole('button').map(button => button.textContent);
+
+  it('reads Queued with its reason line, counts as sent, and offers the queue’s actions in place of Resolve and Back to tray', async () => {
+    const { panel, row } = await sentWith('needs_you');
+    expect(trayButton()).toHaveAccessibleName('Tray, 1 sent');
+    expect(panel.getByRole('tab', { name: 'Sent 1' })).toBeInTheDocument();
+    expect(row()).toHaveTextContent(/^To Start work· 2 notes1 min ago/);
+    expect(within(row()).getByText('Queued')).toBeInTheDocument();
+    expect(within(row()).getByText('Waits for your answer in Start work.')).toBeInTheDocument();
+    expect(buttons(row())).toEqual(['Send now', 'Edit', 'Remove']);
+    const sendNow = within(row()).getByRole('button', { name: 'Send now' });
+    expect(sendNow).toBeDisabled();
+    expect(sendNow.parentElement).toHaveAttribute('title', 'Send now stays off while a permission or trust dialog is open.');
+  });
+
+  it.each([
+    ['no_input_state', 'Waits until Start work can take text.', ['Send now', 'Edit', 'Remove'], true],
+    ['stopped', 'Waits until Start work resumes.', ['Send now', 'Edit', 'Remove'], false],
+    ['writer_paused', 'Waits while Factory pauses Start work.', ['Send now', 'Edit', 'Remove'], false],
+    ['unsent_text', 'Start work may have your unsent text or an open menu: Send anyway, or Copy as Markdown.',
+      ['Send anyway', 'Copy as Markdown', 'Edit', 'Remove'], null],
+    ['input_not_clear', 'Start work’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown.',
+      ['Send now', 'Copy as Markdown', 'Edit', 'Remove'], false],
+  ] as const)('reads %s’s line and offers its actions', async (reason, line, offered, sendNowOn) => {
+    const { row } = await sentWith(reason);
+    expect(within(row()).getByText(line)).toBeInTheDocument();
+    expect(buttons(row())).toEqual(offered);
+    if (sendNowOn !== null) expect(within(row()).getByRole('button', { name: 'Send now' }).hasAttribute('disabled')).toBe(!sendNowOn);
+  });
+
+  it('keeps Send now off with its line while the screen check saw a dialog', async () => {
+    const { row } = await sentWith('input_not_clear', {}, 'dialog');
+    expect(within(row()).getByRole('button', { name: 'Send now' }).parentElement)
+      .toHaveAttribute('title', 'Send now stays off while a permission or trust dialog is open.');
+  });
+
+  it('sends now through the queue and shows a dialog’s refusal under the row', async () => {
+    const user = userEvent.setup();
+    const { queue, row } = await sentWith('no_input_state');
+    queue.bridge.act.mockResolvedValueOnce({ kind: 'refused', refusal: 'dialog_open' });
+    await user.click(within(row()).getByRole('button', { name: 'Send now' }));
+    await settle();
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'send_now', id: 's1' });
+    expect(within(row()).getByRole('status')).toHaveTextContent('Send now stays off while a permission or trust dialog is open.');
+  });
+
+  it('copies the notes as Markdown with their quotes and line links, and types nothing', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const { queue, row } = await sentWith('unsent_text');
+      await user.click(within(row()).getByRole('button', { name: 'Copy as Markdown' }));
+      await settle();
+      expect(writeText).toHaveBeenCalledWith(
+        '> runs passed\n\nIs this only on staging?\n\n[Line 3](library:pg#L3)\n\n> Part b\n\n[Line 5](library:pg#L5)');
+      expect(within(row()).getByRole('status')).toHaveTextContent('Copied as Markdown.');
+      expect(queue.bridge.act).not.toHaveBeenCalled();
+      expect(queue.bridge.type).not.toHaveBeenCalled();
+      expect(traySend).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('edits each note’s own words under its quote, and sends only the changed notes', async () => {
+    const user = userEvent.setup();
+    const { state, queue, row } = await sentWith('needs_you');
+    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    const first = within(row()).getByRole('textbox', { name: 'Words of note 1' });
+    const second = within(row()).getByRole('textbox', { name: 'Words of note 2' });
+    expect(first).toHaveValue('Is this only on staging?');
+    expect(first).toHaveFocus();
+    expect(second).toHaveValue('');
+    expect(within(row()).getByText('runs passed').tagName).toBe('Q');
+    expect(within(row()).getByText('Part b').tagName).toBe('Q');
+    await user.type(second, 'Check part b');
+    queue.bridge.act.mockResolvedValueOnce({ kind: 'edited' });
+    const reads = state.reads.sends;
+    await user.click(within(row()).getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'edit_notes', id: 's1', notes: [{ noteId: 'n2', note: 'Check part b' }] });
+    expect(within(row()).queryByRole('textbox')).toBeNull();
+    expect(state.reads.sends).toBeGreaterThan(reads);
+  });
+
+  it('keeps the editor open with its line when the queue refuses the edit', async () => {
+    const user = userEvent.setup();
+    const { queue, row } = await sentWith('needs_you');
+    await user.click(within(row()).getByRole('button', { name: 'Edit' }));
+    await user.clear(within(row()).getByRole('textbox', { name: 'Words of note 1' }));
+    queue.bridge.act.mockResolvedValueOnce({ kind: 'refused', refusal: 'not_queued' });
+    await user.click(within(row()).getByRole('button', { name: 'Save' }));
+    await settle();
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'edit_notes', id: 's1', notes: [{ noteId: 'n1', note: null }] });
+    expect(within(row()).getByRole('textbox', { name: 'Words of note 1' })).toHaveValue('');
+    expect(within(row()).getByRole('status')).toHaveTextContent('This already left the queue.');
+  });
+
+  it('brings the notes back to the tray on Remove, with its line, and shows the Notes tab', async () => {
+    const user = userEvent.setup();
+    const { state, queue, panel, row } = await sentWith('needs_you');
+    queue.bridge.act.mockImplementationOnce(async () => {
+      const at = new Date().toISOString();
+      state.notes = [RUNS, PART];
+      state.returned = { send_id: 's1', agent_name: 'Start work', reason: 'removed_by_user', returned_at: at };
+      state.sends = state.sends.map(send => ({ ...send, state: 'returned', reason: 'removed_by_user', closed: true, notes: [] }));
+      return { kind: 'removed', text: null };
+    });
+    await user.click(within(row()).getByRole('button', { name: 'Remove' }));
+    await queue.push({ queues: [], returned: [] });
+    await settle();
+    expect(queue.bridge.act).toHaveBeenCalledWith({ action: 'remove', id: 's1' });
+    const notesTab = panel.getByRole('tab', { name: 'Notes 2' });
+    expect(notesTab).toHaveAttribute('aria-selected', 'true');
+    expect(notesTab).toHaveFocus();
+    expect(panel.getByRole('status')).toHaveTextContent('Removed from the queue. Your notes are back in the tray.');
+    expect(trayButton()).toHaveAccessibleName('Tray, 2 notes');
+  });
+
+  it('reads the sends list’s reason while the queue’s snapshot doesn’t hold the send', async () => {
+    const state = sidecar({ sends: [queued('stopped')] });
+    await show();
+    const panel = await openTray();
+    fireEvent.click(panel.getByRole('tab', { name: /^Sent/ }));
+    await settle();
+    expect(state.sends).toHaveLength(1);
+    expect(panel.getByText('Waits until Start work resumes.')).toBeInTheDocument();
+    expect(buttons(panel.getByRole('listitem'))).toEqual(['Send now', 'Edit', 'Remove']);
+  });
+
+  it('moves the notes and focus to the Sent tab when a send is queued', async () => {
+    const user = userEvent.setup();
+    const state = sidecar({ notes: [RUNS, PART] });
+    traySend.mockImplementation(async () => {
+      state.notes = [];
+      state.sends = [queued('needs_you')];
+      return { kind: 'queued', sendId: 's1', agentName: 'Start work', reason: 'needs_you' };
+    });
+    await show();
+    const panel = await openTray();
+    await user.click(panel.getByRole('button', { name: /^Send/ }));
+    await settle();
+    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveAttribute('aria-selected', 'true');
+    expect(panel.getByRole('tab', { name: 'Sent 1' })).toHaveFocus();
+    expect(panel.getByText('Queued')).toBeInTheDocument();
   });
 });

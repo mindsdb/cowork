@@ -677,8 +677,8 @@
       "stoppedNoItem": "The agent that wrote this page · stopped: your notes stay in the tray",
       "no_input_state": "The agent on {item} that wrote this page · can’t take input right now: your notes stay in the tray",
       "no_input_stateNoItem": "The agent that wrote this page · can’t take input right now: your notes stay in the tray",
-      "tab_gone": "The agent on {item} that wrote this page · its terminal ended: your notes stay in the tray",
-      "tab_goneNoItem": "The agent that wrote this page · its terminal ended: your notes stay in the tray",
+      "tab_gone": "The agent on {item} that wrote this page · its terminal is gone: your notes stay in the tray",
+      "tab_goneNoItem": "The agent that wrote this page · its terminal is gone: your notes stay in the tray",
       "paused": "The agent on {item} that wrote this page · paused without its branch’s folder: your notes stay in the tray",
       "pausedNoItem": "The agent that wrote this page · paused without its branch’s folder: your notes stay in the tray",
       "restarted": "The agent on {item} that wrote this page · Cowork restarted while it ran: your notes go in only if its tab shows it idle, else they stay in the tray",
@@ -696,7 +696,7 @@
       "input_not_clear": "Not sent: in {agent}’s tab, close any menu or dialog, press Ctrl+U at least once and until the input is empty, Backspace once, and send a message. In vim, do it all in insert mode, after G then A. Then send your notes again.",
       "stopped": "Not sent: {agent} is stopped",
       "no_input_state": "Not sent: {agent} can’t take input right now. It may be starting, stopping, busy, or at a usage limit. Send your notes again when it’s idle.",
-      "tab_gone": "Not sent: {agent}’s terminal ended",
+      "tab_gone": "Not sent: {agent}’s terminal is gone",
       "not_delivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Check its tab first, if it’s open, and send your notes again only if the message isn’t there.",
       "taken_back": "{agent} may not have read Cowork’s message: it came back into the input, or the turn stopped before {agent} acted on it. Your notes are back in the tray.",
       "stale_passage": "Not sent: the page changed since you noted some passages. Check the marked notes, then send again.",
@@ -707,7 +707,10 @@
       "writer_paused": "Not sent: {agent} takes no input until Cowork confirms it holds its branch’s folder. In its tab, press Resume agent if it shows, or wait while it reconnects. Then send your notes again.",
       "taken_back_by_user": "You took these notes back from {agent}. If {agent} already read Cowork’s message, it may get them twice.",
       "stopped_by_hook": "A hook of yours stopped {agent} before it answered. It still has Cowork’s message and may act on these notes, now back in the tray. If you send them again, it may get them twice.",
-      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again."
+      "open_sends_limit": "Not sent: {agent} has too many open sends. In the Sent tab of the pages you sent them from, press Resolve or Back to tray on some, then send your notes again.",
+      "removed_by_user": "Removed from the queue. Your notes are back in the tray.",
+      "restarted": "Cowork restarted before this was sent.",
+      "switched_accounts": "Cowork switched accounts before this was sent."
     },
     "screen": {
       "menuOrDialog": "Not sent: Cowork saw a menu or dialog in {agent}’s tab. Close it, press Ctrl+U until the input is empty, then send your notes again. If none shows, Cowork can’t read this tab yet.",
@@ -750,7 +753,8 @@
         "read": "{agent} is working on your notes",
         "working": "{agent} is working on your notes · {time}",
         "answered": "Answered",
-        "resolved": "Resolved"
+        "resolved": "Resolved",
+        "queued": "Queued"
       },
       "notDelivered": "{agent} may not have read Cowork’s message: its session ended or restarted first, or Cowork lost track of the send. Your notes are back in the tray.",
       "resolve": "Resolve",
@@ -770,6 +774,51 @@
       "note": "Note"
     }
   },
+  "sendQueue": {
+    "heading": "Queued for {agent}:",
+    "reasons": {
+      "needs_you": "Waits for your answer in {agent}.",
+      "no_input_state": "Waits until {agent} can take text.",
+      "stopped": "Waits until {agent} resumes.",
+      "writer_paused": "Waits while Factory pauses {agent}.",
+      "unsent_text": "{agent} may have your unsent text or an open menu: Send anyway, or Copy as Markdown.",
+      "input_not_clear": "{agent}’s input holds a menu, a command or a paste. This types once it clears, or Copy as Markdown."
+    },
+    "sendNowOff": "Send now stays off while a permission or trust dialog is open.",
+    "actions": {
+      "sendNow": "Send now",
+      "sendAnyway": "Send anyway",
+      "copyMarkdown": "Copy as Markdown",
+      "edit": "Edit",
+      "remove": "Remove",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "returned": {
+      "removed_by_user": "Removed from the queue. Your text is back in the box.",
+      "restarted": "Cowork restarted before this was sent.",
+      "switched_accounts": "Cowork switched accounts before this was sent.",
+      "agent_ended": "{agent} ended before this was sent."
+    },
+    "refusals": {
+      "command": "Cowork doesn’t type a command. Type it in {agent}’s Terminal.",
+      "empty": "There’s nothing to send.",
+      "too_long": "This is too long for Cowork to type into {agent}. Shorten it, then send it again.",
+      "no_agent": "{agent} isn’t running in a Cowork tab, so Cowork can’t type there.",
+      "not_queued": "This already left the queue."
+    },
+    "failures": {
+      "not_main_frame": "Cowork takes this only from its own window.",
+      "unavailable": "Cowork couldn’t reach {agent}’s queue. Try again in a moment."
+    },
+    "copied": "Copied as Markdown.",
+    "copyFailed": "Couldn’t copy. Try again.",
+    "notesUnread": "Couldn’t read these notes. Try again in a moment.",
+    "lineLink": "Line {line}",
+    "textLabel": "Queued text for {agent}",
+    "noteLabel": "Words of note {number}",
+    "itemNotes": "{count, plural, one {# note} other {# notes}}"
+  },
   "coordinator": {
     "openSession": "Open its session",
     "close": "Close the panel",
@@ -786,7 +835,6 @@
     "startFailed": "Couldn’t start the coordinator. Try again.",
     "checkRepositories": "Check the Project’s repository settings, then try again.",
     "placeholder": "Ask the coordinator",
-    "sendOff": "Send is off on this build. To talk to the coordinator, use Open its session.",
     "noMessages": "No messages yet.",
     "started": "Started {agent} on {title}, after your go",
     "messages": "Messages",
