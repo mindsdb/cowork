@@ -22,7 +22,7 @@
   "src/renderer/cowork/components/HandOverCard.jsx": 2,
   "src/renderer/cowork/components/Icons.jsx": null,
   "src/renderer/cowork/components/LoadStatus.jsx": 2,
-  "src/renderer/cowork/components/MobileShell.jsx": 35,
+  "src/renderer/cowork/components/MobileShell.jsx": 41,
   "src/renderer/cowork/components/ModelEffortPicker.jsx": 1,
   "src/renderer/cowork/components/ModelSelect.jsx": null,
   "src/renderer/cowork/components/MoveToProjectModal.jsx": 1,
