@@ -286,9 +286,6 @@
     }
   },
   "src/main/ui-updater.ts": {
-    "@typescript-eslint/no-require-imports": {
-      "count": 1
-    },
     "no-useless-assignment": {
       "count": 1
     }
