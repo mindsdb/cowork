@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-const state = vi.hoisted(() => ({ orgMode: false, publishedUrl: '', leftLive: '', fail: null }));
+const state = vi.hoisted(() => ({ orgMode: false, publishedUrl: '' }));
 const deleteArtifactWithPage = vi.hoisted(() => vi.fn());
 
 vi.mock('./docApi');
@@ -21,7 +21,7 @@ vi.mock('../../../platform/host', () => ({
 }));
 vi.mock('../../../lib/orgMode', () => ({ useOrgMode: () => state.orgMode }));
 vi.mock('../artifact/publish/usePublish', () => ({
-  usePublish: () => ({ publishedUrl: state.publishedUrl, accessLoaded: false, refresh: vi.fn() }),
+  usePublish: () => ({ publishedUrl: state.publishedUrl, refresh: vi.fn() }),
 }));
 vi.mock('../artifact/publish/PublishMenu', () => ({ PublishMenu: () => null }));
 vi.mock('../../lib/artifactDelete', () => ({ deleteArtifactWithPage }));
@@ -55,8 +55,7 @@ beforeEach(() => {
   load();
   state.orgMode = false;
   state.publishedUrl = '';
-  deleteArtifactWithPage.mockReset();
-  deleteArtifactWithPage.mockImplementation(async () => ({ leftLive: '' }));
+  deleteArtifactWithPage.mockReset().mockResolvedValue({ leftLive: '' });
 });
 
 describe('DocPane delete', () => {
@@ -70,9 +69,9 @@ describe('DocPane delete', () => {
     // The card is deleted; a shared doc is unpublished as its page, the path it was published by.
     expect(deleteArtifactWithPage).toHaveBeenCalledWith(CARD, expect.objectContaining({
       orgMode: false,
-      published: true,
-      unpublishPath: CARD.htmlPath,
       entry: 'viewer_delete',
+      unpublishPath: CARD.htmlPath,
+      publish: expect.objectContaining({ publishedUrl: 'https://view.example/plan' }),
     }));
   });
 

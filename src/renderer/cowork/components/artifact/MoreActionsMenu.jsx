@@ -6,19 +6,16 @@ import { Menu } from '../ui';
 import { IconButton } from './ArtifactViewerIconButton';
 import { useTranslation } from '../../../lib/i18n';
 
-export function moreActionsItems({ items = [], canManage, deleteDisabled = false, onDelete, deleteLabel }) {
-  if (!canManage || !onDelete) return items;
-  return [
-    ...items,
-    ...(items.length ? [{ divider: true }] : []),
-    { key: 'delete', label: deleteLabel, icon: Ico.trash(14), danger: true, disabled: deleteDisabled, onClick: onDelete },
-  ];
-}
-
 /** `triggerClassName` draws the trigger as a plain button of the caller's own style. */
-export function MoreActionsMenu({ items, canManage, deleteDisabled, onDelete, triggerClassName }) {
+export function MoreActionsMenu({ items = [], canManage, deleteDisabled, onDelete, triggerClassName }) {
   const { t } = useTranslation('artifacts');
-  const all = moreActionsItems({ items, canManage, deleteDisabled, onDelete, deleteLabel: t('common.delete') });
+  const all = canManage
+    ? [
+      ...items,
+      ...(items.length ? [{ divider: true }] : []),
+      { key: 'delete', label: t('common.delete'), icon: Ico.trash(14), danger: true, disabled: deleteDisabled, onClick: onDelete },
+    ]
+    : items;
   if (!all.length) return null;
   const label = t('header.moreActions');
   const icon = Ico.moreVert(16);

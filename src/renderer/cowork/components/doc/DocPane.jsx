@@ -42,7 +42,6 @@ import { PublishMenu } from '../artifact/publish/PublishMenu';
 import { MoreActionsMenu } from '../artifact/MoreActionsMenu';
 import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
 import { deleteArtifactWithPage } from '../../lib/artifactDelete';
-import { UNKNOWN_SHARE_SNAPSHOT, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { usePublish } from '../artifact/publish/usePublish';
 import { maximizeKeyShortcuts } from '../artifact/useViewerLayout';
 import { ViewerModeRail } from '../artifact/ViewerModeRail';
@@ -537,12 +536,9 @@ export default function DocPane({
   const deletion = useArtifactDeleteConfirm();
   const onConfirmDelete = async () => {
     try {
+      // A doc is shared as its page, so that is what comes down.
       const { leftLive } = await deleteArtifactWithPage(card, {
-        orgMode,
-        published: !!pub.publishedUrl,
-        unpublishPath: shareTarget?.path,
-        entry: 'viewer_delete',
-        before: pub.accessLoaded ? shareSnapshot(pub) : UNKNOWN_SHARE_SNAPSHOT,
+        orgMode, entry: 'viewer_delete', unpublishPath: shareTarget?.path, publish: pub,
       });
       // The doc is gone but its page is still open to anyone with the link:
       // say so here rather than close over it.

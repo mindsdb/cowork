@@ -49,7 +49,6 @@ import {
 } from '../../lib/draftLinkRules';
 import { useDraftLinks } from '../../../lib/draftLinks';
 import { trackArtifactStatsOpened } from '../../lib/analytics';
-import { UNKNOWN_SHARE_SNAPSHOT, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { diagnostic } from '../../../../shared/diagnostics';
 import { artifactCommentsKey, artifactIdentity } from '../../lib/artifactIdentity';
 import { isPublishableArtifact, isImageArtifact, isInlineArtifact, isWidgetArtifact, BACKEND_ARTIFACT_TYPES } from '../../lib/artifactKinds';
@@ -1724,11 +1723,7 @@ export function ArtifactViewer({
     setErr('');
     try {
       const { leftLive } = await deleteArtifactWithPage(artifact, {
-        orgMode,
-        published: isPublished,
-        unpublishPath: actionPath,
-        entry: 'viewer_delete',
-        before: pub.accessLoaded ? shareSnapshot(pub) : UNKNOWN_SHARE_SNAPSHOT,
+        orgMode, entry: 'viewer_delete', unpublishPath: actionPath, publish: pub,
       });
       onDelete?.(actionPath, { notice: leftLive });
       // The artifact is gone but its page is still open to anyone with the
