@@ -21,7 +21,8 @@
       "copyMessage": "메시지 복사",
       "copyResponse": "응답 복사",
       "agentFallback": "에이전트",
-      "submittedData": "보낸 데이터"
+      "submittedData": "보낸 데이터",
+      "plan": "계획"
     },
     "incomplete": {
       "spendCeiling": "조기 중단됨: 이 작업이 토큰 예산에 도달했습니다.",
@@ -133,11 +134,11 @@
     },
     "usageAlert": {
       "freeLow": "무료 제공량 {percent} 남음",
-      "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 초기화",
+      "freeLowRefills": "무료 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "freeUsed": "무료 제공량 모두 사용 · 이제 잔액에서 차감됨",
       "freeUsedUntil": "무료 제공량 모두 사용 · {time}까지 잔액에서 차감됨",
-      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량의 {percent} 사용함",
-      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량의 {percent} 사용함 · {time}에 초기화",
+      "windowLow": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음",
+      "windowLowResets": "{window, select, 7d {주간} other {5시간}} 제공량 {percent} 남음 · {time}에 더 사용 가능",
       "windowUsed": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}}",
       "windowUsedUntil": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · {time}까지 일시 중지",
       "windowOnWallet": "{window, select, 7d {주간 제공량 모두 사용} other {5시간 제공량 모두 사용}} · 잔액에서 API 요금으로 차감 중"
@@ -252,6 +253,8 @@
       }
     },
     "reconnecting": "다시 연결하는 중",
+    "reconnectIn": "작업에 연결할 수 없습니다. {seconds, plural, other {#초 후}}에 다시 시도합니다.",
+    "reconnectNow": "지금 시도",
     "nextSteps": {
       "groupLabel": "다음 단계",
       "ownData": "내 데이터로 이렇게 하기",

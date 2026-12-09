@@ -350,8 +350,16 @@
       "busy": "Redefinindo…"
     },
     "empty": "Nenhuma entrada de memória encontrada.",
-    "selectHint": "Selecione uma entrada de memória para inspecioná-la.",
-    "active": "· ativo"
+    "selectHint": "Escolha um item à esquerda para lê-lo.",
+    "active": "· ativo",
+    "emptyHelp": {
+      "title": "Nada guardado ainda",
+      "body": "Enquanto você trabalha, o {product} faz anotações que o ajudam a ir melhor da próxima vez:",
+      "profile": "Perfil: quem você é e como gosta de trabalhar.",
+      "rules": "Regras: coisas para fazer sempre, ou nunca.",
+      "lessons": "Lições: o que funcionou antes e o que não funcionou.",
+      "howTo": "Você não precisa configurar nada. Para ensinar algo agora, é só dizer em qualquer tarefa, por exemplo: “Lembre que nossas semanas começam na segunda-feira.” Vai aparecer aqui."
+    }
   },
   "publish": {
     "title": "Compartilhar",
@@ -751,6 +759,18 @@
       "title": "Login do servidor MCP",
       "working": "Concluindo o login…",
       "done": "Login feito. Você pode fechar esta janela.",
+      "close": "Fechar janela"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Login do conector",
+      "working": "Concluindo o login…",
+      "done": "Conectado. Você pode fechar esta janela.",
+      "notYours": "Este link de login foi iniciado por outra pessoa, então nada foi conectado. Use apenas links de login que você mesmo iniciou no Cowork.",
+      "expired": "Este link de login expirou ou já foi usado. Conecte novamente pelo Cowork.",
+      "wrongOrganization": "Este login foi iniciado em outra organização. Mude para ela no Cowork e conecte novamente.",
+      "failed": "Não foi possível concluir o login. Conecte novamente pelo Cowork.",
       "close": "Fechar janela"
     }
   }

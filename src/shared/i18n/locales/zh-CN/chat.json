@@ -21,7 +21,8 @@
       "copyMessage": "复制消息",
       "copyResponse": "复制回复",
       "agentFallback": "智能体",
-      "submittedData": "已提交的数据"
+      "submittedData": "已提交的数据",
+      "plan": "计划"
     },
     "incomplete": {
       "spendCeiling": "已提前停止：此任务已达到 token 预算上限。",
@@ -133,11 +134,11 @@
     },
     "usageAlert": {
       "freeLow": "免费额度剩余 {percent}",
-      "freeLowRefills": "免费额度剩余 {percent} · {time} 重置",
+      "freeLowRefills": "免费额度剩余 {percent} · {time} 有更多可用",
       "freeUsed": "免费额度已用完 · 正在使用你的余额",
       "freeUsedUntil": "免费额度已用完 · {time} 前将使用你的余额",
-      "windowLow": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度",
-      "windowLowResets": "已使用 {percent} 的{window, select, 7d {每周} other {5 小时}}额度 · {time} 重置",
+      "windowLow": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent}",
+      "windowLowResets": "{window, select, 7d {每周} other {5 小时}}额度剩余 {percent} · {time} 有更多可用",
       "windowUsed": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}}",
       "windowUsedUntil": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 暂停至 {time}",
       "windowOnWallet": "{window, select, 7d {每周额度已用完} other {5 小时额度已用完}} · 正在按 API 价格使用你的余额"
@@ -252,6 +253,8 @@
       }
     },
     "reconnecting": "正在尝试重新连接",
+    "reconnectIn": "无法连接到任务。{seconds, plural, other {# 秒后}}重试。",
+    "reconnectNow": "立即重试",
     "nextSteps": {
       "groupLabel": "后续步骤",
       "ownData": "用我自己的数据做同样的事",

@@ -3,17 +3,20 @@ import Ico from '../components/Icons';
 import Composer from '../components/Composer';
 import TaskModePills from '../components/taskmodes/TaskModePills';
 import TaskModeSamples from '../components/taskmodes/TaskModeSamples';
-import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
+import { modeMessage, findSampleByPrompt, resemblesSample, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE, TASK_MODES, composeOwnWorkMessage, hasOwnMaterial, ownWorkJobIn } from '../components/taskmodes/taskModes';
 import OwnWorkPanel from '../components/taskmodes/OwnWorkPanel';
 import { completeStepTracked } from '../components/onboarding/track';
 import { stepsCompletedBySend } from '../components/onboarding/completion';
-import { OrbitMorph, Button } from '../components/ui';
+import { OrbitMorph, Button, Alert } from '../components/ui';
+import { useNewComparison } from './CompareView';
+import { releasesUseCase } from '../components/gallery/galleryRules';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
 import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { billingCopyKey, offersBilling } from '../lib/billingLinks';
-import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
+import { trackBillingOpened, setEntryAttribution, trackComposerReady, trackContinueClicked, trackContinueShown, trackExamplePicked, trackSignupLanded } from '../lib/analytics';
+import { FINISHED_STATE, ageInDays } from '../lib/finishedTasks';
 import {
   takeConsoleHandoff, peekConsoleHandoff, markConsoleHandoffRecorded, sampleId, isUntouchedSample, OWN_WORK_START,
   RETIRED_PROMPTS,
@@ -214,9 +217,72 @@ function useOrbCenterOffset(orbRef, containerRef) {
 }
 
 
-function ActiveList({ tasks, onSelect, onClear }) {
+/* What a finished task's row says under its title (lib/finishedTasks): what
+   it made, the start of its answer, or how it ended; the task's own
+   subtitle until its transcript has loaded. */
+function finishedLine(t, task, summary) {
+  if (!summary) return task.subtitle;
+  switch (summary.state) {
+    case FINISHED_STATE.ARTIFACT:
+      return summary.artifactTitle ? t('home.finished.made', { title: summary.artifactTitle }) : t('home.finished.done');
+    case FINISHED_STATE.ANSWER: return summary.excerpt || t('home.finished.done');
+    case FINISHED_STATE.QUESTION: return t('home.finished.waiting');
+    case FINISHED_STATE.STOPPED: return t('home.finished.stopped');
+    default: return t('home.finished.failed');
+  }
+}
+
+/* One task row on Home: a marker, the title and a second line, opening the
+   task. A running task's marker pulses; a finished one's is a check. */
+function HomeTaskRow({ marker, title, line, onClick, testId }) {
+  return (
+    <button
+      type="button"
+      // <button> (not <div>) so the global `button { -webkit-app-region:
+      // no-drag }` rule fires — otherwise the window-shell drag region
+      // swallows mousedown. The utilities below reset the button chrome so
+      // it matches the prior <div> layout; `.task-row` owns the rest.
+      className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
+      onClick={onClick}
+      aria-label={title}
+      data-testid={testId}
+    >
+      {marker}
+      <div className="flex-1 min-w-0">
+        <div className="text-base font-medium text-strong">{title}</div>
+        <div className="text-[12px] text-[var(--frost-600)] mt-[2px] truncate">{line}</div>
+      </div>
+      <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
+    </button>
+  );
+}
+
+function FinishedRow({ task, summary, onSelect }) {
   const { t } = useTranslation('shell');
-  if (!tasks.length) return null;
+  const state = summary?.state ?? null;
+  useEffect(() => {
+    if (state) trackContinueShown(task.id, { state, ageDays: ageInDays(task) });
+  }, [task, state]);
+  return (
+    <HomeTaskRow
+      marker={<span aria-hidden="true" className="inline-flex shrink-0 text-success mt-[3px]">{Ico.check(14)}</span>}
+      title={task.title}
+      line={finishedLine(t, task, summary)}
+      onClick={() => {
+        trackContinueClicked(task.id, { state });
+        onSelect(task.id);
+      }}
+      testId="home-finished-task"
+    />
+  );
+}
+
+/* The person's tasks on Home: the running ones, then the ones that finished
+   since they last had them open (ENG-5106), in the same rows. Opening a
+   finished task takes it off the list; Clear empties it. */
+function ActiveList({ tasks, finished = [], onSelect, onClear }) {
+  const { t } = useTranslation('shell');
+  if (!tasks.length && !finished.length) return null;
   return (
     <div className="w-full max-w-[640px] mt-9">
       <div className="flex items-center mb-2 py-0 px-1">
@@ -225,25 +291,17 @@ function ActiveList({ tasks, onSelect, onClear }) {
         <Button variant="subtle" onClick={onClear}>{t('home.clearActive')}</Button>
       </div>
       <div className="flex flex-col gap-[2px]">
-        {tasks.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            // <button> (not <div>) so the global `button { -webkit-app-region:
-            // no-drag }` rule fires — otherwise the window-shell drag region
-            // swallows mousedown. The utilities below reset the button chrome so
-            // it matches the prior <div> layout; `.task-row` owns the rest.
-            className="task-row border-0 bg-transparent text-left font-[inherit] text-inherit w-full"
-            onClick={() => onSelect(t.id)}
-            aria-label={t.title}
-          >
-            <span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-[7px]" />
-            <div className="flex-1 min-w-0">
-              <div className="text-base font-medium text-strong">{t.title}</div>
-              <div className="text-[12px] text-[var(--frost-600)] mt-[2px]">{t.subtitle}</div>
-            </div>
-            <span className="inline-flex text-[var(--frost-500)] mt-1">{Ico.chevRight(14)}</span>
-          </button>
+        {tasks.map((task) => (
+          <HomeTaskRow
+            key={task.id}
+            marker={<span className="pulse-dot w-2 h-2 rounded-full shrink-0 bg-accent mt-[7px]" />}
+            title={task.title}
+            line={task.subtitle}
+            onClick={() => onSelect(task.id)}
+          />
+        ))}
+        {finished.map(({ task, summary }) => (
+          <FinishedRow key={task.id} task={task} summary={summary} onSelect={onSelect} />
         ))}
       </div>
     </div>
@@ -251,9 +309,13 @@ function ActiveList({ tasks, onSelect, onClear }) {
 }
 
 
+/* A use case of the pills (TASK_MODES), whose samples the gallery lists;
+   not the featured examples or own-work modes, which keep their own lists. */
+const isUseCase = (mode) => Boolean(mode && TASK_MODES.some((m) => m.id === mode.id));
+
 export default function HomeView({
   greeting, showDots, onComposeTask,
-  activeTasks, onSelectTask, onClearActive,
+  activeTasks, finishedTasks = [], onSelectTask, onClearActive,
   // The folded sidebar's Cowork | Compare | Code switch, under the box (ENG-4923).
   modeSwitch = null,
   onSend, project, onProjectChange, model, onModelChange, effort, onEffortChange, projects, models, modelMeta,
@@ -263,6 +325,8 @@ export default function HomeView({
   disabledConnections = [],
   onUpdateConnectorMute,
   onStartVoiceCall = null,
+  // The voice call's button, in Send's place while the box is empty (Composer's voiceCall).
+  composerVoiceCall = null,
   dictationAvailable = false,
   // The browser and call icons, at the top right (TopShortcuts).
   topShortcuts = null,
@@ -299,10 +363,23 @@ export default function HomeView({
   active = true,
   // Opens the Use Case Gallery column; null while it is open or not offered.
   onOpenGallery = null,
-  // The Continue card for the person's last task (components/ContinueCard),
-  // or null. It shows only on a plain Home in view: not behind another
-  // workspace, no task mode picked, no own-work start, nothing blocking a send.
-  continueCard = null,
+  // Opens the gallery on a use case picked under the box (ENG-5106), whose
+  // sample prompts it then lists; null where the gallery is not available,
+  // and the samples show under the box instead.
+  onShowUseCase = null,
+  // The box's use case and the gallery's stay one: taking it out of the box
+  // clears the gallery's (onUseCaseCleared), and clearing the gallery's
+  // (useCaseClearRequest, a count that changes) takes it out of the box.
+  onUseCaseCleared = null,
+  // Compare (ENG-5106): New task with two models instead of one. `onStart`
+  // ({ text, sides }) starts the comparison and answers whether it did; null
+  // outside Compare.
+  compare = null,
+  useCaseClearRequest = 0,
+  // The person closed the gallery on the use case (a count that changes): an
+  // untouched use case, nothing typed or attached, leaves the box, and the
+  // use case buttons come back.
+  useCaseLeaveRequest = 0,
   codingModeEnabled = false,
   codingModelDefault,
   harnessClaudeCodeEnabled,
@@ -315,6 +392,21 @@ export default function HomeView({
   // Selected task mode (ENG-1594). Null = default view (pill row visible).
   // Owns the composer placeholder, the toolbar chip, and the sample list.
   const [taskMode, setTaskMode] = useState(null);
+  // Compare's two models, in the model pill's place.
+  const comparison = useNewComparison(Boolean(compare), { models, modelMeta });
+  const startingComparisonRef = useRef(false);
+  // The gallery's use case chip was cleared: drop the use case from the box,
+  // adjusted while rendering when the request changes.
+  const [seenUseCaseClear, setSeenUseCaseClear] = useState(useCaseClearRequest);
+  if (useCaseClearRequest !== seenUseCaseClear) {
+    setSeenUseCaseClear(useCaseClearRequest);
+    if (isUseCase(taskMode)) setTaskMode(null);
+  }
+  const [seenUseCaseLeave, setSeenUseCaseLeave] = useState(useCaseLeaveRequest);
+  if (useCaseLeaveRequest !== seenUseCaseLeave) {
+    setSeenUseCaseLeave(useCaseLeaveRequest);
+    if (isUseCase(taskMode) && releasesUseCase({ draft: getDraft('new'), attachmentCount: attachments?.length })) setTaskMode(null);
+  }
   // The example picked from the list under the composer, or placed by a console
   // link, kept apart from the text so editing it does not change what kind of
   // message it is. It is dropped when the mode is left.
@@ -417,7 +509,6 @@ export default function HomeView({
   ownWorkRef.current = ownWork;
   useEffect(() => () => {
     if (ownWorkRef.current && isBareJob(getDraft('new'))) setDraft('new', '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Picking a job keeps what the person wrote: after an untouched job, what
   // follows it; otherwise all of it, an edited job included, since that is
@@ -436,6 +527,8 @@ export default function HomeView({
     onPrefill?.(next);
   };
   const sendTracked = async (text, meta) => {
+    // One comparison per send: a second Enter while it starts is refused.
+    if (compare && startingComparisonRef.current) return false;
     const automatic = autoSendRef.current !== null && text === autoSendRef.current;
     autoSendRef.current = null;
     const { text: message, modeLine } = ownWork
@@ -451,7 +544,23 @@ export default function HomeView({
       ...(ownWork && ownWorkFromConsoleRef.current ? { entryExampleId: OWN_WORK_START } : {}),
       ...(automatic ? { leaveBrowserPage: true } : {}),
     };
-    const result = await onSend(message, sendMeta);
+    let result;
+    if (compare) {
+      startingComparisonRef.current = true;
+      try {
+        result = await compare.onStart({ text: message, sides: comparison.sides });
+      } finally {
+        startingComparisonRef.current = false;
+      }
+      // A comparison that could not start keeps what was typed, which the
+      // composer clears once any send resolves.
+      if (!result) {
+        onPrefill?.(text);
+        return result;
+      }
+    } else {
+      result = await onSend(message, sendMeta);
+    }
     if (result) {
       const done = stepsCompletedBySend(message);
       // An example the person picked and then edited still counts as tried.
@@ -899,10 +1008,14 @@ export default function HomeView({
           ) : (
             <Composer
               metaEnd={modeSwitch}
+              modelControl={comparison.pickers}
               onSend={sendTracked}
               placeholder={taskMode ? taskMode.placeholder : undefined}
               taskMode={taskMode}
-              onClearTaskMode={() => setTaskMode(null)}
+              onClearTaskMode={() => {
+                if (isUseCase(taskMode)) onUseCaseCleared?.();
+                setTaskMode(null);
+              }}
               prefill={prefill}
               project={project}
               onProjectChange={onProjectChange}
@@ -923,6 +1036,7 @@ export default function HomeView({
               disabledConnections={disabledConnections}
               onUpdateConnectorMute={onUpdateConnectorMute}
               onStartVoiceCall={onStartVoiceCall}
+              voiceCall={composerVoiceCall}
               dictationAvailable={dictationAvailable}
               browserSwitch={browserSwitch}
               onCreateProject={onCreateProject}
@@ -935,7 +1049,9 @@ export default function HomeView({
               codingModelDefault={codingModelDefault}
               harnessClaudeCodeEnabled={harnessClaudeCodeEnabled}
               sendsMeta
-              canSend={ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
+              canSend={compare
+                ? (value) => comparison.ready && Boolean(value.trim())
+                : ownWork ? (value) => hasOwnMaterial(value, attachments?.length || 0) : null}
               onValueChange={ownWork ? (value) => setBareJobShown(awaitsMaterial(value)) : undefined}
             />
           )}
@@ -946,16 +1062,27 @@ export default function HomeView({
               overflows downward; the scroll container still reaches it
               because descendant overflow extends the scrollable area. */}
           <div className="w-full h-0 overflow-visible flex flex-col items-center">
-            {continueCard && active && !blocked && !codingModeEnabled && !ownWork && !taskMode && continueCard}
+            {/* What to do with an example placed in the box: a help card, as
+                the app gives other guidance, not loose text under the box. */}
+            {/* Compare: what it does, in a word, and anything about either
+                model's credits that would stop it. */}
+            {compare && (
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
+                {t('home.compareHelp')}
+              </Alert>
+            )}
+            {comparison.notice && (
+              <div className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">{comparison.notice}</div>
+            )}
             {galleryHint && taskMode && (
-              <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.galleryHint', { title: galleryHint })}
-              </p>
+              </Alert>
             )}
             {handoffHint && taskMode && (
-              <p role="status" className="text-sm text-[var(--frost-700)] mt-2 mb-0 w-full max-w-[var(--composer-max-width,640px)]">
+              <Alert variant="info" role="status" className="mt-3 w-full max-w-[var(--composer-max-width,640px)]">
                 {t('home.handoffHint')}
-              </p>
+              </Alert>
             )}
             {/* Samples only render when onPrefill exists — a sample click's
                 whole job is prefilling the composer, so without the callback
@@ -973,7 +1100,7 @@ export default function HomeView({
                   />
                 ))
                 : taskMode
-                ? (onPrefill && (
+                ? (onPrefill && !(onShowUseCase && isUseCase(taskMode)) && (
                   <TaskModeSamples
                     mode={taskMode}
                     onPick={(prompt) => {
@@ -984,9 +1111,19 @@ export default function HomeView({
                     }}
                   />
                 ))
-                : <TaskModePills onPick={setTaskMode} />
+                : (
+                  <TaskModePills
+                    onPick={(mode) => {
+                      setTaskMode(mode);
+                      if (onShowUseCase && isUseCase(mode)) onShowUseCase(mode.id);
+                    }}
+                  />
+                )
             )}
-            <ActiveList tasks={activeTasks} onSelect={onSelectTask} onClear={onClearActive} />
+            {/* Finished tasks only while Home is in view: it stays mounted behind
+                the Code workspace, where a listed task would count as shown to
+                someone who never saw it. */}
+            <ActiveList tasks={activeTasks} finished={active && !codingModeEnabled ? finishedTasks : []} onSelect={onSelectTask} onClear={onClearActive} />
           </div>
         </div>
       )}

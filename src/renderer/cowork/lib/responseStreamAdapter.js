@@ -1035,7 +1035,9 @@ export function reduceStream(state, event, now = Date.now, { replay = false } = 
         status: 'completed',
         startedAt: eventTs,
         completedAt: eventTs,
-        data: { markdown },
+        // The tool that wrote it: generate_artifact's is the build plan,
+        // which the chat shows as a card that folds once the answer is done.
+        data: { markdown, toolName: typeof event.tool_name === 'string' ? event.tool_name : '' },
       }],
     };
   }

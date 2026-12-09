@@ -20,7 +20,8 @@ import {
 import { SettingsSectionPanel } from './settingsLayout';
 import { useTranslation } from '../../../lib/i18n';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
-import { isPaidPlan, WINDOW_WARN_PERCENT } from '../../lib/subscriptionPlan';
+import { isPaidPlan, shownWindows, spentWindowOf, WINDOW_WARN_PERCENT } from '../../lib/subscriptionPlan';
+import { GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
 
 /* Settings → Usage (ENG-1782). The lightweight view of what the console's
    billing page shows: the free allowance with when it refills, the
@@ -70,31 +71,45 @@ function UpgradeButton({ upgrade, tier, variant = 'default' }) {
   );
 }
 
-/* One window of a paid plan: its share used and when it frees up. A
-   percentage only, never dollars or tokens (ENG-4186). */
-function WindowMeter({ w }) {
+/* One limit: its share left, and when more is available once it is getting
+   low. A percentage only, never dollars or tokens. The limits refresh
+   continuously, so the time is when room starts to come back, not a refill.
+   One waiting on a used-up window is paused, as in the gauge's panel. */
+function WindowMeter({ w, waitingOn = null }) {
   const { t } = useTranslation('settingsSystem');
-  const reset = formatResetTime(w.resetsAt);
-  const pct = Math.round(w.percentUsed);
+  const left = Math.max(0, 100 - w.percentUsed);
+  const pct = Math.round(left);
   const full = w.percentUsed >= 100;
   const warm = !full && w.percentUsed >= WINDOW_WARN_PERCENT;
+  const more = full || left <= GAUGE_LOW_FRACTION * 100 ? formatResetTime(w.resetsAt) : null;
   return (
     <div className="mt-3">
       <div className="flex items-baseline justify-between mb-1.5 gap-3">
-        <div className="text-[13px] text-ink-2">{t('usage.plan.windowName', { window: w.window })}</div>
+        <div className={`text-[13px] ${waitingOn ? 'text-ink-3' : 'text-ink-2'}`}>{t('usage.plan.windowName', { window: w.window })}</div>
         <div className="text-[12px] text-ink-3 tabular-nums">
-          {reset
-            ? t('usage.plan.windowUsedResets', { percent: `${pct}%`, time: reset })
-            : t('usage.plan.windowUsed', { percent: `${pct}%` })}
+          {waitingOn
+            ? t('usage.plan.windowPaused', { window: waitingOn })
+            : full
+              ? (more ? t('usage.plan.windowUsedUpMore', { time: more }) : t('usage.plan.windowUsedUp'))
+              : more
+                ? t('usage.plan.windowLeftMore', { percent: `${pct}%`, time: more })
+                : t('usage.plan.windowLeft', { percent: `${pct}%` })}
         </div>
       </div>
       <Meter
-        value={w.percentUsed / 100}
-        tone={full ? 'danger' : warm ? 'warning' : 'accent'}
-        label={t('usage.plan.windowMeterLabel', { window: w.window })}
+        value={left / 100}
+        tone={waitingOn ? 'muted' : full ? 'danger' : warm ? 'warning' : 'accent'}
+        label={t(waitingOn ? 'usage.plan.windowName' : 'usage.plan.windowMeterLabel', { window: w.window })}
+        valueText={waitingOn ? t('usage.plan.windowPaused', { window: waitingOn }) : undefined}
       />
     </div>
   );
+}
+
+/* The window `w` waits on: a used-up one, while `w` still has room. */
+function waitingOnOf(windows, w) {
+  const spent = spentWindowOf(windows);
+  return spent && w.percentUsed < 100 ? spent.window : null;
 }
 
 /* Settings → Usage's plan card for Plus and Pro (ENG-4186): which plan, when
@@ -106,6 +121,7 @@ function PlanCard({ plan, upgrade }) {
   // Inside the mobile app the card shows the plan and its windows only: no
   // failed payment and no word about the wallet, like the Free card there.
   const billing = offersBilling();
+  const windows = shownWindows(plan.windows);
   const pastDue = billing && plan.status === 'past_due';
   const date = formatResetDate(plan.renewsAt);
   const ending = plan.cancelAtPeriodEnd || plan.status === 'canceled';
@@ -120,8 +136,9 @@ function PlanCard({ plan, upgrade }) {
       </div>
       {periodLine && <div className="text-[12px] text-ink-3">{periodLine}</div>}
       {pastDue && <div className="text-[12px] text-warning-text mt-1">{t('usage.plan.pastDueBody')}</div>}
-      {plan.windows.map((w) => <WindowMeter key={w.window} w={w} />)}
-      {billing && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.afterCap')}</div>}
+      {plan.windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(plan.windows, w)} />)}
+      {windows && <div className="text-[12px] text-ink-3 mt-3">{t('usage.plan.refresh', { windows })}</div>}
+      {windows && billing && <div className="text-[12px] text-ink-3 mt-1">{t('usage.plan.afterCap')}</div>}
       {upgrade.eligible && (
         <div className="flex flex-wrap gap-2 mt-3">
           <UpgradeButton upgrade={upgrade} tier={upgrade.tier} variant="primary" />
@@ -143,13 +160,12 @@ function PlanCard({ plan, upgrade }) {
   );
 }
 
-function FreeTokensCard({ free, isBillingOwner, upgrade = null }) {
+function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) {
   const { t } = useTranslation('settingsSystem');
   if (!describableGrant(free)) return null;
   const unlimited = free.limit === -1;
   const remaining = Math.max(0, free.remaining || 0);
   const fractionLeft = unlimited ? 0 : remaining / free.limit;
-  const fraction = unlimited ? 0 : 1 - fractionLeft;
   const exhausted = !unlimited && remaining <= 0;
   // Same line as the composer bar, read from the one constant, so the meter's
   // warning tint and the bar cannot drift apart.
@@ -157,7 +173,7 @@ function FreeTokensCard({ free, isBillingOwner, upgrade = null }) {
   // A clock time, like the other two surfaces. `periodLabel` below keeps a
   // date, because a billing period is one.
   const reset = formatResetTime(free.resetsAt);
-  const [usedBefore, usedAfter] = t('usage.free.used', { percent: SLOT }).split(SLOT);
+  const [leftBefore, leftAfter] = t('usage.free.leftOfAllowance', { percent: SLOT }).split(SLOT);
   return (
     <div className={CARD}>
       <div className="flex items-center justify-between gap-3 mb-3">
@@ -165,25 +181,33 @@ function FreeTokensCard({ free, isBillingOwner, upgrade = null }) {
           <div className="text-base font-semibold text-ink">{t('usage.free.title')}</div>
           <Badge variant="muted" size="xs">{t('usage.free.badge')}</Badge>
         </div>
-        {reset && <div className="text-[12px] text-ink-3">{t('usage.free.resetsAt', { time: reset })}</div>}
+        {reset && (exhausted || low) && <div className="text-[12px] text-ink-3">{t('usage.free.resetsAt', { time: reset })}</div>}
       </div>
       {unlimited ? (
         <div className="text-[13px] text-ink-2">{t('usage.free.unlimited')}</div>
       ) : (
         <>
-          <div className="flex items-baseline justify-between mb-2">
-            <div className="text-[13px] text-ink-2 tabular-nums">
-              {usedBefore}
-              <span className="text-[20px] font-semibold text-ink">{formatPercentShort(fraction)}</span>
-              {usedAfter}
-            </div>
-            <div className="text-[13px] text-ink-3 tabular-nums">{t('usage.free.left', { percent: formatPercentShort(fractionLeft) })}</div>
-          </div>
-          <Meter value={fraction} tone={exhausted ? 'danger' : low ? 'warning' : 'accent'} label={t('usage.free.meterLabel')} />
-          {offersBilling() && <div className="text-[12px] text-ink-3 mt-2">
+          {windows.length > 0 ? (
+            windows.map((w) => <WindowMeter key={w.window} w={w} waitingOn={waitingOnOf(windows, w)} />)
+          ) : (
+            <>
+              <div className="flex items-baseline justify-between mb-2">
+                <div className="text-[13px] text-ink-2 tabular-nums">
+                  {leftBefore}
+                  <span className="text-[20px] font-semibold text-ink">{formatPercentShort(fractionLeft)}</span>
+                  {leftAfter}
+                </div>
+              </div>
+              <Meter value={fractionLeft} tone={exhausted ? 'danger' : low ? 'warning' : 'accent'} label={t('usage.free.meterLabel')} />
+            </>
+          )}
+          {shownWindows(windows) && <div className="text-[12px] text-ink-3 mt-2">{t('usage.plan.refresh', { windows: shownWindows(windows) })}</div>}
+          {offersBilling() && <div className="text-[12px] text-ink-3 mt-1">
+            {/* A time only once it matters, as everywhere else: when the
+                allowance is low or used up. */}
             {exhausted
               ? (reset ? t('usage.free.usedUpUntil', { time: reset }) : t('usage.free.usedUp'))
-              : (reset ? t('usage.free.afterUntil', { time: reset }) : t('usage.free.after'))}
+              : (reset && low ? t('usage.free.afterUntil', { time: reset }) : t('usage.free.after'))}
           </div>}
         </>
       )}
@@ -322,7 +346,14 @@ export default function UsageSection({ isSsoConnected = false, onOpenAccount }) 
     body = (
       <>
         <PlanCard plan={upgrade.plan} upgrade={upgrade} />
-        {!paidPlan && <FreeTokensCard free={usage.freeTokens} isBillingOwner={usage.isBillingOwner} upgrade={upgrade} />}
+        {!paidPlan && (
+          <FreeTokensCard
+            free={usage.freeTokens}
+            windows={upgrade.plan?.tier === 'free' ? upgrade.plan.windows : []}
+            isBillingOwner={usage.isBillingOwner}
+            upgrade={upgrade}
+          />
+        )}
         {offersBilling() && (
           <BalanceCard
             balance={usage.balance}

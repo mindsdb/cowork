@@ -41,6 +41,7 @@ import { ConnectionLabel } from './connector/ConnectionCard';
 import { useTranslation } from '../../lib/i18n';
 import { useDocsEnabled } from '../../lib/docsEnabled';
 import { useFitTextarea } from './chat/useFitTextarea';
+import { plainEnterSends } from '../lib/enterKey';
 
 // Marks where an inline element (a link) sits inside a translated sentence.
 const INLINE_SLOT = '\u2063';
@@ -165,6 +166,14 @@ export default function Composer({
   onUpdateConnectorMute,
   /** Starts a voice call with the agent (prototype); null hides it from the + menu. */
   onStartVoiceCall = null,
+  /** The voice call's button ({label, onClick, live, disabled}, App's
+      voiceCallShortcut), drawn in Send's place while the box is empty
+      (ENG-5106); null where there is none (no live voice, or a phone, which
+      keeps it in the top bar). */
+  voiceCall = null,
+  /** In the model picker's place: New task in Compare's two pickers
+      (ENG-5106). Null keeps the composer's own model and effort pills. */
+  modelControl = null,
   /** Shows the dictate mic beside Send (ENG-4630): it fills the box with what
       the person says, through the voice call's lane. */
   dictationAvailable = false,
@@ -998,6 +1007,11 @@ export default function Composer({
   }
 
   const sendable = canSend ? canSend(value) : Boolean(value.trim());
+  // The voice call takes Send's place while nothing is written or attached,
+  // as ChatGPT's does; a call running with nothing to click shows no button
+  // (its card ends it), as the old launcher did.
+  const voiceCallShown = Boolean(voiceCall && !(voiceCall.live && !voiceCall.onClick));
+  const showsVoice = voiceCallShown && !value.trim() && !(attachments?.length);
   useEffect(() => {
     onValueChange?.(value);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1100,6 +1114,7 @@ export default function Composer({
           warning={usageWarning}
           isBillingOwner={!!hubUsage?.usage?.isBillingOwner}
           usageKnown={usageHealthy}
+          onViewUsage={onOpenSettings ? () => onOpenSettings('usage') : null}
         />
         <ComposerFrame className={`composer-wrap${inFence ? ' in-fence' : ''}`} focused={focused}>
 
@@ -1168,6 +1183,8 @@ export default function Composer({
             <textarea
             ref={taRef}
             className="composer-textarea"
+            // The touch keyboard's key reads "return", not "send" (ENG-5266).
+            enterKeyHint={plainEnterSends() ? 'send' : 'enter'}
             placeholder={placeholder}
             disabled={disabled}
             value={value}
@@ -1204,8 +1221,9 @@ export default function Composer({
                   handleSend();
                   return;
                 }
-                // Shift+Enter: default browser newline.
-                if (e.shiftKey) return;
+                // Shift+Enter: default browser newline. So is a plain Enter
+                // on a touch keyboard, where the send button sends (ENG-5266).
+                if (e.shiftKey || !plainEnterSends()) return;
 
                 // Inside a fenced block — Enter inserts a newline, never sends.
                 const ctx = fenceCtxAtParsed(fences, pos);
@@ -1566,7 +1584,8 @@ export default function Composer({
                 lives in one place. `modelReadOnly` (defaults to
                 `metaReadOnly`) keeps ChatView's existing "model is fixed
                 once a task starts" behavior. */}
-            {showModelControl && (modelReadOnly ? (
+            {modelControl}
+            {!modelControl && showModelControl && (modelReadOnly ? (
               <span className="meta-pill" title={t('composer.model.fixed')}>
                 <span>{model?.name ?? t('composer.model.model')}</span>
               </span>
@@ -1638,7 +1657,7 @@ export default function Composer({
                 once a task's model is read-only, and absent with no
                 provider connected, where the model pill is only a
                 shortcut to Settings. */}
-            {PLATFORM_UI && !modelReadOnly && !noRealModels && effortLevels && (
+            {!modelControl && PLATFORM_UI && !modelReadOnly && !noRealModels && effortLevels && (
               <Select
                 value={resolvedEffort}
                 onValueChange={onEffortChange}
@@ -1720,17 +1739,39 @@ export default function Composer({
               </button>
               </Tooltip>
             ) : (
-              <Tooltip content={t('composer.send')}>
-                <button
-                  className="send-btn"
-                  disabled={disabled || !sendable || busy}
-                  onClick={handleSend}
-                  aria-label={t('composer.send')}
-                  title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
-                >
-                  {Ico.send(16)}
-                </button>
-              </Tooltip>
+              /* Send, or with nothing written yet, the voice call: one slot,
+                 the two cross-fading as the box fills or empties (ENG-5106).
+                 The one not showing stays mounted for the fade, out of reach. */
+              <span className="send-slot">
+                <Tooltip content={t('composer.send')}>
+                  <button
+                    className={`send-btn${showsVoice ? ' is-swapped-out' : ''}`}
+                    disabled={disabled || !sendable || busy}
+                    onClick={handleSend}
+                    aria-label={t('composer.send')}
+                    aria-hidden={showsVoice || undefined}
+                    tabIndex={showsVoice ? -1 : undefined}
+                    title={(disabled || !sendable || busy) ? t('composer.send') : undefined}
+                  >
+                    {Ico.send(16)}
+                  </button>
+                </Tooltip>
+                {voiceCallShown && (
+                  <Tooltip content={voiceCall.label}>
+                    <button
+                      type="button"
+                      className={`send-btn voice-send-btn${showsVoice ? '' : ' is-swapped-out'}${voiceCall.live ? ' is-live' : ''}`}
+                      onClick={voiceCall.onClick}
+                      disabled={!voiceCall.onClick}
+                      aria-label={voiceCall.label}
+                      aria-hidden={!showsVoice || undefined}
+                      tabIndex={showsVoice ? undefined : -1}
+                    >
+                      {Ico.voice(16)}
+                    </button>
+                  </Tooltip>
+                )}
+              </span>
             )}
           </div>
         </ComposerFrame>

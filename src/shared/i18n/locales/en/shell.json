@@ -291,14 +291,7 @@
     "toClose": "to close"
   },
   "recents": {
-    "untitled": "Untitled",
-    "deleteTask": "Delete this task",
-    "searchPlaceholder": "Search recent tasks…",
-    "searchAriaLabel": "Search recent tasks",
-    "count": "{shown} of {total}",
-    "noMatch": "No tasks match.",
-    "empty": "No recent tasks yet.",
-    "noProject": "(no project)"
+    "untitled": "Untitled"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connectors",
       "skills": "Skills",
       "memories": "Memories",
-      "skillsLibrary": "Skills library",
       "compare": "Compare Models"
     },
-    "agent": "Agent",
+    "agent": "Memory & Skills",
     "pinned": "Pinned",
     "viewAllTasks": "View all tasks and conversations",
-    "viewAll": "View all →",
     "loadingTasks": "Loading tasks",
     "loadFailed": "Couldn’t load your tasks.",
     "noTasks": "No tasks yet",
-    "showMore": "Show more",
     "update": {
       "manualTooltip": "A new version of {product} is available — download the installer, then quit the app and {step}",
       "manualTooltipVersion": "A new version of {product} is available ({version}) — download the installer, then quit the app and {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Settings",
     "openSettings": "Open Settings",
-    "more": "More"
+    "more": "More",
+    "viewAll": "View all →"
   },
   "mobile": {
     "tasks": "Tasks",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Let's knock something off your list",
-    "active": "Active",
-    "clearActive": "Clear active",
+    "active": "Your tasks",
+    "clearActive": "Clear",
     "connectProvider": {
       "title": "Connect a provider to start chatting",
       "operatorTitle": "Provider setup is required",
@@ -481,27 +472,15 @@
       "dismiss": "Dismiss"
     },
     "ownWorkHeading": "What should {product} work on?",
-    "galleryHint": "From the example {title}. Change anything, then press Send.",
-    "continue": {
-      "label": "Pick up where you left off",
-      "dismiss": "Dismiss",
-      "open": "Open task",
-      "allTasks": "All tasks ({count})",
+    "galleryHint": "Started from “{title}”. Change anything you like, then press Send.",
+    "finished": {
+      "done": "Done",
+      "made": "Done · made {title}",
       "waiting": "Waiting for your answer",
       "stopped": "You stopped this task before it finished.",
-      "failed": "This task didn’t finish.",
-      "noAllowance": "Your free allowance is used up, so there’s no next step to run for now. Your task is still here.",
-      "step": {
-        "ownData": "Do this with my own data",
-        "anotherFile": "Do the same to another file",
-        "makePage": "Turn it into a page",
-        "share": "Share it",
-        "keepGoing": "Keep going",
-        "answer": "Answer",
-        "resume": "Pick up where it stopped",
-        "retry": "Try again"
-      }
-    }
+      "failed": "This task didn’t finish."
+    },
+    "compareHelp": "Compare gives your task to two models at once. Each works on its own copy of the files, side by side, so you can see which does it better. Pick the two models, then send."
   },
   "logout": {
     "title": "Sign out of {product}?",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "Use Case Gallery",
     "title": "Use Case Gallery",
-    "welcomeTitle": "Welcome to {product}",
-    "welcomeIntro": "Not sure where to start? Here are things {product} made from one message. Open one to see the result, then start from it.",
     "intro": "Running out of ideas? Here are things {product} made from one message. Open one to see the result, then start from it.",
     "hide": "Hide the gallery",
     "searchLabel": "Search examples",
@@ -562,6 +539,58 @@
     "startNote": "Puts the message in the box. Nothing runs until you press Send.",
     "tryItNote": "Runs it now on sample data, as a new task.",
     "ownFile": "Use my own file",
-    "makeSomethingNew": "Make something new"
+    "makeSomethingNew": "Make something new",
+    "showingMode": "Use case: {mode}",
+    "clearMode": "Show every use case, not only {mode}",
+    "modeIntro": "Ideas to get you started with {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Session limit",
+      "7d": "Weekly limit",
+      "allowance": "Free allowance"
+    },
+    "left": "{percent} left",
+    "usedUp": "Used up",
+    "limitPaused": "Paused",
+    "waitingOn": "{window, select, 7d {Waiting on the weekly limit} other {Waiting on the session limit}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "More available at {time}",
+    "limitsExplained": "{windows, select, 5h {The session limit counts your last 5 hours of use. It doesn't reset on a fixed day.} 7d {The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.} other {The session limit counts your last 5 hours of use, the weekly limit your last 7 days. Neither resets on a fixed day.}}",
+    "payingFromBalance": "Paying from your balance · {usd} left",
+    "payingFromBalanceNoAmount": "Paying from your balance",
+    "payingFromOrgBalance": "Paying from your organization's balance",
+    "payingFromOrgBalanceAmount": "Paying from your organization's balance · {usd} left",
+    "balanceShort": "Balance · {usd}",
+    "balanceShortPaying": "Balance · paying",
+    "balanceEmpty": "Balance empty",
+    "noLimits": "No usage limits",
+    "loading": "Loading usage",
+    "ariaLabel": "Usage: {summary}",
+    "reason": {
+      "noAllowance": "This account has no free allowance",
+      "outsidePlan": "This model isn't in your plan",
+      "outsideFree": "This model isn't in the free allowance",
+      "limitSpent": "Your allowance is used up for now",
+      "limitSpentAt": "Your allowance: more available at {time}"
+    },
+    "pausedUntil": "Tasks pause until {time}.",
+    "paused": "Tasks are paused for now.",
+    "source": {
+      "label": "Usage source",
+      "plan": "{tier, select, plus {Your Plus plan} pro {Your Pro plan} other {Your plan}}",
+      "free": "Your Free allowance",
+      "balance": "Your balance",
+      "orgBalance": "Your organization's balance"
+    },
+    "balance": "Balance",
+    "askOwner": "Ask an owner of your organization to add funds.",
+    "manage": "Manage usage",
+    "upgrade": "{tier, select, plus {Get Plus} pro {Upgrade to Pro} other {Upgrade}}",
+    "error": {
+      "title": "Couldn't load usage",
+      "body": "Usage shows again once it can be read.",
+      "tryAgain": "Try again"
+    }
   }
 }

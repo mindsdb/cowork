@@ -23,10 +23,11 @@ import {
   orgStoreEnv,
   orgStoreRoot,
   readActiveOrg,
+  readOrgClaim,
 } from './account-data';
 import { accountDataRoot, coworkHome, buildKind, readEnvFile } from './cowork-home';
 import { loadBundledServerCredentials } from './credential-provisioning';
-import { MINDS_ENV_SLUG } from './minds-urls';
+import { MINDS_API_HOST, MINDS_AUTH_HOST, MINDS_ENV_SLUG } from './minds-urls';
 import { analyticsEnv, antonDotenvNames, usageEventsOn } from './analytics-env';
 import { authHeader, clearServerCredentials, newServerCredentials, publishServerCredentials } from './server-auth';
 import { APP_CHALLENGE_HEADER, clearAppSecret, judgeServer, newAppChallenge, newAppSecret, provenServerPid, setServerTrust } from './app-secret';
@@ -87,9 +88,12 @@ const DEFAULT_PORT = 26866; // legacy port (ANTON on T9 keypad)
 // drain in app.ts, the shell install in shell-auto-update-runtime.ts) cannot
 // drift below what a slow but clean stop needs.
 const PREPARE_SHUTDOWN_TIMEOUT_MS = 1_000;
+// The sidecar's revoke is bounded at about 3.5s; it runs beside the checkpoint.
+const REVOKE_TURN_KEYS_TIMEOUT_MS = 4_000;
+const PRE_STOP_TIMEOUT_MS = Math.max(PREPARE_SHUTDOWN_TIMEOUT_MS, REVOKE_TURN_KEYS_TIMEOUT_MS);
 const SIGTERM_GRACE_MS = 6_000;
 const SIGKILL_GRACE_MS = 1_500;
-export const SERVER_STOP_CEILING_MS = PREPARE_SHUTDOWN_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
+export const SERVER_STOP_CEILING_MS = PRE_STOP_TIMEOUT_MS + SIGTERM_GRACE_MS + SIGKILL_GRACE_MS;
 const SERVER_HOST = '127.0.0.1';
 const DEV_OAUTH_ENV_FILE = path.join(os.homedir(), '.cowork-dev', '.env');
 
@@ -169,6 +173,22 @@ let _runningAccountRoot: string | null | undefined;
 // absolute path. Captured at spawn rather than re-read later, so a record that
 // moves during a start cannot make us record a root the process is not on.
 let _runningOrgStoreRoot: string | undefined;
+
+// The organization id those stores belong to. Turns bill this organization, not
+// the one a later token names: a refresh after a switch on another device
+// rewrites the record before the sidecar moves.
+let _runningOrgId: string | null = null;
+
+/** The organization the running sidecar's stores belong to, or null if none is recorded. */
+export function getRunningSidecarOrgId(): string | null {
+  if (_runningOrgId) return _runningOrgId;
+  // Started before any org was known (a fresh install opens signed out), then the
+  // sign-in claimed the same stores so nothing restarted it. The claim names their
+  // owner and, unlike the active-org record, no token refresh rewrites it.
+  if (!_runningOrgStoreRoot || !(isServerRunning() || isServerStarting())) return null;
+  const claim = readOrgClaim(_runningOrgStoreRoot);
+  return claim.kind === 'claimed' ? claim.orgId : null;
+}
 
 // The store a spawn in flight is bringing a sidecar up on, so a sign-out during
 // the start marks the store that sidecar is about to create and seed.
@@ -1081,7 +1101,8 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     // unconfigured.
     const orgStoreRootAtSpawn = currentOrgStoreRoot();
     _startingOrgStoreRoot = orgStoreRootAtSpawn;
-    const orgEnv = orgStoreEnv(accountDataRoot(), readActiveOrg(accountDataRoot()));
+    const orgIdAtSpawn = readActiveOrg(accountDataRoot());
+    const orgEnv = orgStoreEnv(accountDataRoot(), orgIdAtSpawn);
     diagnostic("main.server-process", "INFO", "server_build_kind_data_home",
       `[server] build kind "${kind}" → data home ${dataHome}` +
         (accountEnv.COWORK_HOME ? ` → account root ${accountEnv.COWORK_HOME}` : '') +
@@ -1101,6 +1122,14 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       ...inheritedEnv
     } = process.env;
     const env = {
+      /* The rest of this app's environment passes through, including any
+         SSL_CERT_FILE, REQUESTS_CA_BUNDLE, CURL_CA_BUNDLE and HTTPS_PROXY that
+         whoever started the app set. The Python server honors them for its
+         outbound HTTPS, provider requests included: they choose the roots it
+         trusts and the proxy it sends through. NODE_USE_SYSTEM_CA below
+         reaches only the Node programs the server starts, not the server.
+         These variables stay because, on a network that inspects TLS, they
+         are how the server trusts that network's root. */
       ...inheritedEnv,
       ...(await loadBundledServerCredentials()),
       // An unpackaged checkout may use the developer-owned GitHub and Linear
@@ -1126,9 +1155,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
          NODE_EXTRA_CA_CERTS from this process's environment before any app
          code runs, so Node programs the server starts (npx-based tools) can't
          take a corporate root from it. This sends them to the operating
-         system's trust store instead, where a corporate root is installed and
-         where nothing can add one without the user's or an admin's consent.
-         A Node version without system-store support ignores it. */
+         system's trust store instead, where IT installs a corporate root. On
+         macOS and Windows, nothing can add a root to that store without the
+         user's or an admin's consent. On Linux, SSL_CERT_FILE and SSL_CERT_DIR
+         in this environment replace the paths Node reads the store from (see
+         system-trust.ts). The Python server itself ignores this variable, and
+         a Node version without system-store support ignores it too. */
       NODE_USE_SYSTEM_CA: '1',
       COWORK_SERVER_PORT: String(serverPort),
       COWORK_LISTEN_PORT: String(serverPort),
@@ -1151,6 +1183,12 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // both dev (raw node_modules/electron) and packaged builds (the
       // shipped product binary), with no app.isPackaged branching needed.
       ANTON_HTML_LINT_BROWSER: process.execPath,
+      // The agent's code runs under macOS Seatbelt, kept from Cowork's data,
+      // keychains and the server's environment. Non-prod builds first; launching
+      // the app with COWORK_DESKTOP_SANDBOX=off is the support switch.
+      ...(process.platform === 'darwin' && kind !== 'prod' && process.env.COWORK_DESKTOP_SANDBOX !== 'off'
+        ? { COWORK_DESKTOP_SANDBOX: 'on' }
+        : {}),
       ...(kind !== 'prod' ? { COWORK_HOME: dataHome } : {}),
       // Last, so an account's own root wins over the build-kind home. Empty for
       // the account that owns the default root, which is what leaves prod's
@@ -1172,6 +1210,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // build points at. Only set when the build is baked for a non-prod env
       // and the caller hasn't already pinned ENV explicitly.
       ...(MINDS_ENV_SLUG && !process.env.ENV ? { ENV: MINDS_ENV_SLUG } : {}),
+      // The auth this build signs in against. A PR environment shares ENV=dev with dev itself,
+      // so without it the sidecar would mint and revoke turn keys at dev's auth.
+      ...(MINDS_AUTH_HOST ? { COWORK_MINDS_AUTH_ORIGIN: MINDS_AUTH_HOST } : {}),
       // SLACK_CONNECTOR_ENABLED (Slack's In-Browser Connect through its MCP
       // server) is left to cowork-server's default for every build: Slack's
       // MCP refuses our app while it is distributed outside the Marketplace,
@@ -1203,7 +1244,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
        the server proves the app secret, and are published just before the
        start reports ready. */
     const launch = newServerCredentials();
-    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch };
+    const handoff: LaunchHandoff = { appSecret: newAppSecret(), ...launch, mindsApiOrigin: MINDS_API_HOST };
     const child = spawn(spawnCmd, spawnArgs, {
       cwd: spawnCwd,
       env,
@@ -1282,6 +1323,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
       // A late exit of an earlier child, one a failed start or a forced reap
       // already let go of, says nothing about the server running now.
       if (!wasCurrent) return;
+      _runningOrgId = null;
       serverStarted = false;
       serverProcess = null;
       lastExitCode = code;
@@ -1315,6 +1357,9 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     });
 
     serverProcess = child;
+    // Also set after /health. No hand-over reads it before then: pushMindsCredentialNow
+    // returns early until isServerRunning(), which needs that /health answer.
+    _runningOrgId = orgIdAtSpawn;
 
     // Wait on the child's liveness, not on a fixed timer: poll /health for as
     // long as the process is alive and still starting, up to the hard cap. A
@@ -1456,6 +1501,7 @@ async function startServerUnlocked(opts: StartServerOptions): Promise<StartServe
     _runningAccountRoot = account;
     _runningAccountDataRoot = accountDataRootAtSpawn;
     _runningOrgStoreRoot = orgStoreRootAtSpawn;
+    _runningOrgId = orgIdAtSpawn;
     noteServerClearsPendingCredentials(clearsPendingCredentials);
     if (migrationStart) settleMigrationBackupAfterStart(migrationStart, opts.holdMigrationBackup === true);
     // How long the start actually took. Only failures used to say anything,
@@ -1518,6 +1564,29 @@ async function prepareCodingTasksForShutdown(): Promise<void> {
   }
 }
 
+// Windows ends the tree with taskkill /F, so Python never reaches its own revoke; ask for it first.
+async function revokeTurnKeysBeforeStop(): Promise<void> {
+  if (!serverStarted) return;
+  try {
+    const response = await fetch(`${getServerOrigin()}/api/v1/runtime-credential/minds/prepare-shutdown`, {
+      method: 'POST',
+      headers: authHeader(),
+      signal: AbortSignal.timeout(REVOKE_TURN_KEYS_TIMEOUT_MS),
+    });
+    // 404: a server from before this route, which revokes in its own shutdown.
+    if (!response.ok && response.status !== 404) {
+      diagnostic("main.server-process", "WARNING", "turn_key_revoke_before_stop_returned_http", { status: response.status });
+    }
+  } catch (error) {
+    diagnostic("main.server-process", "WARNING", "turn_key_revoke_before_stop_failed", '[server] could not revoke turn keys before stopping', error);
+  }
+}
+
+// Both authenticate, so they run before the credentials are dropped.
+async function prepareServerForStop(): Promise<void> {
+  await Promise.all([prepareCodingTasksForShutdown(), revokeTurnKeysBeforeStop()]);
+}
+
 async function stopServerUnlocked(): Promise<void> {
   /* The next start keeps this port, which the window already has, and checks
      whether anything else took it meanwhile (checkResolvedPort). */
@@ -1526,6 +1595,7 @@ async function stopServerUnlocked(): Promise<void> {
   if (!proc) {
     clearServerCredentials();
     serverStarted = false;
+    _runningOrgId = null;
     lastStopIntentional = true;
     return;
   }
@@ -1540,12 +1610,13 @@ async function stopServerUnlocked(): Promise<void> {
   // actually verify exit so a racing startServer can't double-spawn.
   // The checkpoint request authenticates, so the bearer token and the window
   // proof are dropped only after it.
-  await prepareCodingTasksForShutdown();
+  await prepareServerForStop();
   clearServerCredentials();
   serverStarted = false;
   _runningAccountRoot = undefined;
   _runningAccountDataRoot = undefined;
   _runningOrgStoreRoot = undefined;
+  _runningOrgId = null;
 
   await endChild(proc, SIGTERM_GRACE_MS, SIGKILL_GRACE_MS);
 
@@ -1575,6 +1646,7 @@ export async function forceReapServer(): Promise<void> {
     proc.stdin?.destroy();
   }
   serverStarted = false;
+  _runningOrgId = null;
   if (serverProcess === proc) serverProcess = null;
 }
 

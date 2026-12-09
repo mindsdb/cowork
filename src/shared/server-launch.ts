@@ -3,7 +3,7 @@
  * sides read it under. cowork-server's cowork/app_secret.py mirrors the stdin
  * flag, the protocol number, the proof header and the refusal prefix under the
  * same names, and the hand-off line's keys (app_secret, auth_token,
- * window_proof and stdin_held_open, which launchStdinLine writes) as its
+ * window_proof, minds_api_origin and stdin_held_open, which launchStdinLine writes) as its
  * LaunchHandoff model's fields. scripts/start-server.mjs mirrors them for the dev scripts, which
  * cannot import TypeScript. server-launch.test.ts pins every value and the
  * script's copy.
@@ -41,7 +41,7 @@ export const WINDOW_PROOF_HEADER = 'X-Cowork-Window-Proof';
    cowork-server's cowork/app_secret.py mirrors it as SERVER_REFUSAL_PREFIX. */
 export const SERVER_REFUSAL_PREFIX = 'cowork-server: ';
 
-/* The values one launch hands the server. Each is 64 lowercase hex digits. */
+/* The origin and three fresh secrets that desktop main hands its server. */
 export interface LaunchHandoff {
   /* Proves desktop main's own requests on the routes that hold MCP access tokens. */
   readonly appSecret: string;
@@ -49,15 +49,17 @@ export interface LaunchHandoff {
   readonly authToken: string;
   /* Sent in WINDOW_PROOF_HEADER by the main window's own fetches and by desktop main. */
   readonly windowProof: string;
+  /* The HTTP(S) origin desktop main selected for this build. */
+  readonly mindsApiOrigin: string;
 }
 
-/* The one stdin line the server reads at startup: a JSON object with exactly
-   the keys app_secret, auth_token, window_proof and stdin_held_open. */
+/* Protocol 2 servers ignore fields introduced after their release. */
 export function launchStdinLine(handoff: LaunchHandoff): string {
   return `${JSON.stringify({
     app_secret: handoff.appSecret,
     auth_token: handoff.authToken,
     window_proof: handoff.windowProof,
+    minds_api_origin: handoff.mindsApiOrigin,
     stdin_held_open: true,
   })}\n`;
 }

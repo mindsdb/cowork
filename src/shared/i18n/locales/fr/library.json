@@ -350,8 +350,16 @@
       "busy": "Réinitialisation…"
     },
     "empty": "Aucune entrée de mémoire.",
-    "selectHint": "Sélectionnez une entrée de mémoire pour l’examiner.",
-    "active": "· active"
+    "selectHint": "Choisissez un élément à gauche pour le lire.",
+    "active": "· active",
+    "emptyHelp": {
+      "title": "Rien de mémorisé pour l’instant",
+      "body": "Pendant que vous travaillez, {product} prend des notes qui l’aident à mieux faire la prochaine fois :",
+      "profile": "Profil : qui vous êtes et comment vous aimez travailler.",
+      "rules": "Règles : ce qu’il faut toujours faire, ou ne jamais faire.",
+      "lessons": "Leçons : ce qui a marché, et ce qui n’a pas marché.",
+      "howTo": "Vous n’avez rien à configurer. Pour lui apprendre quelque chose maintenant, dites-le dans n’importe quelle tâche, par exemple : « Souviens-toi que nos semaines commencent le lundi. » Cela apparaîtra ici."
+    }
   },
   "publish": {
     "title": "Partager",
@@ -751,6 +759,18 @@
       "title": "Connexion au serveur MCP",
       "working": "Finalisation de la connexion…",
       "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "close": "Fermer la fenêtre"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Connexion du connecteur",
+      "working": "Finalisation de la connexion…",
+      "done": "Connecté. Vous pouvez fermer cette fenêtre.",
+      "notYours": "Ce lien de connexion a été lancé par quelqu'un d'autre, rien n'a donc été connecté. N'utilisez que les liens de connexion que vous avez lancés vous-même dans Cowork.",
+      "expired": "Ce lien de connexion a expiré ou a déjà été utilisé. Reconnectez-vous depuis Cowork.",
+      "wrongOrganization": "Cette connexion a été lancée dans une autre organisation. Passez-y dans Cowork et reconnectez-vous.",
+      "failed": "Impossible de finaliser la connexion. Reconnectez-vous depuis Cowork.",
       "close": "Fermer la fenêtre"
     }
   }

@@ -127,7 +127,7 @@ vi.mock('./components/doc/docApi', async (importOriginal) => ({
 vi.mock('./components/doc/DocPane', async () => {
   const { useEffect } = await import('react');
   return {
-    default: ({ artifactId, projectRef, onAskAgent, onViewChange }) => {
+    default: function DocPane({ artifactId, projectRef, onAskAgent, onViewChange }) {
       const view = { artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' };
       useEffect(() => {
         onViewChange?.({ artifactId, projectId: projectRef, title: 'Plan', tab: 't_1', rev: 1, mode: 'edit' });
@@ -655,6 +655,28 @@ describe('a background task draining files while another is on screen', () => {
 });
 
 describe('reconnected background stream (tailInFlight)', () => {
+  it.each(['slow read', 'failed read'])('restores the prompt before the finished reply after a %s', async (scenario) => {
+    spies.fetchInFlightStatus.mockResolvedValue({ in_flight: true });
+    await openTask(userEvent.setup());
+    const tail = await waitForStream();
+    const recovered = { messages: [{ role: 'user', id: 'user-run', content: 'Scheduled question' }] };
+    let finishRead;
+    const firstRead = new Promise((resolve) => { finishRead = resolve; });
+    spies.fetchSession.mockClear().mockReturnValueOnce(firstRead).mockResolvedValue(recovered);
+
+    await emitOn(tail, { type: 'response.created', user_message_id: 'user-run' });
+    await emitOn(tail, { type: 'response.output_text.delta', delta: 'Scheduled answer' });
+    expect(spies.fetchSession).toHaveBeenCalledTimes(1);
+    await emitOn(tail, { type: 'response.completed', assistant_message_id: 'assistant-run' });
+    await act(async () => { tail.opts.onDone(); });
+    const answer = await screen.findByText('Scheduled answer');
+
+    await act(async () => { finishRead(scenario === 'failed read' ? null : recovered); });
+    const prompt = await screen.findByText('Scheduled question');
+    expect(prompt.compareDocumentPosition(answer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spies.fetchSession).toHaveBeenCalledTimes(scenario === 'failed read' ? 2 : 1);
+  });
+
   it.each(['saved failure', 'failure frame'])('shows the shutdown time on reconnect from the %s', async (source) => {
     const started = Date.now() - 350_000;
     const events = [

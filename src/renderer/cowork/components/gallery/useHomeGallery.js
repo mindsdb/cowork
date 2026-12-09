@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { host } from '../../../platform/host';
 import { PLATFORM_UI } from '../../../lib/deployment';
-import { MINDS_API_BASE, MINDS_CONSOLE_URL } from '../../../lib/mindsUrls';
+import { MINDS_CONSOLE_URL } from '../../../lib/mindsUrls';
 import { fetchGalleryManifest } from './galleryManifest';
 import { ALL_CATEGORIES } from './galleryFilter';
-import { galleryOffered, opensByItself, readGallerySettled, markGallerySettled, takeFirstRunPreview, clearFirstRunPreview, sendsAtOnce } from './galleryRules';
+import { galleryOffered, forgetGallerySettled, sendsAtOnce } from './galleryRules';
 import {
   trackGalleryShown, trackGalleryClosed, trackGalleryExampleStarted, trackGalleryUnavailable,
 } from '../../lib/analytics';
@@ -13,43 +13,37 @@ const OFFERED = galleryOffered({ isWeb: host.isWeb, platformUi: PLATFORM_UI, isM
 const SURFACE = host.isWeb ? 'web' : 'desktop';
 // Where the person is in the column: kept here, not in the column, so folding
 // it (which unmounts it) and reopening it returns to the same place.
-const START_PLACE = { query: '', category: ALL_CATEGORIES, openId: null, openedFrom: null };
-// Read when the app loads; kept for the tab across the sign-in redirect.
-const PREVIEW = typeof window !== 'undefined'
-  && takeFirstRunPreview({ search: window.location.search, apiBase: MINDS_API_BASE });
-
+const START_PLACE = { query: '', category: ALL_CATEGORIES, mode: null, openId: null, openedFrom: null };
 /**
  * The Use Case Gallery column's state for the app: the console's list (read
  * once Home is first shown), whether the column is open, and the example the
  * person chose, for Home to place in the composer.
  *
- * It opens by itself once, on Home, for an account with no tasks yet, and
- * never again in this browser or Desktop install after it is folded, used, or
- * passed over for a task of the person's own.
+ * It starts closed and opens only when asked (ENG-5106): its button, the
+ * checklist's Try an example, or a use case picked under Home's box, which
+ * opens it on that use case (`showFor`).
  */
 export function useHomeGallery({
   onHome, tasks, tasksStatus,
   // Another page shows the examples (the empty Live Artifacts page): read
   // the list there too. Only Home opens the column by itself.
   wanted = false,
-  consoleUrl = MINDS_CONSOLE_URL, offered = OFFERED, preview = PREVIEW, surface = SURFACE,
+  consoleUrl = MINDS_CONSOLE_URL, offered = OFFERED, surface = SURFACE,
 }) {
   // `attempt` counts reads, so each failed one is recorded at most once.
   const [list, setList] = useState({ manifest: null, failure: null, attempt: 0 });
-  // Whether the list was needed: the column could open by itself, or someone
-  // opened it. Every offered user reads the list (the button and the
-  // checklist row need to know it is there), but only a failed read that
-  // someone was waiting on is recorded, so the event tracks new users.
+  // Whether someone opened the column. Every offered user reads the list (the
+  // button and the checklist row need to know it is there), but only a failed
+  // read that someone was waiting on is recorded.
   const [needed, setNeeded] = useState(false);
   const reportedAttemptRef = useRef(0);
   const [open, setOpen] = useState(false);
-  const [focusSearch, setFocusSearch] = useState(false);
-  // How it was last opened: 'auto' is the first run, which greets the person.
-  const [openedBy, setOpenedBy] = useState(null);
+  // Counts requests to move focus into the column: a new value each time the
+  // person asks for it, so a request while it is already open moves focus too.
+  const [focusSearch, setFocusSearch] = useState(0);
   const [pick, setPick] = useState(null);
   const [place, setPlace] = useState(START_PLACE);
   const requestedRef = useRef(false);
-  const autoTriedRef = useRef(false);
   const openRef = useRef(false);
   openRef.current = offered && open;
 
@@ -73,63 +67,50 @@ export function useHomeGallery({
     load();
   }, [offered, onHome, wanted, load]);
 
-  useEffect(() => {
-    if (offered && onHome && (preview || (tasksStatus === 'ready' && tasks.length === 0 && !readGallerySettled()))) setNeeded(true);
-  }, [offered, onHome, preview, tasksStatus, tasks.length]);
-
-  useEffect(() => {
-    if (!onHome || autoTriedRef.current) return;
-    const decide = {
-      offered,
-      hasManifest: Boolean(list.manifest),
-      tasksStatus,
-      taskCount: tasks.length,
-      settled: readGallerySettled(),
-    };
-    // Wait for both answers before deciding for good: the list and the tasks.
-    // A task list that failed to load is no answer: decide once it loads.
-    if (offered && (!list.manifest && !list.failure)) return;
-    if (tasksStatus === 'loading') return;
-    if (tasksStatus !== 'ready' && !(offered && preview)) return;
-    autoTriedRef.current = true;
-    // A replayed first run (testing, never production): opens and greets
-    // whatever the account holds, recorded apart from real first runs.
-    if (offered && preview && list.manifest) {
-      setOpen(true);
-      setOpenedBy('auto');
-      setFocusSearch(false);
-      trackGalleryShown('preview');
-      clearFirstRunPreview();
-      return;
-    }
-    if (opensByItself(decide)) {
-      setOpen(true);
-      setOpenedBy('auto');
-      setFocusSearch(false);
-      trackGalleryShown('auto');
-    }
-  }, [onHome, offered, preview, list, tasksStatus, tasks.length]);
+  useEffect(() => { forgetGallerySettled(); }, []);
 
   const show = useCallback((how) => {
     if (!offered) return;
     // Already open (the checklist row clicked beside it): nothing new was shown.
     if (openRef.current) {
-      setFocusSearch(true);
+      setFocusSearch((n) => n + 1);
       return;
     }
     setNeeded(true);
     setOpen(true);
-    setOpenedBy(how);
-    setFocusSearch(true);
+    setFocusSearch((n) => n + 1);
     trackGalleryShown(how);
     if (!list.manifest && list.failure) load();
   }, [offered, list, load]);
 
   const hide = useCallback((how) => {
     setOpen(false);
-    markGallerySettled();
     trackGalleryClosed(how);
   }, []);
+
+  // A use case picked under Home's box opens the column on it: its finished
+  // examples and its sample prompts (galleryFilter.filterGallery's `mode`).
+  const showFor = useCallback((modeId) => {
+    setPlace({ ...START_PLACE, mode: modeId });
+    show('mode');
+  }, [show]);
+
+  // The use case was taken out of Home's box: the column shows every one again.
+  const clearMode = useCallback(() => {
+    setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
+  }, []);
+
+  // The person closed the column (its button or Escape). On a use case that
+  // nothing was written or attached for yet (`untouched`, galleryRules'
+  // releasesUseCase), Home's box lets the use case go, and so does the
+  // column: it opens next on every use case. Answers whether it was on a use
+  // case, for Home to check its box.
+  const close = useCallback((how, { untouched = false } = {}) => {
+    const onUseCase = Boolean(place.mode) && (how === 'button' || how === 'escape');
+    hide(how);
+    if (onUseCase && untouched) clearMode();
+    return onUseCase;
+  }, [place.mode, hide, clearMode]);
 
   // `send` is what the click decided (startsNow), carried with the pick so a
   // pick that waits (Home still loading) does what the button said.
@@ -146,9 +127,8 @@ export function useHomeGallery({
   }, []);
 
   // A task of the person's own while the column is open (typed in Home's
-  // box, which moves them to the task) passes it over: it folds, and counts
-  // as settled like a fold, so returning to Home or reloading does not bring
-  // it back by itself. A start from the column folds it first.
+  // box, which moves them to the task) passes it over: it folds. A start from
+  // the column folds it first.
   const taskCountRef = useRef(tasks.length);
   useEffect(() => {
     const before = taskCountRef.current;
@@ -163,12 +143,13 @@ export function useHomeGallery({
     // keeps today's examples list.
     available: offered && Boolean(list.manifest),
     open: offered && open,
-    // The first run, opened by itself: the column greets the person.
-    welcome: openedBy === 'auto',
     manifest: list.manifest,
     failure: list.failure,
     retry: load,
     show,
+    showFor,
+    clearMode,
+    close,
     hide,
     start,
     pick,

@@ -291,14 +291,7 @@
     "toClose": "で閉じる"
   },
   "recents": {
-    "untitled": "無題",
-    "deleteTask": "このタスクを削除",
-    "searchPlaceholder": "最近のタスクを検索…",
-    "searchAriaLabel": "最近のタスクを検索",
-    "count": "{shown}/{total}",
-    "noMatch": "一致するタスクはありません。",
-    "empty": "最近のタスクはまだありません。",
-    "noProject": "（プロジェクトなし）"
+    "untitled": "無題"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "コネクタ",
       "skills": "スキル",
       "memories": "メモリ",
-      "skillsLibrary": "スキルライブラリ",
       "compare": "モデルを比較"
     },
-    "agent": "エージェント",
+    "agent": "メモリとスキル",
     "pinned": "ピン留め",
     "viewAllTasks": "すべてのタスクと会話を表示",
-    "viewAll": "すべて表示 →",
     "loadingTasks": "タスクを読み込み中",
     "loadFailed": "タスクを読み込めませんでした。",
     "noTasks": "タスクはまだありません",
-    "showMore": "さらに表示",
     "update": {
       "manualTooltip": "{product}の新しいバージョンが利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",
       "manualTooltipVersion": "{product}の新しいバージョン（{version}）が利用可能です。インストーラをダウンロードし、アプリを終了してから{step}",
@@ -402,7 +392,8 @@
     },
     "settings": "設定",
     "openSettings": "設定を開く",
-    "more": "その他"
+    "more": "その他",
+    "viewAll": "すべて表示 →"
   },
   "mobile": {
     "tasks": "タスク",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "やることリストを片付けましょう",
-    "active": "実行中",
-    "clearActive": "実行中をクリア",
+    "active": "あなたのタスク",
+    "clearActive": "クリア",
     "connectProvider": {
       "title": "チャットを始めるにはプロバイダを接続してください",
       "operatorTitle": "プロバイダの設定が必要です",
@@ -481,27 +472,15 @@
       "dismiss": "閉じる"
     },
     "ownWorkHeading": "{product}に何をしてもらいますか？",
-    "galleryHint": "例「{title}」から。自由に変更してから送信を押してください。",
-    "continue": {
-      "label": "前回の続きから",
-      "dismiss": "閉じる",
-      "open": "タスクを開く",
-      "allTasks": "すべてのタスク（{count}）",
+    "galleryHint": "「{title}」から始めます。自由に変更してから、送信を押してください。",
+    "finished": {
+      "done": "完了",
+      "made": "完了 · {title} を作成",
       "waiting": "あなたの回答を待っています",
       "stopped": "このタスクは完了前に停止されました。",
-      "failed": "このタスクは完了しませんでした。",
-      "noAllowance": "無料枠を使い切ったため、今は次のステップを実行できません。タスクはそのまま残っています。",
-      "step": {
-        "ownData": "自分のデータで同じことをする",
-        "anotherFile": "別のファイルにも同じことをする",
-        "makePage": "ページにする",
-        "share": "共有する",
-        "keepGoing": "続ける",
-        "answer": "回答する",
-        "resume": "停止したところから再開",
-        "retry": "もう一度試す"
-      }
-    }
+      "failed": "このタスクは完了しませんでした。"
+    },
+    "compareHelp": "比較では、同じタスクを2つのモデルに同時に任せます。それぞれがファイルのコピーで並んで作業するので、どちらが上手かを確かめられます。2つのモデルを選んでから送信してください。"
   },
   "logout": {
     "title": "{product}からサインアウトしますか？",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "ユースケースギャラリー",
     "title": "ユースケースギャラリー",
-    "welcomeTitle": "{product}へようこそ",
-    "welcomeIntro": "何から始めればよいか迷ったら、{product}がひとつのメッセージから作ったものを見てみましょう。開いて結果を確認し、そこから始められます。",
     "intro": "アイデアに困ったら、{product}がひとつのメッセージから作ったものを見てみましょう。開いて結果を確認し、そこから始められます。",
     "hide": "ギャラリーを閉じる",
     "searchLabel": "例を検索",
@@ -562,6 +539,58 @@
     "startNote": "メッセージを入力欄に入れます。送信を押すまで何も実行されません。",
     "tryItNote": "サンプルデータで新しいタスクとして今すぐ実行します。",
     "ownFile": "自分のファイルを使う",
-    "makeSomethingNew": "新しく作る"
+    "makeSomethingNew": "新しく作る",
+    "showingMode": "ユースケース: {mode}",
+    "clearMode": "{mode}だけでなく、すべてのユースケースを表示",
+    "modeIntro": "{mode}を始めるためのアイデアです。"
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "セッションの上限",
+      "7d": "週間の上限",
+      "allowance": "無料枠"
+    },
+    "left": "残り{percent}",
+    "usedUp": "使い切りました",
+    "limitPaused": "一時停止中",
+    "waitingOn": "{window, select, 7d {週間の上限の回復待ち} other {セッションの上限の回復待ち}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "{time}にさらに利用可能",
+    "limitsExplained": "{windows, select, 5h {セッションの上限は直近5時間の利用分を数えます。決まった曜日にリセットされることはありません。} 7d {週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。} other {セッションの上限は直近5時間、週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。}}",
+    "payingFromBalance": "残高から支払い中 · 残り{usd}",
+    "payingFromBalanceNoAmount": "残高から支払い中",
+    "payingFromOrgBalance": "組織の残高から支払い中",
+    "payingFromOrgBalanceAmount": "組織の残高から支払い中 · 残り{usd}",
+    "balanceShort": "残高 · {usd}",
+    "balanceShortPaying": "残高 · 支払い中",
+    "balanceEmpty": "残高がありません",
+    "noLimits": "利用上限なし",
+    "loading": "利用状況を読み込み中",
+    "ariaLabel": "利用状況: {summary}",
+    "reason": {
+      "noAllowance": "このアカウントには無料枠がありません",
+      "outsidePlan": "このモデルはプランに含まれていません",
+      "outsideFree": "このモデルは無料枠に含まれていません",
+      "limitSpent": "現在、利用枠を使い切っています",
+      "limitSpentAt": "利用枠: {time}にさらに利用可能"
+    },
+    "pausedUntil": "{time}までタスクは一時停止します。",
+    "paused": "現在、タスクは一時停止しています。",
+    "source": {
+      "label": "利用元",
+      "plan": "{tier, select, plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+      "free": "無料枠",
+      "balance": "残高",
+      "orgBalance": "組織の残高"
+    },
+    "balance": "残高",
+    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
+    "manage": "利用状況を管理",
+    "upgrade": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
+    "error": {
+      "title": "利用状況を読み込めませんでした",
+      "body": "読み込めるようになると、利用状況が再び表示されます。",
+      "tryAgain": "再試行"
+    }
   }
 }

@@ -291,14 +291,7 @@
     "toClose": "per chiudere"
   },
   "recents": {
-    "untitled": "Senza titolo",
-    "deleteTask": "Elimina questa attività",
-    "searchPlaceholder": "Cerca attività recenti…",
-    "searchAriaLabel": "Cerca attività recenti",
-    "count": "{shown} di {total}",
-    "noMatch": "Nessuna attività corrispondente.",
-    "empty": "Ancora nessuna attività recente.",
-    "noProject": "(nessun progetto)"
+    "untitled": "Senza titolo"
   },
   "serverHelp": {
     "online": {
@@ -376,17 +369,14 @@
       "connectors": "Connettori",
       "skills": "Competenze",
       "memories": "Ricordi",
-      "skillsLibrary": "Libreria di competenze",
       "compare": "Confronta modelli"
     },
-    "agent": "Agente",
+    "agent": "Memoria e competenze",
     "pinned": "Fissate",
     "viewAllTasks": "Visualizza tutte le attività e le conversazioni",
-    "viewAll": "Visualizza tutto →",
     "loadingTasks": "Caricamento delle attività",
     "loadFailed": "Impossibile caricare le attività.",
     "noTasks": "Ancora nessuna attività",
-    "showMore": "Mostra altro",
     "update": {
       "manualTooltip": "È disponibile una nuova versione di {product}: scarica il programma di installazione, chiudi l’app e {step}",
       "manualTooltipVersion": "È disponibile una nuova versione di {product} ({version}): scarica il programma di installazione, chiudi l’app e {step}",
@@ -402,7 +392,8 @@
     },
     "settings": "Impostazioni",
     "openSettings": "Apri Impostazioni",
-    "more": "Altro"
+    "more": "Altro",
+    "viewAll": "Visualizza tutto →"
   },
   "mobile": {
     "tasks": "Attività",
@@ -465,8 +456,8 @@
   },
   "home": {
     "greetingFallback": "Togliamo qualcosa dalla tua lista",
-    "active": "Attive",
-    "clearActive": "Cancella attive",
+    "active": "Le tue attività",
+    "clearActive": "Cancella",
     "connectProvider": {
       "title": "Connetti un provider per iniziare a chattare",
       "operatorTitle": "È necessario configurare un provider",
@@ -481,27 +472,15 @@
       "dismiss": "Chiudi"
     },
     "ownWorkHeading": "Su cosa deve lavorare {product}?",
-    "galleryHint": "Dall'esempio {title}. Cambia quello che vuoi, poi premi Invia.",
-    "continue": {
-      "label": "Riprendi da dove avevi lasciato",
-      "dismiss": "Chiudi",
-      "open": "Apri attività",
-      "allTasks": "Tutte le attività ({count})",
+    "galleryHint": "Partendo da «{title}». Modifica quello che vuoi, poi premi Invia.",
+    "finished": {
+      "done": "Completata",
+      "made": "Completata · ha creato {title}",
       "waiting": "In attesa della tua risposta",
       "stopped": "Hai interrotto questa attività prima che finisse.",
-      "failed": "Questa attività non è stata completata.",
-      "noAllowance": "Hai esaurito la quota gratuita, quindi per ora non c’è un passo successivo da eseguire. La tua attività è ancora qui.",
-      "step": {
-        "ownData": "Farlo con i miei dati",
-        "anotherFile": "Fare lo stesso con un altro file",
-        "makePage": "Trasformarlo in una pagina",
-        "share": "Condividilo",
-        "keepGoing": "Continua",
-        "answer": "Rispondi",
-        "resume": "Riprendi da dove si è interrotta",
-        "retry": "Riprova"
-      }
-    }
+      "failed": "Questa attività non è stata completata."
+    },
+    "compareHelp": "Confronta affida la tua attività a due modelli contemporaneamente. Ognuno lavora sulla propria copia dei file, fianco a fianco, così vedi quale fa meglio. Scegli i due modelli, poi invia."
   },
   "logout": {
     "title": "Uscire da {product}?",
@@ -529,8 +508,6 @@
   "gallery": {
     "open": "Galleria dei casi d'uso",
     "title": "Galleria dei casi d'uso",
-    "welcomeTitle": "Ti diamo il benvenuto in {product}",
-    "welcomeIntro": "Non sai da dove iniziare? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
     "intro": "A corto di idee? Ecco cosa ha fatto {product} da un solo messaggio. Aprine uno per vedere il risultato, poi parti da lì.",
     "hide": "Nascondi la galleria",
     "searchLabel": "Cerca esempi",
@@ -562,6 +539,58 @@
     "startNote": "Mette il messaggio nella casella. Non parte nulla finché non premi Invia.",
     "tryItNote": "Lo esegue subito con dati di esempio, come una nuova attività.",
     "ownFile": "Usa il mio file",
-    "makeSomethingNew": "Crea qualcosa di nuovo"
+    "makeSomethingNew": "Crea qualcosa di nuovo",
+    "showingMode": "Caso d'uso: {mode}",
+    "clearMode": "Mostra tutti i casi d'uso, non solo {mode}",
+    "modeIntro": "Idee per iniziare con {mode}."
+  },
+  "usageGauge": {
+    "window": {
+      "5h": "Limite di sessione",
+      "7d": "Limite settimanale",
+      "allowance": "Quota gratuita"
+    },
+    "left": "{percent} rimanente",
+    "usedUp": "Esaurito",
+    "limitPaused": "In pausa",
+    "waitingOn": "{window, select, 7d {In attesa del limite settimanale} other {In attesa del limite di sessione}}",
+    "limitLeft": "{window} · {left}",
+    "moreAvailableAt": "Altro disponibile alle {time}",
+    "limitsExplained": "{windows, select, 5h {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore. Non si azzera in un giorno fisso.} 7d {Il limite settimanale conta il tuo utilizzo degli ultimi 7 giorni. Non si azzera in un giorno fisso.} other {Il limite di sessione conta il tuo utilizzo delle ultime 5 ore, quello settimanale degli ultimi 7 giorni. Nessuno dei due si azzera in un giorno fisso.}}",
+    "payingFromBalance": "Pagamento dal tuo saldo · restano {usd}",
+    "payingFromBalanceNoAmount": "Pagamento dal tuo saldo",
+    "payingFromOrgBalance": "Pagamento dal saldo della tua organizzazione",
+    "payingFromOrgBalanceAmount": "Pagamento dal saldo della tua organizzazione · restano {usd}",
+    "balanceShort": "Saldo · {usd}",
+    "balanceShortPaying": "Saldo · in uso",
+    "balanceEmpty": "Saldo esaurito",
+    "noLimits": "Nessun limite di utilizzo",
+    "loading": "Caricamento dell'utilizzo",
+    "ariaLabel": "Utilizzo: {summary}",
+    "reason": {
+      "noAllowance": "Questo account non ha una quota gratuita",
+      "outsidePlan": "Questo modello non è incluso nel tuo piano",
+      "outsideFree": "Questo modello non è incluso nella quota gratuita",
+      "limitSpent": "La tua quota è esaurita per ora",
+      "limitSpentAt": "La tua quota: altro disponibile alle {time}"
+    },
+    "pausedUntil": "Le attività sono in pausa fino alle {time}.",
+    "paused": "Le attività sono in pausa per ora.",
+    "source": {
+      "label": "Fonte di utilizzo",
+      "plan": "{tier, select, plus {Il tuo piano Plus} pro {Il tuo piano Pro} other {Il tuo piano}}",
+      "free": "La tua quota gratuita",
+      "balance": "Il tuo saldo",
+      "orgBalance": "Il saldo della tua organizzazione"
+    },
+    "balance": "Saldo",
+    "askOwner": "Chiedi a un proprietario della tua organizzazione di aggiungere fondi.",
+    "manage": "Gestisci l'utilizzo",
+    "upgrade": "{tier, select, plus {Passa a Plus} pro {Passa a Pro} other {Esegui l'upgrade}}",
+    "error": {
+      "title": "Impossibile caricare l'utilizzo",
+      "body": "L'utilizzo tornerà visibile non appena potrà essere letto.",
+      "tryAgain": "Riprova"
+    }
   }
 }

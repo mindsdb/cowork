@@ -350,8 +350,16 @@
       "busy": "Restableciendo…"
     },
     "empty": "No se encontraron entradas de memoria.",
-    "selectHint": "Selecciona una entrada de memoria para verla.",
-    "active": "· activo"
+    "selectHint": "Elige un elemento a la izquierda para leerlo.",
+    "active": "· activo",
+    "emptyHelp": {
+      "title": "Todavía no hay nada guardado",
+      "body": "Mientras trabajas, {product} toma notas que le ayudan a hacerlo mejor la próxima vez:",
+      "profile": "Perfil: quién eres y cómo te gusta trabajar.",
+      "rules": "Reglas: cosas que debe hacer siempre, o nunca.",
+      "lessons": "Lecciones: lo que funcionó antes y lo que no.",
+      "howTo": "No necesitas configurar nada. Para enseñarle algo ahora, dilo en cualquier tarea, por ejemplo: «Recuerda que nuestras semanas empiezan el lunes». Aparecerá aquí."
+    }
   },
   "publish": {
     "title": "Compartir",
@@ -751,6 +759,18 @@
       "title": "Inicio de sesión del servidor MCP",
       "working": "Completando el inicio de sesión…",
       "done": "Sesión iniciada. Puedes cerrar esta ventana.",
+      "close": "Cerrar ventana"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Inicio de sesión del conector",
+      "working": "Finalizando el inicio de sesión…",
+      "done": "Conectado. Puedes cerrar esta ventana.",
+      "notYours": "Otra persona inició este enlace de inicio de sesión, así que no se conectó nada. Usa solo enlaces de inicio de sesión que hayas iniciado tú en Cowork.",
+      "expired": "Este enlace de inicio de sesión ha caducado o ya se usó. Vuelve a conectar desde Cowork.",
+      "wrongOrganization": "Este inicio de sesión se inició en otra organización. Cambia a ella en Cowork y vuelve a conectar.",
+      "failed": "No se pudo finalizar el inicio de sesión. Vuelve a conectar desde Cowork.",
       "close": "Cerrar ventana"
     }
   }

@@ -1,0 +1,444 @@
+{
+  "src/renderer/cowork/App.jsx": {
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 4
+    }
+  },
+  "src/renderer/cowork/code/CodeCommandPalette.tsx": {
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/CodeSkillsView.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/DecisionTray.tsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/DraftPullRequestSection.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/FileReviewControls.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/NewTaskPanel.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/PersonalSkillModal.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/ProjectConnectedTools.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/ProjectSettingsModal.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/ProjectSkillSelector.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/RenameTaskModal.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/RepositoryPicker.test.tsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/RepositoryPicker.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 2
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/SourceUpdateSection.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/TaskRepositoryDrawer.tsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/TaskTerminal.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/code/WorkItemPicker.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/AskUserCard.jsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/AudienceOption.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/Composer.jsx": {
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    },
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 2
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/ConfirmModal.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/NotionPagePickerModal.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/OverflowMenu.test.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 2
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 3
+    }
+  },
+  "src/renderer/cowork/components/ProjectPicker.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/RecipientField.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-to-interactive-role": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/Sidebar.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/SkillCard.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/SkillDetail.jsx": {
+    "jsx-a11y/no-noninteractive-tabindex": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/SkillModal.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/ArtifactViewerBody.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/ViewerModeRail.jsx": {
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/comments/InboxCard.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 3
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 3
+    }
+  },
+  "src/renderer/cowork/components/artifact/publish/AccessChooser.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/publish/OrgAlsoHasAccessNote.jsx": {
+    "jsx-a11y/no-noninteractive-tabindex": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/publish/PublishMenu.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/quickEdit/QuickEditBar.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/artifact/stats/PageBars.jsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifact/stats/StatsPanel.jsx": {
+    "jsx-a11y/no-noninteractive-tabindex": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/artifact/workspace/TextSelectionComment.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/artifacts/LiveAppShareDialog.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/browser/BlankBrowserPanel.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/browser/BrowserFrame.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/chat/ChatScroller.tsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/datavault/DataVaultForm.jsx": {
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/datavault/DataVaultFormPanel.jsx": {
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 6
+    }
+  },
+  "src/renderer/cowork/components/doc/ChartBlock.jsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/doc/DocCard.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/doc/DocHeaderTitle.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/doc/DocTabs.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/interactive-supports-focus": {
+      "count": 2
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/doc/TableBlock.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/gallery/GalleryColumn.jsx": {
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/markdown/FigureMark.jsx": {
+    "jsx-a11y/role-supports-aria-props": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/project/NewProjectModal.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/project/RemoveArtifactDialog.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/rail/ContextCard.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/rail/WorkingFolderLive.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/schedule/ScheduleTaskModal.jsx": {
+    "jsx-a11y/label-has-associated-control": {
+      "count": 1
+    },
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/thinking/PhaseProgress.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/thinking/ScratchpadModal.jsx": {
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/thinking/ThinkingStep.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/components/ui/Modal.jsx": {
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 2
+    }
+  },
+  "src/renderer/cowork/components/ui/OutsidePressLayer.jsx": {
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/views/ArtifactsView.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 4
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/views/ChatView.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/mouse-events-have-key-events": {
+      "count": 2
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 4
+    }
+  },
+  "src/renderer/cowork/views/CustomizeView.jsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/views/ScheduleDetailView.jsx": {
+    "jsx-a11y/no-noninteractive-tabindex": {
+      "count": 3
+    }
+  },
+  "src/renderer/cowork/views/SkillsView.jsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 1
+    }
+  },
+  "src/renderer/cowork/views/settings/ComputersSettingsSection.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/pages/arcade/OnboardingScreen.tsx": {
+    "jsx-a11y/no-autofocus": {
+      "count": 1
+    }
+  },
+  "src/renderer/pages/arcade/TermsScreen.tsx": {
+    "jsx-a11y/click-events-have-key-events": {
+      "count": 3
+    },
+    "jsx-a11y/no-noninteractive-element-interactions": {
+      "count": 1
+    },
+    "jsx-a11y/no-static-element-interactions": {
+      "count": 2
+    }
+  }
+}

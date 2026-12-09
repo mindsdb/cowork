@@ -350,8 +350,16 @@
       "busy": "Reimpostazione…"
     },
     "empty": "Nessuna voce di memoria trovata.",
-    "selectHint": "Seleziona una voce di memoria per esaminarla.",
-    "active": "· attiva"
+    "selectHint": "Scegli un elemento a sinistra per leggerlo.",
+    "active": "· attiva",
+    "emptyHelp": {
+      "title": "Ancora niente da ricordare",
+      "body": "Mentre lavori, {product} prende appunti che lo aiutano a fare meglio la prossima volta:",
+      "profile": "Profilo: chi sei e come ti piace lavorare.",
+      "rules": "Regole: cose da fare sempre, o mai.",
+      "lessons": "Lezioni: cosa ha funzionato e cosa no.",
+      "howTo": "Non devi configurare nulla. Per insegnargli qualcosa adesso, dillo in una qualsiasi attività, per esempio: «Ricorda che le nostre settimane iniziano di lunedì». Apparirà qui."
+    }
   },
   "publish": {
     "title": "Condividi",
@@ -751,6 +759,18 @@
       "title": "Accesso al server MCP",
       "working": "Completamento dell'accesso…",
       "done": "Accesso eseguito. Puoi chiudere questa finestra.",
+      "close": "Chiudi finestra"
+    }
+  },
+  "connectorSignIn": {
+    "finish": {
+      "title": "Accesso del connettore",
+      "working": "Completamento dell'accesso…",
+      "done": "Connesso. Puoi chiudere questa finestra.",
+      "notYours": "Questo link di accesso è stato avviato da qualcun altro, quindi non è stato connesso nulla. Usa solo link di accesso che hai avviato tu in Cowork.",
+      "expired": "Questo link di accesso è scaduto o è già stato usato. Connettiti di nuovo da Cowork.",
+      "wrongOrganization": "Questo accesso è stato avviato in un'altra organizzazione. Passa a quella organizzazione in Cowork e connettiti di nuovo.",
+      "failed": "Impossibile completare l'accesso. Connettiti di nuovo da Cowork.",
       "close": "Chiudi finestra"
     }
   }

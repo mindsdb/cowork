@@ -44,7 +44,8 @@ describe('UsageSection', () => {
     hostMock.host.isMobileShell = true;
     try {
       renderWith(usage());
-      expect(screen.getByText('87% left')).toBeInTheDocument();
+      expect(screen.getByText('87%')).toBeInTheDocument();
+      expect(screen.getByText(/of your allowance left/)).toBeInTheDocument();
       expect(document.body.textContent).not.toMatch(/balance|credit spent|top up|\$/i);
       for (const name of ['View usage', 'Add funds', 'Set up auto top up']) {
         expect(screen.queryByRole('button', { name })).toBeNull();
@@ -56,57 +57,58 @@ describe('UsageSection', () => {
 
   it('shows the allowance proportion and the period spend', () => {
     renderWith(usage());
-    expect(screen.getByText('13%')).toBeInTheDocument();
-    expect(screen.getByText(/of your allowance used/)).toBeInTheDocument();
-    expect(screen.getByText(/87% left/)).toBeInTheDocument();
-    // A clock time; the period spend below it stays a date range.
-    expect(screen.getByText(/Resets at Sep 1[12], 12:00 PM/)).toBeInTheDocument();
-    expect(screen.getByText(/^After that, free models use your balance until it resets at Sep 1[12], 12:00 PM\.$/)).toBeInTheDocument();
+    expect(screen.getByText('87%')).toBeInTheDocument();
+    expect(screen.getByText(/of your allowance left/)).toBeInTheDocument();
+    // Plenty left, so the header names no time; the line below still does.
+    expect(screen.queryByText(/^More available at/)).toBeNull();
+    // Plenty left: no time yet. One allowance, no session or weekly limit to explain.
+    expect(screen.getByText('After that, free models use your balance.')).toBeInTheDocument();
+    expect(screen.queryByText(/^The session limit counts your last 5 hours of use/)).toBeNull();
     expect(screen.getByText('$99.63')).toBeInTheDocument();
     expect(screen.getByText('$0.37')).toBeInTheDocument();
     expect(screen.getByText(/credit spent Aug 1 to Sep 1/)).toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'Free allowance used' })).toHaveAttribute('aria-valuenow', '13');
+    expect(screen.getByRole('progressbar', { name: 'Free allowance left' })).toHaveAttribute('aria-valuenow', '87');
   });
 
   it('derives the meter from what is left, not from a used count the server may not send', () => {
     /* `used` is deprecated compatibility data and a build talking to an older
        sidecar can get an absolute there. Deriving the meter from `remaining`
        is what keeps the fill, the two figures and the tint agreeing; a card
-       that read `used` would fill to 87% here while the copy says 13% used. */
+       that read `used` would fill wrongly here while the copy says 87% left. */
     renderWith(usage({
       freeTokens: { percentRemaining: 87.2, limit: 100, used: 4_380_000, remaining: 87.2, resetsAt: RESET },
     }));
 
-    expect(screen.getByRole('progressbar', { name: 'Free allowance used' })).toHaveAttribute('aria-valuenow', '13');
-    expect(screen.getByText('13%')).toBeInTheDocument();
-    expect(screen.getByText(/87% left/)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Free allowance left' })).toHaveAttribute('aria-valuenow', '87');
+    expect(screen.getByText('87%')).toBeInTheDocument();
   });
 
-  it('never says the allowance is fully used while a usable slice is left', () => {
-    /* 0.4% left is a real turn for a caller who caches well. Rounding the used
-       figure up to "100%" beside "0.4% left" puts a contradiction on one row
-       and reads as exhausted to anyone skimming. */
+  it('never says the allowance is used up while a usable slice is left', () => {
+    /* 0.4% left is a real turn for a caller who caches well. Rounding it down
+       to "0%" reads as exhausted to anyone skimming. */
     renderWith(usage({
       freeTokens: { percentRemaining: 0.4, limit: 100, used: 99.6, remaining: 0.4, resetsAt: RESET },
     }));
 
-    expect(screen.getByText('99.6%')).toBeInTheDocument();
-    expect(screen.getByText(/0\.4% left/)).toBeInTheDocument();
-    expect(screen.queryByText('100%')).toBeNull();
+    expect(screen.getByText('0.4%')).toBeInTheDocument();
+    expect(screen.queryByText('0%')).toBeNull();
+    expect(screen.queryByText(/^Used up/)).toBeNull();
+    // Low, so the header says when more is available.
+    expect(screen.getByText(/^More available at Sep 1[12], 12:00 PM$/)).toBeInTheDocument();
   });
 
-  it('says a spent allowance resets, at the time auth gave or with no time', () => {
+  it('says when more of a spent allowance is available, at the time auth gave or with no time', () => {
     /* At the time auth gives (refresh_at in auth's plan_windows.py) only the
-       oldest spend ages out, so the copy says the allowance resets then and
-       never that it refills. */
+       oldest spend ages out, so the copy says more is available then and
+       never that it refills or resets. */
     const { unmount } = renderWith(usage({
       freeTokens: { percentRemaining: 0, limit: 100, used: 100, remaining: 0, resetsAt: RESET },
     }));
-    expect(screen.getByText(/^Used up\. Free models now use your balance until it resets at Sep 1[12], 12:00 PM\.$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Used up\. Free models now use your balance until more is available at Sep 1[12], 12:00 PM\.$/)).toBeInTheDocument();
     unmount();
 
     renderWith(usage({ freeTokens: { percentRemaining: 0, limit: 100, used: 100, remaining: 0, resetsAt: null } }));
-    expect(screen.getByText('Used up. Free models now use your balance until it resets.')).toBeInTheDocument();
+    expect(screen.getByText('Used up. Free models now use your balance until more is available.')).toBeInTheDocument();
   });
 
   it('is quiet while the first read is in flight, not an error', () => {
@@ -238,14 +240,110 @@ describe('UsageSection plan card', () => {
     renderWith(usage({ plan: plan('plus') }));
     expect(screen.getByText('Plus plan')).toBeInTheDocument();
     expect(screen.getByText(/^Renews on /)).toBeInTheDocument();
-    expect(screen.getByText('5-hour allowance')).toBeInTheDocument();
-    expect(screen.getByText(/^42% used · resets at /)).toBeInTheDocument();
-    expect(screen.getByText('Weekly allowance')).toBeInTheDocument();
-    expect(screen.getByText('10% used')).toBeInTheDocument();
-    expect(screen.getByText('Past either allowance, tasks continue from your wallet at API rates, or pause until it resets.')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
+    // Plenty left: the share left and no time.
+    expect(screen.getByText('58% left')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText('90% left')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Session limit left' })).toHaveAttribute('aria-valuenow', '58');
+    expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
+    expect(screen.getByText('When you reach a limit, tasks continue from your balance at API rates, or pause until more is available.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Upgrade to Pro/ })).toBeEnabled();
     await userEvent.click(screen.getByRole('button', { name: /Manage/ }));
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).pathname).toBe('/settings/organization/billing');
+  });
+
+  it('names when more is available once a limit is low', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 85, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 10, resetsAt: null },
+    ] }) }));
+    expect(screen.getByText(/^15% left · More available at /)).toBeInTheDocument();
+    expect(screen.getByText('90% left')).toBeInTheDocument();
+  });
+
+  it('says a used-up limit is used up, as the gauge does, never "0% left"', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 100, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 40, resetsAt: null },
+    ] }) }));
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+    expect(screen.queryByText(/^0% left/)).toBeNull();
+  });
+
+  it('pauses a limit with room while the other is used up, as the gauge panel does', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 4, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    expect(screen.queryByText('96% left')).toBeNull();
+    expect(screen.getByText('Session limit')).toHaveClass('text-ink-3');
+    const bar = screen.getByRole('progressbar', { name: 'Session limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the weekly limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('names no time of its own on a paused limit, even a low one', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [
+      { window: '5h', percentUsed: 85, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 100, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the weekly limit')).toBeInTheDocument();
+    // Only the used-up limit says when more is available.
+    expect(screen.getAllByText(/More available at/)).toHaveLength(1);
+    expect(screen.getByText(/^Used up · More available at /)).toBeInTheDocument();
+  });
+
+  it('pauses a Free limit the same way', () => {
+    personal();
+    renderWith(usage({ plan: plan('free', { windows: [
+      { window: '5h', percentUsed: 100, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 30, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Paused · Waiting on the session limit')).toBeInTheDocument();
+    expect(screen.queryByText('70% left')).toBeNull();
+    const bar = screen.getByRole('progressbar', { name: 'Weekly limit' });
+    expect(bar).toHaveAttribute('aria-valuetext', 'Paused · Waiting on the session limit');
+    expect(bar.firstChild).toHaveClass('bg-ink-4');
+    expect(screen.getByText(/^Used up/)).toBeInTheDocument();
+  });
+
+  it('on Free, shows its two limits when auth sends them', () => {
+    personal();
+    renderWith(usage({ plan: plan('free', { windows: [
+      { window: '5h', percentUsed: 30, resetsAt: IN_2H },
+      { window: '7d', percentUsed: 5, resetsAt: IN_2H },
+    ] }) }));
+    expect(screen.getByText('Free allowance')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
+    expect(screen.getByText('70% left')).toBeInTheDocument();
+    expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.getByText('95% left')).toBeInTheDocument();
+    expect(screen.queryByText(/of your allowance left/)).toBeNull();
+    expect(screen.getByText(/^The session limit counts your last 5 hours of use/)).toBeInTheDocument();
+  });
+
+  it('explains only the weekly limit on a plan card that shows only that one', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [{ window: '7d', percentUsed: 40, resetsAt: IN_2H }] }) }));
+    expect(screen.getByText('Weekly limit')).toBeInTheDocument();
+    expect(screen.queryByText('Session limit')).toBeNull();
+    expect(screen.getByText("The weekly limit counts your last 7 days of use. It doesn't reset on a fixed day.")).toBeInTheDocument();
+    expect(screen.getByText(/^When you reach a limit, tasks continue from your balance/)).toBeInTheDocument();
+  });
+
+  it('explains no limits on a plan card that shows none', () => {
+    personal();
+    renderWith(usage({ plan: plan('plus', { windows: [] }) }));
+    expect(screen.getByText('Plus plan')).toBeInTheDocument();
+    expect(screen.queryByText(/^The session limit counts your last 5 hours of use/)).toBeNull();
+    expect(screen.queryByText(/^When you reach a limit/)).toBeNull();
   });
 
   it('on a failed renewal, flags the payment and says how to keep the plan', () => {
@@ -266,7 +364,7 @@ describe('UsageSection plan card', () => {
   it('shows the meters but no buy or manage buttons outside a personal organization', () => {
     accountMock.user = { sub: 'u1', name: 'Hazem', orgId: 'org-2', orgIsPersonal: false };
     renderWith(usage({ plan: plan('plus') }));
-    expect(screen.getByText('5-hour allowance')).toBeInTheDocument();
+    expect(screen.getByText('Session limit')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Upgrade to Pro/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Manage/ })).toBeNull();
   });
@@ -292,7 +390,7 @@ describe('UsageSection plan card', () => {
     try {
       const { unmount } = renderWith(usage({ plan: plan('plus') }));
       expect(screen.getByText('Plus plan')).toBeInTheDocument();
-      expect(screen.getByText('5-hour allowance')).toBeInTheDocument();
+      expect(screen.getByText('Session limit')).toBeInTheDocument();
       expect(screen.queryByText('Free allowance')).toBeNull();
       for (const name of [/Upgrade/, /Manage/, /Get Plus/, /Add funds/]) {
         expect(screen.queryByRole('button', { name })).toBeNull();

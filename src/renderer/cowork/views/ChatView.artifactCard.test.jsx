@@ -1261,21 +1261,3 @@ describe('Share on the inline artifact card', () => {
     expect(viewer).toHaveAttribute('data-share-entry', 'viewer');
   });
 });
-
-describe('share request from Home', () => {
-  it('opens the share for the task’s latest artifact, once', () => {
-    const consumed = vi.fn();
-    render(<ChatView task={{ ...taskWithArtifact(artifactStep()), status: 'idle' }} shareRequest={{ taskId: 'conv-a', bump: 1 }} onShareRequestConsumed={consumed} />);
-    const viewer = screen.getByTestId('artifact-viewer');
-    expect(viewer).toHaveTextContent(ARTIFACT_ID);
-    expect(viewer).toHaveAttribute('data-open-share', 'true');
-    expect(consumed).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves another task’s request alone', () => {
-    const consumed = vi.fn();
-    render(<ChatView task={{ ...taskWithArtifact(artifactStep()), status: 'idle' }} shareRequest={{ taskId: 'conv-b', bump: 1 }} onShareRequestConsumed={consumed} />);
-    expect(screen.queryByTestId('artifact-viewer')).toBeNull();
-    expect(consumed).not.toHaveBeenCalled();
-  });
-});

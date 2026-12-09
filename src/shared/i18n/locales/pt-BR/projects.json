@@ -12,11 +12,11 @@
       "noFreeGrant": "Esta conta não inclui tokens gratuitos. Todos os modelos usam seu saldo.",
       "allowanceStop": {
         "noGrant": "{noGrant} Seu saldo está vazio, então adicione fundos para continuar.",
-        "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou espere ela ser renovada às {time}.",
+        "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou aguarde até haver mais disponível às {time}.",
         "noTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando.",
         "noTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio.",
         "noGrantMobile": "{noGrant} Seu saldo está vazio.",
-        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Renova às {time}."
+        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}."
       },
       "freeServingPaused": {
         "until": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
@@ -34,10 +34,10 @@
       "balanceEmpty": {
         "title": "Saldo vazio",
         "body": "Adicione fundos para iniciar outra tarefa.",
-        "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou espere ela ser renovada.",
-        "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou espere ela ser renovada às {time}.",
+        "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível.",
+        "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível às {time}.",
         "freeUsedTooMobile": "Sua cota gratuita também acabou.",
-        "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Renova às {time}.",
+        "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Mais disponível às {time}.",
         "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
       },
       "balanceLow": {
@@ -50,12 +50,12 @@
       },
       "freeUsed": {
         "title": "Cota gratuita esgotada",
-        "body": "Os modelos gratuitos agora usam seu saldo até sua cota ser renovada.",
-        "bodyWithTime": "Os modelos gratuitos agora usam seu saldo até sua cota ser renovada às {time}."
+        "body": "Os modelos gratuitos agora usam seu saldo até haver mais cota disponível.",
+        "bodyWithTime": "Os modelos gratuitos agora usam seu saldo até haver mais cota disponível às {time}."
       },
       "freeLow": {
-        "body": "Depois disso, os modelos gratuitos usarão seu saldo até sua cota ser renovada.",
-        "bodyWithTime": "Depois disso, os modelos gratuitos usarão seu saldo até sua cota ser renovada às {time}.",
+        "body": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível.",
+        "bodyWithTime": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
         "balanceLowToo": "Seu saldo também está baixo ({usd})."
       },
       "budgetExceeded": {
@@ -65,19 +65,20 @@
       },
       "window": {
         "usedUpTitle": "{window, select, 7d {Cota semanal esgotada} other {Cota de 5 horas esgotada}}",
-        "onWallet": "Continuando com seu saldo a preços de API até a renovação.",
-        "onWalletWithTime": "Continuando com seu saldo a preços de API até a renovação às {time}.",
-        "paused": "As tarefas do seu plano estão pausadas até a renovação. Adicione fundos para continuar.",
+        "onWallet": "Continuando com seu saldo a preços de API até haver mais disponível.",
+        "onWalletWithTime": "Continuando com seu saldo a preços de API até haver mais disponível às {time}.",
+        "paused": "As tarefas do seu plano estão pausadas até haver mais disponível. Adicione fundos para continuar.",
         "pausedWithTime": "As tarefas do seu plano estão pausadas até {time}. Adicione fundos para continuar.",
-        "pausedMobile": "As tarefas do seu plano estão pausadas até a renovação.",
+        "pausedMobile": "As tarefas do seu plano estão pausadas até haver mais disponível.",
         "pausedWithTimeMobile": "As tarefas do seu plano estão pausadas até {time}.",
-        "lowTitle": "{percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}} usados",
-        "lowThenWallet": "Depois disso, as tarefas usam seu saldo a preços de API até a renovação.",
-        "lowThenWalletWithTime": "Depois disso, as tarefas usam seu saldo a preços de API até a renovação às {time}.",
-        "lowThenPause": "Depois disso, as tarefas ficam pausadas até a renovação.",
-        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}."
+        "lowTitle": "Resta {percent} da sua cota {window, select, 7d {semanal} other {de 5 horas}}",
+        "lowThenWallet": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível.",
+        "lowThenWalletWithTime": "Depois disso, as tarefas continuam com seu saldo a preços de API até haver mais disponível às {time}.",
+        "lowThenPause": "Depois disso, as tarefas ficam pausadas até haver mais disponível.",
+        "lowThenPauseWithTime": "Depois disso, as tarefas ficam pausadas até {time}.",
+        "rolling": "{window, select, 7d {Cada uso deixa de contar 7 dias depois, então não há um dia fixo para zerar.} other {Cada uso deixa de contar 5 horas depois.}}"
       },
-      "resetsAt": "Renova às {time}."
+      "resetsAt": "Mais disponível às {time}."
     },
     "scheduleWhen": {
       "timeZone": "horário de {city}",
@@ -318,12 +319,9 @@
         "addTeamPersonOrEmail": "Adicione pelo menos uma equipe, pessoa ou e-mail.",
         "addTeamOrPerson": "Adicione pelo menos uma equipe ou pessoa."
       },
-      "teamBadge": "Equipe: {team}",
       "sections": {
         "mine": "Suas",
-        "sharedWithMe": "Compartilhadas comigo",
         "sharedByOthers": "Compartilhados por outros",
-        "team": "Minhas equipes",
         "builtin": "Integradas"
       },
       "share": {
@@ -334,7 +332,8 @@
         "public": "Link público: qualquer pessoa com a URL pode abrir",
         "password": "Protegido por senha",
         "shared": "Compartilhado"
-      }
+      },
+      "restrictedDesc": "Compartilhado com equipes e pessoas escolhidas"
     },
     "sharedResourceAccess": {
       "otherActor": "Outro membro",
@@ -1020,6 +1019,38 @@
       "title": "Status da equipe e preparação de reuniões",
       "description": "Um relatório de status às segundas montado a partir do Slack e das suas ferramentas de projeto, mais os itens de ação extraídos das transcrições de reuniões.",
       "prompt": "Escreva o relatório de status da equipe desta semana. Reúna atualizações do Slack e das minhas ferramentas de projeto: o que foi entregue na semana passada, o que está em andamento, o que está bloqueado e quem é o responsável. Acrescente os itens de ação em aberto das transcrições das reuniões da semana passada, com responsáveis e prazos. Formate para eu colar no Slack."
+    }
+  },
+  "projectSharing": {
+    "whoCanOpen": "Quem pode abrir este projeto",
+    "sharedBy": "Compartilhado por {name}",
+    "ownerOnly": "Só o proprietário pode mudar com quem ele é compartilhado.",
+    "changeFailed": "Não foi possível mudar quem pode abrir este projeto.",
+    "notice": {
+      "message": "Após uma atualização, este projeto está compartilhado com todos em {org}.",
+      "change": "Mudar",
+      "keep": "Manter",
+      "keepFailed": "Não foi possível salvar. Tente de novo."
+    },
+    "remove": {
+      "menuItem": "Remover do projeto",
+      "title": "Remover \"{name}\" deste projeto?",
+      "message": "{owner} criou isto. Exclua ou devolva para o projeto privado dessa pessoa.",
+      "delete": "Excluir",
+      "giveBack": "Devolver para {owner}",
+      "failed": "Não foi possível remover. Tente de novo.",
+      "deleted": "Excluído",
+      "givenBack": "Devolvido"
+    },
+    "deleteImpact": "{more, plural, =0 {{names}} one {{names} e mais # pessoa} other {{names} e mais # pessoas}} também trabalharam aqui. O que deve acontecer com as conversas e os artefatos dessas pessoas?",
+    "deleteOthers": {
+      "label": "As conversas e os artefatos dessas pessoas",
+      "giveBack": "Devolver a elas, no próprio projeto privado de cada uma",
+      "delete": "Excluir com o projeto"
+    },
+    "notShareable": {
+      "label": "Não pode ser compartilhado",
+      "hint": "General é o seu espaço privado, então não pode ser compartilhado. Para trabalhar com outras pessoas, crie um projeto e compartilhe-o."
     }
   }
 }
