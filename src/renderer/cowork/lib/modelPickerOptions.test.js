@@ -177,6 +177,17 @@ describe('modelRouterDetail', () => {
     })).toBe('GPT-6 Astra · High');
   });
 
+  it('names no effort where a send without one does not get the saved effort', () => {
+    const meta = { planningModel: astra.id, modelEfforts: efforts, planningReasoningEffort: 'low' };
+    const cloud = { savedEffortApplies: false };
+    expect(modelRouterDetail(models, meta, null, null, cloud)).toBe('GPT-6 Astra');
+    // An effort that is sent still runs, so it is still named.
+    expect(modelRouterDetail(models, meta, 'medium', null, cloud)).toBe('GPT-6 Astra · Medium');
+    expect(modelRouterDetail(models, meta, null, 'medium', cloud)).toBe('GPT-6 Astra · Medium');
+    expect(modelRouterDetail(models, { ...meta, modelEnabled: { [air.id]: true, [astra.id]: false } }, null, null, cloud))
+      .toBe('MindsHub Air · GPT-6 Astra needs credits');
+  });
+
   it('names a model with no effort levels alone', () => {
     expect(modelRouterDetail(models, { planningModel: air.id, modelEfforts: efforts })).toBe('MindsHub Air');
   });

@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../lib/deployment', () => ({ PLATFORM_UI: true }));
 vi.mock('../api', async (importOriginal) => {
@@ -11,6 +11,7 @@ vi.mock('../api', async (importOriginal) => {
 import Composer from './Composer';
 import { ModelEffortPicker } from './ModelEffortPicker';
 import { MODEL_ROUTER } from '../lib/modelCatalog';
+import { setOrgMode } from '../../lib/orgMode';
 
 const astra = { id: 'gpt-6-astra', name: 'GPT-6 Astra' };
 const air = { id: 'mindshub_air', name: 'MindsHub Air' };
@@ -63,6 +64,28 @@ describe('the Model Router pill names the model it will run', () => {
     await userEvent.setup().click(pill());
     const row = await screen.findByRole('option', { name: /Model Router/ });
     expect(within(row).getByText('MindsHub Air · GPT-6 Astra needs credits')).toHaveClass('text-warning-text');
+  });
+
+  describe('in a hosted organization, where a send without an effort runs at the model default', () => {
+    afterEach(() => setOrgMode(false));
+
+    it('names the model without the saved effort, which would not run', () => {
+      setOrgMode(true);
+      renderComposer();
+      expect(pill()).toHaveTextContent(/^GPT-6 Astra$/);
+    });
+
+    it("still names an effort picked for the task, which is sent", () => {
+      setOrgMode(true);
+      renderComposer({ effort: 'low' });
+      expect(pill()).toHaveTextContent(/^GPT-6 Astra · Low$/);
+    });
+
+    it("keeps the artifact bar's effort, which the bar always sends", () => {
+      setOrgMode(true);
+      render(<ModelEffortPicker models={models} modelMeta={baseMeta} model={MODEL_ROUTER} onModelChange={vi.fn()} onEffortChange={vi.fn()} />);
+      expect(pill()).toHaveTextContent(/^GPT-6 Astra · Medium$/);
+    });
   });
 
   it('shows Air when Settings runs Air, so a switch to it is visible', () => {

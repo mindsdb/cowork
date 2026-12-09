@@ -175,8 +175,16 @@ export function modelRouterDetail(
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
+  options: ModelRouterOptions = {},
 ): string | null {
-  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault)?.text ?? null;
+  return modelRouterStatus(models, modelMeta, pickedEffort, requestDefault, options)?.text ?? null;
+}
+
+export interface ModelRouterOptions {
+  /** False where a send that names no effort doesn't get the saved one: a
+      hosted organization's turns, which run in the cloud. There the pill
+      names no effort rather than one that won't run. */
+  savedEffortApplies?: boolean;
 }
 
 /**
@@ -195,6 +203,7 @@ export function modelRouterStatus(
   modelMeta: ModelPickerMeta = {},
   pickedEffort: string | null = null,
   requestDefault: string | null = null,
+  { savedEffortApplies = true }: ModelRouterOptions = {},
 ): ModelRouterStatus | null {
   const stored = modelMeta?.planningModel;
   const list = (models || []).filter(Boolean);
@@ -248,7 +257,9 @@ export function modelRouterStatus(
   const unpicked = requestDefault && levels
     ? (levels.levels.includes(requestDefault) ? requestDefault : levels.modelDefault)
     : null;
+  const requested = pickedEffort || unpicked;
+  if (!requested && !savedEffortApplies) return { text: name, warning: false };
   const saved = modelMeta.planningModelStored === false ? null : modelMeta.planningReasoningEffort;
-  const effort = levels ? resolveEffort(pickedEffort || unpicked, saved, levels) : null;
+  const effort = levels ? resolveEffort(requested, saved, levels) : null;
   return { text: effort ? `${name} · ${effortLabel(effort)}` : name, warning: false };
 }

@@ -31,6 +31,7 @@ import { useDraft } from '../hooks/useDraft';
 import { joinDictated, useDictation } from '../lib/voice/useDictation';
 import { host } from '../../platform/host';
 import { PLATFORM_UI } from '../../lib/deployment';
+import { useOrgMode } from '../../lib/orgMode';
 import { modelPickerMode, operatorEffortLevels } from '../../lib/modelPicker';
 import UsageBar from './UsageBar';
 import { HubUsageContext } from '../lib/hubUsageContext';
@@ -267,6 +268,7 @@ export default function Composer({
   harnessClaudeCodeEnabled = true,
 }) {
   const { t } = useTranslation('chat');
+  const orgMode = useOrgMode();
   const placeholder = placeholderProp === undefined ? t('composer.placeholder') : placeholderProp;
   const surface = draftKey || conversationId || 'new';
   const [value, setValue] = useDraft(surface);
@@ -573,7 +575,7 @@ export default function Composer({
         maker: 'mindshub',
         title: t('composer.model.routerTitle'),
         // What it will run: the pill's one line, and the row's note.
-        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort)),
+        ...routerDetailFields(modelRouterStatus(models, modelMeta, effort, null, { savedEffortApplies: !orgMode })),
         // stopPropagation: a plain click on this row would otherwise also
         // fire Base UI's Combobox.Item select handler (it listens on the
         // row itself), selecting Model Router as a side effect of opening
@@ -601,7 +603,7 @@ export default function Composer({
       },
       ...catalogOptions,
     ];
-  }, [models, modelMeta, effort, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
+  }, [models, modelMeta, effort, orgMode, isClaudeCode, onOpenSettings, operatorPicker, operatorModels, t]);
 
   // True once the picked model isn't valid for Claude Code — nothing
   // picked yet, or still Model Router (hidden from the picker once this
