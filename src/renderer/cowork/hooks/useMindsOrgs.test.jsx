@@ -472,6 +472,17 @@ describe('useMindsOrgs', () => {
     expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a partial read\'s organizations once its retries run out', async () => {
+    hostMock.mindshubListOrgs.mockResolvedValue({ orgs: [PERSONAL], activeOrgId: PERSONAL.id, complete: false });
+
+    const { result } = renderHook(() => useMindsOrgs(account('user-1')));
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+
+    expect(hostMock.mindshubListOrgs).toHaveBeenCalledTimes(4);
+    expect(result.current.subject).toBe('user-1');
+    expect(result.current.orgs).toEqual([PERSONAL]);
+  });
+
   it('cancels the retry loop when the hook unmounts', async () => {
     /**
      * Cleanup runs before this first request settles. The late answer must not
