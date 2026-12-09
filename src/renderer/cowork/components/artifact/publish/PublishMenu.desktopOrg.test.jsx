@@ -139,3 +139,47 @@ describe('PublishMenu on Desktop with an organization', () => {
     await waitFor(() => expect(screen.getByTestId('access-dropdown')).toHaveTextContent('Specific people'));
   });
 });
+
+describe('a first share on Desktop that names people', () => {
+  const firstShare = async (user, pub) => {
+    const view = render(<PublishMenu controller={pub} />);
+    await user.click(trigger());
+    await user.click(screen.getByRole('radio', { name: /^Specific people/ }));
+    await user.type(screen.getByRole('combobox'), 'sam@x.io{Enter}');
+    return view;
+  };
+  const share = () => screen.getAllByRole('button', { name: 'Share' }).at(-1);
+
+  it('emails them from the ticked box next to Share, with no question afterwards', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    await firstShare(user, pub);
+    expect(screen.getByRole('checkbox', { name: /Email this person a link/ })).toBeChecked();
+    await user.click(share());
+
+    expect(screen.queryByTestId('notify-confirm')).toBeNull();
+    expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ emails: ['sam@x.io'], notify: { user_ids: [], emails: ['sam@x.io'] } }), expect.anything());
+  });
+
+  it('sends no email when the box is unticked', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    await firstShare(user, pub);
+    await user.click(screen.getByRole('checkbox', { name: /Email this person a link/ }));
+    await user.click(share());
+
+    expect(screen.queryByTestId('notify-confirm')).toBeNull();
+    expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ emails: ['sam@x.io'] }), expect.anything());
+    expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
+  });
+
+  it('says who got the email once it is published', async () => {
+    const user = userEvent.setup();
+    const pub = makeController({ publishedUrl: '' });
+    const { rerender } = await firstShare(user, pub);
+    await user.click(share());
+    rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', ownerOnly: false, accessEmails: ['sam@x.io'], lastNotified: true }} />);
+
+    expect(await screen.findByTestId('share-result')).toHaveTextContent('Shared. sam@x.io got an email with the link.');
+  });
+});

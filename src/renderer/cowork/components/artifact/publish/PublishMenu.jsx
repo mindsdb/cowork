@@ -459,6 +459,9 @@ export function PublishMenu({
   const [emailAdded, setEmailAdded] = useState(true);
   const [sharedAdded, setSharedAdded] = useState(null);
   const panelShownRef = useRef(false);
+  // What a first share in flight adds, so the panel it publishes opens on its
+  // result instead of re-seeding.
+  const firstShareRef = useRef(null);
   const footerRef = useRef(null);
   const panel = sharePanelFor(pub);
   const freshChooseDraft = () => newAccessDraft({ preselect: false });
@@ -467,6 +470,14 @@ export function PublishMenu({
   // flips underneath it) so it never shows a stale draft.
   useEffect(() => {
     if (!open) return;
+    if (isPublished && firstShareRef.current) {
+      setSharedAdded(firstShareRef.current);
+      firstShareRef.current = null;
+      setView('summary');
+      setDraft(seedDraft());
+      if (!followsEdits) pub.loadVersions();
+      return;
+    }
     pub.setError('');
     setPwd({ value: '', reveal: false });
     setDraftDirty(false);
@@ -511,7 +522,7 @@ export function PublishMenu({
   // Web reads who can open the artifact after the panel opens: once it is
   // known to be Only me, the panel turns to the choices, unless the person
   // already moved on or just shared from it.
-  if (open && view === 'summary' && !draftDirty && panel === SHARE_PANEL.CHOOSE) {
+  if (open && view === 'summary' && !draftDirty && !sharedAdded && panel === SHARE_PANEL.CHOOSE) {
     setView('choose');
     setDraft(freshChooseDraft());
   }
@@ -580,10 +591,6 @@ export function PublishMenu({
     setNotifyPrompt(null);
   };
 
-  const doPublish = async () => {
-    if (!draftValid(draft)) return;
-    await saveAccess(draft, newAccessDraft(), 'publish');
-  };
   const doApplyAccess = async () => {
     // Never submit an access change before the real prior list has loaded —
     // that's exactly the silent-wipe path (ENG-931). Belt-and-suspenders with
@@ -611,6 +618,17 @@ export function PublishMenu({
       setSharedAdded(notify || { userIds: [], emails: [] });
       setView('summary');
     }
+  };
+  // A first share is the same one press: the box next to Share decides the
+  // email, with no question afterwards.
+  const doPublish = async () => {
+    if (pub.busy || !sharingReady || !draftValid(draft)) return;
+    const notify = chosenAddsPeople && emailAdded ? chosenAdded : null;
+    const added = notify || { userIds: [], emails: [] };
+    firstShareRef.current = added;
+    const ok = await commitAccess(draft, notify);
+    if (ok) setSharedAdded(added);
+    else firstShareRef.current = null;
   };
   const copyAccess = () => shareSnapshot(pub, { teams: sharing?.teams?.teams || [] }).audience;
 
@@ -761,14 +779,22 @@ export function PublishMenu({
                   <DatasourceApprovalNotice pending={pub.pendingDatasources} className={ALERT_ROW} />
                   <NoticeRow message={pub.notice} />
                   <ErrorRow message={pub.error} />
-                  <div ref={footerRef} className="flex justify-end py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
-                    {notifyConfirm || (
-                      <FooterButton primary onClick={doPublish}
-                        disabled={pub.busy || !sharingReady || !draftValid(draft)}
-                        busy={pub.phase === 'publishing'} busyLabel={t('publish.sharingBusy')}>
-                        {t('publish.share')}
-                      </FooterButton>
-                    )}
+                  <div ref={footerRef} className="flex items-center justify-between gap-3 py-3 px-4 border-t border-b-0 border-x-0 border-solid border-line">
+                    {chosenAddsPeople ? (
+                      <EmailAddedCheckbox
+                        added={chosenAdded}
+                        sharing={sharing}
+                        orgName={orgName}
+                        checked={emailAdded}
+                        onCheckedChange={setEmailAdded}
+                        disabled={pub.busy}
+                      />
+                    ) : <span />}
+                    <FooterButton primary onClick={doPublish}
+                      disabled={pub.busy || !sharingReady || !draftValid(draft)}
+                      busy={pub.phase === 'publishing'} busyLabel={t('publish.sharingBusy')}>
+                      {t('publish.share')}
+                    </FooterButton>
                   </div>
                 </>
               )}

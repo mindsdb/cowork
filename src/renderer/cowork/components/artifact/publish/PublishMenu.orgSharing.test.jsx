@@ -622,20 +622,50 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
       expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
     });
 
-    it('sends notify with the added people on Notify, on a first share too', async () => {
-      const user = userEvent.setup();
-      const pub = makeController({ publishedUrl: '', ownerOnly: false });
-      render(<PublishMenu controller={pub} />);
-      await user.click(screen.getByText('Share'));
-      await user.click(radio(/^Specific teams and people/));
-      await user.type(screen.getByRole('combobox'), 'ana');
-      await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
-      // The footer's Share, not the trigger.
-      await user.click(screen.getAllByRole('button', { name: 'Share' }).at(-1));
+    describe('a first share', () => {
+      const orgMode = true;
+      const firstShare = async (user, pub) => {
+        const view = render(<PublishMenu controller={pub} />);
+        await user.click(screen.getByText('Share'));
+        await user.click(radio(/^Specific teams and people/));
+        await user.type(screen.getByRole('combobox'), 'ana');
+        await user.click(await screen.findByRole('option', { name: /Ana Ruiz/ }));
+        return view;
+      };
 
-      expect(screen.getByTestId('notify-confirm')).toHaveTextContent('Let 1 new person know by email?');
-      await user.click(screen.getByRole('button', { name: 'Notify' }));
-      expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'], notify: { user_ids: ['u-ana'], emails: [] } }), expect.anything());
+      it('emails the added people from the ticked box, with no question afterwards', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        expect(screen.getByRole('checkbox', { name: /Email this person a link/ })).toBeChecked();
+        await user.click(shareButton());
+
+        expect(screen.queryByTestId('notify-confirm')).toBeNull();
+        expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'], notify: { user_ids: ['u-ana'], emails: [] } }), expect.anything());
+      });
+
+      it('sends no email when the box is unticked', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        await firstShare(user, pub);
+        await user.click(screen.getByRole('checkbox', { name: /Email this person a link/ }));
+        await user.click(shareButton());
+
+        expect(screen.queryByTestId('notify-confirm')).toBeNull();
+        expect(pub.publish).toHaveBeenCalledWith(expect.objectContaining({ allowed_user_ids: ['u-ana'] }), expect.anything());
+        expect(pub.publish.mock.calls[0][0]).not.toHaveProperty('notify');
+      });
+
+      it('says who got the email once the artifact is published', async () => {
+        const user = userEvent.setup();
+        const pub = makeController({ publishedUrl: '', ownerOnly: false, orgMode });
+        const { rerender } = await firstShare(user, pub);
+        await user.click(shareButton());
+        rerender(<PublishMenu controller={{ ...pub, publishedUrl: 'https://share/abc', allowedUserIds: ['u-ana'], lastNotified: true }} />);
+
+        expect(await screen.findByTestId('share-result')).toHaveTextContent('Shared. Ana Ruiz got an email with the link.');
+        expect(screen.queryByText('Who should see it?')).toBeNull();
+      });
     });
 
     it('does not ask when only teams are added', async () => {
