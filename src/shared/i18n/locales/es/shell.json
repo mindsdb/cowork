@@ -586,7 +586,7 @@
       "orgBalance": "El saldo de tu organización"
     },
     "balance": "Saldo",
-    "askOwner": "Pide a un propietario de tu organización que añada fondos.",
+    "askOwner": "Pide a un administrador de tu organización que agregue fondos.",
     "askOwnerBalanceUse": "Pide a un propietario de tu organización que active el uso del saldo.",
     "askOwnerBalanceUseFunds": "Pide a un propietario de tu organización que active el uso del saldo y agregue fondos.",
     "manage": "Gestionar",

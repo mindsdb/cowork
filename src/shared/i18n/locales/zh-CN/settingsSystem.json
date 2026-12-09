@@ -210,6 +210,7 @@
       "spentDate": "积分已用（{date}）",
       "spentThisPeriod": "积分本期已用",
       "notOwner": "只有组织的账单所有者才能充值或更改自动充值设置。",
+      "askAdmin": "请让你所在组织的管理员充值。",
       "emptyMobile": "你的余额已用完。付费模型不可用。"
     },
     "signIn": {

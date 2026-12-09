@@ -586,7 +586,7 @@
       "orgBalance": "Das Guthaben Ihrer Organisation"
     },
     "balance": "Guthaben",
-    "askOwner": "Bitten Sie eine Person mit Inhaberrechten in Ihrer Organisation, Guthaben aufzuladen.",
+    "askOwner": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
     "askOwnerBalanceUse": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren.",
     "askOwnerBalanceUseFunds": "Bitten Sie einen Inhaber Ihrer Organisation, die Guthabennutzung zu aktivieren und Guthaben aufzuladen.",
     "manage": "Verwalten",

@@ -10,6 +10,8 @@ export interface FailureRecovery {
   // `budgetScope` is only read by budget_exceeded, which names whose budget is spent and who can raise it.
   title: (modelName: string, budgetScope: BudgetScope, budgetPeriod: BudgetPeriod, allowanceWindow: string) => string;
   body: (budgetScope: BudgetScope, budgetModelLabel: string | null, resetTime: string | null, walletEmpty: boolean) => string;
+  // What the body says to a member who can't add funds: it asks an admin to.
+  bodyMember?: () => string;
   addCredits?: boolean;
   // A spent budget: credits do not lift it, so the action opens Budgets instead.
   viewBudgets?: boolean;
@@ -38,6 +40,7 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   insufficient_credits: {
     title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.insufficientCredits.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'token_limit',
   },
@@ -58,12 +61,14 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   included_allowance_exhausted: {
     title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.allowanceExhausted.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'included_allowance_exhausted',
   },
   free_air_daily_spend_fuse_exceeded: {
     title: () => i18n.t('composerNotices.freeAirPaused.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.freeAirPaused.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.freeAirPaused.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'free_serving_paused',
   },
@@ -72,6 +77,7 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   window_allowance_exhausted: {
     title: () => i18n.t('composerNotices.allowanceExhausted.title', { ns: 'code' }),
     body: () => i18n.t('composerNotices.allowanceExhausted.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.allowanceExhausted.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'window_allowance_exhausted',
   },
@@ -80,6 +86,7 @@ export const FAILURE_RECOVERY: Partial<Record<string, FailureRecovery>> = {
   model_not_in_tier: {
     title: (modelName) => i18n.t('composerNotices.insufficientCredits.title', { ns: 'code', model: modelName }),
     body: () => i18n.t('composerNotices.insufficientCredits.body', { ns: 'code' }),
+    bodyMember: () => i18n.t('composerNotices.insufficientCredits.bodyMember', { ns: 'code' }),
     addCredits: true,
     billingTrigger: 'model_not_in_tier',
   },
@@ -249,10 +256,13 @@ export function failureNotice(
   labelFor: (id: string) => string = (id) => id,
   // The usage read shows an empty balance, so a balance-off stop needs funds too (ENG-4707).
   walletEmpty = false,
+  // A member who can't add funds is asked to get an admin to, with no Add credits.
+  { asksAdmin = false }: { asksAdmin?: boolean } = {},
 ): ComposerNotice | null {
   if (!failure) return null;
   const { recovery } = failure;
   const fundsToo = !!recovery.turnOnBalanceUse && walletEmpty;
+  const member = asksAdmin && (!!recovery.addCredits || fundsToo);
   return {
     key: `failure:${failure.code}`,
     tone: recovery.temporary ? 'warning' : 'danger',
@@ -260,12 +270,14 @@ export function failureNotice(
     title: sentenceCase(recovery.title(
       modelName || i18n.t('composerNotices.thisModel', { ns: 'code' }), failure.budgetScope, failure.budgetPeriod, failure.allowanceWindow || 'other',
     )),
-    body: recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null, formatResetTime(failure.resetAt) || null, fundsToo),
+    body: member && recovery.bodyMember
+      ? recovery.bodyMember()
+      : recovery.body(failure.budgetScope, failure.budgetModel ? labelFor(failure.budgetModel) : null, formatResetTime(failure.resetAt) || null, fundsToo),
     detail: failure.detail,
     chooseModel: !recovery.hideModelChoice,
-    addCredits: recovery.addCredits || fundsToo || undefined,
+    addCredits: member ? false : recovery.addCredits || fundsToo || undefined,
     // Add credits beside the setting reports under the stop's own trigger.
-    fundsTrigger: fundsToo ? failure.code as BillingTrigger : undefined,
+    fundsTrigger: fundsToo && !member ? failure.code as BillingTrigger : undefined,
     viewBudgets: recovery.viewBudgets,
     billingTrigger: recovery.billingTrigger,
     turnOnBalanceUse: recovery.turnOnBalanceUse,

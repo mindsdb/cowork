@@ -16,21 +16,28 @@
         "withTime": "你的免费额度已用完，余额也已用完。请充值以继续工作，或等到 {time} 有更多可用。",
         "noTime": "你的免费额度已用完，余额也已用完。请充值以继续工作。",
         "noTimeMobile": "你的免费额度已用完，余额也已用完。",
+        "noTimeMember": "你的免费额度已用完，余额也已用完。请让你所在组织的管理员充值。",
         "noGrantMobile": "{noGrant} 你的余额已用完。",
-        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。"
+        "noGrantMember": "{noGrant} 你的余额已用完。请让你所在组织的管理员充值。",
+        "withTimeMobile": "你的免费额度已用完，余额也已用完。{time} 有更多可用。",
+        "withTimeMember": "你的免费额度已用完，余额也已用完。{time} 有更多可用。请让你所在组织的管理员充值。"
       },
       "freeServingPaused": {
         "until": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
         "dailyReset": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。如需立即继续工作，请充值。",
         "untilMobile": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。",
-        "dailyResetMobile": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。"
+        "untilMember": "免费模型已对所有用户暂停，直至 {until}。暂停期间不会消耗你的额度。请让你所在组织的管理员充值。",
+        "dailyResetMobile": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。",
+        "dailyResetMember": "免费模型已对所有用户暂停，直至每日预算重置。暂停期间不会消耗你的额度。请让你所在组织的管理员充值。"
       },
       "balanceEmptySentence": "你的余额已用完。",
+      "balanceEmptySentenceMember": "你的余额已用完。请让你所在组织的管理员充值。",
       "percentLeft": "免费额度剩余 {percent}",
       "autoTopUpFailed": {
         "title": "自动充值失败",
         "body": "无法从你的银行卡扣款。请充值或更新付款方式。",
-        "bodyMobile": "无法从你的银行卡扣款。"
+        "bodyMobile": "无法从你的银行卡扣款。",
+        "bodyMember": "无法从你的银行卡扣款。请让你所在组织的管理员充值或更新付款方式。"
       },
       "balanceEmpty": {
         "title": "余额已用完",
@@ -38,8 +45,11 @@
         "freeUsedToo": "你的免费额度也已用完。请充值，或等到有更多可用。",
         "freeUsedTooWithTime": "你的免费额度也已用完。请充值，或等到 {time} 有更多可用。",
         "freeUsedTooMobile": "你的免费额度也已用完。",
+        "freeUsedTooMember": "你的免费额度也已用完。请让你所在组织的管理员充值。",
         "freeUsedTooWithTimeMobile": "你的免费额度也已用完。{time} 有更多可用。",
-        "bodyMobile": "你的余额已用完。付费模型不可用。"
+        "freeUsedTooWithTimeMember": "你的免费额度也已用完。{time} 有更多可用。请让你所在组织的管理员充值。",
+        "bodyMobile": "你的余额已用完。付费模型不可用。",
+        "bodyMember": "你的余额已用完。付费模型不可用。请让你所在组织的管理员充值。"
       },
       "balanceLow": {
         "title": "余额不足",
@@ -47,7 +57,9 @@
         "autoCapReached": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请充值以继续。",
         "body": "剩余 {usd}。请充值或开启自动充值。",
         "bodyMobile": "剩余 {usd}。",
-        "autoCapReachedMobile": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。"
+        "bodyMember": "剩余 {usd}。请让你所在组织的管理员充值。",
+        "autoCapReachedMobile": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。",
+        "autoCapReachedMember": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请让你所在组织的管理员充值。"
       },
       "freeUsed": {
         "title": "免费额度已用完",
@@ -57,7 +69,8 @@
       "freeLow": {
         "body": "之后，在有更多可用之前，免费模型将使用你的余额。",
         "bodyWithTime": "之后，在 {time} 有更多可用之前，免费模型将使用你的余额。",
-        "balanceLowToo": "你的余额也不多了（{usd}）。"
+        "balanceLowToo": "你的余额也不多了（{usd}）。",
+        "balanceLowTooMember": "你的余额也不多了（{usd}）。请让你所在组织的管理员充值。"
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {在所有者或管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。} other {在管理员于“预算”中提高上限前，{model} 无法运行。其他模型仍可使用。}}} other {{scope, select, org {在所有者或管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。} other {在管理员于“预算”中提高上限前，付费模型无法运行。套餐额度未用完时，MindsHub Air 仍可使用。}}}}",
@@ -73,7 +86,9 @@
         "paused": "在有更多可用之前，你套餐中的任务已暂停。请充值以继续。",
         "pausedWithTime": "你套餐内的任务已暂停至 {time}。充值即可继续。",
         "pausedMobile": "在有更多可用之前，你套餐中的任务已暂停。",
+        "pausedMember": "在有更多可用之前，你套餐中的任务已暂停。请让你所在组织的管理员充值。",
         "pausedWithTimeMobile": "你套餐内的任务已暂停至 {time}。",
+        "pausedWithTimeMember": "你套餐内的任务已暂停至 {time}。请让你所在组织的管理员充值。",
         "pausedBalanceOff": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用即可按 API 价格继续。",
         "pausedBalanceOffWithTime": "套餐内的任务已暂停至 {time}。在账单中开启余额使用即可按 API 价格继续。",
         "pausedBalanceOffFunds": "套餐内的任务已暂停，直到有更多可用。在账单中开启余额使用并充值即可按 API 价格继续。",
@@ -142,7 +157,8 @@
         "budgetExceeded": "预算已用完。",
         "planLimit": "已达套餐上限。在账单中开启余额使用即可继续。",
         "planLimitFunds": "已达套餐上限，且余额已用完。在账单中开启余额使用并充值即可继续。",
-        "walletEmptyMobile": "没有可用积分。"
+        "walletEmptyMobile": "没有可用积分。",
+        "walletEmptyMember": "没有可用积分。请让你所在组织的管理员充值。"
       },
       "missingApiKey": "请在右侧添加 API 密钥。",
       "missingBaseUrl": "请在右侧添加基础 URL。",
@@ -279,7 +295,9 @@
         "sideContinued": "{name} 已作为任务继续。只能发送给 {other}。",
         "sideWorking": "{name} 仍在处理。只能发送给 {other}，或请等待。",
         "outOfCreditsBothMobile": "余额已用完，两个模型均已停止。",
-        "outOfCreditsOneMobile": "余额已用完，{name} 已停止。"
+        "outOfCreditsBothMember": "余额已用完，两个模型均已停止。请让你所在组织的管理员充值。",
+        "outOfCreditsOneMobile": "余额已用完，{name} 已停止。",
+        "outOfCreditsOneMember": "余额已用完，{name} 已停止。请让你所在组织的管理员充值。"
       },
       "twiceTheCredits": "对比会运行两个模型，因此消耗的积分约为单个任务的两倍。",
       "turnsTitle": "{nameA}：{countA, plural, other {# 轮}} · {nameB}：{countB, plural, other {# 轮}}",

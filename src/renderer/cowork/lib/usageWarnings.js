@@ -12,13 +12,12 @@
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
-import { billingCopyKey, offersBilling } from './billingLinks';
+import { asksAdminForFunds, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
 
 /* User-facing copy, translated when it is read (never at import). */
 const tr = (key, vars) => i18n.t(`messages.usage.${key}`, { ns: 'projects', ...vars });
-const trBilling = (key, vars) => tr(billingCopyKey(key), vars);
 
 /* The viewer's locale for dates and times; English (and the pseudo-locale)
    format as en-US, as they always have. */
@@ -131,17 +130,6 @@ function walletHiddenIn(usage) {
 function walletCarriesNextTask(usage) {
   if (walletHiddenIn(usage)) return usage.walletCanConsume;
   return balanceCarriesNextTask(usage?.balance, usage?.autoTopUp);
-}
-
-/* Wallet controls in the console are owner-only, so someone who may not read
-   the wallet is never offered one. */
-const FUNDING_ACTION_KEYS = new Set(['addFunds', 'setUpAutoTopUp', 'manageAutoTopUp', 'updatePaymentMethod']);
-
-function withoutFundingActions(warning) {
-  if (!warning?.actions?.some((a) => FUNDING_ACTION_KEYS.has(a.key))) return warning;
-  const actions = warning.actions.filter((a) => !FUNDING_ACTION_KEYS.has(a.key));
-  if (!actions.some((a) => a.key === 'viewUsage')) actions.push(USAGE_ACTIONS.viewUsage);
-  return { ...warning, actions };
 }
 
 /** How far down the allowance has stepped, from the fraction still left: 40%
@@ -355,11 +343,14 @@ export function allowanceStopCopy({ resetAt = null, usage = null } = {}) {
     const time = formatResetTime(resetAt || free.resetsAt);
     return time ? tr('balanceEmpty.freeUsedTooWithTimeMobile', { time }) : tr('freeUsed.title');
   }
+  // A member can't add funds, so the sentence asks an admin to.
+  const asksAdmin = asksAdminForFunds(usage);
+  const say = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   if (free.status === 'no_grant') {
-    return trBilling('allowanceStop.noGrant', { noGrant: noFreeGrantSentence() });
+    return say('allowanceStop.noGrant', { noGrant: noFreeGrantSentence() });
   }
   const time = formatResetTime(resetAt || free.resetsAt);
-  return time ? trBilling('allowanceStop.withTime', { time }) : trBilling('allowanceStop.noTime');
+  return time ? say('allowanceStop.withTime', { time }) : say('allowanceStop.noTime');
 }
 
 /** What a stop on auth's daily free spend fuse says (`free_serving_paused`
@@ -368,9 +359,12 @@ export function allowanceStopCopy({ resetAt = null, usage = null } = {}) {
  *  instant, on a desktop or a hosted turn. Without a usable one (a hosted turn
  *  from a cowork-server that predates it, say) the sentence names the event
  *  instead. */
-export function freeServingPausedCopy(resetAt) {
+export function freeServingPausedCopy(resetAt, usage = null) {
   const until = formatResetTime(resetAt);
-  return until ? trBilling('freeServingPaused.until', { until }) : trBilling('freeServingPaused.dailyReset');
+  const asksAdmin = asksAdminForFunds(usage);
+  return until
+    ? tr(billingCopyKey('freeServingPaused.until', { asksAdmin }), { until })
+    : tr(billingCopyKey('freeServingPaused.dailyReset', { asksAdmin }));
 }
 
 /** What a stop on a spent budget says (`budget_exceeded`), after a
@@ -460,13 +454,23 @@ export function deriveComposerWarning(usage, options = {}) {
  */
 export function deriveUsageWarning(usage, options = {}) {
   const warning = usageWarningFor(usage, options);
-  return walletHiddenIn(usage) && usage.isBillingOwner === false ? withoutFundingActions(warning) : warning;
+  if (!warning) return warning;
+  // Each wallet action needs its own permission: a member is offered none of
+  // them, and a role that may only top up keeps Add funds alone. A notice that
+  // loses its wallet actions keeps View usage.
+  const actions = warning.actions.filter((a) => mayTakeBillingAction(usage, a?.key));
+  if (actions.length === warning.actions.length) return warning;
+  if (!actions.some((a) => a?.key === 'viewUsage')) actions.push(USAGE_ACTIONS.viewUsage);
+  return { ...warning, actions };
 }
 
 function usageWarningFor(usage, {
   providerType = 'minds-cloud', model: modelIn = null, coveredByTier = null,
 } = {}) {
   if (!usage || !usage.reachable) return null;
+  const asksAdmin = asksAdminForFunds(usage);
+  // A member's sentences ask an admin to add funds.
+  const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   if (providerType && providerType !== 'minds-cloud') return null;
   const model = pickedModelId(modelIn);
 
@@ -519,7 +523,7 @@ function usageWarningFor(usage, {
   // is to say about it. A null or Free plan never enters here, so every
   // surface reads exactly as before plans existed.
   if (isPaidPlan(plan) && tierCovers(plan.tier, coveredByTier)) {
-    return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage) });
+    return planWindowWarning(plan, { balanceUsable, balanceCarries, walletEmpty: balanceKnownEmpty(usage), asksAdmin });
   }
   // A pick a higher tier covers, with balance use off (ENG-4707): the wallet can't pay for it, whatever it holds.
   if (isPaidPlan(plan) && coveredByTier && plan.useBalanceBeyondPlan === false && offersBilling()) {
@@ -610,13 +614,15 @@ function usageWarningFor(usage, {
   if (freeInUse && !f.out && allowanceNearlyGone(f) && !balanceCarries) {
     let body = withResetTime(free, 'freeLow.body');
     const actions = [...planOffer, USAGE_ACTIONS.viewUsage];
+    // A member, who gets no Add funds, is asked to get an admin to add them.
+    const member = asksAdmin ? 'Member' : '';
     if (balanceEmpty) {
-      body += ` ${tr('balanceEmptySentence')}`;
+      body += ` ${tr(`balanceEmptySentence${member}`)}`;
       actions.push(USAGE_ACTIONS.addFunds);
     } else if (balanceUsable) {
       // Past the return above, a usable balance is under the line: say how
       // much cash is left, since that is what runs out next.
-      body += ` ${tr('freeLow.balanceLowToo', { usd })}`;
+      body += ` ${tr(`freeLow.balanceLowToo${member}`, { usd })}`;
       actions.push(USAGE_ACTIONS.addFunds);
     }
     return {
@@ -648,7 +654,8 @@ const windowName = (w) => (w === '7d' ? '7d' : '5h');
    share of the window and when it frees up. Inside the mobile app the bar still says
    how full a window is and when it resets, but it names no wallet and offers
    no action (see billingLinks). */
-function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false }) {
+function planWindowWarning(plan, { balanceUsable: walletUsable, balanceCarries: walletCarries = false, walletEmpty = false, asksAdmin = false }) {
+  const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   // Balance use off (ENG-4707): the wallet never pays past the plan, whatever it holds.
   const balanceOff = plan.useBalanceBeyondPlan === false;
   // Known on: the wallet copy states it; unknown: it says it depends on the setting.

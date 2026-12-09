@@ -462,3 +462,20 @@ describe('ComposerLip with a usage warning', () => {
     expect(onDismiss).toHaveBeenCalledWith('usage:balance_low:2');
   });
 });
+
+describe('ComposerLip for a member who cannot add funds', () => {
+  it.each([
+    ['insufficient_credits', /Ask an admin of your organization to add funds, or choose another model/],
+    ['model_not_in_tier', /Ask an admin of your organization to add funds, or choose another model/],
+    ['included_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
+    ['window_allowance_exhausted', /Ask an admin of your organization to add funds, or wait for the allowance to reset/],
+    ['free_air_daily_spend_fuse_exceeded', /Ask an admin of your organization to add funds, or choose another model/],
+  ])('asks an admin on %s and offers no Add credits', (code, body) => {
+    const notice = failureNotice(accountFailure(session(), undefined, failure(code, '402')), 'GPT 5.6 Sol', undefined, false, { asksAdmin: true });
+    if (!notice) throw new Error(`no notice for ${code}`);
+    render(<ComposerLip notice={notice} onChooseModel={vi.fn()} onAddCredits={vi.fn()} onReopen={vi.fn()} onDismiss={vi.fn()} />);
+    expect(screen.getByText(body)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add credits' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose model' })).toBeInTheDocument();
+  });
+});

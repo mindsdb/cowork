@@ -1,0 +1,139 @@
+// A member who can't add funds (a usage read that reached auth with
+// isBillingOwner false) is asked to get an admin to add them, and no stopped-task
+// card offers them a way to pay that they can't take. Someone who can pay, and
+// anyone whose read failed, sees the cards as before.
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+
+vi.mock('../../platform/host', () => ({
+  host: {
+    isElectron: false,
+    isMobileShell: false,
+    isMac: () => false,
+    getApiOrigin: () => 'http://localhost:1',
+    openPath: vi.fn(),
+    openExternal: vi.fn(),
+  },
+  getVersionInfo: vi.fn(async () => ({ app: '1.2.3', ui: null, source: 'bundled', buildKind: null })),
+  getAccessToken: vi.fn(async () => null),
+  isElectron: false,
+}));
+vi.mock('../hooks/useAccountUser', () => ({ useAccountUser: () => ({ orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' }) }));
+vi.mock('../lib/analytics', async (orig) => ({
+  ...(await orig()),
+  trackUpgradeClicked: vi.fn(),
+  trackBillingOpened: vi.fn(),
+}));
+
+import ChatView, {
+  AllowanceExhaustedCard, BalanceEmptyCard, FreeServingPausedCard, ModelUnavailableCard, WindowAllowanceExhaustedCard,
+} from './ChatView';
+import { HubUsageContext } from '../lib/hubUsageContext';
+
+const ASK_ADMIN = /Ask an admin of your organization to add funds/;
+const FUNDING = ['Add funds', 'Set up auto top up', 'Top up balance', 'Update payment method'];
+
+const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
+
+const read = (over = {}) => ({
+  reachable: true,
+  isBillingOwner: false,
+  walletCanConsume: false,
+  freeTokens: { limit: 100, used: 100, remaining: 0, resetsAt: inHours(3) },
+  balance: { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' },
+  autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },
+  ...over,
+});
+const MEMBER = read();
+const OWNER = read({ isBillingOwner: true });
+// A read that failed carries isBillingOwner false too; it says nothing about the viewer.
+const FAILED = read({ reachable: false });
+// Only the wallet read answered: cowork-server still sends reachable with
+// isBillingOwner false, and no walletCanConsume, since that comes from entitlements.
+const NO_ENTITLEMENTS = read({ walletCanConsume: undefined });
+// A custom role that may only buy credits: cowork-server relays its permissions.
+const TOP_UP_ONLY = read({ billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false } });
+
+const withUsage = (usage, ui) => (
+  <HubUsageContext.Provider value={{ usage, providerType: 'minds-cloud', refresh: () => {} }}>{ui}</HubUsageContext.Provider>
+);
+
+const noFundingButtons = () => {
+  for (const name of FUNDING) expect(screen.queryByRole('button', { name })).toBeNull();
+};
+
+const CARDS = [
+  ['the spent-allowance card', (u) => <AllowanceExhaustedCard usage={u} isBillingOwner={!!u.isBillingOwner} />],
+  ['the drained-wallet card', (u) => <BalanceEmptyCard usage={u} isBillingOwner={!!u.isBillingOwner} />],
+  ['the plan-window card', (u) => <WindowAllowanceExhaustedCard resetAt={inHours(2)} allowanceWindow="5h" isBillingOwner={!!u.isBillingOwner} />],
+  ['the free-models-paused card', (u) => <FreeServingPausedCard resetAt={inHours(2)} isBillingOwner={!!u.isBillingOwner} />],
+  ['the model-outside-the-plan card', (u) => <ModelUnavailableCard code="model_not_in_tier" failedModel="opus" isBillingOwner={!!u.isBillingOwner} />],
+  ['the needs-credits card', (u) => <ModelUnavailableCard code="model_access_denied" failedModel="opus" isBillingOwner={!!u.isBillingOwner} />],
+];
+
+describe('stopped-task cards for a member who cannot add funds', () => {
+  it.each(CARDS)('%s asks a member to get an admin to add funds, and offers no way to pay', (_name, card) => {
+    render(withUsage(MEMBER, card(MEMBER)));
+    expect(screen.getByText(ASK_ADMIN)).toBeInTheDocument();
+    noFundingButtons();
+  });
+
+  it.each(CARDS)('%s keeps the owner its ways to pay and asks no admin', (_name, card) => {
+    render(withUsage(OWNER, card(OWNER)));
+    expect(screen.queryByText(ASK_ADMIN)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Add funds|Top up balance/ }).length).toBeGreaterThan(0);
+  });
+
+  it.each(CARDS)('%s treats a failed read as someone who can pay', (_name, card) => {
+    render(withUsage(FAILED, card(FAILED)));
+    expect(screen.queryByText(ASK_ADMIN)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Add funds|Top up balance/ }).length).toBeGreaterThan(0);
+  });
+
+  it.each(CARDS)('%s treats a read whose entitlements failed as someone who can pay', (_name, card) => {
+    render(withUsage(NO_ENTITLEMENTS, card(NO_ENTITLEMENTS)));
+    expect(screen.queryByText(ASK_ADMIN)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Add funds|Top up balance/ }).length).toBeGreaterThan(0);
+  });
+
+  it.each(CARDS)('%s keeps Add funds for a role that may only top up, and asks no admin', (_name, card) => {
+    render(withUsage(TOP_UP_ONLY, card(TOP_UP_ONLY)));
+    expect(screen.queryByText(ASK_ADMIN)).toBeNull();
+    expect(screen.getAllByRole('button', { name: /Add funds|Top up balance/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Set up auto top up' })).toBeNull();
+  });
+
+  it('keeps the ask with the Air explanation and switch when Air can still run', () => {
+    const roomy = read({ freeTokens: { limit: 100, used: 20, remaining: 80, resetsAt: inHours(3) } });
+    render(withUsage(roomy, <BalanceEmptyCard usage={roomy} isBillingOwner={false} onSwitchToAir={() => {}} />));
+    expect(screen.getByText(/MindsHub Air can still run on your free allowance\. Ask an admin of your organization to add funds\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Switch to MindsHub Air' })).toBeInTheDocument();
+    noFundingButtons();
+  });
+
+  it('offers a role that may only top up Add funds on a failed auto top up, but not the payment method', () => {
+    const task = {
+      id: 'conv-a',
+      title: 'Weekly digest',
+      status: 'idle',
+      messages: [{ role: 'user', id: 'u0', content: 'Pull last week into a digest.' }],
+      usageNotices: [{ kind: 'auto_top_up_failed', createdAt: '2099-08-28T10:00:00Z' }],
+    };
+    render(withUsage(TOP_UP_ONLY, <ChatView task={task} />));
+    expect(screen.getAllByRole('button', { name: 'Add funds' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Update payment method' })).toBeNull();
+  });
+
+  it("asks a member to get an admin to fix a failed auto top up, with neither of the owner's buttons", () => {
+    const task = {
+      id: 'conv-a',
+      title: 'Weekly digest',
+      status: 'idle',
+      messages: [{ role: 'user', id: 'u0', content: 'Pull last week into a digest.' }],
+      usageNotices: [{ kind: 'auto_top_up_failed', createdAt: '2099-08-28T10:00:00Z' }],
+    };
+    render(withUsage(MEMBER, <ChatView task={task} />));
+    expect(screen.getByText(/Ask an admin of your organization to add funds or update the payment method/)).toBeInTheDocument();
+    noFundingButtons();
+  });
+});

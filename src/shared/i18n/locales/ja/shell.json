@@ -586,7 +586,7 @@
       "orgBalance": "組織の残高"
     },
     "balance": "残高",
-    "askOwner": "組織のオーナーに資金の追加を依頼してください。",
+    "askOwner": "組織の管理者に残高の追加を依頼してください。",
     "askOwnerBalanceUse": "組織のオーナーに残高の利用をオンにするよう依頼してください。",
     "askOwnerBalanceUseFunds": "組織のオーナーに残高の利用をオンにして残高を追加するよう依頼してください。",
     "manage": "管理",

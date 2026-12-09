@@ -277,7 +277,7 @@ export function sideStatus(turns = [], { busy = false, continued = false } = {})
  * `starting`: 'loading', 'loadFailed', 'checkFailed', 'sending' or 'firstFailed' while the
  * comparison is not yet past its first prompt; null once it is.
  */
-export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null } = {}) {
+export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { outOfCredits = [], balanceOff = [], walletEmpty = false, starting = null, asksAdmin = false } = {}) {
   // A follow-up must come after the task both sides were given: until both
   // have loaded and the first prompt has gone out to both, nothing else goes.
   if (starting === 'loadFailed') {
@@ -305,15 +305,20 @@ export function composerBlock(target, sides = {}, names = { a: 'A', b: 'B' }, { 
           : tr(`block.balanceOff${funds}One`, { name: names[outOfCredits[0]] }),
         canSwitch: false,
         action: 'turnOnBalanceUse',
-        ...(walletEmpty ? { addFunds: true } : {}),
+        // A member can't add funds, so they get no Add funds beside the setting.
+        ...(walletEmpty && !asksAdmin ? { addFunds: true } : {}),
       };
     }
+    // A member can't add funds, so the line asks an admin to and offers no
+    // button: `askAdmin` draws nothing, but like any action it marks the block
+    // final, so no spinner sits beside it while the other side still runs.
+    const member = asksAdmin ? 'Member' : '';
     return {
       message: outOfCredits.length === 2
-        ? tr('block.outOfCreditsBoth')
-        : tr('block.outOfCreditsOne', { name: names[outOfCredits[0]] }),
+        ? tr(`block.outOfCreditsBoth${member}`)
+        : tr(`block.outOfCreditsOne${member}`, { name: names[outOfCredits[0]] }),
       canSwitch: false,
-      action: 'addFunds',
+      action: asksAdmin ? 'askAdmin' : 'addFunds',
     };
   }
   const available = SIDE_LABELS.filter((l) => sides[l] && !sides[l].continued && !sides[l].busy);

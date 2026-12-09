@@ -118,11 +118,11 @@ describe('UsageGaugeRail', () => {
     expect(new URL(hostMock.host.openExternal.mock.calls.at(-1)[0]).searchParams.get('upgrade')).toBe('pro');
   });
 
-  it('offers no plan to a member of a shared organization, and asks an owner when a task would stop', async () => {
+  it('offers no plan to a member of a shared organization, and asks an admin when a task would stop', async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
-    renderRail(plusRead(100, 40));
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
-    expect(await screen.findByText('Ask an owner of your organization to add funds.')).toBeInTheDocument();
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Upgrade' })).toBeNull();
   });
 
@@ -211,12 +211,18 @@ describe('UsageGaugeRail: boot and team billing owners', () => {
     expect(screen.queryByRole('button', { name: /Couldn't load usage/ })).toBeNull();
   });
 
-  it("does not ask a team organization's billing owner to have an owner add funds", async () => {
+  it("asks a member of someone else's personal organization to have an admin add funds", async () => {
+    renderRail({ ...plusRead(100, 40), isBillingOwner: false, walletCanConsume: false });
+    await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
+    expect(await screen.findByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+  });
+
+  it("does not ask a team organization's billing owner to have an admin add funds", async () => {
     account.current = { orgIsPersonal: false, orgId: 'org-2', sub: 'u-2' };
     renderRail({ ...plusRead(100, 40), isBillingOwner: true });
     await userEvent.click(screen.getByRole('button', { name: /^Usage:/ }));
     await screen.findByText('Your Plus plan');
-    expect(screen.queryByText('Ask an owner of your organization to add funds.')).toBeNull();
+    expect(screen.queryByText('Ask an admin of your organization to add funds.')).toBeNull();
   });
 
   it('counts opens of the failed state and its retries', async () => {

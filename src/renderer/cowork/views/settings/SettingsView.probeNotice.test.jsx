@@ -93,7 +93,7 @@ const inHours = (h) => new Date(Date.now() + h * 3600 * 1000).toISOString();
 
 const hubUsage = (freeTokens) => ({
   reachable: true,
-  isBillingOwner: false,
+  isBillingOwner: true,
   freeTokens,
   balance: { usd: 0, canConsume: false, hasToppedUp: false, alert: 'depleted' },
   autoTopUp: { enabled: false, thresholdUsd: null, rechargeToUsd: null, status: 'ok' },
@@ -336,5 +336,27 @@ describe('credit links open the add-credits dialog for a billing owner', () => {
     await user.click(screen.getByRole('button', { name: 'Top up your balance' }));
 
     expect(hostMock.host.openExternal).toHaveBeenCalledWith(forOrg(url));
+  });
+});
+
+describe('a member who cannot add funds', () => {
+  const member = { reachable: true, isBillingOwner: false, walletCanConsume: false, freeTokens: { limit: 100, used: 100, remaining: 0, resetsAt: inHours(3) } };
+  const LINKS = [/Top up balance/, /Add funds/, /Top up your balance/];
+  const noLinks = () => { for (const name of LINKS) expect(screen.queryByRole('button', { name })).toBeNull(); };
+
+  it.each([
+    ['no-credits', { kind: 'no_credits' }],
+    ['spent-allowance', { kind: 'allowance_used', resetAt: inHours(3) }],
+    ['daily-fuse', { kind: 'paused', resetAt: inHours(6) }],
+  ])('is asked to get an admin to add funds on the %s notice, with no link to pay', (_label, notice) => {
+    render(<MindsProbeNotice notice={notice} usage={member} isBillingOwner={false} />);
+    expect(screen.getByText(/Ask an admin of your organization to add funds/)).toBeInTheDocument();
+    noLinks();
+  });
+
+  it('is asked to get an admin to add funds under a model the wallet locks, with no link to pay', () => {
+    render(<UnavailableModelHint label="Claude Opus 5" asksAdmin />);
+    expect(screen.getByText('Claude Opus 5 needs credits. Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    noLinks();
   });
 });

@@ -16,21 +16,28 @@
         "withTime": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Laden Sie Guthaben auf, um weiterzuarbeiten, oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "noTime": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Laden Sie Guthaben auf, um weiterzuarbeiten.",
         "noTimeMobile": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht.",
+        "noTimeMember": "Ihr Gratiskontingent und Ihr Guthaben sind aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "noGrantMobile": "{noGrant} Ihr Guthaben ist aufgebraucht.",
-        "withTimeMobile": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}."
+        "noGrantMember": "{noGrant} Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "withTimeMobile": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}.",
+        "withTimeMember": "Ihr Gratiskontingent ist aufgebraucht und Ihr Guthaben ist leer. Mehr verfügbar um {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "freeServingPaused": {
         "until": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
         "dailyReset": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Laden Sie Guthaben auf, um jetzt weiterzuarbeiten.",
         "untilMobile": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht.",
-        "dailyResetMobile": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht."
+        "untilMember": "Kostenlose Modelle sind für alle bis {until} pausiert. Ihr Kontingent wird dadurch nicht verbraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "dailyResetMobile": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht.",
+        "dailyResetMember": "Kostenlose Modelle sind für alle pausiert, bis das Tagesbudget zurückgesetzt wird. Ihr Kontingent wird dadurch nicht verbraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "balanceEmptySentence": "Ihr Guthaben ist aufgebraucht.",
+      "balanceEmptySentenceMember": "Ihr Guthaben ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
       "percentLeft": "Noch {percent} Ihres Gratiskontingents übrig",
       "autoTopUpFailed": {
         "title": "Automatische Aufladung fehlgeschlagen",
         "body": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf oder aktualisieren Sie Ihre Zahlungsmethode.",
-        "bodyMobile": "Ihre Karte konnte nicht belastet werden."
+        "bodyMobile": "Ihre Karte konnte nicht belastet werden.",
+        "bodyMember": "Ihre Karte konnte nicht belastet werden. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen oder die Zahlungsmethode zu aktualisieren."
       },
       "balanceEmpty": {
         "title": "Guthaben aufgebraucht",
@@ -38,8 +45,11 @@
         "freeUsedToo": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis wieder mehr verfügbar ist.",
         "freeUsedTooWithTime": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Laden Sie Guthaben auf oder warten Sie, bis um {time} wieder mehr verfügbar ist.",
         "freeUsedTooMobile": "Auch Ihr Gratiskontingent ist aufgebraucht.",
+        "freeUsedTooMember": "Auch Ihr Gratiskontingent ist aufgebraucht. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "freeUsedTooWithTimeMobile": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Mehr verfügbar um {time}.",
-        "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
+        "freeUsedTooWithTimeMember": "Ihr Gratiskontingent ist ebenfalls aufgebraucht. Mehr verfügbar um {time}. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "bodyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar.",
+        "bodyMember": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "balanceLow": {
         "title": "Guthaben wird knapp",
@@ -47,7 +57,9 @@
         "autoCapReached": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Laden Sie Guthaben auf, um weiterzumachen.",
         "body": "Noch {usd} übrig. Laden Sie Guthaben auf oder aktivieren Sie die automatische Aufladung.",
         "bodyMobile": "Noch {usd} übrig.",
-        "autoCapReachedMobile": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben."
+        "bodyMember": "Noch {usd} übrig. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "autoCapReachedMobile": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben.",
+        "autoCapReachedMember": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "freeUsed": {
         "title": "Gratiskontingent aufgebraucht",
@@ -57,7 +69,8 @@
       "freeLow": {
         "body": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis wieder mehr verfügbar ist.",
         "bodyWithTime": "Danach nutzen kostenlose Modelle Ihr Guthaben, bis um {time} wieder mehr verfügbar ist.",
-        "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd})."
+        "balanceLowToo": "Auch Ihr Guthaben ist niedrig ({usd}).",
+        "balanceLowTooMember": "Auch Ihr Guthaben ist niedrig ({usd}). Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} ist gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.} other {{model} ist gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. Andere Modelle funktionieren weiterhin.}}} other {{scope, select, org {Kostenpflichtige Modelle sind gesperrt, bis ein Inhaber oder Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.} other {Kostenpflichtige Modelle sind gesperrt, bis ein Administrator das Budget unter „Budgets“ erhöht. MindsHub Air funktioniert weiterhin, solange das Kontingent Ihres Plans reicht.}}}}",
@@ -73,7 +86,9 @@
         "paused": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Laden Sie Guthaben auf, um weiterzumachen.",
         "pausedWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Laden Sie Guthaben auf, um weiterzumachen.",
         "pausedMobile": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist.",
+        "pausedMember": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "pausedWithTimeMobile": "Aufgaben in Ihrem Plan sind bis {time} pausiert.",
+        "pausedWithTimeMember": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "pausedBalanceOff": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
         "pausedBalanceOffWithTime": "Aufgaben in Ihrem Plan sind bis {time} pausiert. Aktivieren Sie die Guthabennutzung unter Abrechnung, um zu API-Preisen weiterzumachen.",
         "pausedBalanceOffFunds": "Aufgaben in Ihrem Plan sind pausiert, bis wieder mehr verfügbar ist. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um zu API-Preisen weiterzumachen.",
@@ -142,7 +157,8 @@
         "budgetExceeded": "Ein Budget ist aufgebraucht.",
         "planLimit": "Plan-Limit erreicht. Aktivieren Sie die Guthabennutzung unter Abrechnung, um weiterzumachen.",
         "planLimitFunds": "Plan-Limit erreicht und das Guthaben ist leer. Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um weiterzumachen.",
-        "walletEmptyMobile": "Kein Guthaben verfügbar."
+        "walletEmptyMobile": "Kein Guthaben verfügbar.",
+        "walletEmptyMember": "Kein Guthaben verfügbar. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "missingApiKey": "Fügen Sie rechts einen API-Schlüssel hinzu.",
       "missingBaseUrl": "Fügen Sie rechts eine Basis-URL hinzu.",
@@ -279,7 +295,9 @@
         "sideContinued": "{name} wurde als Aufgabe fortgesetzt. Senden Sie nur an {other}.",
         "sideWorking": "{name} arbeitet noch. Senden Sie nur an {other} oder warten Sie.",
         "outOfCreditsBothMobile": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist.",
-        "outOfCreditsOneMobile": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist."
+        "outOfCreditsBothMember": "Beide Modelle wurden gestoppt, weil das Guthaben aufgebraucht ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
+        "outOfCreditsOneMobile": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist.",
+        "outOfCreditsOneMember": "{name} wurde gestoppt, weil das Guthaben aufgebraucht ist. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen."
       },
       "twiceTheCredits": "Ein Vergleich nutzt zwei Modelle und verbraucht daher etwa doppelt so viel Guthaben wie eine Aufgabe.",
       "turnsTitle": "{nameA}: {countA, plural, one {# Durchgang} other {# Durchgänge}} · {nameB}: {countB, plural, one {# Durchgang} other {# Durchgänge}}",

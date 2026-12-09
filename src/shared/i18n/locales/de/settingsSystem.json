@@ -210,6 +210,7 @@
       "spentDate": "Guthaben verbraucht ({date})",
       "spentThisPeriod": "Guthaben in diesem Zeitraum verbraucht",
       "notOwner": "Nur die für die Abrechnung zuständige Person Ihrer Organisation kann Guthaben aufladen oder das automatische Aufladen ändern.",
+      "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
       "emptyMobile": "Ihr Guthaben ist aufgebraucht. Kostenpflichtige Modelle sind nicht verfügbar."
     },
     "signIn": {

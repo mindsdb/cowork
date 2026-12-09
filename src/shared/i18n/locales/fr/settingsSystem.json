@@ -210,6 +210,7 @@
       "spentDate": "de crédit utilisé le {date}",
       "spentThisPeriod": "de crédit utilisé sur cette période",
       "notOwner": "Seul le responsable de la facturation de votre organisation peut ajouter des fonds ou modifier la recharge automatique.",
+      "askAdmin": "Demandez à un administrateur de votre organisation d'ajouter des fonds.",
       "emptyMobile": "Votre solde est vide. Les modèles payants sont indisponibles."
     },
     "signIn": {

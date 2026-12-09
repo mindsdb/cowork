@@ -6,6 +6,7 @@
     "unavailable": "利用不可",
     "addCredits": "クレジットを追加",
     "addCreditsTooltip": "このモデルを使用するにはクレジットを追加してください",
+    "askAdmin": "組織の管理者に残高の追加を依頼してください。",
     "useBalance": "残高を利用",
     "useBalanceTooltip": "このモデルを API 料金で使うには、請求で残高の利用をオンにしてください",
     "useBalanceFundsTooltip": "このモデルを API 料金で使うには、請求で残高の利用をオンにして残高を追加してください",

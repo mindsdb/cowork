@@ -18,7 +18,62 @@ export function billingActions<T>(actions: readonly T[] | null | undefined): T[]
   return offersBilling() && actions ? [...actions] : [];
 }
 
-/** Select informational mobile copy without changing browser/desktop wording. */
-export function billingCopyKey(key: string): string {
-  return offersBilling() ? key : `${key}Mobile`;
+type BillingAccess = { topUp: boolean; managePaymentMethods: boolean; manageAutoTopUp: boolean };
+
+type UsageRead = {
+  reachable?: boolean;
+  isBillingOwner?: boolean;
+  walletCanConsume?: boolean | null;
+  billingAccess?: Partial<BillingAccess> | null;
+} | null | undefined;
+
+const NO_BILLING_ACCESS: BillingAccess = { topUp: false, managePaymentMethods: false, manageAutoTopUp: false };
+
+/** What this viewer may do with the organization's wallet, or null when the
+ *  usage read can't say, which every surface treats as someone who can pay.
+ *
+ *  auth gates each wallet write on its own permission, and a custom role can
+ *  hold one without the others (top up alone, say). cowork-server relays them
+ *  as `billingAccess`, which is null when entitlements/me did not answer.
+ *  An older cowork-server sends none; `isBillingOwner` (owner or admin) is
+ *  then the only answer, trusted only when `walletCanConsume` shows the
+ *  entitlements read answered, since a read where only the wallet answered
+ *  also carries `isBillingOwner: false`. */
+export function billingAccessOf(usage: UsageRead): BillingAccess | null {
+  if (!usage?.reachable) return null;
+  const access = usage.billingAccess;
+  if (access && typeof access === 'object') {
+    return {
+      topUp: access.topUp === true,
+      managePaymentMethods: access.managePaymentMethods === true,
+      manageAutoTopUp: access.manageAutoTopUp === true,
+    };
+  }
+  if (usage.isBillingOwner === false && typeof usage.walletCanConsume === 'boolean') return NO_BILLING_ACCESS;
+  return null;
+}
+
+/** Whether this viewer can't add funds, so the copy asks an admin to. */
+export function asksAdminForFunds(usage: UsageRead): boolean {
+  const access = billingAccessOf(usage);
+  return !!access && !access.topUp;
+}
+
+/** Whether this viewer may take a usage action (`USAGE_ACTIONS` key): each
+ *  wallet action needs its own permission, and anything else is open. */
+export function mayTakeBillingAction(usage: UsageRead, key: string | undefined): boolean {
+  const access = billingAccessOf(usage);
+  if (!access) return true;
+  if (key === 'addFunds') return access.topUp;
+  if (key === 'updatePaymentMethod') return access.managePaymentMethods;
+  if (key === 'setUpAutoTopUp' || key === 'manageAutoTopUp') return access.manageAutoTopUp;
+  return true;
+}
+
+/** The copy key for a billing sentence: the mobile app's informational copy,
+ *  a member's copy that asks an admin to add funds (`asksAdmin`), or the
+ *  wording for someone who can pay. */
+export function billingCopyKey(key: string, { asksAdmin = false }: { asksAdmin?: boolean } = {}): string {
+  if (!offersBilling()) return `${key}Mobile`;
+  return asksAdmin ? `${key}Member` : key;
 }

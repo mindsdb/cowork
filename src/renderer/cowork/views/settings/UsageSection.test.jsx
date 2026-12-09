@@ -183,6 +183,46 @@ describe('UsageSection', () => {
 });
 
 
+describe('a member who cannot add funds', () => {
+  it.each([
+    ['an empty balance', { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' }, 'Your balance is empty. Paid models are unavailable.'],
+    ['a low balance', { usd: 3, canConsume: true, hasToppedUp: true, alert: 'low' }, 'Running low.'],
+  ])('with %s is asked to get an admin to add funds, with no funding buttons', (_label, balance, line) => {
+    renderWith(usage({ isBillingOwner: false, walletCanConsume: balance.canConsume, balance }));
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+    expect(screen.queryByText(/Only your organization's billing owner/)).toBeNull();
+    expect(screen.queryByText(/Turn it on/)).toBeNull();
+    for (const name of [/Add funds/, /auto top up/i, /Update payment method/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+  });
+
+  it('keeps Add funds for a role that may only top up, with no auto top up or card controls', () => {
+    renderWith(usage({
+      isBillingOwner: false,
+      walletCanConsume: true,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false },
+    }));
+    expect(screen.getByRole('button', { name: /Add funds/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /auto top up/i })).toBeNull();
+    expect(screen.queryByText(/Only your organization's billing owner/)).toBeNull();
+    expect(screen.queryByText('Ask an admin of your organization to add funds.')).toBeNull();
+  });
+
+  it('is told a failed auto top up charge failed, not asked to update the payment method', () => {
+    renderWith(usage({
+      isBillingOwner: false,
+      walletCanConsume: true,
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' },
+    }));
+    expect(screen.getByText("Auto top up failed: we couldn't charge your card.")).toBeInTheDocument();
+    expect(screen.queryByText(/Update your payment method/)).toBeNull();
+    expect(screen.getByText('Ask an admin of your organization to add funds.')).toBeInTheDocument();
+  });
+});
+
+
 describe('mobile usage details', () => {
   it.each([
     ['auto top up off', {}],

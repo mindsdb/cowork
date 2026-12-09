@@ -586,7 +586,7 @@
       "orgBalance": "조직 잔액"
     },
     "balance": "잔액",
-    "askOwner": "조직 소유자에게 자금 추가를 요청하세요.",
+    "askOwner": "조직 관리자에게 잔액 충전을 요청하세요.",
     "askOwnerBalanceUse": "조직 소유자에게 잔액 사용을 켜 달라고 요청하세요.",
     "askOwnerBalanceUseFunds": "조직 소유자에게 잔액 사용을 켜고 잔액을 충전해 달라고 요청하세요.",
     "manage": "관리",

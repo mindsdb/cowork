@@ -6,6 +6,7 @@
     "unavailable": "사용 불가",
     "addCredits": "크레딧 충전",
     "addCreditsTooltip": "이 모델을 사용하려면 크레딧을 충전하세요",
+    "askAdmin": "조직 관리자에게 잔액 충전을 요청하세요.",
     "useBalance": "잔액 사용",
     "useBalanceTooltip": "이 모델을 API 요금으로 사용하려면 결제에서 잔액 사용을 켜세요",
     "useBalanceFundsTooltip": "이 모델을 API 요금으로 사용하려면 결제에서 잔액 사용을 켜고 잔액을 충전하세요",

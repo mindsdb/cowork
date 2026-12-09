@@ -655,3 +655,15 @@ describe('comparisonCostProps', () => {
     expect(comparisonCostProps(null)).toEqual({ cost_partial: true });
   });
 });
+
+describe('composerBlock when the balance ran out', () => {
+  const free = { continued: false, busy: false };
+  it('asks an owner to add funds with a button, and a member to get an admin to, with none', () => {
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a', 'b'] })).toEqual({
+      message: 'Both models stopped because the balance ran out. Add funds to keep comparing.', canSwitch: false, action: 'addFunds',
+    });
+    expect(composerBlock('both', { a: free, b: free }, undefined, { outOfCredits: ['a'], asksAdmin: true })).toEqual({
+      message: 'A stopped because the balance ran out. Ask an admin of your organization to add funds.', canSwitch: false, action: 'askAdmin',
+    });
+  });
+});

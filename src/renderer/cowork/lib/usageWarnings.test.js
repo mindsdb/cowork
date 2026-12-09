@@ -1508,3 +1508,82 @@ describe('deriveComposerWarning for a member who may not read the wallet', () =>
     })?.kind).toBe('window_exhausted');
   });
 });
+
+// A member who can't add funds: the read reached auth and says they aren't an
+// owner or admin. Every sentence asks an admin to add funds, and no notice
+// offers a way to pay. A failed read keeps the wording for someone who can pay.
+describe('a member who cannot add funds', () => {
+  const member = (over = {}) => usage({ isBillingOwner: false, walletCanConsume: false, ...over });
+  const FUNDING = ['addFunds', 'setUpAutoTopUp', 'manageAutoTopUp', 'updatePaymentMethod'];
+  const keys = (w) => w.actions.map((a) => a.key);
+  const EMPTY = { usd: 0, canConsume: false, hasToppedUp: true, alert: 'depleted' };
+
+  it.each([
+    ['an empty balance', { balance: EMPTY }, 'claude-sonnet-4'],
+    ['a short balance', { balance: SHORT }, 'claude-sonnet-4'],
+    ['a short balance with auto top up at its cap', { balance: SHORT, autoTopUp: { enabled: true, status: 'cap_reached' } }, 'claude-sonnet-4'],
+    ['a failed auto top up', { autoTopUp: { enabled: true, status: 'payment_failed' } }, null],
+  ])('is asked to get an admin to add funds, with no way to pay, on %s', (_label, over, model) => {
+    const w = deriveUsageWarning(member(over), { model });
+    expect(w.body).toMatch(/Ask an admin of your organization to add funds/);
+    expect(keys(w).filter((k) => FUNDING.includes(k))).toEqual([]);
+    const owner = deriveUsageWarning(usage(over), { model });
+    expect(owner.body).not.toMatch(/Ask an admin/);
+    expect(keys(owner).some((k) => FUNDING.includes(k))).toBe(true);
+  });
+
+  it('is asked to get an admin to add funds when a plan window is used up and the balance is empty', () => {
+    const read = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], { ...EMPTY_WALLET, isBillingOwner: false, walletCanConsume: false });
+    const w = deriveUsageWarning(read, { model: 'glm-5.3', coveredByTier: 'plus' });
+    expect(w.kind).toBe('window_exhausted');
+    expect(w.body).toMatch(/Ask an admin of your organization to add funds/);
+    expect(keys(w)).not.toContain('addFunds');
+  });
+
+  it('keeps Add funds, and drops auto top up, for a role that may only top up', () => {
+    const topUpOnly = usage({
+      isBillingOwner: false, walletCanConsume: true, balance: SHORT,
+      billingAccess: { topUp: true, managePaymentMethods: false, manageAutoTopUp: false },
+    });
+    const w = deriveUsageWarning(topUpOnly, { model: 'claude-sonnet-4' });
+    expect(keys(w)).toContain('addFunds');
+    expect(keys(w)).not.toContain('setUpAutoTopUp');
+    expect(w.body).not.toMatch(/Ask an admin/);
+  });
+
+  it('asks an admin on the next task stopping, for a member who cannot see the balance and whose wallet cannot pay', () => {
+    const w = deriveUsageWarning(member({ balance: null, autoTopUp: null, walletCanConsume: false, freeTokens: at(0) }), {
+      model: 'model-router',
+    });
+    expect(w.kind).toBe('balance_empty');
+    expect(w.body).toMatch(/Ask an admin of your organization to add funds\.$/);
+    expect(keys(w)).not.toContain('addFunds');
+  });
+
+  it('asks an admin when the allowance is nearly gone and the balance is empty or low', () => {
+    const empty = deriveUsageWarning(member({ balance: null, autoTopUp: null, walletCanConsume: false, freeTokens: at(4) }), {
+      model: 'model-router',
+    });
+    expect(empty.kind).toBe('free_low');
+    expect(empty.body).toMatch(/Your balance is empty\. Ask an admin of your organization to add funds\.$/);
+    expect(keys(empty)).not.toContain('addFunds');
+    const low = deriveUsageWarning(member({ balance: SHORT, walletCanConsume: true, freeTokens: at(4) }), { model: 'model-router' });
+    expect(low.kind).toBe('free_low');
+    expect(low.body).toMatch(/Your balance is low too \(\$3\.20\)\. Ask an admin of your organization to add funds\.$/);
+    const owner = deriveUsageWarning(usage({ balance: SHORT, freeTokens: at(4) }), { model: 'model-router' });
+    expect(owner.body).not.toMatch(/Ask an admin/);
+  });
+
+  it('reads a failed read as someone who can pay', () => {
+    expect(allowanceStopCopy({ usage: member({ reachable: false, freeTokens: at(0) }) })).not.toMatch(/Ask an admin/);
+    expect(freeServingPausedCopy(RESET, member({ reachable: false }))).not.toMatch(/Ask an admin/);
+  });
+
+  it('asks an admin in the stop sentences', () => {
+    expect(allowanceStopCopy({ usage: member({ freeTokens: at(0) }) })).toMatch(/Ask an admin of your organization to add funds\.$/);
+    expect(allowanceStopCopy({ usage: member({ freeTokens: { limit: 0, used: 0, remaining: 0, resetsAt: null } }) }))
+      .toMatch(/Ask an admin of your organization to add funds\.$/);
+    expect(freeServingPausedCopy(RESET, member())).toMatch(/Ask an admin of your organization to add funds\.$/);
+    expect(freeServingPausedCopy(null, member())).toMatch(/Ask an admin of your organization to add funds\.$/);
+  });
+});

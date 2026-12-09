@@ -6,6 +6,7 @@
     "unavailable": "Indisponível",
     "addCredits": "Adicionar créditos",
     "addCreditsTooltip": "Adicione créditos para usar este modelo",
+    "askAdmin": "Peça a um administrador da sua organização para adicionar fundos.",
     "useBalance": "Usar saldo",
     "useBalanceTooltip": "Ative o uso do saldo em Cobrança para usar este modelo a preços de API",
     "useBalanceFundsTooltip": "Ative o uso do saldo e adicione fundos em Cobrança para usar este modelo a preços de API",

@@ -6,6 +6,7 @@
     "unavailable": "Nicht verfügbar",
     "addCredits": "Guthaben aufladen",
     "addCreditsTooltip": "Laden Sie Guthaben auf, um dieses Modell zu nutzen",
+    "askAdmin": "Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
     "useBalance": "Guthaben nutzen",
     "useBalanceTooltip": "Aktivieren Sie die Guthabennutzung unter Abrechnung, um dieses Modell zu API-Preisen zu nutzen",
     "useBalanceFundsTooltip": "Aktivieren Sie die Guthabennutzung und laden Sie unter Abrechnung Guthaben auf, um dieses Modell zu API-Preisen zu nutzen",

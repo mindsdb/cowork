@@ -210,6 +210,7 @@
       "spentDate": "di credito usato il {date}",
       "spentThisPeriod": "di credito usato in questo periodo",
       "notOwner": "Solo il responsabile della fatturazione della tua organizzazione può aggiungere fondi o modificare la ricarica automatica.",
+      "askAdmin": "Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
       "emptyMobile": "Il tuo saldo è esaurito. I modelli a pagamento non sono disponibili."
     },
     "signIn": {

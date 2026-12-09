@@ -276,6 +276,11 @@ describe('friendlyProviderError', () => {
       expect(friendlyProviderError(status, { code, resetAt: null })).toBe(copy);
     });
 
+    it.each(['wallet_empty', 'window_allowance_exhausted'])('asks a member to get an admin to add funds on %s', (code) => {
+      expect(friendlyProviderError('HTTP 402', { code, resetAt: null }, { asksAdmin: true }))
+        .toBe('No credits available. Ask an admin of your organization to add funds.');
+    });
+
     it('stops calling an allowance or fuse 429 "Rate limited"', () => {
       expect(friendlyProviderError('HTTP 429', { code: 'included_allowance_exhausted', resetAt: null })).not.toMatch(/Rate limited/);
       expect(friendlyProviderError('HTTP 429', { code: 'free_air_daily_spend_fuse_exceeded', resetAt: null })).not.toMatch(/Rate limited/);

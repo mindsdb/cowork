@@ -16,21 +16,28 @@
         "withTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando ou aguarde até haver mais disponível às {time}.",
         "noTime": "Sua cota gratuita acabou e seu saldo está vazio. Adicione fundos para continuar trabalhando.",
         "noTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio.",
+        "noTimeMember": "Sua cota gratuita acabou e seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
         "noGrantMobile": "{noGrant} Seu saldo está vazio.",
-        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}."
+        "noGrantMember": "{noGrant} Seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
+        "withTimeMobile": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}.",
+        "withTimeMember": "Sua cota gratuita acabou e seu saldo está vazio. Mais disponível às {time}. Peça a um administrador da sua organização para adicionar fundos."
       },
       "freeServingPaused": {
         "until": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
         "dailyReset": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota. Adicione fundos para continuar trabalhando agora.",
         "untilMobile": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota.",
-        "dailyResetMobile": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota."
+        "untilMember": "Os modelos gratuitos estão pausados para todos até {until}. Isso não usa sua cota. Peça a um administrador da sua organização para adicionar fundos.",
+        "dailyResetMobile": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota.",
+        "dailyResetMember": "Os modelos gratuitos estão pausados para todos até o orçamento diário ser reiniciado. Isso não usa sua cota. Peça a um administrador da sua organização para adicionar fundos."
       },
       "balanceEmptySentence": "Seu saldo está vazio.",
+      "balanceEmptySentenceMember": "Seu saldo está vazio. Peça a um administrador da sua organização para adicionar fundos.",
       "percentLeft": "Resta {percent} da sua cota gratuita",
       "autoTopUpFailed": {
         "title": "A recarga automática falhou",
         "body": "Não conseguimos cobrar seu cartão. Adicione fundos ou atualize sua forma de pagamento.",
-        "bodyMobile": "Não conseguimos cobrar seu cartão."
+        "bodyMobile": "Não conseguimos cobrar seu cartão.",
+        "bodyMember": "Não conseguimos cobrar seu cartão. Peça a um administrador da sua organização para adicionar fundos ou atualizar a forma de pagamento."
       },
       "balanceEmpty": {
         "title": "Saldo vazio",
@@ -38,8 +45,11 @@
         "freeUsedToo": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível.",
         "freeUsedTooWithTime": "Sua cota gratuita também acabou. Adicione fundos ou aguarde até haver mais disponível às {time}.",
         "freeUsedTooMobile": "Sua cota gratuita também acabou.",
+        "freeUsedTooMember": "Sua cota gratuita também acabou. Peça a um administrador da sua organização para adicionar fundos.",
         "freeUsedTooWithTimeMobile": "Sua cota gratuita também acabou. Mais disponível às {time}.",
-        "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis."
+        "freeUsedTooWithTimeMember": "Sua cota gratuita também acabou. Mais disponível às {time}. Peça a um administrador da sua organização para adicionar fundos.",
+        "bodyMobile": "Seu saldo está vazio. Os modelos pagos estão indisponíveis.",
+        "bodyMember": "Seu saldo está vazio. Os modelos pagos estão indisponíveis. Peça a um administrador da sua organização para adicionar fundos."
       },
       "balanceLow": {
         "title": "Saldo baixo",
@@ -47,7 +57,9 @@
         "autoCapReached": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal. Adicione fundos para continuar.",
         "body": "Restam {usd}. Adicione fundos ou ative a recarga automática.",
         "bodyMobile": "Restam {usd}.",
-        "autoCapReachedMobile": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal."
+        "bodyMember": "Restam {usd}. Peça a um administrador da sua organização para adicionar fundos.",
+        "autoCapReachedMobile": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal.",
+        "autoCapReachedMember": "Restam {usd} e a recarga automática está pausada para respeitar o limite mensal. Peça a um administrador da sua organização para adicionar fundos."
       },
       "freeUsed": {
         "title": "Cota gratuita esgotada",
@@ -57,7 +69,8 @@
       "freeLow": {
         "body": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível.",
         "bodyWithTime": "Depois disso, os modelos gratuitos usam seu saldo até haver mais disponível às {time}.",
-        "balanceLowToo": "Seu saldo também está baixo ({usd})."
+        "balanceLowToo": "Seu saldo também está baixo ({usd}).",
+        "balanceLowTooMember": "Seu saldo também está baixo ({usd}). Peça a um administrador da sua organização para adicionar fundos."
       },
       "budgetExceeded": {
         "airOnPlan": "{hasModel, select, true {{scope, select, org {{model} não pode ser executado até que um proprietário ou administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.} other {{model} não pode ser executado até que um administrador aumente o orçamento em Orçamentos. Os outros modelos continuam funcionando.}}} other {{scope, select, org {Os modelos pagos não podem ser executados até que um proprietário ou administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar a cota do seu plano.} other {Os modelos pagos não podem ser executados até que um administrador o aumente em Orçamentos. O MindsHub Air continua funcionando enquanto durar a cota do seu plano.}}}}",
@@ -73,7 +86,9 @@
         "paused": "As tarefas do seu plano estão pausadas até haver mais disponível. Adicione fundos para continuar.",
         "pausedWithTime": "As tarefas do seu plano estão pausadas até {time}. Adicione fundos para continuar.",
         "pausedMobile": "As tarefas do seu plano estão pausadas até haver mais disponível.",
+        "pausedMember": "As tarefas do seu plano estão pausadas até haver mais disponível. Peça a um administrador da sua organização para adicionar fundos.",
         "pausedWithTimeMobile": "As tarefas do seu plano estão pausadas até {time}.",
+        "pausedWithTimeMember": "As tarefas do seu plano estão pausadas até {time}. Peça a um administrador da sua organização para adicionar fundos.",
         "pausedBalanceOff": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo em Cobrança para continuar a preços de API.",
         "pausedBalanceOffWithTime": "As tarefas do seu plano estão pausadas até {time}. Ative o uso do saldo em Cobrança para continuar a preços de API.",
         "pausedBalanceOffFunds": "As tarefas do seu plano estão pausadas até haver mais disponível. Ative o uso do saldo e adicione fundos em Cobrança para continuar a preços de API.",
@@ -142,7 +157,8 @@
         "budgetExceeded": "Um orçamento acabou.",
         "planLimit": "Limite do plano atingido. Ative o uso do saldo em Cobrança para continuar.",
         "planLimitFunds": "Limite do plano atingido e o saldo está vazio. Ative o uso do saldo e adicione fundos em Cobrança para continuar.",
-        "walletEmptyMobile": "Nenhum crédito disponível."
+        "walletEmptyMobile": "Nenhum crédito disponível.",
+        "walletEmptyMember": "Nenhum crédito disponível. Peça a um administrador da sua organização para adicionar fundos."
       },
       "missingApiKey": "Adicione uma chave de API à direita.",
       "missingBaseUrl": "Adicione uma URL base à direita.",
@@ -279,7 +295,9 @@
         "sideContinued": "{name} foi continuado como tarefa. Envie só para {other}.",
         "sideWorking": "{name} ainda está trabalhando. Envie só para {other} ou aguarde.",
         "outOfCreditsBothMobile": "Os dois modelos pararam porque o saldo acabou.",
-        "outOfCreditsOneMobile": "{name} parou porque o saldo acabou."
+        "outOfCreditsBothMember": "Os dois modelos pararam porque o saldo acabou. Peça a um administrador da sua organização para adicionar fundos.",
+        "outOfCreditsOneMobile": "{name} parou porque o saldo acabou.",
+        "outOfCreditsOneMember": "{name} parou porque o saldo acabou. Peça a um administrador da sua organização para adicionar fundos."
       },
       "twiceTheCredits": "Uma comparação executa dois modelos, então usa cerca do dobro de créditos de uma tarefa.",
       "turnsTitle": "{nameA}: {countA, plural, one {# turno} other {# turnos}} · {nameB}: {countB, plural, one {# turno} other {# turnos}}",

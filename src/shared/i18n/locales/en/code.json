@@ -1025,6 +1025,7 @@
       "noAgent": "No coding agent is available.",
       "modelRestricted": "An admin restricted this model. Choose another model.",
       "addCredits": "Add credits or choose an available model.",
+      "addCreditsMember": "Ask an admin of your organization to add funds, or choose an available model.",
       "noModels": "No coding models are available.",
       "chooseModel": "Choose a model to continue.",
       "chooseFolder": "Choose a folder to continue.",
@@ -1429,7 +1430,8 @@
     "thisModel": "This model",
     "insufficientCredits": {
       "title": "{model} needs credits",
-      "body": "Add credits or choose another model, then continue in this task."
+      "body": "Add credits or choose another model, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or choose another model, then continue in this task."
     },
     "authFailed": {
       "title": "Your sign-in does not match this server",
@@ -1445,7 +1447,8 @@
     },
     "allowanceExhausted": {
       "title": "Your included allowance is used up",
-      "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task."
+      "body": "Add credits to continue now, or wait for the allowance to reset, then continue in this task.",
+      "bodyMember": "Ask an admin of your organization to add funds, or wait for the allowance to reset, then continue in this task."
     },
     "windowBalanceOff": {
       "title": "You've used your {window, select, 7d {weekly} 5h {5-hour} other {plan}} allowance",
@@ -1461,7 +1464,8 @@
     },
     "freeAirPaused": {
       "title": "Free models are paused",
-      "body": "They resume when the daily budget resets. Add credits or choose another model to continue now."
+      "body": "They resume when the daily budget resets. Add credits or choose another model to continue now.",
+      "bodyMember": "They resume when the daily budget resets. Ask an admin of your organization to add funds, or choose another model to continue now."
     },
     "notStarted": {
       "title": "Task did not start",
