@@ -272,7 +272,7 @@ function useAddedNames(added, { sharing, orgName }) {
     { teamsState: sharing?.teams || null, orgName, emailsOnly: !sharing },
   );
   const first = items.slice(0, NOTIFY_SHOWN).map((item) => item.primary).join(', ');
-  return { first, more: Math.max(0, items.length - NOTIFY_SHOWN), all: items.map((item) => item.primary).join(', ') };
+  return { first, more: Math.max(0, items.length - NOTIFY_SHOWN), count: items.length, all: items.map((item) => item.primary).join(', ') };
 }
 
 // The choose panel's "email them" box, ticked by default, beside Share.
@@ -282,7 +282,8 @@ function EmailAddedCheckbox({ added, sharing, orgName, checked, onCheckedChange,
   return (
     <label className="flex min-w-0 flex-1 items-center gap-2 cursor-pointer font-body text-[13px] text-ink" title={names.all} data-testid="email-added">
       <Checkbox size="sm" checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
-      <span className="truncate">{t('publish.emailAdded', { names: names.first, more: names.more })}</span>
+      {/* A count, not names: the people are listed just above, and names cut off. */}
+      <span className="min-w-0 break-words">{t('publish.emailPeople', { count: names.count })}</span>
     </label>
   );
 }

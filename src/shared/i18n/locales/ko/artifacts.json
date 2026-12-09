@@ -402,7 +402,7 @@
     "whoShouldSee": "누구에게 보여 줄까요?",
     "copyForMyself": "내가 쓸 링크 복사",
     "tryAgain": "다시 시도",
-    "emailAdded": "{more, plural, =0 {{names}에게 링크를 이메일로 보내기} other {{names} 외 #명에게 링크를 이메일로 보내기}}",
+    "emailPeople": "{count, plural, other {이 #명에게 링크를 이메일로 보내기}}",
     "result": {
       "shared": "공유했습니다.",
       "sharedEmailed": "{more, plural, =0 {공유했습니다. {names}에게 링크가 담긴 이메일이 전송되었습니다.} other {공유했습니다. {names} 외 #명에게 링크가 담긴 이메일이 전송되었습니다.}}",

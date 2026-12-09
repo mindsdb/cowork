@@ -402,7 +402,7 @@
     "whoShouldSee": "Chi deve vederlo?",
     "copyForMyself": "Copia il link per me",
     "tryAgain": "Riprova",
-    "emailAdded": "{more, plural, =0 {Invia il link via email a {names}} one {Invia il link via email a {names} e a 1 altra persona} other {Invia il link via email a {names} e ad altre # persone}}",
+    "emailPeople": "{count, plural, one {Invia il link via email a questa persona} other {Invia il link via email a queste # persone}}",
     "result": {
       "shared": "Condiviso.",
       "sharedEmailed": "{more, plural, =0 {Condiviso. {names} ha ricevuto un'email con il link.} one {Condiviso. {names} e 1 altra persona hanno ricevuto un'email con il link.} other {Condiviso. {names} e altre # persone hanno ricevuto un'email con il link.}}",

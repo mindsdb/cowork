@@ -279,7 +279,9 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
 
     // The people it adds are emailed by default, named beside Share; no
     // question after it.
-    expect(screen.getByTestId('email-added')).toHaveTextContent('Email Ana Ruiz, zed@partner.io a link');
+    expect(screen.getByTestId('email-added')).toHaveTextContent('Email these 2 people a link');
+    // Who, on hover: the line itself only counts them.
+    expect(screen.getByTestId('email-added')).toHaveAttribute('title', 'Ana Ruiz, zed@partner.io');
     expect(screen.getByRole('checkbox')).toBeChecked();
     await user.click(shareButton());
     expect(screen.queryByTestId('notify-confirm')).toBeNull();
@@ -420,7 +422,7 @@ describe('PublishMenu with sharing in MindsHub mode', () => {
     expect(shareButton()).toBeDisabled();
 
     await user.type(field, 'Zed@Partner.io{Enter}');
-    expect(screen.getByTestId('email-added')).toHaveTextContent('Email zed@partner.io a link');
+    expect(screen.getByTestId('email-added')).toHaveTextContent('Email this person a link');
     // Unticked, the share emails nobody.
     await user.click(screen.getByRole('checkbox'));
     await user.click(shareButton());

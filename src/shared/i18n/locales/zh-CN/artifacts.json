@@ -402,7 +402,7 @@
     "whoShouldSee": "要给谁看？",
     "copyForMyself": "为自己复制链接",
     "tryAgain": "重试",
-    "emailAdded": "{more, plural, =0 {通过电子邮件将链接发给{names}} other {通过电子邮件将链接发给{names}等另外#人}}",
+    "emailPeople": "{count, plural, other {通过电子邮件将链接发给这 # 人}}",
     "result": {
       "shared": "已共享。",
       "sharedEmailed": "{more, plural, =0 {已共享。{names}已收到包含链接的电子邮件。} other {已共享。{names}等另外#人已收到包含链接的电子邮件。}}",

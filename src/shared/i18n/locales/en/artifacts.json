@@ -402,7 +402,7 @@
     "whoShouldSee": "Who should see it?",
     "copyForMyself": "Copy link for myself",
     "tryAgain": "Try again",
-    "emailAdded": "{more, plural, =0 {Email {names} a link} one {Email {names} and 1 other a link} other {Email {names} and # others a link}}",
+    "emailPeople": "{count, plural, one {Email this person a link} other {Email these # people a link}}",
     "result": {
       "shared": "Shared.",
       "sharedEmailed": "{more, plural, =0 {Shared. {names} got an email with the link.} one {Shared. {names} and 1 other got an email with the link.} other {Shared. {names} and # others got an email with the link.}}",

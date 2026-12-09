@@ -95,7 +95,7 @@ describe('the Share panel for an artifact only its owner can open, on Web', () =
     await openPanel(user);
     await addEmail(user, 'sam@x.io');
 
-    expect(screen.getByTestId('email-added')).toHaveTextContent('Email sam@x.io a link');
+    expect(screen.getByTestId('email-added')).toHaveTextContent('Email this person a link');
     expect(screen.getByRole('checkbox')).toBeChecked();
     await user.click(shareButton());
 
