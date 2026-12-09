@@ -1,9 +1,9 @@
 // DocPane — a doc open beside the chat (or in a modal from the library).
 //
 // Header: title, live state ("Agent is writing", "Saving…"), version history,
-// export, share, expand and close. It saves itself as you type, like a Google
-// Doc: no save button. The clock lists the versions its editing sessions left;
-// picking one shows it read-only, ready to restore.
+// export, share, the ⋯ menu (Delete), expand and close. It saves itself as you
+// type, like a Google Doc: no save button. The clock lists the versions its
+// editing sessions left; picking one shows it read-only, ready to restore.
 // Body: the tabs (two or more) and the page. The pane reports what the person
 // is looking at — tab, selection — so the next chat message carries it as the
 // doc view context. Cmd+Z and Shift+Cmd+Z are the doc's undo and redo
@@ -39,6 +39,10 @@ import { RestoreDialog, RestoredNote, VersionBanner, VersionMenu } from './DocVe
 import { useVersionHistory } from './useVersionHistory';
 import { changedSince } from './versionHistory';
 import { PublishMenu } from '../artifact/publish/PublishMenu';
+import { MoreActionsMenu } from '../artifact/MoreActionsMenu';
+import { ArtifactDeleteConfirm, useArtifactDeleteConfirm } from '../artifact/ArtifactDeleteConfirm';
+import { deleteArtifactWithPage } from '../../lib/artifactDelete';
+import { UNKNOWN_SHARE_SNAPSHOT, shareSnapshot } from '../../lib/artifactShareAnalytics';
 import { usePublish } from '../artifact/publish/usePublish';
 import { maximizeKeyShortcuts } from '../artifact/useViewerLayout';
 import { ViewerModeRail } from '../artifact/ViewerModeRail';
@@ -426,7 +430,7 @@ export default function DocPane({
     return markdown ? copyRich({ text: markdown, html }) : null;
   }, 'export.copyFailed');
   useEffect(() => {
-    if (!notice) return undefined;
+    if (!notice || notice.sticky) return undefined;
     const t = setTimeout(() => setNotice(null), notice.undo ? 6000 : 2600);
     return () => clearTimeout(t);
   }, [notice]);
@@ -529,6 +533,29 @@ export default function DocPane({
     }
   };
 
+  // Delete, as the artifact viewer's: confirmed first, then the pane closes.
+  const deletion = useArtifactDeleteConfirm();
+  const onConfirmDelete = async () => {
+    try {
+      const { leftLive } = await deleteArtifactWithPage(card, {
+        orgMode,
+        published: !!pub.publishedUrl,
+        unpublishPath: shareTarget?.path,
+        entry: 'viewer_delete',
+        before: pub.accessLoaded ? shareSnapshot(pub) : UNKNOWN_SHARE_SNAPSHOT,
+      });
+      // The doc is gone but its page is still open to anyone with the link:
+      // say so here rather than close over it.
+      if (leftLive) {
+        setNotice({ tone: 'warn', text: leftLive, sticky: true });
+        return;
+      }
+      onClose?.();
+    } catch (e) {
+      warn(e?.message || tArtifacts('viewer.deleteFailed'));
+    }
+  };
+
   // Like Claude Docs and Notion, nothing at rest: a doc is always saved.
   // "Saving…" covers typed text waiting to be sent as well as the request; a
   // failed save shows its own banner.
@@ -590,6 +617,15 @@ export default function DocPane({
               { divider: true },
               { key: 'copy', label: t('export.copyMarkdown'), onClick: copyMarkdown },
             ]}
+          />
+        )}
+        {/* The artifact viewer's ⋯ menu, hidden in org mode as the viewer's is. */}
+        {doc && card && !orgMode && (
+          <MoreActionsMenu
+            canManage={editable}
+            deleteDisabled={deletion.busy || !!pub.busy}
+            onDelete={deletion.request}
+            triggerClassName="doc-iconbtn"
           />
         )}
         {/* Expand or full screen, then close, past a divider: the artifact viewer's window controls. */}
@@ -744,6 +780,7 @@ export default function DocPane({
       )}
       {version && <RestoreDialog history={history} shared={!!pub.publishedUrl} agentWriting={live} />}
       <RestoredNote history={history} />
+      <ArtifactDeleteConfirm title={doc?.title || headerTitle} dialog={deletion.dialog(onConfirmDelete)} />
     </section>
   );
 }

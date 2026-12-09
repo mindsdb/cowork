@@ -10,7 +10,11 @@ const comments = vi.hoisted(() => ({ current: null }));
 vi.mock('./useDocComments', () => ({ useDocComments: () => comments.current }));
 vi.mock('../ui/Modal', async (importOriginal) => ({
   ...(await importOriginal()),
-  Modal: ({ children, fullBleed }) => <div data-testid="modal" data-full-bleed={fullBleed ? 'true' : 'false'}>{children}</div>,
+  // Closed, like the real Modal, it draws nothing: the pane's closed delete
+  // confirmation is a Modal too.
+  Modal: ({ open, children, fullBleed }) => (open
+    ? <div data-testid="modal" data-full-bleed={fullBleed ? 'true' : 'false'}>{children}</div>
+    : null),
 }));
 
 import DocModal from './DocModal';

@@ -161,6 +161,20 @@ describe.each(cases.modes)('the viewer header on $name', (mode) => {
 });
 
 describe('the viewer header controls', () => {
+  it('leaves Delete, and the divider above it, out of the ⋯ menu for a viewer', async () => {
+    const mode = modeNamed('local web');
+    useMode(mode);
+    const user = userEvent.setup();
+    const props = headerProps(mode);
+    props.publication.canManage = false;
+    render(<ArtifactViewerHeader {...props} />);
+
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Reload preview']);
+    expect(within(menu).queryByRole('separator')).toBeNull();
+  });
+
   it('saves through the viewer download action from the web Download button', () => {
     useMode(modeNamed('org web'));
     const props = headerProps(modeNamed('org web'), { path: 'model.xlsx' });
