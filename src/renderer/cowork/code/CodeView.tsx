@@ -49,8 +49,8 @@ import { useComposerNotice } from './useComposerNotice';
 import { permitsRecovery, readRecoveryPlan, recoveryDestinations, useRecreationPlan } from './useRecreationPlan';
 import type { ModelPickerMeta, ModelPickerSource } from '../lib/modelPickerOptions';
 import { trackBillingOpened } from '../lib/analytics';
-import { MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
-import { USAGE_ACTIONS, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
+import { MINDS_BALANCE_USE_URL, MINDS_BUDGETS_DENIAL_URL, consoleUrlFor } from '../../lib/mindsUrls';
+import { USAGE_ACTIONS, balanceKnownEmpty, deriveComposerWarning, usageActionUrl } from '../lib/usageWarnings';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { useUpgradeOffer } from '../hooks/useUpgradeOffer';
 import { openCodeExternalUrl } from './shellLinks';
@@ -306,6 +306,7 @@ export default function CodeView({
     accountFailure(session, latestSessionEvent, latestErrorEvent, taskRecovering),
     models.find((model) => model.id === session.model)?.name || session.model,
     (id) => budgetModelName(id, modelLabels, (alias) => models.find((model) => model.id === alias)?.name),
+    balanceKnownEmpty(hubUsage?.usage),
   ) : null;
   // The chat composer's usage rule, for this task's model: said before a turn
   // stops, and left out once a billing failure already says why it stopped.
@@ -604,6 +605,13 @@ export default function CodeView({
                         }));
                       }}
                       onUpgrade={(tier) => upgrade.open(tier, 'code_composer')}
+                      onTurnOnBalanceUse={() => {
+                        trackBillingOpened('balance_use_off', 'code');
+                        void openCodeExternalUrl(consoleUrlFor(MINDS_BALANCE_USE_URL, {
+                          organizationId: account?.orgId ?? null,
+                          subject: account?.sub ?? null,
+                        }));
+                      }}
                       onViewUsage={onOpenUsage}
                       onReopen={() => void recoverTask(session)}
                       onAllowWrites={() => runAction(

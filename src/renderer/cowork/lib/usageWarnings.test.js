@@ -25,8 +25,9 @@ import {
   BALANCE_WARN_USD,
   upgradeAction,
   walletCanPay,
+  balanceKnownEmpty,
 } from './usageWarnings';
-import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL } from '../../lib/mindsUrls';
+import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL } from '../../lib/mindsUrls';
 import { compareCreditNotice } from './compareSides';
 
 const RESET = '2099-09-11T12:00:00Z';
@@ -968,7 +969,7 @@ describe('deriveComposerWarning on a plan', () => {
     expect(w.kind).toBe('window_on_wallet');
     expect(w.tone).toBe('warning');
     expect(w.title).toBe('Weekly allowance used up');
-    expect(w.body).toMatch(/Continuing from your wallet at API rates until more is available at/);
+    expect(w.body).toMatch(/Tasks continue from your wallet at API rates if you've turned on balance use in Billing, or pause until more is available at .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
     // Nothing above Pro to offer.
     expect(w.actions.map((a) => a.key)).toEqual(['viewUsage']);
   });
@@ -977,13 +978,85 @@ describe('deriveComposerWarning on a plan', () => {
     const w = deriveComposerWarning(planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET));
     expect(w.kind).toBe('window_exhausted');
     expect(w.tone).toBe('danger');
-    expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Add funds to keep going.`);
+    expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Add funds to keep going. Each use stops counting 5 hours after it happens.`);
     expect(w.actions.map((a) => a.key)).toEqual(['addFunds', 'upgrade']);
+  });
+
+  describe('with the balance-use setting on the plan (ENG-4707)', () => {
+    const read = (percentUsed, on, over = {}) => {
+      const r = planRead('plus', [{ window: '5h', percentUsed, resetsAt: IN_2H }], over);
+      return { ...r, plan: { ...r.plan, useBalanceBeyondPlan: on } };
+    };
+    const SHORT = { balance: { usd: 3, canConsume: true, alert: 'low' } };
+
+    it('on: says the wallet carries on, as before the setting existed', () => {
+      const w = deriveComposerWarning(read(100, true, SHORT));
+      expect(w.kind).toBe('window_on_wallet');
+      expect(w.body).toMatch(/^Continuing from your wallet at API rates until more is available at /);
+      expect(deriveComposerWarning(read(91, true, SHORT)).body).toMatch(/^After that, tasks continue from your wallet at API rates until more/);
+    });
+
+    it('off: a full window pauses even with a full wallet, and offers the setting instead of funds', () => {
+      const w = deriveComposerWarning(read(100, false));
+      expect(w.kind).toBe('window_exhausted');
+      expect(w.body).toBe(`Tasks on your plan are paused until ${formatResetTime(IN_2H)}. Turn on balance use in Billing to keep going at API rates. Each use stops counting 5 hours after it happens.`);
+      expect(w.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'upgrade']);
+      expect(usageActionUrl(w.actions[0], { isBillingOwner: false })).toBe(MINDS_BALANCE_USE_URL);
+    });
+
+    it('off with an empty wallet: asks for funds as well, and offers both', () => {
+      const w = deriveComposerWarning(read(100, false, EMPTY_WALLET));
+      expect(w.body).toMatch(/^Tasks on your plan are paused until .+\. Turn on balance use and add funds in Billing to keep going at API rates\./);
+      expect(w.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'addFunds', 'upgrade']);
+    });
+
+    it('off at $0 with auto top-up or walletCanConsume: no funds wording, since the wallet can pay', () => {
+      const AUTO = { balance: { usd: 0, canConsume: true, alert: null }, autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'ok' } };
+      for (const over of [AUTO, { ...EMPTY_WALLET, walletCanConsume: true }]) {
+        const w = deriveComposerWarning(read(100, false, over));
+        expect(w.body).not.toMatch(/add funds/);
+        expect(w.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'upgrade']);
+        expect(balanceKnownEmpty(read(100, false, over))).toBe(false);
+      }
+      expect(balanceKnownEmpty(read(100, false, EMPTY_WALLET))).toBe(true);
+      expect(balanceKnownEmpty({ reachable: true })).toBe(false);
+    });
+
+    it('off: a nearly spent window says tasks will pause, whatever the wallet holds', () => {
+      const w = deriveComposerWarning(read(91, false));
+      expect(w.kind).toBe('window_low');
+      expect(w.body).toMatch(/^After that, tasks pause until /);
+    });
+  });
+
+  it('says the weekly limit rolls instead of resetting on a day, low or used up', () => {
+    const low = deriveComposerWarning(planRead('plus', [{ window: '7d', percentUsed: 91, resetsAt: IN_2H }], EMPTY_WALLET));
+    expect(low.kind).toBe('window_low');
+    expect(low.body).toMatch(/^After that, tasks pause until .+\. Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
+    const out = deriveComposerWarning(planRead('plus', [{ window: '7d', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET));
+    expect(out.kind).toBe('window_exhausted');
+    expect(out.body).toMatch(/Each use stops counting 7 days after it happens, so there's no fixed reset day\.$/);
   });
 
   it('leaves a pick outside the plan to the wallet branches', () => {
     const read = planRead('plus', [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }], EMPTY_WALLET);
     expect(deriveComposerWarning(read, { model: 'claude-opus-5-5', coveredByTier: 'pro' }).kind).toBe('balance_empty');
+  });
+
+  it('with balance use off, points a pick outside the plan at the setting, whatever the wallet holds (ENG-4707)', () => {
+    const off = (wallet) => {
+      const read = planRead('plus', [{ window: '5h', percentUsed: 10, resetsAt: IN_2H }], wallet);
+      return { ...read, plan: { ...read.plan, useBalanceBeyondPlan: false } };
+    };
+    const empty = deriveComposerWarning(off(EMPTY_WALLET), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(empty.kind).toBe('not_in_tier_balance_off');
+    expect(empty.body).toMatch(/add funds/);
+    expect(empty.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'addFunds', 'upgrade']);
+    const funded = deriveComposerWarning(off({ balance: { usd: 50, canConsume: true, hasToppedUp: true } }), { model: 'claude-opus-5-5', coveredByTier: 'pro' });
+    expect(funded.kind).toBe('not_in_tier_balance_off');
+    expect(funded.actions.map((a) => a.key)).toEqual(['turnOnBalanceUse', 'upgrade']);
+    // A model no tier covers still runs on the wallet.
+    expect(deriveComposerWarning(off(EMPTY_WALLET), { model: 'claude-opus-5-5', coveredByTier: null })?.kind).not.toBe('not_in_tier_balance_off');
   });
 
   it('says nothing about plan windows on a provider other than MindsHub', () => {
@@ -1063,9 +1136,20 @@ describe('usageTransitions on a plan', () => {
 
   it('reports a window filling up, and whether a short wallet carries on', () => {
     expect(usageTransitions(plus(95, SHORT_WALLET), plus(100, SHORT_WALLET))).toEqual([
-      { kind: 'window_exhausted', window: '5h', resetsAt: IN_2H, onWallet: true },
+      { kind: 'window_exhausted', window: '5h', resetsAt: IN_2H, onWallet: true, walletIfOn: true },
     ]);
     expect(usageTransitions(plus(95, EMPTY_WALLET), plus(100, EMPTY_WALLET))[0].onWallet).toBe(false);
+  });
+
+  it('follows the balance-use setting when the read carries it (ENG-4707)', () => {
+    const withSetting = (pct, on, over = SHORT_WALLET) => {
+      const read = plus(pct, over);
+      return { ...read, plan: { ...read.plan, useBalanceBeyondPlan: on } };
+    };
+    expect(usageTransitions(withSetting(95, true), withSetting(100, true))[0]).toMatchObject({ onWallet: true, walletIfOn: false });
+    expect(usageTransitions(withSetting(95, false), withSetting(100, false))[0]).toMatchObject({ onWallet: false });
+    // Off, a full wallet no longer silences the window filling up.
+    expect(usageTransitions(withSetting(95, false, {}), withSetting(100, false, {})).map((t) => t.kind)).toEqual(['window_exhausted']);
   });
 
   it('says nothing about the windows while the wallet carries the next task', () => {
@@ -1228,8 +1312,9 @@ describe('a pick the Free tier covers', () => {
   it('reads a member wallet from walletCanConsume when the read carries no balance', () => {
     /* A member without billing access gets no balance, but /me still says
        whether the wallet can pay. A wallet that cannot is never named as what
-       the task now runs on. One that can, or a read that says nothing about
-       it, keeps the notice. */
+       the task now runs on. One that can carries the task like a healthy
+       balance and says nothing; a read that says nothing about it keeps the
+       notice. */
     const member = (freeTokens, walletCanConsume) => usage({
       isBillingOwner: false, balance: null, autoTopUp: null, walletCanConsume, freeTokens,
     });
@@ -1238,7 +1323,8 @@ describe('a pick the Free tier covers', () => {
     ).map((t) => t.kind);
     for (const opts of [FREE_PICK, AIR, { model: 'model-router' }, { model: null }]) {
       expect(kinds(false, opts)).toEqual([]);
-      for (const walletCanConsume of [true, null, undefined]) {
+      expect(kinds(true, opts)).toEqual([]);
+      for (const walletCanConsume of [null, undefined]) {
         expect(kinds(walletCanConsume, opts)).toEqual(['free_used']);
       }
     }
@@ -1323,3 +1409,102 @@ describe('walletCanPay (ENG-4923)', () => {
   });
 });
 
+
+describe('deriveComposerWarning for a member who may not read the wallet', () => {
+  // Auth refuses the wallet read without billing access, so the read carries no
+  // balance; `/me` still says whether the wallet can pay.
+  const member = (over = {}) => usage({ isBillingOwner: false, balance: null, autoTopUp: null, ...over });
+  const MODELS = [null, 'model-router', 'mindshub_air', 'claude-sonnet-4'];
+
+  it('says nothing once the allowance is used up while the wallet can pay', () => {
+    for (const model of MODELS) {
+      expect(deriveComposerWarning(member({ freeTokens: at(0), walletCanConsume: true }), { model })).toBeNull();
+    }
+  });
+
+  it('says the next task stops once the allowance is used up and the wallet cannot pay', () => {
+    for (const model of MODELS) {
+      const w = deriveComposerWarning(member({ freeTokens: at(0), walletCanConsume: false }), { model });
+      expect(w.kind).toBe('balance_empty');
+      expect(w.tone).toBe('danger');
+    }
+  });
+
+  it('says nothing about a wallet that cannot pay while the allowance carries the router or Air', () => {
+    for (const model of [null, 'model-router', 'mindshub_air']) {
+      expect(deriveComposerWarning(member({ freeTokens: at(60), walletCanConsume: false }), { model })).toBeNull();
+    }
+  });
+
+  it('keeps the plain note when the read says nothing about the wallet', () => {
+    for (const walletCanConsume of [null, undefined]) {
+      expect(deriveComposerWarning(member({ freeTokens: at(0), walletCanConsume }), { model: 'mindshub_air' })?.kind)
+        .toBe('free_used');
+    }
+  });
+
+  it('offers a member who may not fund the wallet no wallet control, only View usage', () => {
+    for (const over of [
+      { freeTokens: at(0), walletCanConsume: false },
+      { freeTokens: at(4), walletCanConsume: false },
+    ]) {
+      const w = deriveComposerWarning(member(over), { model: 'model-router' });
+      expect(w).not.toBeNull();
+      expect(w.actions.map((a) => a.key)).not.toEqual(expect.arrayContaining(['addFunds']));
+      expect(w.actions.map((a) => a.key)).not.toEqual(expect.arrayContaining(['setUpAutoTopUp']));
+      expect(w.actions.map((a) => a.key)).toContain('viewUsage');
+    }
+    const full = [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }];
+    const stopped = deriveComposerWarning(planRead('plus', full, {
+      isBillingOwner: false, balance: null, autoTopUp: null, walletCanConsume: false,
+    }), { model: 'claude-haiku-4-5' });
+    expect(stopped.actions.map((a) => a.key)).not.toContain('addFunds');
+  });
+
+  it('keeps the wallet controls for an owner whose wallet read failed', () => {
+    const w = deriveComposerWarning(member({ isBillingOwner: true, freeTokens: at(0), walletCanConsume: false }), {
+      model: 'model-router',
+    });
+    expect(w.kind).toBe('balance_empty');
+    expect(w.actions.map((a) => a.key)).toContain('addFunds');
+  });
+
+  it('keeps the wallet controls for a delegated billing admin, who reads the wallet without owning the org', () => {
+    const w = deriveComposerWarning(usage({
+      isBillingOwner: false, freeTokens: at(0), balance: { usd: 0, canConsume: false, alert: 'depleted' },
+    }), { model: 'model-router' });
+    expect(w.kind).toBe('balance_empty');
+    expect(w.actions.map((a) => a.key)).toContain('addFunds');
+  });
+
+  it('keeps every wallet control for an owner, whose read carries walletCanConsume too', () => {
+    const owner = usage({ freeTokens: at(0), balance: SHORT, walletCanConsume: true });
+    const w = deriveComposerWarning(owner, { model: 'model-router' });
+    expect(w.kind).toBe('balance_low');
+    expect(w.actions.map((a) => a.key)).toEqual(['addFunds', 'setUpAutoTopUp']);
+  });
+
+  it('says nothing in the chat about a member task falling to a wallet that can pay', () => {
+    const read = (fraction, walletCanConsume) => member({ freeTokens: at(fraction), walletCanConsume });
+    expect(usageTransitions(read(30, true), read(6, true), { model: 'mindshub_air' })).toEqual([]);
+    expect(usageTransitions(read(30, false), read(6, false), { model: 'mindshub_air' }).map((t) => t.kind))
+      .toEqual(['free_low']);
+    const plusRead = (percentUsed, walletCanConsume) => planRead('plus', [{ window: '5h', percentUsed, resetsAt: IN_2H }], {
+      isBillingOwner: false, balance: null, autoTopUp: null, walletCanConsume,
+    });
+    const opts = { model: 'claude-haiku-4-5' };
+    expect(usageTransitions(plusRead(80, true), plusRead(100, true), opts)).toEqual([]);
+    expect(usageTransitions(plusRead(80, false), plusRead(100, false), opts).map((t) => t.kind))
+      .toEqual(['window_exhausted']);
+  });
+
+  it('says nothing about a full plan window while the wallet can pay', () => {
+    const full = [{ window: '5h', percentUsed: 100, resetsAt: IN_2H }];
+    expect(deriveComposerWarning(planRead('plus', full, { isBillingOwner: false, balance: null, autoTopUp: null, walletCanConsume: true }), {
+      model: 'claude-haiku-4-5',
+    })).toBeNull();
+    expect(deriveComposerWarning(planRead('plus', full, { isBillingOwner: false, balance: null, autoTopUp: null, walletCanConsume: false }), {
+      model: 'claude-haiku-4-5',
+    })?.kind).toBe('window_exhausted');
+  });
+});

@@ -330,6 +330,16 @@ describe('ScheduleDetailView — how the last run went', () => {
     expect(props.onRunNow).toHaveBeenCalledWith('s1');
   });
 
+  it('opens the original conversation when a scheduled run needs an answer', async () => {
+    const lastRun = failed('waiting_for_user');
+    vi.mocked(fetchScheduleRuns).mockResolvedValue({ runs: [lastRun] });
+    const { props, user } = setup({ task: { ...TASK, lastRun } });
+    const alert = (await screen.findByText('The last run needs your answer')).closest('[role="alert"]');
+    expect(await screen.findAllByText('Needs your answer')).not.toHaveLength(0);
+    await user.click(within(alert).getByRole('button', { name: 'Review run' }));
+    expect(props.onOpenRunSession).toHaveBeenCalledWith('conv-9');
+  });
+
   it('labels a run whose changes went unapproved in the run list', async () => {
     vi.mocked(fetchScheduleRuns).mockResolvedValue({
       runs: [{ id: 'run-5', status: 'failed', outcome: 'writes_refused', startedAt: '2026-10-02T09:00:00Z', error: 'Run stopped short.' }],

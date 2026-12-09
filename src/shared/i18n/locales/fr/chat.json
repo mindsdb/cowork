@@ -129,6 +129,12 @@
       "windowPaused": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}} et votre solde est épuisé. En pause jusqu’à la réinitialisation. Ajoutez des fonds pour continuer.",
       "windowPausedUntilMobile": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}. En pause jusqu’à {time}.",
       "windowPausedMobile": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}. En pause jusqu’à la réinitialisation.",
+      "windowUsedUpBalanceOffTitle": "Vous avez utilisé votre quota {window, select, 7d {hebdomadaire} 5h {de 5 heures} other {du forfait}}",
+      "windowPausedUntilBalanceOff": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "windowPausedBalanceOff": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde dans Facturation pour payer aux tarifs API.",
+      "windowPausedUntilBalanceOffFunds": "En pause jusqu’à {time}. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "windowPausedBalanceOffFunds": "En pause jusqu’à sa réinitialisation. Pour continuer maintenant, activez l’utilisation du solde et ajoutez des fonds dans Facturation pour payer aux tarifs API.",
+      "turnOnBalanceUse": "Activer l’utilisation du solde",
       "planOffer": "{tier, select, pro {Ou passez à Pro, qui inclut ce modèle, pour un quota plus important au lieu de payer à l'usage.} other {Ou passez à Plus pour un quota plus important au lieu de payer à l'usage.}}",
       "planNowActive": "Vous êtes maintenant sur {tier, select, pro {Pro} other {Plus}}. Renvoyez la tâche pour continuer."
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "{percent} de votre quota {window, select, 7d {hebdomadaire} other {sur 5 heures}} restant · plus disponible à {time}",
       "windowUsed": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}}",
       "windowUsedUntil": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · en pause jusqu’à {time}",
-      "windowOnWallet": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · votre solde est utilisé aux tarifs API"
+      "windowOnWallet": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · votre solde est utilisé aux tarifs API",
+      "windowOnWalletIfOn": "{window, select, 7d {Quota hebdomadaire épuisé} other {Quota de 5 heures épuisé}} · votre solde paie aux tarifs API si l’utilisation du solde est activée dans Facturation"
     },
     "reconnect": {
       "couldNotReconnect": "Impossible de se reconnecter. Essayez de vous déconnecter, puis de vous reconnecter.",
@@ -172,7 +179,9 @@
       "topUpBalance": "Recharger le solde",
       "needsCreditsBodyMobile": "Vous n’avez pas assez de crédits pour ce modèle.",
       "notInTierTitle": "{model} n’est pas inclus dans votre forfait",
-      "notInTierBody": "{tier, select, plus {{model} est inclus dans Plus.} pro {{model} est inclus dans Pro.} other {Votre forfait n’inclut pas {model}.}} Changez de forfait ou ajoutez des fonds pour l’utiliser aux tarifs API."
+      "notInTierBody": "{tier, select, plus {{model} est inclus dans Plus.} pro {{model} est inclus dans Pro.} other {Votre forfait n’inclut pas {model}.}} Changez de forfait ou ajoutez des fonds pour l’utiliser aux tarifs API.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} est inclus dans Plus.} pro {{model} est inclus dans Pro.} other {Votre forfait n’inclut pas {model}.}} Changez de forfait ou activez l’utilisation du solde dans Facturation pour l’utiliser aux tarifs API.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} est inclus dans Plus.} pro {{model} est inclus dans Pro.} other {Votre forfait n’inclut pas {model}.}} Changez de forfait, ou activez l’utilisation du solde et ajoutez des fonds dans Facturation pour l’utiliser aux tarifs API."
     },
     "overloaded": {
       "theModelProvider": "Le fournisseur de modèles",
@@ -253,6 +262,8 @@
       }
     },
     "reconnecting": "Tentative de reconnexion",
+    "reconnectIn": "Impossible de joindre la tâche. Nouvel essai dans {seconds, plural, one {# seconde} other {# secondes}}.",
+    "reconnectNow": "Réessayer",
     "nextSteps": {
       "groupLabel": "Étapes suivantes",
       "ownData": "Le faire avec mes propres données",

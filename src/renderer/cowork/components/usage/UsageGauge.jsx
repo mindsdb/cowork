@@ -6,9 +6,12 @@ import { useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Button, Meter, Tooltip } from '../ui';
 import { useHubUsageContext } from '../../lib/hubUsageContext';
-import { deriveUsageGauge } from '../../lib/usageGauge';
-import { formatPercentShort, formatUsd } from '../../lib/usageWarnings';
-import { trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
+import { deriveUsageGauge, GAUGE_LOW_FRACTION } from '../../lib/usageGauge';
+import { shownWindows } from '../../lib/subscriptionPlan';
+import { formatPercentShort, formatUsd, USAGE_ACTIONS, usageActionUrl } from '../../lib/usageWarnings';
+import { trackBillingOpened, trackUsagePanelAction, trackUsagePanelOpened } from '../../lib/analytics';
+import { useConsoleLink } from '../../hooks/useConsoleLink';
+import { host } from '../../../platform/host';
 import { useUpgradeOffer } from '../../hooks/useUpgradeOffer';
 import { useAccountUser } from '../../hooks/useAccountUser';
 import { offersBilling } from '../../lib/billingLinks';
@@ -19,7 +22,7 @@ const RING_R = 7;
 const RING_C = 2 * Math.PI * RING_R;
 
 const RING_STROKE = { ok: 'var(--accent)', warn: 'var(--warning)', danger: 'var(--danger)', quiet: 'var(--ink-3)' };
-const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'accent' };
+const METER_TONE = { ok: 'accent', warn: 'warning', danger: 'danger', quiet: 'accent', paused: 'muted' };
 
 /** The gauge for the current read and pick, or null for none. A read that
  *  failed where MindsHub usage should exist (a signed-in MindsHub build; the
@@ -57,7 +60,7 @@ function useGaugeCopy() {
     if (gauge.state === 'error') return { title: t('usageGauge.error.title'), sub: '' };
     // Nothing can pay for the next task: say so, never "paying from your balance".
     if (gauge.willStop && (gauge.reason === 'outside_plan' || gauge.reason === 'no_allowance')) {
-      return { title: t('usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
+      return { title: t(gauge.balanceUseOff ? 'usageGauge.balanceUseOff' : 'usageGauge.balanceEmpty'), sub: reasonLine(gauge) };
     }
     if (gauge.balancePays || gauge.mode === 'balance') {
       const usd = amount(gauge);
@@ -132,21 +135,26 @@ function GaugeIcon({ gauge }) {
 }
 
 /* One limit in the panel: name, share left, a thin meter, and when more is
-   available once it is low. */
+   available once it is low. A limit waiting on a used-up one is dimmed and paused. */
 function LimitRow({ limit, gauge, copy }) {
-  const tone = gauge.balancePays && limit.fractionLeft <= 0 ? 'quiet'
-    : gauge.tightest === limit ? gauge.limitTone : 'ok';
-  const low = limit.fractionLeft <= 0.2;
+  const waiting = !!limit.waitingOn;
+  const tone = waiting ? 'paused'
+    : gauge.balancePays && limit.fractionLeft <= 0 ? 'quiet'
+      : gauge.tightest === limit ? gauge.limitTone : 'ok';
+  const low = limit.fractionLeft <= GAUGE_LOW_FRACTION;
   const time = low && gauge.tightest === limit ? gauge.time : null;
+  const name = copy.windowName(limit.window);
+  // Dimmed by colour, not opacity, so the reason it is paused stays readable.
   return (
     <div className="flex flex-col gap-1">
       <div className="flex justify-between text-[13px]">
-        <span className="text-ink">{copy.windowName(limit.window)}</span>
-        <span className={`tabular-nums font-medium ${tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warning-text' : 'text-ink-2'}`}>
-          {copy.left(limit.fractionLeft)}
+        <span className={waiting ? 'text-ink-3' : 'text-ink'}>{name}</span>
+        <span className={`tabular-nums font-medium ${tone === 'danger' ? 'text-danger' : tone === 'warn' ? 'text-warning-text' : waiting ? 'text-ink-3' : 'text-ink-2'}`}>
+          {waiting ? copy.t('usageGauge.limitPaused') : copy.left(limit.fractionLeft)}
         </span>
       </div>
-      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={copy.windowName(limit.window)} className="h-1" />
+      <Meter value={limit.fractionLeft} tone={METER_TONE[tone]} label={name} valueText={waiting ? copy.t('usageGauge.waitingOn', { window: limit.waitingOn }) : undefined} className="h-1" />
+      {waiting && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.waitingOn', { window: limit.waitingOn })}</span>}
       {time && <span className="text-[11.5px] text-ink-3">{copy.t('usageGauge.moreAvailableAt', { time })}</span>}
     </div>
   );
@@ -164,6 +172,7 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
   // team organization's billing owner can add them.
   const billingOwner = useHubUsageContext()?.usage?.isBillingOwner === true;
   const offerTier = upgrade.tier && upgrade.canOffer(upgrade.tier) ? upgrade.tier : null;
+  const consoleLink = useConsoleLink();
 
   let source;
   if (gauge.source === 'balance') source = t(personal ? 'usageGauge.source.balance' : 'usageGauge.source.orgBalance');
@@ -183,6 +192,12 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
     trackUsagePanelAction('upgrade', gauge.tier);
     upgrade.open(offerTier, 'usage_panel');
   };
+  // The setting that would let the balance take over (ENG-4707); a team member asks an owner instead.
+  const offerBalanceUse = gauge.willStop && gauge.balanceUseOff && copy.showsMoney && (personal || billingOwner);
+  const turnOnBalanceUse = () => {
+    trackBillingOpened('balance_use_off');
+    host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.turnOnBalanceUse, { isBillingOwner: billingOwner })));
+  };
 
   return (
     <div className="flex flex-col">
@@ -196,11 +211,15 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           {gauge.limits.map((limit) => (
             <LimitRow key={limit.window} limit={limit} gauge={gauge} copy={copy} />
           ))}
+          {shownWindows(gauge.limits) && (
+            <div className="text-[11.5px] leading-[1.45] text-ink-3">{t('usageGauge.limitsExplained', { windows: shownWindows(gauge.limits) })}</div>
+          )}
         </div>
       )}
       {gauge.willStop && !personal && !billingOwner && copy.showsMoney && (
         <div className="mx-4 mb-3 py-2 px-2.5 rounded-lg bg-warning-bg text-warning-text text-[12px] leading-[1.45]">
-          {t('usageGauge.askOwner')}
+          {/* With balance use off, money alone won't help: the owner has to turn it on (ENG-4707). */}
+          {t(!gauge.balanceUseOff ? 'usageGauge.askOwner' : gauge.balance?.empty ? 'usageGauge.askOwnerBalanceUseFunds' : 'usageGauge.askOwnerBalanceUse')}
         </div>
       )}
       {gauge.balance && copy.showsMoney && (
@@ -211,11 +230,14 @@ export function UsagePanel({ gauge, onManage, Title = 'div' }) {
           </span>
         </div>
       )}
-      <div className="px-4 py-3 flex gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
+      <div className="px-4 py-3 flex flex-wrap gap-2 justify-end border-t border-b-0 border-x-0 border-solid border-line">
+        {offerBalanceUse && (
+          <Button size="sm" variant="primary" onClick={turnOnBalanceUse}>{t('usageGauge.useBalance')}</Button>
+        )}
         {offerTier && (
           <Button size="sm" variant="subtle" onClick={buy}>{t('usageGauge.upgrade', { tier: offerTier })}</Button>
         )}
-        <Button size="sm" variant={offerTier ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
+        <Button size="sm" variant={offerTier || offerBalanceUse ? 'default' : 'primary'} onClick={manage}>{t('usageGauge.manage')}</Button>
       </div>
     </div>
   );

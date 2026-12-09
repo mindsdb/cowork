@@ -11,6 +11,7 @@ import { diagnostic } from '../../../shared/diagnostics';
    from CSS vars so the panel reads correctly in both light and dark themes. */
 
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { retryDroppedTurnsNow } from '../lib/droppedTurn';
 import { projectLabel } from '../lib/projectLabel';
 import { cn } from '../lib/cn';
 import Ico from '../components/Icons';
@@ -101,7 +102,7 @@ import { isThinkingActive } from '../lib/thinkingActive';
 import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
 import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
-import { MINDS_BILLING_URL } from '../../lib/mindsUrls';
+import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL } from '../../lib/mindsUrls';
 import { billingActions, billingCopyKey, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
@@ -110,7 +111,7 @@ import { cleanRequiredTier, freePlanOfferTier, tierCovers } from '../lib/subscri
 import { trackBillingOpened, trackKeyProvisioningRefused } from '../lib/analytics';
 import { useHubUsageContext } from '../lib/hubUsageContext';
 import { budgetPeriodOf, budgetScopeOf, budgetModelName } from '../lib/budgetScope';
-import { USAGE_ACTIONS, upgradeAction, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, airRoom, isBalanceEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
+import { USAGE_ACTIONS, upgradeAction, usageActionUrl, formatResetTime, formatPercentShort, freeAllowanceState, airRoom, isBalanceEmpty, balanceKnownEmpty, allowanceStopCopy, freeServingPausedCopy, budgetExceededCopy } from '../lib/usageWarnings';
 import { MINDSHUB_AIR_MODEL_ID } from '../lib/modelCatalog';
 import { usageNoticeBuckets } from '../lib/usageNoticePlacement';
 import { ChatScroller } from '../components/chat/ChatScroller';
@@ -1496,8 +1497,32 @@ async function waitForServerReady(timeoutMs = 8000) {
 // the row (e.g. reconnect's "done" state).
 // Beside a lost connection's error while the app tries to reach the turn
 // again; the error goes away once it does.
-function Reconnecting() {
+/** Whole seconds until `at` (ms since the epoch), never below 0. */
+export function secondsUntil(at, now) {
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
+/* A dropped connection's error: the countdown to the next try to reach the
+   turn (App's recoverDroppedTurn), with Try now, or "Trying to reconnect"
+   while a try is under way. */
+function Reconnecting({ at = null }) {
   const { t } = useTranslation('chat');
+  // Keyed on `at` by its callers, so each try's countdown starts fresh.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!at) return undefined;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [at]);
+  const seconds = at ? secondsUntil(at, now) : 0;
+  if (seconds > 0) {
+    return (
+      <span className="chat-reconnecting is-countdown" role="status">
+        {t('chatView.reconnectIn', { seconds })}
+        <button type="button" className="chat-reconnecting__now" onClick={retryDroppedTurnsNow}>{t('chatView.reconnectNow')}</button>
+      </span>
+    );
+  }
   return (
     <span className="chat-reconnecting" role="status">
       {t('chatView.reconnecting')}<span className="chat-reconnecting__dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
@@ -1638,11 +1663,12 @@ function PlanBoughtCard({ time, agentLabel, tier, onTryAgain, deleting }) {
  * going now: funds, and on Plus, Pro. Never a dollar or token figure.
  */
 export function WindowAllowanceExhaustedCard({
-  time, agentLabel, resetAt, allowanceWindow, isBillingOwner, deleting = false,
+  time, agentLabel, resetAt, allowanceWindow, isBillingOwner, balanceUse = null, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const upgrade = useUpgradeOffer();
   const consoleLink = useConsoleLink();
+  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
   if (!PLATFORM_UI) return <ProviderLimitCard time={time} agentLabel={agentLabel} deleting={deleting} />;
   const until = formatResetTime(resetAt);
   const windowKey = allowanceWindow === '7d' || allowanceWindow === '5h' ? allowanceWindow : 'other';
@@ -1651,6 +1677,31 @@ export function WindowAllowanceExhaustedCard({
     ? t(billingCopyKey('chatView.cards.windowPausedUntil'), { window: windowKey, time: until })
     : t(billingCopyKey('chatView.cards.windowPaused'), { window: windowKey });
   const offerPro = upgrade.plan?.tier === 'plus' && upgrade.canOffer('pro');
+  const proButton = offerPro ? [{
+    label: upgradeAction('pro').label,
+    onClick: () => upgrade.open('pro', 'window_card'),
+  }] : [];
+  // Balance use is off (ENG-4707): money in the balance doesn't help until it's turned on.
+  if (balanceUse === 'off' && offersBilling()) {
+    const funds = walletEmpty ? 'Funds' : '';
+    return (
+      <ActionCard
+        deleting={deleting}
+        time={time}
+        agentLabel={agentLabel}
+        kind={t('chatView.kinds.billing')}
+        title={t('chatView.cards.windowUsedUpBalanceOffTitle', { window: windowKey })}
+        body={until
+          ? t(`chatView.cards.windowPausedUntilBalanceOff${funds}`, { time: until })
+          : t(`chatView.cards.windowPausedBalanceOff${funds}`)}
+        buttons={[
+          balanceUseButton(consoleLink, true),
+          ...(walletEmpty ? [addFundsButton(consoleLink, isBillingOwner, 'window_allowance_exhausted')] : []),
+          ...proButton,
+        ]}
+      />
+    );
+  }
   return (
     <ActionCard
       deleting={deleting}
@@ -1669,13 +1720,33 @@ export function WindowAllowanceExhaustedCard({
           },
           primary: true,
         },
-        ...(offerPro ? [{
-          label: upgradeAction('pro').label,
-          onClick: () => upgrade.open('pro', 'window_card'),
-        }] : []),
+        ...proButton,
       ])}
     />
   );
+}
+
+/* "Add funds" beside "Turn on balance use" when the wallet is empty too (ENG-4707). */
+function addFundsButton(consoleLink, isBillingOwner, trigger) {
+  return {
+    label: tc('chatView.cards.addFunds'),
+    onClick: () => {
+      trackBillingOpened(trigger);
+      host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
+    },
+  };
+}
+
+/* "Turn on balance use": the billing page scrolled to the setting (ENG-4707). */
+function balanceUseButton(consoleLink, primary) {
+  return {
+    label: tc('chatView.cards.turnOnBalanceUse'),
+    onClick: () => {
+      trackBillingOpened('balance_use_off');
+      host.openExternal(consoleLink(MINDS_BALANCE_USE_URL));
+    },
+    primary,
+  };
 }
 
 /* "Switch to MindsHub Air": resend the failed message on Air. One action for
@@ -1944,7 +2015,7 @@ export function ConnectProviderCard({ time, onOpenSettings, deleting = false }) 
 // click the bar.
 function UsageAlertCard({
   time, agentLabel, kind, resetsAt, fractionLeft, isBillingOwner,
-  allowanceWindow = null, percentUsed = null, onWallet = false,
+  allowanceWindow = null, percentUsed = null, onWallet = false, walletIfOn = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
@@ -1985,7 +2056,8 @@ function UsageAlertCard({
   if (kind === 'window_low') {
     text = refillsAt ? t('chatView.usageAlert.windowLowResets', windowVars) : t('chatView.usageAlert.windowLow', windowVars);
   } else if (kind === 'window_exhausted') {
-    if (onWallet) text = t('chatView.usageAlert.windowOnWallet', windowVars);
+    // An unknown balance-use setting says the wallet pays only if it's on.
+    if (onWallet) text = t(walletIfOn ? 'chatView.usageAlert.windowOnWalletIfOn' : 'chatView.usageAlert.windowOnWallet', windowVars);
     else text = refillsAt ? t('chatView.usageAlert.windowUsedUntil', windowVars) : t('chatView.usageAlert.windowUsed', windowVars);
   } else if (kind === 'free_low') {
     text = refillsAt
@@ -2231,11 +2303,12 @@ function ReconnectCard({ time, agentLabel, onOpenSettings, reconnectable, provid
  */
 export function ModelUnavailableCard({
   time, agentLabel, onOpenSettings, code, failedModel, onSwitchToAir, modelLabels,
-  isBillingOwner = false, requiredTier = null, deleting = false,
+  isBillingOwner = false, requiredTier = null, balanceUse = null, deleting = false,
 }) {
   const { t } = useTranslation('chat');
   const consoleLink = useConsoleLink();
   const upgrade = useUpgradeOffer();
+  const walletEmpty = balanceKnownEmpty(useHubUsageContext()?.usage);
   // Same naming rule as the picker (ENG-1638): MindsHub's catalog label when we
   // hold one, else the id-derived form. This card used to call the bare
   // prettifier, so the row the user had just picked as "MindsHub Air" came back
@@ -2275,6 +2348,9 @@ export function ModelUnavailableCard({
     // Inside the mobile app it reads like the credit denial below: the model
     // is unavailable, with no plan to buy and no word about the balance.
     const billing = offersBilling();
+    // Balance use is off (ENG-4707): funds alone won't run it, so offer the setting instead.
+    const balanceOff = billing && balanceUse === 'off';
+    const offFunds = balanceOff && walletEmpty;
     return (
       <ActionCard
         deleting={deleting}
@@ -2285,23 +2361,26 @@ export function ModelUnavailableCard({
           ? t('chatView.model.notInTierTitle', { model: label })
           : t('chatView.model.unavailableTitle', { model: label })}
         body={billing
-          ? t('chatView.model.notInTierBody', { model: label, tier: tier || 'other' })
+          ? t(offFunds ? 'chatView.model.notInTierBalanceOffFundsBody' : balanceOff ? 'chatView.model.notInTierBalanceOffBody' : 'chatView.model.notInTierBody', { model: label, tier: tier || 'other' })
           : t('chatView.model.askOperatorBody')}
         buttons={[
           ...billingActions([
+            // Balance use off: the setting leads, as everywhere else (ENG-4707).
+            ...(balanceOff ? [balanceUseButton(consoleLink, true)] : []),
             ...(canUpgrade ? [{
               label: upgradeAction(offerTier).label,
               onClick: () => upgrade.open(offerTier, 'model_card'),
-              primary: true,
+              primary: !balanceOff,
             }] : []),
-            {
+            ...(balanceOff ? [] : [{
               label: t('chatView.cards.addFunds'),
               onClick: () => {
                 trackBillingOpened('model_not_in_tier');
                 host.openExternal(consoleLink(usageActionUrl(USAGE_ACTIONS.addFunds, { isBillingOwner })));
               },
               primary: !canUpgrade,
-            },
+            }]),
+            ...(offFunds ? [addFundsButton(consoleLink, isBillingOwner, 'model_not_in_tier')] : []),
           ]),
           ...switchToAirButtons(onSwitchToAir),
         ]}
@@ -2775,6 +2854,7 @@ export default function ChatView({
       allowanceWindow={n.window ?? null}
       percentUsed={n.percentUsed ?? null}
       onWallet={!!n.onWallet}
+      walletIfOn={!!n.walletIfOn}
       isBillingOwner={isBillingOwner}
     />
   );
@@ -4006,6 +4086,7 @@ export default function ChatView({
                       modelLabels={modelLabels}
                       isBillingOwner={isBillingOwner}
                       requiredTier={m.requiredTier ?? null}
+                      balanceUse={m.balanceUse ?? null}
                       onSwitchToAir={
                         onSwitchToAirAndResend && deniedResend
                           ? () => onSwitchToAirAndResend(deniedResend.text, deniedResend.attachments)
@@ -4266,7 +4347,7 @@ export default function ChatView({
                       title={t('chatView.errors.stalledTitle')}
                       body={<>
                         {t('chatView.errors.stalledBody', { product: productName('Cowork') })}
-                        {m._reconnecting && <Reconnecting />}
+                        {m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}
                       </>}
                       buttons={resend && !turnMayBeRunning && sendAgain
                         ? [{ label: t('chatView.cards.tryAgain'), onClick: () => sendAgain(resend.text, resend.attachments, resend.docContext, resend.output), primary: true }]
@@ -4308,6 +4389,7 @@ export default function ChatView({
                       agentLabel={agentLabel}
                       resetAt={m.resetAt}
                       allowanceWindow={m.allowanceWindow ?? null}
+                      balanceUse={m.balanceUse ?? null}
                       isBillingOwner={isBillingOwner}
                     />
                   );
@@ -4393,7 +4475,7 @@ export default function ChatView({
                 return (
                   <AnswerTurn key={messageKey(m, i)} state="done" time={formatMetaTime(m.createdAt)} showActions={false} agentLabel={agentLabel} deleting={deletingThisTurn}>
                     <Alert variant="danger">
-                      <div>{m.content}{m._reconnecting && <Reconnecting />}</div>
+                      <div>{m.content}{m._reconnecting && <Reconnecting key={m._retryAt ?? 'trying'} at={m._retryAt} />}</div>
                       {m.requestId && (
                         <div
                           className="mt-1 text-xs flex items-center gap-2 flex-wrap"

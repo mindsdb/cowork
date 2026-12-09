@@ -64,6 +64,7 @@ const RUN_STATUS = {
 // but they did their work up to there, so they read as a warning.
 const STOPPED_SHORT = {
   stopped_at_limit: { tone: 'warning', key: 'stoppedAtLimit' },
+  waiting_for_user: { tone: 'warning', key: 'waitingForUser' },
   writes_refused: { tone: 'warning', key: 'writesRefused' },
 };
 

@@ -375,6 +375,7 @@ export function isModelNotInTier(modelEnabled, modelDisabledReasons, id) {
  *   requiredTier?: 'plus' | 'pro',
  *   restricted?: true,
  *   budgetReached?: true,
+ *   windowLocked?: true,
  *   tag?: string,
  *   title?: string,
  * }} UnavailableModelFields
@@ -422,7 +423,9 @@ export function unavailableModelFields(modelEnabled, modelDisabledReasons, id, m
   if (isModelBudgetReached(modelEnabled, modelDisabledReasons, id)) {
     return { disabled: true, budgetReached: true, tag: tr('budgetReached.tag'), title: budgetReachedModelTitle() };
   }
-  return { disabled: true, locked: true, tag: tr('needsCredits') };
+  // A spent plan window: ModelSelect re-tags it when balance use is off (ENG-4707).
+  const windowLocked = (modelDisabledReasons || {})[id] === WINDOW_ALLOWANCE_EXHAUSTED_REASON;
+  return { disabled: true, locked: true, ...(windowLocked ? { windowLocked: true } : {}), tag: tr('needsCredits') };
 }
 
 /** True when `id` is a frozen version of some other alias. */

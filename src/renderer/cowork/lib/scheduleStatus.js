@@ -17,6 +17,7 @@ function lastEnding(task) {
   if (!run) return task.lastError ? 'failed' : null;
   if (run.status !== 'failed') return null;
   if (run.outcome === 'stopped_at_limit') return 'limit';
+  if (run.outcome === 'waiting_for_user') return 'waiting';
   if (run.outcome === 'writes_refused') return 'approval';
   return MAY_HAVE_ACTED.has(run.outcome) ? 'partial' : 'failed';
 }

@@ -129,6 +129,12 @@
       "windowPaused": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切り、残高もありません。リセットされるまで一時停止します。続けるには残高を追加してください。",
       "windowPausedUntilMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。{time}まで一時停止します。",
       "windowPausedMobile": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました。リセットされるまで一時停止します。",
+      "windowUsedUpBalanceOffTitle": "{window, select, 7d {週間} 5h {5時間} other {プラン}}の利用枠を使い切りました",
+      "windowPausedUntilBalanceOff": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedBalanceOff": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして、API料金で支払ってください。",
+      "windowPausedUntilBalanceOffFunds": "{time}まで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "windowPausedBalanceOffFunds": "リセットされるまで一時停止します。今すぐ続けるには、請求で残高の利用をオンにして残高を追加し、API料金で支払ってください。",
+      "turnOnBalanceUse": "残高の利用をオンにする",
       "planOffer": "{tier, select, pro {または、このモデルを含む Pro に登録すると、従量課金ではなく、より大きな利用枠を使えます。} other {または、Plus に登録すると、従量課金ではなく、より大きな利用枠を使えます。}}",
       "planNowActive": "{tier, select, pro {Pro} other {Plus}} になりました。続けるには、タスクをもう一度送信してください。"
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "{window, select, 7d {週間} other {5時間}}の利用枠の残り {percent} · {time}にさらに利用可能",
       "windowUsed": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}}",
       "windowUsedUntil": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · {time}まで一時停止",
-      "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中"
+      "windowOnWallet": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 残高からAPI料金で支払い中",
+      "windowOnWalletIfOn": "{window, select, 7d {週間の利用枠を使い切りました} other {5時間の利用枠を使い切りました}} · 請求で残高の利用がオンの場合、残高からAPI料金で支払われます"
     },
     "reconnect": {
       "couldNotReconnect": "再接続できませんでした。サインアウトしてから、もう一度サインインしてください。",
@@ -172,7 +179,9 @@
       "topUpBalance": "残高をチャージ",
       "needsCreditsBodyMobile": "このモデルを使うにはクレジットが足りません。",
       "notInTierTitle": "{model}はプランに含まれていません",
-      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。"
+      "notInTierBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、残高を追加するとAPI料金で使用できます。",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにするとAPI料金で使用できます。",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model}はPlusに含まれます。} pro {{model}はProに含まれます。} other {ご利用のプランには{model}が含まれていません。}}アップグレードするか、請求で残高の利用をオンにして残高を追加すると、API料金で使用できます。"
     },
     "overloaded": {
       "theModelProvider": "モデルプロバイダー",
@@ -253,6 +262,8 @@
       }
     },
     "reconnecting": "再接続しています",
+    "reconnectIn": "タスクに接続できませんでした。{seconds, plural, other {#秒後}}に再試行します。",
+    "reconnectNow": "今すぐ再試行",
     "nextSteps": {
       "groupLabel": "次のステップ",
       "ownData": "自分のデータで同じことをする",

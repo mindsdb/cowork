@@ -129,6 +129,12 @@
       "windowPaused": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}} e il tuo saldo è a zero. In pausa fino al rinnovo. Aggiungi fondi per continuare.",
       "windowPausedUntilMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino alle {time}.",
       "windowPausedMobile": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}. In pausa fino al rinnovo.",
+      "windowUsedUpBalanceOffTitle": "Hai usato la quota {window, select, 7d {settimanale} 5h {di 5 ore} other {del piano}}",
+      "windowPausedUntilBalanceOff": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "windowPausedBalanceOff": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo in Fatturazione per pagare a tariffe API.",
+      "windowPausedUntilBalanceOffFunds": "In pausa fino alle {time}. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "windowPausedBalanceOffFunds": "In pausa finché non si ripristina. Per continuare ora, attiva l'uso del saldo e aggiungi fondi in Fatturazione per pagare a tariffe API.",
+      "turnOnBalanceUse": "Attiva uso del saldo",
       "planOffer": "{tier, select, pro {Oppure passa a Pro, che include questo modello, per una quota più ampia invece di pagare a consumo.} other {Oppure passa a Plus per una quota più ampia invece di pagare a consumo.}}",
       "planNowActive": "Ora hai {tier, select, pro {Pro} other {Plus}}. Invia di nuovo l'attività per continuare."
     },
@@ -141,7 +147,8 @@
       "windowLowResets": "Resta il {percent} della quota {window, select, 7d {settimanale} other {di 5 ore}} · altro disponibile alle {time}",
       "windowUsed": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}}",
       "windowUsedUntil": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · in pausa fino alle {time}",
-      "windowOnWallet": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · usi il tuo saldo a tariffe API"
+      "windowOnWallet": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · usi il tuo saldo a tariffe API",
+      "windowOnWalletIfOn": "{window, select, 7d {Quota settimanale esaurita} other {Quota di 5 ore esaurita}} · il tuo saldo paga a tariffe API se l'uso del saldo è attivo in Fatturazione"
     },
     "reconnect": {
       "couldNotReconnect": "Impossibile riconnettersi. Prova a uscire e ad accedere di nuovo.",
@@ -172,7 +179,9 @@
       "topUpBalance": "Ricarica saldo",
       "needsCreditsBodyMobile": "Non hai crediti sufficienti per questo modello.",
       "notInTierTitle": "{model} non è incluso nel tuo piano",
-      "notInTierBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o aggiungi fondi per usarlo a tariffe API."
+      "notInTierBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o aggiungi fondi per usarlo a tariffe API.",
+      "notInTierBalanceOffBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano o attiva l'uso del saldo in Fatturazione per usarlo a tariffe API.",
+      "notInTierBalanceOffFundsBody": "{tier, select, plus {{model} è incluso in Plus.} pro {{model} è incluso in Pro.} other {Il tuo piano non include {model}.}} Cambia piano, oppure attiva l'uso del saldo e aggiungi fondi in Fatturazione per usarlo a tariffe API."
     },
     "overloaded": {
       "theModelProvider": "Il provider del modello",
@@ -253,6 +262,8 @@
       }
     },
     "reconnecting": "Tentativo di riconnessione",
+    "reconnectIn": "Impossibile raggiungere l’attività. Nuovo tentativo tra {seconds, plural, one {# secondo} other {# secondi}}.",
+    "reconnectNow": "Riprova ora",
     "nextSteps": {
       "groupLabel": "Prossimi passi",
       "ownData": "Farlo con i miei dati",

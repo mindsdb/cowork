@@ -10,7 +10,7 @@
 // calendar and scheduler forms read: "Every week · M T W T F S S · at 9:00 AM"
 // or "Every month · First · Monday · at 9:00 AM".
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Toggle } from '@base-ui/react/toggle';
 import { projectLabel } from '../../lib/projectLabel';
 import { Modal, ModalHeader, ModalBody, ModalFooter } from '../ui/Modal';
@@ -108,7 +108,15 @@ export default function ScheduleTaskModal({
   const monthDayOptions = Array.from({ length: 31 }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
   const [form, setForm] = useState(() => emptyForm({ defaultProjectPath }));
-  const [error, setError] = useState('');
+  const [error, setError] = useState(null);
+  // Each rejection scrolls the alert, even when the message repeats.
+  const reportError = (message) => setError({ message });
+  // The error sits at the end of a body that scrolls, so a rejected save
+  // would look like a click that did nothing until it is brought into view.
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   // Most tasks keep every connection, so the list stays behind a summary
   // until someone asks to change it.
   const [pickingConnections, setPickingConnections] = useState(false);
@@ -118,7 +126,7 @@ export default function ScheduleTaskModal({
   // pass.
   useEffect(() => {
     if (!open) return;
-    setError('');
+    setError(null);
     setPickingConnections(false);
     if (task) {
       // The server keys the project association by `projectId` (a UUID) and
@@ -176,20 +184,20 @@ export default function ScheduleTaskModal({
 
   async function handleSubmit({ runOnce = false } = {}) {
     if (!form.prompt.trim()) {
-      setError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
+      reportError(t('scheduleTaskModal.errorNoPrompt', { agent: displayName }));
       return;
     }
     if (form.cadence === 'weekly' && !(form.days || []).length) {
-      setError(t('scheduleTaskModal.errorPickDays'));
+      reportError(t('scheduleTaskModal.errorPickDays'));
       return;
     }
     // A preview can outlive its next occurrence while the dialog stays open.
     const first = formRuns(form, task, new Date())[0];
     if (!first) {
-      setError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
+      reportError(form.cadence === 'once' ? t('scheduleTaskModal.errorPickFutureTime') : t('scheduleTaskModal.errorPickTime'));
       return;
     }
-    setError('');
+    setError(null);
     // Still inside the click, which browsers require before they will ask.
     askToNotify();
     // The server keys the project association by `project_id` (a UUID); a
@@ -222,7 +230,7 @@ export default function ScheduleTaskModal({
       await onSubmit(payload, task?.id || null, { runOnce });
       onClose?.();
     } catch (err) {
-      setError(err?.message || t('scheduleTaskModal.errorSave'));
+      reportError(err?.message || t('scheduleTaskModal.errorSave'));
     }
   }
 
@@ -461,7 +469,9 @@ export default function ScheduleTaskModal({
           })()}
 
           {error && (
-            <Alert variant="danger">{error}</Alert>
+            <div ref={errorRef}>
+              <Alert variant="danger">{error.message}</Alert>
+            </div>
           )}
         </div>
       </ModalBody>

@@ -4,7 +4,8 @@
 //
 //   { tier: 'free'|'plus'|'pro', status: 'active'|'past_due'|'canceled',
 //     renewsAt, cancelAtPeriodEnd,
-//     windows: [{ window: '5h'|'7d', percentUsed: 0-100, resetsAt }] }
+//     windows: [{ window: '5h'|'7d', percentUsed: 0-100, resetsAt }],
+//     useBalanceBeyondPlan: true|false|null }
 //
 // or null, which is what every read carries while the feature gate is off and
 // what an older cowork-server sends. Null means "say nothing new": every
@@ -18,12 +19,30 @@ export const PLAN_TIERS = Object.freeze(['free', 'plus', 'pro']);
 export const PAID_PLAN_TIERS = Object.freeze(['plus', 'pro']);
 export const ALLOWANCE_WINDOWS = Object.freeze(['5h', '7d']);
 
+/** Which of the plan's limits a surface shows, so its explanation names only
+ *  those: '5h', '7d', 'both', or null when it shows neither. */
+export function shownWindows(windows) {
+  const keys = new Set((windows || []).map((w) => w.window));
+  const five = keys.has('5h');
+  const week = keys.has('7d');
+  if (five && week) return 'both';
+  if (five) return '5h';
+  if (week) return '7d';
+  return null;
+}
+
 /* At this share of a window used, the bar and a running task say so. The
    console warns at the same mark. */
 export const WINDOW_WARN_PERCENT = 80;
 /* Steps a dismissal is keyed to, so closing the warning at 80% lets it ask
    again at 90% and at 95%, as the free allowance's bar does. */
 const WINDOW_WARN_STEPS = [WINDOW_WARN_PERCENT, 90, 95];
+
+/** The used-up window the others wait on, or null when none or all are used up. */
+export function spentWindowOf(windows = []) {
+  const spent = windows.filter((w) => w.percentUsed >= 100);
+  return spent.length && spent.length < windows.length ? spent[0] : null;
+}
 
 /** Where `tier` sits in PLAN_TIERS: free 0, plus 1, pro 2, anything else -1. */
 export const tierRank = (tier) => PLAN_TIERS.indexOf(tier);
@@ -61,6 +80,8 @@ export function planOf(usage) {
     renewsAt: typeof raw.renewsAt === 'string' && raw.renewsAt ? raw.renewsAt : null,
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd === true,
     windows,
+    // Whether the balance may pay past the plan (ENG-4707); null when unknown (older server).
+    useBalanceBeyondPlan: typeof raw.useBalanceBeyondPlan === 'boolean' ? raw.useBalanceBeyondPlan : null,
   };
 }
 
@@ -105,6 +126,12 @@ export function cleanAllowanceWindow(value) {
   return ALLOWANCE_WINDOWS.includes(value) ? value : null;
 }
 
+/** A plan stop's `balance_use` (ENG-4707): 'off' when the subscriber has not
+ *  turned on balance use beyond the plan, else null (absent means today's copy). */
+export function cleanBalanceUse(value) {
+  return value === 'off' ? 'off' : null;
+}
+
 /**
  * The plan fields a turn failure carries, from the wire event (snake_case, as
  * `reset_at` is) or an already-camelCased one. Used by every path that turns a
@@ -115,6 +142,7 @@ export function planFailureFields(ev) {
   return {
     allowanceWindow: cleanAllowanceWindow(ev?.window ?? ev?.allowance_window ?? ev?.allowanceWindow),
     requiredTier: cleanRequiredTier(ev?.required_tier ?? ev?.requiredTier),
+    balanceUse: cleanBalanceUse(ev?.balance_use ?? ev?.balanceUse),
   };
 }
 
