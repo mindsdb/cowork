@@ -42,6 +42,15 @@ describe('responseStreamAdapter — ask_user', () => {
     expect(step.data.answer).toBeNull();
   });
 
+  /* The server's own stamp of when it held the question, never this tab's
+     clock: the app approves a held browser step for the person only if it
+     was held after they turned approvals off. */
+  it('keeps when the server held the question, or null without a stamp', () => {
+    expect(question(reduceStream(initialStreamState(), { ...ASK, at_ms: 1_700_000_000_123 })).data.held_at_ms).toBe(1_700_000_000_123);
+    expect(question(reduceStream(initialStreamState(), ASK)).data.held_at_ms).toBeNull();
+    expect(question(reduceStream(initialStreamState(), { ...ASK, at_ms: '1700000000123' })).data.held_at_ms).toBeNull();
+  });
+
   it('is idempotent — a replayed duplicate does not add a second card', () => {
     const once = reduceStream(initialStreamState(), ASK);
     const twice = reduceStream(once, ASK);
@@ -205,6 +214,16 @@ describe('currentThought (ENG-1108 — live train of thought, not a step)', () =
     expect(liveTurnEndedAt(81000, 83000)).toBe(83000);
     expect(liveTurnEndedAt(81000, 80000)).toBe(81000);
     expect(liveTurnEndedAt(null, 83000)).toBe(83000);
+  });
+
+  it('ends a turn at its server stamp when the stream dropped and the end arrived minutes late', () => {
+    // A deploy cut a scheduled run at 2m 37s; this screen reconnected and
+    // heard the end at 5m 50s. The server's stamp is the turn's end.
+    const started = 0;
+    const ended = started + 157_000;
+    expect(liveTurnEndedAt(ended, started + 350_000)).toBe(ended);
+    // Ten seconds late is still a slow event, not an outage.
+    expect(liveTurnEndedAt(ended, ended + 10_000)).toBe(ended + 10_000);
   });
 
   it('records when the turn ended, off the terminal event', () => {
@@ -1145,6 +1164,42 @@ describe('response.browser_session_opened', () => {
   });
 });
 
+describe("the agent's browser tool calls", () => {
+  // The events the server sends for one call: its start names the tool, its
+  // input's end carries the arguments, and tool_done ends it.
+  const progress = (extra) => ({ type: 'response.in_progress', thought_role: 'thought.progress', ...extra });
+  const call = (id, args, at = 1) => [
+    progress({ content: 'browser', tool_use_id: id, at_ms: at }),
+    progress({ content: JSON.stringify(args), tool_use_id: id, at_ms: at + 1 }),
+    progress({ content: 'tool_start: browser', phase: 'tool_start', message: 'browser', tool_use_id: '', at_ms: at + 2 }),
+  ];
+  const done = (id, at) => progress({ content: 'tool_done: browser', phase: 'tool_done', message: 'browser', tool_use_id: id, at_ms: at });
+
+  it('makes each call a step, labelled from its arguments, never keeping them', () => {
+    const state = reduceAll([
+      ...call('c1', { action: 'open', url: 'https://www.united.com/' }), done('c1', 5),
+      ...call('c2', { action: 'act', step: { action: 'type', element: 4, text: 'hunter2' } }, 6),
+    ]);
+    const calls = state.steps.filter((s) => s.badge === 'BrowserAction');
+    expect(calls.map((s) => [s.label, s.status])).toEqual([['Opening united.com', 'completed'], ['Working on the page', 'in_progress']]);
+    expect(JSON.stringify(state.steps)).not.toContain('hunter2');
+  });
+
+  it('ends a call whose tool_done never came when the next starts, and every call when the turn ends', () => {
+    const state = reduceAll([
+      ...call('c1', { action: 'page' }),
+      ...call('c2', { action: 'screenshot' }, 4),
+      { type: 'response.completed', response: { id: 'r', status: 'completed' }, at_ms: 9 },
+    ]);
+    expect(state.steps.filter((s) => s.badge === 'BrowserAction').map((s) => s.status)).toEqual(['completed', 'completed']);
+  });
+
+  it("leaves other tools' events as they were", () => {
+    const state = reduceAll([progress({ content: 'web_search', tool_use_id: 'w1' }), progress({ content: '{"query":"x"}', tool_use_id: 'w1' })]);
+    expect(state.steps).toEqual([]);
+  });
+});
+
 // ENG-3436: an answer that stopped early says why on response.completed.
 describe('incompleteReason', () => {
   it('starts null', () => {
@@ -1159,6 +1214,16 @@ describe('incompleteReason', () => {
     expect(state.status).toBe('done');
     expect(state.incompleteReason).toBe('spend_ceiling');
     expect(state.bodyText).toBe('part');
+  });
+
+  // ENG-4345: a Stop ends the turn as stopped, live and on replay.
+  it('marks a stopped turn, keeps what it wrote, and ends it at the Stop', () => {
+    const state = [
+      { type: 'response.created', response: { id: 'r1' }, at_ms: 1000 },
+      { type: 'response.output_text.delta', delta: 'part', at_ms: 2000 },
+      { type: 'response.cancelled', at_ms: 5000 },
+    ].reduce((s, e) => reduceStream(s, e, () => 99999, { replay: true }), initialStreamState());
+    expect(state).toMatchObject({ status: 'done', incompleteReason: 'user_stopped', endedAt: 5000, bodyText: 'part' });
   });
 
   it('stays null for a finished answer, and for a server that sends no status', () => {
@@ -1283,5 +1348,31 @@ describe('startedAt', () => {
     ], initialStreamState(), now);
 
     expect(state.startedAt).toBe(9_000_000);
+  });
+});
+
+describe('a scratchpad cell that failed', () => {
+  const start = { type: 'response.in_progress', thought_role: 'thought.scratchpad.start', tool_use_id: 'a' };
+  const result = (cell, extra = {}) => ({
+    type: 'response.in_progress', thought_role: 'thought.scratchpad.result', tool_use_id: 'a',
+    content: JSON.stringify(cell), ...extra,
+  });
+
+  it('is marked failed from its error field when the server sends no status, as a reopened turn does', () => {
+    const state = reduceAll([start, result({ stdout: '', stderr: '', error: "ModuleNotFoundError: No module named 'nope'" })]);
+    expect(state.steps[0].cellStatus).toBe('error');
+  });
+
+  it('is marked failed when the server says so', () => {
+    const state = reduceAll([start, result({ stdout: '', error: null }, { cell_status: 'error' })]);
+    expect(state.steps[0].cellStatus).toBe('error');
+  });
+
+  // A command the cell ran itself (subprocess.run without check=True) that
+  // exits non-zero leaves the cell's error empty: the code may read the exit
+  // code on purpose, so only an exception marks the cell failed.
+  it('is marked clean when a command exits non-zero without raising', () => {
+    const state = reduceAll([start, result({ stdout: '', stderr: 'No module named nope\n', error: null })]);
+    expect(state.steps[0].cellStatus).toBe('ok');
   });
 });

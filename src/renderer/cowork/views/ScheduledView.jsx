@@ -23,7 +23,11 @@ import { useToastManager } from '../components/ui/Toast';
 import { ConfirmModal } from '../components/ConfirmModal';
 import ScheduleTaskModal from '../components/schedule/ScheduleTaskModal';
 import ScheduleRow from '../components/schedule/ScheduleRow';
-import { lastRunFailed, scheduleState } from '../components/schedule/ScheduleStatusBadge';
+import ScheduleNotifyMenu from '../components/schedule/ScheduleNotifyMenu';
+import StarterRow from '../components/StarterRow';
+import { scheduleStarters, starterDraft } from '../components/schedule/scheduleStarters';
+import { describeWhen } from '../lib/scheduleWhen';
+import { scheduleStatus } from '../lib/scheduleStatus';
 import { host } from '../../platform/host';
 import { STOCK_PRODUCT_NAME } from '../../../shared/product-name';
 import { useTranslation } from '../../lib/i18n';
@@ -35,6 +39,7 @@ export default function ScheduledView({
   projects,
   models,
   modelMeta,
+  connectors,
   selectedProject,
   onCreate,
   onUpdate,
@@ -53,6 +58,10 @@ export default function ScheduledView({
   // (useAutoPauseNotifications). Shown here until each is reviewed, so a
   // pause is not missed when its desktop notification was not.
   unseenAutoPauses = [],
+  // Which run endings the user is notified about, and (patch) to change them.
+  // Absent while the server cannot save them.
+  notifyPrefs,
+  onNotifyPrefsChange,
   agentLabel,
 }) {
   const { t } = useTranslation('projects');
@@ -60,6 +69,8 @@ export default function ScheduledView({
   const untitled = t('scheduleCommon.untitled');
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  // A schedule idea New schedule starts from (the empty page's starters).
+  const [draft, setDraft] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const toastManager = useToastManager();
   const showError = (title) => toastManager.add({ type: 'danger', title });
@@ -114,8 +125,30 @@ export default function ScheduledView({
 
   function openCreate() {
     setEditing(null);
+    setDraft(null);
     setModalOpen(true);
   }
+
+  function openStarter(starter) {
+    setEditing(null);
+    setDraft(starterDraft(starter, t));
+    setModalOpen(true);
+  }
+
+  // Ideas to start from while there are no schedules yet (ENG-4937), as the
+  // empty Artifacts page offers the gallery's examples.
+  const starterItems = scheduleStarters({ isWeb: host.isWeb }).map((starter) => ({
+    id: starter.id,
+    title: t(`scheduleStarters.${starter.id}.title`),
+    description: t(`scheduleStarters.${starter.id}.description`),
+    thumb: (
+      <span className="schedule-starter__thumb">
+        {Ico[starter.icon]?.(32)}
+        <span className="schedule-starter__when">{describeWhen(starterDraft(starter, t))}</span>
+      </span>
+    ),
+    onOpen: () => openStarter(starter),
+  }));
 
   function openEdit(task) {
     setEditing(task);
@@ -168,9 +201,12 @@ export default function ScheduledView({
           ? t('scheduledView.subtitleDesktop', { product: STOCK_PRODUCT_NAME, agent: agentLabel })
           : t('scheduledView.subtitleWeb', { agent: agentLabel })}
         actions={
-          <Button variant="primary" onClick={openCreate}>
-            {Ico.plus(14)} {t('scheduledView.scheduleTask')}
-          </Button>
+          <div className="flex items-center gap-2">
+            {notifyPrefs && <ScheduleNotifyMenu prefs={notifyPrefs} onChange={onNotifyPrefsChange} />}
+            <Button variant="primary" onClick={openCreate}>
+              {Ico.plus(14)} {t('scheduledView.scheduleTask')}
+            </Button>
+          </div>
         }
       />
 
@@ -234,6 +270,8 @@ export default function ScheduledView({
           description: t('scheduledView.emptyDescription', { agent: agentLabel }),
           action: { label: t('scheduledView.emptyAction'), onClick: openCreate },
           className: 'mx-8 mb-8',
+          // Shorter while the ideas sit under it, as on the empty Artifacts page.
+          style: starterItems.length ? { minHeight: 0, padding: '36px 24px' } : undefined,
         }}
       >
         {/* What needs you sits on top: auto-paused, missed, or a failed last
@@ -263,14 +301,20 @@ export default function ScheduledView({
         ))}
       </CollectionState>
 
+      {scheduled.length === 0 && (
+        <StarterRow heading={t('scheduleStarters.heading')} items={starterItems} />
+      )}
+
       <ScheduleTaskModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmit}
         task={editing}
+        initial={editing ? null : draft}
         projects={projects}
         models={models}
         modelMeta={modelMeta}
+        connectors={connectors}
         defaultProjectPath={selectedProject?.path || ''}
         agentLabel={agentLabel}
       />
@@ -294,11 +338,10 @@ export default function ScheduledView({
 }
 
 
-// A task that needs the user: paused by failures, a missed one-off, or a last
-// run that failed.
+// A task that needs the user: paused by failures, a missed one-off, one that
+// can never run, or a last run that failed.
 export function needsAttention(task) {
   if (task.running) return false;
-  const state = scheduleState(task);
-  return state === 'auto_paused' || state === 'missed'
-    || (state === 'active' && lastRunFailed(task));
+  const { state, lastEnding } = scheduleStatus(task);
+  return ['auto_paused', 'missed', 'disabled'].includes(state) || (state === 'active' && !!lastEnding);
 }

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState } from 'react';
 import Ico from '../Icons';
 import { Alert, Button, Tooltip } from '../ui';
 import { ConnectorTestPrompt } from './ConnectorTestPrompt';
-import { clearPendingTest, dropPendingTest, getPendingTest, pendingTestFromAnswer, setPendingTest, setPendingTestCanceller, subscribePendingTest } from './connectorTestStore';
+import { TEST_DECLINED, TEST_ENDED, clearPendingTest, dropPendingTest, getPendingTest, pendingTestFromAnswer, setPendingTest, setPendingTestCanceller, subscribePendingTest } from './connectorTestStore';
 import { DataVaultForm } from './DataVaultForm';
 import { providerNameFromSpec } from './methodHero';
 import {
@@ -26,7 +26,8 @@ import {
   getSelectedMethod, subscribeSelectedMethod, setSelectedMethod,
 } from './formStore';
 
-import { allowConnectorTestHost, cancelConnectorTest, confirmConnectorTest, createDatasourceConnection, editDatasourceConnection, discoverPostHogProjects, saveConnector, fetchDatasources, fetchSubmissionReplaces, startConnectorOAuth, pollConnectorOAuth } from '../../api';
+import { allowConnectorTestHost, cancelConnectorTest, confirmConnectorTest, connectCustomConnector, createDatasourceConnection, editDatasourceConnection, discoverPostHogProjects, saveConnector, fetchDatasources, fetchSubmissionReplaces, startConnectorOAuth, pollConnectorOAuth } from '../../api';
+import { connectSuccessSubtitle, customConnectPayload, describeConnectFailure } from '../../lib/customConnect';
 import { buildDatasourcePayload, describeConnectionState } from '../../lib/datasourceSubmission';
 import { host } from '../../../platform/host';
 import { PLATFORM_UI } from '../../../lib/deployment';
@@ -38,8 +39,9 @@ import { productName } from '../../../lib/deploymentBrand';
 
 // Ends a waiting connection test on the server, which otherwise keeps the
 // typed values until its timeout. Registered so every drop path uses it.
-function cancelPendingTestOnServer(pending) {
-  cancelConnectorTest(pending.kind === 'approval' ? { approvalId: pending.id } : { confirmId: pending.id })
+function cancelPendingTestOnServer(pending, reason) {
+  const id = pending.kind === 'approval' ? { approvalId: pending.id } : { confirmId: pending.id };
+  cancelConnectorTest({ ...id, reason })
     .catch((err) => console.warn('Could not cancel a connection test', err));
 }
 setPendingTestCanceller(cancelPendingTestOnServer);
@@ -58,7 +60,7 @@ function getOAuthMethod(spec, methodId) {
 
 const FONT_BODY = 'var(--font-body)';
 
-export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false }) {
+export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNavigateToConnectors, onClose, highlighted = false, onUseBrowser }) {
   const { t } = useTranslation('library');
   const [spec, setSpec] = useState(() => getForm(conversationId));
   const [busy, setBusy] = useState(false);
@@ -174,11 +176,16 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
   // in-form indicator in the future.
   const showStatusToast = false;
 
-  const startBrowserOAuthPoll = (state, successTitle, formId) => {
+  const startBrowserOAuthPoll = (state, successTitle, formId, engine) => {
     const deadline = Date.now() + BROWSER_OAUTH_TIMEOUT_MS;
+    // A check can outlast the interval, so a later tick may already be in
+    // flight when one settles; only the first settled outcome counts.
+    let settled = false;
     oauthPollRef.current = setInterval(async () => {
       try {
+        if (settled) return;
         if (Date.now() > deadline) {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -190,7 +197,9 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           return;
         }
         const outcome = await pollConnectorOAuth(state);
+        if (settled) return;
         if (outcome?.status === 'success') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           // Bring this tab back to the foreground now that sign-in
@@ -198,8 +207,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           // own browser-tab OAuth flow completes (ENG-2190). Doesn't
           // depend on a popup reference (window.open()'s return value is
           // discarded above — noopener-adjacent by not being captured at
-          // all) — the tab that opened it closes itself independently via
-          // a script in auth's callback page.
+          // all) — the sign-in tab closes itself from the web app's
+          // /oauth/finish page once the finish saved the connection.
           try { window.focus(); } catch { /* best effort */ }
           try { await fetchDatasources(); } catch { /* best effort */ }
           patchForm(conversationId, {
@@ -209,7 +218,10 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             title: successTitle,
             subtitle: t('dataVault.saved.now', { product: productName('Cowork') }),
           });
+          // Same source_type as the desktop branches that start this flow.
+          trackDataSourceConnected(engine);
         } else if (outcome?.status === 'error') {
+          settled = true;
           clearInterval(oauthPollRef.current);
           setBusy(false);
           patchForm(conversationId, {
@@ -242,6 +254,38 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         onNavigateToConnectors?.();
       }
       handleClose();
+      return;
+    }
+
+    // A custom connector connects through its own check, never through the
+    // chat: Cancel only closes the panel and nothing reaches the turn.
+    if (spec._custom_connect) {
+      if (kind === 'cancel') {
+        handleClose();
+        return;
+      }
+      setBusy(true);
+      try {
+        const connection = await connectCustomConnector(
+          spec._custom_connect.connectorId,
+          customConnectPayload(values, userLabel.trim() || spec._custom_connect.label),
+        );
+        patchForm(conversationId, {
+          form_id: spec.form_id,
+          _is_probing: false,
+          form_error: '',
+          _is_success: true,
+          // The form's Connect and Cancel would override the success screen's own buttons.
+          actions: null,
+          title: `Connected ${connection?.name || spec._custom_connect.label}`,
+          subtitle: connectSuccessSubtitle(spec, values, skipped),
+        });
+        window.dispatchEvent(new CustomEvent('anton:connections-changed'));
+      } catch (e) {
+        patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: describeConnectFailure(e) });
+      } finally {
+        setBusy(false);
+      }
       return;
     }
 
@@ -383,7 +427,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
         if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
         window.open(result.authUrl, '_blank');
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-        startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+        startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
       } catch (e) {
         patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
         setBusy(false);
@@ -464,8 +508,8 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             return;
           }
           // Send the (already-open) tab to the consent screen. The
-          // callback renders its own "you can close this tab" page
-          // server-side. If the popup was blocked, fall back to the
+          // callback sends it on to the web app's /oauth/finish page,
+          // which finishes the sign-in. If the popup was blocked, fall back to the
           // host's opener (new tab or, in Electron, the OS browser).
           if (popup) {
             try { popup.location.href = started.authUrl; }
@@ -509,19 +553,19 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
           }
           // Bring the app tab back to the foreground now that sign-in
           // finished — mirrors desktop regaining window focus once its
-          // own browser-tab OAuth flow completes (ENG-2190). The popup
-          // also closes itself independently via a script in the
-          // callback page (see auth's render_callback_page) — this is
-          // just the faster path for the case where `popup` is a live
-          // reference. It isn't always: the popup-blocked fallback above
-          // routes through host.openExternal() instead, which opens a new
-          // tab without keeping a reference to it at all — that case (and
-          // the browser_oauth_builtin path above, which never captures a
-          // reference either) relies solely on the callback page's own
-          // self-close script to close the tab.
+          // own browser-tab OAuth flow completes. The popup
+          // also closes itself from the web app's /oauth/finish page once
+          // the finish saved the connection — this is just the faster path
+          // for the case where `popup` is a live reference. It isn't
+          // always: the popup-blocked fallback above routes through
+          // host.openExternal() instead, which opens a new tab without
+          // keeping a reference to it at all — that case (and the
+          // browser_oauth_builtin path above, which never captures a
+          // reference either) relies solely on the finish page to close
+          // the tab.
           if (popup) { try { popup.close(); } catch {} }
           try { window.focus(); } catch {}
-          // The server callback already persisted the connection — just
+          // The finish page already persisted the connection — just
           // flip the form into its success branch + recap in chat.
           patchForm(conversationId, {
             form_id: spec.form_id,
@@ -810,7 +854,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
       }
       // A new form or test replaced this one while the server answered.
       if (getPendingTest(conversationId) !== pending) {
-        if (next) cancelPendingTestOnServer(next);
+        if (next) cancelPendingTestOnServer(next, TEST_ENDED);
         return;
       }
       if (next) {
@@ -947,7 +991,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
             onAllow={() => answerPendingTest((p) => allowConnectorTestHost(p.id))}
             onConfirm={() => answerPendingTest((p) => confirmConnectorTest(p.id), { saved: true })}
             onCancel={() => {
-              dropPendingTest(conversationId);
+              dropPendingTest(conversationId, TEST_DECLINED);
               patchForm(conversationId, { form_id: spec.form_id, _awaiting_confirmation: false, _awaiting_private_approval: false, status_text: null });
             }}
           />
@@ -1061,6 +1105,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
               spec={spec}
               busy={busy}
               onAction={handleAction}
+              onUseBrowser={onUseBrowser}
               conversationId={conversationId}
               userLabel={!spec._is_success ? userLabel : undefined}
               onUserLabelChange={(label) => {
@@ -1114,7 +1159,7 @@ export function DataVaultFormPanel({ conversationId, onContinue, onSubmit, onNav
                   if (!result?.authUrl || !result?.state) throw new Error(t('dataVault.oauth.startFailedServer', { provider: providerLabel }));
                   window.open(result.authUrl, '_blank');
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: true, status_text: t('dataVault.oauth.waiting', { provider: providerLabel }), form_error: null });
-                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id);
+                  startBrowserOAuthPoll(result.state, successTitle, spec.form_id, engine);
                 } catch (e) {
                   patchForm(conversationId, { form_id: spec.form_id, _is_probing: false, form_error: e?.message || t('dataVault.oauth.startFailed', { provider: providerLabel }) });
                   setBusy(false);

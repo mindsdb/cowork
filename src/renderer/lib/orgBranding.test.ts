@@ -251,7 +251,8 @@ describe('resolveLook — the order', () => {
     expect(look).toMatchObject({
       skin: 'normal', skinSource: 'stock', customTheme: null,
       theme: 'dark', themeSource: 'stock',
-      greeting: STOCK_GREETING, greetingSource: 'stock',
+      // No greeting: the home screen shows its translated default.
+      greeting: null, greetingSource: 'stock',
       logo: null, logoSource: 'stock', favicon: null,
     });
     expect(Object.values(look.lockedByOrg).every((v) => v === false)).toBe(true);
@@ -273,6 +274,21 @@ describe('resolveLook — the order', () => {
       favicon: { href: ICON, source: 'org' },
     });
     expect(Object.values(look.lockedByOrg).every((v) => v === false)).toBe(true);
+  });
+
+  // The collapsed sidebar is a square: it takes the icon of whoever set the
+  // logo, not the wide logo itself.
+  it("tops the collapsed sidebar with the org's icon, not its logo", () => {
+    expect(resolve(org(ORG_LOOK), member()).railIcon).toBe(ICON);
+    // No icon set: the rail falls back to the logo.
+    expect(resolve(org(ORG_LOOK, { iconUrl: null }), member()).railIcon).toBeNull();
+    // The member's own logo is theirs to show as is.
+    expect(resolve(org(ORG_LOOK), member({ navLogo: 'data:image/png;base64,bG9nbw==' })).railIcon).toBeNull();
+    // A deployment brand: its icon.
+    const deployment = { ...STOCK_DEPLOYMENT, logoUrl: '/brand/logo.png', iconUrl: '/brand/icon.png' };
+    expect(resolve(null, member(), deployment).railIcon).toBe('/brand/icon.png');
+    // Stock: nothing, the rail shows the product mark.
+    expect(resolve(null, member()).railIcon).toBeNull();
   });
 
   it('uses the dark-background logo in dark theme when the org set one', () => {
@@ -308,6 +324,8 @@ describe('resolveLook — the order', () => {
   it("does not count the server's stock greeting or a blank one as a choice", () => {
     expect(resolve(org(ORG_LOOK), member({ greeting: STOCK_GREETING })).greeting).toBe('Welcome to Acme');
     expect(resolve(org(ORG_LOOK), member({ greeting: '  ' })).greeting).toBe('Welcome to Acme');
+    expect(resolve(null, member({ greeting: STOCK_GREETING })).greeting).toBeNull();
+    expect(resolve(null, member({ greeting: '' })).greeting).toBeNull();
   });
 
   // Row 2: org appearance when members can't choose.

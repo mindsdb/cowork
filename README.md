@@ -19,6 +19,12 @@ The frontend and backend are developed and released independently. At runtime, t
 
 On deployments with selective project sharing, a recipient sees shared projects in Projects with a read-only file view. Files are addressed by project UUID, so an owned project with the same name stays separate. Received projects show the last eight characters of that UUID on their cards and file views, with the full project ID in a tooltip, to distinguish equal names without revealing owner identities. Shared projects are excluded from task, schedule and move pickers, and send handlers reject them. HTML is shown as text; downloads use authenticated requests. The view rechecks access on focus and every 15 seconds, clearing its contents if access is revoked or a recheck gets no answer within 10 seconds. The server enforces these restrictions and must support `/shared-projects/{id}/files`; older deployments keep their existing project behavior.
 
+## Starting and reopening Code mode tasks
+
+When the server advertises no local run limit (`max_concurrent_runs: null`), you can start or fork a local Code mode task regardless of how many are running on this computer. Older servers still enforce their advertised local limit. A connected worker advertises how many runs it can handle.
+
+After a restart, reopen an interrupted local task and send a follow-up to continue in its saved workspace. If the app stopped before it created the workspace, a portable Git task in Build mode can reopen on a compatible worker. Choose **Reopen task**, then confirm **Start fresh copy**. Plan tasks stay on the local computer. If the server finds no destination, the composer prompts you to start a new task.
+
 ## Environments
 
 MindsHub Cowork runs in several contexts. The React SPA is identical across all of them — only the shell and server lifecycle differ.
@@ -82,8 +88,8 @@ A channel's state is not all under one folder. It spreads across several locatio
 | **Data home** — `~/.cowork-<kind>` / `~/.cowork` | SQLite `cowork.db`, `.env`, `state.json`, `.master_key`, and the `projects/` `files/` `skills/` `data-vault/` trees ([full layout](https://github.com/mindsdb/cowork-server#data-layer)) | `COWORK_HOME` |
 | **uv tool install** — `~/.cowork-<kind>/uv/` / `~/.local/{share/uv,bin}` | The `cowork-server` + `anton-agent` Python sidecar (binary + venv). Beside the `tools/` folder, never inside it: `.cowork-release-contracts/`, the release installer's rollback snapshots ([`install_release_server.py`](scripts/install_release_server.py)). uv reads every folder in `tools/` as a tool, and `uv tool list` fails on one it can't name | `UV_TOOL_DIR` / `UV_TOOL_BIN_DIR` |
 | **Server logs** — `~/.cowork-<kind>/logs/` / `~/Library/Logs/anton` | `cowork-server.log` | Non-prod redirects to the data home |
-| **Electron userData** — `~/Library/Application Support/<app name>` (prod = `anton`) | Renderer `localStorage` (terms consent, UI prefs); on **Windows/Linux** the encrypted MindsHub refresh token (`mindshub-refresh.bin`, safe-storage) | `app.setName` per kind |
-| **MindsHub refresh token** — **macOS:** `~/.cowork-<kind>/refresh-token.dat` / `~/.cowork/refresh-token.dat`; **Windows/Linux:** userData `mindshub-refresh.bin` | The Keycloak refresh token | `COWORK_HOME` (macOS) / userData (Win/Linux) — see [`token-store.ts`](src/main/token-store.ts) |
+| **Electron userData** — `~/Library/Application Support/<app name>` (prod = `anton`) | Renderer `localStorage` (terms consent, UI prefs); the MindsHub refresh token (`mindshub-refresh.bin`, encrypted with safeStorage on every platform); on macOS the `keychain-unavailable` marker | `app.setName` per kind |
+| **MindsHub refresh token** — userData `mindshub-refresh.bin`; fallback `~/.cowork-<kind>/refresh-token.dat` / `~/.cowork/refresh-token.dat` only while safeStorage is unavailable | The Keycloak refresh token. On macOS a refused Keychain prompt writes userData `keychain-unavailable` and keeps that install on the fallback file without asking again; delete the marker to use the Keychain again | userData (secure file) / `COWORK_HOME` (fallback) — see [`token-store.ts`](src/main/token-store.ts) |
 | **OTA UI cache** — non-prod: `~/.cowork-<kind>/ui-cache` / prod: userData `ui-cache/` | Hot-swapped renderer bundle | `COWORK_HOME` (non-prod) / userData (prod) — see [`ui-updater.ts`](src/main/ui-updater.ts) |
 | **Shell-update downloads** — `~/Library/Caches/anton-updater-{prod,stable}` | electron-updater's pending shell installer (**prod + stable only**; other kinds have no shell auto-update) | Per-channel cache dir name, in the OS cache root — not userData |
 | **OS keychain** — service `cowork-oauth-<kind>` / `cowork-oauth` | Connector OAuth refresh tokens | Per-kind service name |
@@ -142,6 +148,14 @@ npm run dev:web
 
 In dev mode the server runs from source (`uv run cowork-server`), so local Python edits are picked up immediately.
 
+#### Lint and accessibility
+
+`npm run lint` runs ESLint on the application, scripts, Playwright suites, test helpers, and release smoke tests. It also runs the recommended JSX accessibility rules on the renderer with Oxlint. The CI lint job compares the suppression count for each file and rule with the PR base. After fixing an existing violation, run `npm run lint:prune` and include the updated baselines in the same change.
+
+The repository picker browser fixture scans the rendered controls with axe after loading the repository list and opening the URL field. Run `npx playwright test -c playwright.repository-picker.config.ts --grep accessibility` to check those states locally.
+
+Axe also scans the artifact card with a disabled action and its reason, an open figure-source popover, the Scheduled page with Run and the menu at rest, the empty Live Artifacts page, and the artifact viewer with a live preview open. Each spec's case has `accessibility` in its name, so the same `--grep` runs it with that fixture's config. The Tasks, collection, compare, and modal fixtures measure layout or timing and run no scan. The Tasks, collection, and compare fixtures build on parts of the collection kit: its page header, search, sort, rows, and row actions. The Scheduled page renders each of those parts, so its scan covers them. The modal fixture's dialog closes as soon as it opens, so it has no open state to scan.
+
 #### Environment variables
 
 Copy `.env.example` to `.env` and fill in any optional tokens (e.g. `VITE_POSTHOG_MINDSHUB_MAIN_PROJECT_TOKEN` for analytics). Vite auto-loads `.env` at build/dev time. The `.env` file is gitignored.
@@ -160,15 +174,15 @@ This opens the Electron app against the Vite dev server and auto-opens Chromium 
 
 ### DEV_MODE (packaged app testing)
 
-When testing a packaged build (`npm run pack`), the `DEV_MODE` variable in `~/.anton/.env` controls which renderer the app loads:
+The `DEV_MODE` variable in the app's `.env` controls which renderer the app loads. A local `npm run pack` build is prod-kind and reads `~/.cowork/.env`. An unpackaged run is dev-kind and reads `~/.cowork-dev/.env`.
 
 | Value | Behavior |
 |-------|----------|
-| `live` | Load from Vite dev server (`localhost:5173`) — requires `npm run dev:renderer` running separately |
-| `full` | Load the bundled renderer only — skips OTA cache entirely |
+| `full` | Load the bundled renderer only, and skip the OTA cache and the OTA update check |
+| `live` | Unpackaged runs only: load from the Vite dev server (`localhost:5173`), which needs `npm run dev:renderer` running separately. A packaged build ignores it, as it ignores `VITE_DEV`, and never loads its window from the dev server |
 | _(unset)_ | Production mode — loads OTA-cached UI if available (`prod` builds only — see [Over-the-Air Updates](#over-the-air-updates)), otherwise bundled |
 
-To set it, add `DEV_MODE=full` (or `live`) to `~/.anton/.env`. Remove the line to return to production behavior. When `DEV_MODE` is set, the OTA update check is skipped entirely.
+To test a packaged build against the bundled renderer, add `DEV_MODE=full` to `~/.cowork/.env`. Remove the line to return to production behavior.
 
 > **Tip**: If you build the app and it looks outdated, the OTA cache may be serving an older published bundle. Either set `DEV_MODE=full` to bypass it, or clear the cache: `rm -rf ~/Library/Application\ Support/anton/ui-cache/current`
 
@@ -198,7 +212,8 @@ anton-reset() {
 
   # Per-user runtime state — all build kinds (prod uses ~/.cowork and the
   # 'anton' userData dir; dev/preview/stable use suffixed homes and their own
-  # userData dirs). The homes also hold the macOS refresh-token.dat and the
+  # userData dirs). The userData dirs hold the refresh token and the Keychain
+  # marker; the homes hold the fallback refresh-token.dat, if any, and the
   # non-prod ui-cache; the 'anton' userData dir holds prod's ui-cache.
   rm -rf "$HOME/Library/Application Support/anton" \
          "$HOME/Library/Application Support/MindsHub Cowork (Dev)" \
@@ -251,16 +266,21 @@ npm run dev:web
 
 Web development defaults to MindsHub UI off. In this build, Settings hides LLM Providers and Model Router, the composer hides model and reasoning-effort controls, and questions send `model: null` without a `reasoning_effort` override. The server uses its configured models and role-specific efforts. To configure providers and models in the development UI, run `VITE_PLATFORM_UI=true npm run dev:web`.
 
-This boots both processes:
+This boots both servers:
 
-1. The cowork-server FastAPI backend on `127.0.0.1:26866` (via `uv run cowork-server` from the sibling source directory).
-2. Vite dev server on `localhost:5173`, with `BUILD_TARGET=web`.
+1. The cowork-server FastAPI backend on `127.0.0.1:26866` (via `uv run cowork-server` from the sibling source directory). `scripts/start-server.mjs` hands it a fresh bearer token, window proof and app secret on stdin, as desktop main does, and keeps the pipe open, so the server exits with `dev:web` (see [Loopback authentication](#loopback-authentication)). It takes the server as ready only when its `/api/v1/health/` answer reports `app_secret_protocol: 2` and proves it holds that app secret. Any other answer means something else holds the port, or the checkout predates the launch hand-off, and `dev:web` stops with an error that says so. It also stops as soon as the server it started exits.
+2. Vite dev server on `localhost:5173`, with `BUILD_TARGET=web`, in the `dev:web` process itself. `scripts/dev-web-vite.mjs` hands Vite's config the bearer token and the window proof as an argument to Vite's `createServer`, so neither value enters an environment variable or the client bundle.
 
 The dev server opens at `http://localhost:5173/` (a small Vite
 middleware rewrites `/` → `/index-web.html` so the bare URL is
 canonical). API calls hit the FastAPI sidecar via Vite's
-`/api` proxy. Press `Ctrl-C` once for a clean
+`/api` proxy, which adds the bearer token and the window proof to a request
+whose `Origin` (or, without one, whose `Host` and `Referer`) is Vite's own
+page, and removes a window proof from any other request
+(`src/renderer/dev-api-proxy.ts`). Press `Ctrl-C` once for a clean
 shutdown — vite quiesces first, then the python child.
+
+`dev:web` gives up the window proof's protection. Vite's proxy trusts a request's `Origin`, `Host` and `Referer` headers, and only a browser sets those honestly. Any local process, including an agent's, can send `Origin: http://localhost:5173` and get both values added. Test that an agent can't answer for the person in `npm run dev` or a packaged build.
 
 ### Build a production bundle
 
@@ -309,7 +329,8 @@ and redirects have no such header. A deployment proxy can use the header to
 distinguish the shell from other HTML. The build rejects missing, duplicate or
 reordered title and icon anchors, and markers already present in the source.
 
-The hosted build adds the draft hosts to the page's CSP meta tag as well.
+The hosted build adds the artifact domain (`https://*.mindshub.co`), where draft links and
+published full-stack apps live, to the page's CSP meta tag as well.
 That tag allows same-origin scripts, inline scripts, styles and images, so the
 brand's script, its title line, its stylesheet and its images load there too.
 Both changes are made at build time, and either order gives the same page.
@@ -381,6 +402,7 @@ src/
     installer.ts         # First-run installer for cowork-server (uv; plus git + Xcode CLT on git-channel builds only)
     server-process.ts    # FastAPI sidecar lifecycle (start/stop/health)
     server-updater.ts    # OTA server update (PyPI check, upgrade, rollback)
+    migration-backup.ts  # Puts a store's pre-migration database backup back after a failed start or rollback
     ui-updater.ts        # OTA UI update system (fetch, verify, cache, rollback)
     updater.ts           # Update orchestrator (couples server + UI, shell notice)
     shell-auto-update-runtime.ts # Shell (Electron app) auto-update via electron-updater
@@ -409,6 +431,32 @@ assets/
 
 - **OTA updates**: The React UI and the Python backend update over-the-air (coupled, auto-applied at boot) without a new installer; the Electron shell auto-updates on stable/prod via `electron-updater`, installing on relaunch. See [Over-the-Air Updates](#over-the-air-updates).
 
+- **Upload and request errors**: Cowork shows the server’s explanation when it supplies one. If a proxy returns HTTP 413 without an explanation, Cowork gives guidance in the current UI language. File uploads suggest picking a smaller file or sending fewer files together. Other requests, including text-only chats, suggest sending less content. Other statuses keep the caller’s fallback, such as “Upload failed (502)”. Creating a project still succeeds if its files are refused. cowork-server answers with a 4xx before it writes any file, so only a 4xx makes the toast say the files didn’t upload. After a 5xx, a dropped connection or an unreadable answer, the toast asks the user to check the project’s files before retrying. When an upload succeeds but the server reports a file it didn’t save, such as a dotfile, the new-project toast and the project files rail name that file.
+
+### Loopback authentication
+
+Desktop main passes the selected MindsHub API origin in the sidecar launch. Packaged builds use their baked API host or channel default. For an unpackaged development run, set `MINDS_API_HOST` in the launching shell to select a private gateway. A sidecar that supports this field uses it for account-authenticated inference and derives the publishing destination from it. Older sidecars need an update to enforce the selection.
+
+The standard preview installer uses staging. To package the current Cowork PR against its own deployed MindsHub API, a `pull_request` workflow can call [build-installers.yml](.github/workflows/build-installers.yml) with `build_kind: preview` and `minds_api_url: https://api-pr-cowork-${{ github.event.pull_request.number }}.dev.mindshub.ai`. The build verifies that exact origin against the PR ref before baking it into main and the renderer.
+
+Desktop main makes three values fresh for every launch of the sidecar, each 32 random bytes in hex: the bearer token, the window proof and the app secret. It sets `COWORK_APP_SECRET_STDIN=2` in the sidecar's environment and writes the three as one JSON line to its stdin, `{"app_secret": …, "auth_token": …, "window_proof": …, "stdin_held_open": true, "minds_api_origin": …}`, and keeps stdin open until it stops the sidecar. A sidecar that reads `stdin_held_open` moves the pipe off its stdin before it starts any process and exits when the pipe closes, so it outlives a crashed or force-quit app by seconds at most. Such a sidecar lists `stdin-watch` in its `/health` capabilities. An older sidecar ignores the key and keeps the pipe on its stdin, so main closes the pipe once it answers, and its children never inherit a stdin that does not end. The values live only in desktop main's memory (`src/main/server-auth.ts`, `src/main/app-secret.ts`) and in the sidecar's: nothing writes them to disk or into a process environment, which the agent's code would inherit. cowork-server takes its bearer token from this line alone and removes any `COWORK_AUTH_TOKEN` line from `~/.cowork/.env`. A sidecar whose `/api/v1/health/` does not report `app_secret_protocol: 2` is incompatible, and the start fails, with no legacy fallback. A sidecar that refuses the hand-off exits with one line, `cowork-server: <problem>`, which the start error in the backend help panel repeats. Desktop main never adopts a running sidecar, since only one it spawned in this launch holds this launch's values:
+
+- **Its own sidecar only.** Main records each sidecar it spawns, its process id, command and start time, in `.server_process.<key>.json` in the Cowork home, keyed on the app's userData folder (`src/main/server-record.ts`). At the next launch it stops that process and its children (its process group on macOS and Linux, its process tree on Windows), then spawns a fresh one. It stops it only while the record names this build's server command and the process is still the one it spawned: the pid and its recorded start time name one process, also after a version manager's shim `exec`s into the real program, and a record without a start time needs the process to still run the recorded command. A process whose start time or command line can't be read is left running, and its record is kept beside the new one, so the next launch checks it again. The sidecar gets SIGTERM first, and the pipe closes with it, so it drains for 1 s and ends its own children and tasks; what is left of its group goes after it. Main never stops a process it did not start: when anything else holds the sidecar's port at any address, another account's sidecar or a `cowork-server` started from a terminal included, a packaged build leaves it running and starts its own on a free port. A development build fails the start and names the holder instead, since Vite's proxy targets a fixed port. Later starts in the same app process keep the window's port and fail, naming the holder, while another process holds it.
+- **Before either secret goes out**, the start checks that the `/health` answer proves this launch's app secret over a fresh challenge, and that the sidecar it spawned is the only process listening on the port (`src/main/server-os.ts`). A sidecar that binds its process id into the proof (`server_pid` and `app_secret_pid_proof`) must be the only listener; an older sidecar's listeners must belong to the process tree main spawned. A lookup that can't answer gets two retries, and the start error names the tool. On macOS, `lsof` run as this user lists no other user's socket, so the start also opens a fresh connection for every request to the port and drops every pooled one before the credentials go out. A start whose spawned process exits fails, whatever still answers the port. The sidecar's `/health` names no owner: the app stamps none, and the empty `OWNER` in the spawn environment outranks an `OWNER` line in a `.env` file.
+- **One Cowork per build kind.** A second launch focuses the first window and exits (`app.requestSingleInstanceLock()` in `app.ts`), so it never starts a second sidecar or stops the first one's. A launch while the first one quits relaunches the app once the quit ends. A lock refused because the userData folder isn't writable shows an error naming the folder instead of exiting as if Cowork were open. The lock follows the userData folder, which each build kind has its own of, so a release build and a development build run side by side. Two development checkouts share the userData folder, the Cowork home (`~/.cowork-dev`) and port 26866, so a second one needs its own `--user-data-dir`, `COWORK_DEV_HOME`, `COWORK_SERVER_PORT` and `VITE_RENDERER_PORT`.
+
+`src/shared/server-launch.ts` holds the flag, the protocol number and the header name, which cowork-server's `cowork/app_secret.py` mirrors.
+
+- **Bearer token**: the session's one `onBeforeSendHeaders` listener (`src/main/server-token-listener.ts`) adds it to every renderer request to the sidecar, except from the document preview frame, a frame inside it, or a request with no frame.
+- **Window proof** (`X-Cowork-Window-Proof`): the same listener adds it only to a fetch or XMLHttpRequest from the main window's own top-level frame, and removes it from every other request to the sidecar. A frame inside the window, an image, a navigation, a download, another window and a request with no frame go without it. Desktop main's own requests carry both values through `authHeader()`.
+- **App secret** (`X-Cowork-App-Secret`): only desktop main's requests on the routes that hold MCP access tokens carry it, once the sidecar has proved over `/health` that it holds the secret.
+
+The listener and `authHeader()` get the bearer token and the window proof only once the sidecar has proved over `/health` that it holds the app secret, and lose both when it stops or exits on its own. While a start is pending, the listener holds every renderer request to `127.0.0.1:<port>` and lets it go when the start publishes both values, or ends without them (`untilServerStartSettles` in `src/main/server-process.ts`). So no renderer request reaches whatever holds the port during a start, and one the sidecar would refuse for want of a token waits for the token instead. Desktop main's own requests are not held.
+
+cowork-server reads its settings from its environment first and from `.env` files second, and the agent's code can write those files. So desktop main and `scripts/start-server.mjs` set four settings in the sidecar's launch environment, after every inherited variable: `COWORK_REQUIRE_AUTH=true`, `COWORK_TENANCY_MODE=local`, `COWORK_TRUST_IDENTITY_HEADERS=false`, and `COWORK_ALLOWED_ORIGINS` as localhost and `127.0.0.1` on the sidecar's port and on the renderer port. `serverSecuritySwitches` in `src/shared/server-launch.ts` builds them, and the script keeps a copy that a test holds equal. A line in `.env` can't change them for a sidecar the app starts. A server started any other way reads them as before, from its environment and then `.env`.
+
+The Claude Code terminal runs with this app's environment minus `COWORK_*`, `MINDSHUB_*`, `CLAUDE_CODE_*`, `CLAUDECODE` and `ANTHROPIC_*`. The git calls in a task's repository run with it minus `COWORK_*` and `MINDSHUB_*` only. Desktop main sets no `OPENAI_*` or `ANTHROPIC_*` variable, so the user's own `OPENAI_*` values reach both, and their `ANTHROPIC_*` values reach the git calls. On Windows, where variable names ignore case, these names match in any case (`src/main/agent-env.ts`).
+
 ---
 
 ## IPC Reference
@@ -424,7 +472,7 @@ All channels defined in `src/shared/ipc-channels.ts`:
 | `install:cancelled`                                 | send      | Confirms install was cancelled            |
 | `settings:read/save/check-configured/validate`      | invoke    | Settings & API key management             |
 | `terms:accept`                                      | invoke    | Record terms acceptance                   |
-| `usage-events:get/set`                              | invoke    | The agent's anonymous usage events switch (desktop Settings) |
+| `usage-events:get/set`                              | invoke    | The "Send agent usage events" switch in desktop Settings |
 | `ui:update-check`                                   | invoke    | Check for OTA UI updates                  |
 | `ui:update-apply`                                   | invoke    | Download and apply a pending UI update    |
 | `ui:update-status`                                  | send      | Update status events (available/reloading)|
@@ -574,7 +622,7 @@ if you need one for that.
 
 ### The MindsHub hub routes
 
-**Nothing under `/api/v1/hub/*` calls MindsHub directly.** The renderer calls its own sidecar, which forwards on the caller's behalf. `/api/v1/hub/usage/` carries the free MindsHub Air allowance, the balance, the period's credit spend and auto top up state, and backs Settings → Usage and the stopped-task cards. `/api/v1/hub/workspaces/` answers the MindsHub workspace listing and backs the workspace selector described in the next section.
+**Nothing under `/api/v1/hub/*` calls MindsHub directly.** The renderer calls its own sidecar, which forwards on the caller's behalf. `/api/v1/hub/usage/` carries the free allowance, the balance, the period's credit spend and auto top up state, and backs Settings → Usage and the stopped-task cards. `/api/v1/hub/workspaces/` answers the MindsHub workspace listing and backs the workspace selector described in the next section.
 
 MindsHub's ingress allows the console origins and no Cowork host, and a per-PR Cowork host cannot be added to a static allow-list. A direct call would therefore work in the packaged app (`webSecurity` is off there) and fail in the web SPA. Going through the sidecar is what lets both hosts read the same thing, which is why Settings → Usage is offered on the hosted build and not filtered off it.
 
@@ -873,7 +921,7 @@ so `knownModelDisabledReasons` keeps only `model_restricted`, `wallet_empty`,
 reads as having none, and shows "Needs credits". `mergeRecommendedModels` replaces the reason map
 whenever it replaces `modelEnabled` and keeps it whenever it keeps that map, so
 a reason never outlives the enabled map it described.
-A row whose reason is `budget_exceeded` (the org's spending budget is used up)
+A row whose reason is `budget_exceeded` (a spending budget is used up)
 renders disabled and tagged "Budget reached", also never `locked`: credits do not
 raise a budget. The Settings hint under such a current model links to the
 console's Budgets tab instead.
@@ -890,15 +938,19 @@ browser unlocks the rows on the next open rather than after a restart. A failed
 refresh keeps the map already held, and a model the map does not mention counts
 as available, so a degraded response can never empty a picker.
 
+The settings load fills the composer's MindsHub model list. When the server's MindsHub listing is slow or fails, the list comes back empty, or holds the ids the server stored at its last good listing, without labels, effort levels or grouping. The server marks that second case with `"mindsCatalog": "stored"` on `GET /settings/recommended-models`, and the app reads a missing marker as live. Where MindsHub is configured (always on the hosted web app, and elsewhere when `/health` names MindsHub as the ready planning provider), the app retries the MindsHub listing while the list is empty or stored: after 2, 5, 10 and 20 seconds, then every 30 seconds while the app is visible, and at once when the window regains focus or the app becomes visible, unless a retry ran in the last 2 seconds (`hooks/useModelListRetry.js`). A stored list shows the picker as usual while the retries run.
+
+While the list is empty, the composer's model pill reads "Loading models" with a spinner. Once the fourth retry has failed, 37 seconds into a visible wait (the sum of the four backoff delays), the pill reads "Couldn't load models" with no spinner, and its tooltip points to the provider in Settings. The 30-second retries go on, so the list still fills in by itself. A click on either pill retries the MindsHub listing alone, at once or at the end of the 5-second window the availability refresher keeps between requests. A screen reader hears "Models loaded" when the list arrives, and focus on the pill moves to the model picker that replaces it. With no provider configured, the pill still opens Settings.
+
 ### The app says how much is left before a task stops
 
 The app reads `GET /hub/usage/` on the sidecar every 30 seconds while signed in,
 and again whenever the window regains focus, so a top-up made in a browser shows
 up without a relaunch. `useHubUsage` holds the answer. One read carries the free
-MindsHub Air allowance, the paid balance, auto top up state and credit spend for
-the period. `reachable: false` is the resting state, so every surface renders exactly
-as it did before this existed until the sidecar says otherwise. A sidecar too old
-to serve the route answers 404, which reads as unreachable and paints nothing.
+allowance, the paid balance, auto top up state and credit spend for the period.
+`reachable: false` is the resting state, so every surface renders exactly as it
+did before this existed until the sidecar says otherwise. A sidecar too old to
+serve the route answers 404, which reads as unreachable and paints nothing.
 
 `deriveComposerWarning` in `lib/usageWarnings.js` turns that read into at most one
 notice, and it is the only thing that decides which. The notice sits above the
@@ -910,11 +962,16 @@ instead, because that turn is still running and the person has not come back to
 the composer yet. It reads the same BYOK gate the bar does, so a task billing
 someone else's key never hears about these tokens.
 
-Which resource the warning names depends on what the next turn will spend. An
-explicit MindsHub Air pick runs on the free tokens, an explicit paid model only
-ever bills the balance, and the router can land on either, so both matter for it.
-The two resources are always named apart. "Out of tokens" on its own is never one
-of the outputs.
+Which resource the warning names depends on what the next turn will spend.
+Without a paid plan, an explicit MindsHub Air pick runs on the free allowance,
+and so does an explicit pick the Free tier covers, one whose `coveredByTier` is
+`free`. Without a paid plan, any other explicit pick, including one whose
+coverage is unknown, only ever bills the balance. The router can land on either,
+so both matter for it. On Plus or Pro no pick spends a free allowance: auth
+serves the plan's own windows in the same fields, so `usageTransitions` sends no
+free-allowance notice there, and `freeAllowanceState` gives the stopped-task
+cards no figure to speak from. The two resources are always named apart. "Out of
+tokens" on its own is never one of the outputs.
 
 When nothing is wrong, the bar still says where the free grant stands: "3.4M of
 5M free tokens left. Resets on Oct 1." A warning a person first meets at 20% left
@@ -927,10 +984,10 @@ here too, in the same words the warning uses, because it is true and actionable
 from the moment it empties rather than from the moment the grant crosses 20%.
 The tone stays neutral: while the grant can still pay, nothing is blocked.
 
-An explicit paid pick cannot spend the grant, so it gets no figure, but the bar's
-height is reserved with a hidden copy of it. Otherwise switching picks moved the
-whole composer up and down, and for a free user the healthy state is the state
-they are in nearly all month.
+An explicit pick that only bills the balance cannot spend the grant, so it gets
+no figure, but the bar's height is reserved with a hidden copy of it. Otherwise
+switching picks moved the whole composer up and down, and for a free user the
+healthy state is the state they are in nearly all month.
 
 Announcing is a separate, permanently mounted `sr-only` region rather than a role
 on the bar. `aria-live` announces content CHANGES, so a region has to be in the
@@ -949,7 +1006,10 @@ grant's steps are 20%, 10% and 5% remaining, and 20% is also the band's own edge
 so a task that runs from healthy into the band crosses a mark like any other.
 That is what lets `usageTransitions` report a crossing mid-task rather than only
 reporting the tokens being gone. Every dismissal is forgotten once usage is
-healthy, and a standing figure never counts as something to forget.
+healthy, and a standing figure never counts as something to forget. Dismissals are
+kept per organization (`useUsageBarDismiss({ scope })`), so closing a warning in one
+organization never hides it in another, whose allowance and balance are its own.
+Compare's credit notice shares the same store, keys and scope.
 
 Closing the free warning steps down to the standing figure, never to nothing. The
 close button means stop shouting, not hide the number, and 20% left is where the
@@ -961,10 +1021,34 @@ The free grant's 20% line is the console's 80%-used line read from the other sid
 same constant, so the meter's warning tint cannot drift from the bar.
 
 Money moves in the console, never here. Each action opens a console URL through
-`usageActionUrl`. A billing owner lands on the form itself: add credits for "Add
+`usageActionUrl`, except View usage, which opens Settings > Usage wherever the
+surface can open Settings (the chat, home and project composers), and the console
+elsewhere. A billing owner lands on the form itself: add credits for "Add
 funds", the automatic tab for "Set up auto top up". Anyone else gets the billing
 page, because every wallet control the console offers is owner-only and a member
 following a deep link would reach a dialog they cannot submit.
+
+Each Get Plus or Upgrade control opens the console's plan confirmation through `useUpgradeOffer`, with `?upgrade=<tier>&start_surface=cowork_<placement>` on the link. The same click records `upgrade_clicked` with `placement`, `start_surface`, `tier` and `from_tier`, and `surface` stays `desktop` or `web`, as on every event. The placements live in `UPGRADE_PLACEMENTS` in `src/renderer/lib/startSurface.ts`. A placement outside that list gets no start surface on the link or the event, and a click with no placement records `placement: 'unknown'`. The Manage link and the Add funds and auto top up links carry no start surface.
+
+The left rail carries a usage gauge (`components/usage/UsageGauge.jsx`), decided
+by `deriveUsageGauge` in `lib/usageGauge.js`. Collapsed, it is a ring showing the
+limit closest to running out; in the wide sidebar it is a bar above the account
+row. Each shows a share left and, once a limit is at 20% or less, when more is
+available. The limits refresh continuously (usage stops counting 5 hours or 7 days
+after it happens), so the time is when room starts to come back, never a full
+refill. While the balance pays for the next task (a model the allowance does not
+cover, a used-up limit the balance carries on past, or an account with no
+allowance), the ring carries a "$" badge, or shows a coin alone when there are no
+limits to draw. Colour means the next task is likely to stop, as the banners do:
+amber at 20% or less and red at 10% or less only when nothing would take over.
+Either gauge opens a panel with what pays, the limits, the balance, the plan offer
+for a personal organization's owner, and Manage usage, which opens Settings >
+Usage. The pick the gauge reads is App's `currentTaskModel`, passed through
+`HubUsageContext` as `model` and `coveredByTier`. Free's two windows come from
+auth's `plan.windows`; an older auth sends none and the gauge shows Free's one
+figure. `usage_panel_opened` and `usage_panel_action` count opens and actions.
+Open `/usage-gauge-fixture.html` under `npm run dev:renderer` for every state,
+with `?theme=dark` for the dark pass.
 
 Settings carries the same figures under Usage, on desktop and on the hosted web
 build alike: the free grant with its reset date, the balance, the spend for the
@@ -979,9 +1063,9 @@ and open `/usage-bar-fixture.html`. It renders every state from the real
 `?theme=dark` for the dark pass. Each case carries an `id` off its label, so a
 screenshot run can crop to one state rather than a page too tall to read.
 
-A task that stops on a billing limit gets a card in its timeline, and the card names the limit that fired. The drained-wallet card (`token_limit`) reads the same usage view through `freeAllowanceState` in `lib/usageWarnings.js`, and stops speaking from it once that view shows a wallet that can pay (a balance `isBalanceEmpty` does not flag): the card stays in the task, and the view describes the account as it is now. A view with no balance, which cowork-server sends when its wallet read fails, leaves the stop standing. With free allowance left, it says the priced model is what stopped and offers Switch to MindsHub Air. With the allowance spent, it names both resources and the refill time, in the sentence the spent-allowance card uses for the same state (`allowanceStopCopy`). It keeps the fixed balance copy, with Add funds only, when the view gives it nothing to go on (usage unreachable, no grant, an uncapped grant, or no usable time), when there is no Switch to offer (the task already runs on MindsHub Air, Air is not offered or is locked, or there is no message to resend), and when the wallet can pay again, as it can after a top up. The spent-allowance card (`included_allowance_exhausted`) names the refill time the gate sent on the failure, on a desktop or a hosted turn. When the failure carries none, as a hosted turn from an older cowork-server does, the card takes the refill time from the usage view. With no usable time from either, it offers funds alone and promises no refill. For an org with no free grant (the usage view's `freeTokens.limit` is 0, which cowork-server sends when MindsHub reports `free_grant_eligible: false`), `freeAllowanceState` answers `no_grant` and the card shows the console's no-grant sentence (`NO_FREE_GRANT_SENTENCE`) with no refill time, whatever time the gate sent. `free_serving_paused` has its own card: MindsHub's daily spend fuse has paused free MindsHub Air for every org that cannot pay, which is not the user's allowance, so the card says so and names when it lifts, from the reset time on the failure. Without one, as on a hosted turn from an older cowork-server, it says the pause lasts until the daily budget resets. `model_restricted` is not a billing stop but shares the page: an org admin's model rule refused the model, so the card names the model and an admin, and offers Open Settings only. `budget_exceeded` has its own card: the org's hard-capped spending budget is used up, which credits do not lift, so the card never asks for funds. It offers View budgets (the console's Budgets tab, recorded as `billing_opened` with trigger `budget_exceeded`), and Switch to MindsHub Air while the usage view shows the free allowance has room.
+A task that stops on a billing limit gets a card in its timeline, and the card names the limit that fired. The drained-wallet card (`token_limit`) reads the same usage view through `freeAllowanceState` in `lib/usageWarnings.js`, and stops speaking from it once that view shows a wallet that can pay (a balance `isBalanceEmpty` does not flag): the card stays in the task, and the view describes the account as it is now. A view with no balance, which cowork-server sends when its wallet read fails, leaves the stop standing. With free allowance left, it says the priced model is what stopped and offers Switch to MindsHub Air. On Plus or Pro, the view's allowance figure is the plan's windows rather than a free allowance, so the card reads the windows instead (`airRoom`): while none is used up, it offers the same switch and says the plan's allowance still covers MindsHub Air. With the allowance spent, it names both resources and the reset time, in the sentence the spent-allowance card uses for the same state (`allowanceStopCopy`). It keeps the fixed balance copy, with Add funds only, when the view gives it nothing to go on (usage unreachable, no grant, an uncapped grant, no usable time, or a Plus or Pro plan with a window used up), when there is no Switch to offer (the task already runs on MindsHub Air, Air is not offered or is locked, or there is no message to resend), and when the wallet can pay again, as it can after a top up. The spent-allowance card (`included_allowance_exhausted`) names the reset time the gate sent on the failure, on a desktop or a hosted turn. When the failure carries none, as a hosted turn from an older cowork-server does, the card takes the reset time from the usage view. With no usable time from either, it offers funds alone and promises no reset. For an org with no free grant (the usage view's `freeTokens.limit` is 0, which cowork-server sends when MindsHub reports `free_grant_eligible: false`), `freeAllowanceState` answers `no_grant` and the card shows the console's no-grant sentence (`NO_FREE_GRANT_SENTENCE`) with no reset time, whatever time the gate sent. `free_serving_paused` has its own card: MindsHub's daily spend fuse has paused free serving for every org that cannot pay, which is not the user's allowance, so the card says so and names when it lifts, from the reset time on the failure. Without one, as on a hosted turn from an older cowork-server, it says the pause lasts until the daily budget resets. `model_restricted` is not a billing stop but shares the page: an org admin's model rule refused the model, so the card names the model and an admin, and offers Open Settings only. `budget_exceeded` has its own card: a hard-capped spending budget is used up, which credits do not lift, so the card never asks for funds. Its title names the budget's scope (organization, workspace or API key) from the failure's `budget_scope`, and is neutral when that is missing or unknown. It offers View budgets (the console's Budgets tab, recorded as `billing_opened` with trigger `budget_exceeded`), and Switch to MindsHub Air while the usage view shows the free allowance has room or, on Plus or Pro, no plan window used up. While it offers that switch, its sentence names the allowance Air runs on.
 
-To see those cards, open `/billing-stop-fixture.html` under the same dev server. It renders the drained-wallet card in each usage state and after a top up, the spent-allowance card with the gate's refill time, with the usage view's, with no usable time at all, and for an org with no grant, the paused card with and without a time, the restricted-model card with and without a model name, the budget card with and without Air room, and the connect-a-provider card, all from the components ChatView renders. `?theme=dark` works the same way, and each case has a fixed `id` for cropping.
+To see those cards, open `/billing-stop-fixture.html` under the same dev server. It renders the drained-wallet card in each usage state and after a top up, the spent-allowance card with the gate's reset time, with the usage view's, with no usable time at all, and for an org with no grant, the paused card with and without a time, the restricted-model card with and without a model name, the budget card with and without Air room, and the connect-a-provider card, all from the components ChatView renders. `?theme=dark` works the same way, and each case has a fixed `id` for cropping.
 
 Settings > Agent tests configured providers by default on desktop and web, independently of `VITE_PLATFORM_UI`. For the Python-served Docker app, set `COWORK_PROVIDER_TESTS_ENABLED=false` in the container environment to skip provider tests on open, save and retry. Recreate the container and reload the page after changing it; the same image supports either value. The setting accepts `true` or `false` and defaults to `true`. The SPA wrapper supplies the value before the renderer starts. Static hosting and desktop retain enabled defaults.
 
@@ -1001,7 +1085,7 @@ With testing disabled, Save still persists changes and validates configuration; 
 `mindsProbeNotice` in `lib/providerStatus.js` turns it into the notice under each
 role row: no credits (`wallet_empty`), the spent-allowance copy shared with the
 card (`included_allowance_exhausted`), the paused copy shared with the card
-(the daily fuse), a spent org budget with a View budgets link and no funds
+(the daily fuse), a spent budget with a View budgets link and no funds
 action (`budget_exceeded`), a muted slow-down line (`rate_limited`), or a muted
 billing-outage line (`policy_unavailable`). The LLM Providers row names the same
 stop instead of calling every 429 "Rate limited". A sidecar that sends the map
@@ -1030,12 +1114,12 @@ The agent and the person share one browser beside the chat. On the web, the brow
 
 - Settings > Agent shows a "Shared browser" group when `GET /browse/status` answers `available: true`. On the web that means a browser router is configured and the person's account may use it. On the desktop it means the app's own browser has registered with the local server. An answered `unavailable` shows no group. Settings and the + menu read the status the same way (`lib/browseStatus.js`): a server with no such route (a 404) predates the browser and counts as an answered `unavailable`, and a read with no answer in 20 s has failed. The renderer sends this call no MindsHub credential header. Settings asks again when the window gets focus, when the tab shows again, and on the desktop when main sends `browser:registered`. As in the + menu, a focus or a visible tab while a read is still out waits for that read, so its 20 s limit still passes.
 - An account the browser isn't enabled for gets `available: false` with `status: "not_entitled"`, and the group shows one line: "Not available for your account." An organization whose admin turned the browser off gets `status: "organization_off"`, and the line reads "Your organization turned off the browser." Either way the group still offers Sign out of all sites. When the status call fails before any answer came, on the web or a desktop that hosts the in-app browser, the group says "Couldn't confirm the browser right now. Try again in a moment." with a Retry button, and keeps the switch and Sign out of all sites, which need no answer. A call that fails after an answer keeps that answer.
-- The group holds one switch, on by default. Each task can still switch the browser off from the composer's + menu, whose tooltip names the agent the person set. The + menu shows that switch while `/browse/status` last answered `available: true` (`hooks/useBrowseAvailable.js`, joined in `lib/browserSwitch.js`), so a self-hosted stack, which offers no browser, shows none. The hook reads the status as Settings does (`lib/browseStatus.js`), so a 404 counts as an answered `unavailable` and a read with no answer in 20 s has failed. The hook asks again on focus, when the tab shows again, on the desktop when main sends `browser:registered`, and after a failed read, at 5 s, 15 s and then every 60 s. A failed read keeps the last answer. If a read fails before any answer has come, the switch shows while Settings has the browser on. A task's pane and the web warm-up follow the same answer. A switch that hides keeps the person's Off, so a task started from Home still starts with its browser off. Switching a task's browser off mid-turn leaves the running turn's pane open until that turn ends.
+- The group holds one switch, off by default until the person turns it on. Each task can still switch the browser off from the composer's + menu, whose tooltip names the agent the person set. The + menu shows that switch while `/browse/status` last answered `available: true` (`hooks/useBrowseAvailable.js`, joined in `lib/browserSwitch.js`), so a self-hosted stack, which offers no browser, shows none. The hook reads the status as Settings does (`lib/browseStatus.js`), so a 404 counts as an answered `unavailable` and a read with no answer in 20 s has failed. The hook asks again on focus, when the tab shows again, on the desktop when main sends `browser:registered`, and after a failed read, at 5 s, 15 s and then every 60 s. A failed read keeps the last answer. If a read fails before any answer has come, the switch shows while Settings has the browser on. A task's pane and the web warm-up follow the same answer. A switch that hides keeps the person's Off, so a task started from Home still starts with its browser off. Switching a task's browser off mid-turn leaves the running turn's pane open until that turn ends.
 - The group says what runs today: where websites see the browser come from, that sign-ins are kept for later tasks in every organization the person belongs to (on the web until 90 days unused or until the person signs out of all sites; on the desktop until the site signs them out or they sign out of all sites, and a site's session cookies end when the app quits), and that page text and screenshots go to the model provider, which a desktop signed in to MindsHub names as MindsHub. On the web it adds what "Fast answers with Jev" sends: the goal of each browser step, the page's address, title, element names and first 1,500 characters, and the recent steps.
 - Sign out of all sites on the web calls `DELETE /browse/logins`, which clears every site's cookies and sign-ins from the browser and from storage. Saved tabs stay. cowork-server answers 424 `browser_unreachable` when its call to the router fails or times out. After a timeout the router can still finish the sign-out, so the group says the sign-out didn't confirm in time and may have finished, and asks the person to sign out again to be sure.
 - On the web the browser runs in MindsDB's cloud, so websites see MindsDB's addresses. There is no city, proxy or exit choice, and no setting for a browser service of your own.
 - The web pane says, under its header, that what the pane shows and what the person types there, passwords included, pass through Cloudflare and MindsDB's browser service, that the agent's page reads go to the model provider, and, in Settings' own words, what Jev gets and that sign-ins stay. The desktop pane says where page reads go and, while the person holds the browser, that sign-ins stay, also in Settings' words.
-- **The commit hold.** The web browser holds a step that submits, buys, sends or deletes until the person approves it on the chat card. That card's question id is `browser:approve:<session_id>:<pending_id>`. Its Approve first calls `POST /browse/approve {session_id, pending_id}` and answers the card only after a 200 that names the same step; on any refusal the card stays open and says why (`lib/browserApproval.js`). An Approve sent again after the card's answer failed doesn't record the approval twice. A card with that prefix whose ids can't be read refuses Approve and runs nothing. Skip, Cancel and every other answer first call `POST /browse/decline {session_id, pending_id}`, which drops the held step and any approval already recorded for it. That call is best effort: the card is answered whatever it answers, a 404 from a server without the route included, or after 10 seconds with no answer. A card with another id, and every card on the desktop, is answered directly.
+- **The commit hold.** The web browser holds a step that submits, buys, sends or deletes until the person approves it on the chat card. That card's question id is `browser:approve:<session_id>:<pending_id>`. Its Approve first calls `POST /browse/approve {session_id, pending_id}` and answers the card only after a 200 that names the same step; on any refusal the card stays open and says why (`lib/browserApproval.js`). An Approve sent again after the card's answer failed doesn't record the approval twice. A card with that prefix whose ids can't be read refuses Approve and runs nothing. Skip, Cancel and every other answer first call `POST /browse/decline {session_id, pending_id}`, which drops the held step and any approval already recorded for it. That call is best effort: the card is answered whatever it answers, a 404 from a server without the route included, or after 10 seconds with no answer. A card with another id, and every card on the desktop, is answered directly. The card names the step's site and action as pills that wrap rather than cut, and while it waits a typing step's text shows whole under them, line breaks kept and with no height cap, since nothing is typed before Approve. Each line break and tab is marked where it falls, ⏎ for a line break and ⇥ for a tab, and so is each invisible character (a zero-width character, a soft hyphen, a bidi control, a tag character or another character that shows as nothing), named by its code point as ⟦U+202E⟧, so the card reads as what is typed; the caption says what the marks mean. A line break each host types as the Enter key can send the text (the desktop keys a text's first 100 characters and inserts the rest); a tab or a lone carriage return goes in as text. The answered step in the turn's steps and a voice call never carry that text, and a voice call can only cancel a held step, or any other card of the agent's approval gate: those are approved on the screen.
 - The agent's `response.browser_session_opened` event carries the session id alone, and becomes a Browser step on the turn. The live turn's step opens the pane while the browser is on. A past turn's step opens it only when the person clicks it. A pane the person closes stays closed until the next turn's step or a click.
 - The pane mints a viewer link with `POST /browse/embed` each time it shows the viewer, because the router honors a link once. It mints when the pane opens, when the tab becomes visible again, when the network comes back, on Reload, and when the viewer posts `{type: "browser-viewer-closed"}`. It never mints on a timer.
 - The pane checks that message's `source` against its own frame, because the sandboxed frame's origin is `null`. Every router refusal of the view is a page that posts that message with a close code. A close that comes before the viewer posts `{type: "browser-viewer-ready"}`, however late, or within 10 seconds of its link, is a failed open, and after two in a row the pane stops asking and offers Try again. A 4401 before ready and 10 seconds or more after the link is the starting page's own link lapsing, so the pane mints again without counting it. On 4503 the pane says every browser is busy, and on 4429 that the person's browser already has 4 tasks open. Neither mints on its own; Try again, the tab coming back and the network coming back still do. The "taking longer" state comes 90 seconds into a wait, and the new links a close brings don't restart that clock.
@@ -1049,20 +1133,20 @@ The agent and the person share one browser beside the chat. On the web, the brow
 On the desktop the shared browser is Electron's own Chromium inside the app's window. It works with a MindsHub account and in bring-your-own-key mode. No browser router, pod, proxy, warm-up or viewer link is involved, and websites see the person's own connection.
 
 - **The bridge.** Electron main serves the routes anton's browser tool calls (`src/main/browser-bridge.ts`) on `127.0.0.1` and a free port. Every request needs this launch's 32-byte key as `Authorization: Bearer`, compared in constant time. The `Host` header must be exactly `127.0.0.1:<port>`, and a request a web browser sends (with `Origin` or `Sec-Fetch-*` headers) is refused, so no web page can drive it. Bodies are capped at 1 MB. There is no `/_embed`, no route that runs script and no cookie export. `GET /healthz` answers `{ok, api}`.
-- **Registration.** Main tells the local server where the bridge is with `PUT /api/v1/runtime-credential/browser {url, token}` (`src/main/browser-register.ts`). It sends it only after the UI sends `browser:ready`, and only to a server this app started or adopted: a start counts once `/health` names the owner the app stamped that server with, and nothing goes to the port while a start runs, since another local process may be the one answering it. It sends it again after every server start (the same started hook as the MindsHub credential) and after a key change. When the window closes, or the UI reloads, it sends an empty pair, which clears it. The server keeps the pair in memory only, and a server that predates the route answers 404, which leaves the browser off.
+- **Registration.** Main tells the local server where the bridge is with `PUT /api/v1/runtime-credential/browser {url, token}` (`src/main/browser-register.ts`). It sends it only after the UI sends `browser:ready`, and only to a server this app started: a start counts once `/health` proves this launch's app secret and the server is the only process listening on its port, and nothing goes to the port while a start runs, since another local process may be the one answering it. It sends it again after every server start (the same started hook as the MindsHub credential) and after a key change. When the window closes, or the UI reloads, it sends an empty pair, which clears it. The server keeps the pair in memory only, and a server that predates the route answers 404, which leaves the browser off.
 - **Accounts.** One profile per account, `<userData>/browser-profiles/<key>` with the key named by the account's data root (`session.fromPath`, folder mode 0700), shared by the account's organizations. It sits under the app's userData because Electron 44 and later keep a `fromPath` session's cookies across a restart only there. An account or organization switch closes every task's tabs and makes a new key, so the old one stops working. The profile and the store follow the account the local server runs on, so they move together with the tasks and the key when the server moves, not when the sign-in does. A launch that can't name its account gets an in-memory profile, whose sign-ins end when the app quits. Saved tabs and signed-in sites live in `<account data root>/browser-host.json`, mode 0600.
 - **Tasks.** Each task has its own tabs (one `WebContentsView` each), an active tab, a control record and a one-at-a-time queue (`src/main/browser-sessions.ts`). At most 6 tasks stay live: opening another closes the least recently used one, and the person's own use (input in the page, the pane's buttons, showing or hiding the task) counts as use. One idle for 15 minutes closes too. Neither ever closes the task the pane shows or one the person holds; when those are all the live tasks, another task gets 503 `at_capacity`. Sign-ins stay: a site's persistent cookies last until the site signs the person out or they sign out of all sites, and its session cookies end when the app quits.
 - **The views.** Each runs sandboxed with context isolation, no preload, no DevTools and Blink's `AutomationControlled` and `SharedWorker` features off, on its own profile, never the app's default session; a popup's page gets the same preferences. Every permission and device request is denied, and a site that asks for a TLS client certificate gets none. Top-level pages are `http` and `https` only, and the LAN stays reachable. Requests a page makes to the local server's port or the bridge's port are canceled, apart from the two kinds the request listener never sees (see Destinations). The user agent loses the app and Electron tokens. Outside macOS the person's Control+W in a page does nothing, since the app menu's Close would close the window and every task's browser with it. The person's reload chord (Command+R on macOS, Control+R elsewhere) reloads the site, and with Shift it reloads past the cache. A tab the pane doesn't draw, a parked one included, stays laid out at the size the pane last drew at, with one pixel in the window's top-left corner, because Chromium gives a hidden view a zero-sized viewport.
 - **Page reads** run in an isolated world (`src/main/browser-page-script.ts`), so element numbers live in that world and nothing is written into the page. Password, one-time-code and card fields, and any field once seen as one of those, never return their value. A watch, started on each new document and when the person takes the browser, marks secret fields so a password the person shows still reads as hidden. Electron runs isolated-world script only once the page stops loading, so the watch starts then: a password shown before the load ends, with no read in between, reads as an ordinary field, and so does one toggled in a closed shadow root before a read has seen it. Ordinary field values are read up to 200 characters. A check frame (Cloudflare, reCAPTCHA, hCaptcha and others) is reported when the person can see it, or by its presence when the page holds it where a read can't see it (a closed shadow root or another frame). A read that takes over 10 seconds answers 409 `page_busy`.
 - **Agent input** (`src/main/browser-input.ts`) attaches the view's debugger for one step, sends only `Input.*` commands plus focus emulation, and detaches when the step ends. The mouse moves along eased paths to a random point inside the element. A type or press step focuses its element rather than clicking it, as on the web. Text is typed key by key, with a tab character inserted as text so typing never moves the focus, and past its first 100 characters it is inserted in chunks, so the longest text the contract takes ends inside the step's time limit. Keys are named as `KeyboardEvent.key` names them (`Enter`, `ArrowDown`, `Control+a`), as on the web, and another spelling gets 400. A type, a select, or a press of a key that edits text into a secret field gets 403 `password_field`; Enter, Tab, Escape and the keys that move or submit still go. Typing checks the focus before every key and stops with 409 `stale_element` once it leaves its field. The paste shortcuts are refused, since the person's clipboard may hold a password, and so is a middle click outside macOS and Windows, which pastes the person's last selection. No key event carries a native key code, so a key the page leaves alone never reaches the app menu, where Control+W would close the window on Windows and Linux, and the agent's keys never reach the pane's own key claims.
 - **Screenshots** are captured in main, scaled to at most 1024 pixels wide, and the element numbers are drawn into the bitmap there (`src/main/browser-screenshot.ts`).
-- **Control.** The agent hands the browser to the person through the API. Only the person's Done in the pane hands it back; the API refuses `holder: "agent"` with 403 `person_only`. While the person holds it, page, action, screenshot, tab and `DELETE /sessions/{id}` calls get 409 `human_in_control`, and a step in flight is cut off, its waits included, and answers 409 too, so no debugger is attached during the person's turn. A step that finished as the person took over answers 200 without its page, and a page read or screenshot that control changed under answers 409. A site's sign-in prompt during the person's own take over leaves the hold theirs.
+- **Control.** The agent hands the browser to the person through the API, which answers the control record plus `watching`, whether the app watches the hand-over for what it waits for (`wait_for`) and hands the browser back by itself once the person did it. The pane reports each change of hands to the chat, as the web viewer does, so a task whose turn ended while the person held the browser carries on once it comes back. Only the person's Done in the pane hands it back; the API refuses `holder: "agent"` with 403 `person_only`. While the person holds it, page, action, screenshot, tab and `DELETE /sessions/{id}` calls get 409 `human_in_control`, and a step in flight is cut off, its waits included, and answers 409 too, so no debugger is attached during the person's turn. A step that finished as the person took over answers 200 without its page, and a page read or screenshot that control changed under answers 409. A site's sign-in prompt during the person's own take over leaves the hold theirs.
 - **Popups** become tabs of the same task, keeping `window.opener` for sign-in flows, but only within a second of an agent step or the person's own input. While the agent holds the browser they open in the background. A site's username and password prompt goes to the person as a form in the pane, and its values go only to that site.
 - **Downloads** land in the account's own folder inside the OS Downloads folder ("Cowork browser"), never loose in it. While the person holds the browser because they took it over themselves, they save at once. Otherwise, the agent's or a page's hand-over included, each one waits, paused in the account's staging folder outside Downloads, until the person picks Save or Don't save in that task's pane; nothing reaches Downloads without that yes. The pane keeps the oldest waiting download on its line and arms Save a moment after it appears, and a task that closes cancels the downloads it left waiting. A task keeps at most 5 downloads waiting and cancels any past them, and a download no task owns is canceled. Two downloads in flight never get one name. On macOS each saved file gets the `com.apple.quarantine` mark, so Gatekeeper checks it before it first opens; a file that can't be marked is removed and reads as interrupted. Chromium writes a download's first bytes to a temporary file in the OS Downloads folder before it moves to staging.
 - **Destinations.** Besides the local server's and the bridge's ports, every page request to MindsHub's own hosts (every name under `mindshub.ai` except the apex and `docs.mindshub.ai`, and all of `mdb.ai` and `4nton.ai`) or to a cloud metadata address (`169.254.0.0/16`, `fe80::/10`, AWS's `fd00:ec2::254`, their mapped forms and metadata names) is canceled, and an agent step that asks for one gets 400 with the reason. A name is also checked by what it answers, through the profile's own resolver: an answer in `169.254.0.0/16` or `fd00:ec2::254` is canceled anywhere, and a loopback answer on the local server's or the bridge's port. An `fe80::` answer is not, since LAN names often give one beside their IPv4 address. Two limits remain. A name that changes its answer between that check and the page's own lookup (DNS rebinding) gets through, and so do a service worker's WebSockets and any WebTransport session, since the request listener sees only a WebSocket that belongs to a frame and no WebTransport at all. Shared workers, whose WebSockets would skip it too, are off in every view. Private ranges and the LAN stay reachable.
 - **The pane** (`LocalBrowserStage.jsx`) mounts no frame. It shows the task once when it opens, reports its stage's bounds as they change, and main places the task's tab there. The native view draws above the page, so the pane parks it off screen while anything draws over it (`lib/nativeOverlay.js`, raised by `Modal`, `OutsidePressLayer`, `Select` and `Combobox` while open, a shown toast, the floating rail drawer, the narrow sidebar popout and the update curtain) or the sign-in form shows. Main also parks it for any stage under 200 px in either direction after the UI zoom, Code mode's hidden panel included, so the page never draws outside its stage. Only main knows the UI zoom, so main answers each show and each new set of bounds with whether it draws there. A stage too small to draw in, in a short window or a zoomed UI, says "Make the window bigger to see the page", during a take over too. Only the answer to the latest bounds counts, so a task that opens again, or the next task, waits for main's answer to its own show. The line never shows while an overlay is open or the sign-in form shows, since those are why nothing draws then. Parked or not, the task stays the one the pane shows until the pane closes or the task changes, so idle close and the live-task cap still spare it. Its header has back, forward, reload, Take over and Done. While the person holds the browser, the hint names where the page is before the agent's reason: an http(s) page's host ("Your turn on example.com: …"), else its scheme and path with no query or fragment ("about:blank"), and never the page's title, so a lookalike page can't pass its words off as the app's. A download waiting for Save gets its own wrapping row, so Save and Don't save stay in the narrowest pane. Every IPC handler answers only the app's own main frame.
 - **Settings** on the desktop say that websites see the person's own connection, that the agent's code runs as the person and can read this browser's sign-ins, that some sites, Google's sign-in among them, refuse sign-in from an app's built-in browser, and that sign-ins last until the site signs the person out or they sign out of all sites, with some sites signing them out when the app quits. While the app is signed in to MindsHub, the model-provider line names MindsHub. Sign out of all sites clears the profile's cookies, storage and cache and the sites the store remembers, and closes every tab.
-- **Usage events.** Every desktop's Settings has "Send anonymous usage events", on by default, in its own group whatever the browser's status. Its help names the agent and MindsDB, which receives the events. Off writes `COWORK_USAGE_EVENTS=false` to the account's dotenv, and main then starts the server with `ANTON_ANALYTICS_ENABLED=false`, which stops all of anton's anonymous events, the browser's three included, from the next time the server starts. The app's own analytics events don't read the switch.
+- **Usage events.** Desktop Settings shows "Send agent usage events" regardless of browser availability. The switch is on by default. The agent sends MindsDB usage events with an installation ID, including events from its browser. Completed turns carry the signed-in user's account and organization IDs. MindsDB can use the installation ID to link other agent events to the same account. Agent events exclude messages and file contents. Browser events also exclude page text and the addresses visited. Turning the switch off writes `COWORK_USAGE_EVENTS=false` to the account's dotenv. On the next restart, the app starts the server with `ANTON_ANALYTICS_ENABLED=false`, which stops the agent's events. The desktop app continues sending its own analytics.
 - **The Electron floor.** The in-app browser holds the person's sign-ins, so it runs only on a supported Electron: 44 or later (`MIN_IN_APP_BROWSER_ELECTRON_MAJOR` in `src/shared/browser-contract.ts`, raised as majors leave support and never lowered). Below it the preload reports `supportsInAppBrowser: false`, the host never starts its bridge and registers nothing, so the shell's turns get no browser tool and the UI shows no pane. `e2e/in-app-browser.spec.ts` skips below the floor.
 - **Version skew.** The preload reports `supportsInAppBrowser`. An older shell has no flag, so the UI shows no desktop pane. A UI that never sends `browser:ready` never gets the browser registered, so its turns get no browser tool.
 - **Limits.** At most 6 live tasks (another gets 503 `at_capacity` when the pane shows or the person holds all six), 20 tabs per task, and 100 saved tabs per project (a new name past them gets 409 `too_many_saved_tabs`), the same per-project number as the web, which `saved_tabs.json`'s `limits` pins.
@@ -1107,7 +1191,7 @@ The server updater detects how `cowork-server` was installed (from the tool venv
 - **git install** — re-pulls the configured branch/tag HEAD for `cowork-server` **and** `anton` (trigger: changed remote commit SHA via `git ls-remote`)
 - **PyPI install** — version comparison against [PyPI](https://pypi.org/project/cowork-server/), then `uv tool install --upgrade`
 
-After an upgrade the server is restarted and probed via `/health`; on failure the previous version is reinstalled automatically, and the rollback itself is health-verified (a still-broken rollback raises a critical notification rather than being reported as recovered). If the server is **down**, an available server update is applied immediately regardless of update mode — recovery, not routine maintenance. Set `COWORK_SERVER_DISABLE_AUTOUPDATE=1` to opt out.
+After an upgrade the server is restarted and probed via `/health` and an authenticated route; on failure the previous version is reinstalled automatically, and the rollback itself is health-verified (a still-broken rollback raises a critical notification rather than being reported as recovered). A new build that fails after migrating its database does not strand the previous one: cowork-server copies the database to `cowork.db.pre-migration` before a pending migration, and the app puts that copy back before the previous version starts (`src/main/migration-backup.ts`; see [docs/update-behavior.md](docs/update-behavior.md#the-pre-migration-database-backup) for when it restores and deletes the copy). If the server is **down**, an available server update is applied immediately regardless of update mode — recovery, not routine maintenance. Set `COWORK_SERVER_DISABLE_AUTOUPDATE=1` to opt out.
 
 See `src/main/server-updater.ts` for the implementation.
 
@@ -1138,10 +1222,10 @@ The React UI updates via a separate public repo: [`mindsdb/antontron-releases`](
 How it works:
 
 1. Code is merged to `main` — **every** push to `main` runs the prod pipeline (`prod-build-deploy.yml`), whose `auto-release` job computes a CalVer version (e.g. `2.26.7.16.1`) via the shared `calver-release.yml` reusable in [mindsdb/github-actions](https://github.com/mindsdb/github-actions), tags it, builds the prod installer, and calls `publish-ui` with that exact version, so the UI bundle and the prod app installer always publish the **same** version
-2. The `publish-ui` workflow builds the renderer (with the version baked into `__APP_VERSION__`) and creates a `.tar.gz` bundle with a SHA-256 checksum
-3. Using a `RELEASES_TOKEN`, it pushes the bundle as a GitHub Release and updates `latest.json` on GitHub Pages — both on the public `antontron-releases` repo
+2. The `publish-ui` workflow builds the renderer (with the version baked into `__APP_VERSION__`) in one job. A second job, which holds only the signing key and installs nothing, signs it with `scripts/sign-ui-bundle.mjs`. It writes the signed file list (`ota-manifest.json` and `ota-manifest.sig`) into the bundle, packs the `.tar.gz`, and signs the tarball's SHA-256, the version and the server floor for `latest.json`
+3. A third job uses the `RELEASES_TOKEN` to push the bundle as a GitHub Release and update `latest.json` on GitHub Pages, both on the public `antontron-releases` repo
 4. The app checks `latest.json` at launch and every 4 hours (static file, no auth, no API rate limits)
-5. An update is taken only if it passes the safety gates: strictly newer than the installed UI (no downgrades), SHA-256 verified, the server-first coupling held (a failed server update defers the UI), and any declared `min_server_version` floor satisfied
+5. An update is taken only if it passes the safety gates: `latest.json` carries a valid Ed25519 signature, the tarball matches the signed SHA-256, the extracted folder matches its signed file list, the signed version is strictly newer than the installed UI (no downgrades), the server-first coupling held (a failed server update defers the UI), and any declared `min_server_version` floor satisfied
 6. **The update is applied automatically at boot** — the UI reloads silently, no user choice involved. There is no manual/auto setting in Settings anymore (ENG-858); `UI_UPDATE_MODE` in `~/.anton/.env` remains as an env-only support/QA escape hatch, not a user-facing preference. A mid-session periodic check (every 4h) still only surfaces a banner and never auto-applies, so a long-running session can always see and apply an update without an unplanned reload. A freshly-swapped bundle must finish loading within 15s or it is rolled back and quarantined. See [docs/update-behavior.md](docs/update-behavior.md) for the full timing rules.
 
 ### Shell updates (auto-update / installer)
@@ -1151,7 +1235,7 @@ The Electron **shell** (`src/main/`, preload, native deps) can't hot-swap itself
 - **Automatic (ENG-850)** — packaged `stable` and `prod` builds carry a channel-specific [`electron-updater`](https://www.electron.build/auto-update) feed under `downloads.mindshub.ai/mindshub-cowork/updates/`. It checks at boot and every 4h — and every 30 minutes once a build is downloaded and waiting for a restart, so the pending installer can't go stale while the feed moves on — downloads the new build in the background, and installs it on the next relaunch (auto mode installs on a normal quit; the quit path first drains any in-flight UI/server apply so the two can't overlap). Enabled by default on both **stable** and **prod** (stable led the rollout ring); `SHELL_AUTO_UPDATE_ENABLED=false` is the emergency kill switch for either ring. `preview`/`dev` fail closed. A downloaded target is persisted so the next launch can detect and report a shell update that didn't actually apply. Signature/checksum failures are terminal for auto-update and fall back to the manual path.
 - **Manual notice (ENG-849)** — a `prod`-only fallback (also shown when auto-update is disabled or has failed): the poll compares the installed shell CalVer against `shellVersion` in `latest.json` and, if newer, shows a dismissible "New version available — Download" banner (per-version dismissal) linking to the installer on `downloads.mindshub.ai`. **Detection only** — it never downloads or installs.
 
-Both surface in the sidebar and in Settings → Updates. See `src/main/shell-auto-update-runtime.ts` (auto-update state machine) and `checkForShellUpdate()` in `src/main/updater.ts` (manual notice).
+Both surface in the sidebar and in Settings → Updates, through the one update coordinator (`src/shared/update-coordinator.ts`) that also folds in the UI/server OTA state, so the two surfaces show the same banner and the same single Restart. See `src/main/shell-auto-update-runtime.ts` (auto-update state machine), `checkForShellUpdate()` in `src/main/updater.ts` (manual notice), and "The update coordinator" in `docs/update-behavior.md`.
 
 #### Publishing
 
@@ -1159,9 +1243,8 @@ Both surface in the sidebar and in Settings → Updates. See `src/main/shell-aut
 | --- | --- | --- |
 | **Push to `main`** (normal path) | Every merge — the release train's auto-release calls `publish-ui` | Canonical CalVer, identical to the prod installer (e.g. `2.26.7.16.1`) |
 | **Manual dispatch** | [Actions UI](https://github.com/mindsdb/cowork/actions/workflows/publish-ui.yml) → Run workflow — re-publish/backfill | Entered version, or derived from `git describe` if empty |
-| **Tag push** | `git tag ui-v2.26.7.16.2 && git push origin ui-v2.26.7.16.2` — UI-only release | From the tag |
 
-The workflow checks for duplicate versions and skips if already published. Because the client refuses downgrades, un-shipping a bad bundle means publishing a **newer** fixed version, not re-pointing `latest.json` at an older one.
+The signing job runs in the `ui-signing` GitHub environment, which admits only `main`, so a dispatch from any other branch stops before it signs. The workflow checks for duplicate versions and skips if already published. Because the client refuses downgrades, un-shipping a bad bundle means publishing a **newer** fixed version, not re-pointing `latest.json` at an older one.
 
 #### Verifying a deploy
 
@@ -1171,23 +1254,27 @@ The workflow checks for duplicate versions and skips if already published. Becau
 
 ### Security
 
-- Every UI bundle is integrity-checked with **SHA-256** before extraction
-- Checksum mismatch → update discarded, app loads last known good UI
+- Every UI bundle is signed with **Ed25519** at release. The signing job holds `UI_SIGNING_KEY` and runs nothing but `scripts/sign-ui-bundle.mjs`. The app trusts only the public key in `src/main/ui-release-public-key.ts`, and the signer refuses a key whose public half differs from it. An unpackaged run (`npm run dev`, the e2e suites) also trusts `COWORK_OTA_TEST_PUBLIC_KEY`; a packaged build never reads it.
+- At download, the app checks the signature on `latest.json`, then the tarball against the signed SHA-256 before extraction, then the extracted folder against its signed file list. A missing, changed or extra file, or a symlink, discards the update, and the app keeps the UI it has.
+- Right before **every load** of the main window from the cache, the app checks the folder against its signed file list again and hashes every file. Every load means the first load, sign-out, a sign-in that changes the data root, View → Reload and Force Reload, and the page reloading itself. A slot that fails is deleted and the bundled renderer loads, so the next check downloads a clean bundle. The version and the server floor come from the signed manifest. The UI version the app reports is the version of the slot the window loaded, and only while the app can still read files from that slot. So it reports no UI version while the bundled renderer runs, after the app refuses the slot, and between an activation and the reload that follows it.
+- While the window runs, a `file://` handler serves every file of the loaded update through `readServedUiFile` in `src/main/ui-updater.ts`. It returns a file only when its SHA-256 matches the manifest verified at that load. A changed file gets a 404, and the app refuses the slot, so the next load serves the bundled renderer. Files outside the UI cache pass through the handler unchanged. Chromium does not load a dedicated worker's script through that handler, so only the folder check before the load covers one. The renderer starts no worker today.
 - Previous UI version kept on disk for automatic **rollback**; a bundle that fails its post-swap load check is rolled back and **quarantined** (never re-applied)
-- Cache slots carry versioned provenance (`.ota-meta.json`) and are served only when strictly **newer than the bundled renderer** — a stale or legacy cache can never downgrade the UI
+- A cache slot is served only when its signed version is strictly **newer than the bundled renderer**, so a stale or legacy cache can never downgrade the UI. A slot an older shell wrote from an unsigned bundle has no signed manifest, so it is deleted at the first launch. A slot an older shell took from a signed bundle also holds that shell's `.ota-meta.json`; the app removes that file once the signature checks out, and then checks the slot's files as usual.
 - OTA runs only in `prod` builds; the gate fails safe to OFF if the packaged build kind is missing or unrecognized
 - All downloads over HTTPS
-- `RELEASES_TOKEN` only has write access to the public releases repo — source code is never exposed
+- `RELEASES_TOKEN` only has write access to the public releases repo, and it can't publish a bundle the app accepts, because it never meets the signing key
 
 ### Boot sequence
 
 ```
 App starts
-  ├─ If DEV_MODE is set → load Vite dev server or bundled renderer, skip OTA
+  ├─ If DEV_MODE=full → load the bundled renderer, skip OTA
+  │   (DEV_MODE=live loads the Vite dev server in an unpackaged run only)
   ├─ Load cached UI (instant, no network needed)
-  │   └─ Served only if: OTA enabled (prod build) + valid provenance
-  │      + strictly newer than bundled + server-compat floor verified;
-  │      otherwise the bundled renderer loads
+  │   └─ Served only if: OTA enabled (prod build) + signed manifest valid
+  │      + signed version strictly newer than bundled + server-compat floor
+  │      verified + every file matches the signed list (hashed now);
+  │      otherwise the bundled renderer loads, and a slot that failed is deleted
   ├─ Start cowork-server (spawn process, poll /health while the child lives)
   └─ After renderer loads: boot update check (UI manifest + server, in parallel)
       ├─ apply now (server first, then UI, health-checked reload) — unless the
@@ -1200,21 +1287,24 @@ The app **never blocks on a network request** — it always loads immediately fr
 ### File layout (on disk)
 
 ```
-{userData}/ui-cache/
-  version.json          # { "version": "1.2.0" }
-  current/              # Active renderer bundle
+{userData}/ui-cache/            # prod; other build kinds use <cowork home>/ui-cache/
+  current/              # Active renderer bundle, with ota-manifest.json and ota-manifest.sig
+  staging/              # A download, checked before it replaces current/
   previous/             # Rollback copy
+  rejected.json         # A version that failed its post-swap load check
 ```
 
 On GitHub (`mindsdb/antontron-releases`):
 
 ```
 gh-pages branch:
-  latest.json           # { "version": "1.2.0", "url": "...", "sha256": "..." }
+  latest.json           # { "version", "url", "sha256", "signed", "signature", ... }
+                        # signed: base64 of {kind, schema, version, sha256, minServerVersion}
+                        # signature: base64 Ed25519 signature over those bytes
 
 GitHub Releases:
   ui-v1.2.0/
-    ui-bundle.tar.gz    # The renderer build output
+    ui-bundle.tar.gz    # The renderer build output, with its signed file list
 ```
 
 ---
@@ -1236,9 +1326,9 @@ The single source of truth for the app version is [`package.json`](package.json)
 - Push `v*` tags directly — same protection applies.
 - Edit `"version"` in `package.json` outside a dedicated bump PR — keep version bumps small and reviewable.
 
-Anything under [`.github/`](.github/) is owned by `@mindsdb/devops` via [CODEOWNERS](.github/CODEOWNERS). PRs touching workflows require their review.
+A PR that changes anything under [`.github/`](.github/) needs an approval from `@mindsdb/infrastructure`. An organization ruleset requires it on `staging` and `main`.
 
-For hotfixes or out-of-band releases, coordinate with `@mindsdb/devops` to bypass the tag ruleset. The prod upload job still verifies `package.json` version matches the release tag.
+For hotfixes or out-of-band releases, coordinate with `@mindsdb/infrastructure` to bypass the tag ruleset. The prod upload job still verifies `package.json` version matches the release tag.
 
 ### Building locally
 
@@ -1312,7 +1402,7 @@ npm run dist:mac
 # electron-builder will: sign -> notarize -> staple -> create DMG
 ```
 
-The `electron-builder.yml` config and `scripts/notarize.js` hook are already included in this repo. The hardened-runtime entitlements (`build/entitlements.mac.plist`) are required because Electron uses JIT and dynamic linking.
+The `electron-builder.yml` config and `scripts/notarize.js` hook are already included in this repo. The hardened-runtime entitlements (`build/entitlements.mac.plist`) are required because Electron uses JIT and dynamic linking. They grant neither `allow-dyld-environment-variables` nor `disable-library-validation`, so the app and its helpers load only libraries signed by the same team (see [Release hardening](#release-hardening)).
 
 #### Troubleshooting
 
@@ -1349,25 +1439,84 @@ Export-PfxCertificate -Cert $cert -FilePath cowork-dev.pfx -Password (ConvertTo-
 
 </details>
 
+### Release hardening
+
+A packaged build closes the ways a program running as the user could start the app's own binary and load code of its own into it.
+
+- **Electron fuses.** `electronFuses` in `electron-builder.yml` writes five fuses into every packaged build before signing, on both slices of the universal macOS app. `runAsNode`, `enableNodeOptionsEnvironmentVariable` and `enableNodeCliInspectArguments` are off. `enableEmbeddedAsarIntegrityValidation` and `onlyLoadAppFromAsar` are on. `grantFileProtocolExtraPrivileges` stays at Electron's default (on): with it off, Electron no longer serves `app.asar` over `file://`, and the main window loads its renderer that way, so it can go off only once the renderer loads through a custom scheme. `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` and `--inspect` have no effect. On macOS and Windows, Electron checks the archive header against the packaged hash when it opens `app.asar` and verifies file contents as it reads them. Linux builds use `onlyLoadAppFromAsar`; Electron provides embedded archive integrity checks on macOS and Windows only. `resetAdHocDarwinSignature` re-signs an unsigned local build ad hoc, so it still launches on Apple Silicon. `scripts/release-fuses.mjs` holds the expected values, and `src/main/release-hardening.invariant.test.ts` pins the config to them. To read a build's fuses, use `npx @electron/fuses read --app <path>`. On a universal app, that reads only the first slice, and `checkFuses` in `scripts/release-fuses.mjs` reads every slice.
+- **Entitlements.** The app and its helpers are signed without `allow-dyld-environment-variables` and `disable-library-validation`.
+- **Launch switches.** A packaged build exits at start, before any window exists, when its command line carries a switch that hands it or its traffic to whoever started it. The list is `DENIED_LAUNCH_SWITCHES` in `src/main/launch-guard.ts`. It holds `--remote-debugging-port` and `--remote-debugging-pipe`, the switches that start a caller-chosen program in place of a child process, and the switches that expose the app's HTTPS traffic. It also holds `--host-rules` and `--host-resolver-rules`, which redirect the app's requests, `--disable-web-security`, which turns off the same-origin policy, and `--js-flags`, which passes the caller's flags to V8. The tracing switches `--trace-startup`, `--trace-config-file`, `--trace-perfetto-config`, `--trace-perfetto-config-file`, `--enable-tracing`, `--trace-to-console` and `--enable-background-tracing` are on the list too: with the `netlog` category, a trace writes the app's request headers, tokens included, to a file or the console the caller names. For the same reason, the build refuses an `--enable-features` value that names `EnablePerfettoSystemTracing` (`DENIED_LAUNCH_FEATURES`), which hands a trace to a system tracing service; other features stay allowed. The build also refuses a `--proxy-bypass-list` that removes Chromium's loopback exemption (`<-loopback>`): the local server speaks plain HTTP on loopback, so a proxy would read its traffic. Other proxy switches and bypass lists stay allowed. It also refuses `NODE_USE_ENV_PROXY=1`: Node reads it before the main script runs, and with `HTTP_PROXY` it would send main's own requests to the local server through that proxy. A refused launch writes its reason line and a diagnostic line to stderr, appends the diagnostic to `launch-guard.log` in Electron's logs folder (`app.getPath('logs')`, read before the app sets its name: `~/Library/Logs/<package name>` on macOS), and exits with status 1. For a prod build, that is the folder Help → "Reveal Logs in Finder" opens ("Show Logs in Explorer" on Windows, "Show Logs in File Manager" on Linux). A staging or preview build's Help item opens the `logs` folder under its own Cowork home instead, so look for `launch-guard.log` in Electron's logs folder. The same `<-loopback>` rule can also arrive through an operating system proxy setting or a proxy environment variable, and either can change while the app runs. So the main window's token listener asks the session how it routes each request to the local server, as its last check before it adds the bearer token and the window proof, after any wait for a server start (`src/main/loopback-proxy.ts`). When the route is anything but `DIRECT`, the listener cancels the request and logs the `ERROR` diagnostic `launch_guard_refused_loopback_proxied`, once per session. An ordinary manual or PAC proxy keeps loopback `DIRECT`, and the window's own `file://` load never waits on a proxy lookup. At start, the build also deletes `SSLKEYLOGFILE` and `NODE_TLS_REJECT_UNAUTHORIZED` from its environment. It deletes the development overrides that choose the local server, what gets installed and where tokens go as well (`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `COWORK_SERVER_DIR`, `COWORK_SERVER_PACKAGE`, `ANTON_PACKAGE`, `COWORK_SERVER_REF`, `ANTON_REF`, `COWORK_SERVER_CHANNEL`, `COWORK_SERVER_MIN_VERSION`, `MINDS_API_HOST` and `ANTON_DEVTOOLS`), so it uses the values baked in at build time. `SCRUBBED_LAUNCH_ENV` in `src/main/launch-guard.ts` holds the list. The only exception to the refusals and to the route check is a run whose Node inspector is active, which only a copy with the inspector fuse turned back on can reach. To debug, use `npm run dev` or `npm run dev:debug`.
+- **HTML lint mode.** anton checks generated pages by running this binary with `ANTON_HTML_LINT_TARGET`. A packaged build runs the lint runner shipped inside `app.asar` (`src/main/html-lint-runner.ts`) and ignores `ANTON_HTML_LINT_RUNNER`. The lint window serves a file target from its own folder through a lint-only scheme, so module scripts and `fetch` of sibling files work as they do in the app's viewer. The folder sits under `cowork-lint://artifact/page/`, not at the origin root, so a root-absolute reference such as `/app.js` fails the lint as it fails in the viewer. An unpackaged run still loads the runner anton names.
+- **Certificates.** With the `nodeOptions` fuse off, Electron removes `NODE_EXTRA_CA_CERTS` from the environment. Desktop main's own Node HTTPS clients trust the operating system's root store, and the Node programs the server starts get `NODE_USE_SYSTEM_CA=1`, so a corporate root installed in the system store keeps working for them. The Python server itself still honors `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` and `HTTPS_PROXY` from the environment the app starts with. On Linux, `SSL_CERT_FILE` and `SSL_CERT_DIR` also replace the paths Node reads the system store from.
+- **CI.** The macOS and Windows builds run `scripts/release-app-check.mjs` on the app before upload: the fuses, and on macOS the entitlements. The macOS and Windows setup smokes run the same checks on the installed app. They then launch the installed app with a throwaway profile: it exits 1 on `--host-rules`, ignores `ELECTRON_RUN_AS_NODE`, and keeps running after a plain launch. Only then do they turn the inspector fuse back on in a copy of the app, which they re-sign ad hoc on macOS, and drive that copy with Playwright. The nightly pack smoke checks the fuses of an unsigned `--dir` build.
+
+Known limits:
+
+- The Windows installer installs per user by default, so a program running as the user can rewrite the installed `.exe`, fuses included. On macOS, the `.pkg` postinstall hands the whole app bundle to the console user when that user is an admin (`chown -R "$user:staff"` in `build/pkg-scripts/postinstall`), so the app can update without a password prompt. For an admin, the app, its `Info.plist` and `app.asar.unpacked` are then user-owned, and macOS App Management is the only barrier to a program that changes them. A standard user's install stays root-owned.
+- `app.asar.unpacked` falls outside asar integrity. It holds only native files: the `.node` modules, node-pty's `spawn-helper` and the other files the app runs by path. The modules' JavaScript sits inside `app.asar`. On macOS, library validation checks only the Mach-O files the app loads, so it covers the `.node` modules and nothing else in that folder.
+- An older bundle MindsDB signed can be put back in the UI cache, as long as it is newer than the bundled renderer.
+
+#### Driving a packaged build with Playwright
+
+Test automation can't drive an installed build. The launch guard refuses `--remote-debugging-port`, and the inspector fuse keeps Node's inspector off, which Playwright's `_electron.launch` waits for. Automation drives a copy instead, which `npm run inspectable-copy` makes from the installed app:
+
+```bash
+npm run inspectable-copy -- "/Applications/MindsHub Cowork (Staging).app" ~/cowork-qa
+```
+
+On Windows, pass the installed `.exe`, for example `"$env:LOCALAPPDATA\Programs\anton\MindsHub Cowork (Staging).exe"`.
+
+The script (`scripts/inspectable-copy.mjs`, the same code the setup smokes run) checks that the installed app carries the release fuses. It copies the app into `<folder>/app` and turns the inspector fuse back on in the copy alone, and on macOS it signs the copy again ad hoc. It checks that the copy differs from the release in that one fuse, and it leaves the installed app as shipped. It also sets up a test profile in `<folder>/profile`, kept across runs. In the `.env` of every account the profile holds, it turns off shell auto-update and pins the UI version, so the build under test stays the same during a run. The app reads `.env` from the signed-in account's own folder, so run the script again after a new test account first signs in. It prints the copy's executable, its build kind, and the environment and arguments that run it in that profile:
+
+```js
+const { executable, env, args } = JSON.parse(printed);
+const app = await _electron.launch({ executablePath: executable, env: { ...process.env, ...env }, args });
+```
+
+Pass `env` as printed. It points the copy's home and temp folders into the profile and fixes the copy's build kind, so a `COWORK_BUILD_KIND` in your shell can't move it to another data home. Without it, the copy runs in your real profile and asks for the installed app's Keychain items, so deny those prompts. To refresh the copy after an update, delete `<folder>/app` and run the script again. A harness that starts the copy itself and attaches with `connectOverCDP` adds `--inspect=0` beside `--remote-debugging-port`. Without it, the copy refuses the switch as the installed app does. DevTools listens on `127.0.0.1` only.
+
+The copy can't stand in for everything. On macOS it no longer carries MindsDB's Developer ID signature, so Keychain access, privacy permissions and auto-update don't behave as they do in the installed app. A test profile also has no connector OAuth client credentials, because the `.pkg` stages them under the user's real home. Test those on the installed app by hand. The script makes no copy on Linux.
+
 ---
 
 ## CI/CD
 
-> Relevant for maintainers shipping desktop releases.
+### Test runners
+
+The macOS job runs the quarantine attribute and case-insensitive path tests, checks the native preview sandbox, and builds a fixed CalVer shell for the ten OTA lifecycle tests. The job checks the reported case outcomes so a skipped native assertion fails the job. Linux runs the real Electron quit test with `xvfb-run --auto-servernum -- npx playwright test e2e/quit-signals.spec.ts` after `npm ci` and `npx install-electron --no`.
+
+The inline artifact browser fixtures load the HTML injector from a pinned public cowork-server checkout. Locally, set `COWORK_SERVER_SOURCE` to that checkout before running `npm run test:fixtures`, or put it at `../cowork-server`. The injector uses Python 3 and the server's own preview shim and PDF helpers. All three fixture variants require it. The pin is the `ref` of the `browser-fixtures` job's server checkout in `.github/workflows/tests-unit.yml`. Bump it whenever a path in that checkout's sparse list changes on cowork-server's `staging` branch, such as `cowork/services/preview_shim.*`, `cowork/services/comments_layer.py`, or `cowork/services/pdf_viewer/`.
+
+PRs that change mobile files run the session tests on a fresh Android emulator with networking disabled. Mobile smoke builds the staging shell and verifies both APK package IDs before installing the isolated `.sessiontest` app. The restart test saves its session in one process and restores it after a force-stop. To run the same checks on a disposable offline emulator, point `ANDROID_HOME` to your SDK, sync Android with `COWORK_ENV=staging npx cap sync android` in `mobile`, then run these commands from `mobile/android`.
+
+```sh
+./gradlew -PcoworkTestApplicationId :app:assembleDebug :app:assembleDebugAndroidTest
+bash run-device-tests.sh
+```
+
+### What the PR test result covers
+
+Open **PR tests** for the result on the PR's merge revision. On an ordinary PR, a label change reuses the newest test result for the same merge revision: an earlier revision run, or an earlier label run that ran its tests fresh. A newer failed or canceled result blocks reuse, and a failed or canceled deploy or installer job does not void a passing test result. If the newest result is still running, CI waits up to 25 minutes for it before running fresh tests. The check for label events runs the verifier from the base branch, so a change to the verifier applies after it merges. New commits cancel superseded revision tests, including a label run's fresh tests. A label run on a revision that a newer commit already replaced skips its fresh tests, and its **PR tests** stays red. Forks run their own tests.
+
+On a `staging` to `main` PR in this repository, CI can use matching staging results for three jobs: the main `test` job, the Windows signing contracts, and the locked-server installer. The `test` job covers the reuse-decision tests, typecheck, both setup-smoke contracts, the page signer, the inspectable-copy check, the purity guard, the translation checks, and Vitest with coverage. The evidence step links the source run attempt and checks each expected job and runner. A later staging job that fails or is canceled, such as installer signing, does not void those three results. Missing or incomplete evidence starts fresh tests immediately, and so does a staging result more than seven days old. The check runs once, when the PR event arrives. A push to `staging` usually reaches the release PR while the staging tests still run, so the release PR then runs fresh tests. Reuse applies when the release PR opens, reopens, or gets a label after the staging tests pass. PR lint compares against the merge commit's first parent. The release-server installation matrix checks live downloads, and the nginx check installs the current distribution package. The SPA wrapper resolves its transitive Python dependencies at install time. These jobs run fresh alongside the renderer build, browser fixtures, and document preview. [PR test suite](.github/workflows/pr-test-suite.yml)
+
+A push or an installer label change rebuilds every macOS or Linux platform whose label the PR carries and revokes an outstanding Windows signing approval. Other labels leave installer builds running. A new commit cancels the image build and scan that an earlier commit started. A re-run of an earlier commit's run waits for the current image build and scan instead of canceling them. A new commit does not cancel a label run's build. That build finishes, and its deploy then skips because the head moved. PR environment deploys run one at a time per PR. A deploy that has started can finish, and each queued deploy checks the live PR head, the `deploy` label, and the pin labels before it updates the environment. Adding `redeploy` to a PR that carries `deploy` rebuilds the current revision and redeploys its PR environment. Removing `redeploy` starts no build or deploy, so remove it before adding it again. [PR pipeline](.github/workflows/dev-build-deploy.yml)
 
 ### Installer build flow
 
-Installers are built on GitHub-hosted runners (required for Apple notarization and SSL.com signing) and uploaded to S3 from the self-hosted `mdb-prod` pod.
+> Relevant for maintainers shipping desktop releases.
+
+Installers are built on GitHub-hosted runners (required for Apple notarization and SSL.com signing) and uploaded to S3 from a GitHub-hosted runner too.
 
 | Flavor | Trigger | S3 destination |
 | --- | --- | --- |
-| **preview** | PR with `signed-macos-pkg` or `signed-windows-ev` label | `s3://anton-installer/mindshub-cowork/{mac,windows}/previews/` |
+| **preview** | PR with `signed-macos-pkg`, or a fresh `signed-windows-ev` label applied by a maintainer with write access to the current revision | `s3://anton-installer/mindshub-cowork/{mac,windows}/previews/` |
 | **stable** | Push to `staging` | `s3://anton-installer/mindshub-cowork/{mac,windows}/snapshots/` + `mindshub-cowork-staging.{pkg,exe}` + `staging.json` |
 | **prod** | Push to `main` (via the CalVer release) | `s3://anton-installer/mindshub-cowork/{mac,windows}/mindshub-cowork-{version}.{pkg,exe}` + `mindshub-cowork-latest.{pkg,exe}` + `latest.json` |
 
 ### S3 layout
 
-The bucket is **`anton-installer`** in `us-east-1`. It is **private** — no public reads, no public ACLs. Everything is served through CloudFront. AWS credentials come from the `mdb-prod` pod's IAM role (not GitHub secrets). The role has `s3:GetObject`, `s3:PutObject`, `s3:ListBucket` and `s3:DeleteObject` on `arn:aws:s3:::anton-installer` and `arn:aws:s3:::anton-installer/*`, granted by the `AllowS3AntonInstallerAccess` statement in `templates/eks-oidc-roles/github-runner.tf` in the `mindsdb/terraform` repo.
+The bucket is **`anton-installer`** in `us-east-1`. It is **private** — no public reads, no public ACLs. Everything is served through CloudFront. AWS credentials come from the `github-cowork-installer` IAM role, which the upload job assumes over GitHub OIDC (not GitHub secrets). The role has `s3:ListBucket` and `s3:GetBucketLocation` on `arn:aws:s3:::anton-installer`, and `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*`, from `templates/eks-oidc-roles/github-cowork-installer.tf` in the `mindsdb/terraform` repo. Only pull request jobs and jobs on `staging` or `main` of this repository may assume it.
 
 ```
 s3://anton-installer/
@@ -1398,6 +1547,8 @@ That rule is prod's, because prod is where a version is cut once and its URL is 
 
 Wherever create-only does apply, only a genuine `404` from S3 counts as "not published yet"; a `403`, a throttle or an expired token stops the release rather than being read as absence. The same rule governs the updater payloads under `updates/`, which are immutable in both channels.
 
+**Builds without the launch guard are removed once a guarded build reaches prod.** "Published once" means a version's bytes never change, not that they stay forever. After the first prod release whose build carries the launch guard and the release fuses, the builds made before it are deleted under `mindshub-cowork/` and `anton/`: the versioned prod installers, the stable snapshots, the PR previews and the payloads under `updates/{prod,stable}/{mac,windows}/`. The manifests, the `-latest` and `-staging` aliases, every blockmap, `redirect.html` and `assets/` stay. The deletes are plain deletes, which the bucket's versioning keeps restorable for 30 days. A CloudFront invalidation follows them, so a removed key answers `403` or `404` at both download hostnames. Recovery means a newer release rather than restoring an old build, because the shell updater refuses a downgrade.
+
 **Object headers** are set at publish time, because CloudFront otherwise applies its own one-hour default to everything:
 
 | Object | `Cache-Control` | Why |
@@ -1412,7 +1563,7 @@ Installers also carry `Content-Type: application/octet-stream` and `Content-Disp
 
 No sidecar `.sha256` files are published. The checksum lives in `latest.json`, and OS-level signature verification (Apple notarization, SSL.com EV) remains the tamper guarantee.
 
-> **Lifecycle tip**: set bucket lifecycle rules to auto-expire objects under `previews/` (e.g. 14 days) and `snapshots/` (e.g. 60 days) to keep costs bounded. Prod objects have no expiration. The bucket has no `abort_incomplete_multipart_upload` rule today, so a failed upload leaves billable orphaned parts.
+> **Lifecycle**: the bucket's one lifecycle rule expires noncurrent versions after 30 days, removes expired delete markers, and aborts incomplete multipart uploads after 7 days. Nothing expires a current object, so `previews/` and `snapshots/` builds stay until someone deletes them.
 
 ### Public downloads at `downloads.mindshub.ai`
 
@@ -1457,7 +1608,7 @@ CloudFront behavior:
 
 > **Check these URLs by their bytes, not their status.** A correct status still cannot tell a current object from a stale one, which is the failure an immutable key is most exposed to. And `curl --retry` fires only on a timeout or a 408/429/5xx, so it does not cover the case that actually needs waiting: a key created moments ago, shadowed by an edge that cached the `404` for it. Both checks in the release parse the body and compare a checksum, and wait in an explicit loop.
 
-> **Cache invalidations**: the aliases carry `max-age=60`, so a stale edge copy expires in a minute and a release needs no invalidation to become visible. Versioned URLs are immutable and never need one. Nothing in the release calls for an invalidation, though the `mdb-prod` runner does hold `cloudfront:CreateInvalidation` on `*` already, through the inline sam-deploy policy attached to the same role.
+> **Cache invalidations**: the aliases carry `max-age=60`, so a stale edge copy expires in a minute and a release needs no invalidation to become visible. Versioned URLs are immutable and never need one. Nothing in the release calls for an invalidation, and the upload role holds no CloudFront permission.
 
 The upload, download, and setup checks watch different parts of this path. [`upload-installer-to-s3.yml`](.github/workflows/upload-installer-to-s3.yml) verifies its own work before the release goes green: it re-reads every uploaded object from S3 and compares checksums, then fetches the manifest over the CDN, checks its `sha256` against the installer the run built, and asserts the versioned URL answers a `Range` request with a `206` and a stable ETag. [`release-smoke.yml`](.github/workflows/release-smoke.yml) then downloads the result in a real Chromium, the way a user does, and runs nightly to catch a key that was correct at publish time and has since drifted. The release runs it against the **prod channel only**, passing the version it just tagged: `staging.json` is written by a push to `staging`, so asserting it from the prod pipeline would fail a release that worked, and without the version the suite would pass just as happily against the manifest the previous release left behind. The nightly run takes both channels and pins neither.
 
@@ -1465,7 +1616,9 @@ The upload, download, and setup checks watch different parts of this path. [`upl
 
 Stable and prod pipelines finish their running release before starting a newer one, so a new push cannot cancel a published package's setup check. A setup failure fails `build-installers`; prod's dependent OTA UI publish and download smoke wait on that result and will skip on failure.
 
-The check verifies the package checksum, signature, and notarization assessment, then installs it on a disposable GitHub-hosted macOS runner. Playwright opens the installed executable with a fresh home and browser profile. The app must report that all its data paths stay in that profile and that it cannot find an existing `uv`, including in system package-manager directories. A runner that already has `uv` fails preparation; the check does not remove shared tools or silently skip bootstrap.
+The check verifies the package checksum, signature, and notarization assessment, then installs it on a disposable GitHub-hosted macOS runner. It checks the installed app's fuses and entitlements, the same checks the build runs before upload. `scripts/installed-app-checks.mjs` then launches the installed app itself three times, each with a throwaway home and Chromium profile, and kills each launch and its child processes before the next. The app must exit with status 1 and the launch guard's stderr line on `--host-rules`, must never print the `-e` marker under `ELECTRON_RUN_AS_NODE=1`, and must still be running about 20 seconds after a plain launch.
+
+The installed app keeps Node's inspector off, so Playwright can't drive it. The check copies the app with `ditto`, turns the inspector fuse back on in the copy, and re-signs the copy ad hoc without the hardened runtime. It then confirms that the copy's fuses differ from the release's in that one fuse only. Playwright opens the copy with a fresh home and browser profile. The app must report that all its data paths stay in that profile and that it cannot find an existing `uv`, including in system package-manager directories. A runner that already has `uv` fails at "Launch and isolate app"; the check does not remove shared tools or silently skip bootstrap.
 
 The harness invokes the app's existing setup IPC without signing in or providing model credentials. It captures the real progress events and requires Install uv, Install cowork-server, Verify installation, and Start server to finish `done`, followed by a healthy server. A startup `warning`, error, cancellation, missing step, app exit, or 15-minute setup timeout fails. The installed renderer must remain bundled. Stable's filename version includes the channel and commit; the app's display version uses `git describe`, so the check correlates those forms instead of comparing them literally.
 
@@ -1482,11 +1635,11 @@ For a historical check, select `stable` and provide `snapshot-url` plus its inde
 
 This workflow does not cover authentication, chat, Windows, Linux, or every PR. Its fast failure/provenance tests run on PRs with `npm run test:macos-setup-contract`; `npm run test:macos-setup` itself refuses local execution because installing a package changes `/Applications`.
 
-[`windows-setup-smoke.yml`](.github/workflows/windows-setup-smoke.yml) does the same for the published Windows `.exe`. It runs after each successful Stable or prod Windows upload and nightly at 07:45 UTC on both channels, with the same manifest pinning, nightly `staging` checkout, setup verdict, artifacts (`windows-setup-<channel>`) and failure notice. It requires a valid Authenticode signature, installs the installer silently (`/S`) for the runner's user, finds the executable from its uninstall registration, and opens it with a fresh profile and an allowlisted environment: the home, app-data and temp variables point into the profile, and `PATH` holds only Windows' own folders, so the runner's uv, Python and git stay invisible. Electron's `home` path follows Windows' known folder and stays the runner's; every other path the app reports must be inside the profile.
+[`windows-setup-smoke.yml`](.github/workflows/windows-setup-smoke.yml) does the same for the published Windows `.exe`. It runs after each successful Stable or prod Windows upload and nightly at 07:45 UTC on both channels, with the same manifest pinning, nightly `staging` checkout, setup verdict, artifacts (`windows-setup-<channel>`) and failure notice. It verifies the installer's timestamped MindsDB Authenticode signature before silently installing it (`/S`). It locates the app through its uninstall registration and verifies the app, its uninstaller, and every other installed `.exe` against the same publisher. It checks the release fuses, exercises the launch guard and run-as-Node fuse, and opens the signed app to confirm it shows a window. It then makes the inspectable copy for Playwright. The setup run uses a fresh profile and an allowlisted environment: the home, app-data and temp variables point into the profile, and `PATH` holds only Windows' own folders, so the runner's uv, Python and git stay invisible. Electron's `home` path follows Windows' known folder and stays the runner's; every other path the app reports must be inside the profile.
 
 The Windows harness attaches an observer before entering the bundled setup screen, which starts installation exactly once. It supplies the renderer's onboarding consent and configured signal without saving credentials; the real installation checks, installer call and return value stay unchanged. Screenshots and traces show the actual setup UI, and `after.png` captures its success or failure before the screen advances.
 
-Before it opens the app, the check trims the runner's root store to what a fresh Windows trusts. Windows ships part of its root list and downloads the rest the first time a program verifies a chain through Windows, but Python's own TLS never asks it to. The hosted image instead holds over 500 roots, including GlobalSign Root CA - R3 (pypi.org) and ISRG Root X1 (raw.githubusercontent.com) among the 14 in `LocalMachine\AuthRoot`, and turns those downloads off with the `DisableRootAutoUpdate` policy. So the check empties `LocalMachine\AuthRoot`, removes both named roots wherever they remain, and confirms `LocalMachine\AuthRoot` is empty while the downloads are still off. It then turns the downloads back on, lists each root it removed, and fails at "Trim root store" if Python's view still holds either. From then on, any program on the runner can download the roots it needs, as on a fresh machine, setup's own Windows downloads such as the uv installer included; `roots-trimmed.json` and `roots-after-setup.json` record which. The other preinstalled roots stay, so a new dependency on one of them would still pass here.
+After the launch checks and the copy, and before Playwright opens the copy, the check trims the runner's root store to what a fresh Windows trusts. Windows ships part of its root list and downloads the rest the first time a program verifies a chain through Windows, but Python's own TLS never asks it to. The hosted image instead holds over 500 roots, including GlobalSign Root CA - R3 (pypi.org) and ISRG Root X1 (raw.githubusercontent.com) among the 14 in `LocalMachine\AuthRoot`, and turns those downloads off with the `DisableRootAutoUpdate` policy. So the check empties `LocalMachine\AuthRoot`, removes both named roots wherever they remain, and confirms `LocalMachine\AuthRoot` is empty while the downloads are still off. It then turns the downloads back on, lists each root it removed, and fails at "Trim root store" if Python's view still holds either. From then on, any program on the runner can download the roots it needs, as on a fresh machine, setup's own Windows downloads such as the uv installer included; `roots-trimmed.json` and `roots-after-setup.json` record which. The other preinstalled roots stay, so a new dependency on one of them would still pass here.
 
 The harness backs up each removed root to `RUNNER_TEMP`, and an `if: always()` step restores the roots and the policy before the job ends. The runner reports the job's end over Windows TLS, so without that step the job stalls until GitHub cancels it.
 
@@ -1508,17 +1661,26 @@ Hosted runners run Windows Server, not Windows 11, and x64 only; a person's chec
 | [`release-smoke.yml`](.github/workflows/release-smoke.yml) | Called after a prod release / nightly | Download the published installers in a real Chromium and check them |
 | [`macos-setup-smoke.yml`](.github/workflows/macos-setup-smoke.yml) | After Stable/prod macOS upload / nightly / manual | Install the published `.pkg` on a fresh profile and require every setup step through Start server to succeed |
 | [`windows-setup-smoke.yml`](.github/workflows/windows-setup-smoke.yml) | After Stable/prod Windows upload / nightly / manual | Install the published `.exe` on a fresh profile and a fresh machine's root store, and require every setup step through Start server to succeed |
-| [`publish-ui.yml`](.github/workflows/publish-ui.yml) | Push to `main` / `ui-v*` tag / manual | OTA UI bundle publish |
+| [`publish-ui.yml`](.github/workflows/publish-ui.yml) | Push to `main` / manual | OTA UI bundle: build, sign in the `ui-signing` environment, publish |
 
 ### Required GitHub Secrets
 
 Apple signing: `APPLE_DEV_ID_APP_CERT_B64`, `APPLE_DEV_ID_APP_CERT_PASSWORD`, `APPLE_DEV_ID_INSTALLER_CERT_B64`, `APPLE_DEV_ID_INSTALLER_CERT_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID`, `APPLE_INSTALLER_IDENTITY`
 
-Windows signing: `SSL_USERNAME`, `SSL_PASSWORD`, `SSL_CREDENTIAL_ID`, `SSL_TOTP_SECRET`
+Windows CI prepares the unpacked app and verifies its release fuses before handing it to the signer. A signing environment then uses a fresh runner and a reviewed tooling commit pinned by `WINDOWS_SIGNER_REVISION`. It signs the app after electron-builder writes the release fuses and asar integrity resource. NSIS embeds the signed app and uninstaller, then signs the finished installer. A separate Windows runner verifies the installed files and opens the original app before publication on every channel.
 
-OTA UI publishing: `RELEASES_TOKEN` (fine-grained PAT scoped to `mindsdb/antontron-releases`)
+Two environments run the signing job. Each holds `WINDOWS_SIGNER_REVISION` and needs the four secrets `WINDOWS_EV_USERNAME`, `WINDOWS_EV_PASSWORD`, `WINDOWS_EV_CREDENTIAL_ID`, and `WINDOWS_EV_TOTP_SECRET`. Neither holds them yet, so the signing step reads the repository secrets `SSL_USERNAME`, `SSL_PASSWORD`, `SSL_CREDENTIAL_ID`, and `SSL_TOTP_SECRET` instead, and every workflow in the repository can read those. The step falls back one value at a time, so set all four in an environment before its next run. Once both environments hold them, remove the fallback and delete the six repository secrets: those four, `SSL_ORDER_REF`, and `WIN_CERT_SHA1`.
 
-> **No AWS secrets.** The upload job runs on `mdb-prod` and picks up AWS credentials from the pod's IAM role. The role needs `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*` — `GetObject` as well as `PutObject`, because the publish path reads a key back to check whether it already holds these bytes, and copies the versioned key onto the alias server-side.
+- `windows-signing` signs Stable and prod builds without waiting. Its deployment branch rule admits only `staging` and `main`. `main` takes changes through a pull request with one approval. `staging` takes pull requests without a required approval outside `.github/` and the other infrastructure paths, so a Stable build signs whatever merges to `staging`.
+- `windows-signing-preview` signs PR previews after its required reviewer approves the run. The job signs the pull request merged into its base branch. Approve only when the run's commit is the pull request's current head and its base is `staging`. A push or an installer label change while the run waits cancels it. To sign a later push, remove `signed-windows-ev` from the pull request and apply it again.
+
+Move `WINDOWS_SIGNER_REVISION` in both environments to a reviewed commit when a change alters what the signer runs or enforces. That covers the signing and naming scripts and what they import, and the update feed and publisher policy in `src/shared/shell-update-feed.ts` and `src/shared/windows-publisher.json`. It also covers the channel identities and Windows icons, the installer settings in `electron-builder.yml`, and the package name and the Electron and electron-builder versions in `package.json` and `package-lock.json`. Until the pin moves, the signer keeps using the tools and settings at the pinned commit.
+
+To replay the unsigned-app regression, run the Windows setup smoke manually with the Stable channel, the historical installer URL, its recorded SHA-256, and `expect-unsigned-app` selected. The run requires the smoke to accept the installer and reject the registered app with `NotSigned`.
+
+OTA UI publishing: `RELEASES_TOKEN` (fine-grained PAT scoped to `mindsdb/antontron-releases`), and `UI_SIGNING_KEY`, an environment secret of `ui-signing` only (the PKCS#8 PEM of the Ed25519 key whose public half is in `src/main/ui-release-public-key.ts`)
+
+> **No AWS secrets.** The upload job assumes the `github-cowork-installer` role over GitHub OIDC. The role needs `s3:GetObject` and `s3:PutObject` on `arn:aws:s3:::anton-installer/*` — `GetObject` as well as `PutObject`, because the publish path reads a key back to check whether it already holds these bytes, and copies the versioned key onto the alias server-side.
 
 ### OTA UI publishing setup
 
@@ -1532,7 +1694,35 @@ This section covers the one-time setup for [`publish-ui.yml`](.github/workflows/
    - Permissions: Contents (read/write), Metadata (read)
    - Save the token as `RELEASES_TOKEN` in the source repo's Settings → Secrets → Actions.
 3. Enable GitHub Pages on `antontron-releases`: Settings → Pages → Source "Deploy from a branch" → Branch `gh-pages` / `/ (root)`. The `gh-pages` branch is created automatically by the first workflow run.
-4. Verify with:
+4. Make the Ed25519 signing key pair on a trusted machine, in a folder only you can read. This writes the private key to `ui-signing.pem` as a PKCS#8 PEM that only your account can read, refuses to overwrite an existing file, and prints the public key as base64 SPKI DER:
+
+   ```bash
+   node -e "
+   const { generateKeyPairSync } = require('node:crypto');
+   const fs = require('node:fs');
+   const key = generateKeyPairSync('ed25519');
+   fs.writeFileSync('ui-signing.pem', key.privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600, flag: 'wx' });
+   console.log(key.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+   "
+   ```
+
+   The printed public key is one line of 60 characters that starts with `MCowBQYDK2VwAyEA`. It is not a secret: put it in `src/main/ui-release-public-key.ts` as the file's one `export const RELEASE_UI_PUBLIC_KEY = '<public key>';` line. The private key goes only into the `ui-signing` environment's `UI_SIGNING_KEY` secret.
+
+   Create the `ui-signing` environment before the first run, limited to `main`. GitHub would otherwise create it on first use with no rules. Then store the private key in it, and only there:
+
+   ```bash
+   gh api --method PUT repos/mindsdb/cowork/environments/ui-signing \
+     -F 'deployment_branch_policy[protected_branches]=false' \
+     -F 'deployment_branch_policy[custom_branch_policies]=true'
+   gh api --method POST repos/mindsdb/cowork/environments/ui-signing/deployment-branch-policies \
+     -f name=main -f type=branch
+   gh secret set UI_SIGNING_KEY --env ui-signing --repo mindsdb/cowork < ui-signing.pem
+   ```
+
+   GitHub can't give the secret back, so keep `ui-signing.pem` wherever you keep release keys.
+
+   To rotate the key, make a new pair the same way and replace the line in `src/main/ui-release-public-key.ts` with the new public key. The signing job checks `UI_SIGNING_KEY` against the public key in the commit it signs, and it refuses to sign while the two disagree. So swap the secret for the new private key once the change reaches `main`, before the sign job of the run that push starts; the sign job waits for the installers to build. A sign job that ran while the two disagreed published nothing, so re-run it once they agree. That run ships the desktop release that trusts the new key, and then the first bundle signed with it. A shell trusts only the key it was built with. A shell that trusts only the old key therefore refuses every update signed with the new one, and keeps the UI it has, until it installs a shell that carries the new key.
+5. Verify with:
 
 ```bash
 curl https://mindsdb.github.io/antontron-releases/latest.json
@@ -1564,7 +1754,7 @@ Desktop `uv tool install` enforces exact versions and checks the resulting inven
 
 For a dependency update, review and publish the upstream server lock and its generated export, then select that server release. For a complete supplied Docker lock, regenerate and review it before rebuilding. Source-only releases never refresh either selection. Python, build backends, npm's existing lockfile and operating-system packages have their own update policies.
 
-`COWORK_SERVER_PACKAGE` and its optional `ANTON_PACKAGE` remain explicit development overrides. They bypass the release consumer and resolve the developer's custom source. Leave them unset for reviewed releases. The deprecated `scripts/install-anton.sh` refuses installation; use Anton's release installer or this application's server installer.
+`COWORK_SERVER_PACKAGE` and its optional `ANTON_PACKAGE` remain explicit development overrides. They bypass the release consumer and resolve the developer's custom source. A packaged build deletes both from its environment at start, so they work only in an unpackaged run. The deprecated `scripts/install-anton.sh` refuses installation; use Anton's release installer or this application's server installer.
 
 ## Environment Variables
 
@@ -1583,11 +1773,11 @@ For a dependency update, review and publish the upstream server lock and its gen
 | `ANTON_CODING_MODEL` | Settings | Model for coding tasks |
 | `ANTON_MEMORY_MODE` | Settings | Memory mode (autopilot/copilot/off) |
 | `ANTON_LANGFUSE_HEADERS` | Manual | Set to `1` to emit Langfuse-* headers on LLM calls |
-| `DEV_MODE` | Manual | Renderer source override (`live` = Vite dev server, `full` = bundled only, unset = production with OTA) |
+| `DEV_MODE` | Manual | Renderer source override (`full` = bundled only, `live` = Vite dev server in an unpackaged run only, since a packaged build ignores it, unset = production with OTA) |
 | `UI_UPDATE_MODE` | Manual | OTA UI update behavior (`auto` / `manual`; default `auto`). Env-only support/QA escape hatch — no Settings UI control (ENG-858) |
 | `COWORK_SERVER_DISABLE_AUTOUPDATE` | Manual | Set to `1` to skip automatic server updates on launch |
-| `COWORK_SERVER_PACKAGE` | Manual | Development override with a literal `uv` spec; bypasses the release contract and channel/ref selection |
-| `ANTON_PACKAGE` | Manual | Override anton install source (local path / uv spec); only honoured when `COWORK_SERVER_PACKAGE` is also set |
+| `COWORK_SERVER_PACKAGE` | Manual | Development override with a literal `uv` spec; bypasses the release contract and channel/ref selection. Unpackaged runs only: a packaged build deletes it at start |
+| `ANTON_PACKAGE` | Manual | Override anton install source (local path / uv spec); only honoured when `COWORK_SERVER_PACKAGE` is also set. Unpackaged runs only |
 
 ---
 
@@ -1638,7 +1828,7 @@ Failures are classified rather than collapsed into one timeout message:
 | `not-installed` | The backend or `uv` isn't on disk; re-run the installer. |
 
 After a failed start the whole process tree is killed (`taskkill /F /T` on
-Windows, process-group signal elsewhere), so a retry never collides with a
+Windows; elsewhere the server first, then its process group), so a retry never collides with a
 leftover `python.exe` holding the port. If something else still holds it, the
 diagnostics name the PID.
 

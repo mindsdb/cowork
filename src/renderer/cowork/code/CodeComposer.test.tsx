@@ -522,7 +522,7 @@ describe('CodeComposer drafts', () => {
     expect(screen.getByText('notes.md')).toBeInTheDocument();
   });
 
-  it('keeps the unsent text across a reload', async () => {
+  it('keeps the unsent text and attachments across a reload', async () => {
     const first = renderComposer(completed, [], { id: 1, item: attachment });
     fireEvent.change(screen.getByRole('textbox', { name: 'Follow-up instruction' }), { target: { value: 'survive a reload' } });
     first.unmount();
@@ -534,7 +534,7 @@ describe('CodeComposer drafts', () => {
     render(<Reloaded session={completed} busy={false} onSend={vi.fn(async () => {})} onStop={vi.fn(async () => {})}
       commands={commands} onClientCommand={vi.fn()} onPermissionChange={vi.fn(async () => {})} />);
     expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('survive a reload');
-    expect(screen.queryByText('notes.md')).not.toBeInTheDocument();
+    expect(screen.getByText('notes.md')).toBeInTheDocument();
   });
 
   it('forgets the draft once it has been sent', async () => {
@@ -548,8 +548,8 @@ describe('CodeComposer drafts', () => {
     expect(screen.getByRole('textbox', { name: 'Follow-up instruction' })).toHaveValue('');
   });
 
-  it('blocks follow-ups on a local task whose workspace was never prepared', () => {
-    const view = renderComposer({ ...baseSession, status: 'failed', run_status: 'failed', workspace_path: '' });
+  it.each(['failed', 'interrupted'] as const)('blocks follow-ups when local workspace preparation ends as %s', (status) => {
+    const view = renderComposer({ ...baseSession, status, run_status: status, workspace_path: '' });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeDisabled();
     expect(input).toHaveAttribute('placeholder', 'Start a new task to continue');
@@ -558,10 +558,27 @@ describe('CodeComposer drafts', () => {
     expect(view.onSend).not.toHaveBeenCalled();
   });
 
-  it('keeps the reopen instruction for a failed task that has a workspace', () => {
-    renderComposer({ ...baseSession, status: 'failed', run_status: 'failed' });
+  it.each(['failed', 'interrupted'] as const)('keeps the reopen instruction when a task with a workspace is %s', (status) => {
+    renderComposer({ ...baseSession, status, run_status: status });
     const input = screen.getByRole('textbox', { name: 'Follow-up instruction' });
     expect(input).toBeEnabled();
     expect(input).toHaveAttribute('placeholder', 'Reopen the task, then say how to continue…');
+  });
+});
+
+describe('CodeComposer prompt height', () => {
+  it('grows with a long prompt, like the chat composer', () => {
+    Object.defineProperty(HTMLTextAreaElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLTextAreaElement) { return this.value.split('\n').length * 20; },
+    });
+    try {
+      renderComposer();
+      const box = screen.getByRole('textbox', { name: /message|prompt|follow/i }) as HTMLTextAreaElement;
+      fireEvent.change(box, { target: { value: 'one\ntwo\nthree\nfour\nfive\nsix' } });
+      expect(box.style.height).toBe('120px');
+    } finally {
+      delete (HTMLTextAreaElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
   });
 });

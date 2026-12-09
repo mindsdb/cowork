@@ -39,10 +39,12 @@ import {
   subscribeSelectedMethod,
 } from './formStore';
 import HowToModal from './HowToModal';
-import { computeHeroView, orderMethods } from './methodHero';
+import { computeHeroView, orderMethods, providerNameFromSpec } from './methodHero';
+import { connectorWebsite } from '../../lib/connectorWebsites';
 import { host } from '../../../platform/host';
 import { ANTON_VAULT_KEEP } from '../../api';
 import { useTranslation } from '../../../lib/i18n';
+import { publicAsset } from '../../../lib/publicAsset';
 
 const FONT_BODY    = 'var(--font-body)';
 const FONT_DISPLAY = 'var(--font-display)';
@@ -58,7 +60,7 @@ function FormLogo({ logo, logoUrl, color, connectorId }) {
   // fine. `failedSrc` (not a boolean) means a new connector's src is
   // retried rather than stuck on the previous one's failure.
   const [failedSrc, setFailedSrc] = useState(null);
-  const src = logoUrl || (connectorId ? `logos/${connectorId}.svg` : null);
+  const src = publicAsset(logoUrl || (connectorId ? `logos/${connectorId}.svg` : ''));
   if (src && src !== failedSrc) {
     return (
       <span className="inline-grid place-items-center w-[36px] h-[36px] rounded-card-row bg-surface-2">
@@ -204,7 +206,7 @@ function FieldInput({ field, value, onChange, disabled, inputRef }) {
 export function DataVaultForm({
   spec, busy = false, onAction, onMethodChange, conversationId,
   userLabel, onUserLabelChange, onFieldChange,
-  hideHeader = false,
+  hideHeader = false, onUseBrowser,
 }) {
   const { t } = useTranslation('library');
   // ── Multi-method shape ──────────────────────────────────────────
@@ -330,12 +332,12 @@ export function DataVaultForm({
   // Secret fields (password type or `secret: true`) are flagged but
   // never carry their value.
   //
-  // Not for a cloud datasource form. App.jsx appends this snapshot to the
-  // text of the next message the user sends, so a filled database form would
-  // put its host, database and username into the conversation and the model.
-  // That form is dedicated entry, kept out of chat.
+  // Not for a cloud datasource or custom connect form. App.jsx appends this
+  // snapshot to the text of the next message the user sends, so a filled form
+  // would put its values into the conversation and the model. Those forms are
+  // dedicated entry, kept out of chat.
   useEffect(() => {
-    if (!conversationId || !spec || spec._cloud_datasource) return;
+    if (!conversationId || !spec || spec._cloud_datasource || spec._custom_connect) return;
     const fieldSnapshot = {};
     for (const f of fields || []) {
       if (skipped?.has?.(f.name)) continue;
@@ -663,6 +665,7 @@ export function DataVaultForm({
           }}
           onAuthorize={authorizeWithMethod}
           busy={busy}
+          onUseBrowser={onUseBrowser}
         />
       )}
 
@@ -864,6 +867,7 @@ export function DataVaultForm({
         })}
         </div>
       </div>
+      {!isMultiMethod && <BrowserInstead spec={spec} busy={busy} onUseBrowser={onUseBrowser} />}
       </>}
 
       {/* How-to modal for the form-fill stage — wired to the
@@ -886,7 +890,34 @@ export function DataVaultForm({
 // description, and an optional "Recommended" pill. Click selects
 // the method (host pulls the choice into local state and the form
 // switches to the picked method's fields).
-function MethodPicker({ spec, methods, onPick, onAuthorize, busy }) {
+/* One more way to go: no connection at all, with the agent working on the
+   service's website in the shared browser, where the person signs in. Only
+   for a service with a known website, and only where the browser can be
+   used (`onUseBrowser`). */
+function BrowserInstead({ spec, busy, onUseBrowser }) {
+  const { t } = useTranslation('library');
+  const url = connectorWebsite(spec?._connector_id || spec?.engine);
+  if (!url || !onUseBrowser) return null;
+  const name = providerNameFromSpec(spec);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() => onUseBrowser({ name, url })}
+      className="flex items-center gap-3 w-full text-left px-[14px] py-[10px] rounded-[10px] bg-transparent border border-dashed border-line-2 text-ink font-[family-name:var(--font-body)] min-w-0 cursor-pointer disabled:cursor-not-allowed hover:bg-surface-2"
+    >
+      <span className="text-ink-3 inline-flex" aria-hidden>{Ico.globe(16)}</span>
+      <span className="flex flex-col gap-[2px] min-w-0">
+        <span className="font-medium text-[13px]">{t('dataVault.browserInstead.title')}</span>
+        <span className="text-[11.5px] text-ink-3 leading-[1.35]">
+          {t('dataVault.browserInstead.help', { name })}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+function MethodPicker({ spec, methods, onPick, onAuthorize, busy, onUseBrowser }) {
   const { t } = useTranslation('library');
   // When a method exposes `how_to` markdown, clicking the help
   // affordance opens an in-app modal instead of an external URL.
@@ -1139,6 +1170,8 @@ function MethodPicker({ spec, methods, onPick, onAuthorize, busy }) {
           {orderedMethods.map(renderCard)}
         </>
       )}
+
+      <BrowserInstead spec={spec} busy={busy} onUseBrowser={onUseBrowser} />
 
       <HowToModal
         open={!!howToFor}

@@ -12,7 +12,7 @@ const capability = {
 };
 
 const computers: CodeComputer[] = [
-  { schema_version: 1, id: 'local', name: 'Ian’s Mac', is_local: true, status: 'online', active_run_count: 0, last_seen_at: new Date().toISOString(), capabilities: { ...capability, platform: 'darwin' } },
+  { schema_version: 1, id: 'local', name: 'Ian’s Mac', is_local: true, status: 'online', active_run_count: 0, last_seen_at: new Date().toISOString(), capabilities: { ...capability, platform: 'darwin', max_concurrent_runs: null } },
   { schema_version: 1, id: 'remote', name: 'Build computer', is_local: false, status: 'online', active_run_count: 1, last_seen_at: new Date().toISOString(), capabilities: { ...capability, platform: 'linux' } },
 ];
 

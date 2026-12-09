@@ -1,6 +1,6 @@
-// All-tasks page. Reached via the sidebar's Recents → "View all →"
-// affordance. Replaces the previous RecentsModal which capped at 100
-// rows and didn't surface filtering / sorting.
+// All-tasks page. Reached from the All tasks row under the sidebar's
+// Recent tasks, and the folded sidebar's matching button. Lists every task,
+// with filtering and sorting.
 //
 // Rows only, the shared TaskRow (components/task). Every run of one schedule
 // collapses into a single group row that opens the schedule.
@@ -8,7 +8,8 @@
 import { useMemo, useRef, useState } from 'react';
 import { projectLabel } from '../lib/projectLabel';
 import Ico from '../components/Icons';
-import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, ts } from '../components/task';
+import { TaskRow, ScheduleGroupRow, chatTaskMenu, chatTaskRow, groupScheduleRuns, latestRun, orderTaskRows } from '../components/task';
+import { useTaskBulk } from '../components/task/useTaskBulk';
 import {
   PageHeader,
   FilterRow,
@@ -19,6 +20,8 @@ import {
   useCollectionShortcut,
   CollectionState,
   ListGroup,
+  SelectionBar,
+  SelectToggle,
 } from '../components/collection';
 import { useTranslation } from '../../lib/i18n';
 
@@ -32,10 +35,9 @@ const SORT_OPTIONS = [
 export default function TasksView({
   tasks = [],
   projects = [],
-  // Schedules + flat sessionId→scheduleId index. When a task carries
-  // a `scheduledId` (or its id is keyed in the index), we collapse
-  // every run of that schedule into a single grouped row showing
-  // "Schedule: <title> · N runs". Click → open the latest run.
+  // Every run of a schedule collapses into one row ("<title> · N runs").
+  // A run is known by its `scheduledId`, or through this list when the
+  // server left that off (lib/scheduleRuns). Click → open the schedule.
   schedules = [],
   onOpenTask,
   onOpenProject,
@@ -67,8 +69,8 @@ export default function TasksView({
   }, [schedules]);
 
   const grouped = useMemo(
-    () => groupScheduleRuns(tasks),
-    [tasks],
+    () => groupScheduleRuns(tasks, schedules),
+    [tasks, schedules],
   );
 
   // Compute a row-shape representative for filtering / sorting that
@@ -102,29 +104,14 @@ export default function TasksView({
     };
   };
 
-  const visible = useMemo(() => {
-    const q = (search || '').trim().toLowerCase();
-    const matches = (row) => {
-      const meta = rowMeta(row);
-      const haystack = [meta.title, meta.project].filter(Boolean).join(' ').toLowerCase();
-      if (q && !haystack.includes(q)) return false;
-      if (projectFilter !== 'all' && meta.project !== projectFilter) return false;
-      return true;
-    };
-    const filtered = grouped.filter(matches);
-    const cmp = {
-      recent:  (a, b) => ts(rowMeta(b).updatedAt) - ts(rowMeta(a).updatedAt),
-      name:    (a, b) => rowMeta(a).title.localeCompare(rowMeta(b).title),
-      project: (a, b) => {
-        const pa = rowMeta(a).project.toLowerCase();
-        const pb = rowMeta(b).project.toLowerCase();
-        if (pa !== pb) return pa.localeCompare(pb);
-        return ts(rowMeta(b).updatedAt) - ts(rowMeta(a).updatedAt);
-      },
-    }[sort] || (() => 0);
-    return [...filtered].sort(cmp);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [grouped, search, sort, projectFilter, schedulesById]);
+  const visible = useMemo(() => orderTaskRows(grouped, {
+    query: search,
+    sort,
+    metaOf: rowMeta,
+    keep: (_row, meta) => projectFilter === 'all' || meta.project === projectFilter,
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [grouped, search, sort, projectFilter, schedulesById]);
+  const bulk = useTaskBulk(visible, { onDeleteTask, onMoveTaskToProject });
 
   // Project filter dropdown options. "All projects" + every project
   // present in the projects list, sorted by name. We only show
@@ -181,6 +168,7 @@ export default function TasksView({
           }
           filter={<FilterMenu filters={filters} />}
           chips={<FilterChips filters={filters} onClear={() => setProjectFilter('all')} />}
+          right={bulk.enabled ? <SelectToggle selection={bulk.selection} /> : undefined}
           sort={<SortPill value={sort} onChange={setSort} options={SORT_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))} />}
           counts={
             <>
@@ -190,6 +178,10 @@ export default function TasksView({
             </>
           }
         />
+      )}
+
+      {bulk.selection.active && (
+        <SelectionBar selection={bulk.selection} actions={bulk.actions} className="mx-8 mb-3" />
       )}
 
       <CollectionState
@@ -217,6 +209,7 @@ export default function TasksView({
                   {...chatTaskRow(row.task, { projects, onOpenProject })}
                   onOpen={() => onOpenTask?.(row.task.id)}
                   menuItems={chatTaskMenu(row.task, { onMoveToProject: onMoveTaskToProject, onDelete: onDeleteTask })}
+                  {...bulk.rowProps(row, row.task.title)}
                 />
               );
             }

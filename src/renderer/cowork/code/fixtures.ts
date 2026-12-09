@@ -9,8 +9,10 @@ import type {
   SessionCreateBody,
   ProjectFolder,
   ProjectResource,
+  RecoveryPlan,
   SkillLibraryItem,
   WorkspaceInspection,
+  WorkspaceModeOptions,
 } from './api';
 import { DEFAULT_CODING_AGENT_MODEL } from './defaults';
 
@@ -376,6 +378,20 @@ function fixtureState(name: string) {
   } else if (name === 'stopped') {
     primary = session({ status: 'cancelled' });
     events = BASE_EVENTS.slice(0, 8);
+  } else if (name === 'interrupted-preparation' || name === 'interrupted-portable') {
+    primary = session({
+      status: 'interrupted',
+      run_status: 'interrupted',
+      computer_id: 'fixture-computer',
+      computer_is_local: true,
+      run_id: 'run-fixture',
+      project_id: name === 'interrupted-portable' ? 'project-atlas' : null,
+      workspace_path: '',
+      engine_session_id: null,
+      last_error: 'The app stopped before the task workspace was ready. Start the task again.',
+    });
+    events = [BASE_EVENTS[1]];
+    files = [];
   } else if (name === 'interrupted') {
     primary = session({
       status: 'interrupted',
@@ -395,6 +411,35 @@ function fixtureState(name: string) {
       source_dirty: false,
       workspace_warning: 'This task edits the selected folder directly and has no Git-backed recovery.',
     });
+  } else if (name === 'local' || name === 'local-project') {
+    const folder = (folderId: string, folderName: string, path: string) => ({
+      folder_id: folderId, folder_name: folderName, source_path: path, workspace_path: path,
+      workspace_kind: 'direct_folder' as const, repository_root: path,
+      base_revision: '91ef52ea6f3ab14d', base_branch: null, task_branch: null, source_dirty: name === 'local',
+    });
+    const workspaces = name === 'local-project'
+      ? [folder('app', 'Atlas web', ROOT), folder('server', 'Atlas API', '/Users/developer/Projects/atlas-api')]
+      : [];
+    primary = session({
+      status: 'completed',
+      workspace_mode: 'in_place',
+      source_path: ROOT,
+      workspace_path: ROOT,
+      workspace_kind: 'direct_folder',
+      repository_root: ROOT,
+      source_dirty: name === 'local',
+      workspace_warning: name === 'local'
+        ? 'The folder already had uncommitted changes. They appear in this task\'s review alongside the agent\'s.'
+        : null,
+      ...(workspaces.length ? { project_id: 'project-atlas', project_name: 'Atlas', workspaces } : {}),
+    });
+    if (workspaces.length) {
+      files = FILES.map((file, index) => ({
+        ...file,
+        folder_id: index === FILES.length - 1 ? 'server' : 'app',
+        folder_name: index === FILES.length - 1 ? 'Atlas API' : 'Atlas web',
+      }));
+    }
   } else if (name === 'long') {
     events = [...BASE_EVENTS.slice(0, 9), event(12, 'agent_message', {
       title: 'Agent',
@@ -473,7 +518,9 @@ export function getCodeFixtureApi() {
   const name = activeFixtureName();
   if (!name) return null;
   const state = fixtureState(name);
-  let sessions = name === 'new' || name === 'empty' || name === 'work-search' ? [] : state.sessions;
+  const plainFolder = name === 'plain' || name === 'plain-initialized';
+  let gitInitialized = name === 'plain-initialized';
+  let sessions = plainFolder || name === 'new' || name === 'empty' || name === 'work-search' ? [] : state.sessions;
   const eventMap = new Map<string, CodingEvent[]>([[state.primary.id, state.events]]);
   const fileMap = new Map<string, DiffFile[]>([[state.primary.id, state.files]]);
 
@@ -489,8 +536,8 @@ export function getCodeFixtureApi() {
   const git = (id: string): GitState => {
     const item = selected(id);
     return {
-      is_git: item.workspace_kind === 'git_worktree',
-      branch: item.workspace_kind === 'git_worktree' ? null : undefined,
+      is_git: item.workspace_kind === 'git_worktree' || item.workspace_mode === 'in_place',
+      branch: item.workspace_mode === 'in_place' ? 'main' : item.workspace_kind === 'git_worktree' ? null : undefined,
       revision: item.base_revision,
       detached: item.workspace_kind === 'git_worktree',
       dirty: (fileMap.get(id) || []).length > 0,
@@ -539,7 +586,7 @@ export function getCodeFixtureApi() {
     capabilities: {
       platform: 'darwin', architecture: 'arm64', runtime_version: '2.0.7',
       protocol_versions: ['1.0'], agent_engines: ['codex'], shells: ['bash', 'zsh'],
-      has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: 4,
+      has_git: true, has_terminal: true, supports_local_folders: true, max_concurrent_runs: null,
     },
   };
   const recoveryComputer: CodeComputer = {
@@ -596,8 +643,27 @@ export function getCodeFixtureApi() {
     }
   };
 
+  let cleanupFailed = name === 'cleanup-failed';
   return {
+    workspaceCleanup: async () => ({ failed: cleanupFailed ? 1 : 0, running: false }),
+    retryWorkspaceCleanup: async () => {
+      cleanupFailed = false;
+      return { failed: 1, running: true };
+    },
     engines: async () => copy(engines),
+    workspaceModes: async (): Promise<WorkspaceModeOptions> => plainFolder ? {
+      supported: ['in_place'], default: 'in_place', can_initialize_git: !gitInitialized,
+      worktree_unavailable_reason: gitInitialized
+        ? 'This repository has no commits yet. Make a first commit to use a Worktree'
+        : "This folder isn't a Git repository. Initialize Git to use a Worktree",
+      worktree_unavailable_code: gitInitialized ? 'no_commits' : 'not_a_repository',
+    } : { supported: ['worktree', 'in_place'], default: 'in_place' },
+    initializeGit: async (): Promise<WorkspaceModeOptions> => {
+      gitInitialized = true;
+      return { supported: ['in_place'], default: 'in_place', can_initialize_git: false,
+        worktree_unavailable_reason: 'This repository has no commits yet. Make a first commit to use a Worktree',
+        worktree_unavailable_code: 'no_commits' };
+    },
     models: async () => ({ items: [...FIXTURE_MODEL_IDS] }),
     inspect: async (path: string): Promise<WorkspaceInspection> => ({
       path, exists: true, is_directory: true, is_git: true, repository_root: path,
@@ -809,30 +875,33 @@ export function getCodeFixtureApi() {
     },
     runQueued: async (id: string) => copy(selected(id)),
     cancel: async (id: string) => copy(update(id, { status: 'cancelled', active_turn_id: null })),
-    recoveryOptions: async (id: string) => ({
-      run_id: selected(id).run_id || 'run-fixture',
-      options: [
-        {
+    recoveryOptions: async (id: string): Promise<RecoveryPlan> => {
+      const task = selected(id);
+      const options: RecoveryPlan['options'] = [];
+      if (task.workspace_path) {
+        options.push({
           computer: copy(fixtureComputer),
-          mode: 'restore' as const,
+          mode: 'restore',
           preserves_workspace_changes: true,
           recommended: true,
           detail: 'Resume the saved working copy and its current changes.',
-        },
-        ...(
-          name === 'interrupted'
-            ? [{
-              computer: copy(recoveryComputer),
-              mode: 'recreate' as const,
-              preserves_workspace_changes: false,
-              recommended: false,
-              detail: 'Create a fresh isolated working copy from the task’s saved repository definitions.',
-            }]
-            : []
-        ),
-      ],
-    }),
-    recover: async (id: string) => copy(update(id, {
+        });
+      }
+      if (name === 'interrupted' || name === 'interrupted-portable') {
+        options.push({
+          computer: copy(recoveryComputer),
+          mode: 'recreate',
+          preserves_workspace_changes: false,
+          recommended: !options.length,
+          detail: 'Create a fresh isolated working copy from the task’s saved repository definitions.',
+        });
+      }
+      return { run_id: task.run_id || 'run-fixture', options };
+    },
+    recover: async (id: string, computerId?: string, allowRecreate?: boolean) => copy(update(id, {
+      ...(allowRecreate && computerId === recoveryComputer.id ? {
+        computer_id: recoveryComputer.id, computer_name: recoveryComputer.name, computer_is_local: false,
+      } : {}),
       status: 'ready',
       run_status: 'recovering',
       computer_status: 'online',

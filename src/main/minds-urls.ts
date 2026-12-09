@@ -3,7 +3,8 @@
 // with plain `tsc` and reads the value baked into build-channel.gen.ts.
 //
 // Resolution order (highest priority first):
-//   process.env.MINDS_API_HOST     — explicit runtime override (dev / tests)
+//   process.env.MINDS_API_HOST     — explicit runtime override (dev / tests;
+//                                    a packaged build deletes it at start)
 //   BUILD_MINDS_API_URL            — baked at build time (packaged apps)
 //   CHANNELS[buildKind()].apiHost  — the resolved channel's canonical host
 //
@@ -15,11 +16,11 @@
 import { CHANNELS } from './channels';
 import { buildKind, type BuildKind } from './cowork-home';
 
-function bakedApiUrl(): string {
+function bakedOrigin(key: 'BUILD_MINDS_API_URL' | 'BUILD_PREVIEW_API_ORIGIN'): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require('./build-channel.gen') as Record<string, string>;
-    return typeof mod.BUILD_MINDS_API_URL === 'string' ? mod.BUILD_MINDS_API_URL : '';
+    return typeof mod[key] === 'string' ? mod[key] : '';
   } catch {
     return '';
   }
@@ -43,9 +44,10 @@ export function resolveApiHost(envHost: string, bakedUrl: string, kind: BuildKin
   return toOrigin(chosen);
 }
 
-const API_HOST = resolveApiHost(process.env.MINDS_API_HOST ?? '', bakedApiUrl(), buildKind());
+const API_HOST = resolveApiHost(process.env.MINDS_API_HOST ?? '', bakedOrigin('BUILD_MINDS_API_URL'), buildKind());
 
 export const MINDS_API_HOST = API_HOST;
+export const BUILD_PREVIEW_API_ORIGIN = bakedOrigin('BUILD_PREVIEW_API_ORIGIN');
 
 /*
  * Auth and console are derived from the API host, and the two roles do NOT

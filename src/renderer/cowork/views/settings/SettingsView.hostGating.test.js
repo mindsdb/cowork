@@ -19,7 +19,6 @@ vi.mock('../../../platform/host', () => ({
     isElectron: true,
     isMac: () => false,
     getApiOrigin: () => 'http://127.0.0.1:26866',
-    getKeychainPref: vi.fn(async () => false),
     openExternal: vi.fn(),
     serverDiagnostics: vi.fn(async () => ({})),
   },
@@ -45,6 +44,13 @@ describe('navItemsForHost — which Settings sections a host offers (ENG-932)', 
 
   it('gives web exactly Agent, Appearance, Channels, Usage', () => {
     expect(ids(navItemsForHost(true, true, true))).toEqual(['agent', 'appearance', 'channels', 'usage']);
+  });
+
+  it('adds Account inside the mobile app, where the app stores require account deletion', () => {
+    expect(ids(navItemsForHost(true, true, true, { mobileShell: true })))
+      .toEqual(['agent', 'appearance', 'channels', 'usage', 'account']);
+    // The website stays as it was.
+    expect(ids(navItemsForHost(true, true, true, { mobileShell: false }))).not.toContain('account');
   });
 
   it('keeps Agent on web — it carries the reasoning-effort control', () => {

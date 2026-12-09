@@ -11,6 +11,7 @@ import { OverflowMenu } from '../OverflowMenu';
 import { relativeAge } from '../../lib/formatTime';
 import { ItemActions, ListItem, StatusDot } from '../collection';
 import i18n, { useTranslation } from '../../../lib/i18n';
+import { scheduleRunResolver } from '../../lib/scheduleRuns';
 
 const tc = (key, vars) => i18n.t(key, { ns: 'chat', ...vars });
 
@@ -26,12 +27,15 @@ export const latestRun = (runs) => runs.reduce((max, r) =>
 runs[0]);
 
 // Lone tasks pass through as { kind: 'task' }; runs of one schedule roll into
-// a single { kind: 'group' } at the position of the first run.
-export function groupScheduleRuns(tasks) {
+// a single { kind: 'group' } at the position of the first run. `schedules`
+// lets a run the server did not label with its schedule still fold
+// (lib/scheduleRuns).
+export function groupScheduleRuns(tasks, schedules = []) {
+  const resolve = scheduleRunResolver(schedules);
   const out = [];
   const groups = new Map();
   for (const t of tasks || []) {
-    const sid = t.scheduledId || null;
+    const sid = resolve(t);
     if (!sid) {
       out.push({ kind: 'task', task: t });
       continue;
@@ -75,6 +79,10 @@ function ProjectMeta({ label, onOpen }) {
 export function TaskRow({
   title, subtitle, project, status, updatedAt, onOpen,
   menuItems, leading = Ico.chats(16), badges, actions, className,
+  // Select mode (ENG-4937): `select` adds the row's checkbox; the caller
+  // points `onOpen` at the toggle. The ⋯ menu steps aside meanwhile, since the
+  // selection bar holds the actions.
+  select, selected = false,
 }) {
   const { t } = useTranslation('chat');
   const stamp = ts(updatedAt);
@@ -86,6 +94,8 @@ export function TaskRow({
       badges={badges}
       description={subtitle || undefined}
       onActivate={onOpen}
+      select={select}
+      selected={selected}
       className={className}
       meta={(
         // Wraps onto a second line when a narrow phone can't fit it all.
@@ -97,7 +107,7 @@ export function TaskRow({
             : <span>—</span>}
         </span>
       )}
-      actions={actions ?? (menuItems?.length
+      actions={select ? undefined : actions ?? (menuItems?.length
         ? <OverflowMenu size="sm" label={title ? t('taskRows.actionsFor', { title }) : t('taskRows.actionsForUntitled')} items={menuItems} />
         : undefined)}
     />

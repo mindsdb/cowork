@@ -60,12 +60,15 @@
         "availableHint": "アップデートをダウンロードできます。",
         "workingHint": "{product}がアップデートを準備している間も、作業を続けられます。",
         "download": "アップデートをダウンロード",
-        "retry": "再試行"
+        "retry": "再試行",
+        "readyHintWith": "ダウンロードしたアップデートのインストールを完了するには、{product}を再起動してください（{changes}）。",
+        "checkFailedPassive": "前回のアプリのアップデート確認に失敗しました{hasMessage, select, yes {（{message}）} other {}}。自動的に再試行されます。"
       },
       "newAppVersion": "新しいバージョンのアプリ：{version}",
       "downloadAgain": "再ダウンロード",
       "downloadInstaller": "インストーラをダウンロード",
-      "applyFailed": "アップデートを適用できませんでした。もう一度お試しください。"
+      "applyFailed": "アップデートを適用できませんでした。もう一度お試しください。",
+      "applyFailedRetry": "アップデートを適用できませんでした。もう一度試して再起動してください。"
     }
   },
   "backend": {
@@ -142,6 +145,16 @@
     "cancel": "キャンセル",
     "signingOut": "サインアウト中…",
     "signOut": "サインアウト",
+    "delete": {
+      "title": "アカウントを削除",
+      "subtitle": "MindsHub アカウントの完全な削除を申請します。",
+      "button": "アカウントを削除",
+      "confirmTitle": "MindsHub アカウントを削除しますか？",
+      "confirmBody": "サポートが申請内容を確認し、30 日以内にアカウントと個人データの削除を手配します。アカウント、請求、サポートに関する一部の記録は保持される場合があります。他のメンバーがいる組織の所有者である場合は、まずサポートが所有権の移譲をお手伝いします。他のメンバーは引き続き組織とその共有データを利用できます。削除は取り消せません。",
+      "sending": "送信中…",
+      "requested": "申請日：{requestedOn}。削除予定日：{deleteBy}。",
+      "error": "申請を確認できませんでした。もう一度送信しても問題ありません。"
+    },
     "web": {
       "title": "MindsHubで管理されています",
       "body": "Web版では、アカウントの管理はMindsHubで行います。"
@@ -156,17 +169,16 @@
       "updatePaymentMethod": "支払い方法を更新"
     },
     "free": {
-      "title": "Airの無料枠",
-      "badge": "MindsHub Airのみ",
-      "resetsAt": "{time}にリセット",
+      "title": "無料枠",
+      "badge": "無料モデルのみ",
+      "resetsAt": "{time}にさらに利用可能",
       "unlimited": "このアカウントは無制限です。",
-      "used": "無料枠の{percent}を使用済み",
-      "left": "残り{percent}",
-      "meterLabel": "Airの無料枠の使用量",
-      "usedUpUntil": "使い切りました。{time}に補充されるまで、MindsHub Airの料金は残高から支払われます。",
-      "usedUp": "使い切りました。補充されるまで、MindsHub Airの料金は残高から支払われます。",
-      "afterUntil": "使い切った後は、{time}に補充されるまでMindsHub Airは残高を使用します。",
-      "after": "使い切った後は、MindsHub Airは残高を使用します。"
+      "leftOfAllowance": "利用枠の残り {percent}",
+      "meterLabel": "無料枠の残り",
+      "usedUpUntil": "使い切りました。{time}にさらに利用可能になるまで、無料モデルは残高を使用します。",
+      "usedUp": "使い切りました。さらに利用可能になるまで、無料モデルは残高を使用します。",
+      "afterUntil": "その後、{time}にさらに利用可能になるまで、無料モデルは残高を使用します。",
+      "after": "使い切った後は、無料モデルは残高を使用します。"
     },
     "autoTopUp": {
       "off": "自動チャージはオフです。残高が少なくなってもタスクを継続できるよう、オンにしてください。",
@@ -177,34 +189,59 @@
       "pendingAction": "{rule}直近の請求について銀行の確認を待っています。",
       "badgeOn": "自動チャージ：オン",
       "badgeFailed": "自動チャージ失敗",
-      "badgePaused": "自動チャージ一時停止中"
+      "badgePaused": "自動チャージ一時停止中",
+      "offMobile": "自動チャージはオフです。",
+      "paymentFailedMobile": "自動チャージに失敗しました：カードに請求できませんでした。"
     },
     "low": {
       "off": "残高が少なくなっています。タスクを継続するには、残高を追加するか自動チャージをオンにしてください。",
       "ok": "残高が少なくなっています。自動チャージで補充されます。",
       "pending": "残高が少なくなっています。自動チャージは銀行の確認を待っています。",
-      "other": "残高が少なくなっています。タスクを継続するには残高を追加してください。"
+      "other": "残高が少なくなっています。タスクを継続するには残高を追加してください。",
+      "offMobile": "残高が少なくなっています。",
+      "otherMobile": "残高が少なくなっています。"
     },
     "balance": {
       "title": "残高",
       "empty": "残高がありません。残高を追加するまで、有料モデルは実行できません。",
-      "usedBy": "有料モデルと、無料トークンを使い切った後のMindsHub Airで使用されます。",
+      "usedBy": "有料モデルと、無料トークンを使い切った後の無料モデルで使用されます。",
       "spentRange": "のクレジットを使用（{start}〜{end}）",
       "spentDate": "のクレジットを使用（{date}）",
       "spentThisPeriod": "のクレジットを今期に使用",
-      "notOwner": "残高の追加や自動チャージの変更は、組織の請求担当オーナーのみが行えます。"
+      "notOwner": "残高の追加や自動チャージの変更は、組織の請求担当オーナーのみが行えます。",
+      "emptyMobile": "残高がありません。有料モデルは利用できません。"
     },
     "signIn": {
       "title": "使用量を表示するにはサインインしてください",
-      "body": "MindsHubにサインインすると、Airの無料枠と残高がここに表示されます。",
+      "body": "MindsHubにサインインすると、無料枠と残高がここに表示されます。",
       "goToAccount": "アカウントへ移動"
     },
     "loading": "使用量を読み込み中…",
     "error": {
       "title": "使用量を読み込めませんでした",
       "body": "MindsHubから応答がありません。もう一度お試しいただくか、コンソールで使用量をご確認ください。",
-      "tryAgain": "再試行"
+      "tryAgain": "再試行",
+      "bodyMobile": "MindsHubから応答がありません。"
     },
-    "empty": "このアカウントにはまだ表示できる使用量がありません。"
+    "empty": "このアカウントにはまだ表示できる使用量がありません。",
+    "plan": {
+      "title": "{tier, select, plus {Plusプラン} pro {Proプラン} other {プラン}}",
+      "renewsOn": "{date}に更新",
+      "endsOn": "{date}に終了",
+      "ending": "終了予定",
+      "pastDue": "支払いに失敗しました",
+      "pastDueBody": "プランを更新できませんでした。プランを維持するには、「管理」でカードを更新してください。",
+      "windowName": "{window, select, 7d {週間の上限} other {セッションの上限}}",
+      "windowLeft": "残り{percent}",
+      "windowLeftMore": "残り{percent} · {time}にさらに利用可能",
+      "windowUsedUp": "使い切りました",
+      "windowUsedUpMore": "使い切りました · {time}にさらに利用可能",
+      "windowPaused": "{window, select, 7d {一時停止中 · 週間の上限の回復待ち} other {一時停止中 · セッションの上限の回復待ち}}",
+      "windowMeterLabel": "{window, select, 7d {週間の上限の残り} other {セッションの上限の残り}}",
+      "afterCap": "上限に達すると、タスクは API 料金で残高から続行するか、さらに利用可能になるまで一時停止します。",
+      "refresh": "{windows, select, 5h {セッションの上限は直近5時間の利用分を数えます。決まった曜日にリセットされることはありません。} 7d {週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。} other {セッションの上限は直近5時間、週間の上限は直近7日間の利用分を数えます。決まった曜日にリセットされることはありません。}}",
+      "upgrade": "{tier, select, plus {Plusにする} pro {Proにアップグレード} other {アップグレード}}",
+      "manage": "管理"
+    }
   }
 }

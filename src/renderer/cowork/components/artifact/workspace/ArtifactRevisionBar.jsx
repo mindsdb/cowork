@@ -15,9 +15,14 @@ export function ArtifactRevisionBar({
   canEdit,
   onSave,
   onDiscard,
+  // Live edit carries its own Save and Discard (its side panel).
+  saveInEditor = false,
   onCompare,
-  // The viewer's layer toggles (ENG-4227), in the centre of the line.
-  layerControls = null,
+  // Saved revisions the published page doesn't show yet:
+  // { count, liveNumber } (unpublishedChanges), or null.
+  unpublished = null,
+  onPublishChanges,
+  publishing = false,
 }) {
   const { t } = useTranslation('artifacts');
   const statusCopy = status === 'saving'
@@ -28,20 +33,21 @@ export function ArtifactRevisionBar({
         ? t('revisionBar.unsaved')
         : status === 'saved'
           ? t('revisionBar.saved')
-          : t('revisionBar.upToDate');
+          // "Up to date" would say the published page is current too.
+          : unpublished
+            ? t('revisionBar.notPublished')
+            : t('revisionBar.upToDate');
   const visibleStatus = canEdit ? statusCopy : t('revisionBar.viewOnly');
 
   return (
-    // Centred like the top line (1fr auto 1fr): the revision on the left, the
-    // layer toggles in the centre, History and saving on the right.
-    <div className="artifact-revision-bar is-centered">
+    // The revision, its status and History on the left; Save and Discard on
+    // the right while there is unsaved text outside Live edit. The panels
+    // (Live edit, Comments, Stats) are on the rail at the viewer's edge.
+    <div className="artifact-revision-bar">
       <div className="artifact-revision-identity">
         <span className="artifact-draft-dot" aria-hidden="true" />
         <strong>{revisionLabel(revision)}</strong>
         <span className={`artifact-save-state is-${status}`}>{visibleStatus}</span>
-      </div>
-      <div className="artifact-revision-center">{layerControls}</div>
-      <div className="artifact-revision-actions">
         {revisions.length > 1 && (
           <label className="artifact-history-picker">
             <span className="sr-only">{t('revisionBar.compare')}</span>
@@ -66,17 +72,32 @@ export function ArtifactRevisionBar({
             </select>
           </label>
         )}
-        {canEdit && dirty && (
-          <>
-            <Button variant="subtle" onClick={onDiscard}>{t('revisionBar.discard')}</Button>
-            <Tooltip content={t('revisionBar.saveTooltip')}>
-              <Button onClick={onSave} disabled={status === 'saving'}>
-                {Ico.save(14)} {t('revisionBar.save')}
-              </Button>
-            </Tooltip>
-          </>
+        {unpublished && onPublishChanges && (
+          <Tooltip content={t('revisionBar.publishChangesTooltip', { count: unpublished.count, number: unpublished.liveNumber ?? 0 })}>
+            <button
+              type="button"
+              className="artifact-publish-changes"
+              onClick={onPublishChanges}
+              disabled={publishing}
+              aria-label={t('revisionBar.publishChangesLabel', { count: unpublished.count })}
+            >
+              <span className="artifact-publish-changes-dot" aria-hidden="true" />
+              {publishing ? t('revisionBar.publishing') : t('revisionBar.publishChanges')}
+              {!publishing && <span className="artifact-publish-changes-count" aria-hidden="true">{unpublished.count}</span>}
+            </button>
+          </Tooltip>
         )}
       </div>
+      {canEdit && dirty && !saveInEditor && (
+        <div className="artifact-revision-actions">
+          <Button variant="subtle" onClick={onDiscard}>{t('revisionBar.discard')}</Button>
+          <Tooltip content={t('revisionBar.saveTooltip')}>
+            <Button onClick={onSave} disabled={status === 'saving'}>
+              {Ico.save(14)} {t('revisionBar.save')}
+            </Button>
+          </Tooltip>
+        </div>
+      )}
     </div>
   );
 }

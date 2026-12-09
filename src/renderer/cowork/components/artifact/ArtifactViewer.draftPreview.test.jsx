@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 
+import { getOrgMode, setOrgMode } from '../../../lib/orgMode';
 import { getDraftLinks, setDraftLinks } from '../../../lib/draftLinks';
 
 const workspaceMock = vi.hoisted(() => ({
@@ -29,10 +30,12 @@ const loadArtifactDraftDocument = vi.hoisted(() => vi.fn());
 const loadArtifactDraftText = vi.hoisted(() => vi.fn());
 const createDraftLink = vi.hoisted(() => vi.fn());
 const headerProps = vi.hoisted(() => ({ current: null }));
+const fetchAuthenticatedBlob = vi.hoisted(() => vi.fn());
 const fetchAuthenticatedResponse = vi.hoisted(() => vi.fn());
 
 vi.mock('../../lib/authenticatedResource', async (importOriginal) => ({
   ...(await importOriginal()),
+  fetchAuthenticatedBlob,
   fetchAuthenticatedResponse,
 }));
 
@@ -111,6 +114,7 @@ vi.mock('../ConfirmModal', () => ({ ConfirmModal: () => null }));
 import { ArtifactViewer } from './ArtifactViewer';
 import { ARTIFACT_FRAME_POLICY, countCsvRows } from './artifactPreviewUtils';
 import { previewArtifact } from '../../api';
+import { artifactsOnScreen } from '../../lib/voice/screenArtifacts';
 
 const manyRows = (n) => `id,name\n${Array.from({ length: n }, (_, i) => `${i},row${i}\n`).join('')}`;
 
@@ -128,6 +132,21 @@ const artifact = {
 function htmlDoc(content = '<html><head></head><body>Hi</body></html>') {
   return { content, contentType: 'text/html; charset=utf-8', isHtml: true };
 }
+
+it('reads an org image from its authenticated draft URL', async () => {
+  const previous = getOrgMode();
+  setOrgMode(true);
+  try {
+    const draftUrl = artifact.draftUrl.replace('index.html', 'chart.png');
+    fetchAuthenticatedBlob.mockResolvedValue(new Blob(['png'], { type: 'image/png' }));
+    render(<ArtifactViewer open artifact={{ ...artifact, draftUrl, ext: '.png', path: '/artifacts/launch/chart.png' }} onClose={vi.fn()} />);
+    await waitFor(() => expect(fetchAuthenticatedBlob).toHaveBeenCalledWith(
+      expect.stringContaining('https://cowork.example' + draftUrl + '?v='),
+    ));
+  } finally {
+    setOrgMode(previous);
+  }
+});
 
 describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
   beforeEach(() => {
@@ -300,6 +319,7 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
   });
 
   it('renders a cross-origin absolute draft URL via src, without fetching (no credential leak)', async () => {
+    loadArtifactDraftText.mockClear();
     const crossOriginArtifact = {
       ...artifact,
       draftUrl: 'https://evil.example/index.html',
@@ -312,6 +332,9 @@ describe('ArtifactViewer draft HTML preview (org-mode 401 fix)', () => {
     expect(frame.getAttribute('src')).toContain('https://evil.example/index.html');
     expect(frame).not.toHaveAttribute('srcdoc');
     expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
+    // Nor is it read for a voice call when the operator asks: no request goes to another origin.
+    expect(artifactsOnScreen()[0]).toMatchObject({ text: '', reading: false });
+    expect(loadArtifactDraftText).not.toHaveBeenCalled();
   });
 });
 
@@ -544,6 +567,37 @@ describe('ArtifactViewer draft preview through a signed link', () => {
       expect(screen.getByTitle('Launch brief').getAttribute('src')).toContain('/_t/v1.second.sig/');
     });
     expect(createDraftLink).toHaveBeenCalledTimes(2);
+  });
+
+  /* The linked frame is the draft host's origin, so a voice call reads the
+     page from the draft's HTML, read as a text preview is, once the call's
+     operator first asks: a page opened outside a call downloads once, for
+     its frame. */
+  it("gives a voice call the draft's text, read through the drafts route once the call asks", async () => {
+    createDraftLink.mockResolvedValue({ url: LINK, expiresAt: 1_900_000_000 });
+    loadArtifactDraftText.mockReset();
+    let finishRead;
+    loadArtifactDraftText.mockReturnValue(new Promise((resolve) => { finishRead = resolve; }));
+    const draft = {
+      content: '<html><head><style>h1{}</style></head><body><h1>Q3 launch</h1><p>Revenue up 12%.</p><script>steal()</script></body></html>',
+      truncated: false,
+      mime: 'text/html',
+    };
+
+    const { unmount } = render(<ArtifactViewer open artifact={linked} onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTitle('Launch brief').getAttribute('src')).toContain(LINK));
+    expect(loadArtifactDraftText).not.toHaveBeenCalled();
+
+    await waitFor(() => expect(artifactsOnScreen()[0]).toMatchObject({ text: '', reading: true }));
+    expect(loadArtifactDraftText).toHaveBeenCalledWith(linked.draftUrl);
+    finishRead(draft);
+    await waitFor(() => expect(artifactsOnScreen()[0]).toMatchObject({
+      text: expect.stringMatching(/Q3 launch\s+Revenue up 12%\./), reading: false,
+    }));
+    expect(artifactsOnScreen()[0].text).not.toMatch(/steal|h1\{/);
+    expect(loadArtifactDraftText).toHaveBeenCalledTimes(1);
+    expect(loadArtifactDraftDocument).not.toHaveBeenCalled();
+    unmount();
   });
 
   // The comment layer is in the first link already: the artifact's identity,
