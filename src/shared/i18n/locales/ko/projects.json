@@ -624,6 +624,7 @@
     "lastFailed": "최근 실패",
     "lastRunFailed": "최근 실행 실패",
     "stoppedAtLimit": "한도에서 중지됨",
+    "waitingForUser": "답변 필요",
     "writesRefused": "승인 필요",
     "done": "완료",
     "active": "활성"
@@ -659,6 +660,8 @@
     "partialNote": "일부 작업은 완료되었을 수 있습니다. 다시 실행하기 전에 실행 내역을 검토하세요.",
     "limitTitle": "최근 실행이 한도에 도달해 중지되었습니다",
     "limitNote": "작업 일부는 완료되었을 수 있습니다. 다시 실행하기 전에 실행 내역을 검토하세요.",
+    "waitingTitle": "지난 실행에 답변이 필요합니다",
+    "waitingNote": "대화를 열어 답변하세요.",
     "approvalTitle": "마지막 실행의 변경 사항이 승인되지 않았습니다",
     "failedTitle": "최근 실행에 실패했습니다",
     "resume": "재개",
@@ -676,6 +679,8 @@
     "succeededBody": "“{title}”의 실행이 완료되었습니다. 클릭하여 여세요.",
     "succeededToast": "예약된 작업 “{title}”의 실행이 완료되었습니다.",
     "openAction": "작업 열기",
+    "waitingTitle": "답변 필요",
+    "waitingLine": "‘{title}’에 답변이 필요합니다.",
     "stoppedTitle": "예약된 작업이 중지됨",
     "stoppedBody": "“{title}” 작업이 완료 전에 한도에 도달해 중지되었습니다. 클릭하여 확인하세요.",
     "stoppedToast": "예약된 작업 “{title}”이(가) 완료 전에 한도에 도달해 중지되었습니다.",
@@ -783,6 +788,7 @@
       "failed": "실패",
       "cancelled": "중지됨",
       "stoppedAtLimit": "한도에서 중지됨",
+      "waitingForUser": "답변 필요",
       "writesRefused": "승인되지 않음"
     },
     "sentence": "{when}, {zone}",

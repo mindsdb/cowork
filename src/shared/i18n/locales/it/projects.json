@@ -624,6 +624,7 @@
     "lastFailed": "Ultima non riuscita",
     "lastRunFailed": "Ultima esecuzione non riuscita",
     "stoppedAtLimit": "Interrotta a un limite",
+    "waitingForUser": "Richiede una risposta",
     "writesRefused": "Richiede approvazione",
     "done": "Completata",
     "active": "Attiva"
@@ -659,6 +660,8 @@
     "partialNote": "Alcune delle sue azioni potrebbero essere state completate. Controlla l’esecuzione prima di ripeterla.",
     "limitTitle": "L’ultima esecuzione si è interrotta a un limite",
     "limitNote": "Parte del lavoro potrebbe essere stata completata. Controlla l’esecuzione prima di ripeterla.",
+    "waitingTitle": "L’ultima esecuzione richiede una risposta",
+    "waitingNote": "Apri la conversazione per rispondere.",
     "approvalTitle": "Le modifiche dell’ultima esecuzione non sono state approvate",
     "failedTitle": "L’ultima esecuzione non è riuscita",
     "resume": "Riprendi",
@@ -676,6 +679,8 @@
     "succeededBody": "“{title}” ha completato un’esecuzione. Fai clic per aprirla.",
     "succeededToast": "L’attività pianificata “{title}” ha completato un’esecuzione.",
     "openAction": "Apri attività",
+    "waitingTitle": "Richiede una risposta",
+    "waitingLine": "“{title}” richiede una risposta.",
     "stoppedTitle": "Attività pianificata interrotta",
     "stoppedBody": "“{title}” si è fermata al limite prima di finire. Fai clic per controllare.",
     "stoppedToast": "L’attività pianificata “{title}” si è fermata al limite prima di finire.",
@@ -783,6 +788,7 @@
       "failed": "Non riuscita",
       "cancelled": "Interrotta",
       "stoppedAtLimit": "Interrotta a un limite",
+      "waitingForUser": "Richiede una risposta",
       "writesRefused": "Non approvata"
     },
     "sentence": "{when}, {zone}",

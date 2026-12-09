@@ -624,6 +624,7 @@
     "lastFailed": "上次失败",
     "lastRunFailed": "上次运行失败",
     "stoppedAtLimit": "达到上限后停止",
+    "waitingForUser": "需要你回复",
     "writesRefused": "需要批准",
     "done": "已完成",
     "active": "已启用"
@@ -659,6 +660,8 @@
     "partialNote": "部分操作可能已经完成。再次运行前，请先查看本次运行。",
     "limitTitle": "上次运行达到上限后停止",
     "limitNote": "部分工作可能已经完成。再次运行前，请先查看本次运行。",
+    "waitingTitle": "上次运行需要你回复",
+    "waitingNote": "打开对话以回复。",
     "approvalTitle": "上次运行的更改未获批准",
     "failedTitle": "上次运行失败",
     "resume": "恢复",
@@ -676,6 +679,8 @@
     "succeededBody": "“{title}”已完成一次运行。点击打开。",
     "succeededToast": "定时任务“{title}”已完成一次运行。",
     "openAction": "打开任务",
+    "waitingTitle": "需要你回复",
+    "waitingLine": "“{title}”需要你回复。",
     "stoppedTitle": "计划任务已停止",
     "stoppedBody": "“{title}”在完成前达到上限并已停止。点击查看。",
     "stoppedToast": "计划任务“{title}”在完成前达到上限并已停止。",
@@ -783,6 +788,7 @@
       "failed": "失败",
       "cancelled": "已停止",
       "stoppedAtLimit": "达到上限后停止",
+      "waitingForUser": "需要你回复",
       "writesRefused": "未批准"
     },
     "sentence": "{when}（{zone}）",
