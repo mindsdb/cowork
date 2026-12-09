@@ -570,6 +570,7 @@
       "pillLabel": "Folien erstellen",
       "chipLabel": "Folien",
       "placeholder": "Beschreiben Sie das Thema Ihrer Präsentation",
+      "summary": "Eine fertige Präsentation, die Sie vorführen, per Link teilen oder als PDF drucken können.",
       "samples": {
         "0": "Dashboard zur quartalsweisen Vertriebsleistung erstellen",
         "1": "Wettbewerbsumfeld und Positionierung analysieren",

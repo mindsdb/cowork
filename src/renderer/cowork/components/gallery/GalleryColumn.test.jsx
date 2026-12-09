@@ -6,6 +6,8 @@ import GalleryColumn from './GalleryColumn';
 import { changeLocale } from '../../../lib/i18n';
 import { readGalleryManifest } from './galleryManifest';
 import { ALL_CATEGORIES } from './galleryFilter';
+import { TASK_MODES } from '../taskmodes/taskModes';
+import { sampleId } from '../../lib/consoleHandoff';
 
 const { trackGalleryExampleOpened, trackGallerySearched } = vi.hoisted(() => ({
   trackGalleryExampleOpened: vi.fn(),
@@ -441,50 +443,115 @@ describe('GalleryColumn example', () => {
   });
 });
 
-/* ENG-5106: picking a use case under Home's box opens the column on it, with
-   its sample prompts as cards beside its finished examples. */
+/* Picking a use case opens the column on it: a header with the way back to
+   the use cases, then its finished examples, then its sample prompts. */
 describe('GalleryColumn on a use case', () => {
-  function OnUseCase(props) {
-    const [place, setPlace] = useState({ query: '', category: ALL_CATEGORIES, mode: 'spreadsheet', openId: null, openedFrom: null });
+  function OnUseCase({ mode = 'spreadsheet', query = '', ...props }) {
+    const [place, setPlace] = useState({ query, category: ALL_CATEGORIES, mode, openId: null, openedFrom: null });
     return <GalleryColumn manifest={manifest} place={place} onPlaceChange={setPlace} onHide={vi.fn()} {...props} />;
   }
+  const section = (name) => screen.queryByRole('region', { name });
 
-  it('says which use case it shows, and lists its example then its samples', () => {
-    render(<OnUseCase onStart={vi.fn()} />);
-    expect(screen.getByTestId('gallery-mode-filter')).toHaveTextContent('Use case: Spreadsheet');
-    // A short line about the use case, not the gallery's general intro.
-    expect(screen.getByText('Ideas to get you started with Spreadsheet.')).toBeInTheDocument();
+  it('heads the view with the use case, its icon and a way back, with no search or tabs', () => {
+    render(<OnUseCase mode="slides" onStart={vi.fn()} />);
+    const header = screen.getByTestId('use-case-header');
+    expect(within(header).getByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+    expect(header.querySelector('[aria-hidden="true"] svg')).not.toBeNull();
+    expect(within(header).getByText('A finished presentation you can present, share by link or print to PDF.')).toBeInTheDocument();
+    // The column is named by the use case.
+    expect(screen.getByRole('complementary', { name: 'Slides' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use cases' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide the gallery' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Use Case Gallery' })).toBeNull();
     expect(screen.queryByText(/^Running out of ideas\?/)).toBeNull();
-    // The list is already the use case: no category tabs.
+    expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.queryByRole('tab')).toBeNull();
-    // Every card has a picture: a sample's is its use case's icon tile.
-    const sample = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
-    expect(sample.querySelector('svg')).not.toBeNull();
-    const listed = Array.from(document.querySelectorAll('[data-entry-id]')).map((el) => el.dataset.entryId);
-    expect(listed[0]).toBe('turn-a-bank-statement-into-a-spreadsheet');
-    expect(listed.slice(1).every((id) => id.startsWith('sample:spreadsheet:'))).toBe(true);
-    expect(listed).not.toContain('research-a-prospect-and-draft-outreach');
   });
 
-  it('fills the box from a sample card, with no example to open', async () => {
+  it('heads a use case with no summary with its name alone', () => {
+    render(<OnUseCase mode="website" onStart={vi.fn()} />);
+    const header = screen.getByTestId('use-case-header');
+    expect(within(header).getByRole('heading', { level: 2, name: 'Website' })).toBeInTheDocument();
+    expect(header.querySelector('p')).toBeNull();
+  });
+
+  it('lists its finished example and its sample prompts in separate sections', () => {
+    render(<OnUseCase onStart={vi.fn()} />);
+    const finished = section('See one finished');
+    const prompts = section('Or start from a prompt');
+    const idsIn = (el) => Array.from(el.querySelectorAll('[data-entry-id]')).map((row) => row.dataset.entryId);
+    expect(idsIn(finished)).toEqual(['turn-a-bank-statement-into-a-spreadsheet']);
+    // The finished example is a card with its picture and its meta line.
+    expect(finished.querySelector('img')).not.toBeNull();
+    expect(within(finished).getByRole('button', { name: /Turn a bank statement into a spreadsheet/ })).toHaveTextContent('Workbook · About 3 minutes');
+    expect(idsIn(prompts).length).toBeGreaterThan(0);
+    expect(idsIn(prompts).every((id) => id.startsWith('sample:spreadsheet:'))).toBe(true);
+    // A prompt is a compact row: no picture, a small icon before its text and
+    // the arrow that says it fills the box.
+    expect(prompts.querySelector('img')).toBeNull();
+    for (const row of prompts.querySelectorAll('[data-entry-id]')) expect(row.querySelectorAll('svg')).toHaveLength(2);
+    // Each is listed once, in its section.
+    expect(document.querySelectorAll('[data-entry-id]')).toHaveLength(idsIn(finished).length + idsIn(prompts).length);
+    expect(Boolean(finished.compareDocumentPosition(prompts) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+    expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).toBeNull();
+  });
+
+  it('hides the finished section, heading and all, when the use case has no finished example', () => {
+    render(<OnUseCase mode="website" onStart={vi.fn()} />);
+    expect(section('See one finished')).toBeNull();
+    expect(screen.queryByText('See one finished')).toBeNull();
+    expect(section('Or start from a prompt')).not.toBeNull();
+  });
+
+  it('hides the prompts section, heading and all, when every prompt is a finished example', () => {
+    const ids = TASK_MODES.find((m) => m.id === 'spreadsheet').samples.map((sample) => sampleId(sample.label));
+    const allShown = readGalleryManifest({
+      version: 1,
+      sections: [{ category: 'Your documents', line: '', ids }],
+      startHere: [],
+      entries: ids.map((id) => entry({ id, mode: 'spreadsheet', title: id, category: 'Your documents' })),
+    }, `${CONSOLE}/gallery-examples/manifest.json`);
+    expect(allShown.entries).toHaveLength(ids.length);
+    render(<OnUseCase manifest={allShown} onStart={vi.fn()} />);
+    expect(section('See one finished')).not.toBeNull();
+    expect(section('Or start from a prompt')).toBeNull();
+    expect(screen.queryByText('Or start from a prompt')).toBeNull();
+  });
+
+  it('opens a finished example from its card, and fills the box from a prompt', async () => {
     const onStart = vi.fn();
     render(<OnUseCase onStart={onStart} />);
-    const card = document.querySelector('[data-entry-id^="sample:spreadsheet:"]');
-    await userEvent.setup().click(card);
+    const user = userEvent.setup();
+    await user.click(section('Or start from a prompt').querySelector('[data-entry-id]'));
     expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ isSample: true }), false);
-    expect(screen.queryByRole('button', { name: /Back to/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /All examples/ })).toBeNull();
+    await user.click(within(section('See one finished')).getByRole('button', { name: /bank statement/ }));
+    expect(screen.getByRole('button', { name: /All examples/ })).toBeInTheDocument();
+    expect(trackGalleryExampleOpened).toHaveBeenCalledWith('turn-a-bank-statement-into-a-spreadsheet', 'list');
   });
 
-  it('shows every use case again once the filter is cleared, and tells Home', async () => {
+  it('is not narrowed by a search typed before it was opened', () => {
+    render(<OnUseCase query="zzz" onStart={vi.fn()} />);
+    expect(section('See one finished')).not.toBeNull();
+    expect(section('Or start from a prompt')).not.toBeNull();
+  });
+
+  it('"Use cases" goes back to every use case and tells Home', async () => {
     const onClearMode = vi.fn();
     render(<OnUseCase onStart={vi.fn()} onClearMode={onClearMode} />);
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Spreadsheet' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
     expect(onClearMode).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(screen.queryByTestId('use-case-header')).toBeNull();
+    expect(screen.getByRole('heading', { level: 2, name: 'Use Case Gallery' })).toBeInTheDocument();
     expect(screen.getAllByRole('tab').length).toBeGreaterThan(0);
-    expect(screen.getByText(/^Running out of ideas\?/)).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveFocus();
     expect(document.querySelector('[data-entry-id^="sample:"]')).toBeNull();
     expect(document.querySelector('[data-entry-id="research-a-prospect-and-draft-outreach"]')).not.toBeNull();
+  });
+
+  it('puts focus on "Use cases" when it opens on a use case', () => {
+    render(<OnUseCase onStart={vi.fn()} focusSearch />);
+    expect(screen.getByRole('button', { name: 'Use cases' })).toHaveFocus();
   });
 });
 
@@ -504,7 +571,8 @@ describe('GalleryColumn in another language', () => {
     const titles = Array.from(document.querySelectorAll('[data-entry-id] .font-semibold')).map((el) => el.textContent);
     expect(titles).not.toContain('Turn a bank statement into a spreadsheet');
     expect(titles).not.toContain('Clean up my spreadsheet and chart it');
-    expect(screen.getByTestId('gallery-mode-filter')).not.toHaveTextContent('Spreadsheet');
+    expect(screen.queryByRole('heading', { level: 2, name: 'Spreadsheet' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Mira uno terminado' })).toBeInTheDocument();
   });
 });
 

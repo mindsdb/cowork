@@ -570,6 +570,7 @@
       "pillLabel": "Create slides",
       "chipLabel": "Slides",
       "placeholder": "Describe your presentation topic",
+      "summary": "A finished presentation you can present, share by link or print to PDF.",
       "samples": {
         "0": "Build quarterly sales performance dashboard",
         "1": "Analyze competitor landscape and positioning",

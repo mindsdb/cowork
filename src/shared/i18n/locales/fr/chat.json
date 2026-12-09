@@ -570,6 +570,7 @@
       "pillLabel": "Créer des diapositives",
       "chipLabel": "Diapositives",
       "placeholder": "Décrivez le sujet de votre présentation",
+      "summary": "Une présentation terminée que vous pouvez présenter, partager par lien ou imprimer en PDF.",
       "samples": {
         "0": "Créer un tableau de bord des ventes trimestrielles",
         "1": "Analyser le paysage concurrentiel et le positionnement",

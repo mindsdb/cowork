@@ -335,11 +335,11 @@ describe('Home and the gallery with starts', () => {
     expect(props.onSend).not.toHaveBeenCalled();
   });
 
-  it('clearing Slides in the gallery takes it and the start out of the box', async () => {
+  it('"Use cases" in the gallery takes Slides and its start out of the box', async () => {
     const props = baseProps();
     render(<HomeWithGallery props={props} linkStart="document" />);
     await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     expect(attachArea()).toBeNull();
@@ -358,7 +358,7 @@ describe('Home and the gallery with starts', () => {
     act(() => handle.gallery.show('button'));
     const list = await screen.findByRole('region', { name: 'Use cases' });
     expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.queryByTestId('gallery-mode-filter')).toBeNull();
+    expect(screen.queryByTestId('use-case-header')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
 
     await user.click(within(list).getByRole('button', { name: /^Slides/ }));
@@ -378,13 +378,13 @@ describe('Home and the gallery with starts', () => {
     await act(async () => {});
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Build website' }));
-    expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Website' })).toBeInTheDocument();
     await user.type(screen.getByPlaceholderText(TASK_MODES.find((m) => m.id === 'website').placeholder), 'A page for my bakery');
     await user.click(screen.getByRole('button', { name: 'Hide the gallery' }));
     expect(screen.getByRole('button', { name: 'Remove Website mode' })).toBeInTheDocument();
 
     act(() => handle.gallery.show('button'));
-    expect(await screen.findByText('Use case: Website')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Website' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
   });
@@ -404,7 +404,7 @@ describe('Home and the gallery with starts', () => {
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
   });
 
@@ -424,7 +424,7 @@ describe('Home and the gallery with starts', () => {
     expect(screen.queryByRole('button', { name: 'Remove Website mode' })).toBeNull();
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Website')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Website' })).toBeNull();
   });
 
   it('Slides in the box goes when the window crosses the phone width, and the gallery opens on the list', async () => {
@@ -441,7 +441,7 @@ describe('Home and the gallery with starts', () => {
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
   });
 
   it('a gallery left open on Slides comes back on the list after Home is left', async () => {
@@ -455,8 +455,8 @@ describe('Home and the gallery with starts', () => {
     act(() => handle.backHome());
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Show every use case, not only Slides' })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use cases' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
   });
 
@@ -475,7 +475,7 @@ describe('Home and the gallery with starts', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull());
     act(() => handle.gallery.show('button'));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
   });
 
   it('an example started from the list puts its use case in the gallery as well as the box', async () => {
@@ -489,7 +489,7 @@ describe('Home and the gallery with starts', () => {
     expect(await screen.findByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
 
     act(() => handle.gallery.show('button'));
-    expect(await screen.findByText('Use case: Slides')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
   });
@@ -508,7 +508,7 @@ describe('Home and the gallery with starts', () => {
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     expect(handle.gallery.place.mode).toBeNull();
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
   }, 15000);
 
   it('a console Your-work link taken after a list pick made while setup blocks Home takes Slides out of the gallery too', async () => {
@@ -525,7 +525,7 @@ describe('Home and the gallery with starts', () => {
     expect(await screen.findByText('What should Cowork work on?')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
     expect(handle.gallery.place.mode).toBeNull();
-    expect(screen.queryByText('Use case: Slides')).toBeNull();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Slides' })).toBeNull();
   });
 
   it('a console example placed while the gallery\'s list loads moves the gallery to its use case once it loads', async () => {
@@ -544,7 +544,7 @@ describe('Home and the gallery with starts', () => {
     await waitFor(() => expect(handle.gallery.place.mode).toBe('slides'));
     expect(handle.gallery.open).toBe(false);
     act(() => handle.gallery.show('button'));
-    expect(await screen.findByText('Use case: Slides')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
     expect(props.onSend).not.toHaveBeenCalled();
   });
@@ -594,21 +594,19 @@ describe('Home and the gallery with starts', () => {
   describe('an example started from the gallery', () => {
     const EXAMPLE = 'Turn a report into a presentation';
     const START = 'Start from this example';
-    const openExampleFromList = async (user, getHandle, { search = null } = {}) => {
+    const openExampleFromList = async (user, getHandle) => {
       await waitFor(() => expect(getHandle()?.gallery.available).toBe(true));
       const handle = getHandle();
       act(() => handle.gallery.show('button'));
       const list = await screen.findByRole('region', { name: 'Use cases' });
       await user.click(within(list).getByRole('button', { name: /^Slides/ }));
-      // A search made on the use case is kept when its example is started.
-      if (search) await user.type(screen.getByRole('searchbox', { name: 'Search examples' }), search);
       await user.click((await screen.findAllByRole('button', { name: new RegExp(EXAMPLE) }))[0]);
       return screen.findByRole('button', { name: START });
     };
     const expectTheList = async () => {
       expect(await screen.findByRole('region', { name: 'Use cases' })).toBeVisible();
       expect(screen.queryByRole('button', { name: START })).toBeNull();
-      expect(screen.queryByText('Use case: Slides')).toBeNull();
+      expect(screen.queryByTestId('use-case-header')).toBeNull();
     };
 
     it('after a send, the gallery button opens the list of use cases, not the example', async () => {
@@ -644,9 +642,11 @@ describe('Home and the gallery with starts', () => {
       let handle;
       render(<HomeWithGallery props={props} onHandle={(h) => { handle = h; }} />);
       const user = userEvent.setup();
-      await user.click(await openExampleFromList(user, () => handle, { search: 'report' }));
-      await screen.findByRole('button', { name: 'Remove Slides mode' });
-      await user.type(screen.getByRole('textbox'), '{Enter}');
+      await waitFor(() => expect(handle?.gallery.available).toBe(true));
+      act(() => handle.gallery.show('button'));
+      await user.type(await screen.findByRole('searchbox', { name: 'Search examples' }), 'zzz');
+      expect(screen.queryByRole('region', { name: 'Use cases' })).toBeNull();
+      await user.type(screen.getByRole('textbox'), 'A deck on Q3{Enter}');
       await waitFor(() => expect(props.onSend).toHaveBeenCalledTimes(1));
 
       act(() => handle.backHome());
@@ -750,18 +750,24 @@ describe('Home and the gallery with starts', () => {
       });
     });
 
-    it('the gallery\'s own use case chip keeps the search the person is looking at', async () => {
+    it('"Use cases" on a use case shows the list and takes the use case out of the box', async () => {
       let handle;
       render(<HomeWithGallery props={baseProps()} onHandle={(h) => { handle = h; }} />);
       const user = userEvent.setup();
       await waitFor(() => expect(handle?.gallery.available).toBe(true));
       act(() => handle.gallery.show('button'));
       await user.click(within(await screen.findByRole('region', { name: 'Use cases' })).getByRole('button', { name: /^Slides/ }));
-      await user.type(screen.getByRole('searchbox', { name: 'Search examples' }), 'report');
-      await user.click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+      expect(await screen.findByRole('heading', { level: 2, name: 'Slides' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove Slides mode' })).toBeInTheDocument();
+      // A use case has no search of its own.
+      expect(screen.queryByRole('searchbox', { name: 'Search examples' })).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Use cases' }));
+      expect(await screen.findByRole('region', { name: 'Use cases' })).toBeVisible();
+      expect(screen.queryByTestId('use-case-header')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
-      expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveValue('report');
-      expect(handle.gallery.place).toMatchObject({ mode: null, query: 'report' });
+      expect(screen.getByRole('searchbox', { name: 'Search examples' })).toHaveFocus();
+      expect(handle.gallery.place).toMatchObject({ mode: null });
     });
 
     it('a plain close with the example open still reopens on that example', async () => {
@@ -788,12 +794,12 @@ describe('Home and the gallery with starts', () => {
     expect(attachArea()).toBeInTheDocument();
   });
 
-  it('clearing Slides in the gallery lets go of its start, so Slides chosen again starts with none', async () => {
+  it('"Use cases" in the gallery lets go of the Slides start, so Slides chosen again starts with none', async () => {
     const props = baseProps();
     let handle;
     render(<HomeWithGallery props={props} linkStart="document" onHandle={(h) => { handle = h; }} />);
     await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Show every use case, not only Slides' }));
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Use cases' }));
     act(() => handle.gallery.setPlace((place) => ({ ...place, mode: 'slides' })));
     const group = await screen.findByRole('radiogroup', { name: 'How do you want to start?' });
     for (const radio of within(group).getAllByRole('radio')) expect(radio).toHaveAttribute('aria-checked', 'false');
@@ -871,11 +877,11 @@ describe('The gallery opened on its own lists the use cases', () => {
     expect(screen.getByPlaceholderText(IMPROVE)).toBeInTheDocument();
   });
 
-  it('comes back once Slides is cleared in the gallery', async () => {
+  it('comes back once "Use cases" is clicked on Slides in the gallery', async () => {
     const { list } = await openOnItsOwn();
     const user = userEvent.setup();
     await user.click(within(list).getAllByRole('button')[0]);
-    await user.click(await screen.findByRole('button', { name: 'Show every use case, not only Slides' }));
+    await user.click(await screen.findByRole('button', { name: 'Use cases' }));
     expect(await screen.findByRole('region', { name: 'Use cases' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove Slides mode' })).toBeNull();
   });

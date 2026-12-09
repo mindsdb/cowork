@@ -543,10 +543,9 @@
     "tryItNote": "Runs it now on sample data, as a new task.",
     "ownFile": "Use my own file",
     "makeSomethingNew": "Make something new",
-    "showingMode": "Use case: {mode}",
-    "clearMode": "Show every use case, not only {mode}",
-    "modeIntro": "Ideas to get you started with {mode}.",
     "howToStart": "How do you want to start?",
+    "seeFinished": "See one finished",
+    "fromPrompt": "Or start from a prompt",
     "useCases": "Use cases",
     "useCaseStarts": "{count, plural, one {# way to start} other {# ways to start}}",
     "useCaseExamples": "{count, plural, one {# finished example} other {# finished examples}}"

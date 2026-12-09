@@ -570,6 +570,7 @@
       "pillLabel": "Criar slides",
       "chipLabel": "Slides",
       "placeholder": "Descreva o tema da sua apresentação",
+      "summary": "Uma apresentação pronta para apresentar, compartilhar por link ou imprimir em PDF.",
       "samples": {
         "0": "Criar um painel de vendas trimestrais",
         "1": "Analisar concorrentes e posicionamento",

@@ -26,6 +26,8 @@
 // use case in the box and gives the box that start's placeholder; a start
 // with `attach` puts an attach area in the box first. `accept` only narrows
 // the file picker: any file can still be dropped or pasted. Nothing is sent.
+// `summary` (optional) is one line on what the use case gives the person,
+// under its name when the gallery is opened on it.
 //
 // `icon` is an Icons.jsx key (resolved dynamically — keep keys in sync with
 // that file). `samplesVariant` mirrors Manus: slides + visualization render
@@ -43,6 +45,7 @@ export const TASK_MODES = [
     ownData: true,
     pillLabel: 'Create slides',
     chipLabel: 'Slides',
+    summary: 'A finished presentation you can present, share by link or print to PDF.',
     icon: 'presentation',
     placeholder: 'Describe your presentation topic',
     instruction: 'Create a slide presentation.',
@@ -548,13 +551,13 @@ export function composeOwnWorkMessage(text) {
 }
 
 /* What a person reads is translated when it is read; the English above stays
-   the data. A mode's pill, chip and placeholder text are getters onto the
+   the data. A mode's pill, chip, placeholder and summary text are getters onto the
    chat catalog (taskModes.<mode id>.<field>), so every surface that shows
    them gets the current language without asking. A sample's label doubles as
    its id (console links, the featured list), so it stays English in the data
    and `sampleLabel` translates it for display. `instruction` and `prompt` are
    message text the agent reads, and are never translated. */
-const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder'];
+const DISPLAY_FIELDS = ['pillLabel', 'chipLabel', 'chipNoun', 'placeholder', 'summary'];
 for (const mode of [...TASK_MODES, FEATURED_EXAMPLES_MODE, OWN_WORK_MODE]) {
   for (const field of DISPLAY_FIELDS) {
     if (!(field in mode)) continue;

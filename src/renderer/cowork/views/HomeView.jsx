@@ -431,7 +431,7 @@ export default function HomeView({
   // Compare's two models, in the model pill's place.
   const comparison = useNewComparison(Boolean(compare), { models, modelMeta });
   const startingComparisonRef = useRef(false);
-  // The gallery's use case chip was cleared: drop the use case from the box,
+  // The person went back from the gallery's use case: drop it from the box,
   // adjusted while rendering when the request changes.
   // Where the box's use case is set outside the gallery and its pills: the
   // gallery follows it, and lets go of its own when the box has none.

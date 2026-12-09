@@ -570,6 +570,7 @@
       "pillLabel": "Crea slide",
       "chipLabel": "Slide",
       "placeholder": "Descrivi l’argomento della presentazione",
+      "summary": "Una presentazione finita da presentare, condividere tramite link o stampare in PDF.",
       "samples": {
         "0": "Crea una dashboard delle vendite trimestrali",
         "1": "Analizza il panorama competitivo e il posizionamento",

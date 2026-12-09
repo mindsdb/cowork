@@ -32,7 +32,7 @@ function OnUseCase({ mode = 'slides', picked = null, onPickStart = vi.fn(), ...p
 const starts = () => screen.getByRole('radiogroup', { name: 'How do you want to start?' });
 
 describe('Use case starts in the gallery', () => {
-  it('shows the intro, then the three starts, then the finished example and the sample prompts', () => {
+  it('shows the use case\'s name, then the three starts, then the finished example and the sample prompts', () => {
     render(<OnUseCase />);
     const group = starts();
     expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual([
@@ -42,7 +42,7 @@ describe('Use case starts in the gallery', () => {
     ]);
     // None is picked until the person picks one.
     expect(within(group).getAllByRole('radio').every((r) => r.getAttribute('aria-checked') === 'false')).toBe(true);
-    const intro = screen.getByText('Ideas to get you started with Slides.');
+    const intro = screen.getByRole('heading', { level: 2, name: 'Slides' });
     const example = document.querySelector('[data-entry-id="turn-a-report-into-a-presentation"]');
     const sample = document.querySelector('[data-entry-id^="sample:slides:"]');
     const follows = (a, b) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -75,18 +75,13 @@ describe('Use case starts in the gallery', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 
-  it('steps aside while the person searches', async () => {
-    render(<OnUseCase />);
-    await userEvent.setup().type(screen.getByRole('searchbox', { name: 'Search examples' }), 'report');
-    expect(screen.queryByRole('radiogroup')).toBeNull();
-  });
-
-  it('reads in the person\'s language', async () => {
+  it('reads in the person\'s language, the use case\'s summary too', async () => {
     await act(async () => { await changeLocale('es'); });
     try {
       render(<OnUseCase />);
       const group = screen.getByRole('radiogroup', { name: '¿Cómo quieres empezar?' });
       expect(within(group).getByRole('radio', { name: /Mejorar mi presentación/ })).toBeInTheDocument();
+      expect(screen.getByText('Una presentación terminada que puedes presentar, compartir con un enlace o imprimir en PDF.')).toBeInTheDocument();
     } finally {
       await act(async () => { await changeLocale('en'); });
     }

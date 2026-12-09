@@ -131,8 +131,8 @@ export function useHomeGallery({
     show('mode');
   }, [show]);
 
-  // The column's own use case chip was cleared: it shows every use case
-  // again, keeping the search the person is looking at.
+  // The person went back from the column's use case (its "Use cases" link):
+  // it shows the list of use cases again.
   const clearMode = useCallback(() => {
     setPlace((current) => (current.mode ? { ...current, mode: null, category: ALL_CATEGORIES } : current));
     setPickedStart(null);
@@ -149,7 +149,7 @@ export function useHomeGallery({
   // The box was left with no use case (a send, its X, Your work, leaving
   // Home, the column closed before typing): the column starts over on its
   // first view, the list of use cases, with no example, tab or search left
-  // over that would cover it. Its own use case chip (clearMode) and a close
+  // over that would cover it. Its own way back (clearMode) and a close
   // after typing keep where the person was.
   const resetPlace = useCallback(() => {
     setPlace(START_PLACE);
