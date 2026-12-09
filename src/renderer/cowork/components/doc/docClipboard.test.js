@@ -68,6 +68,15 @@ describe('selectionBlocks', () => {
     expect(selectionBlocks(root, range([cell, 1], [leaf('b_4', 'title').firstChild, 2]), blocks).map((b) => b.id)).toEqual(['b_3', 'b_4']);
   });
 
+  it("does not count a table header's icon as content", () => {
+    const root = page();
+    document.querySelector('table').innerHTML =
+      '<tr><th><span aria-hidden="true"><svg></svg></span><div>Role</div></th></tr><tr><td>cell</td></tr>';
+    const name = document.querySelector('th div').firstChild;
+    expect(selectionBlocks(root, range([leaf('b_2').firstChild, 0], [name, 0]), blocks).map((b) => b.id)).toEqual(['b_2']);
+    expect(selectionBlocks(root, range([leaf('b_2').firstChild, 0], [name, 2]), blocks).map((b) => b.id)).toEqual(['b_2', 'b_3']);
+  });
+
   it('reads the text the page shows, not the doc it was given', () => {
     const root = page();
     leaf('b_5').textContent = 'Item typed';

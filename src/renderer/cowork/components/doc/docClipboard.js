@@ -17,12 +17,14 @@ function partOf(leaf, range) {
 /**
  * Whether `range` holds any of a non-text block, not only its edge: a drag
  * let go at the top of a table, or begun after its last cell, touches the
- * block without taking any of it.
+ * block without taking any of it. Icons and buttons are chrome, not content.
  */
 function holdsSome(el, range) {
   if (!el.contains(range.startContainer) && !el.contains(range.endContainer)) return true;
   const part = partOf(el, range)?.cloneContents();
-  return !!part && (!!part.textContent.trim() || !!part.querySelector('img, svg, canvas'));
+  if (!part) return false;
+  part.querySelectorAll('[aria-hidden="true"], button').forEach((n) => n.remove());
+  return !!part.textContent.trim() || !!part.querySelector('img, svg, canvas');
 }
 
 /**
