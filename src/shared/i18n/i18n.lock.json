@@ -39235,6 +39235,40 @@
       "text": "1be8b18224e2"
     }
   },
+  "chat:chatView.cards.autoTopUpFailedBodyFundsOnly": {
+    "de": {
+      "from": "54c888f6f2f0",
+      "text": "e2efcefe63c2"
+    },
+    "es": {
+      "from": "54c888f6f2f0",
+      "text": "6c0a42c02096"
+    },
+    "fr": {
+      "from": "54c888f6f2f0",
+      "text": "e47707e992b7"
+    },
+    "it": {
+      "from": "54c888f6f2f0",
+      "text": "73aa1c12e35b"
+    },
+    "ja": {
+      "from": "54c888f6f2f0",
+      "text": "b4954ec03fd6"
+    },
+    "ko": {
+      "from": "54c888f6f2f0",
+      "text": "3fae571e1b89"
+    },
+    "pt-BR": {
+      "from": "54c888f6f2f0",
+      "text": "797738f631dc"
+    },
+    "zh-CN": {
+      "from": "54c888f6f2f0",
+      "text": "77dcba1d3a6f"
+    }
+  },
   "chat:chatView.cards.autoTopUpFailedBodyMember": {
     "de": {
       "from": "6703c9e24783",
@@ -144023,6 +144057,40 @@
       "text": "194a40743197"
     }
   },
+  "projects:messages.usage.autoTopUpFailed.bodyFundsOnly": {
+    "de": {
+      "from": "54c888f6f2f0",
+      "text": "e2efcefe63c2"
+    },
+    "es": {
+      "from": "54c888f6f2f0",
+      "text": "6c0a42c02096"
+    },
+    "fr": {
+      "from": "54c888f6f2f0",
+      "text": "e47707e992b7"
+    },
+    "it": {
+      "from": "54c888f6f2f0",
+      "text": "73aa1c12e35b"
+    },
+    "ja": {
+      "from": "54c888f6f2f0",
+      "text": "b4954ec03fd6"
+    },
+    "ko": {
+      "from": "54c888f6f2f0",
+      "text": "3fae571e1b89"
+    },
+    "pt-BR": {
+      "from": "54c888f6f2f0",
+      "text": "797738f631dc"
+    },
+    "zh-CN": {
+      "from": "54c888f6f2f0",
+      "text": "77dcba1d3a6f"
+    }
+  },
   "projects:messages.usage.autoTopUpFailed.bodyMember": {
     "de": {
       "from": "6703c9e24783",
@@ -144701,6 +144769,40 @@
     "zh-CN": {
       "from": "7a02ad45e1ac",
       "text": "5955397ce107"
+    }
+  },
+  "projects:messages.usage.balanceLow.bodyFundsOnly": {
+    "de": {
+      "from": "9de0a7371b77",
+      "text": "b3009bbe5c69"
+    },
+    "es": {
+      "from": "9de0a7371b77",
+      "text": "8b574c9a2088"
+    },
+    "fr": {
+      "from": "9de0a7371b77",
+      "text": "42fce680e252"
+    },
+    "it": {
+      "from": "9de0a7371b77",
+      "text": "a3339ce6bb6b"
+    },
+    "ja": {
+      "from": "9de0a7371b77",
+      "text": "a6b25301a535"
+    },
+    "ko": {
+      "from": "9de0a7371b77",
+      "text": "9e02e91ee0fe"
+    },
+    "pt-BR": {
+      "from": "9de0a7371b77",
+      "text": "d032cd19d12b"
+    },
+    "zh-CN": {
+      "from": "9de0a7371b77",
+      "text": "7e8eb25a7c5d"
     }
   },
   "projects:messages.usage.balanceLow.bodyMember": {

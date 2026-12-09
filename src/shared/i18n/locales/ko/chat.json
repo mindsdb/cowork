@@ -116,6 +116,7 @@
       "openSettings": "설정 열기",
       "autoTopUpFailedTitle": "자동 충전 실패",
       "autoTopUpFailedBody": "잔액을 충전하지 못했습니다. 작업이 계속 실행되도록 잔액을 충전하거나 결제 수단을 업데이트하세요.",
+      "autoTopUpFailedBodyFundsOnly": "카드 결제를 처리하지 못했습니다. 계속하려면 자금을 추가하세요.",
       "rateLimitedTitle": "짧은 시간에 요청이 너무 많습니다",
       "tryAgainIn": "{seconds}초 후 다시 시도",
       "tryAgain": "다시 시도",

@@ -198,6 +198,24 @@ describe('a member who cannot add funds', () => {
     }
   });
 
+  it('tells a role that may only top up about Add funds alone, never auto top up or the card', () => {
+    const access = { topUp: true, managePaymentMethods: false, manageAutoTopUp: false };
+    const { unmount } = renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, billingAccess: access,
+      balance: { usd: 3, canConsume: true, hasToppedUp: true, alert: 'low' },
+    }));
+    expect(screen.getByText('Running low. Add funds to keep tasks running.')).toBeInTheDocument();
+    expect(screen.getByText('Auto top up is off.')).toBeInTheDocument();
+    expect(screen.queryByText(/Turn it on/)).toBeNull();
+    unmount();
+    renderWith(usage({
+      isBillingOwner: false, walletCanConsume: true, billingAccess: access,
+      autoTopUp: { enabled: true, thresholdUsd: 5, rechargeToUsd: 20, status: 'payment_failed' },
+    }));
+    expect(screen.getByText("Auto top up failed: we couldn't charge your card.")).toBeInTheDocument();
+    expect(screen.queryByText(/Update your payment method/)).toBeNull();
+  });
+
   it('keeps Add funds for a role that may only top up, with no auto top up or card controls', () => {
     renderWith(usage({
       isBillingOwner: false,

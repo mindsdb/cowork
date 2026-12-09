@@ -226,15 +226,16 @@ function FreeTokensCard({ free, windows = [], isBillingOwner, upgrade = null }) 
 }
 
 // A member gets the line with no instruction, as in lowBalanceLine.
-function autoTopUpLine(t, auto, asksAdmin = false) {
-  const key = (k) => (asksAdmin ? `${k}Mobile` : billingCopyKey(k));
-  if (!auto?.enabled) return { text: t(key('usage.autoTopUp.off')), tone: 'text-ink-3' };
+function autoTopUpLine(t, auto, asksAdmin = false, may = () => true) {
+  // Only someone who may take the step is told to: the others get the plain line.
+  const key = (k, action) => (asksAdmin || !may(action) ? `${k}Mobile` : billingCopyKey(k));
+  if (!auto?.enabled) return { text: t(key('usage.autoTopUp.off', 'setUpAutoTopUp')), tone: 'text-ink-3' };
   const target = auto.rechargeToUsd != null ? formatUsd(auto.rechargeToUsd) : null;
   const floor = auto.thresholdUsd != null ? formatUsd(auto.thresholdUsd) : null;
   const rule = target && floor ? t('usage.autoTopUp.rule', { target, floor }) : t('usage.autoTopUp.on');
   switch (auto.status) {
     case 'payment_failed':
-      return { text: t(key('usage.autoTopUp.paymentFailed')), tone: 'text-danger-text' };
+      return { text: t(key('usage.autoTopUp.paymentFailed', 'updatePaymentMethod')), tone: 'text-danger-text' };
     case 'cap_reached':
       return { text: t('usage.autoTopUp.capReached', { rule }), tone: 'text-warning-text' };
     case 'pending_action':
@@ -246,9 +247,10 @@ function autoTopUpLine(t, auto, asksAdmin = false) {
 
 // Mirrors the usage bar's balance_low copy, so "turn on" only shows when auto top up is off.
 // A member gets the line with no instruction: the card asks an admin below it.
-function lowBalanceLine(t, auto, asksAdmin = false) {
+function lowBalanceLine(t, auto, asksAdmin = false, may = () => true) {
   const key = (k) => (asksAdmin ? `${k}Mobile` : billingCopyKey(k));
-  if (!auto?.enabled) return t(key('usage.low.off'));
+  // Someone who may add funds but not turn on auto top up is told only to add funds.
+  if (!auto?.enabled) return t(key(may('setUpAutoTopUp') ? 'usage.low.off' : 'usage.low.other'));
   if (auto.status === 'ok') return t('usage.low.ok');
   if (auto.status === 'pending_action') return t('usage.low.pending');
   return t(key('usage.low.other'));
@@ -272,7 +274,7 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
   const empty = isBalanceEmpty(balance);
   const low = !empty && balance.alert === 'low';
   const amountTone = empty ? 'text-danger-text' : low ? 'text-warning-text' : 'text-ink';
-  const autoLine = autoTopUpLine(t, auto, asksAdmin);
+  const autoLine = autoTopUpLine(t, auto, asksAdmin, may);
   return (
     <div className={CARD}>
       <div className="flex items-center justify-between gap-3 mb-1">
@@ -286,7 +288,7 @@ function BalanceCard({ balance, auto, spend, isBillingOwner, usage = null, upgra
         {empty
           ? t(asksAdmin ? 'usage.balance.emptyMobile' : billingCopyKey('usage.balance.empty'))
           : low
-            ? lowBalanceLine(t, auto, asksAdmin)
+            ? lowBalanceLine(t, auto, asksAdmin, may)
             : t('usage.balance.usedBy')}
       </div>
       {spend && (

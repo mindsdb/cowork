@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "Auto top up failed",
         "body": "We couldn't charge your card. Add funds or update your payment method.",
+        "bodyFundsOnly": "We couldn't charge your card. Add funds to keep going.",
         "bodyMobile": "We couldn't charge your card.",
         "bodyMember": "We couldn't charge your card. Ask an admin of your organization to add funds or update the payment method."
       },
@@ -56,6 +57,7 @@
         "autoPending": "{usd} left. Auto top up is waiting on your bank.",
         "autoCapReached": "{usd} left and auto top up is paused to stay within its monthly cap. Add funds to keep going.",
         "body": "{usd} left. Add funds or turn on auto top up.",
+        "bodyFundsOnly": "{usd} left. Add funds to keep going.",
         "bodyMobile": "{usd} left.",
         "bodyMember": "{usd} left. Ask an admin of your organization to add funds.",
         "autoCapReachedMobile": "{usd} left and auto top up is paused to stay within its monthly cap.",

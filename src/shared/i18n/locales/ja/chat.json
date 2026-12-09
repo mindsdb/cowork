@@ -116,6 +116,7 @@
       "openSettings": "設定を開く",
       "autoTopUpFailedTitle": "自動チャージに失敗しました",
       "autoTopUpFailedBody": "残高を追加できませんでした。タスクを継続するには、残高を追加するか支払い方法を更新してください。",
+      "autoTopUpFailedBodyFundsOnly": "カードに請求できませんでした。続けるには資金を追加してください。",
       "rateLimitedTitle": "短時間にリクエストが集中しています",
       "tryAgainIn": "{seconds}秒後に再試行",
       "tryAgain": "再試行",

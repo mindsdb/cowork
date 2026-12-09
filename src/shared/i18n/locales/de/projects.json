@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "Automatische Aufladung fehlgeschlagen",
         "body": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf oder aktualisieren Sie Ihre Zahlungsmethode.",
+        "bodyFundsOnly": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf, um weiterzumachen.",
         "bodyMobile": "Ihre Karte konnte nicht belastet werden.",
         "bodyMember": "Ihre Karte konnte nicht belastet werden. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen oder die Zahlungsmethode zu aktualisieren."
       },
@@ -56,6 +57,7 @@
         "autoPending": "Noch {usd} übrig. Die automatische Aufladung wartet auf Ihre Bank.",
         "autoCapReached": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben. Laden Sie Guthaben auf, um weiterzumachen.",
         "body": "Noch {usd} übrig. Laden Sie Guthaben auf oder aktivieren Sie die automatische Aufladung.",
+        "bodyFundsOnly": "Noch {usd} übrig. Laden Sie Guthaben auf, um weiterzumachen.",
         "bodyMobile": "Noch {usd} übrig.",
         "bodyMember": "Noch {usd} übrig. Bitten Sie einen Administrator Ihrer Organisation, Guthaben aufzuladen.",
         "autoCapReachedMobile": "Noch {usd} übrig. Die automatische Aufladung ist pausiert, um im monatlichen Limit zu bleiben.",

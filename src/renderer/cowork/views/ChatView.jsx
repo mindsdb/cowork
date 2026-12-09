@@ -103,7 +103,7 @@ import { splitTurnSegments, liveSegmentIndex } from '../lib/turnSegments';
 import { addonRowLabel, needsOwnTurn, queuedReasonKey } from '../lib/addons';
 import { linkFigureSteps } from '../lib/figureSources';
 import { MINDS_BALANCE_USE_URL, MINDS_BILLING_URL } from '../../lib/mindsUrls';
-import { asksAdminForFunds, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
+import { asksAdminForFunds, billingAccessOf, billingActions, billingCopyKey, mayTakeBillingAction, offersBilling } from '../lib/billingLinks';
 import { useBudgetsUrl } from '../hooks/useBudgetsUrl';
 import { useConsoleLink } from '../hooks/useConsoleLink';
 import { useUpgradeOffer, usePaidPlanSinceMount } from '../hooks/useUpgradeOffer';
@@ -2059,7 +2059,10 @@ function UsageAlertCard({
         agentLabel={agentLabel}
         kind={t('chatView.kinds.billing')}
         title={t('chatView.cards.autoTopUpFailedTitle')}
-        body={t(billingCopyKey('chatView.cards.autoTopUpFailedBody', { asksAdmin }))}
+        // Someone who may buy credits but not change the card is told only about Add funds.
+        body={t(billingAccessOf(cardUsage)?.topUp && !billingAccessOf(cardUsage)?.managePaymentMethods
+          ? 'chatView.cards.autoTopUpFailedBodyFundsOnly'
+          : billingCopyKey('chatView.cards.autoTopUpFailedBody', { asksAdmin }))}
         buttons={billingActions([
           ...(mayTakeBillingAction(cardUsage, 'addFunds')
             ? [{ label: USAGE_ACTIONS.addFunds.label, onClick: open(USAGE_ACTIONS.addFunds), primary: true }] : []),

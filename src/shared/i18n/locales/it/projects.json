@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "Ricarica automatica non riuscita",
         "body": "Non è stato possibile addebitare la tua carta. Aggiungi fondi o aggiorna il metodo di pagamento.",
+        "bodyFundsOnly": "Non è stato possibile addebitare la tua carta. Aggiungi fondi per continuare.",
         "bodyMobile": "Non è stato possibile addebitare la tua carta.",
         "bodyMember": "Non è stato possibile addebitare la tua carta. Chiedi a un amministratore della tua organizzazione di aggiungere fondi o aggiornare il metodo di pagamento."
       },
@@ -56,6 +57,7 @@
         "autoPending": "Restano {usd}. La ricarica automatica è in attesa della tua banca.",
         "autoCapReached": "Restano {usd} e la ricarica automatica è sospesa per non superare il limite mensile. Aggiungi fondi per continuare.",
         "body": "Restano {usd}. Aggiungi fondi o attiva la ricarica automatica.",
+        "bodyFundsOnly": "Restano {usd}. Aggiungi fondi per continuare.",
         "bodyMobile": "Restano {usd}.",
         "bodyMember": "Restano {usd}. Chiedi a un amministratore della tua organizzazione di aggiungere fondi.",
         "autoCapReachedMobile": "Restano {usd} e la ricarica automatica è sospesa per non superare il limite mensile.",

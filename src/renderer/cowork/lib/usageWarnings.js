@@ -12,7 +12,7 @@
 import { MINDSHUB_AIR_MODEL_ID, MODEL_ROUTER_ID } from './modelCatalog';
 import { MINDS_BILLING_URL, MINDS_ADD_FUNDS_URL, MINDS_AUTO_TOP_UP_URL, MINDS_BALANCE_USE_URL, mindsUpgradeUrl } from '../../lib/mindsUrls';
 import { planOf, isPaidPlan, nextUpgradeTier, tierCovers, windowState, windowWarnStep, freePlanOfferTier } from './subscriptionPlan';
-import { asksAdminForFunds, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
+import { asksAdminForFunds, billingAccessOf, billingCopyKey, mayTakeBillingAction, offersBilling } from './billingLinks';
 import { budgetScopeOf } from './budgetScope';
 import i18n, { currentLocale } from '../../lib/i18n';
 
@@ -469,6 +469,10 @@ function usageWarningFor(usage, {
 } = {}) {
   if (!usage || !usage.reachable) return null;
   const asksAdmin = asksAdminForFunds(usage);
+  // Someone who may buy credits but not change auto top up or the card is
+  // told only about Add funds, the one thing they can do.
+  const access = billingAccessOf(usage);
+  const fundsOnly = (permission) => offersBilling() && !!access?.topUp && !access[permission];
   // A member's sentences ask an admin to add funds.
   const trBilling = (key, vars) => tr(billingCopyKey(key, { asksAdmin }), vars);
   if (providerType && providerType !== 'minds-cloud') return null;
@@ -512,7 +516,7 @@ function usageWarningFor(usage, {
       kind: 'auto_top_up_failed',
       tone: 'danger',
       title: tr('autoTopUpFailed.title'),
-      body: trBilling('autoTopUpFailed.body'),
+      body: fundsOnly('managePaymentMethods') ? tr('autoTopUpFailed.bodyFundsOnly') : trBilling('autoTopUpFailed.body'),
       actions: [USAGE_ACTIONS.addFunds, USAGE_ACTIONS.updatePaymentMethod],
     };
   }
@@ -587,7 +591,7 @@ function usageWarningFor(usage, {
       dismissKey,
       tone: 'warning',
       title,
-      body: trBilling('balanceLow.body', { usd }),
+      body: fundsOnly('manageAutoTopUp') ? tr('balanceLow.bodyFundsOnly', { usd }) : trBilling('balanceLow.body', { usd }),
       actions: [USAGE_ACTIONS.addFunds, USAGE_ACTIONS.setUpAutoTopUp],
     };
   }

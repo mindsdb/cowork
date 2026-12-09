@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "Falló la recarga automática",
         "body": "No pudimos cobrar a tu tarjeta. Agrega fondos o actualiza tu método de pago.",
+        "bodyFundsOnly": "No pudimos cobrar a tu tarjeta. Añade fondos para continuar.",
         "bodyMobile": "No pudimos cobrar a tu tarjeta.",
         "bodyMember": "No pudimos cobrar a tu tarjeta. Pide a un administrador de tu organización que agregue fondos o actualice el método de pago."
       },
@@ -56,6 +57,7 @@
         "autoPending": "Quedan {usd}. La recarga automática está esperando a tu banco.",
         "autoCapReached": "Quedan {usd} y la recarga automática está en pausa para no superar su límite mensual. Agrega fondos para continuar.",
         "body": "Quedan {usd}. Agrega fondos o activa la recarga automática.",
+        "bodyFundsOnly": "Quedan {usd}. Añade fondos para continuar.",
         "bodyMobile": "Quedan {usd}.",
         "bodyMember": "Quedan {usd}. Pide a un administrador de tu organización que agregue fondos.",
         "autoCapReachedMobile": "Quedan {usd} y la recarga automática está en pausa para no superar su límite mensual.",

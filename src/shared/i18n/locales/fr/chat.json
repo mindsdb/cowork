@@ -116,6 +116,7 @@
       "openSettings": "Ouvrir les paramètres",
       "autoTopUpFailedTitle": "Échec de la recharge automatique",
       "autoTopUpFailedBody": "Nous n’avons pas pu ajouter de fonds à votre solde. Ajoutez des fonds ou mettez à jour votre moyen de paiement pour que vos tâches continuent.",
+      "autoTopUpFailedBodyFundsOnly": "Nous n’avons pas pu débiter votre carte. Ajoutez des fonds pour continuer.",
       "rateLimitedTitle": "Trop de requêtes en peu de temps",
       "tryAgainIn": "Réessayer dans {seconds} s",
       "tryAgain": "Réessayer",

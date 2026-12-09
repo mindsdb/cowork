@@ -116,6 +116,7 @@
       "openSettings": "Abrir Configurações",
       "autoTopUpFailedTitle": "A recarga automática falhou",
       "autoTopUpFailedBody": "Não conseguimos adicionar fundos ao seu saldo. Adicione fundos ou atualize sua forma de pagamento para manter as tarefas em execução.",
+      "autoTopUpFailedBodyFundsOnly": "Não conseguimos cobrar seu cartão. Adicione fundos para continuar.",
       "rateLimitedTitle": "Muitas solicitações em pouco tempo",
       "tryAgainIn": "Tentar novamente em {seconds} s",
       "tryAgain": "Tentar novamente",

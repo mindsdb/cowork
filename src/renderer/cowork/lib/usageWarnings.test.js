@@ -1540,6 +1540,21 @@ describe('a member who cannot add funds', () => {
     expect(keys(w)).not.toContain('addFunds');
   });
 
+  it('tells a role that may only top up about Add funds alone, never auto top up or the card', () => {
+    const access = { topUp: true, managePaymentMethods: false, manageAutoTopUp: false };
+    const low = deriveUsageWarning(usage({ isBillingOwner: false, walletCanConsume: true, balance: SHORT, billingAccess: access }), {
+      model: 'claude-sonnet-4',
+    });
+    expect(low.body).toBe('$3.20 left. Add funds to keep going.');
+    const failed = deriveUsageWarning(usage({
+      isBillingOwner: false, walletCanConsume: true, billingAccess: access,
+      autoTopUp: { enabled: true, status: 'payment_failed' },
+    }), {});
+    expect(failed.body).toBe("We couldn't charge your card. Add funds to keep going.");
+    const owner = deriveUsageWarning(usage({ balance: SHORT }), { model: 'claude-sonnet-4' });
+    expect(owner.body).toMatch(/turn on auto top up/);
+  });
+
   it('keeps Add funds, and drops auto top up, for a role that may only top up', () => {
     const topUpOnly = usage({
       isBillingOwner: false, walletCanConsume: true, balance: SHORT,

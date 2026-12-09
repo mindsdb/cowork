@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "自动充值失败",
         "body": "无法从你的银行卡扣款。请充值或更新付款方式。",
+        "bodyFundsOnly": "无法从你的银行卡扣款。请充值以继续。",
         "bodyMobile": "无法从你的银行卡扣款。",
         "bodyMember": "无法从你的银行卡扣款。请让你所在组织的管理员充值或更新付款方式。"
       },
@@ -56,6 +57,7 @@
         "autoPending": "剩余 {usd}。自动充值正在等待银行处理。",
         "autoCapReached": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。请充值以继续。",
         "body": "剩余 {usd}。请充值或开启自动充值。",
+        "bodyFundsOnly": "剩余 {usd}。请充值以继续。",
         "bodyMobile": "剩余 {usd}。",
         "bodyMember": "剩余 {usd}。请让你所在组织的管理员充值。",
         "autoCapReachedMobile": "剩余 {usd}。为避免超出每月上限，自动充值已暂停。",

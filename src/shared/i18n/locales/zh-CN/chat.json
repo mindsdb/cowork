@@ -116,6 +116,7 @@
       "openSettings": "打开设置",
       "autoTopUpFailedTitle": "自动充值失败",
       "autoTopUpFailedBody": "无法为你的余额充值。请充值或更新付款方式，以便任务继续运行。",
+      "autoTopUpFailedBodyFundsOnly": "无法从你的银行卡扣款。请充值以继续。",
       "rateLimitedTitle": "请求过于频繁",
       "tryAgainIn": "{seconds} 秒后重试",
       "tryAgain": "重试",

@@ -111,6 +111,17 @@ describe('stopped-task cards for a member who cannot add funds', () => {
     noFundingButtons();
   });
 
+  it('tells a role that may only top up about Add funds alone on a failed auto top up', () => {
+    const task = {
+      id: 'conv-a', title: 'Weekly digest', status: 'idle',
+      messages: [{ role: 'user', id: 'u0', content: 'Pull last week into a digest.' }],
+      usageNotices: [{ kind: 'auto_top_up_failed', createdAt: '2099-08-28T10:00:00Z' }],
+    };
+    render(withUsage(TOP_UP_ONLY, <ChatView task={task} />));
+    expect(screen.getAllByText("We couldn't charge your card. Add funds to keep going.").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/update your payment method/i)).toBeNull();
+  });
+
   it('offers a role that may only top up Add funds on a failed auto top up, but not the payment method', () => {
     const task = {
       id: 'conv-a',

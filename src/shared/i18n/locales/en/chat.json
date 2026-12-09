@@ -116,6 +116,7 @@
       "openSettings": "Open Settings",
       "autoTopUpFailedTitle": "Auto top up failed",
       "autoTopUpFailedBody": "We couldn't add funds to your balance. Add funds or update your payment method to keep tasks running.",
+      "autoTopUpFailedBodyFundsOnly": "We couldn't charge your card. Add funds to keep going.",
       "rateLimitedTitle": "Too many requests too quickly",
       "tryAgainIn": "Try again in {seconds}s",
       "tryAgain": "Try again",

@@ -116,6 +116,7 @@
       "openSettings": "Apri Impostazioni",
       "autoTopUpFailedTitle": "Ricarica automatica non riuscita",
       "autoTopUpFailedBody": "Impossibile aggiungere fondi al saldo. Aggiungi fondi o aggiorna il metodo di pagamento per continuare a eseguire le attività.",
+      "autoTopUpFailedBodyFundsOnly": "Non è stato possibile addebitare la tua carta. Aggiungi fondi per continuare.",
       "rateLimitedTitle": "Troppe richieste in poco tempo",
       "tryAgainIn": "Riprova tra {seconds} s",
       "tryAgain": "Riprova",

@@ -116,6 +116,7 @@
       "openSettings": "Einstellungen öffnen",
       "autoTopUpFailedTitle": "Automatisches Aufladen fehlgeschlagen",
       "autoTopUpFailedBody": "Ihr Guthaben konnte nicht aufgeladen werden. Laden Sie Guthaben auf oder aktualisieren Sie Ihre Zahlungsmethode, damit Aufgaben weiterlaufen.",
+      "autoTopUpFailedBodyFundsOnly": "Ihre Karte konnte nicht belastet werden. Laden Sie Guthaben auf, um weiterzumachen.",
       "rateLimitedTitle": "Zu viele Anfragen in kurzer Zeit",
       "tryAgainIn": "In {seconds} s erneut versuchen",
       "tryAgain": "Erneut versuchen",

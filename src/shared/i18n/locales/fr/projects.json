@@ -36,6 +36,7 @@
       "autoTopUpFailed": {
         "title": "Échec de la recharge auto",
         "body": "Nous n’avons pas pu débiter votre carte. Ajoutez des fonds ou mettez à jour votre moyen de paiement.",
+        "bodyFundsOnly": "Nous n’avons pas pu débiter votre carte. Ajoutez des fonds pour continuer.",
         "bodyMobile": "Nous n’avons pas pu débiter votre carte.",
         "bodyMember": "Nous n’avons pas pu débiter votre carte. Demandez à un administrateur de votre organisation d'ajouter des fonds ou de mettre à jour le moyen de paiement."
       },
@@ -56,6 +57,7 @@
         "autoPending": "Il reste {usd}. La recharge auto attend la réponse de votre banque.",
         "autoCapReached": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel. Ajoutez des fonds pour continuer.",
         "body": "Il reste {usd}. Ajoutez des fonds ou activez la recharge auto.",
+        "bodyFundsOnly": "Il reste {usd}. Ajoutez des fonds pour continuer.",
         "bodyMobile": "Il reste {usd}.",
         "bodyMember": "Il reste {usd}. Demandez à un administrateur de votre organisation d'ajouter des fonds.",
         "autoCapReachedMobile": "Il reste {usd} et la recharge auto est suspendue pour respecter son plafond mensuel.",
