@@ -334,6 +334,8 @@
     "changingOrg": "Organisation wird gewechselt",
     "organization": "Organisation",
     "account": "Konto",
+    "plan": "{tier, select, free {Kostenloser Plan} plus {Plus-Plan} pro {Pro-Plan} other {Ihr Plan}}",
+    "upgradeTo": "{tier, select, plus {Plus holen} pro {Auf Pro upgraden} other {Upgraden}}",
     "settings": "Einstellungen",
     "billing": "Abrechnung und Nutzung",
     "members": "Mitglieder",

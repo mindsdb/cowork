@@ -334,6 +334,8 @@
     "changingOrg": "組織を切り替え中",
     "organization": "組織",
     "account": "アカウント",
+    "plan": "{tier, select, free {無料プラン} plus {Plus プラン} pro {Pro プラン} other {ご利用のプラン}}",
+    "upgradeTo": "{tier, select, plus {Plus を利用する} pro {Pro にアップグレード} other {アップグレード}}",
     "settings": "設定",
     "billing": "請求と使用量",
     "members": "メンバー",
